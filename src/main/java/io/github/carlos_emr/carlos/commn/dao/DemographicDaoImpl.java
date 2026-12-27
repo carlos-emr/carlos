@@ -2448,6 +2448,38 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return rs;
     }
 
+    @Override
+    public List<Demographic> searchByNormalizedHealthCard(String hin) {
+        if (hin == null || hin.isBlank()) {
+            return List.of();
+        }
+        // Match the identifier projected by the FHIR Patient mapper, including legacy formatted cards.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE d.fhirHin = :hin
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("hin", hin.toUpperCase(java.util.Locale.ROOT))
+                .getResultList();
+    }
+
+    @Override
+    public List<Demographic> findOntarioHealthCardCandidates(String digits) {
+        if (digits == null || !digits.matches("[0-9]{10}")) {
+            return List.of();
+        }
+        // The generated key removes separators. A prefix range also finds the optional
+        // two-letter version. The referral service validates the original HIN on each candidate.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE d.fhirHin LIKE :prefix ESCAPE '!'
+                  AND upper(trim(d.hcType)) IN ('ON', 'CA-ON', 'ONTARIO')
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("prefix", digits + "%")
+                .getResultList();
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Demographic> getDemographicWithLastFirstDOB(String lastname, String firstname, String year_of_birth,

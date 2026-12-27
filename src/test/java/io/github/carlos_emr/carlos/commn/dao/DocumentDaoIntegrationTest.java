@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -235,6 +236,51 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         assertThat(documentDao.findConstultDocsDocsAndProvidersByModule(DocumentDao.Module.DEMOGRAPHIC, DEMO_ID))
                 .extracting(row -> ((Document) row[0]).getDocumentNo()).containsExactly(visible.getDocumentNo());
+    }
+
+    @Test
+    void shouldPageRoutedDocumentsOnce_whenLiveOwnershipUsesEitherSource() {
+        Document routed = createAndPersist("lab", PROVIDER_NO, 'A');
+        Document both = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+        Document deleted = createAndPersist("lab", PROVIDER_NO, 'D');
+        Document unrelated = createAndPersist("lab", PROVIDER_NO, 'A');
+        for (Document doc : List.of(routed, both, deleted)) {
+            entityManager.persist(new PatientLabRouting(doc.getDocumentNo(), "DOC", DEMO_ID));
+        }
+        entityManager.persist(new PatientLabRouting(unrelated.getDocumentNo(), "DOC", DEMO_ID + 1));
+        entityManager.persist(new PatientLabRouting(unrelated.getDocumentNo(), "HL7", DEMO_ID));
+        entityManager.flush();
+
+        assertThat(documentDao.findActiveByDemographicId(DEMO_ID))
+                .extracting(Document::getDocumentNo).containsExactly(both.getDocumentNo(), routed.getDocumentNo());
+        assertThat(documentDao.findActiveByDemographicId(DEMO_ID, both.getDocumentNo(), 1))
+                .extracting(Document::getDocumentNo).containsExactly(routed.getDocumentNo());
+    }
+
+    @Test
+    void shouldFindAllActiveDocumentTypesAndExcludeDeletedLinks_byDemographicId() {
+        Document labDoc = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+        Document consultDoc = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+        Document econsultDoc = createDocumentWithCtl("ECONSULT", PROVIDER_NO, 'A', DEMO_ID);
+        Document nullStatusCtlDoc = createAndPersist("photo", PROVIDER_NO, 'A');
+        CtlDocument nullStatusCtl = createCtlDocument("demographic", DEMO_ID, nullStatusCtlDoc.getDocumentNo());
+        nullStatusCtl.setStatus(null);
+        // Deleted document and deleted ctl_document link must be excluded.
+        createDocumentWithCtl("lab", PROVIDER_NO, 'D', DEMO_ID);
+        Document deletedLinkDoc = createAndPersist("lab", PROVIDER_NO, 'A');
+        createCtlDocument("demographic", DEMO_ID, deletedLinkDoc.getDocumentNo()).setStatus("D");
+        // Another patient's active document must be excluded.
+        createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID + 77);
+        entityManager.flush();
+
+        assertThat(documentDao.findActiveByDemographicId(DEMO_ID))
+                .extracting(Document::getDocumentNo)
+                .containsExactlyInAnyOrder(
+                        labDoc.getDocumentNo(),
+                        consultDoc.getDocumentNo(),
+                        econsultDoc.getDocumentNo(),
+                        nullStatusCtlDoc.getDocumentNo());
+        assertThat(documentDao.findActiveByDemographicId(0)).isEmpty();
     }
 
     @Nested
@@ -1368,6 +1414,26 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
             // Then: neither appears in this patient's private listing
             assertThat(listed("all", false, false, EDocSort.CONTENTDATE))
                     .containsExactly(docC.getDocumentNo(), docB.getDocumentNo(), docA.getDocumentNo());
+        }
+
+        @Test
+        @DisplayName("should page active patient documents by descending keyset cursor and reject non-positive inputs")
+        void shouldPageActivePatientDocuments_byKeysetCursor() {
+            // Invalid demographicId or non-positive cursor fails closed with empty list.
+            assertThat(documentDao.findActiveByDemographicId(0, null, 10)).isEmpty();
+            assertThat(documentDao.findActiveByDemographicId(DEMO_ID, 0, 10)).isEmpty();
+
+            // Active-only listing (excludes deleted docB) with unbounded limit (limit <= 0).
+            List<Document> allActive = documentDao.findActiveByDemographicId(DEMO_ID, null, 0);
+            assertThat(allActive)
+                    .extracting(Document::getDocumentNo)
+                    .containsExactly(docC.getDocumentNo(), docA.getDocumentNo());
+
+            // Bounded keyset cursor page (beforeDocumentNo = docC -> returns only docA).
+            List<Document> olderPage = documentDao.findActiveByDemographicId(DEMO_ID, docC.getDocumentNo(), 1);
+            assertThat(olderPage)
+                    .extracting(Document::getDocumentNo)
+                    .containsExactly(docA.getDocumentNo());
         }
 
         private Date date(int year, int month, int day) {

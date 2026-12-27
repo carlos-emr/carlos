@@ -613,6 +613,60 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("search")
+        @DisplayName("should find both formatted and plain health cards without changing exact lookup")
+        void shouldFindFormattedHealthCards_whenSearchingByNormalizedHin() {
+            String hin = "AB" + uniquePrefix;
+            demo1.setHin("AB-" + uniquePrefix.substring(0, 4) + " " + uniquePrefix.substring(4));
+            demo2.setHin(hin);
+            demo3.setHin(hin + "9");
+            demographicDao.save(demo1);
+            demographicDao.save(demo2);
+            demographicDao.save(demo3);
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.searchByNormalizedHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo());
+            assertThat(demographicDao.searchByHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            demo1.setHin("Q/\u212A.z" + uniquePrefix);
+            demographicDao.save(demo1);
+            hibernateTemplate.flush();
+            assertThat(demographicDao.searchByNormalizedHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            for (String prefix : java.util.List.of("Qz", "QZ", "qz")) {
+                assertThat(demographicDao.searchByNormalizedHealthCard(prefix + uniquePrefix))
+                        .extracting(Demographic::getDemographicNo).containsExactly(demo1.getDemographicNo());
+            }
+            assertThat(demographicDao.searchByNormalizedHealthCard(null)).isEmpty();
+            assertThat(demographicDao.searchByNormalizedHealthCard(" ")).isEmpty();
+        }
+
+        @Test
+        @Tag("search")
+        void shouldFindAllOntarioCandidates_whenStoredCardsIncludeSeparatorsOrVersionCodes() {
+            demo1.setHin(uniquePrefix);
+            demo1.setHcType(" Ontario ");
+            demo2.setHin(uniquePrefix.substring(0, 4) + "-" + uniquePrefix.substring(4) + " AB");
+            demo2.setHcType("on");
+            demo3.setHin(uniquePrefix);
+            demo3.setHcType("CA-BC");
+            demo4.setHin(uniquePrefix);
+            demo4.setHcType(" ca-on ");
+            for (Demographic patient : List.of(demo1, demo2, demo3, demo4)) {
+                demographicDao.save(patient);
+            }
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.findOntarioHealthCardCandidates(uniquePrefix))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo(), demo4.getDemographicNo());
+            assertThat(demographicDao.findOntarioHealthCardCandidates(null)).isEmpty();
+            assertThat(demographicDao.findOntarioHealthCardCandidates("invalid")).isEmpty();
+        }
+
+        @Test
+        @Tag("search")
         @DisplayName("should search demographics by name pattern")
         void shouldSearchDemographics_byNamePattern() {
             // When
