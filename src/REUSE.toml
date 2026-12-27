@@ -2,6 +2,48 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
+# REUSE cannot separate the copyright and licence on these single-line headers.
+[[annotations]]
+precedence = "override"
+path = [
+  "main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java",
+  "main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java",
+  "test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocksUnitTest.java",
+  "test/java/io/github/carlos_emr/carlos/commn/dao/SiteRenameClockMariaDbIntegrationTest.java",
+  "test/java/io/github/carlos_emr/carlos/db/LegacyJdbcJpaDaoIntegrationTest.java",
+  "test/java/io/github/carlos_emr/carlos/db/ReportAbortRequestCleanupUnitTest.java",
+  "test/java/io/github/carlos_emr/carlos/form/Growth0To36FormPersistenceIntegrationTest.java",
+  "test/java/io/github/carlos_emr/carlos/form/RehabStudyFormDaoIntegrationTest.java",
+  "test/java/io/github/carlos_emr/carlos/lab/service/PatientLabMatchTransactionUnitTest.java",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Record the full GPL notices in the inherited JDBC sources without replacing them.
+[[annotations]]
+precedence = "aggregate"
+path = [
+  "main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java",
+  "main/java/io/github/carlos_emr/carlos/utility/DbConnectionFilter.java",
+]
+SPDX-FileCopyrightText = [
+  "2005-2012 Centre for Research on Inner City Health, St. Michael's Hospital, Toronto",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+precedence = "aggregate"
+path = [
+  "main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMFixMissingReportHelper.java",
+  "main/resources/carlos.properties",
+]
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Images made for CARLOS in 2026, which cannot carry a notice of their own.
 # Oscar.ico and oscar_logo_small.png keep their old names but hold the CARLOS logo.
 # This file stays outside src/main/webapp, which is served and packaged as it is.
