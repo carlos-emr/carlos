@@ -1901,7 +1901,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // A short final QR chunk must never overtake a larger deferred chunk.
         writer.setStrictImageSequence(true);
         renderQrCode(document, req, loggedInInfo);
-        if (pageHeader.overflowDisclaimer != null) document.add(pageHeader.overflowDisclaimer);
+        if (pageHeader.overflowDisclaimer != null) {
+            // Finish the last prescription with its signature. The separate notice
+            // must never create a signed, otherwise empty prescription sheet.
+            document.setMargins(15f, 15f, 20f, 20f);
+            document.newPage();
+            writer.setPageEvent(null);
+            document.add(pageHeader.overflowDisclaimer);
+        }
         document.close();
 
         logger.debug("***END in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");

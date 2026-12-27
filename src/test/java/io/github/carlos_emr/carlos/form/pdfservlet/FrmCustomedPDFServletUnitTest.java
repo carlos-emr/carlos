@@ -430,7 +430,16 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             assertThat(StringUtils.countMatches(text, "Confidential")).isEqualTo(40);
             assertThat(text).contains("End of disclaimer");
             for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
-                assertSignatureClear(pdf, page, 4);
+                PDFTextStripper reader = new PDFTextStripper();
+                reader.setStartPage(page);
+                reader.setEndPage(page);
+                String content = reader.getText(pdf);
+                if (content.contains("Confidential") || content.contains("End of disclaimer")) {
+                    assertThat(content).doesNotContain("Synthetic drug");
+                    assertThat(pdf.getPage(page - 1).getResources().getXObjectNames()).isEmpty();
+                } else {
+                    assertSignatureClear(pdf, page, 4);
+                }
             }
         }
     }
