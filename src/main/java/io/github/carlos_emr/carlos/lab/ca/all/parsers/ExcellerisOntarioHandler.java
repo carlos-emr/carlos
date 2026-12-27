@@ -246,11 +246,21 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     //(PID-3-11) 1111111111^^^^JHN^^^^ON&Ontario&HL70347^^AB
     public String getHealthNum() {
+        return getHealthNum(true);
+    }
+
+    /** Returns PID-3.1 alone so callers can recognize placeholders before the version is appended. */
+    public String getHealthNumWithoutVersion() {
+        return getHealthNum(false);
+    }
+
+    private String getHealthNum(boolean includeVersion) {
         CX[] data = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getPIDPD1NK1NTEPV1PV2().getPID().getPid3_PatientIdentifierList();
         if (data.length > 0) {
             CX cx = data[0];
             String hin = cx.getCx1_ID().getValue();
             if (hin == null || hin.isBlank()) return "";
+            if (!includeVersion) return getString(hin);
             String ver = "";
             if (cx.getExtraComponents() != null && cx.getExtraComponents().numComponents() == 5) {
                 Variable v = cx.getExtraComponents().getComponent(4);
