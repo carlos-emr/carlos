@@ -84,6 +84,16 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
     private AutoCloseable mocks;
     private FormsManagerImpl manager;
 
+    @Test
+    void shouldReportUnknownOwnership_whenALegacyManagerOnlyListsPrintableForms() {
+        FormsManager legacy = mock(FormsManager.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertThatThrownBy(() -> legacy.getFormAttachmentIds(loggedInInfo, 123))
+                .isInstanceOfSatisfying(HistoryUnavailable.class, failure ->
+                        assertThat(failure.problem().state()).isEqualTo(HandlerState.UNSUPPORTED))
+                .hasMessageNotContaining("123");
+        verify(legacy, never()).getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true);
+    }
+
     @BeforeEach
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
