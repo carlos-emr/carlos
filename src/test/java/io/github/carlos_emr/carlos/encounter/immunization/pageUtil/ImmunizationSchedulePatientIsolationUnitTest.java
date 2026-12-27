@@ -394,6 +394,10 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("tdSet0_Row2_comments_text", "");
         request.setParameter("tdSet0_Row3_comments_text", "firstsecondthird");
         request.setParameter("tdSet0_Row4_comments_text", "edited");
+        String qualified = "<html xmlns=\"urn:medical\">note</html>";
+        String displayed = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + qualified;
+        request.setParameter("tdSet0_Row5_comments_text", displayed);
+        request.setParameter("tdSet0_Row6_comments_text", "updated");
         String multiline = "<comments>first&#xD;second\nthird</comments>";
         String legacy = "<comments>before<html><b>value</b></html>after</comments>";
         Immunizations current = new Immunizations();
@@ -404,6 +408,8 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                 + "<row><comments>clear me</comments></row>"
                 + "<row>" + multiline + "</row>"
                 + "<row>" + multiline + "</row>"
+                + "<row><comments>" + qualified + "</comments></row>"
+                + "<row><comments>" + qualified + "</comments></row>"
                 + "</rowList></immunizationSet></immunizations>");
 
         var savedXml = org.mockito.ArgumentCaptor.forClass(String.class);
@@ -417,7 +423,8 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
             assertThat(savedXml.getValue()).contains("lot=\"FAKE-LOT\"", legacy,
                     "<row><comments><b>note</b></comments></row>", "<row><comments/></row>",
-                    "<row>" + multiline + "</row><row><comments>edited</comments></row>")
+                    "<row>" + multiline + "</row><row><comments>edited</comments></row>",
+                    "<row><comments>" + qualified + "</comments></row><row><comments>updated</comments></row>")
                     .doesNotContain("clear me");
         }
     }

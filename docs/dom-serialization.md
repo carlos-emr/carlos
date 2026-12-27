@@ -21,13 +21,23 @@ An XML 1.1 prefix undeclaration removes the inherited binding from the
 subtree. The XML 1.0 output omits the undeclaration. Default namespace
 resets (`xmlns=""`) remain valid and are preserved.
 The serializer refuses DTDs, entity references, unprefixed namespaced attributes,
-other node types outside this contract and HTML roots. CARLOS uses secure parsers
+other node types outside this contract and unqualified HTML roots. CARLOS uses secure parsers
 that reject DTDs, and none of the callers requests HTML output. The unused
 two-argument `UtilXML.toXML` overload that emitted a system doctype was removed.
 
 The immunization schedule serializes each child of a row comment separately.
-A legacy `<html>` child therefore becomes a serialization root. If a comment
-cannot be represented in the edit field, the page displays its text read-only.
+A legacy `<html>` child therefore becomes a serialization root. An XML
+namespace such as `urn:medical` keeps that child editable as XML. The serializer
+uses the effective namespace, including explicit declarations on a DOM parsed
+without namespace awareness. A reset to `xmlns=""` selects bare HTML, which
+remains read-only.
+
+For a lowercase `html` root in the XHTML namespace, the serializer supports
+text and inline `b`, `br`, `em`, `i`, `span`, `strong`, `sub`, `sup` and `u` elements.
+Empty XHTML line breaks use `<br />`. Other empty elements have explicit end
+tags. The schedule uses compact output. Indented XHTML refuses multiline
+text and text over 80 UTF-16 units because the old provider reflows it.
+If a comment cannot be represented in the edit field, the page displays its text read-only.
 The save action checks the stored comment again and preserves its XML even
 if an older page submits an empty value.
 
@@ -116,10 +126,11 @@ text and CDATA, namespaces, long attributes, comments and processing
 instructions. It samples document, root and descendant sources. This is a
 regression corpus, not an exhaustive proof for arbitrary malformed DOMs.
 
-The same run matched all **288 fixed comparisons** outside the seeded
+The same run matched all **384 fixed comparisons** outside the seeded
 corpus. They cover 11 values in six contexts (attributes, text, CDATA,
 comments, processing instructions and preserved text), plus XML 1.1
-prefix undeclarations in documents and subtrees with both parser modes.
+prefix undeclarations in documents and subtrees with both parser modes,
+and namespaced `html` elements as both nested markup and standalone sources.
 
 The comparison separately pins both complete compact strings for the nine
 approved examples and the additional malformed sequence above. The run
@@ -128,6 +139,14 @@ across indented strings and both UTF-8 modes. An unexpected difference
 or a change to either pinned result fails the run.
 
 ## Library comparison
+
+The following results describe the original CXF-based release. The release
+branch subsequently moved to Metro. Metro already limits the HTTP entity
+before reading the SOAP part. The current transport test checks both fixed
+and chunked replies containing supplementary characters, at the byte limit
+and one byte above it.
+
+### Original release comparison
 
 The baseline uses release/2026.08 at `e20ad58830a`. An independent Java 25
 harness used the locked jars twice, first with the original dependencies and

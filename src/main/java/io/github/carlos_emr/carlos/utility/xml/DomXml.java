@@ -15,10 +15,12 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 
 import javax.xml.transform.TransformerException;
 
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
@@ -35,6 +37,9 @@ import org.w3c.dom.Node;
  */
 public final class DomXml {
     private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+    private static final String XHTML = "http://www.w3.org/1999/xhtml";
+    // Inline comment markup with no URL rewriting, head metadata or block layout.
+    private static final Set<String> INLINE = Set.of("b", "br", "em", "i", "span", "strong", "sub", "sup", "u");
 
     private DomXml() {
     }
@@ -43,7 +48,8 @@ public final class DomXml {
      * Serializes a DOM {@code Document} or {@code Element} to the UTF-16 character
      * representation used in form fields and database columns.
      *
-     * <p>Refuses {@code null}, non-document/element sources, HTML root elements, DTDs,
+     * <p>Refuses {@code null}, non-document/element sources, unqualified HTML roots,
+     * XHTML beyond inline comment markup, DTDs,
      * entity references and unprefixed namespaced attributes. Malformed UTF-16 follows
      * the legacy rules in docs/dom-serialization.md and may survive in a Java string.
      *
@@ -53,10 +59,21 @@ public final class DomXml {
      * @throws TransformerException if the node type or content is outside the supported contract
      */
     public static String serialize(Node source, boolean indent) throws TransformerException {
-        if (source == null || (source.getNodeType() != Node.DOCUMENT_NODE && !(source instanceof Element))) {
+        if (!(source instanceof Document) && !(source instanceof Element)) {
             throw new TransformerException("Expected an XML document or element");
         }
-        return new Serializer(indent).serialize(source);
+        Map<String, String> inherited = inheritedNamespaces(source);
+        Element root = source instanceof Document doc ? doc.getDocumentElement() : (Element) source;
+        boolean xhtml = isXhtml(root, inherited);
+        if (xhtml && indent) {
+            // Only the antenatal XML path requests indentation. Do not approximate the
+            // separate XHTML line-wrapping algorithm for long or multiline comments.
+            String text = root.getTextContent();
+            if (text.length() > 80 || text.contains("\n")) {
+                throw new TransformerException("XHTML text reflow is not supported");
+            }
+        }
+        return new Serializer(indent, xhtml).serialize(source, inherited);
     }
 
     /**
@@ -84,13 +101,14 @@ public final class DomXml {
         private final StringBuilder out = new StringBuilder(DECLARATION);
         // xml:space changes layout locally. The output mode still governs text conversion.
         private final boolean indentedOutput;
+        private final boolean xhtml;
 
-        Serializer(boolean indentedOutput) {
-            this.indentedOutput = indentedOutput;
+        Serializer(boolean indent, boolean xhtml) {
+            this.xhtml = xhtml;
+            this.indentedOutput = indent && !xhtml;
         }
 
-        String serialize(Node source) throws TransformerException {
-            Map<String, String> inherited = inheritedNamespaces(source);
+        String serialize(Node source, Map<String, String> inherited) throws TransformerException {
             if (source instanceof Element element) {
                 newline(indentedOutput, 0);
                 element(element, inherited, indentedOutput, 0);
@@ -110,8 +128,8 @@ public final class DomXml {
         private void element(Element element, Map<String, String> parent, boolean indent, int depth)
                 throws TransformerException {
             String name = element.getNodeName();
-            if (depth == 0 && isHtmlRootName(name)) {
-                throw new TransformerException("HTML output is not supported");
+            if (xhtml && depth > 0 && !INLINE.contains(localPart(name))) {
+                throw new TransformerException("Unsupported XHTML comment markup");
             }
             boolean pretty = indent && !"preserve".equals(element.getAttribute("xml:space"));
             Map<String, String> namespaces = namespaces(element, parent);
@@ -132,8 +150,11 @@ public final class DomXml {
             }
             out.append('<').append(name);
             attributes(attributes, pretty, depth, name.length());
-            if (!element.hasChildNodes()) {
+            if (!element.hasChildNodes() && !xhtml) {
                 out.append("/>");
+            } else if (xhtml && "br".equals(localPart(name)) && XHTML.equals(elementNamespace(name, namespaces))
+                    && !element.hasChildNodes()) {
+                out.append(" />");
             } else {
                 out.append('>');
                 children(element, namespaces, pretty, depth + 1);
@@ -351,8 +372,31 @@ public final class DomXml {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive match of the fixed ASCII XML root name "html"; not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of the fixed ASCII XML root name \"html\"; not a security or authorization decision")
-    private static boolean isHtmlRootName(String name) {
-        return name.equalsIgnoreCase("html");
+    private static boolean isXhtml(Element root, Map<String, String> inherited) throws TransformerException {
+        if (root == null) {
+            return false;
+        }
+        String name = root.getNodeName();
+        String local = localPart(name);
+        if (!local.equalsIgnoreCase("html")) {
+            return false;
+        }
+        // A namespace-unaware DOM has no namespace URI, even with an explicit xmlns.
+        // Use the same effective binding that will be emitted for this subtree.
+        String uri = elementNamespace(name, namespaces(root, inherited));
+        if (uri.isEmpty()) {
+            throw new TransformerException("HTML output is not supported");
+        }
+        return XHTML.equals(uri) && "html".equals(local);
+    }
+
+    private static String localPart(String name) {
+        return name.substring(name.indexOf(':') + 1);
+    }
+
+    private static String elementNamespace(String name, Map<String, String> namespaces) {
+        int colon = name.indexOf(':');
+        return namespaces.getOrDefault(colon < 0 ? "" : name.substring(0, colon), "");
     }
 
     private static boolean isDeclaration(String name) {

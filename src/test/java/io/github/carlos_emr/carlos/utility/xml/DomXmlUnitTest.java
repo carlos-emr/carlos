@@ -39,6 +39,60 @@ class DomXmlUnitTest {
     }
 
     @Test
+    void shouldSelectXmlForHtmlNames_inOrdinaryNamespaces() throws Exception {
+        String xml = "<comments><html xmlns='urn:medical'>value &amp; text</html></comments>";
+        for (boolean aware : new boolean[]{false, true}) {
+            var child = parse(xml, aware).getDocumentElement().getFirstChild();
+            String expected = "<html xmlns=\"urn:medical\">value &amp; text</html>";
+            assertThat(DomXml.serialize(child, false)).isEqualTo(XML + expected);
+            assertThat(DomXml.serialize(child, true)).isEqualTo(XML + "\n" + expected + "\n");
+            var reset = parse("<r xmlns='urn:medical'><html xmlns=''/></r>", aware);
+            assertThatThrownBy(() -> DomXml.serialize(reset.getDocumentElement().getFirstChild(), false))
+                    .isInstanceOf(TransformerException.class);
+        }
+        var inherited = parse("<r xmlns='urn:medical'><HTML><entry/></HTML></r>", true);
+        assertThat(DomXml.serialize(inherited.getDocumentElement().getFirstChild(), false))
+                .isEqualTo(XML + "<HTML xmlns=\"urn:medical\"><entry/></HTML>");
+        assertThat(DomXml.serialize(parse("<html xmlns='urn:medical'/>", false), false))
+                .isEqualTo(XML + "<html xmlns=\"urn:medical\"/>");
+    }
+
+    @Test
+    void shouldKeepTheLegacyXhtmlFormat_forInlineComments() throws Exception {
+        String start = "<html xmlns=\"http://www.w3.org/1999/xhtml\">";
+        for (boolean aware : new boolean[]{true, false}) {
+            var doc = parse(start + "note</html>", aware);
+            assertThat(DomXml.serialize(doc, true)).isEqualTo(XML + start + "note</html>");
+            doc = parse(start + "<b>note</b><br/><i/></html>", aware);
+            String markup = aware ? "<b>note</b><br /><i></i>"
+                    : "<b xmlns=\"\">note</b><br xmlns=\"\"></br><i xmlns=\"\"></i>";
+            assertThat(DomXml.serialize(doc, false)).isEqualTo(XML + start + markup + "</html>");
+            assertThat(DomXml.serialize(parse(start + "</html>", aware), false))
+                    .isEqualTo(XML + start + "</html>");
+            assertThatThrownBy(() -> DomXml.serialize(parse(start + "<head/></html>", aware), false))
+                    .isInstanceOf(TransformerException.class);
+        }
+        var prefixed = parse("<h:html xmlns:h='http://www.w3.org/1999/xhtml'><h:br/></h:html>", true);
+        assertThat(DomXml.serialize(prefixed, false))
+                .isEqualTo(XML + "<h:html xmlns:h=\"http://www.w3.org/1999/xhtml\"><h:br /></h:html>");
+        var uppercase = parse("<HTML xmlns='http://www.w3.org/1999/xhtml'/>", true);
+        assertThat(DomXml.serialize(uppercase, false)).isEqualTo(XML + "<HTML xmlns=\"http://www.w3.org/1999/xhtml\"/>");
+        var nonempty = parse(start + "<br>text</br></html>", true);
+        assertThat(DomXml.serialize(nonempty, false)).isEqualTo(XML + start + "<br>text</br></html>");
+        for (String text : new String[]{"first\nsecond", "word ".repeat(20)}) {
+            var doc = parse(start + text + "</html>", true);
+            assertThatThrownBy(() -> DomXml.serialize(doc, true)).isInstanceOf(TransformerException.class);
+            assertThat(DomXml.serialize(doc, false)).isEqualTo(XML + start + text + "</html>");
+        }
+    }
+
+    @Test
+    void shouldReturnOnlyDeclaration_forEmptyDocument() throws Exception {
+        Document empty = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
+        assertThat(DomXml.serialize(empty, false)).isEqualTo(XML);
+    }
+
+    @Test
     void shouldOmitUndeclaredPrefixes_whenWritingXml10() throws Exception {
         String xml = "<?xml version='1.1'?><r xmlns:p='urn:p'><x xmlns:p=''><y/>"
                 + "<p:z xmlns:p='urn:new'/></x><p:sibling/></r>";

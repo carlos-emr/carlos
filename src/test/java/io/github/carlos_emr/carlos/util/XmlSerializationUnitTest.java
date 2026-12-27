@@ -68,6 +68,18 @@ class XmlSerializationUnitTest {
     }
 
     @Test
+    void shouldKeepNamespacedHtmlEditable_whenReadingScheduleComments() {
+        for (String ns : new String[]{"urn:medical", "http://www.w3.org/1999/xhtml"}) {
+            String child = "<html xmlns=\"" + ns + "\">value &amp; text</html>";
+            String schedule = "<row><comments>before" + child + "after</comments></row>";
+            Document doc = UtilXML.parseXML(schedule);
+            assertThat(UtilXML.getEditableText(doc.getElementsByTagName("comments").item(0)))
+                    .contains("before" + XML + child + "after");
+            assertThat(UtilXML.toXML(doc)).isEqualTo(XML + schedule);
+        }
+    }
+
+    @Test
     void shouldPreserveMessengerXml_forAddressBookAttachmentAndQuery() {
         Document doc = UtilXML.newDocument();
         Element book = doc.createElement("addressBook");

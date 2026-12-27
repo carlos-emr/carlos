@@ -17,7 +17,8 @@ lab upload responses, OLIS messages, form archives, messenger, report queries,
 immunizations and antenatal risk settings.
 
 The immunization schedule shows legacy comments that contain unsupported
-markup as read-only text. Saving other changes preserves the original comments.
+markup as read-only text. XML elements named `html` in ordinary namespaces and
+supported inline XHTML remain editable. Saving other changes preserves the original comments.
 
 OLIS applies its response size limit to incoming bytes. XML conversion can
 no longer push a reply over the limit by expanding Unicode characters.

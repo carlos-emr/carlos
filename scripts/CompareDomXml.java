@@ -252,6 +252,14 @@ public class CompareDomXml {
         String xml = "<?xml version='1.1'?><r xmlns:p='urn:p'><x xmlns:p=''><y/>"
                 + "<p:z xmlns:p='urn:new'/></x><p:sibling/></r>";
         for (DocumentBuilder builder : new DocumentBuilder[]{plain, aware}) {
+            for (String ns : new String[]{"urn:medical", "http://www.w3.org/1999/xhtml"}) {
+                for (String text : new String[]{"", "value &amp; text", "<b>note</b><br/><i/>"}) {
+                    String comment = "<comments><html xmlns='" + ns + "'>" + text + "</html></comments>";
+                    Document schedule = builder.parse(new InputSource(new StringReader(comment)));
+                    compare(schedule, "whole comment");
+                    compare(schedule.getDocumentElement().getFirstChild(), "namespaced html subtree");
+                }
+            }
             Document doc = builder.parse(new InputSource(new StringReader(xml)));
             Node x = doc.getDocumentElement().getFirstChild();
             compare(doc, "prefix undeclaration");
