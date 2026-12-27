@@ -41,7 +41,47 @@
         'PageSize.HALFLETTER': '5.5in 8.5in',
         'PageSize.Letter': 'letter'
     };
+    // A repeated signature on a sheet containing only contact details or notes
+    // is unsafe. Measure the actual preview at the selected print width before
+    // appending to the encounter or opening the browser print dialog.
+    function fitsCompactPaper(doc, paper) {
+        const a6 = paper === 'PageSize.A6';
+        if (!a6 && paper !== 'PageSize.HALFLETTER') return true;
+        const table = doc?.getElementById('pwTable');
+        if (!table?.tHead || !table.tFoot) return false;
+        const screen = doc.querySelector('link[media="screen"]');
+        const print = doc.querySelectorAll('style[media="print"]');
+        const width = table.style.width;
+        // The compact @page rule reserves 6 mm on each side and 6 + 10 mm vertically.
+        const height = ((a6 ? 148 : 215.9) - 16) * 96 / 25.4;
+        try {
+            if (screen) screen.media = 'not all';
+            for (const style of print) style.media = 'all';
+            table.style.width = ((a6 ? 105 : 139.7) - 12) + 'mm';
+            // Allow for the outer borders and rounding at printed page boundaries.
+            const available = height - 4 - table.tHead.offsetHeight - table.tFoot.offsetHeight;
+            const details = table.querySelector('.rxDetails');
+            const extras = table.querySelector('.rxExtras');
+            if (!details || !extras || !table.offsetHeight) return false;
+            // Chromium does not repeat table headers or footers taller than a quarter page.
+            if (table.offsetHeight > height && Math.max(table.tHead.offsetHeight, table.tFoot.offsetHeight) >= height / 4) {
+                return false;
+            }
+            const rows = table.querySelectorAll(':scope > tbody:not(.rxDetails, .rxExtras) > tr');
+            // The last medication, QR and notes move as one group. On a single-drug
+            // script that group must fit on the first sheet alongside the contact details.
+            return details.offsetHeight + (rows[0] || extras).offsetHeight <= available &&
+                extras.offsetHeight <= available && Array.from(rows).every(row => row.offsetHeight <= available);
+        } finally {
+            table.style.width = width;
+            for (const style of print) style.media = 'print';
+            if (screen) screen.media = 'screen';
+        }
+    }
+
     function applyPaperSize() {
+        const overflow = byId('compactOverflow');
+        if (overflow) overflow.hidden = true;
         const style = frame.contentDocument?.getElementById('paperSize');
         if (!style || !paperSizes[size.value]) return;
         style.textContent = '@page { size: ' + paperSizes[size.value] + '; }';
@@ -115,6 +155,14 @@
                 return;
             }
             if (!signaturePreviewReady || signatureUnconfirmed() || !hasPreview) return;
+            const overflow = byId('compactOverflow');
+            const fits = fitsCompactPaper(frame.contentDocument, size.value);
+            if (overflow) overflow.hidden = fits;
+            if (!fits) {
+                const notice = byId('printNotice');
+                if (notice) notice.hidden = true;
+                return;
+            }
             if (append) await printPaste2Parent(true, false, true);
             else printIframe();
         } finally {

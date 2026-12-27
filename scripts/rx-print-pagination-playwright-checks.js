@@ -142,6 +142,9 @@ async function checkFaxRecipient(page) {
 // Keep pharmacy contact details beside the clinic so a signed sheet always contains a drug.
 async function checkCarlosRxA6(page) {
   const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/Preview2.jsp'), 'utf8');
+  const actions = fs.readFileSync(path.join(web, 'carlosrx/print/actions.js'), 'utf8');
+  const guard = actions.slice(actions.indexOf('function fitsCompactPaper('), actions.indexOf('function applyPaperSize('));
+  const screen = fs.readFileSync(path.join(web, 'carlosrx/print/preview.css')).toString('base64');
   const printStyles = source.match(/<style[^>]*>[\s\S]*?<\/style>/g).join('')
     .replace('${carlos:forCssString(pageLabel)}', 'Page')
     .replace('${carlos:forCssString(ofLabel)}', 'of');
@@ -151,7 +154,7 @@ async function checkCarlosRxA6(page) {
     'Toronto, ON, M1A 2B2<br>Tel: 416-555-3030<br>Fax: 416-555-4040<br>Email: rx@clinic.example</div>';
   for (const reprint of [false, true]) {
     const html = preview(1, reprint, true)
-      .replace(styles, printStyles)
+      .replace(styles, printStyles + `<link rel="stylesheet" media="screen" href="data:text/css;base64,${screen}">`)
       .replace('<table><tr><td>\n    ' + table, '<table id="pwTable">')
       .replace(' valign=top width="100px"', '')
       .replace('valign=top height="100px" id="clinicAddress"', 'class="rx-contacts"><div id="clinicAddress"')
@@ -162,15 +165,51 @@ async function checkCarlosRxA6(page) {
       .replace('height=55px ', '')
       .replace('</table></td><td style="vertical-align:top;padding:5px"><div id="pharmInfo"></div></td></tr></table>', '</table>');
     await page.setContent(html);
+    await page.addScriptTag({content: guard});
     await page.evaluate(() => {
       document.getElementById('paperSize').textContent = '@page { size: 105mm 148mm; }';
       document.getElementById('compactPrint').media = 'print';
     });
-    const pages = pdfPageTexts(await page.pdf({ preferCSSPageSize: true, margin }));
-    assert.equal(pages.length, 1, 'A6 must not have a signed page without the medication');
-    for (const item of ['Alex Test', 'Pharmacy Sample', 'Test medication 1', 'Sample Signature', 'QR placeholder']) {
-      assert.ok(pages[0].includes(item), 'A6 prescription missing ' + item);
+    const note = 'Please arrange for home delivery on weekdays between 9 am and noon, with advance phone confirmation.';
+    for (const length of [0, 1, 3, 12]) {
+      const fits = await page.evaluate(({length, note}) => {
+        const pharmacy = document.getElementById('pharmInfo');
+        if (length === 1) pharmacy.append(document.createElement('br'), 'Note: ' + note);
+        document.getElementById('additNotes').textContent = note.repeat(Math.max(0, length - 1));
+        return fitsCompactPaper(document, 'PageSize.A6');
+      }, {length, note});
+      if (length === 0) assert.ok(fits, 'A standard A6 prescription must remain printable');
+      const pages = pdfPageTexts(await page.pdf({ preferCSSPageSize: true, margin }));
+      if (!fits) continue;
+      assert.equal(pages.length, 1, 'A6 must not have a signed page without the medication');
+      for (const item of ['Alex Test', 'Pharmacy Sample', 'Test medication 1', 'Sample Signature', 'QR placeholder']) {
+        assert.ok(pages[0].includes(item), 'A6 prescription missing ' + item);
+      }
     }
+    // Exercise the real button too. A refusal must precede both print and encounter append.
+    const oversized = await page.content();
+    await page.setContent(`<iframe name="preview" id="preview"></iframe><div id="standaloneTitle"></div>
+      <button id="printButton">Print</button><p hidden id="compactOverflow">Choose a larger paper size</p>
+      <select id="printPageSize"><option>PageSize.A6</option><option>PageSize.Letter</option></select>
+      <input type="checkbox" id="addToNote" checked>`);
+    await page.frames()[1].setContent(oversized);
+    await page.evaluate(() => {
+      Object.assign(window, {
+        hasPreview: true, signaturePreviewReady: true, printPending: false, calls: [],
+        faxSubmissionPending: false, faxPreviewReloading: false, pendingNotesSave: Promise.resolve(),
+        updateSignatureAssociationControls() {}, signatureUnconfirmed: () => false,
+        notesAreConfirmed: () => true, matchesFaxPreview: () => true,
+        addressSelect() {}, setComment() {}, refreshImage() {}, applyPharmacyPreview() {},
+        printPaste2Parent() { calls.push('append'); }, printIframe() { calls.push('print'); }
+      });
+    });
+    await page.addScriptTag({content: actions});
+    await page.locator('#printButton').click();
+    assert.ok(await page.locator('#compactOverflow').isVisible());
+    assert.deepEqual(await page.evaluate(() => calls), []);
+    await page.selectOption('#printPageSize', 'PageSize.Letter');
+    await page.locator('#printButton').click();
+    assert.deepEqual(await page.evaluate(() => calls), ['append']);
   }
 }
 

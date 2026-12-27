@@ -178,6 +178,8 @@
             }
         </style>
         <style id="compactPrint" media="print and (max-height: 230mm)">
+            /* Keep the page footer clear. The compact preflight in actions.js uses these margins. */
+            @page { margin: 6mm 6mm 10mm; }
             #pwTable {
                 width: 100%;
                 height: auto;

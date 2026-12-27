@@ -1654,6 +1654,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } else { %><fmt:message key="ViewScript.msgPrint"/><% } %>
                 </button>
                 <output id="printNotice" hidden><fmt:message key="carlosrx.print.dialogOpened"/></output>
+                <p id="compactOverflow" role="alert" hidden><fmt:message key="carlosrx.print.compactOverflow"/></p>
                 <output id="rxPreviewLoading" <%= previewAvailable ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
                 <p id="faxPreviewChanged" role="alert" hidden><fmt:message key="ViewScript.msgFaxPreviewChanged"/></p>
                 <% if (props.isRxFaxEnabled()) {
