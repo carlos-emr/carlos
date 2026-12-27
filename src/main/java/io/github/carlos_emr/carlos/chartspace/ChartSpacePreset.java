@@ -37,15 +37,15 @@ public enum ChartSpacePreset {
 
     /**
      * The legacy eChart's arrangement: the four history boxes above the notes; Family Doctor,
-     * Preventions, Ticklers, Messenger, Documents, Labs, HRM, Measurements, Consultations, Forms and
-     * eForms on the left; Disease Registry, Family History, Allergies, Medications, Other Meds, Risk
+     * Preventions, Ticklers, Messenger, Documents, Labs, HRM, Measurements, Consultations, eConsults, Forms
+     * and eForms on the left; Disease Registry, Family History, Allergies, Medications, Other Meds, Risk
      * Factors, the issue lists, Decision Support Alerts and the Health Care Team on the right. The
      * default for a clinic that has chosen nothing.
      */
     FAMILY_PRACTICE("familyPractice",
             List.of("socialHistory", "medicalHistory", "concerns", "reminders"),
             List.of("familyDoctor", "preventions", "ticklers", "messenger", "documents", "labs", "hrm", "measurements",
-                    "consultations", "forms", "eforms"),
+                    "consultations", "econsults", "forms", "eforms"),
             List.of("diseaseRegistry", "familyHistory", "allergies", "medications", "otherMeds", "riskFactors",
                     "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
             Map.of()),
@@ -59,7 +59,7 @@ public enum ChartSpacePreset {
     EYE_CARE("eyeCare",
             List.of("medicalHistory", "concerns", "familyHistory", "reminders"),
             List.of(),
-            List.of("allergies", "medications", "labs", "documents", "consultations", "measurements", "forms",
+            List.of("allergies", "medications", "labs", "documents", "consultations", "econsults", "measurements", "forms",
                     "eforms", "ticklers", "preventions", "socialHistory", "otherMeds", "riskFactors", "familyDoctor",
                     "messenger", "hrm", "diseaseRegistry", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
             Map.ofEntries(Map.entry("preventions", ChartSpaceBoxMode.TUCK), Map.entry("socialHistory", ChartSpaceBoxMode.TUCK),
@@ -82,7 +82,7 @@ public enum ChartSpacePreset {
     CARDIOLOGY("cardiology",
             List.of("socialHistory", "medicalHistory", "concerns", "reminders"),
             List.of("familyDoctor", "preventions", "ticklers", "messenger", "documents", "labs", "hrm", "measurements",
-                    "consultations", "forms", "eforms"),
+                    "consultations", "econsults", "forms", "eforms"),
             List.of("w1", "w2", "w3", "w4", "w5", "w6", "w7", "diseaseRegistry", "familyHistory", "allergies",
                     "medications", "otherMeds", "riskFactors", "unresolvedIssues", "resolvedIssues", "dsAlerts", "careTeam"),
             Map.ofEntries(Map.entry("preventions", ChartSpaceBoxMode.OFF), Map.entry("socialHistory", ChartSpaceBoxMode.OFF),

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -10,42 +11,57 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.daos.security.SecroleDaoImpl;
 import io.github.carlos_emr.carlos.model.security.Secrole;
-import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.services.security.RolesManagerImpl;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-/** Canonical group-note display requires an active assignment of the reporter's role. */
+/**
+ * With programs on, a group note is shown only with an active assignment of the reporter's role.
+ * While programs are off no role is recorded, and whoever may open the chart reads its group notes.
+ */
 @Tag("unit")
 @Tag("security")
 class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     private CaseManagementView2Action action;
     private SecUserRoleDao heldRoles;
     private DemographicDao demographics;
+    private CaseManagementNoteDAO notes;
     private LoggedInInfo user;
     private CaseManagementNote note;
+    private MockedStatic<CarlosProperties> programsOn;
 
     @BeforeEach
     void prepare() {
         action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
         heldRoles = mock(SecUserRoleDao.class);
         demographics = mock(DemographicDao.class);
-        CaseManagementNoteDAO notes = mock(CaseManagementNoteDAO.class);
+        notes = mock(CaseManagementNoteDAO.class);
         GroupNoteDao groups = mock(GroupNoteDao.class);
-        RolesManager reporters = mock(RolesManager.class);
+        // The real lookup, because it refuses a number that is not positive.
+        EntityManager storedRoles = mock(EntityManager.class);
+        SecroleDaoImpl roleDao = new SecroleDaoImpl();
+        ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
+        RolesManagerImpl reporters = new RolesManagerImpl();
+        reporters.setSecroleDao(roleDao);
         ReflectionTestUtils.setField(action, "secUserRoleDao", heldRoles);
         ReflectionTestUtils.setField(action, "demographicDao", demographics);
         ReflectionTestUtils.setField(action, "caseManagementNoteDao", notes);
@@ -67,7 +83,20 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         when(notes.getNote(502L)).thenReturn(note);
         Secrole doctor = new Secrole();
         doctor.setRoleName("doctor");
-        when(reporters.getRole("1")).thenReturn(doctor);
+        when(storedRoles.find(Secrole.class, 1L)).thenReturn(doctor);
+    }
+
+    /** The released configuration keeps programs off; the role rules stay covered for a clinic that has them on. */
+    private void turnProgramsOn() {
+        CarlosProperties settings = spy(CarlosProperties.getInstance());
+        when(settings.isProgramsEnabled()).thenReturn(true);
+        programsOn = mockStatic(CarlosProperties.class);
+        programsOn.when(CarlosProperties::getInstance).thenReturn(settings);
+    }
+
+    @AfterEach
+    void releasePrograms() {
+        if (programsOn != null) programsOn.close();
     }
 
     private SecUserRole role(String name, boolean active) {
@@ -81,6 +110,18 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ArrayList<NoteDisplay> visible = new ArrayList<>();
         ReflectionTestUtils.invokeMethod(action, "addGroupNotes", user, visible, 101, null);
         return visible;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTellTheLinkedChart_whetherTheNoteHasANewerVersion(boolean savedAgain) {
+        when(heldRoles.getUserRoles("4249")).thenReturn(List.of(role("doctor", true)));
+        when(notes.getSupersededNoteIds(List.of(502L))).thenReturn(savedAgain ? Set.of(502L) : Set.of());
+
+        try (var displays = mockConstruction(NoteDisplayLocal.class)) {
+            assertThat(display()).hasSize(1);
+            verify(displays.constructed().getFirst()).setNewerRevision(savedAgain);
+        }
     }
 
     @Test
@@ -138,12 +179,39 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldHideLinkedDoctorNote_whenOnlyTheNurseAssignmentIsActive() {
+        turnProgramsOn();
         when(heldRoles.getUserRoles("4249")).thenReturn(List.of(role("doctor", false), role("nurse", true)));
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
             assertThat(display()).isEmpty();
             assertThat(displays.constructed()).isEmpty();
             verify(demographics, never()).getDemographic(anyString());
             assertThat(note.getDemographic_no()).isEqualTo("202");
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", "1", "9"})
+    void shouldShowTheGroupNote_whateverItsReporterRoleWhileProgramsAreOff(String reporterRole) {
+        when(heldRoles.getUserRoles("4249")).thenReturn(List.of(role("nurse", true)));
+        note.setReporter_caisi_role(reporterRole);
+        try (var displays = mockConstruction(NoteDisplayLocal.class)) {
+            assertThat(display()).containsExactlyElementsOf(displays.constructed()).hasSize(1);
+            verify(displays.constructed().getFirst()).setReadOnly(true);
+            verify(displays.constructed().getFirst()).setGroupNote(true);
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", "-1", "doctor", "9"})
+    void shouldHideTheGroupNote_withoutAKnownReporterRoleWhenProgramsAreOn(String reporterRole) {
+        turnProgramsOn();
+        when(heldRoles.getUserRoles("4249")).thenReturn(List.of(role("doctor", true)));
+        note.setReporter_caisi_role(reporterRole);
+        try (var displays = mockConstruction(NoteDisplayLocal.class)) {
+            assertThat(display()).isEmpty();
+            assertThat(displays.constructed()).isEmpty();
         }
     }
 }

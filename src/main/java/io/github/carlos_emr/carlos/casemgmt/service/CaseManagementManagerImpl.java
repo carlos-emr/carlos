@@ -1156,14 +1156,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                                  Integer openedDraftId) {
         // The public manager transaction owns both operations. Calling the delete and insert
         // separately from an action committed the deletion even when the replacement failed.
-        if (usesClinicDraft(programId)) {
-            int patient = Integer.parseInt(demographicNo);
-            int reference = StringUtils.isEmpty(noteId) ? 0 : Integer.parseInt(noteId);
-            Integer previous = clinicDraftId(providerNo, patient, reference, openedDraftId);
-            if (previous != null) caseManagementTmpSaveDao.removeCaptured(previous);
-        } else {
-            deleteTmpSave(providerNo, demographicNo, programId);
-        }
+        int patient = Integer.parseInt(demographicNo);
+        int reference = StringUtils.isEmpty(noteId) ? 0 : Integer.parseInt(noteId);
+        removeDrafts(draftsToRemove(providerNo, patient, programId, reference, openedDraftId));
         return persistDraft(providerNo, demographicNo, programId, noteId, note);
     }
 
@@ -1202,10 +1197,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public void deleteTmpSave(String providerNo, String demographicNo, String programId) {
-        Integer intDemoNo = ConversionUtils.fromIntString(demographicNo);
         if (usesClinicDraft(programId)) return;
-        Integer intProgramId = ConversionUtils.fromIntString(programId);
-        caseManagementTmpSaveDao.remove(providerNo, intDemoNo, intProgramId);
+        removeDrafts(draftsToRemove(providerNo, ConversionUtils.fromIntString(demographicNo), programId, 0, null));
     }
 
     @Override
@@ -1219,11 +1212,39 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return "0".equals(programId) && !properties.isProgramsEnabled() && !properties.isFacilityFilteringEnabled();
     }
 
-    private Integer captureClinicDraftForSave(CaseManagementNote submitted, String programId, Integer openedDraftId) {
-        if (!usesClinicDraft(programId)) return null;
+    // Chosen before the revision is stored: afterwards the editor's own draft belongs to an older version, too.
+    private List<Integer> captureDraftsForSave(CaseManagementNote submitted, String programId, Integer openedDraftId) {
+        if (programId == null) return List.of();
         long reference = submitted.getId() == null ? 0 : submitted.getId();
-        return clinicDraftId(submitted.getProviderNo(), Integer.parseInt(submitted.getDemographic_no()), reference,
-                openedDraftId);
+        return draftsToRemove(submitted.getProviderNo(), ConversionUtils.fromIntString(submitted.getDemographic_no()),
+                programId, reference, openedDraftId);
+    }
+
+    /**
+     * The drafts an editor leaves behind when it stores this note or a new draft of it. In a program,
+     * or with facility filtering, those are all the provider's drafts for the patient, except another
+     * editor's text for an older version of a note. It can no longer be saved there, so the chart
+     * shows it for copying until the provider discards it.
+     */
+    private List<Integer> draftsToRemove(String provider, int patient, String programId, long reference,
+                                         Integer openedDraftId) {
+        if (usesClinicDraft(programId)) {
+            Integer draft = clinicDraftId(provider, patient, reference, openedDraftId);
+            return draft == null ? List.of() : List.of(draft);
+        }
+        return caseManagementTmpSaveDao.findInProgram(provider, patient, ConversionUtils.fromIntString(programId)).stream()
+                .filter(draft -> isDraftOfEditor(draft, reference, openedDraftId) || getNewerRevision(draft) == null)
+                .map(CaseManagementTmpSave::getId).toList();
+    }
+
+    // The editor can itself stand on an older version. An older client does not say which draft is its own.
+    private static boolean isDraftOfEditor(CaseManagementTmpSave draft, long reference, Integer openedDraftId) {
+        return openedDraftId == null ? Objects.requireNonNullElse(draft.getNoteId(), 0) == reference
+                : openedDraftId.equals(draft.getId());
+    }
+
+    private void removeDrafts(List<Integer> drafts) {
+        drafts.forEach(caseManagementTmpSaveDao::removeCaptured);
     }
 
     // Multiple independent drafts may refer to the same note (including zero for a new note).
@@ -1245,19 +1266,46 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return null;
     }
 
-    private void clearSavedDraft(CaseManagementNote note, String programId, Integer capturedDraft) {
-        if (usesClinicDraft(programId)) {
-            if (capturedDraft != null) caseManagementTmpSaveDao.removeCaptured(capturedDraft);
-        } else if (programId != null) {
-            deleteTmpSave(note.getProviderNo(), note.getDemographic_no(), programId);
-        }
-    }
-
     @Override
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId) {
         Date since = draftCutoff();
         return since == null ? restoreTmpSave(providerNo, demographicNo, programId)
                 : restoreTmpSave(providerNo, demographicNo, programId, since);
+    }
+
+    @Override
+    public CaseManagementTmpSave getTmpSaveOfNote(String providerNo, String demographicNo, String programId, long noteId) {
+        if (noteId <= 0 || !StringUtils.isNumeric(demographicNo) || !StringUtils.isNumeric(programId)) return null;
+        Integer patient = Integer.valueOf(demographicNo);
+        Date since = draftCutoff();
+        boolean skipEmpty = CarlosProperties.getInstance().isPropertyActive("encounter.remove_empty_tmp_notes");
+        List<CaseManagementTmpSave> latestFirst = usesClinicDraft(programId)
+                ? caseManagementTmpSaveDao.findClinicDrafts(providerNo, patient)
+                : caseManagementTmpSaveDao.findInProgram(providerNo, patient, Integer.valueOf(programId)).reversed();
+        List<CaseManagementTmpSave> restorable = latestFirst.stream()
+                .filter(draft -> since == null || draft.getUpdateDate() != null && !draft.getUpdateDate().before(since))
+                .filter(draft -> !skipEmpty || caseManagementTmpSaveDao.noteHasContent(draft.getId()))
+                .toList();
+        return restorable.stream().filter(draft -> draft.getNoteId() != null && draft.getNoteId() == noteId).findFirst()
+                .or(() -> restorable.stream().filter(draft -> isEarlierVersionOf(noteId, draft)).findFirst())
+                .orElse(null);
+    }
+
+    private boolean isEarlierVersionOf(long noteId, CaseManagementTmpSave draft) {
+        CaseManagementNote newest = getNewerRevision(draft);
+        return newest != null && newest.getId() == noteId;
+    }
+
+    @Override
+    public CaseManagementNote getNewerRevision(CaseManagementTmpSave draft) {
+        if (draft == null || draft.getNoteId() == null || draft.getNoteId() <= 0) return null;
+        CaseManagementNote original = caseManagementNoteDAO.getNote(draft.getNoteId().longValue());
+        // A legacy note without a uuid has no revisions, and a blank uuid would match unrelated notes.
+        if (original == null || StringUtils.isBlank(original.getUuid())) return null;
+        CaseManagementNote newest = caseManagementNoteDAO.getMostRecentNote(original.getUuid());
+        if (newest == null || Objects.equals(newest.getId(), original.getId())
+                || !String.valueOf(draft.getDemographicNo()).equals(newest.getDemographic_no())) return null;
+        return newest;
     }
 
     private static Date draftCutoff() {
@@ -2039,7 +2087,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // Lock and validate the revision before issue writes. Keep the submitted note
         // and issue identities untouched so the same editor can retry a failed commit.
         CaseManagementNote previous = previousRevision(submitted);
-        Integer capturedDraft = captureClinicDraftForSave(submitted, originatingProgram, openedDraftId);
+        List<Integer> capturedDrafts = captureDraftsForSave(submitted, originatingProgram, openedDraftId);
         CaseManagementNote note = submitted.copyForRevision();
         note.setId(submitted.getId());
         note.setRevision(revisionAfter(previous));
@@ -2077,7 +2125,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // New issue IDs affect hashing; assemble the selected set after persistence.
         note.setIssues(new LinkedHashSet<>(selected));
         note = saveNoteRevisionSimple(note);
-        clearSavedDraft(note, originatingProgram, capturedDraft);
+        removeDrafts(capturedDrafts);
         return new CompactSaveResult(note, List.copyOf(issues));
     }
 
@@ -2567,7 +2615,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             try {
                 Appointment appointment = appointmentDao.find(Integer.parseInt(appointmentNo));
                 encounterText = "[" + UtilDateUtilities.DateToString(appointment.getAppointmentDate(),
-                        "dd-MMM-yyyy", locale) + " .: " + appointment.getReason() + "] \n";
+                        "dd-MMM-yyyy", locale) + " .: " + StringUtils.defaultString(appointment.getReason()) + "] \n";
                 note.setAppointmentNo(Integer.parseInt(appointmentNo));
             } catch (Exception e) {
                 logger.error("error parsing appointmentNo", e);
@@ -2712,7 +2760,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
         ProgramManager programManager = usePrograms ? SpringUtils.getBean(ProgramManager.class) : null;
         CaseManagementNote retained = previousRevision(note);
-        Integer capturedDraft = captureClinicDraftForSave(submitted, origin.program(), origin.openedDraftId());
+        List<Integer> capturedDrafts = captureDraftsForSave(submitted, origin.program(), origin.openedDraftId());
 
         Long oldNoteId = note.getId();
         if (removedIssue != null) removeUnusedIssue(note, removedIssue);
@@ -2749,7 +2797,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         // A shared note keeps its original program. Draft cleanup belongs to the chart
         // that submitted the revision and must commit in the same transaction.
-        clearSavedDraft(note, origin.program(), capturedDraft);
+        removeDrafts(capturedDrafts);
 
         if (oldNoteId != null) copyCms4Link(oldNoteId, note);
 

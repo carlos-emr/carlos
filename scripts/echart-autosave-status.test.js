@@ -461,6 +461,52 @@ test('periodic backup replaces an acknowledged nonempty draft when the clinician
   assert.equal(h.context.origCaseNote, '', 'draft acknowledgments must not alter explicit-save tracking');
 });
 
+test('drafts go on while the fields of an opened note have not come, and after they came late', () => {
+  const h = modern();
+  const date = h.elements.observationDate;
+  delete h.elements.observationDate;
+  h.context.origObservationDate = 'the date of the note before this one';
+  h.editor.value = 'saved';
+  h.context.backup();
+  assert.equal(h.requests.length, 0, 'nothing is typed yet');
+  assert.equal(h.timers.length, 1);
+
+  h.editor.value = 'FAKE text typed after the first turn';
+  h.timers.shift()();
+  assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), 'FAKE text typed after the first turn');
+  h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
+  h.timers.shift()();
+  assert.equal(h.requests.length, 1, 'a stored text is not sent again');
+
+  h.elements.observationDate = date;
+  h.context.origObservationDate = date.value;
+  h.timers.shift()();
+  assert.equal(h.requests.length, 1);
+  date.value = 'yesterday';
+  h.timers.shift()();
+  assert.equal(h.requests.length, 2, 'a changed date is still noticed');
+  assert.equal(h.timers.length, 1);
+});
+
+for (const [note, noteId, lost] of [['a saved', '501', true], ['a new', '0', false]]) {
+  test(`while the fields of ${note} note are missing, a refusal that names a lost lock ${lost ? 'counts' : 'is only a draft to send again'}`, () => {
+    const h = modern();
+    delete h.elements.observationDate;
+    h.context.document.forms.caseManagementEntryForm.noteId.value = noteId;
+    let reloads = 0;
+    h.context.reloadMissingNoteFields = () => { reloads++; };
+    h.context.backup();
+    h.requests[0].options.onFailure({
+      status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null
+    });
+    h.requests[0].options.onComplete();
+    assert.equal(h.context.lostNoteLock, lost);
+    assert.equal(reloads, lost ? 0 : 1);
+    h.timers.shift()();
+    assert.equal(h.requests.length, lost ? 1 : 2);
+  });
+}
+
 test('periodic backup remembers the submitted text when the editor changes before the response arrives', () => {
   const h = modern(); h.context.origCaseNote = '';
   h.editor.value = 'In-flight text'; h.context.backup();
@@ -659,6 +705,32 @@ for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]
   }
 }
 
+for (const lockPending of ['true', 'false']) {
+  test(`legacy editor ${lockPending === 'true' ? 'opened by a plain link sends no draft before its first change' : 'that holds its lock keeps saving drafts'}`, () => {
+    const h = legacy();
+    const form = { dataset: { lockPending }, listeners: {},
+      addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); } };
+    h.context.document.caseManagementEntryForm = form;
+    h.context.window.opener = { location: { reload() {} } };
+    const init = legacySource.indexOf('        function init()');
+    vm.runInContext(legacySource.slice(init, legacySource.indexOf('        function restore()', init)), h.context);
+    h.context.init();
+
+    h.timers.at(-1)();
+    assert.equal(h.requests.length, lockPending === 'true' ? 0 : 1);
+    if (lockPending === 'false') return;
+    h.editor.value = 'Changed text';
+    form.listeners.input[0]();
+    form.listeners.change[0]();
+    assert.equal(h.requests.length, 1, 'the first change alone saves a draft, which locks the note');
+    assert.equal(new URLSearchParams(h.requests[0].body).get('note'), 'Changed text');
+    h.requests[0].finish(200, {});
+    assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+    h.timers.at(-1)();
+    assert.equal(h.requests.length, 2, 'later drafts follow the timer');
+  });
+}
+
 for (const code of [0, 403, 500]) {
   test(`legacy HTTP ${code} failure is visible and retries once without losing text or scheduling duplicate timers`, () => {
     const h = legacy(); h.context.autoSave(); h.context.autoSave();
@@ -828,7 +900,7 @@ function editorAfterLostLock(kind, accepted) {
     changeToView: () => { switchAttempts++; return accepted; },
     createNoteTextarea: (id, value) => ({id, value: value || 'FAKE later note', focus() {}}),
     setCaretPosition() {},
-    newNoteCounter: 0, reason: 'FAKE later note',
+    newNoteCounter: 0, reason: 'FAKE later note', notesFirstPageLoading: false,
     NoteisLocked: () => 'unlocked',
     Element: {remove: id => {delete h.elements[id];}, stopObserving() {}, observe() {}},
     fullView() {}, fetchNote: (_id, _target, openEditor) => openEditor('FAKE later note'),
@@ -838,7 +910,7 @@ function editorAfterLostLock(kind, accepted) {
     jQuery: () => jquery, ctx: '/carlos', fullChart: 'false',
     alert: value => alerts.push(value),
     validDate: () => true, caisiEnabled: false, providerNo: '999998',
-    noteLockLostError: 'Lock lost; copy the text and reopen the chart.',
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Lock lost; copy the text and reopen the chart.',
     Form: {serialize: current => new URLSearchParams({
       noteId: String(current.noteId.value), note: h.elements[h.context.caseNote].value,
     }).toString()},

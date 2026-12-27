@@ -48,6 +48,7 @@ public class NoteDisplayLocal implements NoteDisplay {
     private boolean editable = false;
     private boolean readonly;
     private boolean groupNote;
+    private boolean newerRevision;
     private String location;
     private boolean isCpp = false;
 
@@ -261,6 +262,15 @@ public class NoteDisplayLocal implements NoteDisplay {
 
     public void setGroupNote(boolean groupNote) {
         this.groupNote = groupNote;
+    }
+
+    @Override
+    public boolean hasNewerRevision() {
+        return newerRevision;
+    }
+
+    public void setNewerRevision(boolean newerRevision) {
+        this.newerRevision = newerRevision;
     }
 
     public void setLocation(String location) {

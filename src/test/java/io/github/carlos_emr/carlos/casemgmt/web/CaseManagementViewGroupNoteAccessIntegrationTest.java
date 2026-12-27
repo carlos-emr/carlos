@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -131,8 +130,12 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
                 "SELECT * FROM casemgmt_note WHERE note_id=:id").setParameter("id", note.getId()).getSingleResult());
     }
 
-    @Test
-    void shouldExpandTheActualVisibleGroupNote_withoutChangingItsOwnerOrApplyingAnUnrelatedProgramFilter() throws Exception {
+    /** The note editor stores reporter role 0 while programs are off; older notes carry the number of a real role. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "0"})
+    void shouldExpandTheActualVisibleGroupNote_withoutChangingItsOwnerOrApplyingAnUnrelatedProgramFilter(
+            String reporterRole) throws Exception {
+        note.setReporter_caisi_role(reporterRole);
         List<Object> before = storedRow();
         ArrayList<NoteDisplay> visible = new ArrayList<>();
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
