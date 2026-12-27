@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 176,
-    "lines": 97.72727272727273,
-    "instructions": 96.8361581920904,
-    "branches": 90.625,
-    "sourceBlob": "4562e39478a684324a71327e3ab7d3e5cdaee2fb"
+    "executableLines": 203,
+    "lines": 98.0295566502463,
+    "instructions": 97.27361246348588,
+    "branches": 93.06930693069307,
+    "sourceBlob": "451d60589c28b32be04a78fbe23d4cc6a80f0142"
   },
-  "evidenceSha256": "5a9380a5de13d6c8542532e227289175852fe6f4224a63cf3ab38ebd9de9e041"
+  "evidenceSha256": "a09f2f3b34b8c6e012c8ce8f1012f67ad2eecc97aa759ddba69629e15b448edc"
 }
