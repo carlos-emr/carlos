@@ -1,0 +1,4 @@
+# Both entries are the SHA-256 of scripts/check-war-container-apis.test.js
+# in the named commit's release manifest. Keep future manifest changes scanned.
+310da55e0c9eef2b24c4a329537ec42c16043384:docs/testing/release-2026.08-node-cases.json:generic-api-key:129
+5ee1835c4ffdf5787bcfb1b1007db9d60e87811d:docs/testing/release-2026.08-node-cases.json:generic-api-key:129
