@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
-import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -112,10 +111,11 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "DIRECT_MESSAGING_DISABLED");
         }
         EReferralConfig config = configOpt.get();
-        String targetUrl = resolveDirectPartnerEndpoint(config);
-        if (targetUrl == null) {
+        Optional<String> endpoint = config.directPartnerEndpoint();
+        if (endpoint.isEmpty()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "PARTNER_ENDPOINT_UNCONFIGURED");
         }
+        String targetUrl = endpoint.get();
         Optional<EReferralEventCode> eventOpt = EReferralEventCode.fromCode(entry.getEventCode());
         if (eventOpt.isEmpty()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "UNSUPPORTED_EVENT_CODE");
@@ -179,7 +179,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             // A locally staged reconciliation is a status update. The incoming correction
             // carries the partner's header, clinical notes and potentially an obsolete status.
             boolean reconciliation = eventCode == EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST
-                    && headerId != null && headerId.startsWith(EReferralWorkflowService.RECONCILIATION_HEADER_PREFIX);
+                    && headerId != null && headerId.startsWith(EReferralMessageLog.RECONCILIATION_HEADER_PREFIX);
             if (!reconciliation && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST
                     && req.getPayloadJson() != null && !req.getPayloadJson().isBlank()) {
                 return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
@@ -193,7 +193,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                     throw new EReferralMessageValidationException(409, "conflict", "RECONCILIATION_SUPERSEDED",
                             "The referral has closed or requires a new correction review");
                 }
-                srStub.setSubject(messagingService.verifiedReconciliationSubject(req, config));
+                srStub.setSubject(messagingService.verifiedReconciliationSubject(req, config, headerId));
                 srStub.setStatus(FhirR4RestResourceMapper.parseServiceRequestStatus(req.getStatus()));
             } else {
                 srStub.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
@@ -266,15 +266,5 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             }
         }
         return "https://carlos.local/fhir/r4";
-    }
-
-    private static String resolveDirectPartnerEndpoint(EReferralConfig config) {
-        // Only route server-to-server PHI + partner bearer credentials to an explicitly configured
-        // HTTPS messaging endpoint; never fall back to browser launch allowed_partner_origins.
-        String pccg = config.getPccgEndpointUrl();
-        if (pccg != null && pccg.trim().startsWith("https://")) {
-            return pccg.trim();
-        }
-        return null;
     }
 }

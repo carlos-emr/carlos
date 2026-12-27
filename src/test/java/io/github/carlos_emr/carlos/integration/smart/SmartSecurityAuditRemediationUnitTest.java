@@ -2089,7 +2089,7 @@ class SmartSecurityAuditRemediationUnitTest {
             // L-3: ViewEReferralDetail2Action fails closed with SecurityException when demographicNo <= 0!
             ViewEReferralDetail2Action viewAction = new ViewEReferralDetail2Action(
                     sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
-                    mock(EReferralQuestionnaireResponseDao.class));
+                    mock(EReferralQuestionnaireResponseDao.class), mock(EReferralConfigDao.class));
             viewAction.setServiceRequestId("FAKE-sr-baddemo");
             assertThatThrownBy(viewAction::execute).isInstanceOf(SecurityException.class);
 

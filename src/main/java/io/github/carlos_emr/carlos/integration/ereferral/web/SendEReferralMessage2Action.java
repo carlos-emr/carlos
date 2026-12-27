@@ -166,7 +166,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
             return NONE;
         }
 
-        Boolean persisted = persistMessageAtomically(providerNo);
+        Boolean persisted = persistMessageAtomically(providerNo, entity);
         if (!Boolean.TRUE.equals(persisted)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -176,19 +176,25 @@ public class SendEReferralMessage2Action extends ActionSupport {
         return NONE;
     }
 
-    private Boolean persistMessageAtomically(String providerNo) {
+    private Boolean persistMessageAtomically(String providerNo, EReferralRequest authorized) {
         if (transactionTemplate != null) {
-            return transactionTemplate.execute(status -> persistLockedMessage(providerNo));
+            return transactionTemplate.execute(status -> persistLockedMessage(providerNo, authorized));
         }
-        return persistLockedMessage(providerNo);
+        return persistLockedMessage(providerNo, authorized);
     }
 
-    private Boolean persistLockedMessage(String providerNo) {
+    private Boolean persistLockedMessage(String providerNo, EReferralRequest authorized) {
         Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId);
         if (lockedOpt.isEmpty() || !lockedOpt.get().allowsMessaging()) {
             return Boolean.FALSE;
         }
         EReferralRequest entity = lockedOpt.get();
+        // Do not record a sent message if the chart changed or no direct route can deliver it.
+        if (!Objects.equals(entity.getId(), authorized.getId())
+                || !Objects.equals(entity.getDemographicNo(), authorized.getDemographicNo())
+                || configDao.findSingleton().flatMap(EReferralConfig::directPartnerEndpoint).isEmpty()) {
+            return Boolean.FALSE;
+        }
         boolean isRmsTarget = EReferralActorRole.RMS_TARGET.getWireCode().equals(entity.getActorRole());
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         String fhirCommId = "comm-" + UUID.randomUUID();
@@ -204,34 +210,24 @@ public class SendEReferralMessage2Action extends ActionSupport {
         comm.setLastUpdateDate(now);
         communicationDao.persist(comm);
 
-        Optional<EReferralConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isPresent() && isOutboundDeliveryConfigured(configOpt.get())) {
-            EReferralEventCode eventCode = isRmsTarget
-                    ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
-                    : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
-            EReferralMessageLog staged = new EReferralMessageLog();
-            staged.setMessageHeaderId("mh-" + fhirCommId);
-            staged.setEventCode(eventCode.getCode());
-            staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
-            staged.setServiceRequestRef(entity.getFhirServiceRequestId());
-            staged.setCorrelationId(UUID.randomUUID().toString());
-            staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-            staged.setRetryCount(0);
-            staged.setNextRetryAt(now);
-            staged.setDeadLettered(false);
-            staged.setCreatedAt(now);
-            staged.setLastUpdateUser(providerNo);
-            staged.setLastUpdateDate(now);
-            messageLogDao.persist(staged);
-        }
+        EReferralEventCode eventCode = isRmsTarget
+                ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
+                : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
+        EReferralMessageLog staged = new EReferralMessageLog();
+        staged.setMessageHeaderId("mh-" + fhirCommId);
+        staged.setEventCode(eventCode.getCode());
+        staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        staged.setServiceRequestRef(entity.getFhirServiceRequestId());
+        staged.setCorrelationId(UUID.randomUUID().toString());
+        staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        staged.setRetryCount(0);
+        staged.setNextRetryAt(now);
+        staged.setDeadLettered(false);
+        staged.setCreatedAt(now);
+        staged.setLastUpdateUser(providerNo);
+        staged.setLastUpdateDate(now);
+        messageLogDao.persist(staged);
         return Boolean.TRUE;
-    }
-
-    private static boolean isOutboundDeliveryConfigured(EReferralConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && config.getPccgEndpointUrl().trim().startsWith("https://");
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

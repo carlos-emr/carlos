@@ -634,8 +634,10 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             hibernateTemplate.flush();
             assertThat(demographicDao.searchByNormalizedHealthCard(hin))
                     .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
-            assertThat(demographicDao.searchByNormalizedHealthCard("Qz" + uniquePrefix))
-                    .extracting(Demographic::getDemographicNo).containsExactly(demo1.getDemographicNo());
+            for (String prefix : java.util.List.of("Qz", "QZ", "qz")) {
+                assertThat(demographicDao.searchByNormalizedHealthCard(prefix + uniquePrefix))
+                        .extracting(Demographic::getDemographicNo).containsExactly(demo1.getDemographicNo());
+            }
             assertThat(demographicDao.searchByNormalizedHealthCard(null)).isEmpty();
             assertThat(demographicDao.searchByNormalizedHealthCard(" ")).isEmpty();
         }

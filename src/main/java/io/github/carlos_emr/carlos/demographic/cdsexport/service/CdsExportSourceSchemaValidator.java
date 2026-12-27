@@ -135,7 +135,7 @@ public final class CdsExportSourceSchemaValidator {
     private static final CdsExportTableSchemaDto.Column FHIR_HIN_INDEX =
             new CdsExportTableSchemaDto.Column(
                     "fhir_hin", "varchar(20)", "YES", "utf8mb4", "utf8mb4_bin",
-                    "regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]','')");
+                    "ucase(regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]',''))");
 
     public String verify(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {

@@ -45,9 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class EReferralWorkflowService {
 
-    /** Identifies locally staged status updates whose stored payload is the incoming correction. */
-    public static final String RECONCILIATION_HEADER_PREFIX = "mh-rec-";
-
     private final EReferralRequestDao requestDao;
     private final EReferralConfigDao configDao;
     private final EReferralMessageLogDao messageLogDao;
@@ -94,7 +91,7 @@ public class EReferralWorkflowService {
         if (requestDao.reconcileCorrectionIfActive(request.getFhirServiceRequestId(), providerNo, now) == 0) {
             return false;
         }
-        notifyAndAudit(locked.get(), providerNo, now, RECONCILIATION_HEADER_PREFIX,
+        notifyAndAudit(locked.get(), providerNo, now, EReferralMessageLog.RECONCILIATION_HEADER_PREFIX,
                 EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST,
                 "EREFERRAL_DATA_CORRECTION_RECONCILED");
         return true;
@@ -112,7 +109,7 @@ public class EReferralWorkflowService {
             EReferralRequest request, String providerNo, LocalDateTime now, String headerPrefix,
             EReferralEventCode event, String operation) {
         String correlationId = UUID.randomUUID().toString();
-        if (configDao.findSingleton().filter(EReferralWorkflowService::isDirectPartnerConfigured).isPresent()) {
+        if (configDao.findSingleton().flatMap(EReferralConfig::directPartnerEndpoint).isPresent()) {
             EReferralMessageLog staged = new EReferralMessageLog();
             staged.setMessageHeaderId(headerPrefix + UUID.randomUUID());
             staged.setEventCode(event.getCode());
@@ -130,12 +127,5 @@ public class EReferralWorkflowService {
         }
         auditService.recordSuccess(providerNo, request.getDemographicNo(), operation, "RMS_SOURCE",
                 null, correlationId, null);
-    }
-
-    private static boolean isDirectPartnerConfigured(EReferralConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && config.getPccgEndpointUrl().trim().startsWith("https://");
     }
 }

@@ -372,7 +372,17 @@ public class EReferralDirectMessagingService {
      * A logical Patient reference uses only a health number the sender already provided.
      * Bundle-local references cannot be reused in a different message.
      */
-    public Reference verifiedReconciliationSubject(EReferralRequest request, EReferralConfig config) {
+    public Reference verifiedReconciliationSubject(EReferralRequest request, EReferralConfig config, String headerId) {
+        // A worker may have claimed an older notification before a second correction was
+        // accepted and reconciled. Check its current row after loading the referral.
+        boolean current = messageLogDao.findByMessageHeaderId(headerId)
+                .filter(log -> EReferralMessageLog.OUTCOME_IN_FLIGHT.equals(log.getOutcome())
+                        || EReferralMessageLog.OUTCOME_RETRY_PENDING.equals(log.getOutcome()))
+                .isPresent();
+        if (!current) {
+            throw new EReferralMessageValidationException(409, ISSUE_CONFLICT, "RECONCILIATION_SUPERSEDED",
+                    "This reconciliation notification is no longer pending");
+        }
         ParsedMessage message;
         try {
             message = parseMessage(request.getPayloadJson());
@@ -681,6 +691,7 @@ public class EReferralDirectMessagingService {
         entity.setLastUpdateDate(now);
         requestDao.merge(entity);
         persistBundleQuestionnaireResponses(bundle, entity, actor, now);
+        messageLogDao.cancelSupersededReconciliations(entity.getFhirServiceRequestId(), actor, now);
 
         Bundle response = buildAcknowledgment(eventCode, header, endpoints, senderEndpoint,
                 srId, entity, "Data correction queued for clinician review");

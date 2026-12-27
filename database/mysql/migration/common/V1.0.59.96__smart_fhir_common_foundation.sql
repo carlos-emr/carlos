@@ -24,10 +24,11 @@
 
 -- Match the FHIR Patient projection without scanning the clinic for each identifier.
 -- Disable case folding inside the pattern so only ASCII letters/digits survive, even
--- with a case-insensitive source collation. Preserve legacy SELECT * and INSERT shapes.
+-- with a case-insensitive source collation. Fold the filtered key for case-insensitive
+-- cards such as Quebec RAMQ. Preserve legacy SELECT * and INSERT shapes.
 ALTER TABLE demographic
     ADD COLUMN IF NOT EXISTS fhir_hin VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin
-        GENERATED ALWAYS AS (REGEXP_REPLACE(hin, '(?-i)[^0-9A-Za-z]', '')) VIRTUAL INVISIBLE,
+        GENERATED ALWAYS AS (UPPER(REGEXP_REPLACE(hin, '(?-i)[^0-9A-Za-z]', ''))) VIRTUAL INVISIBLE,
     ADD INDEX IF NOT EXISTS idx_demographic_fhir_hin (fhir_hin);
 
 -- Ontario only. Retain a visit request across Task updates and the latest

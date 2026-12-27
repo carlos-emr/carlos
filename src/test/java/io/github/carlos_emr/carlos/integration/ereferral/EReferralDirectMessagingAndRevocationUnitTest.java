@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
@@ -737,7 +738,38 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         request.setDemographicNo(1001);
         request.setStatus("active");
         request.setPayloadJson(payload);
-        return messagingService.verifiedReconciliationSubject(request, configDao.findSingleton().orElseThrow());
+        EReferralMessageLog notification = new EReferralMessageLog();
+        notification.setOutcome(EReferralMessageLog.OUTCOME_IN_FLIGHT);
+        msgLogStore.put("mh-rec-first", notification);
+        return messagingService.verifiedReconciliationSubject(request, configDao.findSingleton().orElseThrow(),
+                "mh-rec-first");
+    }
+
+    @Test
+    void shouldCancelOlderNotificationsOnlyOnce_whenNewCorrectionIsReplayed() {
+        addReferralForPatient("1001");
+        String payload = EReferralMessageBundleBuilder.encode(correction(new Reference("Patient/1001"), null));
+        messagingService.processInboundMessage(payload, "fake-client", "999998", 1001, "corr-new");
+        var replay = messagingService.processInboundMessage(payload, "fake-client", "999998", 1001, "corr-replay");
+        assertThat(replay.idempotentReplay()).isTrue();
+        verify(messageLogDao).cancelSupersededReconciliations("fake-sr", "999998", LocalDateTime.now(fixedClock));
+    }
+
+    @Test
+    void shouldRejectClaimedNotification_whenNewerCorrectionHasAlreadyBeenReconciled() {
+        EReferralRequest request = new EReferralRequest();
+        request.setFhirServiceRequestId("fake-sr");
+        request.setDemographicNo(1001);
+        request.setStatus("active");
+        request.setPayloadJson(EReferralMessageBundleBuilder.encode(
+                correction(new Reference("Patient/external"), buildFakePatient("external"))));
+        EReferralMessageLog older = new EReferralMessageLog();
+        older.setOutcome(EReferralMessageLog.OUTCOME_CANCELLED);
+        msgLogStore.put("mh-rec-older", older);
+        assertThatThrownBy(() -> messagingService.verifiedReconciliationSubject(
+                request, configDao.findSingleton().orElseThrow(), "mh-rec-older"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                        ex -> assertThat(ex.getErrorCategory()).isEqualTo("RECONCILIATION_SUPERSEDED"));
     }
 
     @ParameterizedTest

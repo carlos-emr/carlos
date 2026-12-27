@@ -145,6 +145,7 @@ class SmartReferralDaoMariaDbIntegrationTest {
             var jdbc = legacySchema(database);
             jdbc.update("INSERT INTO demographic SELECT seq, LPAD(seq, 10, '0'), 'ON' FROM seq_1_to_1024");
             jdbc.update("INSERT INTO demographic VALUES (1025, '0123-456 789 AB', ' ca-on ')");
+            jdbc.update("INSERT INTO demographic VALUES (1026, 'aB-cD 1234 5678', 'QC')");
             new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
 
             assertThat(jdbc.queryForMap("EXPLAIN SELECT * FROM demographic WHERE fhir_hin=?"
@@ -157,6 +158,8 @@ class SmartReferralDaoMariaDbIntegrationTest {
                     .containsEntry("type", "range");
             assertThat(jdbc.queryForObject("SELECT hin FROM demographic WHERE fhir_hin=?", String.class, "0123456789AB"))
                     .isEqualTo("0123-456 789 AB");
+            assertThat(jdbc.queryForObject("SELECT hin FROM demographic WHERE fhir_hin=?", String.class, "ABCD12345678"))
+                    .isEqualTo("aB-cD 1234 5678");
             jdbc.update("UPDATE demographic SET hin = 'AB/123.45' WHERE demographic_no=1025");
             assertThat(jdbc.queryForObject("SELECT demographic_no FROM demographic WHERE fhir_hin=?",
                     Integer.class, "AB12345")).isEqualTo(1025);

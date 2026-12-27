@@ -49,6 +49,9 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     public static final String DIRECTION_INBOUND = "INBOUND";
     public static final String DIRECTION_OUTBOUND = "OUTBOUND";
 
+    /** Identifies locally staged status updates whose stored payload is the incoming correction. */
+    public static final String RECONCILIATION_HEADER_PREFIX = "mh-rec-";
+
     public static final String OUTCOME_PROCESSED = "PROCESSED";
     public static final String OUTCOME_SENT = "SENT";
     public static final String OUTCOME_RETRY_PENDING = "RETRY_PENDING";

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import jakarta.persistence.TypedQuery;
 import java.time.LocalDateTime;
@@ -108,7 +109,7 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
      * Atomically records the delivery outcome of an {@code IN_FLIGHT} outbound retry row only if
      * it still holds this worker's lease ({@code outcome = 'IN_FLIGHT' AND nextRetryAt = :leaseUntil}),
      * preventing a detached {@code merge()} from resurrecting rows concurrently marked
-     * {@code CANCELLED} by referral revocation.
+     * {@code CANCELLED} by referral revocation or a later correction.
      *
      * @param id             Long message log row id
      * @param leaseUntil     LocalDateTime lease timestamp acquired by {@link #claimForDelivery}
@@ -180,6 +181,51 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
                 .setParameter("outbound", EReferralMessageLog.DIRECTION_OUTBOUND)
                 .setParameter("pending", EReferralMessageLog.OUTCOME_RETRY_PENDING)
                 .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
+                .executeUpdate();
+    }
+
+    /**
+     * Retires undelivered reconciliation notifications under the referral lock. Each notification
+     * is rebuilt from the referral's current payload, which now belongs to a different correction.
+     */
+    public int cancelSupersededReconciliations(String serviceRequestRef, String actor, LocalDateTime now) {
+        if (serviceRequestRef == null || serviceRequestRef.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE EReferralMessageLog m SET m.outcome = :cancelled, m.nextRetryAt = NULL, "
+                        + "m.deadLettered = FALSE, m.errorCategory = 'RECONCILIATION_SUPERSEDED', "
+                        + "m.lastUpdateUser = :actor, m.lastUpdateDate = :now "
+                        + "WHERE m.serviceRequestRef = :srRef AND m.direction = :outbound "
+                        + "AND m.eventCode = :event AND m.messageHeaderId LIKE :prefix "
+                        + "AND m.outcome IN (:pending, :inFlight, :deadLetter)")
+                .setParameter("cancelled", EReferralMessageLog.OUTCOME_CANCELLED)
+                .setParameter("actor", actor != null ? actor : "system")
+                .setParameter("now", now)
+                .setParameter("srRef", serviceRequestRef)
+                .setParameter("outbound", EReferralMessageLog.DIRECTION_OUTBOUND)
+                .setParameter("event", EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode())
+                .setParameter("prefix", EReferralMessageLog.RECONCILIATION_HEADER_PREFIX + "%")
+                .setParameter("pending", EReferralMessageLog.OUTCOME_RETRY_PENDING)
+                .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
+                .setParameter("deadLetter", EReferralMessageLog.OUTCOME_DEAD_LETTER)
+                .executeUpdate();
+    }
+
+    /** Only requeue a row that is still a dead letter after acquiring the referral lock. */
+    public int requeueDeadLetterIfCurrent(long id, String actor, LocalDateTime now) {
+        return entityManager.createQuery(
+                "UPDATE EReferralMessageLog m SET m.outcome = :pending, m.nextRetryAt = :now, "
+                        + "m.deadLettered = FALSE, m.retryCount = 0, m.errorCategory = NULL, "
+                        + "m.lastUpdateUser = :actor, m.lastUpdateDate = :now "
+                        + "WHERE m.id = :id AND m.direction = :outbound "
+                        + "AND m.deadLettered = TRUE AND m.outcome = :deadLetter")
+                .setParameter("pending", EReferralMessageLog.OUTCOME_RETRY_PENDING)
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("id", id)
+                .setParameter("outbound", EReferralMessageLog.DIRECTION_OUTBOUND)
+                .setParameter("deadLetter", EReferralMessageLog.OUTCOME_DEAD_LETTER)
                 .executeUpdate();
     }
 

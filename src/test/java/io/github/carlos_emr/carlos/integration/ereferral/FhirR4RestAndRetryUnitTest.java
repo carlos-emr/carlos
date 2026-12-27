@@ -80,6 +80,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -346,11 +347,18 @@ class FhirR4RestAndRetryUnitTest {
         verify(audit).recordInTransaction(eq("retry-worker"), eq(null), eq("EREFERRAL_DEAD_LETTER_ALERT"),
                 any(), eq(null), eq("DEAD_LETTER"), eq("corr-retry-77"), eq("UPSTREAM_503"));
 
-        // Manual admin requeue clears dead-letter flag
+        // A concurrent cancellation must prevent both requeue and the success audit.
+        var requeueTime = LocalDateTime.now(fixedClock);
+        when(msgDao.requeueDeadLetterIfCurrent(77L, "999998", requeueTime)).thenReturn(0, 1);
+        assertThat(worker.requeueDeadLetterMessage(77L, "999998", "corr-stale")).isFalse();
+        verify(audit, never()).recordInTransaction(any(), any(), eq("EREFERRAL_ADMIN_REQUEUE"),
+                any(), any(), any(), any(), any());
+        verify(msgDao, never()).merge(any());
+
+        // A successful conditional update still records the manual requeue.
         assertThat(worker.requeueDeadLetterMessage(77L, "999998", "corr-requeue")).isTrue();
-        assertThat(pending.isDeadLettered()).isFalse();
-        assertThat(pending.getRetryCount()).isZero();
-        assertThat(pending.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        verify(audit).recordInTransaction(eq("999998"), eq(null), eq("EREFERRAL_ADMIN_REQUEUE"),
+                any(), eq(null), eq("REQUEUED"), eq("corr-requeue"), eq(null));
     }
 
     @Test
@@ -877,6 +885,20 @@ class FhirR4RestAndRetryUnitTest {
         }
 
         @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"   ", "/gateway/pccg", "http://partner.example.test/fhir",
+                "//partner.example.test/fhir", "https:/bad"})
+        void shouldSkipDirectRetry_whenEndpointIsMissingRelativeOrInvalid(String endpoint) {
+            config.setPccgEndpointUrl(endpoint);
+
+            var outcome = handler.attemptRedelivery(notification);
+
+            assertThat(outcome.delivered()).isFalse();
+            assertThat(outcome.errorCategory()).isEqualTo("PARTNER_ENDPOINT_UNCONFIGURED");
+            verifyNoInteractions(transport, messaging);
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"rejected", "completed", "entered-in-error", "data-correction-pending"})
         void shouldSkipReconciliation_whenLaterStatusSupersedesNotification(String status) {
             referral.setStatus(status);
@@ -891,7 +913,7 @@ class FhirR4RestAndRetryUnitTest {
 
         @Test
         void shouldRejectReconciliation_whenSubjectCannotBeVerified() {
-            when(messaging.verifiedReconciliationSubject(referral, config)).thenThrow(
+            when(messaging.verifiedReconciliationSubject(referral, config, notification.getMessageHeaderId())).thenThrow(
                     new EReferralMessageValidationException(
                             422, "invariant", "PATIENT_SUBJECT_MISMATCH", "Cannot verify reconciliation subject"));
 
@@ -900,7 +922,7 @@ class FhirR4RestAndRetryUnitTest {
             assertThat(outcome.delivered()).isFalse();
             assertThat(outcome.httpStatus()).isEqualTo(422);
             assertThat(outcome.errorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH");
-            verify(messaging).verifiedReconciliationSubject(referral, config);
+            verify(messaging).verifiedReconciliationSubject(referral, config, notification.getMessageHeaderId());
             verifyNoInteractions(transport);
         }
 
@@ -909,7 +931,8 @@ class FhirR4RestAndRetryUnitTest {
             referral.setStatus("unknown");
             var subject = new Reference().setType("Patient");
             subject.getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("9991112222");
-            when(messaging.verifiedReconciliationSubject(referral, config)).thenReturn(subject);
+            when(messaging.verifiedReconciliationSubject(referral, config, notification.getMessageHeaderId()))
+                    .thenReturn(subject);
             when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
                     new EReferralOutboundTransport.DeliveryResult(true, 200, notification.getMessageHeaderId(),
                             notification.getCorrelationId(), null, null, false));
@@ -1006,8 +1029,10 @@ class FhirR4RestAndRetryUnitTest {
         }
     }
 
-    @Test
-    void shouldDeliverExactBoundOutboundCommunication_whenMultipleOutboundAndInboundMessagesExist() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"https", "HTTPS", "hTtPs"})
+    void shouldDeliverExactBoundOutboundCommunication_whenMultipleOutboundAndInboundMessagesExist(
+            String scheme) throws Exception {
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
@@ -1021,7 +1046,8 @@ class FhirR4RestAndRetryUnitTest {
         cfg.setEnabled(true);
         cfg.setDirectMessagingEnabled(true);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
-        cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
+        String partnerUrl = scheme + "://pccg.example.test/Partner/fhir/r4/$process-message";
+        cfg.setPccgEndpointUrl(partnerUrl);
         EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
 
@@ -1094,7 +1120,7 @@ class FhirR4RestAndRetryUnitTest {
 
         java.util.List<String> sentPayloads = new java.util.ArrayList<>();
         var transport = mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.class);
-        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenAnswer(inv -> {
+        when(transport.redeliverViaDirectPartnerWithoutLogging(eq(partnerUrl), any(), any(), any())).thenAnswer(inv -> {
             org.hl7.fhir.r4.model.Bundle b = inv.getArgument(2);
             sentPayloads.add(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(b));
             return new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.DeliveryResult(

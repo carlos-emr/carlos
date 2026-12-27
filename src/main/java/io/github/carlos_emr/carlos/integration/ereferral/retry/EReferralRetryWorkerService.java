@@ -310,14 +310,10 @@ public class EReferralRetryWorkerService {
         }
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
                 .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
-        entry.setDeadLettered(false);
-        entry.setRetryCount(0);
-        entry.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-        entry.setNextRetryAt(now);
-        entry.setErrorCategory(null);
-        entry.setLastUpdateUser(adminProviderNo);
-        entry.setLastUpdateDate(now);
-        messageLogDao.merge(entry);
+        // A correction may have cancelled the row while we waited for the referral lock.
+        if (messageLogDao.requeueDeadLetterIfCurrent(messageLogId, adminProviderNo, now) != 1) {
+            return false;
+        }
 
         if (auditService != null) {
             auditService.recordInTransaction(

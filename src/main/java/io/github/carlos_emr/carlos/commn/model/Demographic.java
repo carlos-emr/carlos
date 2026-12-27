@@ -147,7 +147,7 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     /** Database-maintained search key for formatted cards. The issuer and raw HIN remain authoritative. */
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     @jakarta.persistence.Column(name = "fhir_hin", insertable = false, updatable = false,
-            columnDefinition = "varchar(20) generated always as (regexp_replace(hin, '(?-i)[^0-9A-Za-z]', ''))")
+            columnDefinition = "varchar(20) generated always as (upper(regexp_replace(hin, '(?-i)[^0-9A-Za-z]', '')))")
     private String fhirHin;
     /** Indexed search normalization; original HIN remains unchanged and independently auditable. */
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)

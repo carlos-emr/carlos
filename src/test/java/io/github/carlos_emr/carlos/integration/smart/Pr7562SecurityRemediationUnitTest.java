@@ -1410,7 +1410,7 @@ class Pr7562SecurityRemediationUnitTest {
         withStrutsContext(detReq, detResp, () -> {
             var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(
                     detailSec, onAvail, refReqDao, mock(EReferralCommunicationDao.class),
-                    mock(EReferralQuestionnaireResponseDao.class));
+                    mock(EReferralQuestionnaireResponseDao.class), mock(EReferralConfigDao.class));
             when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(true);
             detAction.setCaseManagementManager(cm);
             detAction.setServiceRequestId("FAKE-sr-map");
@@ -1424,7 +1424,7 @@ class Pr7562SecurityRemediationUnitTest {
         assertThatThrownBy(() -> withStrutsContext(detReq, new MockHttpServletResponse(), () -> {
             var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(
                     detailSec, onAvail, refReqDao, mock(EReferralCommunicationDao.class),
-                    mock(EReferralQuestionnaireResponseDao.class));
+                    mock(EReferralQuestionnaireResponseDao.class), mock(EReferralConfigDao.class));
             detAction.setCaseManagementManager(cm);
             detAction.setServiceRequestId("FAKE-sr-map");
             detAction.execute();

@@ -2459,7 +2459,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 WHERE d.fhirHin = :hin
                 ORDER BY d.demographicNo
                 """, Demographic.class)
-                .setParameter("hin", hin)
+                .setParameter("hin", hin.toUpperCase(java.util.Locale.ROOT))
                 .getResultList();
     }
 

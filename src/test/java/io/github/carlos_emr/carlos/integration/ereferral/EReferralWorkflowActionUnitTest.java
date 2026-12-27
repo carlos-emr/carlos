@@ -29,8 +29,10 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
@@ -111,8 +113,14 @@ class EReferralWorkflowActionUnitTest {
         when(security.hasPrivilege(staff, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
         when(security.hasPrivilegeReadOnly(staff, SmartPrivileges.CON, "w", (String) null)).thenReturn(write);
         when(security.hasPrivilegeReadOnly(staff, SmartPrivileges.CON, "w", "1001")).thenReturn(write);
+        var config = new EReferralConfig();
+        config.setEnabled(true);
+        config.setDirectMessagingEnabled(true);
+        config.setPccgEndpointUrl("HTTPS://partner.example.test/fhir");
+        var settings = mock(EReferralConfigDao.class);
+        when(settings.findSingleton()).thenReturn(Optional.of(config));
         var action = new ViewEReferralDetail2Action(security, availability, requests,
-                mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class));
+                mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class), settings);
         action.setCaseManagementManager(programs);
         action.setServiceRequestId("FAKE-workflow");
 
@@ -121,6 +129,9 @@ class EReferralWorkflowActionUnitTest {
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(canSend);
         assertThat(request.getAttribute("ereferralCanConvert")).isEqualTo(canConvert);
         assertThat(request.getAttribute("ereferralCanReconcile")).isEqualTo(canReconcile);
+        config.setPccgEndpointUrl("/gateway");
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(false);
     }
 
     @ParameterizedTest

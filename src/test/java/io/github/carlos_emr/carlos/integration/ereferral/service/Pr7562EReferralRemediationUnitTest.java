@@ -460,7 +460,7 @@ class Pr7562EReferralRemediationUnitTest {
             verify(reqDao, times(2)).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
             verify(msgLogDao, never()).persist(any());
 
-            // SendEReferralMessage2Action also skips staging for non-https URL.
+            // No local send receipt or outgoing row when the direct route is unavailable.
             MockHttpServletResponse r3 = new MockHttpServletResponse();
             ServletActionContext.setResponse(r3);
             EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
@@ -470,7 +470,8 @@ class Pr7562EReferralRemediationUnitTest {
             send.setServiceRequestId("FAKE-sr-mut");
             send.setMessageText("FAKE clinician message");
             send.execute();
-            assertThat(r3.getStatus()).isEqualTo(303);
+            assertThat(r3.getStatus()).isEqualTo(409);
+            verify(commDao, never()).persist(any());
             verify(msgLogDao, never()).persist(any());
 
             // With an https:// partner URL, staging proceeds atomically inside the locked TX.

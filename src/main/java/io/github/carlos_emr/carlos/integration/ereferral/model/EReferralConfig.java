@@ -29,6 +29,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Singleton Ontario Contextual Launch and eReferral-eConsult platform
@@ -43,6 +44,7 @@ public class EReferralConfig extends AbstractModel<Integer> implements Serializa
     private static final long serialVersionUID = 1L;
 
     public static final int SINGLETON_ID = 1;
+    private static final String HTTPS_PREFIX = "https://";
 
     @Id
     @Column(name = "id", nullable = false)
@@ -142,6 +144,20 @@ public class EReferralConfig extends AbstractModel<Integer> implements Serializa
 
     public void setPccgEndpointUrl(String pccgEndpointUrl) {
         this.pccgEndpointUrl = pccgEndpointUrl;
+    }
+
+    /**
+     * Returns the explicitly configured HTTPS endpoint for direct staging and retries.
+     * Relative PCCG paths belong to the provincial gateway. Browser launch origins
+     * are never delivery destinations. The transport validates the full URL before sending.
+     */
+    public Optional<String> directPartnerEndpoint() {
+        if (!enabled || !directMessagingEnabled || pccgEndpointUrl == null) {
+            return Optional.empty();
+        }
+        String endpoint = pccgEndpointUrl.trim();
+        return endpoint.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length())
+                ? Optional.of(endpoint) : Optional.empty();
     }
 
     public String getOtnhubLaunchUrl() {

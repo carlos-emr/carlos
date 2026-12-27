@@ -122,7 +122,7 @@ class EReferralWorkflowIntegrationTest {
             config.setEnabled(true);
             config.setDirectMessagingEnabled(true);
             config.setFhirBaseUrl("https://emr.example.test/fhir/r4");
-            config.setPccgEndpointUrl("https://partner.example.test/fhir");
+            config.setPccgEndpointUrl((convert ? "HTTPS" : "hTtPs") + "://partner.example.test/Fhir");
             config.setLastUpdateDate(Clock.systemUTC().instant());
             context.getBean(EReferralConfigDao.class).saveOrUpdate(config);
             var request = new EReferralRequest();

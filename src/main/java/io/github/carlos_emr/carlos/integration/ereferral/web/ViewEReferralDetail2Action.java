@@ -24,10 +24,12 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -60,6 +62,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
+    private final transient EReferralConfigDao configDao;
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralQuestionnaireResponseDao qrDao;
     private transient CaseManagementManager caseManagementManager;
@@ -72,7 +75,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(SmartFeatureAvailability.class),
                 SpringUtils.getBean(EReferralRequestDao.class),
                 SpringUtils.getBean(EReferralCommunicationDao.class),
-                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class));
+                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
+                SpringUtils.getBean(EReferralConfigDao.class));
         this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
@@ -81,7 +85,9 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             SmartFeatureAvailability availability,
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao,
-            EReferralQuestionnaireResponseDao qrDao) {
+            EReferralQuestionnaireResponseDao qrDao,
+            EReferralConfigDao configDao) {
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
@@ -161,7 +167,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                     || securityInfoManager.hasPrivilegeReadOnly(
                         loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, demoStr));
         request.setAttribute("ereferralCanWrite", Boolean.valueOf(canWrite));
-        request.setAttribute("ereferralCanSend", canWrite && entity.allowsMessaging());
+        request.setAttribute("ereferralCanSend", canWrite && entity.allowsMessaging()
+                && configDao.findSingleton().flatMap(EReferralConfig::directPartnerEndpoint).isPresent());
         boolean canTransition = canWrite && !entity.isRevoked() && entity.getStatus() != null;
         request.setAttribute("ereferralCanConvert", canTransition
                 && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())
