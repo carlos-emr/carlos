@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/MaximumDoseValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 588,
-    "lines": 97.10884353741497,
-    "instructions": 96.34040081324426,
-    "branches": 85.84905660377359,
-    "sourceBlob": "a8ae29a85e5a255285743339b1036013bb959c51"
+    "executableLines": 607,
+    "lines": 97.36408566721582,
+    "instructions": 96.42657733109995,
+    "branches": 86.23853211009174,
+    "sourceBlob": "14aaa6ecfb1f562e93d6801b41cd5da52cd158e9"
   },
-  "evidenceSha256": "5d87ad4c7c538125557300454cce327c7e009b391891bf80bc226579c2c31de1"
+  "evidenceSha256": "e0bb630679645ab0d8c8536856026146ee022cd014997456948ebb2721e8fc4c"
 }
