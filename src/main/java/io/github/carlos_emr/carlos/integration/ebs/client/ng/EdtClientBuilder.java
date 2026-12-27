@@ -33,10 +33,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.xml.ws.WebServiceException;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.Arrays;
 import java.util.Properties;
 import java.util.function.Supplier;
+import javax.net.ssl.KeyManager;
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.xml.namespace.QName;
 import org.apache.wss4j.common.crypto.Crypto;
@@ -82,12 +88,35 @@ public class EdtClientBuilder {
         if (wsdl == null) throw new WebServiceException("Missing packaged Ontario WSDL: " + resource);
         try {
             SSLContext tls = SSLContext.getInstance("TLS");
-            tls.init(null, null, null);
+            tls.init(clientKeyManagers(), null, null);
             var builder = new MetroEbsClientBuilder(config, crypto(), tls.getSocketFactory());
             return builder.build(wsdl, edt ? EDTService.SERVICE : HCValidationService.SERVICE,
                     port, contract);
-        } catch (java.security.GeneralSecurityException failure) {
+        } catch (GeneralSecurityException failure) {
             throw new WebServiceException("Unable to initialize EBS TLS", failure);
+        }
+    }
+
+    /** A fresh TLS context needs the deployment's client identity separately from SOAP signing keys. */
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "Administrator-provisioned JVM key store")
+    private static KeyManager[] clientKeyManagers() {
+        String location = System.getProperty("javax.net.ssl.keyStore", "");
+        if (location.isBlank()) return null;
+        String password = System.getProperty("javax.net.ssl.keyStorePassword", "");
+        char[] storePassword = password.toCharArray();
+        char[] keyPassword = System.getProperty("javax.net.ssl.keyPassword", password).toCharArray();
+        try (var input = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(location)))) {
+            var keys = KeyStore.getInstance(System.getProperty("javax.net.ssl.keyStoreType", "JKS"));
+            keys.load(input, storePassword);
+            var factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            factory.init(keys, keyPassword);
+            return factory.getKeyManagers();
+        } catch (GeneralSecurityException | IOException failure) {
+            // Keep provider diagnostics and the deployment path out of service errors.
+            throw new WebServiceException("Unable to initialize EBS client identity");
+        } finally {
+            Arrays.fill(storePassword, '\0');
+            Arrays.fill(keyPassword, '\0');
         }
     }
 

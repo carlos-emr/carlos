@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import com.google.common.io.Closer;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import java.io.Closeable;
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.WebServiceException;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -69,6 +71,7 @@ import static org.mockito.Mockito.when;
 /** Real builder, TLS, WS-Security and MTOM exchanges with an independent synthetic peer. */
 @Tag("unit")
 @Tag("mcedt")
+@Isolated("Temporarily supplies synthetic JVM key and trust stores")
 @Timeout(30)
 class EdtClientBuilderTransportUnitTest {
     private static final List<BigInteger> RESOURCE_IDS = List.of(BigInteger.ONE);
@@ -393,6 +396,62 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldPresentJvmClientCertificate_withoutReplacingThePortSocketFactory() throws Exception {
+        peer.close();
+        peer = new EbsHttpsTestFixture(keys, true);
+        var defaults = HttpsURLConnection.getDefaultSSLSocketFactory();
+        try (var restore = isolateTlsProperties()) {
+            for (String store : List.of("javax.net.ssl.keyStore", "javax.net.ssl.trustStore")) {
+                System.setProperty(store, keyDirectory.resolve("client.p12").toString());
+                System.setProperty(store + "Type", "PKCS12");
+                System.setProperty(store + "Password", EbsHttpsTestFixture.PASSWORD);
+            }
+            var client = builder(peer.address(), false).build(HCValidation.class);
+            try (var ignored = (Closeable) client) {
+                assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+            }
+            assertThat(peer.requests).hasSize(1);
+            peer.assertHealthy();
+            assertThat(HttpsURLConnection.getDefaultSSLSocketFactory()).isSameAs(defaults);
+        }
+    }
+
+    @Test
+    void shouldRejectUnusableJvmIdentity_beforeCallingOntario() throws Exception {
+        var builder = builder(peer.address(), true);
+        try (var restore = isolateTlsProperties()) {
+            var client = builder.build(EDTDelegate.class);
+            try (var ignored = (Closeable) client) {
+                assertThat(context(client)).containsKey(JAXWSProperties.SSL_SOCKET_FACTORY);
+            }
+            System.setProperty("javax.net.ssl.keyStore", keyDirectory.resolve("missing.p12").toString());
+            assertThatThrownBy(() -> builder.build(EDTDelegate.class)).isInstanceOf(WebServiceException.class)
+                    .hasMessage("Unable to initialize EBS client identity");
+            System.setProperty("javax.net.ssl.keyStore", keyDirectory.resolve("client.p12").toString());
+            System.setProperty("javax.net.ssl.keyStoreType", "PKCS12");
+            System.setProperty("javax.net.ssl.keyStorePassword", EbsHttpsTestFixture.PASSWORD);
+            System.setProperty("javax.net.ssl.keyPassword", "invalid-synthetic-key");
+            assertThatThrownBy(() -> builder.build(EDTDelegate.class)).isInstanceOf(WebServiceException.class)
+                    .hasMessage("Unable to initialize EBS client identity").hasNoCause();
+            assertThat(peer.requests).isEmpty();
+        }
+    }
+
+    private static Closer isolateTlsProperties() {
+        var restore = Closer.create();
+        for (String key : List.of("javax.net.ssl.keyStore", "javax.net.ssl.keyStoreType",
+                "javax.net.ssl.keyStorePassword", "javax.net.ssl.keyPassword",
+                "javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType", "javax.net.ssl.trustStorePassword")) {
+            String previous = System.clearProperty(key);
+            restore.register(() -> {
+                if (previous == null) System.clearProperty(key);
+                else System.setProperty(key, previous);
+            });
+        }
+        return restore;
+    }
+
+    @Test
     void shouldKeepOtherClientsOnDefaultTransport_withScopedSettings() throws Exception {
         var systemFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory();
         HCValidation client = client(HCValidation.class);
@@ -458,7 +517,7 @@ class EdtClientBuilderTransportUnitTest {
         return client(contract, address, contract == EDTDelegate.class);
     }
 
-    private <T> T client(Class<T> contract, String address, boolean mtom) throws Exception {
+    private EdtClientBuilder builder(String address, boolean mtom) {
         EdtClientBuilderConfig config = new EdtClientBuilderConfig();
         config.setServiceUrl(address + "/ebs");
         config.setConformanceKey("fixture-conformance");
@@ -471,7 +530,11 @@ class EdtClientBuilderTransportUnitTest {
         config.setMtomEnabled(mtom);
         EdtClientBuilder builder = new EdtClientBuilder(config);
         builder.setClientKeystoreFilename(keys.clientProperties().toUri().toString());
-        T port = builder.build(contract);
+        return builder;
+    }
+
+    private <T> T client(Class<T> contract, String address, boolean mtom) throws Exception {
+        T port = builder(address, mtom).build(contract);
         ports.register((Closeable) port);
         var tls = SSLContext.getInstance("TLS");
         tls.init(null, keys.trust(), null);
