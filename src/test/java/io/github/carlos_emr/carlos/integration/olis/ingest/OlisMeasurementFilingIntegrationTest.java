@@ -443,7 +443,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
     }
 
-    /** OLIS and the laboratory name most tests differently; three values that agree tell enough about a panel. */
+    /** Equivalent tests can be listed in different orders, with abbreviations or with full names. */
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             CML + ";" + OLIS,

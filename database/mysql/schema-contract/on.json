@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "6c6326bc5bff24ab3f3a0089c422a1ca1be73b33562d97fe2ea1717f1c6cc19c",
+ "migration_sha256": "ee520f32560b5c16f708a3e6278462c836012610c823181e11b658acddb045cf",
  "province": "on",
  "schema": {
   "checks": [
@@ -29056,6 +29056,18 @@
     "utf8mb4_general_ci",
     null,
     3
+   ],
+   [
+    "ereferral_communication",
+    "answer_visible_through",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
    ],
    [
     "ereferral_communication",
@@ -137764,6 +137776,18 @@
     null,
     null,
     3
+   ],
+   [
+    "ticklerdocs",
+    "eform_follow_up",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    11
    ],
    [
     "ticklerdocs",

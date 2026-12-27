@@ -13,7 +13,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerDocs;
-import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -21,8 +20,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Date;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -110,7 +107,7 @@ public class EFormFollowUpTicklerService {
         if (!ticklerManager.addTickler(loggedInInfo, tickler)) {
             throw new IllegalStateException("The follow-up tickler was refused");
         }
-        attach(loggedInInfo, tickler, followUp.fdid());
+        ticklerAttachmentService.attachFollowUpEForm(loggedInInfo, tickler, followUp.fdid());
         return Outcome.CREATED;
     }
 
@@ -131,7 +128,7 @@ public class EFormFollowUpTicklerService {
         if (pending == null) {
             return false;
         }
-        attach(loggedInInfo, pending, followUp.fdid());
+        ticklerAttachmentService.attachFollowUpEForm(loggedInInfo, pending, followUp.fdid());
         return true;
     }
 
@@ -151,6 +148,10 @@ public class EFormFollowUpTicklerService {
             return null;
         }
         for (TicklerDocs attached : ticklerDocsDao.findByDocument(followUp.sourceFdid(), TicklerDocs.DOCTYPE_EFORM)) {
+            // Staff can also attach a form to an unrelated task with the very same due date.
+            if (!attached.isEformFollowUp()) {
+                continue;
+            }
             Tickler tickler = ticklerDao.find(attached.getTicklerId());
             if (tickler != null && keepsThePromise(tickler, followUp, providerNo)) {
                 return tickler;
@@ -160,8 +161,7 @@ public class EFormFollowUpTicklerService {
     }
 
     /**
-     * Staff can attach the form to ticklers of their own, so an active one counts only when it reminds
-     * the same provider after the same number of weeks, and that day has not passed.
+     * An automatic reminder still applies only to the same provider and interval, through its due date.
      */
     private static boolean keepsThePromise(Tickler tickler, FollowUp followUp, String providerNo) {
         if (tickler.getStatus() != Tickler.STATUS.A
@@ -176,11 +176,5 @@ public class EFormFollowUpTicklerService {
 
     private static LocalDate day(Date date) {
         return new Timestamp(date.getTime()).toLocalDateTime().toLocalDate();
-    }
-
-    /** Adds the saved form to the tickler; "nothing rendered" keeps every attachment already there. */
-    private void attach(LoggedInInfo loggedInInfo, Tickler tickler, int fdid) {
-        ticklerAttachmentService.syncAttachments(loggedInInfo, tickler,
-                Map.of(DocumentType.EFORM, List.of(String.valueOf(fdid))), Map.of());
     }
 }

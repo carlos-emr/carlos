@@ -125,6 +125,7 @@ migration/
            V1.0.59.98__use_numeric_rules_for_gad7_and_crl.sql
            V1.0.59.118__separate_independent_hrm_reports.sql
            V1.0.59.120__date_cdl_reports_from_their_message.sql
+           V1.0.59.122__mark_automatic_eform_follow_ups.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -151,6 +152,7 @@ migration/
            V1.0.59.116__store_ereferral_appointments.sql
            V1.0.59.117__recognise_replaced_hrm_files.sql
            V1.0.59.119__record_when_ereferral_content_was_applied.sql
+           V1.0.59.121__track_late_ereferral_answers.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -168,7 +170,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.120`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.122`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -241,9 +243,12 @@ an invisible column for the same reason as `V1.0.59.74`.
 `on/V1.0.59.119` records when the present content of an eReferral was taken over, so that a clinician is told when a
 waiting correction is older than it.
 `common/V1.0.59.120` gives CDL reports that were stored without a date the one in their stored message, so that
-corrected versions are linked. `V1.0.59.100`–`V1.0.59.109`, `V1.0.59.113`, and `V1.0.59.115` are intentional
+corrected versions are linked.
+`on/V1.0.59.121` keeps a late request to see a patient visible without changing the order of the specialist's answers.
+`common/V1.0.59.122` marks automatic eForm follow-up attachments so a manual tickler cannot suppress a reminder.
+`V1.0.59.100`–`V1.0.59.109`, `V1.0.59.113`, and `V1.0.59.115` are intentional
 gaps left unused while review-correction migrations were allocated in parallel and renumbered above
-`V1.0.59.95`, and must not be filled now that higher versions exist. The next available version is `V1.0.59.121`.
+`V1.0.59.95`, and must not be filled now that higher versions exist. The next available version is `V1.0.59.123`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros

@@ -209,6 +209,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 "Enter the billing date as year, month and day."),
         HEALTH_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "error.refusal.healthNumberMissing",
                 "The chart names another insurer but has no health number."),
+        INSTITUTIONAL_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.institutionalNumber",
+                "An institutional claim needs a registration number. Check the insurer before resubmitting."),
         WORK_SAFE_FORM(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.wcbForm",
                 "The WorkSafeBC claim needs one form of the same patient with the same service code."),
         WORK_SAFE_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.wcbHealthNumber",
@@ -249,7 +251,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
             }
             Coverage coverage = coverage(patient, form.getInsurerCode(), claim);
             if (sent && !coverage.namesPatient()) {
-                return Refusal.HEALTH_NUMBER;
+                return "IN".equals(coverage.insurer()) ? Refusal.INSTITUTIONAL_NUMBER : Refusal.HEALTH_NUMBER;
             }
             form.setServiceDate(serviceDate);
             if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
@@ -387,10 +389,10 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return new LineStatus(status, null);
     }
 
-    /** The insurer of a claim (P100) and the number that names the patient there (P102, blank on a BC claim). */
+    /** The insurer of a claim (P100) and the registration number to store for P102. */
     private record Coverage(boolean local, String insurer, String registration) {
         boolean namesPatient() {
-            return local || TeleplanClaimFields.holdsNumber(registration);
+            return (local && !"IN".equals(insurer)) || TeleplanClaimFields.holdsNumber(registration);
         }
     }
 
@@ -399,9 +401,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
         String cardType = bcInsurer.isEmpty()
                 ? TeleplanClaimFields.billedCardType(patient.getHcType(), patient.getHin(), claim)
                 : Objects.toString(patient.getHcType(), "");
-        return TeleplanClaimFields.namesOtherInsurer(cardType, CarlosProperties.getInstance().getProperty("billregion"))
-                ? new Coverage(false, cardType, otherInsurerRegistration(patient, cardType, claim))
-                : new Coverage(true, bcInsurer, "");
+        if (TeleplanClaimFields.namesOtherInsurer(cardType, CarlosProperties.getInstance().getProperty("billregion"))) {
+            return new Coverage(false, cardType, otherInsurerRegistration(patient, cardType, claim));
+        }
+        // Teleplan zeroes P14 for IN and cannot derive P102 from the BC PHN as it does for PP and WC.
+        // Only an existing institutional registration can be carried forward.
+        String registration = "IN".equals(bcInsurer) && bcInsurer.equals(claim.getOinInsurerCode())
+                ? claim.getOinRegistrationNo() : "";
+        return new Coverage(true, bcInsurer, registration);
     }
 
     /** Keep the number the claim was billed with when the chart names the same insurer but has lost the number. */

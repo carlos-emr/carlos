@@ -205,6 +205,22 @@ public class TicklerAttachmentService {
     public void syncAttachments(LoggedInInfo loggedInInfo, Tickler tickler,
                                 Map<DocumentType, ? extends Collection<String>> submitted,
                                 Map<DocumentType, ? extends Collection<String>> rendered) {
+        syncAttachments(loggedInInfo, tickler, submitted, rendered, false);
+    }
+
+    /**
+     * Links a newly saved eForm to its automatic reminder, keeping the tickler's other attachments.
+     * The ordinary attachment picker cannot mark a manual task as the form's follow-up.
+     */
+    @Transactional
+    public void attachFollowUpEForm(LoggedInInfo loggedInInfo, Tickler tickler, int fdid) {
+        syncAttachments(loggedInInfo, tickler, Map.of(DocumentType.EFORM, List.of(String.valueOf(fdid))),
+                Map.of(), true);
+    }
+
+    private void syncAttachments(LoggedInInfo loggedInInfo, Tickler tickler,
+                                 Map<DocumentType, ? extends Collection<String>> submitted,
+                                 Map<DocumentType, ? extends Collection<String>> rendered, boolean eformFollowUp) {
         Integer demographicNo = tickler.getDemographicNo();
         requireTicklerWrite(loggedInInfo, demographicNo);
         if (submitted == null || submitted.isEmpty()) {
@@ -323,6 +339,7 @@ public class TicklerAttachmentService {
                     // One row per (tickler, item, source): a re-attached item takes its old row
                     // back, stamped with the provider and date of this attachment.
                     revived.setDeleted(null);
+                    revived.setEformFollowUp(eformFollowUp);
                     revived.setProviderNo(providerNo);
                     revived.setAttachDate(new Date());
                     revived.stampUpdate(providerNo);
@@ -330,6 +347,7 @@ public class TicklerAttachmentService {
                 } else {
                     TicklerDocs ticklerDocs = new TicklerDocs(tickler.getId(), ref.documentNo(), documentType.getType(), providerNo);
                     ticklerDocs.setLabType(ref.labType());
+                    ticklerDocs.setEformFollowUp(eformFollowUp);
                     ticklerDocsDao.persist(ticklerDocs);
                 }
                 audit(loggedInInfo, LogConst.ADD, tickler, documentType, ref.documentNo());

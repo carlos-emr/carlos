@@ -77,6 +77,9 @@ final class EFormCheckboxGroup {
     private Set<Element> tickedBoxes() {
         if (submitted.isEmpty() || (state != null && state.indexOf(TICKED) < 0)) return Set.of();
         Set<Element> reported = reportedBoxes();
+        // One more value than checked boxes belongs to the shared text field. Its text may
+        // itself match a box's value, while the form's script may have changed a box's value.
+        if (nameIsShared && positionsAgree() && submitted.size() == reported.size() + 1) return reported;
         if (!reported.isEmpty() && reported.stream().map(EForm::checkableValue).allMatch(submitted::contains)) {
             return reported;
         }
@@ -139,7 +142,17 @@ final class EFormCheckboxGroup {
      * The submitted values that no ticked box accounts for: those of the other controls of the same
      * name, such as a text box beside the checkbox.
      */
-    List<String> valuesOfOtherControls() {
+    List<String> valuesOfOtherControls(Set<Element> boxesBeforeOtherField) {
+        // Browsers submit successful controls in document order. A disabled or unticked box
+        // contributes no value, so only the ticked boxes before the text count towards its index.
+        if (positionsAgree() && submitted.size() == ticked.size()) return List.of();
+        if (positionsAgree() && submitted.size() == ticked.size() + 1) {
+            int index = 0;
+            for (Element box : ticked) {
+                if (boxesBeforeOtherField.contains(box)) index++;
+            }
+            return List.of(submitted.get(index));
+        }
         List<String> others = new ArrayList<>(submitted);
         for (Element box : ticked) {
             others.remove(EForm.checkableValue(box));

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "f1138b7709399f67f2bdf69d8830b4608b7a0c99015da9121f00907c04b92f14",
+ "migration_sha256": "9a61968475fa639cac0da350625cd6e52ca5c5e6e0df0399bc2c1d125308f8f7",
  "province": "bc",
  "schema": {
   "checks": [
@@ -180796,6 +180796,18 @@
     null,
     null,
     3
+   ],
+   [
+    "ticklerdocs",
+    "eform_follow_up",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    11
    ],
    [
     "ticklerdocs",

@@ -100,12 +100,14 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
      * @param needed             boolean the answer
      * @param answeredAt         LocalDateTime when the answer was given, on the same clock as
      *                           {@code EReferralRequest.taskAppliedAt}: a later report ends the wait of the referral
+     * @param visibleThrough     LocalDateTime latest Task time already known when a late yes arrived, otherwise null
      * @param actorUser          String acting user
      * @param now                LocalDateTime current UTC timestamp, kept as the arrival of the answer: the one who
      *                           asked can only finish the referral after it
      */
     public void saveNeedsToBeSeen(
-            Long ereferralRequestId, boolean needed, LocalDateTime answeredAt, String actorUser, LocalDateTime now) {
+            Long ereferralRequestId, boolean needed, LocalDateTime answeredAt, LocalDateTime visibleThrough,
+            String actorUser, LocalDateTime now) {
         TypedQuery<EReferralCommunication> query = entityManager.createQuery(
                 "SELECT c FROM EReferralCommunication c "
                         + "WHERE c.ereferralRequestId = :reqId AND c.senderRole = :answerRole",
@@ -119,11 +121,11 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
             row.setEreferralRequestId(ereferralRequestId);
             row.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
             row.setSenderRole(ROLE_NEEDS_TO_BE_SEEN);
-            answer(row, needed, answeredAt, actorUser, now);
+            answer(row, needed, answeredAt, visibleThrough, actorUser, now);
             entityManager.persist(row);
         }
         // Two Tasks handled at the same moment can have left two rows; both must carry the new answer.
-        rows.forEach(row -> answer(row, needed, answeredAt, actorUser, now));
+        rows.forEach(row -> answer(row, needed, answeredAt, visibleThrough, actorUser, now));
     }
 
     /** Whether an answer of the performer is known, yes or no, that was given at this time or later. */
@@ -139,9 +141,10 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
                 .getSingleResult() > 0;
     }
 
-    private static void answer(EReferralCommunication row, boolean needed, LocalDateTime answeredAt, String actorUser,
-            LocalDateTime now) {
+    private static void answer(EReferralCommunication row, boolean needed, LocalDateTime answeredAt,
+            LocalDateTime visibleThrough, String actorUser, LocalDateTime now) {
         row.setSentAt(answeredAt);
+        row.setAnswerVisibleThrough(visibleThrough);
         row.setMessageText(Boolean.toString(needed));
         row.setLastUpdateUser(actorUser);
         row.setLastUpdateDate(now);

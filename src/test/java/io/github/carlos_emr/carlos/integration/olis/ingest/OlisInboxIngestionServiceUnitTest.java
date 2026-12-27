@@ -1254,4 +1254,31 @@ class OlisInboxIngestionServiceUnitTest {
             throw new AssertionError(e);
         }
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PGN-NAMED-1, PGN-OTHER-1",
+            "19800202, 19930503",
+            "19800202|M, 19800202|F",
+            "FAKE-NAMED, FAKE-OTHER",
+            "9999999996, 999999999611",
+            "9999999996^^^ON, 9999999996^^^MB"
+    })
+    void shouldLeaveConflictingReportUnmatched_whenAnImportIsRepeated(String original, String different) {
+        OlisNormalizedReport good = namedReport("", "");
+        String other = good.rawHl7Message().replace(original, different).replace("|5.2|", "|3.9|");
+        var unrelated = new OlisHl7v251ResponseParser().parseSingleReport(other);
+        int oldLab = service.ingestNormalizedReport(unrelated, null, "999998", "SYSTEM").labNumber();
+        var first = service.ingestNormalizedReport(good, 420, "999997", "999997");
+        assertThat(first.priorVersionLabNumbers()).isEmpty();
+
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            var repeated = service.ingestNormalizedReport(good, 420, "999997", "999997");
+            assertThat(repeated.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+            assertThat(repeated.priorVersionLabNumbers()).containsExactly(first.labNumber());
+        }
+
+        assertThat(storedPatientRoutings).filteredOn(r -> r.getLabNo() == oldLab)
+                .extracting(PatientLabRouting::getDemographicNo).containsExactly(0);
+    }
 }

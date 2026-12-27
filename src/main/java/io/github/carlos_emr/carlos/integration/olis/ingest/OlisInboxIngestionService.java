@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
@@ -757,7 +758,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (candidates.isEmpty()) {
             return List.of();
         }
-        String normalizedIncomingHin = normalizeHin(incoming.getHealthNum());
         List<Hl7TextInfo> scoped = new ArrayList<>(candidates.size());
         for (Hl7TextInfo candidate : candidates.values()) {
             Hl7TextMessage stored = hl7TextMessageDao.find(candidate.getLabNumber());
@@ -765,8 +765,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 continue;
             }
             Integer existingDemo = resolveExistingPatient(candidate.getLabNumber());
-            if (!isSamePatientCandidate(incomingDemographicNo, normalizedIncomingHin, existingDemo,
-                    candidate.getHealthNumber(), stored, incoming.getNormalizedReport())) {
+            if (!isSamePatientCandidate(incomingDemographicNo, existingDemo, stored, incoming.getNormalizedReport())) {
                 continue;
             }
             scoped.add(candidate);
@@ -775,38 +774,47 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     }
 
     private boolean isSamePatientCandidate(
-            Integer incomingDemo, String normalizedIncomingHin, Integer existingDemo, String existingHin,
-            Hl7TextMessage stored, OlisNormalizedReport incoming) {
+            Integer incomingDemo, Integer existingDemo, Hl7TextMessage stored, OlisNormalizedReport incoming) {
         boolean hasIncomingDemo = incomingDemo != null && incomingDemo > 0;
         boolean hasExistingDemo = existingDemo != null && existingDemo > 0;
         if (hasIncomingDemo && hasExistingDemo) {
             return incomingDemo.equals(existingDemo)
                     || patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo);
         }
-        String normalizedExistingHin = normalizeHin(existingHin);
-        if (!normalizedIncomingHin.isEmpty() && !normalizedExistingHin.isEmpty()) {
-            return normalizedIncomingHin.equals(normalizedExistingHin);
-        }
-        return isSameOrder(stored, incoming);
-    }
-
-    /**
-     * A newborn's report, for example, has no health number and no chart. Its own number and what both copies say
-     * about the patient decide then. The number is unique only within the organization that assigned it.
-     */
-    private boolean isSameOrder(Hl7TextMessage stored, OlisNormalizedReport incoming) {
+        // Reimport can file every unmatched version on the chosen chart. A matching filler number and
+        // health number alone cannot confirm that an older message was about this patient or order.
         try {
-            return !incoming.placerGroupNumber().isEmpty() && hl7Parser.parse(decode(stored)).reports().stream()
-                    .anyMatch(copy -> copy.placerGroupNumber().equals(incoming.placerGroupNumber())
-                            && isNoConflict(copy.placerGroupAssigner(), incoming.placerGroupAssigner())
-                            && isNoConflict(copy.patient().mrn(), incoming.patient().mrn())
-                            && OlisPatientIdentity.plainLetters(copy.patient().lastName())
-                                    .equals(OlisPatientIdentity.plainLetters(incoming.patient().lastName()))
-                            && copy.patient().dob().equals(incoming.patient().dob())
-                            && copy.patient().sex().equals(incoming.patient().sex()));
+            List<OlisNormalizedReport> reports = hl7Parser.parse(decode(stored)).reports();
+            if (reports.size() != 1 || incoming.placerGroupNumber().isEmpty()) {
+                return false;
+            }
+            OlisNormalizedReport copy = reports.getFirst();
+            return copy.placerGroupNumber().equals(incoming.placerGroupNumber())
+                    && isNoConflict(copy.placerGroupAssigner(), incoming.placerGroupAssigner())
+                    && sameReportedPatient(copy.patient(), incoming.patient());
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return false;
         }
+    }
+
+    /** Compare the complete identifiers in the reports, including letters and any digits beyond the tenth. */
+    private static boolean sameReportedPatient(PatientSnapshot stored, PatientSnapshot incoming) {
+        String storedHin = OlisPatientIdentity.healthNumber(stored.hin());
+        String incomingHin = OlisPatientIdentity.healthNumber(incoming.hin());
+        if (!isNoConflict(storedHin, incomingHin) || !isNoConflict(stored.hinProvince(), incoming.hinProvince())
+                || !isNoConflict(stored.mrn(), incoming.mrn())
+                || !isNoConflict(stored.mrnAssigningAuthority(), incoming.mrnAssigningAuthority())) {
+            return false;
+        }
+        String last = OlisPatientIdentity.plainLetters(stored.lastName());
+        // Newborns may have no health number yet. Do not count two empty patient records as a match.
+        boolean identified = !storedHin.isEmpty() && storedHin.equals(incomingHin)
+                || !stored.mrn().isEmpty() && stored.mrn().equals(incoming.mrn())
+                || !last.isEmpty() && !stored.dob().isEmpty() && !stored.sex().isEmpty();
+        return identified && last.equals(OlisPatientIdentity.plainLetters(incoming.lastName()))
+                && isNoConflict(OlisPatientIdentity.plainLetters(stored.firstName()),
+                        OlisPatientIdentity.plainLetters(incoming.firstName()))
+                && stored.dob().equals(incoming.dob()) && stored.sex().equals(incoming.sex());
     }
 
     private static boolean isNoConflict(String stored, String incoming) {
@@ -824,20 +832,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
         String trimmed = value.trim();
         return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
-    }
-
-    private static String normalizeHin(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        StringBuilder digits = new StringBuilder(raw.length());
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            if (Character.isDigit(c)) {
-                digits.append(c);
-            }
-        }
-        return digits.length() >= 10 ? digits.substring(0, 10) : digits.toString();
     }
 
     private static List<Integer> extractSortedLabNumbers(List<Hl7TextInfo> infos) {

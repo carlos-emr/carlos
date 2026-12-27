@@ -921,7 +921,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(claim.getOinInsurerCode()).isEqualTo(expected);
         assertThat(claim.getPhn()).isEqualTo("9411800006");
-        assertThat(claim.getOinRegistrationNo()).isEmpty();
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("IN".equals(expected) ? "123456789" : "");
         verify(transactions).commit(any());
     }
 
@@ -953,7 +953,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     /** The check digit tells a BC health number from another province's, so the claim was billed to the wrong plan. */
     @ParameterizedTest(name = "billed as [{0}] with [{1}], card type [{2}], posted insurer [{3}]")
     @CsvSource(nullValues = "NULL", value = {"AB,9411800006,'','','',9411800006", "AB,9411800006,NULL,AB,'',9411800006",
-            "AB,9411800006,'',IN,IN,9411800006", "ON,9411800007,'','',ON,000000000"})
+            "AB,9411800006,'',PP,PP,9411800006", "ON,9411800007,'','',ON,000000000"})
     void shouldBillTheBcNumber_whenItWasSentToAnotherProvinceByMistake(
             String billed, String number, String cardType, String posted, String insurer, String phn) throws Exception {
         var action = edit("O");
@@ -1216,5 +1216,41 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         BigDecimal percent = gst == null ? null : new BigDecimal(gst);
         assertThat(BillingReProcessBill2Action.feeAmount("P", fee, units, percent, "99.99", "88.88"))
                 .isEqualTo(expected);
+    }
+
+    @Test
+    void shouldKeepInstitutionalRegistration_whenInsurerIsUnchanged() throws Exception {
+        var action = edit("O");
+        action.setInsurerCode("IN");
+        claim.setOinInsurerCode("IN");
+        claim.setOinRegistrationNo("12345678");
+
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(claim.getOinInsurerCode()).isEqualTo("IN");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("12345678");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IN,''", "IN,000000000000", "AB,9411800006"})
+    void shouldRefuseInstitutionalSubmission_whenThereIsNoInstitutionalNumber(String insurer, String number)
+            throws Exception {
+        var action = edit("O");
+        patient.setHcType("");
+        action.setInsurerCode("IN");
+        claim.setOinInsurerCode(insurer);
+        claim.setOinRegistrationNo(number);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                    .isEqualTo("billing.billingCorrection.alert.institutionalNumber");
+            assertThat(histories.constructed()).isEmpty();
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo(number);
     }
 }

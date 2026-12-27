@@ -1438,6 +1438,9 @@ Before the upgrade:
 - **Pre-release Ontario databases (`V1.0.59.86`).** `on/V1.0.59.86` was updated in place to convert a MyISAM `security`
   table to InnoDB before adding foreign keys. Published beta databases are unaffected, but any pre-release development
   or staging database that already applied the earlier unpublished `V1.0.59.86` must be rebuilt before migrating.
+- **Pre-release Ontario and BC databases (`V1.0.59.120`).** The unpublished CDL migration now skips invalid leap
+  days when looking for a report date. Rebuild development or staging databases that ran the earlier version of
+  `common/V1.0.59.120` before migrating, as its Flyway checksum has changed. Published beta databases are unaffected.
 
 After the upgrade, every clinic:
 
@@ -1452,6 +1455,9 @@ After the upgrade, every clinic:
 - **eForms.** Generate forms made with "Strict User Signatures" again. A clinic that installed the Ontario lab
   requisition or the Rourke eForms loads `release/ontarioLab.sql`, `release/RourkeEform.sql` and
   `release/RourkeEformNational.sql` again.
+- **Automatic eForm follow-ups.** The visual editor now marks the attachments it creates for follow-up reminders.
+  Earlier attachments do not distinguish automatic reminders from manual ones. The first resave of an older form may create
+  another reminder for the same order. Check for an existing follow-up before acting on both.
 - **Rourke 2017 and 2020 prints.** Earlier prints could place a few answers off their circle or omit them. Reprint a
   Rourke 2017 or 2020 record if the clinic relies on an earlier printout.
 - **eForm report tables.** Remove a table of the eForm report tool and add it again to get a column for each long field

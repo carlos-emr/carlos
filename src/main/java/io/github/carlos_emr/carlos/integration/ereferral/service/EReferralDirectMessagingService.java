@@ -964,9 +964,11 @@ public class EReferralDirectMessagingService {
         }
         boolean needToBeSeen = answer != null && isTrue(answer);
         if (answer != null) {
-            // A "yes" that arrives after a newer report counts from its arrival: nobody here has seen it before.
-            LocalDateTime answeredAt = overtaken && needToBeSeen || reportedAt == null ? now : reportedAt;
-            communicationDao.saveNeedsToBeSeen(entity.getId(), needToBeSeen, answeredAt, actor, now);
+            // Order answers by the specialist's clock. A late "yes" still needs attention until a Task
+            // newer than the one already on file arrives, even when several reports arrive together.
+            LocalDateTime visibleThrough = overtaken && needToBeSeen ? entity.getTaskAppliedAt() : null;
+            communicationDao.saveNeedsToBeSeen(entity.getId(), needToBeSeen,
+                    reportedAt == null ? now : reportedAt, visibleThrough, actor, now);
         }
         boolean convertedFromEconsult = false;
         if (needToBeSeen && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())) {

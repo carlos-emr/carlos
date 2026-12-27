@@ -623,6 +623,12 @@
             return ((myform.xml_other1.value == svcCode) || (myform.xml_other2.value == svcCode) || (myform.xml_other3.value == svcCode))
         }
 
+        // Units belong to the previous code. A blank quantity bills one unit for a newly selected service or tray.
+        function setFavouriteCode(myform, row, code) {
+            myform["xml_other" + row].value = code;
+            myform["xml_other" + row + "_unit"].value = "";
+        }
+
         // clicked is the favourite checkbox the user changed. A code can be a favourite in more than
         // one group, so the first box with that value is not necessarily the one that was clicked;
         // without it, that first box stands in, as it always did.
@@ -638,13 +644,13 @@
                         return;
                     }
                     if (myform.xml_other1.value == "") {
-                        myform.xml_other1.value = svcCode;
+                        setFavouriteCode(myform, 1, svcCode);
                         myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
                     } else if (myform.xml_other2.value == "") {
-                        myform.xml_other2.value = svcCode;
+                        setFavouriteCode(myform, 2, svcCode);
                         myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
                     } else if (myform.xml_other3.value == "") {
-                        myform.xml_other3.value = svcCode;
+                        setFavouriteCode(myform, 3, svcCode);
                         myform.xml_diagnostic_detail3.value = getAssocCode(svcCode, jsAssocCodes);
                     } else {
                         alert("There are already three service codes entered");
@@ -660,13 +666,13 @@
                         }
                     }
                     if (myform.xml_other1.value == svcCode) {
-                        myform.xml_other1.value = "";
+                        setFavouriteCode(myform, 1, "");
                         myform.xml_diagnostic_detail1.value = "";
                     } else if (myform.xml_other2.value == svcCode) {
-                        myform.xml_other2.value = "";
+                        setFavouriteCode(myform, 2, "");
                         myform.xml_diagnostic_detail2.value = "";
                     } else if (myform.xml_other3.value == svcCode) {
-                        myform.xml_other3.value = "";
+                        setFavouriteCode(myform, 3, "");
                         myform.xml_diagnostic_detail3.value = "";
                     } else {
                         return;
@@ -686,7 +692,7 @@
             var fields = [myform.xml_other1, myform.xml_other2, myform.xml_other3];
             for (var i = 0; i < fields.length; i++) {
                 if (fields[i].value == "") {
-                    fields[i].value = trayCode;
+                    setFavouriteCode(myform, i + 1, trayCode);
                     return;
                 }
             }
@@ -719,7 +725,7 @@
                 }
             }
             if (spare > 0) {
-                fields[last].value = "";
+                setFavouriteCode(myform, last + 1, "");
             }
         }
 

@@ -2359,6 +2359,23 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(workqueue(false)).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldApplyLatestLateAnswer_regardlessOfArrivalOrder(boolean yesFirst) {
+        receiveReferral();
+        receive(taskOf("mh-report", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null));
+        Bundle yes = consultAnswer("mh-yes", "2027-01-04T10:00:00Z", true);
+        Bundle no = consultAnswer("mh-no", "2027-01-04T11:00:00Z", false);
+        receive(yesFirst ? yes : no);
+        assertThat(workqueue(!yesFirst)).containsExactly(SR);
+
+        receive(yesFirst ? no : yes);
+
+        assertThat(communicationDao.findNeedsToBeSeen(List.of(stored().getId()))).isEmpty();
+        assertThat(workqueue(false)).isEmpty();
+        assertThat(workqueue(true)).containsExactly(SR);
+    }
+
     @Test
     void shouldKeepCompletedConsultOpen_whenItsAnswerArrivesLate() {
         receiveReferral();
@@ -2369,6 +2386,11 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(workqueue(false)).as("nobody here has seen the answer yet").containsExactly(SR);
         assertThat(workqueue(true)).isEmpty();
+
+        // Sent before the late answer arrived locally, but after both earlier reports.
+        receive(taskOf("mh-latest", Task.TaskStatus.COMPLETED, "2027-01-04T12:10:00Z", null));
+        assertThat(workqueue(false)).isEmpty();
+        assertThat(workqueue(true)).containsExactly(SR);
     }
 
     @ParameterizedTest

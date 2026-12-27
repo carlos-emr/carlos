@@ -371,6 +371,23 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should clear the automatic follow-up marker when staff reattach a form manually")
+        void shouldClearFollowUpMarker_whenReattachingManually() {
+            EFormData form = new EFormData();
+            form.setDemographicId(DEMOGRAPHIC_NO);
+            when(eFormDataDao.find(5)).thenReturn(form);
+            TicklerDocs detached = stored(5, TicklerDocs.DOCTYPE_EFORM);
+            detached.setDeleted(TicklerDocs.DELETED_FLAG);
+            detached.setEformFollowUp(true);
+            when(ticklerDocsDao.findAllByTicklerIdForUpdate(TICKLER_ID)).thenReturn(List.of(detached));
+
+            service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.EFORM, "5"));
+
+            assertThat(detached.isEformFollowUp()).isFalse();
+            verify(ticklerDocsDao).merge(detached);
+        }
+
+        @Test
         @DisplayName("should reject an eForm that belongs to another patient")
         void shouldRejectEForm_whenItBelongsToAnotherPatient() {
             EFormData eForm = new EFormData();

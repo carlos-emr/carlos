@@ -173,3 +173,5 @@ on/V1.0.59.117__recognise_replaced_hrm_files.sql
 common/V1.0.59.118__separate_independent_hrm_reports.sql
 on/V1.0.59.119__record_when_ereferral_content_was_applied.sql
 common/V1.0.59.120__date_cdl_reports_from_their_message.sql
+on/V1.0.59.121__track_late_ereferral_answers.sql
+common/V1.0.59.122__mark_automatic_eform_follow_ups.sql

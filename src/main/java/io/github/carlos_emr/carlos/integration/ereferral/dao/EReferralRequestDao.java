@@ -52,7 +52,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
     private static final String STILL_TO_BE_SEEN =
             "(EXISTS (SELECT c.id FROM EReferralCommunication c WHERE c.ereferralRequestId = r.id"
                     + " AND c.senderRole = :answerRole AND c.messageText = 'true'"
-                    + " AND (r.taskAppliedAt IS NULL OR c.sentAt >= r.taskAppliedAt)"
+                    + " AND (r.taskAppliedAt IS NULL OR COALESCE(c.answerVisibleThrough, c.sentAt) >= r.taskAppliedAt)"
                     + " AND (LOWER(r.status) <> 'completed' OR r.contentAppliedAt IS NULL"
                     + " OR c.lastUpdateDate >= r.contentAppliedAt))"
                     + " OR EXISTS (SELECT m.id FROM EReferralMessageLog m WHERE m.serviceRequestRef = r.fhirServiceRequestId"

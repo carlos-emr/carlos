@@ -596,4 +596,33 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
     private static ArrayList<String> list(String... values) {
         return new ArrayList<>(List.of(values));
     }
+
+    @ParameterizedTest(name = "box first: {0}, entered text: {1}")
+    @CsvSource({"true, FAKE clinical detail", "false, FAKE clinical detail", "true, on", "false, ''"})
+    @DisplayName("should preserve the text beside a checked box when a script changed its value")
+    void shouldKeepOtherText_whenScriptChangedCheckboxValue(boolean boxFirst, String entered) throws Exception {
+        String box = "<input type='checkbox' id='box' name='other' checked>";
+        String text = "<input id='text' name='other' value='default'>";
+        EForm form = formOf("", boxFirst ? box + text : text + box);
+        List<String> posted = boxFirst ? List.of("changed-by-script", entered) : List.of(entered, "changed-by-script");
+        form.setValues(list("other"), list(posted.getFirst()), Map.of("other", posted), shown("{\"other\":\"1\"}"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(saved.getElementById("box").hasAttr("checked")).isTrue();
+        assertThat(saved.getElementById("text").attr("value")).isEqualTo(entered);
+    }
+
+    @Test
+    @DisplayName("should count only checked enabled boxes before a shared text field")
+    void shouldKeepOtherText_whenMixedBoxesSurroundIt() throws Exception {
+        EForm form = formOf("", "<input type='checkbox' name='other' disabled checked>"
+                + "<input type='checkbox' name='other'><input type='checkbox' name='other'>"
+                + "<input id='text' name='other' value='default'><input type='checkbox' name='other'>");
+        List<String> posted = List.of("changed", "FAKE detail", "on");
+        form.setValues(list("other"), list(posted.getFirst()), Map.of("other", posted), shown("{\"other\":\"-011\"}"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(saved.getElementById("text").attr("value")).isEqualTo("FAKE detail");
+        assertThat(saved.select("input[checked]")).hasSize(3);
+    }
 }

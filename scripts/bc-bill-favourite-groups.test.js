@@ -49,6 +49,7 @@ function billForm(codes = ['00100', '00200', '00300']) {
   const form = {
     service: codes.map((value) => ({ value, checked: false })),
     xml_other1: field(), xml_other2: field(), xml_other3: field(),
+    xml_other1_unit: field(), xml_other2_unit: field(), xml_other3_unit: field(),
     xml_diagnostic_detail1: field(), xml_diagnostic_detail2: field(), xml_diagnostic_detail3: field(),
   };
   const alerts = [];
@@ -267,4 +268,40 @@ test('shouldKeepATickedTrayCode_whenAServiceWithThatTrayCodeIsUnticked', () => {
 
   click(1, false);
   assert.deepEqual(billed(), ['T0100', '', '']);
+});
+
+test('shouldBillOneTrayUnit_whenReplacingAMultiUnitService', () => {
+  const { form, context, click, billed } = billForm(['00100', '00200', '00300', '00400']);
+  context.trayAssocCodes = [['00400', 'T0400']];
+  click(0, true);
+  click(1, true);
+  click(2, true);
+  form.xml_other3_unit.value = '3';
+  click(0, false);
+  click(2, false);
+  click(3, true);
+  assert.deepEqual(billed(), ['00400', '00200', 'T0400']);
+  assert.equal(Number(form.xml_other3_unit.value || '1'), 1);
+});
+
+test('shouldClearOnlyTheRemovedUnits_whenAServiceAndItsTrayLeaveTheBill', () => {
+  const { form, context, click, billed } = billForm();
+  context.trayAssocCodes = [['00200', 'T0200']];
+  click(0, true);
+  click(1, true);
+  form.xml_other1_unit.value = '2';
+  form.xml_other2_unit.value = '3';
+  form.xml_other3_unit.value = '4';
+
+  click(1, false);
+  assert.deepEqual(billed(), ['00100', '', '']);
+  assert.equal(form.xml_other1_unit.value, '2');
+  assert.equal(form.xml_other2_unit.value, '');
+  assert.equal(form.xml_other3_unit.value, '');
+
+  // A row can also have been emptied by hand, leaving a quantity behind.
+  form.xml_other2_unit.value = '5';
+  click(2, true);
+  assert.deepEqual(billed(), ['00100', '00300', '']);
+  assert.equal(form.xml_other2_unit.value, '');
 });

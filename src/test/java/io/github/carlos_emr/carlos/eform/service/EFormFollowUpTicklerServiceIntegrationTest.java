@@ -39,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -266,5 +268,40 @@ class EFormFollowUpTicklerServiceIntegrationTest extends CarlosTestBase {
             assertThat(ensure(savedForm(), null, 5)).as("provider [%s]", providerNo).isEqualTo(Outcome.NO_PROVIDER);
             assertThat(ticklers()).isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("should recognize the automatic follow-up even if the language changes")
+    void shouldKeepThePendingTickler_whenTheMessageChanges() {
+        int first = savedForm();
+        ensure(first, null, 5);
+        hibernateTemplate.flush();
+        hibernateTemplate.clear();
+
+        FollowUp resend = new FollowUp(patient.getDemographicNo(), savedForm(), first, 5, "FAKE vérifier les résultats");
+        assertThat(service.ensureTickler(signedIn, resend)).isEqualTo(Outcome.ALREADY_PENDING);
+        assertThat(ticklers()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE call the patient", MESSAGE})
+    @DisplayName("should not mistake a manual reminder due on the same date for the promised one")
+    void shouldCreateTheTickler_whenTheFormHasAnUnrelatedTicklerWithTheSameDate(String manualMessage) {
+        int form = savedForm();
+        Tickler unrelated = new Tickler();
+        unrelated.setDemographicNo(patient.getDemographicNo());
+        unrelated.setCreator(OTHER_DOCTOR);
+        unrelated.setTaskAssignedTo(MRP);
+        unrelated.setMessage(manualMessage);
+        unrelated.setServiceDate(java.sql.Date.valueOf(LocalDate.now().plusWeeks(5)));
+        ticklerDao.persist(unrelated);
+        ticklerDocsDao.persist(new TicklerDocs(unrelated.getId(), form, TicklerDocs.DOCTYPE_EFORM, OTHER_DOCTOR));
+
+        assertThat(ensure(savedForm(), form, 5)).isEqualTo(Outcome.CREATED);
+
+        assertThat(ticklers()).extracting(Tickler::getMessage)
+                .containsExactlyInAnyOrder(manualMessage, MESSAGE);
+        assertThat(ticklerDocsDao.findByTicklerId(unrelated.getId())).extracting(TicklerDocs::getDocumentNo)
+                .containsExactly(form);
     }
 }

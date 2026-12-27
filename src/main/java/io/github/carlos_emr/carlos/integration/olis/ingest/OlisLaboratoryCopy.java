@@ -29,8 +29,6 @@ public final class OlisLaboratoryCopy {
 
     /** A shorter number could be a part of another report's number by chance. */
     private static final int SHORTEST_REPORT_NUMBER = 7;
-    /** As many different measured values do not agree by chance. */
-    private static final int TELLING_VALUES = 3;
 
     private static final Set<ReportStatus> FINISHED =
             Set.of(ReportStatus.FINAL, ReportStatus.CORRECTED, ReportStatus.AMENDED);
@@ -66,8 +64,8 @@ public final class OlisLaboratoryCopy {
 
     /**
      * Whether the arrived report says nothing that the stored one does not say: the same results with the same values,
-     * units, ranges, flags and status, and no comment of its own. One of the two is from OLIS. The names of the tests
-     * have to agree only where the values tell too little, because OLIS and the laboratories name many differently.
+     * units, ranges, flags, status and comments. Both feeds must agree on which test each result belongs to, even
+     * when the laboratory lists the tests in another order.
      *
      * @param arrived MessageHandler the report that would not be stored
      * @param stored MessageHandler the report that would stand for it
@@ -75,27 +73,21 @@ public final class OlisLaboratoryCopy {
     public static boolean saysNothingNew(MessageHandler arrived, MessageHandler stored) {
         List<Result> news = results(arrived);
         List<Result> known = results(stored);
-        if (news.isEmpty() || news.size() != known.size()) {
+        if (news.isEmpty() || news.size() != known.size()
+                || !comment(arrived.getNteForPID()).equals(comment(stored.getNteForPID()))) {
             return false;
         }
-        boolean telling = news.stream().map(result -> result.finding().value())
-                .filter(value -> value instanceof BigDecimal).distinct().count() >= TELLING_VALUES;
+        // Remove one occurrence at a time so that repeated readings count separately.
         for (Result result : news) {
-            Result same = known.stream().filter(other -> other.finding().equals(result.finding())
-                    && (telling || isSameName(other.name(), result.name()))).findFirst().orElse(null);
-            if (same == null) {
+            if (!known.remove(result)) {
                 return false;
             }
-            known.remove(same);
         }
-        String said = String.join("", comments(stored));
-        return comments(arrived).stream().allMatch(said::contains);
+        return true;
     }
 
-    private record Finding(Object value, String units, String range, String flag, boolean corrected) {
-    }
-
-    private record Result(Finding finding, Set<String> name) {
+    private record Result(String analyte, Object value, String units, String range, String flag, boolean corrected,
+            List<String> orderNotes, List<String> resultNotes) {
     }
 
     /** What the laboratory reported, or nothing when a part of it cannot be compared. */
@@ -114,10 +106,18 @@ public final class OlisLaboratoryCopy {
         List<Result> results = new ArrayList<>();
         boolean statesCorrection = false;
         for (int i = 0; i < report.getOBRCount(); i++) {
+            List<String> orderNotes = new ArrayList<>();
+            for (int k = 0; k < report.getOBRCommentCount(i); k++) {
+                orderNotes.add(comment(report.getOBRComment(i, k)));
+            }
+            int before = results.size();
             for (int j = 0; j < report.getOBXCount(i); j++) {
                 String status = StringUtils.trimToEmpty(
                         StringUtils.defaultIfBlank(report.getOBXResultStatus(i, j), report.getOrderStatus()));
                 if ("Z".equals(status) && report instanceof OlisHl7DisplayHandler) {
+                    if (report.getOBXCommentCount(i, j) > 0) {
+                        return List.of();
+                    }
                     continue; // The order said it, not the laboratory.
                 }
                 boolean isCorrection = Set.of("C", "CORRECTED").contains(status.toUpperCase(Locale.ROOT));
@@ -125,11 +125,20 @@ public final class OlisLaboratoryCopy {
                         || report.isOBXEmbeddedDocument(i, j)) {
                     return List.of();
                 }
+                String name = analyte(report.getOBXName(i, j));
+                if (name.isEmpty()) {
+                    return List.of();
+                }
+                List<String> resultNotes = new ArrayList<>();
+                for (int k = 0; k < report.getOBXCommentCount(i, j); k++) {
+                    resultNotes.add(comment(report.getOBXComment(i, j, k)));
+                }
                 statesCorrection |= isCorrection;
-                results.add(new Result(
-                        new Finding(value(report.getOBXResult(i, j)), plain(report.getOBXUnits(i, j)),
-                                plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection),
-                        words(report.getOBXName(i, j))));
+                results.add(new Result(name, value(report.getOBXResult(i, j)), plain(report.getOBXUnits(i, j)),
+                        plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection, orderNotes, resultNotes));
+            }
+            if (before == results.size() && !orderNotes.isEmpty()) {
+                return List.of(); // No observation to compare these order comments against.
             }
         }
         // A correction that is not of a result is of something that is not compared here.
@@ -145,33 +154,20 @@ public final class OlisLaboratoryCopy {
         return report.isOBXAbnormal(obr, obx) ? "a" : "";
     }
 
-    private static List<String> comments(MessageHandler report) {
-        List<String> comments = new ArrayList<>();
-        comments.add(plain(report.getNteForPID()));
-        for (int i = 0; i < report.getOBRCount(); i++) {
-            for (int k = 0; k < report.getOBRCommentCount(i); k++) {
-                comments.add(plain(report.getOBRComment(i, k)));
-            }
-            for (int j = 0; j < report.getOBXCount(i); j++) {
-                for (int k = 0; k < report.getOBXCommentCount(i, j); k++) {
-                    comments.add(plain(report.getOBXComment(i, j, k)));
-                }
-            }
-        }
-        return comments;
+    /** Keep each whole comment with its patient, order or observation. Only line wrapping may differ. */
+    private static String comment(String text) {
+        return StringUtils.normalizeSpace(StringUtils.defaultString(text).replaceAll("(?i)<br\\s*/?>", " "));
     }
 
-    /** One name can say more than the other, such as "Glucose" and "Glucose fasting". */
-    private static boolean isSameName(Set<String> one, Set<String> other) {
-        return !one.isEmpty() && !other.isEmpty() && (one.containsAll(other) || other.containsAll(one));
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of test names; not a security decision.
+    /** OLIS spells out the blood counts and can leave the fasting qualifier in the glucose reference range. */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "case-insensitive comparison of test names; not a security decision")
-    private static Set<String> words(String name) {
-        String plain = StringUtils.defaultString(name).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
-        return plain.isEmpty() ? Set.of() : Set.copyOf(List.of(plain.split(" ")));
+            justification = "case-insensitive comparison of laboratory test names")
+    private static String analyte(String name) {
+        return StringUtils.normalizeSpace(StringUtils.defaultString(name)).toLowerCase(Locale.ROOT)
+                .replaceAll("\\bwbc\\b", "leukocytes")
+                .replaceAll("\\brbc\\b", "erythrocytes")
+                .replaceAll("\\bhg?b\\b", "hemoglobin")
+                .replaceFirst("\\bglucose fasting$", "glucose");
     }
 
     /** The number, whichever way it is written, or the text. */

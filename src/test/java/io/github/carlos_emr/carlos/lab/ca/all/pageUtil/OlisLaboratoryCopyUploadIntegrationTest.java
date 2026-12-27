@@ -58,11 +58,12 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     }
 
     private int fromOlis(String result) {
+        String firstObservation = result.lines().findFirst().orElseThrow();
         return stored("OLIS_HL7", "FK00771-00001", chart, String.join("\r",
                 "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20250305120000||ORU^R01|FAKE-1|P|2.5.1",
                 "PID|1||9999999997^^^ON^JHN||FAKE-LAST^FAKE-FIRST||19800102|F",
                 "ORC|RE||FAKE-FILL|FK00771-00001",
-                "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + result.substring(result.length() - 1),
+                "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + firstObservation.substring(firstObservation.length() - 1),
                 result));
     }
 
@@ -140,6 +141,44 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     private List<String> skipped() {
         return tx.execute(status -> em.createQuery("select l.data from OscarLog l where l.content = 'Skip'"
                 + " and l.data like 'reason=%'", String.class).getResultList());
+    }
+
+    @Test
+    void shouldKeepReportWhenValuesSwitchAnalytes() throws Exception {
+        remove(olisCopy);
+        String panel = "OBX|1|NM|7011^ALT|1|31|U/L||N|||F\r"
+                + "OBX|2|NM|7012^AST|1|19|U/L||N|||F\r"
+                + "OBX|3|NM|7013^GGT|1|25|U/L||N|||F";
+        olisCopy = fromOlis(panel);
+        String different = panel.replace("ALT|1|31", "ALT|1|19").replace("AST|1|19", "AST|1|31");
+        assertThat(upload("CML", REPORT.substring(0, REPORT.indexOf("OBX|")) + different)).isEqualTo("COMPLETED");
+        assertThat(skipped()).isEmpty();
+        assertThat(storedMessages()).hasSize(1);
+    }
+
+    @Test
+    void shouldKeepReportWhenCommentReversesMeaning() throws Exception {
+        remove(olisCopy);
+        String alt = "OBX|1|NM|7011^ALT|1|19|U/L||N|||F\rNTE|1||";
+        olisCopy = fromOlis(alt + "No hemolysis");
+        String different = REPORT.substring(0, REPORT.indexOf("OBX|")) + alt + "Hemolysis";
+        assertThat(upload("CML", different)).isEqualTo("COMPLETED");
+        assertThat(skipped()).isEmpty();
+        assertThat(storedMessages()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 0", "false, 1"})
+    void shouldCompareEachCommentWithItsOwnResult_whenTheOrderChanges(boolean staysWithAlt, int newReports) throws Exception {
+        remove(olisCopy);
+        String alt = "OBX|1|NM|7011^ALT|1|19|U/L||N|||F";
+        String ast = "OBX|2|NM|7012^AST|1|31|U/L||N|||F";
+        String note = "\rNTE|1||Hemolysis";
+        olisCopy = fromOlis(alt + note + "\r" + ast);
+        String panel = ast + (staysWithAlt ? "" : note) + "\r" + alt + (staysWithAlt ? note : "");
+
+        assertThat(upload("CML", REPORT.substring(0, REPORT.indexOf("OBX|")) + panel)).isEqualTo("COMPLETED");
+        assertThat(storedMessages()).hasSize(newReports);
     }
 
     @Test

@@ -479,6 +479,7 @@ public class EForm extends EFormBase {
             List<Element> fields = new ArrayList<>();
             Map<String, Element> firstFieldByName = new HashMap<>();
             Map<String, List<Element>> boxesByName = new HashMap<>(); // browser saves only
+            Set<Element> boxesBeforeOtherField = Collections.newSetFromMap(new IdentityHashMap<>());
             List<Element> emptiedLists = new ArrayList<>();
             List<Element> eligible = submittedOnly ? EFormSelectMarkup.submittedControls(getDocument()) : getDocument().select(VALUE_FIELDS);
             for (Element field : eligible) {
@@ -487,6 +488,7 @@ public class EForm extends EFormBase {
                 if (!submittedOnly && CHECKBOX_INPUT_TYPE.equals(submittedFieldType(field))) {
                     if (submitted || shown.boxes(fieldName) != null) {
                         boxesByName.computeIfAbsent(fieldName, name -> new ArrayList<>()).add(field);
+                        if (!firstFieldByName.containsKey(fieldName)) boxesBeforeOtherField.add(field);
                     }
                     continue;
                 }
@@ -517,7 +519,7 @@ public class EForm extends EFormBase {
                 String value = valueByName.get(fieldName);
                 EFormCheckboxGroup boxes = boxGroups.get(fieldName);
                 if (boxes != null) {
-                    List<String> others = boxes.valuesOfOtherControls();
+                    List<String> others = boxes.valuesOfOtherControls(boxesBeforeOtherField);
                     if (others.isEmpty()) continue; // only the box was posted
                     value = others.getFirst();
                 }

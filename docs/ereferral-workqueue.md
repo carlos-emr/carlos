@@ -200,8 +200,10 @@ arrive at `$process-message`.
   who opened the application must also have `_con` write, as on the pages of CARLOS.
 - **Order of status reports.** CARLOS applies Tasks in the order of `Task.lastModified`, or of
   `Bundle.timestamp` when a Task has no time. An older one that arrives late is recorded and its
-  status is not applied. Appointments go by `Bundle.timestamp` alone, also when a Task comes with
-  them: an older report of an appointment does not replace a newer one.
+  status is not applied. A late answer about seeing the patient can still be the newest answer.
+  A late “yes” reopens the consult until a newer answer overrides it, a later Task ends the wait,
+  or the requester completes or revokes the referral. Appointments go by `Bundle.timestamp` alone,
+  even when a Task comes with them. An older appointment report cannot replace a newer one.
 - **Task and referral status.** The status of a Task is shown as the Task status and never changes
   the status of the referral. That one follows `ServiceRequest.status` in the messages about the
   referral. A Task erases nothing; only `revoke-service-request` withdraws a referral.

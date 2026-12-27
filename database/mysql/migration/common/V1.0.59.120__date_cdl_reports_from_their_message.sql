@@ -48,7 +48,10 @@ JOIN (
             FROM (
                 SELECT undated.id, CONVERT(FROM_BASE64(m.message) USING latin1) AS report,
                     -- YYYYMMDD[HH[MM[SS]]][.fraction] or YYYY[MM], then an offset at most. Month 00 means unknown.
-                    CONCAT('(?!0000|[0-9]{15}|[0-9]{4}(?:0230|(?:0[2469]|11)31))[0-9]{4}(?:',
+                    -- Reject February 29 before selecting the first match, so a later OBR or PV1 can supply the date.
+                    -- A leap year ends in a nonzero multiple of four, or 00 following a multiple of four.
+                    CONCAT('(?!0000|[0-9]{15}|[0-9]{4}(?:0230|(?:0[2469]|11)31))',
+                        '(?:[0-9]{4}(?!0229)|[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)(?:',
                         '(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])',
                         '(?:(?:(?:[01][0-9]|2[0-3])(?:[0-5][0-9]){0,2}|24(?:00){0,2})[0-9]?)?',
                         '(?=(?:[.][0-9]{1,4})?(?:[-+][0-9]{4})? *(?:[&^~|]|$))',

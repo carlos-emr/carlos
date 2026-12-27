@@ -210,6 +210,9 @@ script they were generated with, here or in OSCAR 19, so `superviseGeneratorTick
 - The older script cuts its dates out of `toISOString()`, the UTC day. It gets the clinic's day.
 
 The visual editor's forms do not post a request; `EFormFollowUpTicklerService` sets their tickler.
+It marks each attachment made by this workflow. Saving or previewing a copy can reuse the pending
+reminder through that link, even if the language changes. Manual attachments and links made before
+the marker was added do not count as automatic follow-ups.
 `scripts/eform-generator-tickler.test.js` runs the generator's present script and an older one.
 
 ## Forms without a document type

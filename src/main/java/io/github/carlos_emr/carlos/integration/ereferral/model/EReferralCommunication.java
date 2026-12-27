@@ -67,6 +67,10 @@ public class EReferralCommunication extends AbstractModel<Long> {
     @Column(name = "sent_at", nullable = false)
     private LocalDateTime sentAt;
 
+    /** For a late positive answer, the newest Task already known when that answer arrived. */
+    @Column(name = "answer_visible_through")
+    private LocalDateTime answerVisibleThrough;
+
     @Column(name = "payload_redacted", nullable = false)
     private boolean payloadRedacted;
 
@@ -130,6 +134,14 @@ public class EReferralCommunication extends AbstractModel<Long> {
 
     public void setSentAt(LocalDateTime sentAt) {
         this.sentAt = sentAt;
+    }
+
+    public LocalDateTime getAnswerVisibleThrough() {
+        return answerVisibleThrough;
+    }
+
+    public void setAnswerVisibleThrough(LocalDateTime answerVisibleThrough) {
+        this.answerVisibleThrough = answerVisibleThrough;
     }
 
     public boolean isPayloadRedacted() {
