@@ -1209,8 +1209,8 @@ function renderRxStage() {
         const frame = document.createElement('iframe');
         frame.id = 'xmaskframe';
         frame.title = 'Medication history';
-        Object.assign(frame.style, {position: 'fixed', top: '0px', right: '0px', width: '390px',
-            height: '200px', backgroundColor: '#F5F5F5', zIndex: '45'});
+        Object.assign(frame.style, {position: 'fixed', top: '0px', right: '0px', width: 'min(390px, 100vw)',
+            height: '200px', backgroundColor: '#F5F5F5', zIndex: '106'});
         frame.addEventListener('load', () => {
             // A replacement card may reuse the same numeric key while the examples are open.
             frame.contentDocument?.addEventListener('click', event => {
