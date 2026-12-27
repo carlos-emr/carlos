@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 177,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "a11bf2e4dac820c2dd4e41dfb3495e0655e02efc"
+    "executableLines": 104,
+    "sourceBlob": "16916a7c6ded499c14b16ca1e632f1642a734b7b"
   },
-  "evidenceSha256": "c3482ed2219e97816d6772037ce99ebdaf7e2c0e88fe6b9ebdf0ac944be05563"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

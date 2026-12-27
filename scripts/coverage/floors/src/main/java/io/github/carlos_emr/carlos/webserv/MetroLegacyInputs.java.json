@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.15384615384616,
+    "instructions": 96.75324675324676,
+    "branches": 75.75757575757575,
+    "executableLines": 52,
+    "sourceBlob": "620d36bb29db744dea90b59deb8d06927fba060b"
+  },
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
+}

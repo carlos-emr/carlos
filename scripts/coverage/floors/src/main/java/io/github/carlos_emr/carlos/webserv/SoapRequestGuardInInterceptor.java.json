@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 192,
-    "lines": 91.15,
-    "instructions": 94.35,
+    "lines": 92.94117647058823,
+    "instructions": 94.62915601023018,
     "branches": 78.66,
-    "sourceBlob": "3caf863b83f5c1e78e24bd4dd3ca3a3dbafc2967"
+    "executableLines": 85,
+    "sourceBlob": "9c11ed8a13734532d7a71213d072cdf0494510ab"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

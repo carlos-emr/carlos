@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestContext.java",
   "kind": "floor",
   "floor": {
-    "lines": 75.0,
-    "instructions": 57.89473684210526,
-    "branches": 50.0,
-    "executableLines": 4,
-    "sourceBlob": "5e844fac0f3112f403c6026b24099947c8b35750"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 90.0,
+    "executableLines": 29,
+    "sourceBlob": "337df249331d26a29d940d54234c16d31a8f867b"
   },
-  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

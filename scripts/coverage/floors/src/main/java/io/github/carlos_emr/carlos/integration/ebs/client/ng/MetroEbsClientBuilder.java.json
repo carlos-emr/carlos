@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.84782608695652,
+    "instructions": 91.02439024390245,
+    "branches": 71.62162162162163,
+    "executableLines": 184,
+    "sourceBlob": "10a56059694fa5528fd69060a5ab9564a98f42b1"
+  },
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
+}
