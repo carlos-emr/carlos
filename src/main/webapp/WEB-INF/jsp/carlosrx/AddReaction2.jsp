@@ -56,7 +56,7 @@
     }
 %>
 <!DOCTYPE HTML>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
@@ -130,21 +130,19 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
 
     </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
 
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
+    <table role="presentation"
+           style="height: 100%; border-collapse: collapse"
+           id="AutoNumber1" class="rx-layout">
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
-            <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
-            <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%"
-                valign="top">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
+            <%@ include file="SideLinksNoEditFavorites2.jsp"%>
+            <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
+                <table role="presentation"
+                       style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <tr>
-                        <td width="0%" valign="top">
+                        <td style="width: 0%">
                             <div class="DivCCBreadCrumbs"><a href="<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=${bean.demographicNo}"> <fmt:message key="SearchDrug.title"/></a>&nbsp;&gt;&nbsp; <a
                                     href="<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<carlos:encode value='<%= String.valueOf(bean.getDemographicNo()) %>' context="uriComponent"/>"> <fmt:message key="EditAllergies.title"/></a>&nbsp;&gt;&nbsp; <b><fmt:message key="AddReaction.title"/></b></div>
                         </td>
@@ -226,13 +224,13 @@
                                 }
                             </script>
 
-                            <table>
+                            <table role="presentation">
                                 <tr id="addReactionSubheading">
                                     <td>
                                         <% if (editing) { %>Modify Allergy:<% } else { %>Adding Allergy:<% } %> <carlos:encode value='<%= name %>' context="html"/><% if (atc != null) { %> (ATC class <carlos:encode value='<%= atc %>' context="html"/>)<% } %>
                                     </td>
                                 </tr>
-                                <tr valign="center">
+                                <tr>
                                     <td>
                                         <label for="reactionDescription" class="label">Reaction: </label>
                                         <textarea name="reactionDescription" id="reactionDescription" placeholder="Leave blank if the reaction is unknown" cols="40" rows="3"><carlos:encode value='<%= reaction %>' context="html"/></textarea>
@@ -245,7 +243,7 @@
 
                                 <input type="hidden" name="type" id="type" value="<carlos:encode value='<%= type %>' context="htmlAttribute"/>"/>
 
-                                <tr valign="center">
+                                <tr>
                                     <td>
                                         <link rel="stylesheet" type="text/css" media="all"
                                               href="<%= request.getContextPath() %>/share/calendar/calendar.css"
@@ -267,24 +265,24 @@
                                             });
                                         </script>
 
-                                        <span class="label">Start Date:</span>
+                                        <label for="startDate" class="label">Start Date:</label>
                                         <input type="text" name="startDate" id="startDate" size="10" maxlength="10"
                                                value="<carlos:encode value='<%= startDate %>' context="htmlAttribute"/>" onblur="checkStartDate();"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="startDateCal">(yyyy-mm-dd OR yyyy-mm OR yyyy)
+                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="startDateCal" alt="Calendar">(yyyy-mm-dd OR yyyy-mm OR yyyy)
                                     </td>
                                 </tr>
 
-                                <tr valign="center">
-                                    <td><span class="label">Age Of Onset:</span> <input type="text"
-                                            name="ageOfOnset" size="4" maxlength="4" value="<carlos:encode value='<%= ageOfOnset %>' context="htmlAttribute"/>"
+                                <tr>
+                                    <td><label for="reaction-ageOfOnset" class="label">Age Of Onset:</label> <input type="text"
+                                            id="reaction-ageOfOnset" name="ageOfOnset" size="4" maxlength="4" value="<carlos:encode value='<%= ageOfOnset %>' context="htmlAttribute"/>"
                                             onblur="checkAgeOfOnset();"/></td>
 
                                 </tr>
 
 
-                                <tr valign="center">
-                                    <td><span class="label"><fmt:message key="encounter.lifestage.title"/>:</span>
-                                        <select name="lifeStage">
+                                <tr>
+                                    <td><label for="reaction-lifeStage" class="label"><fmt:message key="encounter.lifestage.title"/>:</label>
+                                        <select id="reaction-lifeStage" name="lifeStage">
                                             <option value="" <%="".equals(lifeStage) ? "selected" : ""%>><fmt:message key="encounter.lifestage.opt.notset"/></option>
                                             <option value="N" <%="N".equals(lifeStage) ? "selected" : ""%>><fmt:message key="encounter.lifestage.opt.newborn"/></option>
                                             <option value="I" <%="I".equals(lifeStage) ? "selected" : ""%>><fmt:message key="encounter.lifestage.opt.infant"/></option>
@@ -299,9 +297,9 @@
                                 <input type="hidden" name="severityOfReaction" id="severityOfReaction" value="4"/>
                                 <input type="hidden" name="onSetOfReaction" id="onSetOfReaction" value="4"/>
                                 <% } else { %>
-                                <tr valign="center">
-                                    <td><span class="label">Severity Of Reaction:</span> <select
-                                            name="severityOfReaction">
+                                <tr>
+                                    <td><label for="reaction-severityOfReaction" class="label">Severity Of Reaction:</label> <select
+                                            id="reaction-severityOfReaction" name="severityOfReaction">
                                         <option value="4" <%="4".equals(severity) || "".equals(severity) ? "selected" : ""%>>Unknown</option>
                                         <option value="1" <%="1".equals(severity) ? "selected" : ""%>>Mild</option>
                                         <option value="2" <%="2".equals(severity) ? "selected" : ""%>>Moderate</option>
@@ -310,9 +308,9 @@
                                     </select></td>
                                 </tr>
 
-                                <tr valign="center">
-                                    <td><span class="label">Onset Of Reaction:</span> <select
-                                            name="onSetOfReaction">
+                                <tr>
+                                    <td><label for="reaction-onSetOfReaction" class="label">Onset Of Reaction:</label> <select
+                                            id="reaction-onSetOfReaction" name="onSetOfReaction">
                                         <option value="4" <%="4".equals(onsetOfReaction) || "".equals(onsetOfReaction) ? "selected" : ""%>>Unknown</option>
                                         <option value="1" <%="1".equals(onsetOfReaction) ? "selected" : ""%>>Immediate</option>
                                         <option value="2" <%="2".equals(onsetOfReaction) ? "selected" : ""%>>Gradual</option>
@@ -322,8 +320,8 @@
 
                                 <%-- Free text only: a class allergen (it has an ATC class and no DrugRef id) is a drug. --%>
                                 <%if ((drugrefId == null || "0".equals(drugrefId) || "null".equals(drugrefId)) && atc == null) { %>
-                                <tr valign="center">
-                                    <td><span class="label">Non Drug Indicator:</span>
+                                <tr>
+                                    <td><label for="nonDrug" class="label">Non Drug Indicator:</label>
                                         <select name="nonDrug" id="nonDrug">
                                             <option value="">Select Below</option>
                                             <option value="on" <%=nonDrug != null && nonDrug.booleanValue() == true ? " selected=\"selected\" " : ""%>>
@@ -379,16 +377,16 @@
             </td>
         </tr>
         <tr>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td
+                style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td
+                style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
         </tr>
         <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
+            <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
         </tr>
         <tr>
-            <td width="100%" height="0%" style="padding: 5px" bgcolor="#DCDCDC"
+            <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px"
                 colspan="2"></td>
         </tr>
     </table>

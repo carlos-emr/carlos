@@ -70,12 +70,13 @@ var RxProfileLoader = (function () {
                     xhr.ontimeout = xhr.onabort = function () { complete({status: 0}); };
                 }
             } catch (error) {
+                // Use the same failure and queue cleanup as a transport timeout.
                 complete({status: 0});
             }
         }
 
         function select(view) {
-            if (!Object.prototype.hasOwnProperty.call(views, view)) throw new Error('Unknown drug profile view');
+            if (!Object.hasOwn(views, view)) throw new Error('Unknown drug profile view');
             selected = view;
             generation++;
             pending = views[view];

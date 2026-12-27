@@ -55,17 +55,16 @@
     if (luList != null) {
 %>
 <div style="float:left; margin-left:2px; margin-right: 2px;">
-    <table width="570" style="border-width: 1px; border-spacing: 2px; border-style: outset; border-color: black;">
+    <table style="width: 570px; border-width: 1px; border-spacing: 2px; border-style: outset; border-color: black;">
         <tr>
-            <th colspan="2" align="left">Limited Use Codes</th>
+            <th colspan="2" style="text-align: left">Limited Use Codes</th>
         </tr>
 
         <%for (LimitedUseCode limitedUseCode : luList) {%>
         <tr>
-            <td valign="top">
-                <a onclick="event.preventDefault();addLuCode('instructions_<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= limitedUseCode.getUseId() %>' context="javaScriptAttribute"/>')"
-                   href="#"><carlos:encode value='<%= limitedUseCode.getUseId() %>' context="html"/>
-                </a>&nbsp;
+            <td style="vertical-align: top">
+                <button type="button" class="rx-link" onclick="addLuCode('instructions_<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= limitedUseCode.getUseId() %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= limitedUseCode.getUseId() %>' context="html"/>
+                </button>&nbsp;
             </td>
             <td><carlos:encode value='<%= limitedUseCode.getTxt() %>' context="html"/>
             </td>

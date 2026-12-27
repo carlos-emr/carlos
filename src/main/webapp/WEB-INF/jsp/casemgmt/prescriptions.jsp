@@ -32,6 +32,7 @@
 <%-- Updated by Eugene Petruhin on 16 dec 2008 while fixing #2434234 --%>
 
 <%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <%
@@ -93,7 +94,7 @@ Prescriptions
                                           demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
                                           programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}">
                     <a <%= styleColor%> target="_blank"
-                                        href="<%= request.getContextPath() + rxModulePath %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}">
+                                        href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}">
                         ${carlos:forHtml(prescription.special)}
                     </a>
                 </caisirole:SecurityAccess>

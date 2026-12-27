@@ -18,7 +18,7 @@
 var RxInputValidation = (function () {
     'use strict';
 
-    var FULL_DATE = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/;
+    var FULL_DATE = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/;
     var TIME = /^(\d{1,2}):(\d{2})$/;
     var DOSE = /^(\d{1,9}(\.\d{1,9})?|\.\d{1,9})$/;
 
@@ -75,7 +75,7 @@ var RxInputValidation = (function () {
     }
 
     function showDoseNotation(field, statusId) {
-        var doc = (field && field.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+        var doc = field?.ownerDocument || (typeof document !== 'undefined' ? document : null);
         var status = doc ? doc.getElementById(statusId) : null;
         if (!status || !field) return;
         var active = status._ambiguousFields;

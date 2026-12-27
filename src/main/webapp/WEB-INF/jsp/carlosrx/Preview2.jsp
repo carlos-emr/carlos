@@ -119,7 +119,7 @@
 %>
 
 <!DOCTYPE html>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
         <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -142,7 +142,22 @@
                 }
             }
 
-            #pwTable { overflow-wrap: anywhere; }
+            body { margin: 0; }
+            #pwTable {
+                overflow-wrap: anywhere;
+                width: 400px;
+                height: 500px;
+                border: 2px outset gray;
+                border-collapse: collapse;
+            }
+            :where(#pwTable) th, :where(#pwTable) td { padding: 10px; }
+            .rxDetails .rx-contacts { height: 100px; }
+            .rxDetails tr:first-child th:first-child { width: 100px; }
+            .rxDetails th[colspan] { height: 75px; }
+            tfoot td { height: 25px; }
+            tfoot tr:first-child td:first-child { width: 25%; }
+            tfoot tr:first-child td:last-child { width: 75%; }
+            tfoot td[colspan] { height: 55px; }
             #pharmInfo:not(:empty) { margin-top: 4px; }
             #additNotes:empty {
                 display: none;
@@ -208,6 +223,10 @@
             }
         </style>
         <style media="all">
+            .rxDetails th { vertical-align: top; }
+            tfoot tr, .rxExtras tr:has(#additNotes), .rx-promotion { vertical-align: bottom; }
+            .rx-promotion { text-align: center; }
+
             #pwTable .rxExtras img[alt="qr_code"] {
                 float: right;
                 margin-left: 4px;
@@ -258,7 +277,7 @@
         </c:if>
 
     </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
 
     <%
         Date rxDate = RxUtil.Today();
@@ -429,7 +448,7 @@
     <form action="${pageContext.request.contextPath}/form/formname" method="post" id="preview2Form"
           data-script-id="<carlos:encode value='<%= bean.getStashSize() > 0 ? bean.getStashItem(0).getScript_no() : "" %>' context="htmlAttribute"/>">
         <input type="hidden" name="demographic_no" value="<%=bean.getDemographicNo()%>"/>
-                    <table id="pwTable" width="400px" height="500px" cellspacing=0 cellpadding=10 border=2 rules="none">
+                    <table id="pwTable">
                         <thead>
                             <tr>
                                 <th colspan="2">
@@ -443,8 +462,8 @@
                         </thead>
                         <tbody class="rxDetails">
                         <tr>
-                            <th valign=top width="100px">
-                                <button type="button" id="halfLetterPrint" title="Print in a half letter size paper"
+                            <th scope="col">
+                                <button type="button" id="halfLetterPrint" disabled title="Print in a half letter size paper"
                                         style="border:0;background:transparent;padding:0;cursor:pointer"
                                         onclick="<%= SafeEncode.forHtmlAttribute("parent.printHalfLetter('" + ("true".equalsIgnoreCase(rePrint) ? "rePrint" : "print") + "', this.form.dataset.scriptId)") %>">
                                     <img src="${pageContext.request.contextPath}/images/rx.gif" alt="Print prescription on half-letter paper"/>
@@ -562,7 +581,7 @@
                                        value="<carlos:encode value='<%= doctorName %>' context="htmlAttribute"/>"/>
                                 <!--img src="img/prescript.gif" border="0"-->
                             </th>
-                            <th valign=top height="100px" class="rx-contacts">
+                            <th id="rxContacts" class="rx-contacts">
                                 <div id="clinicAddress">
                                 <b><%= SafeEncode.forHtmlContent(doctorName) %>
                                 </b><br>
@@ -570,7 +589,7 @@
                                     <c:when test="${empty infirmaryView_programAddress}">
                                         <span class="noprint"><carlos:encode value='<%= clinicDisplayName %>' context="html"/><br></span>
                                         <%= SafeEncode.forHtmlContent(provider.getClinicAddress()) %><br>
-                                        <%= SafeEncode.forHtmlContent(provider.getClinicCity()) %>&nbsp;&nbsp;<%=provider.getClinicProvince()%>&nbsp;&nbsp;
+                                        <%= SafeEncode.forHtmlContent(provider.getClinicCity()) %>&nbsp;&nbsp;<%= SafeEncode.forHtmlContent(provider.getClinicProvince()) %>&nbsp;&nbsp;
                                         <%= SafeEncode.forHtmlContent(provider.getClinicPostal()) %>
                                         <% if (provider.getPractitionerNo() != null && !provider.getPractitionerNo().equals("")) { %>
                                         <br><fmt:message key="RxPreview.PractNo"/>:<carlos:encode value='<%= provider.getPractitionerNo() %>'/>
@@ -635,7 +654,7 @@
                             </th>
                         </tr>
                         <tr>
-                            <th colspan=2 valign=top height="75px">
+                            <th colspan="2">
                                 <span style="float: left">
                                     <span class="noprint"><carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/></span> <%if (showPatientDOB) {%><fmt:message key="RxPreview.msgDOB"/> <carlos:encode value='<%= patientDOBStr %>' context="html"/><br><%} else {%><br class="noprint"><%}%>
                                         <carlos:encode value='<%= patientAddress %>' context="html"/><br>
@@ -661,10 +680,11 @@
                         </tr>
                         </tbody>
                         <tfoot>
-                        <tr valign=bottom>
-                            <td height=25px width=25%><fmt:message key="RxPreview.msgSignature"/>:</td>
-                            <td height=25px width=75% style="border-bottom: 2px solid;">
+                        <tr>
+                            <td><fmt:message key="RxPreview.msgSignature"/>:</td>
+                            <td style="border-bottom: 2px solid;">
                                 <%
+                                    String signatureId = "";
                                     String startimageUrl = request.getContextPath() + "/images/1x1.gif";
 
                                     // Check for provider signature stamp (may differ from session user on reprints)
@@ -680,6 +700,7 @@
                                     }
 
                                     if (bean.getStashSize() > 0 && Objects.nonNull(bean.getStashItem(0).getDigitalSignatureId())) {
+                                        signatureId = String.valueOf(bean.getStashItem(0).getDigitalSignatureId());
                                         startimageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=" + bean.getStashItem(0).getDigitalSignatureId();
                                     } else if (previewSnapshot == null && !"true".equalsIgnoreCase(rePrint) && hasRxStampSignature) {
                                         // Persisted previews always use the saved signature, regardless of caller-supplied rePrint.
@@ -688,27 +709,19 @@
                                     }
                                 %>
 
-                                <img id="signature" style="width:300px; height:60px" src="<%=SafeEncode.forHtmlAttribute(startimageUrl)%>"
+                                <img id="signature" data-signature-id="<%= SafeEncode.forHtmlAttribute(signatureId) %>" style="width:300px; height:60px" src="<%=SafeEncode.forHtmlAttribute(startimageUrl)%>"
                                      alt="digital_signature"/>
                                 <input type="hidden" name="imgFile" id="imgFile" value=""/>
 
-                                <script type="text/javascript">
-                                    function refreshImage() {
-                                        // The parent supplies a confirmed stored ID after the association POST.
-                                        if (window.parent !== window && typeof window.parent.refreshImage === "function") {
-                                            window.parent.refreshImage();
-                                        }
-                                    }
-                                </script>
                                 &nbsp;
                             </td>
                         </tr>
 
-                        <tr valign=bottom>
-                            <td height=25px>
+                        <tr>
+                            <td>
                                 <%-- Topaz signature pad support removed - HTML5 signature capture is now standard --%>
                             </td>
-                            <td height=25px>
+                            <td>
                                 &nbsp; <carlos:encode value='<%= doctorName %>' context="html"/>
                                 <% if (pracNo != null && !pracNo.equals("") && !pracNo.equalsIgnoreCase("null")) { %>
                                 <br>
@@ -722,8 +735,8 @@
                                 rx = bean.getStashItem(0);
                                 if (rePrint.equalsIgnoreCase("true") && rx != null) {
                         %>
-                        <tr valign=bottom>
-                            <td height=55px colspan="2">
+                        <tr>
+                            <td colspan="2">
                                         <span style="float:right; font-size:10px;">
                                             <fmt:message key="RxPreview.msgReprintBy"/> <carlos:encode value='<%= ProviderData.getProviderName(strUser) %>' context="html"/> <br>
                                             <fmt:message key="RxPreview.msgOrigPrinted"/>:&nbsp;<%=rx.getPrintDate()%> <br>
@@ -790,7 +803,7 @@
                              */
                             String strRxForPdf = strRx.replace(";", System.getProperty("line.separator"));
                         %>
-                        <tr valign="bottom">
+                        <tr>
                             <td colspan="2" id="additNotes"></td>
                         </tr>
 
@@ -804,7 +817,7 @@
                         } %>
 
                         <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") != null && io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT").length() > 0) { %>
-                        <tr valign=bottom align="center">
+                        <tr class="rx-promotion">
                             <td colspan="2" style="font-size: 9px">
                                 <%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") %>
                             </td>

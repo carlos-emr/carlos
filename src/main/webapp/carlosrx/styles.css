@@ -54,12 +54,17 @@ html {
     -moz-osx-font-smoothing: grayscale;
 }
 
+body { margin: 0; }
+
 table {
     width:100%;
     border-collapse: collapse;
     margin:0;
     padding:0;
 }
+
+:where(.rx-layout) > :where(thead, tbody, tfoot) > tr > :where(td, th) { padding: 0; }
+:where(.rx-padded) > :where(thead, tbody, tfoot) > tr > :where(td, th) { padding: 2px; }
 
 table tr td {
     text-align: left;
@@ -120,7 +125,7 @@ table tr td {
 }
 
 .prefAction:hover{
-    color: #FFFFFF;
+    color: #161616;
     background-color: #ffba65;
     cursor: pointer;
 }
@@ -137,7 +142,6 @@ table tr td {
 .ChooseDrugBox {
     font-size: 80%;
     height: 250px;
-    /*width: 800px;*/
     overflow: auto;
     margin-left: 20px;
     border: 1px solid #dcdcdc;
@@ -218,20 +222,8 @@ table tr td {
     padding-bottom: 4px
 }
 
-.YAHIndicator {
-
-}
-
-.PastItems {
-
-}
-
 .PresentItem {
     font-weight: bold;
-}
-
-.Gthan {
-
 }
 
 .FakeLink {
@@ -895,3 +887,15 @@ div#rxText {
     border-radius: 4px;
     margin: 10px auto;
 }
+
+button.rx-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    min-height: 0;
+    font: inherit;
+    text-align: inherit;
+    color: #004ab8;
+    cursor: pointer;
+}
+button.rx-link:hover { text-decoration: underline; }

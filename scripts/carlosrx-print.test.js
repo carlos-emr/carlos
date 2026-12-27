@@ -15,17 +15,19 @@ const actions = read('carlosrx/print/actions.js');
 function fromView(name) {
     const start = view.indexOf('function ' + name + '(');
     assert.notEqual(start, -1, name);
-    const end = view.indexOf('\n            }', start);
-    return view.slice(start, end + 14).replace('<%= bean.getDemographicNo() %>', '11');
+    const indent = view.slice(view.lastIndexOf('\n', start) + 1, start);
+    const end = view.indexOf('\n' + indent + '}', start);
+    assert.notEqual(end, -1, name);
+    return view.slice(start, end + indent.length + 2).replace('<%= bean.getDemographicNo() %>', '11');
 }
 
 // Use the actual page handlers and gates with inert DOM controls. No signature or fax leaves the test.
-function workspace(patient = '11', script = '24') {
+function workspace(patient = '11', script = '24', delayed = false) {
     const calls = [];
     const controls = {};
     const control = () => ({ dataset: {}, addEventListener(event, listener) { this[event] = listener; } });
     for (const id of ['preview', 'addToNote', 'printButton', 'faxButton', 'removePharmacy', 'printPageSize',
-        'standaloneTitle', 'faxPreviewChanged', 'rxPreviewLoading', 'additionalNotesSaveError']) {
+        'signedNotice', 'signatureAssociationError', 'standaloneTitle', 'faxPreviewChanged', 'rxPreviewLoading', 'additionalNotesSaveError']) {
         controls[id] = control();
     }
     const form = {
@@ -33,25 +35,31 @@ function workspace(patient = '11', script = '24') {
         elements: { demographic_no: { value: patient } },
         querySelector: () => null
     };
-    const preview = { preview2Form: form, paperSize: {}, compactPrint: {} };
+    const preview = { paperSize: {}, compactPrint: {} };
+    if (!delayed) {
+        preview.preview2Form = form;
+        preview.signature = { dataset: { signatureId: '8' }, complete: true, naturalWidth: 300 };
+    }
     controls.preview.contentDocument = { getElementById: id => preview[id] };
     const state = {
         document: { getElementById: id => controls[id], querySelectorAll: () => [] },
-        window: { confirm: () => false },
+        window: { confirm: () => false }, frames: { preview: { document: controls.preview.contentDocument } },
+        signaturePreviewReady: false, notesSaving: false, notesConflict: false,
         ResizeObserver: class { observe() {} disconnect() {} },
         faxScriptNo: '24', hasPreview: true, hasFaxNumber: true, hasFaxSenderAccount: true,
         hasStoredSignature: true, isSignatureSaved: false, canFaxScript: true, isReprint: false,
         signatureAssociationPending: false, signatureAssociationFailed: false, faxSubmissionPending: false,
         faxQueued: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
-        addressSelect() {}, setComment() {}, updateHalfLetterPrintControls() {}, applyPharmacyPreview() {},
+        addressSelect() {}, setComment() {}, applyPharmacyPreview() {},
         initialPharmacy: { id: '17' }, printPharmacy: id => calls.push(['pharmacy', id]),
         reducePreview: () => calls.push(['remove']), pendingNotesSave: Promise.resolve(),
         printIframe: () => calls.push(['print']), printPaste2Parent: (...args) => calls.push(['note', ...args]),
         sendFax: note => calls.push(['fax', note])
     };
-    vm.runInNewContext(['matchesFaxPreview', 'setFaxControlsDisabled', 'shouldDisableFaxControls']
-        .map(fromView).join('\n') + '\n' + actions, state);
-    return { controls, calls, state, preview };
+    vm.runInNewContext(['refreshImage', 'updateSignatureAssociationControls',
+        'updateHalfLetterPrintControls', 'matchesFaxPreview', 'setFaxControlsDisabled', 'shouldDisableFaxControls']
+        .map(name => fromView(name).replace(/<%=SafeEncode.forJavaScript\(request.getContextPath\(\)\)%>/g, '/clinic')).join('\n') + '\n' + actions, state);
+    return { controls, calls, state, preview, form };
 }
 
 test('the same print and fax controls respect the encounter note choice', async () => {
@@ -128,4 +136,64 @@ test('a copy keeps its signed record and patient-specific routes', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
     assert.match(profile, /findByDemographicIdOrderByDate\(bean.getDemographicNo\(\), showAll \? null : Boolean.FALSE\)/);
     assert.match(profile, /resolveAuthorised\(request, "_allergy", "r"\)/);
+});
+
+test('a signature saved before the preview arrives must load on the matching paper before print or paste', async () => {
+    const { controls, calls, state, preview, form } = workspace('11', '24', true);
+    state.isSignatureSaved = true;
+    state.refreshImage('789');
+    state.updateSignatureAssociationControls();
+    preview.preview2Form = form;
+    preview.signature = { dataset: {}, src: '/images/1x1.gif', complete: false, naturalWidth: 0 };
+    preview.halfLetterPrint = { style: {} };
+    controls.preview.load();
+    assert.match(preview.signature.src, /digitalSignatureId=789(&|$)/);
+    assert.equal(controls.printButton.disabled, true);
+    assert.equal(preview.halfLetterPrint.disabled, true);
+    controls.addToNote.checked = true;
+    await controls.printButton.click();
+    assert.deepEqual(calls, []);
+    preview.signature.onerror();
+    assert.equal(controls.rxPreviewLoading.hidden, false);
+    assert.equal(controls.printButton.disabled, true);
+    preview.signature.complete = true;
+    preview.signature.naturalWidth = 300;
+    preview.signature.onload();
+    assert.equal(controls.printButton.disabled, false);
+    assert.equal(preview.halfLetterPrint.disabled, false);
+    await controls.printButton.click();
+    assert.deepEqual(calls, [['note', true, false, true]]);
+});
+
+test('a late signature cannot be applied to another prescription or unlock its controls', () => {
+    const { controls, state, preview } = workspace('11', '25');
+    state.refreshImage('789');
+    assert.equal(preview.signature.src, undefined);
+    assert.equal(controls.printButton.disabled, true);
+    assert.equal(controls.faxButton.disabled, true);
+});
+
+test('unsigned paper prescriptions remain printable without a signature image', async () => {
+    const { controls, state, preview, calls } = workspace();
+    state.hasStoredSignature = false;
+    preview.signature = { dataset: {}, complete: true, naturalWidth: 1 };
+    controls.preview.load();
+    await controls.printButton.click();
+    assert.deepEqual(calls, [['print']]);
+});
+
+test('print waits for a second notes edit made while the first save is pending', async () => {
+    const { controls, state, calls } = workspace();
+    let first;
+    state.pendingNotesSave = new Promise(resolve => { first = resolve; });
+    const printing = controls.printButton.click();
+    let second;
+    state.pendingNotesSave = new Promise((resolve, reject) => { second = reject; });
+    first();
+    await Promise.resolve();
+    assert.deepEqual(calls, []);
+    second(new Error('second edit refused'));
+    await printing;
+    assert.equal(controls.additionalNotesSaveError.hidden, false);
+    assert.deepEqual(calls, []);
 });

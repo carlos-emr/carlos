@@ -25,7 +25,7 @@
 <p role="alert"><fmt:message key="${requestScope.favoriteGroupError}"/></p>
 <% } %>
 <p><fmt:message key="oscarRx.groups.description"/></p>
-<form action="<%= action %>" method="post">
+<form action="<carlos:encode value='<%= action %>' context="htmlAttribute"/>" method="post">
 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value="${requestScope.favoriteGroupSubmission}" context="htmlAttribute"/>">
 <input type="hidden" name="demographicNo" value="<%= patient %>"><input type="hidden" name="command" value="create">
 <label><fmt:message key="oscarRx.groups.name"/> <input name="name" required maxlength="80"></label>
@@ -33,14 +33,14 @@
 </form>
 <% for (RxFavoriteGroupService.Group group : view.groups()) { %>
 <details open><summary><carlos:encode value='<%= group.name() %>' context="html"/></summary>
-<form action="<%= action %>" method="post">
+<form action="<carlos:encode value='<%= action %>' context="htmlAttribute"/>" method="post">
 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value="${requestScope.favoriteGroupSubmission}" context="htmlAttribute"/>">
 <input type="hidden" name="demographicNo" value="<%= patient %>"><input type="hidden" name="groupId" value="<%= group.id() %>">
 <label><fmt:message key="oscarRx.groups.name"/> <input name="name" required maxlength="80" value="<carlos:encode value='<%= group.name() %>' context="htmlAttribute"/>"></label>
 <button name="command" value="rename"><fmt:message key="oscarRx.groups.rename"/></button>
 <button name="command" value="up" formnovalidate><fmt:message key="oscarRx.groups.up"/></button>
 <button name="command" value="down" formnovalidate><fmt:message key="oscarRx.groups.down"/></button>
-<button name="command" value="delete" formnovalidate onclick="return confirm('${carlos:forJavaScript(msg_confirmGroupDelete)}')"><fmt:message key="oscarRx.groups.delete"/></button>
+<button name="command" value="delete" formnovalidate onclick="return confirm('${carlos:forJavaScriptAttribute(msg_confirmGroupDelete)}')"><fmt:message key="oscarRx.groups.delete"/></button>
 </form>
 <ul>
 <% for (RxFavoriteGroupService.Favorite favorite : view.favorites()) { if (favorite.groupIds().contains(group.id())) { %>
@@ -55,7 +55,7 @@
 </ul></details>
 <h2><fmt:message key="oscarRx.groups.assign"/></h2>
 <% for (RxFavoriteGroupService.Favorite favorite : view.favorites()) { %>
-<form action="<%= action %>" method="post"><fieldset>
+<form action="<carlos:encode value='<%= action %>' context="htmlAttribute"/>" method="post"><fieldset>
 <legend><carlos:encode value='<%= favorite.name() %>' context="html"/></legend>
 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value="${requestScope.favoriteGroupSubmission}" context="htmlAttribute"/>">
 <input type="hidden" name="demographicNo" value="<%= patient %>"><input type="hidden" name="command" value="assign">

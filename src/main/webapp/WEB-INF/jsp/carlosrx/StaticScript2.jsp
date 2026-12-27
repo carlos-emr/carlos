@@ -75,7 +75,8 @@
     }
 %>
 
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%=request.getContextPath()%>/js/global.js"></script>
@@ -271,19 +272,17 @@
     <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
 </head>
 
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
     <%-- The page may have no POST form (local drugs only), so CSRFGuard would inject no token. --%>
     <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-    <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" bordercolor="#111111"
-           width="100%" id="AutoNumber1" height="100%">
+    <table role="presentation" style="height: 100%; border-collapse: collapse" id="AutoNumber1" class="rx-layout">
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
-            <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
-            <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%" valign="top">
-                <table cellpadding="0" cellspacing="2" style="border-collapse: collapse" bordercolor="#111111"
-                       width="100%" height="100%">
+            <%@ include file="SideLinksNoEditFavorites2.jsp"%>
+            <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
+                <table role="presentation" style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <tr>
-                        <td width="0%" valign="top">
+                        <td style="width: 0%">
                             <div class="DivCCBreadCrumbs"><a href="<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="uriComponent"/>"> <fmt:message key="SearchDrug.title"/></a> &gt; <b><fmt:message key="StaticScript.title"/></b>
                             </div>
                         </td>
@@ -299,13 +298,13 @@
                     </tr>
                     <tr>
                         <td>
-                            <table cellspacing="10" cellpadding="0">
+                            <table class="rx-layout">
                                 <tr style="height: 20px">
-                                    <th align="left"><b>Provider</b></th>
-                                    <th align="left"><b>Start Date</b></th>
-                                    <th align="left"><b>End Date</b></th>
-                                    <th align="left"><b>Written Date</b></th>
-                                    <th align="left"><b>Medication Details</b></th>
+                                    <th style="text-align: left"><b>Provider</b></th>
+                                    <th style="text-align: left"><b>Start Date</b></th>
+                                    <th style="text-align: left"><b>End Date</b></th>
+                                    <th style="text-align: left"><b>Written Date</b></th>
+                                    <th style="text-align: left"><b>Medication Details</b></th>
                                     <th colspan="2"></th>
                                 </tr>
                                         <%
@@ -321,38 +320,29 @@
                                 <tr style="height:20px;<%=arch%>">
                                     <td><carlos:encode value='<%= drug.providerName %>' context="html"/>
                                     </td>
-                                    <td><%
-                                        if (!drug.startDate.equals("0001/01/01")) {
-                                            out.print(SafeEncode.forHtml(partialDateDao.getDatePartial(drug.startDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_STARTDATE)));
-                            /*
-                            String startDate = drug.startDate;
-                            PartialDate pd = partialDateDao.getPartialDate(PartialDate.DRUGS , drug.localDrugId, PartialDate.DRUGS_STARTDATE);
-                            if(pd != null) {
-                                startDate = startDate.substring(0,pd.getFormat().length());
-                            }
-
-                            out.print(startDate);
-                            */
-                                        }
-                                    %></td>
-                                    <td><%
-                                        if (!drug.startDate.equals("0001/01/01")) {
-                                            out.print(SafeEncode.forHtml(drug.endDate));
-                                        }
-                                    %></td>
-                                    <td><%
-                                        if (!drug.writtenDate.equals("0001/01/01")) {
-                                            out.print(SafeEncode.forHtml(partialDateDao.getDatePartial(drug.writtenDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_WRITTENDATE)));
-                                        }
-                                    %></td>
+                                    <td>
+                                        <% if (!drug.startDate.equals("0001/01/01")) { %>
+                                            <%= SafeEncode.forHtml(partialDateDao.getDatePartial(drug.startDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_STARTDATE)) %>
+                                        <% } %>
+                                    </td>
+                                    <td>
+                                        <% if (!drug.startDate.equals("0001/01/01")) { %>
+                                            <%= SafeEncode.forHtml(drug.endDate) %>
+                                        <% } %>
+                                    </td>
+                                    <td>
+                                        <% if (!drug.writtenDate.equals("0001/01/01")) { %>
+                                            <%= SafeEncode.forHtml(partialDateDao.getDatePartial(drug.writtenDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_WRITTENDATE)) %>
+                                        <% } %>
+                                    </td>
                                     <td>
                                         <%if (drug.localDrugId != null) { %>
-                                        <a href="javascript:void(0);"
+                                        <button type="button" class="rx-link"
                                            onclick="popup(600, 425,'<%= request.getContextPath() %>/carlosrx/ViewDisplayRxRecord?id=<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="uriComponent"/>','displayRxWindow')">
                                             <%}%>
                                             <carlos:encode value='<%= drug.prescriptionDetails %>' context="html"/>
                                             <%if (drug.localDrugId != null) { %>
-                                        </a>
+                                        </button>
                                         <%}%>
 
                                         <% if (drug.cdsCurrentness != null) { %>
@@ -410,10 +400,10 @@
                             <%
                                 if (drug.isLocal) {
                             %>
-                            <input type="button" align="top" value="Represcribe" style="width: 100px"
+                            <input type="button" value="Represcribe" style="width: 100px"
                                    class="ControlPushButton"
                                    onclick="javascript:reRxDrugSearch3('<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>');"/>
-                            <input type="button" align="top" value="Add to Favorites" style="width: 100px"
+                            <input type="button" value="Add to Favorites" style="width: 100px"
                                    class="ControlPushButton"
                                    onclick="javascript:addFavorite2(<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>, '<carlos:encode value='<%= java.util.stream.Stream.of(drug.customName, drug.brandName, drug.genericName).filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("") %>' context="javaScriptAttribute"/>');"/>
 
@@ -451,21 +441,21 @@
                        onclick="javascript:window.location.href=RxPatientContext.withPatient('<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="javaScriptAttribute"/>');"/></td>
         </tr>
         <!----End new rows here-->
-        <tr height="100%">
+        <tr style="height: 100%">
             <td></td>
         </tr>
     </table>
     </td>
     </tr>
     <tr>
-        <td height="0%" style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-        <td height="0%" style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+        <td style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+        <td style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
     </tr>
     <tr>
-        <td width="100%" height="0%" colspan="2">&nbsp;</td>
+        <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
     </tr>
     <tr>
-        <td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC" colspan="2"></td>
+        <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px" colspan="2"></td>
     </tr>
     </table>
 

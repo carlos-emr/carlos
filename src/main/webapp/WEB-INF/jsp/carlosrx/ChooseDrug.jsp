@@ -82,7 +82,8 @@
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <%-- Keep every search hop in the opener's card workflow, including generic and class lookups. --%>
 <c:set var="rxPopup" value="${param.rx2 eq 'true'}"/>
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="ChooseDrug.title.DrugSearchResults"/></title>
@@ -139,26 +140,6 @@
                 window.close();
             }
 
-            function popupDrugOfChoice(vheight, vwidth, varpage) { //open a new popup window
-                var page = varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=40,screenY=10,top=10,left=60";
-                var popup = window.open(varpage, "oscarDoc", windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                }
-            }
-
-            function goDOC() {
-                if (document.RxSearchDrugForm.searchString.value.length == 0) {
-                    popupDrugOfChoice(720, 700, 'http://resource.oscarmcmaster.org/oscarResource/DoC/')
-                } else {
-                    var docURL = "http://resource.oscarmcmaster.org/oscarResource/DoC/OSCAR_search/OSCAR_search_results?title=" + encodeURIComponent(document.RxSearchDrugForm.searchString.value) + "&SUBMIT=GO";
-                    popupDrugOfChoice(720, 700, docURL);
-                }
-            }
-
             function isEmpty() {
                 if (document.RxSearchDrugForm.searchString.value.length == 0) {
                     alert("Search Field is Empty");
@@ -192,22 +173,20 @@
             button.ChooseDrugName { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
         </style>
     </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
-    <% if (drugSearch != null && drugSearch.failed) {
-        out.write(drugSearch.errorMessage);
-    } %>
+    <body>
+    <% if (drugSearch != null && drugSearch.failed) { %>
+        <p role="alert"><carlos:encode value='<%= drugSearch.errorMessage %>' context="html"/></p>
+    <% } %>
 
 
-    <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" bordercolor="#111111"
-           width="100%" id="AutoNumber1" height="100%">
+    <table role="presentation" style="height: 100%; border-collapse: collapse" id="AutoNumber1" class="rx-layout">
         <%@ include file="TopLinks.jsp" %><!-- Row One included here-->
         <tr>
-            <%@ include file="SideLinksNoEditFavorites.jsp" %><!-- <td></td>Side Bar File --->
-            <td width="100%" style="border-left: 2px solid #A9A9A9; " height="100%" valign="top">
-                <table cellpadding="0" cellspacing="2" style="border-collapse: collapse" bordercolor="#111111"
-                       width="100%" height="100%">
+            <%@ include file="SideLinksNoEditFavorites.jsp" %>
+            <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
+                <table role="presentation" style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <tr>
-                        <td width="0%" valign="top">
+                        <td style="width: 0%">
                             <div class="DivCCBreadCrumbs">
                                 <a href="<%= request.getContextPath() %>/carlosrx/searchDrug?rx2=${rxPopup}&amp;demographicNo=<%= bean == null ? "" : String.valueOf(bean.getDemographicNo()) %>">
                                     <fmt:message key="SearchDrug.title"/></a>
@@ -234,22 +213,22 @@
                                 </c:if>
 
                                 <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
-                                <table>
+                                <table role="presentation">
                                     <tr>
                                         <td>
-                                            <fmt:message key="ChooseDrug.searchAgain"/><br>
+                                            <label for="searchString"><fmt:message key="ChooseDrug.searchAgain"/></label><br>
                                             <input type="text" id="searchString" name="searchString" size="16"
                                                        maxlength="16"/>
                                             <!--<input type="hidden" name="otcExcluded" value="true"/>OTC Excluded-->
                                         </td>
-                                        <td width=100>
+                                        <td style="width: 100px">
                                         </td>
                                         <td>
                                             <oscar:oscarPropertiesCheck property="drugref_route_search" value="on">
                                                 <fmt:message key="SearchDrug.drugSearchRouteLabel"/><br>
                                                 <% for (int j = 0; j < d_route.length; j++) { %>
-                                                <input type=checkbox <%=selRoute[j]%> name=route<%=j%>
-                                                       value="<%=d_route[j].trim()%>"><%=d_route[j].trim()%> &nbsp;</input>
+                                                <label><input type="checkbox" <%=selRoute[j]%> name="route<%=j%>"
+                                                       value="<carlos:encode value='<%= d_route[j].trim() %>' context="htmlAttribute"/>"><carlos:encode value='<%= d_route[j].trim() %>' context="html"/></label>
                                                 <% } %>
                                                 <input type="hidden" name="searchRoute" id="searchRoute"/>
                                             </oscar:oscarPropertiesCheck>
@@ -285,19 +264,19 @@
                             <%
                                 if (brand.size() > 0 || gen.size() > 0) {
                             %>
-                            <table width="100%" border=0>
+                            <table>
                                 <tr>
-                                    <td width="50%">
+                                    <th scope="col" style="width:50%">
                                         <div class="LeftMargin"><fmt:message key="ChooseDrug.genericDrugBox"/></div>
-                                    </td>
-                                    <td width="50%">
+                                    </th>
+                                    <th scope="col" style="width:50%">
                                         <div class="LeftMargin"><fmt:message key="ChooseDrug.brandDrugBox"/></div>
-                                    </td>
+                                    </th>
                                 </tr>
                                 <tr>
                                     <td>
                                         <div class="ChooseDrugBox">
-                                            <table width="100%" border=0>
+                                            <table role="presentation">
                                                 <%
                                                     boolean grey = false;
                                                     String bgColor = "WHITE";
@@ -306,10 +285,10 @@
                                                         RxDrugData.MinDrug t = (RxDrugData.MinDrug) gen.get(i);
                                                 %>
                                                 <tr>
-                                                    <td bgcolor="<%=bgColor%>">
+                                                    <td style="background-color: <%= bgColor %>">
                                                         <a href="<%= request.getContextPath() %>/carlosrx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&amp;rx2=${rxPopup}&amp;demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>"
-                                                           title="<%=t.name%>">
-                                                            <%= getMaxVal(t.name)%>
+                                                           title="<carlos:encode value='<%= t.name %>' context="htmlAttribute"/>">
+                                                            <carlos:encode value='<%= getMaxVal(t.name) %>' context="html"/>
                                                         </a>
                                                         <span>&nbsp;&nbsp;(<a
                                                                 href="${pageContext.request.contextPath}/carlosrx/drugInfo?GN=<carlos:encode value='<%= t.name %>' context="uriComponent"/>" onclick="ShowDrugInfoGN('<carlos:encode value='<%= t.name %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>
@@ -323,7 +302,7 @@
                                     </td>
                                     <td>
                                         <div class="ChooseDrugBox">
-                                            <table width="100%" border=0>
+                                            <table role="presentation">
                                                 <%
                                                     for (i = 0; i < brand.size(); i++) {
                                                         bgColor = getColor(grey);
@@ -331,11 +310,11 @@
                                                         String brandName = t.name;
                                                 %>
                                                 <tr>
-                                                    <td bgcolor="<%=bgColor%>">
+                                                    <td style="background-color: <%= bgColor %>">
                                                         <c:choose>
                                                             <c:when test="${rxPopup}">
-                                                                <a href="javascript: void(0);"
-                                                                   onclick="setDrugRx2('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= brandName %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= brandName %>'/></a>
+                                                                <button type="button" class="rx-link"
+                                                                   onclick="setDrugRx2('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= brandName %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= brandName %>'/></button>
                                                             </c:when>
                                                             <c:otherwise>
                                                                 <%-- Choosing stages the drug (a POST), so the name is a button styled as the link it was. --%>
@@ -398,7 +377,7 @@
                     <tr>
                         <td>
                             <div class="ChooseDrugBox">
-                                <table width="100%" border=0>
+                                <table role="presentation">
                                     <%
                                         boolean grey2 = false;
                                         String bgColor = "WHITE";
@@ -407,9 +386,9 @@
                                             RxDrugData.MinDrug t = (RxDrugData.MinDrug) afhcClass.get(i);
                                     %>
                                     <tr>
-                                        <td bgcolor="<%=bgColor%>">
+                                        <td style="background-color: <%= bgColor %>">
                                             <a href="<%= request.getContextPath() %>/carlosrx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&amp;rx2=${rxPopup}&amp;demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>">
-                                                <%= t.name%>
+                                                <carlos:encode value='<%= t.name %>' context="html"/>
                                             </a>
                                             <span>&nbsp;&nbsp;(<a
                                                     href="${pageContext.request.contextPath}/carlosrx/drugInfo?BN=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>" onclick="ShowDrugInfo('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>
@@ -423,7 +402,7 @@
                         </td>
                     </tr>
                     <!----End new rows here-->
-                    <tr height="100%">
+                    <tr style="height: 100%">
                         <td>
                         </td>
                     </tr>
@@ -431,14 +410,14 @@
             </td>
         </tr>
         <tr>
-            <td height="0%" style="border-bottom:2px solid #A9A9A9; border-top:2px solid #A9A9A9; "></td>
-            <td height="0%" style="border-bottom:2px solid #A9A9A9; border-top:2px solid #A9A9A9; "></td>
+            <td style="height: 0%; border-bottom:2px solid #A9A9A9; border-top:2px solid #A9A9A9;"></td>
+            <td style="height: 0%; border-bottom:2px solid #A9A9A9; border-top:2px solid #A9A9A9;"></td>
         </tr>
         <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
+            <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
         </tr>
         <tr>
-            <td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC" colspan="2"></td>
+            <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px" colspan="2"></td>
         </tr>
     </table>
 

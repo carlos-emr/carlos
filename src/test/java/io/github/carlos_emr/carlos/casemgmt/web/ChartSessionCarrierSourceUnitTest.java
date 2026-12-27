@@ -172,7 +172,9 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
                 writers.add(ROOT.relativize(source).toString().replace('\\', '/'));
             }
         }
-        assertThat(writers).containsExactly("src/main/webapp/WEB-INF/jsp/rx/setDefaultAddr.jsp");
+        assertThat(writers).containsExactlyInAnyOrder(
+                "src/main/webapp/WEB-INF/jsp/rx/setDefaultAddr.jsp",
+                "src/main/webapp/WEB-INF/jsp/carlosrx/setDefaultAddr.jsp");
     }
 
     @Test

@@ -514,9 +514,10 @@
       if (showRxLinks && (id === 'medications' || id === 'allergies')) {
         var label = options.carlosRx ? 'CARLOS Rx' : 'Rx';
         var link = el('a', 'cs-rx-link text-reset text-nowrap text-decoration-underline', label);
-        var path = id === 'medications'
-          ? (options.carlosRx ? '/carlosrx/prescribe' : '/rx/choosePatient')
-          : (options.carlosRx ? '/carlosrx/allergies' : '/rx/showAllergy');
+        var paths = options.carlosRx
+          ? {medications: '/carlosrx/prescribe', allergies: '/carlosrx/allergies'}
+          : {medications: '/rx/choosePatient', allergies: '/rx/showAllergy'};
+        var path = paths[id];
         link.setAttribute('href', options.contextPath + path + '?demographicNo=' + encodeURIComponent(options.demographicNo)
             + (options.chartContext ? '&chartContext=' + encodeURIComponent(options.chartContext) : ''));
         link.setAttribute('target', '_blank');
@@ -1301,8 +1302,8 @@
         // Attach only after this patient's block read succeeds, including on refresh.
         if (state === 'OK' || state === 'EMPTY') {
           if (!rx.link.parentNode) rx.head.appendChild(rx.link);
-        } else if (rx.link.parentNode) {
-          rx.head.removeChild(rx.link);
+        } else {
+          rx.link.remove();
         }
       }
       if (state === 'CHANGED') {

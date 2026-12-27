@@ -59,7 +59,7 @@
     String type = request.getParameter("type");
 %>
 <!DOCTYPE HTML>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <link rel="stylesheet" type="text/css" href="<%=request.getContextPath()%>/carlosrx/styles.css">
@@ -218,18 +218,16 @@
         </c:if>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
 </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
+    <table role="presentation"
+           style="height: 100%; border-collapse: collapse"
+           id="AutoNumber1" class="rx-layout">
         <tr>
-            <td width="100%" height="100%"
-                valign="top" colspan="2">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
+            <td colspan="2" style="width: 100%; height: 100%">
+                <table role="presentation"
+                       style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <!----Start new rows here-->
                     <tr>
                         <td>
@@ -241,30 +239,30 @@
                     <tr>
                         <td>
                             <form id="pharmacyForm">
-                                <table>
+                                <table role="presentation">
                                     <tr>
                                         <td>
                                             <input type="hidden" id="pharmacyId" name="pharmacyId"/>
                                             <input type="hidden" id="demographicNo" name="demographicNo"
                                                    value="<%=bean.getDemographicNo()%>"/>
-                                            <fmt:message key="ManagePharmacy.txtfld.label.pharmacyName"/> :
+                                            <label for="pharmacyName"><fmt:message key="ManagePharmacy.txtfld.label.pharmacyName"/></label> :
                                         </td>
                                         <td><input type="text" id="pharmacyName" name="pharmacyName"/></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.address"/>
+                                        <td><label for="pharmacyAddress"><fmt:message key="ManagePharmacy.txtfld.label.address"/></label>
                                             :
                                         </td>
                                         <td><input type="text" id="pharmacyAddress" name="pharmacyAddress"/></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.city"/>
+                                        <td><label for="pharmacyCity"><fmt:message key="ManagePharmacy.txtfld.label.city"/></label>
                                             :
                                         </td>
                                         <td><input type="text" id="pharmacyCity" name="pharmacyCity"/></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.province"/>
+                                        <td><label for="pharmacyProvince"><fmt:message key="ManagePharmacy.txtfld.label.province"/></label>
                                             :
                                         </td>
                                         <td><input type="text" id="pharmacyProvince" name="pharmacyProvince"/></td>
@@ -294,13 +292,13 @@
                                             <span id="pharmacyFaxError" role="alert"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.email"/>
+                                        <td><label for="pharmacyEmail"><fmt:message key="ManagePharmacy.txtfld.label.email"/></label>
                                             :
                                         </td>
                                         <td><input type="text" id="pharmacyEmail" name="pharmacyEmail"/></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.serviceLocationIdentifier"/>
+                                        <td><label for="pharmacyServiceLocationId"><fmt:message key="ManagePharmacy.txtfld.label.serviceLocationIdentifier"/></label>
                                             :
                                         </td>
                                         <td><input type="text" id="pharmacyServiceLocationId"
@@ -322,7 +320,7 @@
                         </td>
                     </tr>
                     <!----End new rows here-->
-                    <tr height="100%">
+                    <tr style="height: 100%">
                         <td></td>
                     </tr>
                 </table>

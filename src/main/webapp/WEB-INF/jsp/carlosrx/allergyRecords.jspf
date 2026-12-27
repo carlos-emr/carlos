@@ -2,9 +2,16 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%
-    String view = request.getParameter("view");
-    if (!"All".equals(view) && !"Inactive".equals(view)) view = "Active";
+    String view = switch (java.util.Objects.toString(request.getParameter("view"), "")) {
+        case "All" -> "All";
+        case "Inactive" -> "Inactive";
+        default -> "Active";
+    };
     int active = 0;
     int nkdaId = 0;
     boolean hasDrugAllergy = false;
@@ -81,9 +88,9 @@
         </article>
         <% } if (!visible) { %><p class="empty"><fmt:message key="carlosrx.none"/></p><% } %>
     </section>
-    <c:if test="${param.identifiersUnresolved eq 'true'}">
+    <% if ("true".equals(request.getParameter("identifiersUnresolved"))) { %>
         <p id="allergyIdentifiersNotice" role="alert"><fmt:message key="rx.showAllergies.identifiersUnresolved"/></p>
-    </c:if>
+    <% } %>
     <div id="allergyRequestStatus" role="alert" aria-live="assertive" style="display:none"></div>
     <input type="hidden" id="iNKDA" value="<%= nkdaId %>">
     <input type="hidden" id="hasDrugAllergy" value="<%= hasDrugAllergy %>">

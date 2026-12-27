@@ -47,7 +47,7 @@ var RxHideCpp = (function () {
             });
         }).then(function (response) {
             // A redirect (expired session, login page) or an error page is not a stored change.
-            if (!response || !response.ok || response.redirected) throw new Error('refused');
+            if (!response?.ok || response.redirected) throw new Error('refused');
             return response.text();
         }).then(function (text) {
             if (String(text).trim() !== 'ok') throw new Error('unexpected response');

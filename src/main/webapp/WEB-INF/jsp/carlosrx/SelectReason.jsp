@@ -81,7 +81,7 @@
     }
 %>
 
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
@@ -192,9 +192,9 @@
     <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
 </head>
 
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
 
-    <table id="AutoNumber1">
+    <table role="presentation" id="AutoNumber1">
 
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
@@ -202,7 +202,7 @@
 
                 <fieldset>
                     <legend>Patient Dx Registry</legend>
-                    <table>
+                    <table role="presentation">
                         <% for (Dxresearch dx : dxList) {
                             String idc9Desc = "N/A";
                             try {
@@ -213,12 +213,12 @@
                         %>
                         <tr>
                             <td>
-                                <a href="javascript:void(0);"
+                                <button type="button" class="rx-link"
                                    onclick="assignPatientDxLink('<carlos:encode value='<%= dx.getDxresearchCode() %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= idc9Desc %>' context="javaScriptAttribute"/>')"
                                    title="<carlos:encode value='<%= dx.getDxresearchCode() %>' context="htmlAttribute"/> - <carlos:encode value='<%= idc9Desc %>' context="htmlAttribute"/>">
-                                    <%=dx.getDxresearchCode()%>
-                                    - <%=StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS)%>
-                                </a>
+                                    <carlos:encode value='<%= dx.getDxresearchCode() %>' context="html"/>
+                                    - <carlos:encode value='<%= StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS) %>' context="html"/>
+                                </button>
                             </td>
                         </tr>
                         <%}%>
@@ -249,7 +249,7 @@
             <td style="border-left: 2px solid #A9A9A9;">
 
                 <%if (request.getAttribute("message") != null) { %>
-                <span style="color:red;"><%=request.getAttribute("message") %></span>
+                <span style="color:red;"><carlos:encode value='<%= String.valueOf(request.getAttribute("message")) %>' context="html"/></span>
                 <%} %>
 
                 <form action="${pageContext.request.contextPath}/carlosrx/RxReason" method="post" id="rxReasonForm">
@@ -267,7 +267,7 @@
                         </jsp:include>
                         <span id="jsonDxSearchDescription" aria-live="polite"></span>
 
-                        <table>
+                        <table role="presentation">
                             <tr>
                                 <td class="label"><label for="comments">Additional Comments</label></td>
                                 <td><textarea name="comments" id="comments"></textarea></td>
@@ -277,7 +277,7 @@
                                 <td colspan="2">
                                     <input type="checkbox" name="primaryReasonFlag" id="primaryReasonFlag"
                                            value="true"/>
-                                    Primary Indication
+                                    <label for="primaryReasonFlag">Primary Indication</label>
                                 </td>
 
                             </tr>
@@ -290,7 +290,7 @@
                     </fieldset>
                 </form>
 
-                <table>
+                <table role="presentation">
                     <tr>
                         <td style="padding:0px;margin:0px;">
                             <%
@@ -303,23 +303,21 @@
                                 <legend>Current Indications</legend>
                                 <table>
                                     <tr>
-                                        <th><fmt:message key="SelectReason.table.codingSystem"/></th>
-                                        <th><fmt:message key="SelectReason.table.code"/></th>
-                                        <th><fmt:message key="SelectReason.table.description"/></th>
-                                        <th><fmt:message key="SelectReason.table.comments"/></th>
-                                        <th><fmt:message key="SelectReason.table.primaryReasonFlag"/></th>
-                                        <th><fmt:message key="SelectReason.table.provider"/></th>
-                                        <th>
-                                                <fmt:message key="SelectReason.table.dateCoded"/>
-                                        <th>
-                                        <th>&nbsp;</th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.codingSystem"/></th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.code"/></th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.description"/></th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.comments"/></th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.primaryReasonFlag"/></th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.provider"/></th>
+                                        <th scope="col"><fmt:message key="SelectReason.table.dateCoded"/></th>
+                                        <th scope="col">Archive</th>
                                     </tr>
 
                                     <%for (DrugReason drugReason : drugReasons) { %>
                                     <tr>
-                                        <td><%=drugReason.getCodingSystem() %>
+                                        <td><carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
                                         </td>
-                                        <td><%=drugReason.getCode() %>
+                                        <td><carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
                                         </td>
                                         <td>
                                             <%
@@ -335,13 +333,12 @@
                                             True
                                             <%}%>
                                         </td>
-                                        <td><%=drugReason.getProviderNo() %>
+                                        <td><carlos:encode value='<%= drugReason.getProviderNo() %>' context="html"/>
                                         </td>
                                         <td><%=drugReason.getDateCoded() %>
                                         </td>
                                         <td>
-                                            <a onclick="toggleArchiveMenu('archive<%=drugReason.getId()%>')"
-                                               href="javascript:void(0);">archive</a>
+                                            <button type="button" class="rx-link" onclick="toggleArchiveMenu('archive<%=drugReason.getId()%>')">archive</button>
                                         </td>
                                     </tr>
                                     <tr id="archive<%=drugReason.getId()%>" style="display:none;">
@@ -351,13 +348,13 @@
                                                 <form action="${pageContext.request.contextPath}/carlosrx/RxReason" method="post">
                                                     <fieldset>
                                                         <legend>Archive Coding
-                                                            System: <%=drugReason.getCodingSystem() %>
-                                                            Code: <%=drugReason.getCode() %>
+                                                            System: <carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
+                                                            Code: <carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
                                                         </legend>
                                                         <input type="hidden" name="method" value="archiveReason"/>
                                                         <input type="hidden" name="reasonId"
                                                                value="<%=drugReason.getId()%>"/>
-                                                        Reason: <input type="text" name="archiveReason"/>
+                                                        <label>Reason: <input type="text" name="archiveReason"/></label>
                                                         <input type="submit" value="Archive"/>
                                                     </fieldset>
                                                 </form>
@@ -375,14 +372,14 @@
             </td>
         </tr>
         <tr>
-            <td height="0%" style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td height="0%" style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
         </tr>
         <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
+            <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
         </tr>
         <tr>
-            <td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC" colspan="2"></td>
+            <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px" colspan="2"></td>
         </tr>
     </table>
 

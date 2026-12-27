@@ -60,8 +60,10 @@
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
+    <title>Medication history</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
 <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
@@ -88,24 +90,21 @@
                     }
 %>
 
-<%-- href plus onclick, not a bare onMouseDown: without an href the anchor takes no
-     focus and no keyboard activation, so the only way to dismiss this window was the
-     mouse. onclick covers both pointer and Enter. --%>
-<a href="javascript:void(0);" onmouseover="this.style.cursor='pointer';" onfocus="this.style.cursor='pointer';"
+<button type="button" class="rx-link"
    onclick="parent.mb.hide();"><img
         src="${carlos:forHtmlAttribute(ctx)}/images/close.png" border="0" alt="Close" TITLE="Close"
-        style="position: absolute; top: 0.5em; right: 0.5em; "></a>
+        style="position: absolute; top: 0.5em; right: 0.5em; "></button>
 <br/><br/>
 <table class="mhTable">
     <tr>
-        <th colspan="3" align="center"
-            style="font-style:normal;font-weight:bold;margin:0;font-family:sans-serif;font-size:80%"><carlos:encode value='<%= drugName %>' context="html"/> Rx
+        <th colspan="3"
+            style="text-align: center; font-style:normal;font-weight:bold;margin:0;font-family:sans-serif;font-size:80%"><carlos:encode value='<%= drugName %>' context="html"/> Rx
             Examples
         </th>
     </tr>
     <tr>
-        <td align="center" style="">Instruction</td>
-        <td align="center" style="">Special Instruction</td>
+        <td style="text-align: center">Instruction</td>
+        <td style="text-align: center">Special Instruction</td>
     </tr>
     <%
         int i = 0;
@@ -128,22 +127,22 @@
     %>
     <%if (instructionExist && specialInstructionExist) {%>
     <tr>
-        <td align="left" style=""><a id="mhInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.addSpecialInstruction(document.getElementById('mhSpecInst_<%=i%>').textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></a></td>
-        <td align="left" style=""><a id="mhSpecInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></a></td>
+        <td><button type="button" class="rx-link" id="mhInst_<%=i%>"
+                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.addSpecialInstruction(document.getElementById('mhSpecInst_<%=i%>').textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></button></td>
+        <td><button type="button" class="rx-link" id="mhSpecInst_<%=i%>"
+                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></button></td>
     </tr>
     <%} else if (instructionExist && !specialInstructionExist) {%>
     <tr>
-        <td align="left" style=""><a id="mhInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></a></td>
+        <td><button type="button" class="rx-link"
+                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></button></td>
         <td>&nbsp;</td>
     </tr>
     <%} else if (!instructionExist && specialInstructionExist) {%>
     <tr>
         <td>&nbsp;</td>
-        <td align="left" style=""><a id="mhSpecInst_<%=i%>" href="javascript:void(0);"
-                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></a></td>
+        <td><button type="button" class="rx-link"
+                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></button></td>
     </tr>
     <%}%>
     <%
@@ -155,8 +154,8 @@
                 if (renderedRows == 0) {
     %>
     <tr>
-        <td colspan="2" align="center"
-            style="font-style:normal;font-family:sans-serif;font-size:80%;padding:0.75em;">
+        <td colspan="2"
+            style="text-align: center; font-style:normal;font-family:sans-serif;font-size:80%;padding:0.75em;">
             No previous instructions recorded for this medication.
         </td>
     </tr>
@@ -173,13 +172,10 @@
 
         if (!renderedHistory) {
     %>
-<%-- href plus onclick, not a bare onMouseDown: without an href the anchor takes no
-     focus and no keyboard activation, so the only way to dismiss this window was the
-     mouse. onclick covers both pointer and Enter. --%>
-<a href="javascript:void(0);" onmouseover="this.style.cursor='pointer';" onfocus="this.style.cursor='pointer';"
+<button type="button" class="rx-link"
    onclick="parent.mb.hide();"><img
         src="${carlos:forHtmlAttribute(ctx)}/images/close.png" border="0" alt="Close" TITLE="Close"
-        style="position: absolute; top: 0.5em; right: 0.5em; "></a>
+        style="position: absolute; top: 0.5em; right: 0.5em; "></button>
 <br/><br/>
 <div class="mhTable" style="font-style:normal;font-family:sans-serif;font-size:80%;padding:1em;">
     Medication history is unavailable.

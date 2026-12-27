@@ -820,7 +820,7 @@ function renderRxStage() {
     <div id="searchDrug3Wrapper">
         <%@ include file="SideLinksEditFavorites2.jsp" %>
         <main>
-            <div id="drugrefHeaderAlert" class="text-danger fw-bold" role="status" hidden></div>
+            <output id="drugrefHeaderAlert" class="text-danger fw-bold" hidden></output>
             <% if (hasRxWriteAccess) { %>
             <div class="floatingWindow" id="reRxConfirmBox">
                 <p style="margin-bottom: 12px; font-size: 11px; text-align: end">
@@ -957,13 +957,13 @@ function renderRxStage() {
             <section id="patientDrugListRow">
                 <h2><fmt:message key="SearchDrug.section2Title"/></h2>
                 <div class="rx-profile-links">
-                    <a href="#" onclick="printDrugProfile();return false;"><fmt:message key="SearchDrug.Print"/></a>
+                    <button type="button" class="rx-link" onclick="printDrugProfile();return false;"><fmt:message key="SearchDrug.Print"/></button>
                     <% if (hasRxWriteAccess) { %>
                     <button type="button" class="rx-link" aria-controls="reprint" aria-expanded="false"
                             onclick="const list=document.getElementById('reprint');list.hidden=!list.hidden;this.setAttribute('aria-expanded', String(!list.hidden));"><fmt:message key="SearchDrug.Reprint"/></button>
-                    <a href="#" id="cmdRePrescribe" onclick="RePrescribeLongTerm();return false;"><fmt:message key="SearchDrug.msgReprescribeLongTermMed"/></a>
+                    <button type="button" class="rx-link" id="cmdRePrescribe" onclick="RePrescribeLongTerm();return false;"><fmt:message key="SearchDrug.msgReprescribeLongTermMed"/></button>
                     <% } %>
-                    <a href="#" onclick="popupWindow(720,1080,ctx + '/carlosrx/ViewChartDrugProfile?demographic_no=<%=demoNo%>', 'carlosChartProfile<%=demoNo%>');return false;"><fmt:message key="SearchDrug.timelineDrugProfile"/></a>
+                    <button type="button" class="rx-link" onclick="popupWindow(720,1080,ctx + '/carlosrx/ViewChartDrugProfile?demographic_no=<%=demoNo%>', 'carlosChartProfile<%=demoNo%>');return false;"><fmt:message key="SearchDrug.timelineDrugProfile"/></button>
                     <oscar:oscarPropertiesCheck property="billregion" value="ON"><span id="dhdrRxLinks" hidden></span></oscar:oscarPropertiesCheck>
                     <label><input type="checkbox" id="rxColumns"/> <fmt:message key="carlosrx.allColumns"/></label>
                 </div>
@@ -977,12 +977,12 @@ function renderRxStage() {
                             <div class="reprintRxItem">
                                 <div class="reprintRxItemHeading">
                                     <strong><%=drug.getRxDate()%></strong>
-                                    <a href="#" onclick="showPreviousPrints(<%=drug.getScript_no()%>);return false;">
+                                    <button type="button" class="rx-link" onclick="showPreviousPrints(<%=drug.getScript_no()%>);return false;">
                                         <fmt:message key="SearchDrug.Print"/> (<%=drug.getNumPrints()%>)
-                                    </a>
+                                    </button>
                                 </div>
                         <% } %>
-                            <a href="#" onclick="reprint2('<%=drug.getScript_no()%>');return false;"><carlos:encode value='<%= drug.getRxDisplay() %>'/></a>
+                            <button type="button" class="rx-link" onclick="reprint2('<%=drug.getScript_no()%>');return false;"><carlos:encode value='<%= drug.getRxDisplay() %>'/></button>
                         <% script_no = drug.getScript_no() == null ? "" : drug.getScript_no();
                            if (i + 1 == prescribedDrugs.length) { %></div><% }
                     } %>
@@ -990,27 +990,27 @@ function renderRxStage() {
                 <% } %>
                 <div id="rxViews">
                     <%if(show_current){%>
-                    <a href="#" data-view="current" onclick="selectDrugProfile('current', this);return false;" id="selected_default" aria-current="true" TITLE="<fmt:message key='SearchDrug.msgShowCurrentDesc'/>"> <fmt:message key="SearchDrug.msgShowCurrent"/> </a>
+                    <button type="button" class="rx-link" data-view="current" onclick="selectDrugProfile('current', this);return false;" id="selected_default" aria-current="true" TITLE="<fmt:message key='SearchDrug.msgShowCurrentDesc'/>"> <fmt:message key="SearchDrug.msgShowCurrent"/> </button>
                     <%}if(show_all){%>
-                    <a href="#" data-view="all" onclick="selectDrugProfile('all', this);return false;" Title="<fmt:message key='SearchDrug.msgShowAllDesc'/>"> <fmt:message key="SearchDrug.msgShowAll"/> </a>
+                    <button type="button" class="rx-link" data-view="all" onclick="selectDrugProfile('all', this);return false;" Title="<fmt:message key='SearchDrug.msgShowAllDesc'/>"> <fmt:message key="SearchDrug.msgShowAll"/> </button>
                     <%}if(active){%>
-                    <a href="#" data-view="active" onclick="selectDrugProfile('active', this);return false;" TITLE="<fmt:message key='SearchDrug.msgActiveDesc'/>"> <fmt:message key="SearchDrug.msgActive"/> </a>
+                    <button type="button" class="rx-link" data-view="active" onclick="selectDrugProfile('active', this);return false;" TITLE="<fmt:message key='SearchDrug.msgActiveDesc'/>"> <fmt:message key="SearchDrug.msgActive"/> </button>
                     <%}if(inactive){%>
-                    <a href="#" data-view="inactive" onclick="selectDrugProfile('inactive', this);return false;" TITLE="<fmt:message key='SearchDrug.msgInactiveDesc'/>"> <fmt:message key="SearchDrug.msgInactive"/> </a>
+                    <button type="button" class="rx-link" data-view="inactive" onclick="selectDrugProfile('inactive', this);return false;" TITLE="<fmt:message key='SearchDrug.msgInactiveDesc'/>"> <fmt:message key="SearchDrug.msgInactive"/> </button>
                     <%} if(!CarlosProperties.getInstance().getProperty("rx.profile_legend.hide","false").equals("true")) {
                     if(longterm_acute){%>
-                    <a href="#" data-view="longTermAcute" onclick="selectDrugProfile('longTermAcute', this);return false;" TITLE="<fmt:message key='SearchDrug.msgLongTermAcuteDesc'/>"> <fmt:message key="SearchDrug.msgLongTermAcute"/> </a>
+                    <button type="button" class="rx-link" data-view="longTermAcute" onclick="selectDrugProfile('longTermAcute', this);return false;" TITLE="<fmt:message key='SearchDrug.msgLongTermAcuteDesc'/>"> <fmt:message key="SearchDrug.msgLongTermAcute"/> </button>
                     <%}if(longterm_acute_inactive_external){%>
-                    <a href="#" data-view="combined" onclick="selectDrugProfile('combined', this);return false;" TITLE="<fmt:message key='SearchDrug.msgLongTermAcuteInactiveExternalDesc'/>"> <fmt:message key="SearchDrug.msgLongTermAcuteInactiveExternal"/> </a>
+                    <button type="button" class="rx-link" data-view="combined" onclick="selectDrugProfile('combined', this);return false;" TITLE="<fmt:message key='SearchDrug.msgLongTermAcuteInactiveExternalDesc'/>"> <fmt:message key="SearchDrug.msgLongTermAcuteInactiveExternal"/> </button>
                     <%}
                     }
                     %>
-                    <a class="rx-change-view" href="#" title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
+                    <button type="button" class="rx-link rx-change-view" title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
                        onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/setProviderStaleDate?method=viewRxProfileView');return false;">
                         <fmt:message key="carlosrx.changeView"/>
-                    </a>
+                    </button>
                 </div>
-                <div id="rxProfileLoading" role="status"><fmt:message key="carlosrx.profileLoading"/></div>
+                <output id="rxProfileLoading"><fmt:message key="carlosrx.profileLoading"/></output>
                 <div id="drugProfile" aria-busy="true"></div>
                 <div id="themeLegend">
                     <span class="currentDrug"><fmt:message key="SearchDrug.legend.currentDrug"/></span>
@@ -1073,7 +1073,7 @@ function renderRxStage() {
     </div>
 
 <div id="dragifm" style="top:0px;left:0px;"></div>
-    <div id="discontinueUI" style="display:none" role="dialog" aria-labelledby="discontinueHeading">
+    <dialog id="discontinueUI" aria-labelledby="discontinueHeading">
         <h3 id="discontinueHeading"><fmt:message key="SearchDrug.discontinue.heading"/> <span id="disDrug"></span></h3>
         <input type="hidden" name="disDrugId" id="disDrugId"/>
         <label for="disReason"><fmt:message key="oscarRx.discontinuedReason.msgReason"/>
@@ -1102,10 +1102,10 @@ function renderRxStage() {
         <label for="disComment"><fmt:message key="oscarRx.discontinuedReason.msgComment"/></label>
         <textarea id="disComment" rows="3" cols="45"></textarea>
         <p id="discontinueChanged" role="alert" hidden><fmt:message key="SearchDrug.discontinue.changed"/></p>
-        <input type="button" onclick="document.getElementById('discontinueUI').style.display='none';" value="<fmt:message key="SearchDrug.discontinue.cancel"/>"/>
+        <input type="button" onclick="document.getElementById('discontinueUI').close();" value="<fmt:message key="SearchDrug.discontinue.cancel"/>"/>
         <input type="button" onclick="Discontinue2(document.getElementById('disDrugId').value,document.getElementById('disReason').value,document.getElementById('disComment').value,document.getElementById('disDrug').textContent);" value="<fmt:message key="SearchDrug.discontinue.action"/>"/>
 
-    </div>
+    </dialog>
 
 <%
                         if (pharmacyList != null) {
@@ -1113,10 +1113,10 @@ function renderRxStage() {
 
 <div id="Layer1"><!--  This should be changed to automagically fill if this changes often -->
 
-    <table class="hiddenLayer">
+    <table role="presentation" class="hiddenLayer">
         <tr>
             <td>&nbsp;</td>
-            <td align="right"><a href="javascript: function myFunction() {return false; }" onclick="hidepic('Layer1');" style="text-decoration: none;"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' border="0"></a></td>
+            <td style="text-align: right"><button type="button" class="rx-link" onclick="hidepic('Layer1');" style="text-decoration: none;"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' alt="Close"></button></td>
         </tr>
 
         <tr>
@@ -1895,8 +1895,8 @@ function renderRxStage() {
         document.getElementById('disReasonRequired').hidden = true;
         document.getElementById('discontinueChanged').hidden = true;
 
-        // Measure the visible dialog in the same viewport coordinates as the Discon link.
-        panel.style.display = '';
+        // Keep other rows selectable while a previous request is in flight.
+        if (!panel.open) panel.show();
         const link = element.getBoundingClientRect();
         const gap = 8;
         const left = link.left - panel.offsetWidth - gap;
@@ -1921,7 +1921,7 @@ function renderRxStage() {
                   var json = null;
                   try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
                   if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
-                  if (stillSelected()) document.getElementById('discontinueUI').style.display="none";
+                  if (stillSelected()) document.getElementById('discontinueUI').close();
                   refreshAfterArchive();
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON

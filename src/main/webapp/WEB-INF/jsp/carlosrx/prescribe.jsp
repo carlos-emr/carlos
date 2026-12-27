@@ -98,7 +98,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
     for(RxPrescriptionData.Prescription rx : listRxDrugs ){
          boolean carriedDirections = rx.hasCarriedDirections();
-         String rand            = Long.toString(rx.getRandomId());
+         // Only the numeric row key is interpolated into element IDs and event arguments.
+         pageContext.setAttribute("rxRowId", rx.getRandomId());
          String instructions    = rx.getSpecial();
          int instructionRows    = instructions == null ? 1
                  : Math.max(1, Math.min(4, instructions.trim().split("\\r\\n|\\r|\\n", -1).length));
@@ -239,7 +240,6 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 // (htmlAttribute, javaScriptAttribute, javaScriptBlock). The former hand-escaping of quotes and
                 // the ISO-8859-1 -> UTF-8 re-decode put backslashes and replacement characters into the card,
                 // which a save then persisted into the prescription (#3952).
-                String fieldSetId = "set_" + rand;
 %>
 <%-- i18n variable declarations for this prescription card --%>
 <fmt:message key="WriteScript.msgMore" var="i18nMore"/>
@@ -274,93 +274,93 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <fmt:message key="WriteScript.calculationFailed" var="calculationFailed"/>
 <fmt:message key="SearchDrug.js.staleDraft" var="calculationConflict"/>
 <%-- data-drug-ref-id links a ReRx card to its source drug so unticking ReRx can find the card (#3872); 0 for a new drug. --%>
-<fieldset class="rx-card" id="<%=fieldSetId%>" aria-labelledby="drugName_<%=rand%>"
+<fieldset class="rx-card" id="set_${rxRowId}" aria-labelledby="drugName_${rxRowId}"
           data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
           data-calculation-sequence="<%=rx.getCalculationSequence()%>">
     <div class="rx-card-heading">
-        <label for="drugName_<%=rand%>" title="<carlos:encode value='<%= ATC %>' context="htmlAttribute"/>">${i18nName}</label>
+        <label for="drugName_${rxRowId}" title="<carlos:encode value='<%= ATC %>' context="htmlAttribute"/>">${i18nName}</label>
         <input type="hidden" name="atcCode" value="<carlos:encode value='<%= ATCcode %>' context="htmlAttribute"/>" />
-        <input type="hidden" id="draftRevision_<%=rand%>" name="draftRevision_<%=rand%>" value="<carlos:encode value='<%= rx.getDraftRevision() %>' context="htmlAttribute"/>"/>
-        <input type="hidden" id="calculationAck_<%=rand%>" name="calculationAck_<%=rand%>" value="<%=rx.getCalculationSequence()%>"/>
-        <input type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>
-        <span id="inactive_<%=rand%>" style="color:red;"></span>
-        <div class="rx-med-term" id="medTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>">
+        <input type="hidden" id="draftRevision_${rxRowId}" name="draftRevision_${rxRowId}" value="<carlos:encode value='<%= rx.getDraftRevision() %>' context="htmlAttribute"/>"/>
+        <input type="hidden" id="calculationAck_${rxRowId}" name="calculationAck_${rxRowId}" value="<%=rx.getCalculationSequence()%>"/>
+        <input type="text" id="drugName_${rxRowId}"  name="drugName_${rxRowId}"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('${rxRowId}','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>
+        <span id="inactive_${rxRowId}" style="color:red;"></span>
+        <div class="rx-med-term" id="medTerm_${rxRowId}">
             <strong><fmt:message key="WriteScript.msgLongTermMedication"/></strong>
                 <span>
-                    <label for="longTermY_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.msgYes"/> </label>
-                    <input type="radio" id="longTermY_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" name="longTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="yes"
+                    <label for="longTermY_${rxRowId}"><fmt:message key="WriteScript.msgYes"/> </label>
+                    <input type="radio" id="longTermY_${rxRowId}" name="longTerm_${rxRowId}" value="yes"
                            class="med-term" <%if (longTerm != null && longTerm) {%> checked="checked" <%}%>
-                           onChange="updateShortTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',false)"/>
+                           onChange="updateShortTerm('${rxRowId}',false)"/>
 
-                    <label for="longTermN_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.msgNo"/> </label>
-                    <input type="radio" id="longTermN_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" name="longTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="no"
+                    <label for="longTermN_${rxRowId}"><fmt:message key="WriteScript.msgNo"/> </label>
+                    <input type="radio" id="longTermN_${rxRowId}" name="longTerm_${rxRowId}" value="no"
                            class="med-term" <%if (longTerm != null && !longTerm) {%> checked="checked" <%}%>
-                           onChange="updateShortTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',true)"/>
+                           onChange="updateShortTerm('${rxRowId}',true)"/>
 
-                    <label for="longTermE_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.msgUnset"/> </label>
-                    <input type="radio" id="longTermE_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" name="longTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="unset"
+                    <label for="longTermE_${rxRowId}"><fmt:message key="WriteScript.msgUnset"/> </label>
+                    <input type="radio" id="longTermE_${rxRowId}" name="longTerm_${rxRowId}" value="unset"
                            class="med-term" <%if (longTerm == null) {%> checked="checked" <%}%>
-                           onChange="updateShortTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',false)"/>
+                           onChange="updateShortTerm('${rxRowId}',false)"/>
                     <div style="display:none">
-                        <label for="shortTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.msgSortTermMedication"/> </label>
-                        <input type="checkbox" id="shortTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" name="shortTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
+                        <label for="shortTerm_${rxRowId}"><fmt:message key="WriteScript.msgSortTermMedication"/> </label>
+                        <input type="checkbox" id="shortTerm_${rxRowId}" name="shortTerm_${rxRowId}"
                                class="med-term" <%if (shortTerm) {%> checked="checked" <%}%> />
                     </div>
                 </span>
             </div>
-        <button type="button" class="rx-link" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">${i18nAddToFavorites}</button>
+        <button type="button" class="rx-link" onclick="addFav('${rxRowId}','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">${i18nAddToFavorites}</button>
         <button type="button" class="rx-remove" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);">&times; <fmt:message key="REMOVE"/></button>
     </div>
     <% if (rx.getPendingSubmission() != null) { %>
     <p role="alert" class="alert alert-warning"><fmt:message key="oscarRx.pendingSubmission"/></p>
     <% } %>
     <% if (rx.isFavoriteCourse()) { %>
-    <div id="favoriteCourseEnd_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"<% if (!rx.isFavoriteEndDateRequired()) { %> hidden<% } %>>
-        <label for="favoriteEndDate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
-        <input type="date" id="favoriteEndDate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
-               name="favoriteEndDate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
+    <div id="favoriteCourseEnd_${rxRowId}"<% if (!rx.isFavoriteEndDateRequired()) { %> hidden<% } %>>
+        <label for="favoriteEndDate_${rxRowId}"><fmt:message key="WriteScript.favoriteCourseEndDate"/></label>
+        <input type="date" id="favoriteEndDate_${rxRowId}"
+               name="favoriteEndDate_${rxRowId}"
                value="<carlos:encode value='<%= RxUtil.DateToString(rx.getAuthoredFavoriteEndDate(), "yyyy-MM-dd") %>' context="htmlAttribute"/>"/>
     </div>
     <% } %>
     <div class="rx-alerts" aria-live="polite">
-        <table id="alleg_tbl_<%=rand%>" style="display:none"><tr><td><div id="alleg_<%=rand%>"></div></td></tr></table>
-        <span id="major_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" data-rx-interaction="major" style="display:none;background-color:#b71c1c;color:#fff;font-weight:bold;padding:0 4px;"></span>
+        <table role="presentation" id="alleg_tbl_${rxRowId}" style="display:none"><tr><td><div id="alleg_${rxRowId}"></div></td></tr></table>
+        <span id="major_${rxRowId}" data-rx-interaction="major" style="display:none;background-color:#b71c1c;color:#fff;font-weight:bold;padding:0 4px;"></span>
         <span
-            id="moderate_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" data-rx-interaction="moderate" style="display:none;background-color:#ffb74d;color:#000;padding:0 4px;"></span>
+            id="moderate_${rxRowId}" data-rx-interaction="moderate" style="display:none;background-color:#ffb74d;color:#000;padding:0 4px;"></span>
         <span
-            id="minor_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" data-rx-interaction="minor" style="display:none;background-color:#fff176;color:#000;padding:0 4px;"></span>
+            id="minor_${rxRowId}" data-rx-interaction="minor" style="display:none;background-color:#fff176;color:#000;padding:0 4px;"></span>
         <span
-            id="unknown_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" data-rx-interaction="unknown" style="display:none;background-color:#c5e1a5;color:#000;padding:0 4px;"></span>
+            id="unknown_${rxRowId}" data-rx-interaction="unknown" style="display:none;background-color:#c5e1a5;color:#000;padding:0 4px;"></span>
         <span
-            id="unchecked_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" data-rx-interaction="unchecked" style="display:none;background-color:#e0e0e0;color:#000;padding:0 4px;"></span>
-        <div id="renalDosing_<%=rand%>"></div>
+            id="unchecked_${rxRowId}" data-rx-interaction="unchecked" style="display:none;background-color:#e0e0e0;color:#000;padding:0 4px;"></span>
+        <div id="renalDosing_${rxRowId}"></div>
     </div>
     <div class="rx-directions">
         <div>
-            <label for="instructions_<%=rand%>"><fmt:message key="carlosrx.instructions"/></label>
+            <label for="instructions_${rxRowId}"><fmt:message key="carlosrx.instructions"/></label>
             <%-- A textarea, not a text input: an input's value drops line breaks, so a favourite or
                  re-prescription whose directions span two lines ran them together ("daily.O'Neil")
                  on the card and in the saved prescription (#4996). One row for one line, so the card
                  looks as before; Enter still opens Special Instructions, Shift+Enter adds a line.
                  The newline after the opening tag is the one the HTML parser drops, so directions
                  that themselves start with a line break keep it. --%>
-            <textarea id="instructions_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" name="instructions_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" onkeypress="handleEnter(this,event);"
-                   rows="<%= instructionRows %>" cols="60" style="resize:vertical;vertical-align:middle;" oninput="RxInputValidation.showDoseNotation(this, 'rxDoseNotation_<%=rand%>')" onchange="parseIntr(this);">
+            <textarea id="instructions_${rxRowId}" name="instructions_${rxRowId}" onkeypress="handleEnter(this,event);"
+                   rows="<%= instructionRows %>" cols="60" style="resize:vertical;vertical-align:middle;" oninput="RxInputValidation.showDoseNotation(this, 'rxDoseNotation_${rxRowId}')" onchange="parseIntr(this);">
 <carlos:encode value='<%= instructions %>' context="html"/></textarea>
         </div>
         <div>
-            <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" for="quantity_<%=rand%>">${i18nQtyMitte}</label>
+            <label id="labelQuantity_${rxRowId}" for="quantity_${rxRowId}">${i18nQtyMitte}</label>
             <input
-                size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
-                name="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
-                oninput="clearDrugPrice('cost_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>')"
+                size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_${rxRowId}"
+                name="quantity_${rxRowId}" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
+                oninput="clearDrugPrice('cost_${rxRowId}')"
                 onblur="updateQty(this, event.relatedTarget)">
         </div>
         <div>
-            <label for="repeats_<%=rand%>"><fmt:message key="WriteScript.msgRepeats"/></label>
-            <input type="text" size="5" id="repeats_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"  <%if (rx.isCustomNote()) {%>
-                                                   disabled <%}%> name="repeats_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= repeats %>' context="htmlAttribute"/>"
-                                                   onInput="updateLongTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',this)"
+            <label for="repeats_${rxRowId}"><fmt:message key="WriteScript.msgRepeats"/></label>
+            <input type="text" size="5" id="repeats_${rxRowId}"  <%if (rx.isCustomNote()) {%>
+                                                   disabled <%}%> name="repeats_${rxRowId}" value="<carlos:encode value='<%= repeats %>' context="htmlAttribute"/>"
+                                                   onInput="updateLongTerm('${rxRowId}',this)"
                                                    onblur="updateProperty(this.id)"/>
         </div>
     </div>
@@ -368,214 +368,214 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          instructions field loses focus, and an empty div growing by a line moved every control below
          it (LU code links, Save buttons) between mousedown and click, so the first click was lost. --%>
     <div class="rx-calculation-line" style="min-height:1lh">
-        <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" role="status" style="margin-left:4px;"
+        <output id="cost_${rxRowId}" style="margin-left:4px;"
               data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"
-              data-price-quantity="<carlos:encode value='<%= priceQuantity %>' context="htmlAttribute"/>"></span>
-        <span id="rxDoseNotation_<%=rand%>" data-message="${carlos:forHtmlAttribute(doseNotation)}" role="status"></span>
-        <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
+              data-price-quantity="<carlos:encode value='<%= priceQuantity %>' context="htmlAttribute"/>"></output>
+        <output id="rxDoseNotation_${rxRowId}" data-message="${carlos:forHtmlAttribute(doseNotation)}"></output>
+        <output id="rxCalculationStatus_${rxRowId}" data-calculation-status
               data-pending="${carlos:forHtmlAttribute(calculationPending)}"
               data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
-              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"></span>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
+              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"></output>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_${rxRowId}"
                 hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
-        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_<%=rand%>"
+        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_${rxRowId}"
                 hidden onclick="reopenRxPage()"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
     </div>
     <div class="rx-details">
         <div class="rx-indication">
-            <label for="jsonDxSearch_<%=rand%>" >${i18nIndication}: </label>
-            <select aria-label="${carlos:forHtmlAttribute(i18nIndication)}" name="codingSystem_<%=rand%>" id="codingSystem_<%=rand%>" >
+            <label for="jsonDxSearch_${rxRowId}" >${i18nIndication}: </label>
+            <select aria-label="${carlos:forHtmlAttribute(i18nIndication)}" name="codingSystem_${rxRowId}" id="codingSystem_${rxRowId}" >
                 <option value="icd9">icd9</option>
                 <%-- option value="limitUse">Limited Use</option --%>
             </select>
-            <input type="hidden" name="reasonCode_<%=rand%>" id="codeTxt_<%=rand%>" />
-            <input type="text" class="codeTxt" name="jsonDxSearch_<%=rand%>" id="jsonDxSearch_<%=rand%>" placeholder="${i18nSearchDx}" />
+            <input type="hidden" name="reasonCode_${rxRowId}" id="codeTxt_${rxRowId}" />
+            <input type="text" class="codeTxt" name="jsonDxSearch_${rxRowId}" id="jsonDxSearch_${rxRowId}" placeholder="${i18nSearchDx}" />
         </div>
-        <button type="button" class="rx-link" onclick="showHideSpecInst('siAutoComplete_<%=rand%>')">${i18nShowHideSpecInst}</button>
-        <button type="button" class="rx-link" onclick="displayMedHistory('<%=rand%>')">${i18nInstructionExamples}</button>
-        <button type="button" class="rx-link" onclick="displayInstructions('<%=rand%>')">${i18nInstructionsFieldRef}</button>
-        <button type="button" class="rx-link" aria-expanded="false" aria-controls="rx_more_<%=rand%>"
-                id="moreLessWord_<%=rand%>" data-more="<fmt:message key="carlosrx.more"/>" data-less="<fmt:message key="carlosrx.less"/>"
+        <button type="button" class="rx-link" onclick="showHideSpecInst('siAutoComplete_${rxRowId}')">${i18nShowHideSpecInst}</button>
+        <button type="button" class="rx-link" onclick="displayMedHistory('${rxRowId}')">${i18nInstructionExamples}</button>
+        <button type="button" class="rx-link" onclick="displayInstructions('${rxRowId}')">${i18nInstructionsFieldRef}</button>
+        <button type="button" class="rx-link" aria-expanded="false" aria-controls="rx_more_${rxRowId}"
+                id="moreLessWord_${rxRowId}" data-more="<fmt:message key="carlosrx.more"/>" data-less="<fmt:message key="carlosrx.less"/>"
                 onclick="updateMoreLess(this)"><fmt:message key="carlosrx.more"/></button>
     </div>
-        <div id="siAutoComplete_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" <%if (isSpecInstPresent) {%> style="overflow:visible;margin-top:1px;margin-bottom:10px"<%} else {%>
+        <div id="siAutoComplete_${rxRowId}" <%if (isSpecInstPresent) {%> style="overflow:visible;margin-top:1px;margin-bottom:10px"<%} else {%>
              style="overflow:visible;display:none;margin-top:1px;margin-bottom:10px"<%}%> >
-            <label for="siInput_<%=rand%>" class="visually-hidden">${i18nEnterSpecInst}</label>
-            <textarea id="siInput_<%=rand%>" rows="2" cols="60"
+            <label for="siInput_${rxRowId}" class="visually-hidden">${i18nEnterSpecInst}</label>
+            <textarea id="siInput_${rxRowId}" rows="2" cols="60"
                    placeholder="${carlos:forHtmlAttribute(i18nEnterSpecInst)}" style="width:100%"
                    onchange="updateProperty(this.id)">
 <carlos:encode value='<%= isSpecInstPresent ? specialInstruction : "" %>' context="html"/></textarea>
-            <div id="siContainer_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:right">
+            <div id="siContainer_${rxRowId}" style="float:right">
             </div>
             <div style="clear:both;"></div>
         </div>
 <%if(genericName!=null&&!genericName.equalsIgnoreCase("null")){%>
     <div class="rx-ingredient">${i18nIngredient}: <carlos:encode value='<%= genericName %>' context="html"/></div><%}%>
        <div class="rxStr">
-           <span><label for="method_<%=rand%>">${i18nMethod}:</label>
-           <textarea id="method_<%=rand%>" rows="1" cols="8"
+           <span><label for="method_${rxRowId}">${i18nMethod}:</label>
+           <textarea id="method_${rxRowId}" rows="1" cols="8"
                      oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
                      onfocus="lookEdittable(this.id)"
                      onblur="lookNonEdittable(this.id);updateProperty(this.id);">
 <carlos:encode value='<%= methodStr %>' context="html"/></textarea></span>
-           <span><label for="route_<%=rand%>">${i18nRoute}:</label>
-           <textarea id="route_<%=rand%>" rows="1" cols="7"
+           <span><label for="route_${rxRowId}">${i18nRoute}:</label>
+           <textarea id="route_${rxRowId}" rows="1" cols="7"
                      oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
                      onfocus="lookEdittable(this.id)"
                      onblur="lookNonEdittable(this.id);updateProperty(this.id);">
 <carlos:encode value='<%= routeStr %>' context="html"/></textarea></span>
-           <span><label for="frequency_<%=rand%>">${i18nFrequency}:</label>
-           <textarea id="frequency_<%=rand%>" rows="1" cols="8"
+           <span><label for="frequency_${rxRowId}">${i18nFrequency}:</label>
+           <textarea id="frequency_${rxRowId}" rows="1" cols="8"
                      oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
                      onfocus="lookEdittable(this.id)"
                      onblur="lookNonEdittable(this.id);updateProperty(this.id);">
 <carlos:encode value='<%= frequencyStr %>' context="html"/></textarea></span>
-           <span><label for="minimum_<%=rand%>">${i18nMin}:</label>
-           <input type="text" size="6" inputmode="decimal" id="minimum_<%=rand%>"
+           <span><label for="minimum_${rxRowId}">${i18nMin}:</label>
+           <input type="text" size="6" inputmode="decimal" id="minimum_${rxRowId}"
                   value="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= minimumStr %>' context="htmlAttribute"/>"
                   oninput="markRxDoseInput(this)"
                   onkeydown="finishDoseOnEnter(event, this)"
                   onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/></span>
-           <span><label for="maximum_<%=rand%>">${i18nMax}:</label>
-           <input type="text" size="6" inputmode="decimal" id="maximum_<%=rand%>"
+           <span><label for="maximum_${rxRowId}">${i18nMax}:</label>
+           <input type="text" size="6" inputmode="decimal" id="maximum_${rxRowId}"
                   value="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>" data-stored-dose="<carlos:encode value='<%= maximumStr %>' context="htmlAttribute"/>"
                   oninput="markRxDoseInput(this)"
                   onkeydown="finishDoseOnEnter(event, this)"
                   onfocus="lookEdittable(this.id)" onblur="lookNonEdittable(this.id);updateProperty(this.id);"/></span>
-           <span><label for="duration_<%=rand%>">${i18nDuration}:</label>
-           <textarea id="duration_<%=rand%>" rows="1" cols="5"
+           <span><label for="duration_${rxRowId}">${i18nDuration}:</label>
+           <textarea id="duration_${rxRowId}" rows="1" cols="5"
                      oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
                      onfocus="lookEdittable(this.id)"
                      onblur="lookNonEdittable(this.id);updateProperty(this.id);">
 <carlos:encode value='<%= durationStr %>' context="html"/></textarea></span>
-           <span><label for="durationUnit_<%=rand%>">${i18nDurationUnit}:</label>
-           <textarea id="durationUnit_<%=rand%>" rows="1" cols="6"
+           <span><label for="durationUnit_${rxRowId}">${i18nDurationUnit}:</label>
+           <textarea id="durationUnit_${rxRowId}" rows="1" cols="6"
                      oninput="markRxTextInput(this)" onkeydown="finishDoseOnEnter(event, this)"
                      onfocus="lookEdittable(this.id)"
                      onblur="lookNonEdittable(this.id);updateProperty(this.id);">
 <carlos:encode value='<%= durationUnitStr %>' context="html"/></textarea></span>
-           <a tabindex="-1" >${i18nQtyMitte}:</a><a tabindex="-1" id="quantityStr_<%=rand%>"> <carlos:encode value='<%= quantityStr %>' context="html"/></a>
-           <a> </a><a tabindex="-1" id="unitName_<%=rand%>"> </a>
-           <a> </a><a href="javascript:void(0);" id="prn_<%=rand%>" onclick="setPrn('<%=rand%>');updateProperty('prnVal_<%=rand%>');"><%=prnStr%></a>
-           <input id="prnVal_<%=rand%>"  style="display:none" <%if(prnStr.trim().length()==0){%>value="false"<%} else{%>value="true" <%}%> />
-           <input id="rx_save_updates_<%=rand%>" type="button" value="${i18nSaveChanges}" onclick="saveLinks('<%=rand%>')"/>
+           <a tabindex="-1" >${i18nQtyMitte}:</a><a tabindex="-1" id="quantityStr_${rxRowId}"> <carlos:encode value='<%= quantityStr %>' context="html"/></a>
+           <span id="unitName_${rxRowId}"></span>
+           <button type="button" class="rx-link" aria-label="PRN" id="prn_${rxRowId}" onclick="setPrn('${rxRowId}');updateProperty('prnVal_${rxRowId}');"><%=prnStr%></button>
+           <input id="prnVal_${rxRowId}"  style="display:none" <%if(prnStr.trim().length()==0){%>value="false"<%} else{%>value="true" <%}%> />
+           <input id="rx_save_updates_${rxRowId}" type="button" value="${i18nSaveChanges}" onclick="saveLinks('${rxRowId}')"/>
        </div>
-       <div id="rx_more_<%=rand%>" style="display:none;padding:2px;">
+       <div id="rx_more_${rxRowId}" style="display:none;padding:2px;">
         <div>
             <fmt:message key="WriteScript.msgPrescribedRefill"/>:
           &nbsp;
             <fmt:message key="WriteScript.msgPrescribedRefillDuration"/>
-            <input type="text" size="6" id="refillDuration_<%=rand%>" name="refillDuration_<%=rand%>"
+            <input type="text" size="6" id="refillDuration_${rxRowId}" name="refillDuration_${rxRowId}"
                    value="<carlos:encode value='<%= String.valueOf(refillDuration) %>' context="htmlAttribute"/>"
-                   onchange="var errEl=document.getElementById('refillDurationError_<%=rand%>');if(!/^\d*$/.test(this.value.trim())){errEl.classList.remove('d-none');this.focus();return false;}errEl.classList.add('d-none');"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
-            <div id="refillDurationError_<%=rand%>" class="alert alert-danger d-none" role="alert" style="margin-top:4px;padding:6px 10px;">
-                <button type="button" class="btn-close float-end" style="font-size:0.75rem;" onclick="document.getElementById('refillDurationError_<%=rand%>').classList.add('d-none');" aria-label="${i18nClose}"></button>
+                   onchange="var errEl=document.getElementById('refillDurationError_${rxRowId}');if(!/^\d*$/.test(this.value.trim())){errEl.classList.remove('d-none');this.focus();return false;}errEl.classList.add('d-none');"/><fmt:message key="WriteScript.msgPrescribedRefillDurationDays"/>
+            <div id="refillDurationError_${rxRowId}" class="alert alert-danger d-none" role="alert" style="margin-top:4px;padding:6px 10px;">
+                <button type="button" class="btn-close float-end" style="font-size:0.75rem;" onclick="document.getElementById('refillDurationError_${rxRowId}').classList.add('d-none');" aria-label="${i18nClose}"></button>
                 ${i18nRefillDurationError}
             </div>
           &nbsp;
             <fmt:message key="WriteScript.msgPrescribedRefillQuantity"/>
-          <input type="text" size="6" id="refillQuantity_<%=rand%>" name="refillQuantity_<%=rand%>" value="<carlos:encode value='<%= String.valueOf(refillQuantity) %>' context="htmlAttribute"/>" />
+          <input type="text" size="6" id="refillQuantity_${rxRowId}" name="refillQuantity_${rxRowId}" value="<carlos:encode value='<%= String.valueOf(refillQuantity) %>' context="htmlAttribute"/>" />
           </div><div>
 
             <fmt:message key="WriteScript.msgPrescribedDispenseInterval"/>
-          <input type="text" size="6" id="dispenseInterval_<%=rand%>" name="dispenseInterval_<%=rand%>" value="<carlos:encode value='<%= dispenseInterval %>' context="htmlAttribute"/>" />
+          <input type="text" size="6" id="dispenseInterval_${rxRowId}" name="dispenseInterval_${rxRowId}" value="<carlos:encode value='<%= dispenseInterval %>' context="htmlAttribute"/>" />
           </div>
 
         <div>
             <fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/>
-            <input type="checkbox" id="ocheck_<%=rand%>" name="ocheck_<%=rand%>"
-                   onclick="var el=document.getElementById('otext_<%=rand%>');el.style.display=el.style.display==='none'?'':'none';" <%if (isOutsideProvider) {%> checked="checked" <%
+            <input type="checkbox" id="ocheck_${rxRowId}" name="ocheck_${rxRowId}"
+                   onclick="var el=document.getElementById('otext_${rxRowId}');el.style.display=el.style.display==='none'?'':'none';" <%if (isOutsideProvider) {%> checked="checked" <%
                 } else {
                 }
             %>/>
-            <div id="otext_<%=rand%>" <%if(isOutsideProvider){%>style="display:table;padding:2px;"
+            <div id="otext_${rxRowId}" <%if(isOutsideProvider){%>style="display:table;padding:2px;"
                  <%}else{%>style="display:none;padding:2px;"<%}%> >
-                <b><label style="float:left;width:80px;">${i18nName}:</label></b> <input type="text"
-                                                                                   id="outsideProviderName_<%=rand%>"
-                                                                                   name="outsideProviderName_<%=rand%>" <%if (outsideProvName != null) {%>
+                <b><label for="outsideProviderName_${rxRowId}" style="float:left;width:80px;">${i18nName}:</label></b> <input type="text"
+                                                                                   id="outsideProviderName_${rxRowId}"
+                                                                                   name="outsideProviderName_${rxRowId}" <%if (outsideProvName != null) {%>
                                                                                    value="<carlos:encode value='<%= outsideProvName %>' context="htmlAttribute"/>"<%} else {%>
                                                                                    value=""<%}%> />
-                <b><label style="width:80px;">${i18nOHIPNO}:</label></b> <input type="text" id="outsideProviderOhip_<%=rand%>"
-                                                                          name="outsideProviderOhip_<%=rand%>"
+                <b><label for="outsideProviderOhip_${rxRowId}" style="width:80px;">${i18nOHIPNO}:</label></b> <input type="text" id="outsideProviderOhip_${rxRowId}"
+                                                                          name="outsideProviderOhip_${rxRowId}"
                                                                           <%if(outsideProvOhip!=null){%>value="<carlos:encode value='<%= outsideProvOhip %>' context="htmlAttribute"/>"<%} else {%>
                                                                           value=""<%}%>/>
             </div>
           </div>
         <div>
 
-            <label for="pastMedSelection_<%=rand%>" title="Medications taken at home that were previously ordered."><fmt:message key="WriteScript.msgPastMedication"/></label>
+            <label for="pastMedSelection_${rxRowId}" title="Medications taken at home that were previously ordered."><fmt:message key="WriteScript.msgPastMedication"/></label>
 
-        <span id="pastMedSelection_<%=rand%>">
-            <label for="pastMedY_<%=rand%>"><fmt:message key="WriteScript.msgYes"/></label>
-            <input  type="radio" value="yes" name="pastMed_<%=rand%>" id="pastMedY_<%=rand%>" <%if(pastMed != null && pastMed) {%> checked="checked" <%}%>  />
+        <span id="pastMedSelection_${rxRowId}">
+            <label for="pastMedY_${rxRowId}"><fmt:message key="WriteScript.msgYes"/></label>
+            <input  type="radio" value="yes" name="pastMed_${rxRowId}" id="pastMedY_${rxRowId}" <%if(pastMed != null && pastMed) {%> checked="checked" <%}%>  />
 
-            <label for="pastMedN_<%=rand%>"><fmt:message key="WriteScript.msgNo"/></label>
-            <input  type="radio" value="no" name="pastMed_<%=rand%>" id="pastMedN_<%=rand%>" <%if(pastMed != null && ! pastMed) {%> checked="checked" <%}%>  />
+            <label for="pastMedN_${rxRowId}"><fmt:message key="WriteScript.msgNo"/></label>
+            <input  type="radio" value="no" name="pastMed_${rxRowId}" id="pastMedN_${rxRowId}" <%if(pastMed != null && ! pastMed) {%> checked="checked" <%}%>  />
 
-            <label for="pastMedE_<%=rand%>"><fmt:message key="WriteScript.msgUnknown"/></label>
-            <input  type="radio" value="unset" name="pastMed_<%=rand%>" id="pastMedE_<%=rand%>" <%if(pastMed == null) {%> checked="checked" <%}%>  />
+            <label for="pastMedE_${rxRowId}"><fmt:message key="WriteScript.msgUnknown"/></label>
+            <input  type="radio" value="unset" name="pastMed_${rxRowId}" id="pastMedE_${rxRowId}" <%if(pastMed == null) {%> checked="checked" <%}%>  />
          </span>
     </div><div>
 
-            <label for="patientCompliantSelection_<%=rand%>"><fmt:message key="WriteScript.msgPatientCompliance"/>:</label>
-    <span id="patientCompliantSelection_<%=rand%>">
-         <label for="patientComplianceY_<%=rand%>"><fmt:message key="WriteScript.msgYes"/></label>
-            <input type="radio" value="yes" name="patientCompliance_<%=rand%>" id="patientComplianceY_<%=rand%>" <%if(patientCompliance!=null && patientCompliance) {%> checked="checked" <%}%> />
+            <label for="patientCompliantSelection_${rxRowId}"><fmt:message key="WriteScript.msgPatientCompliance"/>:</label>
+    <span id="patientCompliantSelection_${rxRowId}">
+         <label for="patientComplianceY_${rxRowId}"><fmt:message key="WriteScript.msgYes"/></label>
+            <input type="radio" value="yes" name="patientCompliance_${rxRowId}" id="patientComplianceY_${rxRowId}" <%if(patientCompliance!=null && patientCompliance) {%> checked="checked" <%}%> />
 
-          <label for="patientComplianceN_<%=rand%>"><fmt:message key="WriteScript.msgNo"/></label>
-            <input type="radio" value="no" name="patientCompliance_<%=rand%>" id="patientComplianceN_<%=rand%>" <%if(patientCompliance!=null && !patientCompliance) {%> checked="checked" <%}%> />
+          <label for="patientComplianceN_${rxRowId}"><fmt:message key="WriteScript.msgNo"/></label>
+            <input type="radio" value="no" name="patientCompliance_${rxRowId}" id="patientComplianceN_${rxRowId}" <%if(patientCompliance!=null && !patientCompliance) {%> checked="checked" <%}%> />
 
-        <label for="patientComplianceE_<%=rand%>"><fmt:message key="WriteScript.msgUnset"/></label>
-            <input type="radio" value="unset" name="patientCompliance_<%=rand%>" id="patientComplianceE_<%=rand%>" <%if(patientCompliance==null) {%> checked="checked" <%}%> />
+        <label for="patientComplianceE_${rxRowId}"><fmt:message key="WriteScript.msgUnset"/></label>
+            <input type="radio" value="unset" name="patientCompliance_${rxRowId}" id="patientComplianceE_${rxRowId}" <%if(patientCompliance==null) {%> checked="checked" <%}%> />
     </span>
     </div><div>
             <fmt:message key="WriteScript.msgNonAuthoritative"/>
-            <input type="checkbox" name="nonAuthoritativeN_<%=rand%>" id="nonAuthoritativeN_<%=rand%>" <%if(nonAuthoritative) {%> checked="checked" <%}%> />
+            <input type="checkbox" name="nonAuthoritativeN_${rxRowId}" id="nonAuthoritativeN_${rxRowId}" <%if(nonAuthoritative) {%> checked="checked" <%}%> />
     </div><div>
 
             <fmt:message key="WriteScript.msgSubNotAllowed"/>
-            <input type="checkbox" name="nosubs_<%=rand%>" id="nosubs_<%=rand%>" <%if(nosubs) {%> checked="checked" <%}%> />
+            <input type="checkbox" name="nosubs_${rxRowId}" id="nosubs_${rxRowId}" <%if(nosubs) {%> checked="checked" <%}%> />
     </div><div>
 
-        <label style="float:left;width:80px;">${i18nStartDate}:</label>
-           <input type="text" id="rxDate_<%=rand%>" name="rxDate_<%=rand%>" value="<carlos:encode value='<%= startDate %>' context="htmlAttribute"/>" <%if(startDateUnknown) {%> disabled="disabled" <%}%>/>
+        <label for="rxDate_${rxRowId}" style="float:left;width:80px;">${i18nStartDate}:</label>
+           <input type="text" id="rxDate_${rxRowId}" name="rxDate_${rxRowId}" value="<carlos:encode value='<%= startDate %>' context="htmlAttribute"/>" <%if(startDateUnknown) {%> disabled="disabled" <%}%>/>
             <fmt:message key="WriteScript.msgUnknown"/>
-           <input  type="checkbox" name="startDateUnknown_<%=rand%>" id="startDateUnknown_<%=rand%>" <%if(startDateUnknown) {%> checked="checked" <%}%> onclick="toggleStartDateUnknown('<%=rand%>');"/>
+           <input  type="checkbox" name="startDateUnknown_${rxRowId}" id="startDateUnknown_${rxRowId}" <%if(startDateUnknown) {%> checked="checked" <%}%> onclick="toggleStartDateUnknown('${rxRowId}');"/>
 
            </div><div>
-    <label style="">${i18nLastRefillDate}:</label>
-           <input type="text" id="lastRefillDate_<%=rand%>"  name="lastRefillDate_<%=rand%>" value="<carlos:encode value='<%= lastRefillDate %>' context="htmlAttribute"/>" />
+    <label for="lastRefillDate_${rxRowId}" style="">${i18nLastRefillDate}:</label>
+           <input type="text" id="lastRefillDate_${rxRowId}"  name="lastRefillDate_${rxRowId}" value="<carlos:encode value='<%= lastRefillDate %>' context="htmlAttribute"/>" />
     </div><div>
-        <label style="float:left;width:80px;">${i18nWrittenDate}:</label>
-           <input type="text" id="writtenDate_<%=rand%>"  name="writtenDate_<%=rand%>" value="<carlos:encode value='<%= writtenDate %>' context="htmlAttribute"/>" />
+        <label for="writtenDate_${rxRowId}" style="float:left;width:80px;">${i18nWrittenDate}:</label>
+           <input type="text" id="writtenDate_${rxRowId}"  name="writtenDate_${rxRowId}" value="<carlos:encode value='<%= writtenDate %>' context="htmlAttribute"/>" />
 
 
            </div><div>
 
             <fmt:message key="WriteScript.msgProtocolReference"/>:
-           <input type="text" id="protocol_<%=rand%>"  name="protocol_<%=rand%>" value="<carlos:encode value='<%= protocol %>' context="htmlAttribute"/>" />
+           <input type="text" id="protocol_${rxRowId}"  name="protocol_${rxRowId}" value="<carlos:encode value='<%= protocol %>' context="htmlAttribute"/>" />
 
            <%--  OMD Revalidation: field not required currently. Commented out as this may be used again in the future.
           <label style="">Prior Rx Protocol:</label>
-           <input type="text" id="protocol_<%=rand%>"  name="priorRxProtocol_<%=rand%>" value="<carlos:encode value='<%= priorRxProtocol %>' context="htmlAttribute"/>" />
+           <input type="text" id="protocol_${rxRowId}"  name="priorRxProtocol_${rxRowId}" value="<carlos:encode value='<%= priorRxProtocol %>' context="htmlAttribute"/>" />
             --%>
 
            </div><div>
 
             <fmt:message key="WriteScript.msgPickUpDate"/>:
             <%-- Optional: a blank pick-up date/time is valid and saves as none (#5002). --%>
-            <input type="text" id="pickupDate_<%=rand%>" name="pickupDate_<%=rand%>" value="<carlos:encode value='<%= pickupDate %>' context="htmlAttribute"/>"
+            <input type="text" id="pickupDate_${rxRowId}" name="pickupDate_${rxRowId}" value="<carlos:encode value='<%= pickupDate %>' context="htmlAttribute"/>"
                    onchange="checkPickupField(this, 'date');"/>
             <fmt:message key="WriteScript.msgPickUpTime"/>:
-            <input type="text" id="pickupTime_<%=rand%>" name="pickupTime_<%=rand%>" value="<carlos:encode value='<%= pickupTime %>' context="htmlAttribute"/>"
+            <input type="text" id="pickupTime_${rxRowId}" name="pickupTime_${rxRowId}" value="<carlos:encode value='<%= pickupTime %>' context="htmlAttribute"/>"
                    onchange="checkPickupField(this, 'time');"/>
         </div>
         <div>
             <fmt:message key="WriteScript.msgComment"/>:
-           <input type="text" id="comment_<%=rand%>" name="rxComment_<%=rand%>" value="<carlos:encode value='<%= comment %>' context="htmlAttribute"/>" size="60"/>
+           <input type="text" id="comment_${rxRowId}" name="rxComment_${rxRowId}" value="<carlos:encode value='<%= comment %>' context="htmlAttribute"/>" size="60"/>
            </div><div>
-            <fmt:message key="WriteScript.msgETreatmentType"/>:
-           <select name="eTreatmentType_<%=rand%>">
+            <label for="eTreatmentType_${rxRowId}"><fmt:message key="WriteScript.msgETreatmentType"/></label>:
+           <select id="eTreatmentType_${rxRowId}" name="eTreatmentType_${rxRowId}">
                 <option>--</option>
                 <option value="CHRON" <%=eTreatmentType.equals("CHRON") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.Continuous"/></option>
                 <option value="ACU" <%=eTreatmentType.equals("ACU") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.Acute"/></option>
@@ -583,7 +583,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 <option value="PRNL" <%=eTreatmentType.equals("PRNL") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.LongTermPRN"/></option>
                 <option value="PRNS" <%=eTreatmentType.equals("PRNS") ? "selected" : ""%>><fmt:message key="WriteScript.msgETreatment.ShortTermPRN"/></option>
             </select>
-           <select name="rxStatus_<%=rand%>">
+           <label for="rxStatus_${rxRowId}"><fmt:message key="WriteScript.msgRxStatus"/></label>:
+           <select id="rxStatus_${rxRowId}" name="rxStatus_${rxRowId}">
                 <option>--</option>
                 <option value="New" <%=rxStatus.equals("New") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.New"/></option>
                 <option value="Active" <%=rxStatus.equals("Active") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Active"/></option>
@@ -594,9 +595,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 <option value="Nullified" <%=rxStatus.equals("Nullified") ? "selected" : ""%>><fmt:message key="WriteScript.msgRxStatus.Nullified"/></option>
            </select>
                 </div><div>
-            <fmt:message key="WriteScript.msgDrugForm"/>:
+            <label for="drugForm_${rxRowId}"><fmt:message key="WriteScript.msgDrugForm"/></label>:
                 <%if(rx.getDrugFormList()!=null && rx.getDrugFormList().indexOf(",")!=-1){ %>
-                <select name="drugForm_<%=rand%>">
+                <select id="drugForm_${rxRowId}" name="drugForm_${rxRowId}">
                     <%
                         String[] forms = rx.getDrugFormList().split(",");
                         for(String form:forms) {
@@ -609,19 +610,19 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 <% } %>
 
                 </div>
-    <div id="luc_<%=rand%>"></div>
+    <div id="luc_${rxRowId}"></div>
                <oscar:oscarPropertiesCheck property="RENAL_DOSING_DS" value="yes">
-                <script type="text/javascript">getRenalDosingInformation('renalDosing_<%=rand%>','<carlos:encode value='<%= rx.getAtcCode() %>' context="javaScriptBlock"/>');</script>
+                <script type="text/javascript">getRenalDosingInformation('renalDosing_${rxRowId}','<carlos:encode value='<%= rx.getAtcCode() %>' context="javaScriptBlock"/>');</script>
                 </oscar:oscarPropertiesCheck>
                <oscar:oscarPropertiesCheck property="billregion" value="ON" >
-                   <script type="text/javascript">getLUC('luc_<%=rand%>','<%=rand%>','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');</script>
+                   <script type="text/javascript">getLUC('luc_${rxRowId}','${rxRowId}','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');</script>
                 </oscar:oscarPropertiesCheck>
 
     </fieldset>
 <script type="text/javascript">
        jQuery("document").ready(function() {
 
-                jQuery('#rx_save_updates_<%=rand%>').hide();
+                jQuery('#rx_save_updates_${rxRowId}').hide();
 
                 var idindex = "";
                jQuery( "input[id*='jsonDxSearch']" ).autocomplete({
@@ -670,7 +671,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             })
 
         <%--   if number of refills more than 0 set long term flag.  May not be OMD but is convenient --%>
-            jQuery("#repeats_<%=rand%>").keyup(function(){
+            jQuery("#repeats_${rxRowId}").keyup(function(){
                 var rand = this.id.split("_")[1];
                 var repeatsVal = this.value;
                 if(repeatsVal>0){
@@ -684,8 +685,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
 
         <script type="text/javascript">
-            document.getElementById('drugName_'+'<%=rand%>').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
+            document.getElementById('drugName_'+'${rxRowId}').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
+            calculateRxData('${rxRowId}', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)
@@ -714,7 +715,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
               }
             }
 
-            jQuery("#siInput_<%=rand%>").autocomplete({
+            jQuery("#siInput_${rxRowId}").autocomplete({
                 source: function(request, response) {
                     jQuery.ajax({
                         url: "<%= request.getContextPath() %>/carlosrx/search?parameterValue=searchSpecialInstructions",
@@ -732,13 +733,13 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 },
                 minLength: 1,
                 select: function(event, ui) {
-                    jQuery("#siInput_<%=rand%>").val(ui.item.value).trigger("change");
+                    jQuery("#siInput_${rxRowId}").val(ui.item.value).trigger("change");
                     return false;
                 }
             });
 
-            checkAllergy('<%=rand%>','<carlos:encode value="<%=rx.getAtcCode()%>" context="javaScriptBlock"/>','<carlos:encode value="<%=rx.getRegionalIdentifier()%>" context="javaScriptBlock"/>');
-            checkIfInactive('<%=rand%>','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');
+            checkAllergy('${rxRowId}','<carlos:encode value="<%=rx.getAtcCode()%>" context="javaScriptBlock"/>','<carlos:encode value="<%=rx.getRegionalIdentifier()%>" context="javaScriptBlock"/>');
+            checkIfInactive('${rxRowId}','<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="javaScriptBlock"/>');
 
             var isDiscontinuedLatest=<%=isDiscontinuedLatest%>;
             var keepStagedRx = true;
@@ -749,7 +750,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                         + ' are you sure you want to continue it?')) {
                     keepStagedRx = false;
                     // Keep the draft visible until its removal succeeds, just like the card X.
-                    removePrescribingDrug(document.getElementById('<%=fieldSetId%>'), <%=DrugReferenceId%>);
+                    removePrescribingDrug(document.getElementById('set_${rxRowId}'), <%=DrugReferenceId%>);
                 }
             }
             var listRxDrugSize=<%=listRxDrugs.size()%>;
@@ -757,8 +758,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             counterRx++;
             //oscarLog("counterRx="+counterRx);
            if (keepStagedRx) {
-               var focusInput = <%=customDrug%> ? document.getElementById('drugName_<%=rand%>')
-                       : counterRx === listRxDrugSize ? document.getElementById('instructions_<%=rand%>') : null;
+               var focusInput = <%=customDrug%> ? document.getElementById('drugName_${rxRowId}')
+                       : counterRx === listRxDrugSize ? document.getElementById('instructions_${rxRowId}') : null;
                if (focusInput) focusInput.focus();
            }
         </script>
@@ -774,10 +775,10 @@ counterRx=0;
      in the user's language. --%>
 <c:if test="${not empty requestScope.rxStageErrorKey}">
     <fmt:message key="${requestScope.rxStageErrorKey}" var="rxStageMessage"/>
-    <div class="rx-stage-message" role="status"
-         style="color:#8a1c1c;background:#fdecec;border:1px solid #e0a3a3;padding:10px 12px;margin:8px;border-radius:4px;">
+    <output class="rx-stage-message"
+         style="display:block;color:#8a1c1c;background:#fdecec;border:1px solid #e0a3a3;padding:10px 12px;margin:8px;border-radius:4px;">
         <carlos:encode value="${rxStageMessage}"/>
-    </div>
+    </output>
 </c:if>
 <%-- Autocomplete for instructions field - drawn from med history (same source as displayMedHistory).
      Rendered once after all prescription cards, to avoid re-initializing on every card.

@@ -79,7 +79,7 @@
         <section class="rx-allergies">
             <h2 class="PropSheetLevel1CurrentItem">
                 <fmt:message key="oscarRx.sideLinks.msgAllergies"/> (<%=allergies.length%>)
-                <a name="cmdAllergies" href="<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<%=bean2.getDemographicNo()%>"><fmt:message key="carlosrx.open"/></a>
+                <a id="cmdAllergies" href="<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<%=bean2.getDemographicNo()%>"><fmt:message key="carlosrx.open"/></a>
             </h2>
             <%@ include file="activeAllergies.jspf" %>
         </section>

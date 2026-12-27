@@ -118,7 +118,7 @@
     /** Whether the URL's path ends with route (so it matches with or without the context path). */
     function routeEndsWith(url, route) {
         var path = pathOf(url);
-        return path.length >= route.length && path.slice(path.length - route.length) === route;
+        return path.endsWith(route);
     }
 
     /**
@@ -126,8 +126,8 @@
      * built-in English. A missing bundle key renders as "???key???" and is not usable.
      */
     function message(messages, name) {
-        var localized = messages && messages[name];
-        if (typeof localized === 'string' && localized.length > 0 && localized.indexOf('???') !== 0) {
+        var localized = messages?.[name];
+        if (typeof localized === 'string' && localized.length > 0 && !localized.startsWith('???')) {
             return localized;
         }
         return DEFAULT_MESSAGES[name];
@@ -167,9 +167,9 @@
      */
     function requestFailureMessage(url, status, messages) {
         var name = 'msgRequestFailed';
-        for (var i = 0; i < REQUESTS.length; i++) {
-            if (routeEndsWith(url, REQUESTS[i].route)) {
-                name = REQUESTS[i].message;
+        for (const request of REQUESTS) {
+            if (routeEndsWith(url, request.route)) {
+                name = request.message;
                 break;
             }
         }
@@ -212,6 +212,22 @@
         }
         var name = !afterRedirect && code >= 400 && code < 500 ? 'msgSaveRefused' : 'msgSaveUnconfirmed';
         return format(message(messages, name), describeStatus(code, messages));
+    }
+
+    /** Whether RxAddAllergy2Action marked this answer as a save-token conflict (#3488). */
+    function isSaveTokenConflict(response) {
+        return !!(response.headers && typeof response.headers.get === 'function'
+            && response.headers.get(SAVE_TOKEN_HEADER) === 'conflict');
+    }
+
+    /** True only for the allergy list, which is where a successful save redirects. */
+    function landedOnAllergyList(response) {
+        return response.ok && routeEndsWith(response.url, '/carlosrx/allergies');
+    }
+
+    /** The form's submit controls, disabled together while a save is out. */
+    function submitButtons(form) {
+        return Array.prototype.slice.call(form.querySelectorAll('input[type="submit"], button[type="submit"]'));
     }
 
     /**
@@ -272,11 +288,6 @@
             return region;
         }
 
-        /** The form's submit controls, disabled together while a save is out. */
-        function submitButtons(form) {
-            return Array.prototype.slice.call(form.querySelectorAll('input[type="submit"], button[type="submit"]'));
-        }
-
         /**
          * Marks a save as in flight (or finished): the attribute is the double-submit guard,
          * aria-busy tells assistive technology, and the submit buttons are disabled.
@@ -292,17 +303,6 @@
             submitButtons(form).forEach(function (button) {
                 button.disabled = busy;
             });
-        }
-
-        /** True only for the allergy list, which is where a successful save redirects. */
-        function landedOnAllergyList(response) {
-            return response.ok && routeEndsWith(response.url, '/carlosrx/allergies');
-        }
-
-        /** Whether RxAddAllergy2Action marked this answer as a save-token conflict (#3488). */
-        function isSaveTokenConflict(response) {
-            return !!(response.headers && typeof response.headers.get === 'function'
-                && response.headers.get(SAVE_TOKEN_HEADER) === 'conflict');
         }
 
         /** Ends a save that was not confirmed: re-enables the form and says why, keeping every value. */
@@ -400,7 +400,11 @@
                 return;
             }
             event.preventDefault();
-            save(form, event.submitter || null);
+            const submitter = event.submitter || null;
+            save(form, submitter).catch(function () {
+                // A failed redirect or UI callback cannot establish that the write failed.
+                fail(form, submitter, 0);
+            });
         }
 
         var boundForms = typeof WeakSet === 'function' ? new WeakSet() : null;
@@ -415,16 +419,16 @@
          */
         function bindOnSubmit(event) {
             var form = event.target;
-            if (!form || form.id !== FORM_ID || !canSaveInPage()) {
+            if (form?.id !== FORM_ID || !canSaveInPage()) {
                 return;
             }
-            if (boundForms ? boundForms.has(form) : form.getAttribute('data-allergy-save-bound') === 'true') {
+            if (boundForms ? boundForms.has(form) : form.dataset.allergySaveBound === 'true') {
                 return;
             }
             if (boundForms) {
                 boundForms.add(form);
             } else {
-                form.setAttribute('data-allergy-save-bound', 'true');
+                form.dataset.allergySaveBound = 'true';
             }
             form.addEventListener('submit', onSubmit, false);
         }
@@ -475,7 +479,7 @@
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;
     }
-    if (root && root.document) {
+    if (root?.document) {
         var dialog = create(root);
         dialog.install();
         root.CarlosAllergyDialog = {

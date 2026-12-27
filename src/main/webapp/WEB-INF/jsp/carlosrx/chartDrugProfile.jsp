@@ -107,7 +107,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
@@ -115,6 +115,10 @@
     <title><fmt:message key="oscarRx.chartDrugProfile.title"/></title>
     <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <style>
+        :where(.rx-report, .rx-report-header) > tbody > tr > td { padding: 0; }
+        .rx-report-header > tbody > tr > td { padding: 3px; }
+    </style>
 </head>
 
 <script language="JavaScript">
@@ -132,18 +136,16 @@
 </script>
 
 <body>
-<table width="100%" height="100%" border="0" cellspacing="0"
-       cellpadding="0">
+<table role="presentation" class="rx-report" style="width: 100%; height: 100%; border-spacing: 0">
     <tr>
-        <td valign="top">
+        <td style="vertical-align: top">
 
-            <table width="100%" border="0" cellspacing="0" cellpadding="3"
-                   bgcolor="black">
+            <table role="presentation" class="rx-report-header" style="width: 100%; border-spacing: 0; background-color: black">
                 <tr>
-                    <td width="66%" align="left" class="Cell">
+                    <td class="Cell" style="width: 66%; text-align: left">
                         <div style="color:white;margin-left:5px;" class="Field2"><fmt:message key="oscarMDS.segmentDisplay.formDetailResults"/></div>
                     </td>
-                    <td align="right">
+                    <td style="text-align: right">
 
                         <input type="button" value="<fmt:message key="global.btnClose"/>" onClick="window.close()"/>
                         <input type="button" value="<fmt:message key="global.btnPrint"/>" onClick="window.print()"/>
@@ -206,8 +208,8 @@
                                     styleColor = "style=\"color:red;\"";
                                 }
                         %>
-                        <li><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"
-                                   value="<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/>
+                        <li><label><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"
+                                   value="<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/></label>
                         </li>
                         <%
                             }

@@ -53,7 +53,11 @@
     size.addEventListener('change', applyPaperSize);
     function showPreview() {
         const form = frame.contentDocument?.getElementById('preview2Form');
-        if (!form) return;
+        if (!form) {
+            signaturePreviewReady = false;
+            byId('printButton').disabled = true;
+            return;
+        }
         observer.disconnect();
         observer.observe(form);
         if (!matchesFaxPreview(form)) {
@@ -66,10 +70,9 @@
         }
         addressSelect(false);
         setComment();
-        updateHalfLetterPrintControls();
+        refreshImage();
         applyPharmacyPreview();
         applyPaperSize();
-        byId('rxPreviewLoading').hidden = true;
         const disclaimer = form.querySelector('#faxDisclaimer');
         if (disclaimer) disclaimer.hidden = byId('asFax')?.getAttribute('aria-pressed') !== 'true';
     }
@@ -78,12 +81,17 @@
 
     byId('printButton').addEventListener('click', async () => {
         try {
-            await pendingNotesSave;
+            // A second edit while the first write is in flight must also be confirmed.
+            let saving;
+            do {
+                saving = pendingNotesSave;
+                await saving;
+            } while (saving !== pendingNotesSave);
         } catch {
             byId('additionalNotesSaveError').hidden = false;
             return;
         }
-        if (signatureAssociationPending || signatureAssociationFailed || !hasPreview) return;
+        if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed || !hasPreview) return;
         if (includeNote()) printPaste2Parent(true, false, true);
         else printIframe();
     });

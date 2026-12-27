@@ -43,9 +43,7 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%@page import="java.util.List" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="org.owasp.encoder.Encode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
@@ -101,7 +99,7 @@
                 || allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergies", SecurityInfoManager.DELETE, null));
 %>
 <!DOCTYPE html>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -151,12 +149,6 @@
                     //--> unbind first to avoid multiple binds.
                     $(".deleteAllergyLink").unbind("click");
                     $(".modifyAllergyLink").unbind("click");
-                    $(".DivContentSectionHead a img").unbind("click");
-
-                    <%-- Selecting a search result is handled by the inline onclick="submitAddReaction(...)"
-                         carried on the anchors that ChooseAllergy2.jsp renders, not by a delegated handler
-                         here. Those anchors are href="javascript:void(0)" with the drugref id/type/description
-                         in data- attributes, so there is no query string left on this.href to parse. --%>
 
                     //--> delete allergy.
                     $(".deleteAllergyLink").on("click", function (event) {

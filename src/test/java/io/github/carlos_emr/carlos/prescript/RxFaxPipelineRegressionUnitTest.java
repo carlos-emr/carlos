@@ -76,7 +76,8 @@ class RxFaxPipelineRegressionUnitTest {
             "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
     private static final Pattern CUSTOMED_PDF_SERVLET_MAPPING = Pattern.compile(
             "<servlet-mapping>\\s*<servlet-name>pdfCustomedCreator</servlet-name>\\s*"
-                    + "<url-pattern>/form/createcustomedpdf</url-pattern>\\s*</servlet-mapping>",
+                    + "<url-pattern>/form/createcustomedpdf</url-pattern>\\s*"
+                    + "<url-pattern>/carlosrx/createcustomedpdf</url-pattern>\\s*</servlet-mapping>",
             Pattern.DOTALL);
     private static final Pattern FAX_DISABLED_PREDICATE = Pattern.compile(
             "function\\s+shouldDisableFaxControls\\(\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
@@ -93,6 +94,8 @@ class RxFaxPipelineRegressionUnitTest {
         Pattern excludePattern = Pattern.compile(matcher.group(1));
         assertThat(excludePattern.matcher("/form/createcustomedpdf").matches()).isTrue();
         assertThat(excludePattern.matcher("/carlos/form/createcustomedpdf").matches()).isTrue();
+        assertThat(excludePattern.matcher("/carlosrx/createcustomedpdf").matches()).isTrue();
+        assertThat(excludePattern.matcher("/carlos/carlosrx/createcustomedpdf").matches()).isTrue();
     }
 
     @Test

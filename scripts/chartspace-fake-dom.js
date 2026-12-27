@@ -99,6 +99,10 @@ class FakeElement {
     return child;
   }
 
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
+  }
+
   removeChild(child) {
     const i = this.childNodes.indexOf(child);
     if (i === -1) {

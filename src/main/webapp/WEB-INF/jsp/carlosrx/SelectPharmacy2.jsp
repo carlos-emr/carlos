@@ -61,7 +61,7 @@
     }
 %>
 <!DOCTYPE HTML>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="SelectPharmacy.title"/></title>
@@ -309,7 +309,8 @@
                         .on('input', filterPharmacies);
                     filterPharmacies();
 
-                    $(".pharmacyItem").click(function () {
+                    $(".pharmacyItem").click(function (event) {
+                        if (event.target.closest('.pharmacy-action')) return;
                         if (!preferredListReady) return;
                         var pharmId = $(this).attr("pharmId");
 
@@ -507,9 +508,8 @@
                                 </th>
                                 <th class="DivContentSelectionTitle">
 
-                                    <h4>Clinic pharmacies <span style="font-size: small;"><a
-                                            href="javascript:void(0)"
-                                            onclick="addPharmacy();">Add pharmacy</a></span></h4>
+                                    <h4>Clinic pharmacies <button type="button" class="btn btn-link btn-sm"
+                                            onclick="addPharmacy();">Add pharmacy</button></h4>
                                     <div class="d-flex flex-wrap align-items-center gap-2">
                                         <div class="mb-3"><label for="pharmacySearch">Pharmacy Name </label>
                                             <input type="text" class="form-control" id="pharmacySearch"/></div>
@@ -588,10 +588,8 @@
                                             <security:oscarSec roleName="<%=roleName$%>" objectName="_rx.editPharmacy"
                                                                rights="w" reverse="false">
 
-                                                <td onclick="event.stopPropagation()"><a href="javascript:void(0)"
-                                                                                         onclick="editPharmacy(<%=ph.getId()%>);"><fmt:message key="SelectPharmacy.editLink"/></a></td>
-                                                <td onclick="event.stopPropagation()"><a href="javascript:void(0)"
-                                                                                         class="deletePharm"><fmt:message key="SelectPharmacy.deleteLink"/></a></td>
+                                                <td class="pharmacy-action"><button type="button" onclick="editPharmacy(<%=ph.getId()%>);"><fmt:message key="SelectPharmacy.editLink"/></button></td>
+                                                <td class="pharmacy-action"><button type="button" class="deletePharm"><fmt:message key="SelectPharmacy.deleteLink"/></button></td>
 
                                             </security:oscarSec>
                                         </tr>
@@ -616,7 +614,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-0">
-                    <iframe id="pharmacyModalIframe" style="width:100%; height:500px; border:none;"></iframe>
+                    <iframe title="<fmt:message key="ManagePharmacy.title"/>" id="pharmacyModalIframe" style="width:100%; height:500px; border:none;"></iframe>
                 </div>
             </div>
         </div>

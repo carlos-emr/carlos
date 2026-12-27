@@ -52,7 +52,8 @@
     if (copyProviderNo == null) copyProviderNo = "";
 %>
 
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
@@ -90,18 +91,18 @@
         }
     </script>
 
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
         <form action="<%= request.getContextPath()%>/carlosrx/copyFavorite2" method="post">
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
             <input type="hidden" name="dispatch" value="refresh"/>
             <input type="hidden" name="countFavorites" value="${fn:length(copyFavorites)}"/>
 
-            <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" width="100%">
+            <table role="presentation" style="border-collapse: collapse" class="rx-layout">
                 <%@ include file="TopLinks.jsp"%>
 
                 <tr>
-                    <td width="100%" valign="top">
-                        <table width="100%" height="100%">
+                    <td style="width: 100%">
+                        <table role="presentation" style="height: 100%">
                             <tr>
                                 <td>
                                     <div class="DivCCBreadCrumbs">
@@ -131,7 +132,7 @@
                                         <input type="button" value="Save sharing preference" onclick="update();this.form.submit();"/>
                                     </fieldset>
                                     <c:if test="${not empty copiedFavoritesCount}">
-                                        <p role="status"><c:out value="${copiedFavoritesCount}"/> favorites copied to your favorites.</p>
+                                        <p><output><c:out value="${copiedFavoritesCount}"/> favorites copied to your favorites.</output></p>
                                     </c:if>
                                 </td>
                             </tr>
@@ -146,7 +147,7 @@
                             <tr>
                                 <td>
                                     <div class="DivContentPadding">
-                                        <table cellspacing="0" cellpadding="2">
+                                        <table role="presentation" class="rx-padded">
                                             <tr>
                                                 <td>
                                                     <select name="ddl_provider" aria-label="Provider sharing favorites" onchange="this.form.elements.dispatch.value='refresh';this.form.submit();">

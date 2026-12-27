@@ -169,15 +169,6 @@
 
 //Todo: create Struts Action for above
 %>
-<!--
-CIPRO : J01MA02 S01AX13 S03AA07
-
-RENAL DOSING INFORMATION ATC: <carlos:encode value='<%= atc %>' context="html"/>  Demographic: <carlos:encode value='<%= demographicNo %>' context="html"/>
-<br/>
-Clcr = {(140 - age ) X weight[kg] )} / (sCr [umol/L] X 0.8) if female X 0.85
-<br/>
-Clcr = {(140 - <%=age%> ) X <%=weight%>[kg] )} / (sCr [umol/L] X 0.8)   <% if (female) {%> X 0.85 <%}%>
--->
 <style type="text/css">
     table.sofT {
         float: left;
@@ -216,10 +207,10 @@ Clcr = {(140 - <%=age%> ) X <%=weight%>[kg] )} / (sCr [umol/L] X 0.8)   <% if (f
     <h3>Dosing Information <small><button type="button" class="btn btn-link"
         onclick="getRenalDosingInformation('<carlos:encode value='<%= divId %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= atc %>' context="javaScriptAttribute"/>');">Refresh</button></small></h3>
     <% if (!equate) { %>
-    <p role="status"><fmt:message key="oscarRx.renal.unusableObservations"/> <fmt:message key="oscarRx.renal.highlightRange"/></p>
+    <p><output><fmt:message key="oscarRx.renal.unusableObservations"/> <fmt:message key="oscarRx.renal.highlightRange"/></output></p>
     <% } %>
     <details open><summary><fmt:message key="oscarRx.renal.details"/></summary>
-    <% if (undatedCreatinine) { %><p role="status"><fmt:message key="oscarRx.renal.undated"/></p><% } %>
+    <% if (undatedCreatinine) { %><p><output><fmt:message key="oscarRx.renal.undated"/></output></p><% } %>
     <table class="sofT">
         <tr class="heading">
             <th>Clcr</th>
@@ -247,30 +238,27 @@ Clcr = {(140 - <%=age%> ) X <%=weight%>[kg] )} / (sCr [umol/L] X 0.8)   <% if (f
 
     <div style="width:410px; float:left;">
 
-        <!--
-        <div style="float:left; border: 1px yellow solid;" >Clcr <%=Clcr%> =</div> <div style="float:left;" > (140 - <%=age%>[age] ) X <%=weight%>[kg] ) <hr/> (<%=sCr%> sCr [umol/L] X 0.8)   <% if(female){%> X 0.85 <%}%> </div>
-      -->
-        <table class="equation">
+                <table class="equation">
             <tr>
-                <th rowspan=2 valign="middle">Clcr <%=setNA(equate, Clcr)%> =</th>
-                <td align="center">
+                <th rowspan=2 style="vertical-align: middle">Clcr <%=setNA(equate, Clcr)%> =</th>
+                <td style="text-align: center">
                     (140 - <%=setNA(ageb, age)%>[age] ) X <%=setNA(weightb, weight)%>
-                    <a href="javascript: function myFunction() {return false; }"
+                    <button type="button" class="rx-link"
                        onclick="popup(500,1000,'<%= request.getContextPath() %>/encounter/oscarMeasurements/SetupMeasurements?groupName=Renal Dosing&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>','dddsfds'); return false;">
                         [kg <carlos:encode value='<%= UtilDateUtilities.DateToString(wtDate, "yyyy-MMM-dd") %>' context="html"/>]
-                    </a> X 1.25
+                    </button> X 1.25
 
                 </td>
                 <% if (female) {%>
-                <td nowrap rowspan="2"> X 0.85</td>
+                <td rowspan="2" style="white-space: nowrap"> X 0.85</td>
                 <%}%>
             </tr>
             <tr>
-                <td align="center" style="border-top: 2px black solid;"><%=setNA(sCrb, sCr)%> sCr
-                    <a href="javascript: function myFunction() {return false; }"
+                <td style="text-align: center; border-top: 2px black solid;"><%=setNA(sCrb, sCr)%> sCr
+                    <button type="button" class="rx-link"
                        onclick="popup(500,1000,'<%= request.getContextPath() %>/encounter/oscarMeasurements/SetupMeasurements?groupName=Renal Dosing&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>','dddsfds'); return false;">
                         [umol/L <carlos:encode value='<%= UtilDateUtilities.DateToString(sCrDate, "yyyy-MMM-dd") %>' context="html"/>]
-                    </a>
+                    </button>
                 </td>
             </tr>
         </table>

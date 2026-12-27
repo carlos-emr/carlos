@@ -119,6 +119,8 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
             doReturn("Medications").when(action).getText(anyString());
             var display = new NavBarDisplayDAO();
             assertThat(action.getInfo(bean, request, display)).isTrue();
+            assertThat(entries.constructed()).hasSize(1);
+            assertThat(preferences.constructed()).hasSize(1);
             assertThat(display.getLeftPopup().url()).isEqualTo("/clinic" + path + "?providerNo=999997&demographicNo=11");
             assertThat(display.getRightPopup()).isEqualTo(display.getLeftPopup());
 

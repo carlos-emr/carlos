@@ -447,7 +447,8 @@
 
             function printHalfLetter(method, scriptId) {
                 if (typeof hasPreview === 'undefined' || !hasPreview || !frames['preview']
-                        || signatureAssociationPending || signatureAssociationFailed || notesConflict) return;
+                        || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed
+                        || notesSaving || notesConflict) return;
                 onPrint2(method, scriptId, null, false, null, null, 'PageSize.HALFLETTER');
             }
 
@@ -687,11 +688,20 @@
                 // Observe rejection immediately: a blur save can fail before the later Fax
                 // click attaches its handler. Keep the ORIGINAL rejected promise so faxing
                 // still fails closed, but do not raise an unhandled rejection on the page.
+                notesSaving = true;
+                updateHalfLetterPrintControls();
                 var currentNotesSave = pendingNotesSave;
                 currentNotesSave.then(function () {
-                    if (pendingNotesSave === currentNotesSave && saveWarning) saveWarning.hidden = true;
+                    if (pendingNotesSave !== currentNotesSave) return;
+                    notesSaving = false;
+                    updateHalfLetterPrintControls();
+                    if (saveWarning) saveWarning.hidden = true;
                 }, function () {
-                    if (pendingNotesSave === currentNotesSave) { notesConflict = true; if (saveWarning) saveWarning.hidden = false; }
+                    if (pendingNotesSave !== currentNotesSave) return;
+                    notesSaving = false;
+                    notesConflict = true;
+                    updateHalfLetterPrintControls();
+                    if (saveWarning) saveWarning.hidden = false;
                 });
                 // The persisted save is independent of an omitted, loading or inaccessible
                 // preview. Updating the preview is best effort; fax submission still awaits
@@ -716,7 +726,7 @@
             }
 
             function printIframe() {
-                if (signatureAssociationPending || signatureAssociationFailed) return false;
+                if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed) return false;
                 if (notesConflict) { document.getElementById('additionalNotesSaveError').hidden = false; return false; }
                 // Empty/new prescriptions have no preview. Programmatic callers must
                 // obey the same boundary as the disabled ordinary Print control.
@@ -1051,7 +1061,8 @@
             boolean previewAvailable = bean.getStashSize() > 0;
         %>
         <script type="text/javascript">
-            var counter = 0;
+            var signaturePreviewReady = false;
+            var notesSaving = false;
             var savedAdditionalNotesHash = '<%= io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.commentDigest(comment) %>';
             var notesConflict = false;
             var faxScriptNo = "<carlos:encode value='<%= scriptIdForFax %>' context="javaScriptBlock"/>";
@@ -1228,27 +1239,40 @@
                 return true;
             }
 
+            // A save may finish before the preview has a document. Retry on each matching
+            // iframe load and wait for the actual signature, including on a reloaded preview.
             function refreshImage(storedId) {
                 if (storedId && /^[1-9][0-9]*$/.test(storedId)) refreshImage.confirmedId = storedId;
-                if (!refreshImage.confirmedId) return;
-                // An empty/new prescription has no preview frame. A cosmetic refresh must
-                // not turn a confirmed server-side signature association into a failed save.
-                if (!hasPreview || !frames["preview"]) return;
-                let previewDocument;
+                signaturePreviewReady = false;
+                const frame = frames.preview;
+                if (!hasPreview || !frame) return;
+                let doc;
                 try {
-                    previewDocument = frames["preview"].document;
+                    doc = frame.document;
                 } catch (unavailablePreview) {
                     return;
                 }
-                if (!previewDocument) return;
-                counter = counter + 1;
-                const signatureImage = previewDocument.getElementById("signature");
-                if (signatureImage) {
-                    signatureImage.src = "<%=SafeEncode.forJavaScript(request.getContextPath())%>/imageRenderingServlet"
-                        + "?source=signature_stored&digitalSignatureId=" + refreshImage.confirmedId + "&rand=" + counter;
+                if (!doc || !matchesFaxPreview(doc.getElementById('preview2Form'))) return;
+                const image = doc.getElementById('signature');
+                const id = refreshImage.confirmedId;
+                const notice = document.getElementById('rxPreviewLoading');
+                function checkImage() {
+                    if (doc !== frame.document || id !== refreshImage.confirmedId) return;
+                    const needsImage = id || hasStoredSignature || image?.dataset.signatureId;
+                    signaturePreviewReady = !needsImage || Boolean(image?.dataset.signatureId
+                        && image.complete && image.naturalWidth > 0);
+                    notice.hidden = signaturePreviewReady;
+                    updateSignatureAssociationControls();
                 }
-                const imageField = previewDocument.getElementById('imgFile');
-                if (imageField) imageField.value = '';
+                if (image) {
+                    image.onload = image.onerror = checkImage;
+                    if (id && image.dataset.signatureId !== id) {
+                        image.dataset.signatureId = id;
+                        image.src = "<%=SafeEncode.forJavaScript(request.getContextPath())%>/imageRenderingServlet"
+                            + "?source=signature_stored&digitalSignatureId=" + id;
+                    }
+                }
+                checkImage();
             }
 
             function sendFax(pasteAfterSuccess) {
@@ -1325,11 +1349,11 @@
             var hasFaxNumber = <%= hasPharmacyFax ? "true" : "false" %>;
             var hasFaxSenderAccount = <%= hasFaxSenderAccount ? "true" : "false" %>;
             var canFaxScript = <%= canFaxScript ? "true" : "false" %>;
+            <% } %>
             // The script already carries a stored signature (the prescriber's stamp applied on write,
             // or a signature saved earlier). The fax servlet signs from it whenever no fresh pad
             // capture is present, so pad strokes or Clear must not grey out Fax for such a script.
             var hasStoredSignature = <%= faxTargetSigned ? "true" : "false" %>;
-            <% } %>
 
             function signatureHandler(e) {
                 if (isReprint || !document.getElementById('signatureFrame') || !hasPreview) return;
@@ -1361,7 +1385,7 @@ function updateSignatureAssociationControls() {
     if (warning) warning.hidden = !signatureAssociationFailed;
     updateHalfLetterPrintControls();
     const print = document.getElementById('printButton');
-    if (print) print.disabled = !hasPreview || signatureAssociationPending || signatureAssociationFailed;
+    if (print) print.disabled = !hasPreview || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed;
     if (isSignatureSaved) {
         document.getElementById('signedNotice').hidden = false;
         const choices = document.getElementById('signatureChoices');
@@ -1388,7 +1412,8 @@ function updateHalfLetterPrintControls() {
         return;
     }
     if (!button) return;
-    const blocked = signatureAssociationPending || signatureAssociationFailed;
+    const blocked = !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed
+        || notesSaving || notesConflict;
     button.disabled = blocked;
     button.style.opacity = blocked ? '0.5' : '';
     button.style.cursor = signatureAssociationPending ? 'wait' : (signatureAssociationFailed ? 'not-allowed' : 'pointer');
@@ -1415,7 +1440,7 @@ function associateSavedSignature(event, scriptId) {
     return attempt.then(function () {
         if (sequence !== signatureAssociationSequence) return;
         isSignatureSaved = true;
-        if (typeof hasStoredSignature !== 'undefined') hasStoredSignature = true;
+        hasStoredSignature = true;
         refreshImage(new URL(storedImageUrl, window.location.href).searchParams.get('digitalSignatureId'));
     }).catch(function () {
         if (sequence !== signatureAssociationSequence) return;
@@ -1539,7 +1564,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 <% if (previewAvailable) { %>
                 <fieldset>
                     <legend><fmt:message key="ViewScript.msgSignature"/></legend>
-                    <p id="signedNotice" role="status" <%= faxTargetSigned ? "" : "hidden" %>><fmt:message key="carlosrx.print.signed"/></p>
+                    <output id="signedNotice" <%= faxTargetSigned ? "" : "hidden" %>><fmt:message key="carlosrx.print.signed"/></output>
                     <% boolean stampApplied = Boolean.TRUE.equals(request.getAttribute(PrescriptionSignatureStampService.RX_STAMP_SIGNATURE_APPLIED));
                        if (props.isRxSignatureEnabled() && canWriteScript && reprintEntry == null && (!faxTargetSigned || stampApplied)) { %>
                         <% if (!faxTargetSigned) { %>
@@ -1558,12 +1583,12 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } %>
                 </fieldset>
                 <% } %>
-                <button type="button" id="printButton" class="primary" <%= previewAvailable ? "" : "disabled" %>>
+                <button type="button" id="printButton" class="primary" disabled>
                     <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
                     <% } else { %><fmt:message key="ViewScript.msgPrint"/><% } %>
                 </button>
-                <p id="printNotice" role="status" hidden><fmt:message key="carlosrx.print.dialogOpened"/></p>
-                <p id="rxPreviewLoading" role="status" hidden><fmt:message key="oscarRx.previewLoading"/></p>
+                <output id="printNotice" hidden><fmt:message key="carlosrx.print.dialogOpened"/></output>
+                <output id="rxPreviewLoading" <%= previewAvailable ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
                 <p id="faxPreviewChanged" role="alert" hidden><fmt:message key="ViewScript.msgFaxPreviewChanged"/></p>
                 <% if (props.isRxFaxEnabled()) {
                     boolean faxDisabled = !canFaxScript || !faxTargetSigned || !hasPharmacyFax || !hasFaxSenderAccount || !previewAvailable;
@@ -1583,7 +1608,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                         <p class="warning-note" id="signFirst"><fmt:message key="carlosrx.print.signFirst"/></p>
                     <% } %>
                 <% } %>
-                <p id="faxQueuedNotice" role="status" hidden><fmt:message key="carlosrx.print.queued"/></p>
+                <output id="faxQueuedNotice" hidden><fmt:message key="carlosrx.print.queued"/></output>
                 <p id="faxRefusal" role="alert" hidden></p>
                 <div id="faxSubmissionUncertain" hidden>
                     <p role="alert"><fmt:message key="ViewScript.msgFaxUncertain"/></p>

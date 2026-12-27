@@ -21,8 +21,7 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  */
 function popupDrugOfChoice(vheight, vwidth, varpage) { //open a new popup window
-    var page = varpage;
-    windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=40,screenY=10,top=10,left=60";
+    const windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=40,screenY=10,top=10,left=60";
     var popup = window.open(varpage, "oscarDoc", windowprops);
     if (popup != null) {
         if (popup.opener == null) {
@@ -31,16 +30,6 @@ function popupDrugOfChoice(vheight, vwidth, varpage) { //open a new popup window
     }
 }
 
-function goDOC() {
-    if ((document.getElementById('searchString') || document.RxSearchDrugForm.searchString).value.length == 0) {
-        popupDrugOfChoice(720, 700, 'http://doc.oscartools.org/')
-    } else {
-        var docURL = "http://doc.oscartools.org/search?SearchableText=" + encodeURIComponent((document.getElementById('searchString') || document.RxSearchDrugForm.searchString).value);
-        popupDrugOfChoice(720, 700, docURL);
-    }
-}
-
-
 function goOMD() {
     var docURL = "../common/OntarioMDRedirect?keyword=eCPS&params=" + encodeURIComponent((document.getElementById('searchString') || document.RxSearchDrugForm.searchString).value);
     popupDrugOfChoice(743, 817, docURL);
@@ -48,25 +37,12 @@ function goOMD() {
 
 
 function popupWindow(vheight, vwidth, varpage, varPageName) { //open a new popup window
-    var page = varpage;
-    windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=40,screenY=10,top=10,left=60";
+    const windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=40,screenY=10,top=10,left=60";
     var popup = window.open(varpage, varPageName, windowprops);
     if (popup != null) {
         if (popup.opener == null) {
             popup.opener = self;
         }
-    }
-}
-
-function customWarning() {
-    if (confirm('This feature will allow you to manually enter a drug.'
-        + '\nWarning: Only use this feature if absolutely necessary, as you will lose the following functionality:'
-        + '\n  *  Known Dosage Forms / Routes'
-        + '\n  *  Drug Allergy Information'
-        + '\n  *  Drug-Drug Interaction Information'
-        + '\n  *  Drug Information'
-        + '\n\nAre you sure you wish to use this feature?') == true) {
-        window.location.href = 'chooseDrug?demographicNo=<%=response.encodeURL(Integer.toString(bean.getDemographicNo()))%>';
     }
 }
 
@@ -98,8 +74,8 @@ function showpic(picture) {
             offsetTop += offsetTrail.offsetTop;
             offsetTrail = offsetTrail.offsetParent;
         }
-        if (navigator.userAgent.indexOf("Mac") != -1 &&
-            typeof document.body.leftMargin != "undefined") {
+        if (navigator.userAgent.includes("Mac") &&
+            document.body.leftMargin !== undefined) {
             offsetLeft += document.body.leftMargin;
             offsetTop += document.body.topMargin;
         }
@@ -151,7 +127,7 @@ function submitPending(stashId, action) {
 
 
 function ShowDrugInfo(GN) {
-    window.open("drugInfo?GN=" + escape(GN), "_blank",
+    window.open("drugInfo?GN=" + encodeURIComponent(GN), "_blank",
         "location=no, menubar=no, toolbar=no, scrollbars=yes, status=yes, resizable=yes");
 }
 
@@ -171,7 +147,7 @@ function RePrescribe() {
         var i;
 
         for (i = 0; i < checks.length; i++) {
-            if (checks[i].checked == true) {
+            if (checks[i].checked) {
                 s += checks[i].getAttribute("drugId") + ',';
             }
         }
@@ -193,13 +169,13 @@ function Delete() {
         var i;
 
         for (i = 0; i < checks.length; i++) {
-            if (checks[i].checked == true) {
+            if (checks[i].checked) {
                 s += checks[i].getAttribute("drugId") + ',';
             }
         }
 
         if (s.length > 1) {
-            if (confirm('Are you sure you wish to delete the selected prescriptions?') == true) {
+            if (confirm('Are you sure you wish to delete the selected prescriptions?')) {
                 s = s.substring(0, s.length - 1);
 
                 document.forms[1].drugList.value = s;

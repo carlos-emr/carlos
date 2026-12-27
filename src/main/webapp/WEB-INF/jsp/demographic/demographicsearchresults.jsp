@@ -485,7 +485,7 @@
                     <% } %> <!-- Rights --> <% if (canReadRx) { %>
 			<c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(demo.getProviderNo()) %>' context="uriComponent"/></c:set>
 			<c:set var="__enc_5"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>
-			<a class="rxBtn" title="Prescriptions"  href="javascript:void(0)" onclick="popup(800,1200,'${carlos:forJavaScript(ctx)}<%=rxEntryPath%>?providerNo=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&demographicNo=<carlos:encode value='${__enc_5}' context="javaScriptAttribute"/>')">Rx</a>
+			<button type="button" class="rxBtn" title="Prescriptions" onclick="popup(800,1200,'${carlos:forJavaScript(ctx)}<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(rxEntryPath) %>?providerNo=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&demographicNo=<carlos:encode value='${__enc_5}' context="javaScriptAttribute"/>')">Rx</button>
 			<% } %>
 			<% if (canReadTickler) { %>
 			<c:set var="__enc_6"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>

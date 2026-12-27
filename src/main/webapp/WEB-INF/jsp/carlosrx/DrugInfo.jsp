@@ -37,7 +37,7 @@
     </form>
     <c:choose>
         <c:when test="${drugInfoUnavailable}">
-            <p role="status" class="alert alert-warning"><fmt:message key="RxDrugInfo.unavailable"/></p>
+            <p><output class="alert alert-warning"><fmt:message key="RxDrugInfo.unavailable"/></output></p>
         </c:when>
         <c:when test="${not empty drugInfoMonograph}">
             <section id="drug-reference-details">
@@ -100,7 +100,7 @@
             </ul>
         </c:when>
         <c:when test="${drugInfoRequested}">
-            <p role="status"><fmt:message key="RxDrugInfo.noMatches"/></p>
+            <p><output><fmt:message key="RxDrugInfo.noMatches"/></output></p>
         </c:when>
         <c:otherwise>
             <p><fmt:message key="RxDrugInfo.chooseDrug"/></p>

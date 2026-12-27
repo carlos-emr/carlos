@@ -82,7 +82,7 @@ class RxPatientLinkJspRegressionUnitTest {
                 "&cn=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()))");
         assertThat(read("casemgmt/prescriptions.jsp")).contains(
                 "rxModulePath = RxPageResolver.modulePath(prescriber)",
-                "rxModulePath %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}"
+                "SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}"
                         + "&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}"
                         + "&cn=${carlos:forUriComponent(prescription.customName)}");
     }

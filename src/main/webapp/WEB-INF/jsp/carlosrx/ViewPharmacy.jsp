@@ -57,7 +57,7 @@
 %>
 
 <!DOCTYPE HTML>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <link rel="stylesheet" type="text/css" href="<%=request.getContextPath()%>/carlosrx/styles.css">
@@ -111,17 +111,15 @@
         <% RxSessionBean bean = (RxSessionBean) pageContext.findAttribute("bean"); %>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
 </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
 
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
+    <table role="presentation"
+           style="height: 100%; border-collapse: collapse"
+           id="AutoNumber1" class="rx-layout">
         <tr>
-            <td width="100%" height="100%"
-                valign="top" colspan="2">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
+            <td colspan="2" style="width: 100%; height: 100%">
+                <table role="presentation"
+                       style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <!----Start new rows here-->
                     <tr>
                         <td>
@@ -133,7 +131,7 @@
                     <tr>
                         <td>
                             <form id="pharmacyForm">
-                                <table style="margin-left: auto; margin-right:auto; padding-top: 10px; font-size: 12px;">
+                                <table role="presentation" style="margin-left: auto; margin-right:auto; padding-top: 10px; font-size: 12px;">
                                     <tr>
                                         <td>
                                             <% %>
@@ -142,69 +140,63 @@
                                                    value="<%=bean.getDemographicNo()%>"/>
                                             <fmt:message key="ManagePharmacy.txtfld.label.pharmacyName"/> :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyName" name="pharmacyName"/>
+                                        <td><span id="pharmacyName"></span>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.address"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyAddress"
-                                                   name="pharmacyAddress"/></td>
+                                        <td><span id="pharmacyAddress"></span></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.city"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyCity" name="pharmacyCity"/>
+                                        <td><span id="pharmacyCity"></span>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.province"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyProvince"
-                                                   name="pharmacyProvince"/></td>
+                                        <td><span id="pharmacyProvince"></span></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.postalCode"/> :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyPostalCode"
-                                                   name="pharmacyPostalCode"/></td>
+                                        <td><span id="pharmacyPostalCode"></span></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.phone1"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyPhone1"
-                                                   name="pharmacyPhone1"/></td>
+                                        <td><span id="pharmacyPhone1"></span></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.phone2"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyPhone2"
-                                                   name="pharmacyPhone2"/></td>
+                                        <td><span id="pharmacyPhone2"></span></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.fax"/> :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyFax" name="pharmacyFax"/>
+                                        <td><span id="pharmacyFax"></span>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.email"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyEmail" name="pharmacyEmail"/>
+                                        <td><span id="pharmacyEmail"></span>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.serviceLocationIdentifier"/>
                                             :
                                         </td>
-                                        <td><label type="text" readonly="true" id="pharmacyServiceLocationId"
-                                                   name="pharmacyServiceLocationId"/></td>
+                                        <td><span id="pharmacyServiceLocationId"></span></td>
                                     </tr>
 
                                     <tr>
@@ -218,7 +210,7 @@
                         </td>
                     </tr>
                     <!----End new rows here-->
-                    <tr height="100%">
+                    <tr style="height: 100%">
                         <td></td>
                     </tr>
                 </table>

@@ -67,7 +67,7 @@ body.carlosrx {
     display: flex; flex-wrap: wrap; gap: 5px 7px; align-items: center;
 }
 #searchDrugAutocompleteSet { flex: 1 1 300px; max-width: 496px; font-weight: bold; }
-#searchString { flex: 1; height: 28px; font: 14px Arial; border-color: #111; }
+#searchString { flex: 1; height: 28px; font: 14px Arial, sans-serif; border-color: #111; }
 #searchDrugSet { min-height: 26px; gap: 8px 16px; margin-bottom: 3px; }
 #advanceSearchParameters { margin-left: auto; }
 #advanceSearchParameters summary { color: var(--rx-link); }
@@ -106,7 +106,7 @@ body.carlosrx {
 .rx-directions label { font-weight: bold; display: block; margin-bottom: 2px; }
 .rx-directions :is(input[type="text"], textarea) { display: block; font-size: 13px; min-height: 28px; width: 100%; }
 .rx-calculation-line { padding: 1px 4px; color: #663d00; }
-.rx-calculation-line:has([role="status"]:not(:empty)) { background: #fff7e4; }
+.rx-calculation-line:has(output:not(:empty)) { background: #fff7e4; }
 .rx-details { gap: 4px 13px; }
 .rx-indication { max-width: 100%; }
 .rx-ingredient { padding: 4px 0; color: #555; }
@@ -137,7 +137,7 @@ main > section > h2 { color: white; background: var(--rx-wine); padding: 2px 8px
 #reprint:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,260px),1fr)); gap: 5px; max-height: 38vh; overflow-y: auto; }
 .reprintRxItem { border: 1px solid #c6a2b6; }
 .reprintRxItemHeading { display: flex; justify-content: space-between; background: #f6eaf1; padding: 4px; }
-.reprintRxItem > a { display: block; padding: 4px 6px; }
+.reprintRxItem > .rx-link { display: block; width: 100%; padding: 4px 6px; }
 #drugProfile, .rx-other { overflow-x: auto; }
 #drugProfile h4 { font-size: 13px; font-weight: bold; }
 #drugProfile table, #OMedsTabls { border-collapse: collapse; width: 100%; }
@@ -150,8 +150,8 @@ main > section > h2 { color: white; background: var(--rx-wine); padding: 2px 8px
 #drugProfile .rx-medication { width: 100%; min-width: 210px; }
 #drugProfile td:not(.rx-medication, .rx-extra), .rx-reorder { white-space: nowrap; }
 #drugProfile .rx-extra { min-width: 80px; }
-#drugProfile a[id^="rxDate_"], #drugProfile a[name="delete"], #drugProfile a[id^="discont_"] { font-weight: normal; font-style: normal; }
-.carlosrx a.sortheader, #drugProfile a[id^="rxDate_"] { color: #111; }
+#drugProfile .rx-profile-date a, #drugProfile button[name="delete"], #drugProfile button[id^="discont_"] { font-weight: normal; font-style: normal; }
+.carlosrx a.sortheader, #drugProfile .rx-profile-date a { color: #111; }
 .sortarrow:empty::after { content: ' ↕'; color: #666; }
 .drug-maintenance-switch { display: flex; align-items: center; gap: 3px; }
 .drug-maintenance-switch input[type="checkbox"] {
@@ -174,10 +174,11 @@ main > section > h2 { color: white; background: var(--rx-wine); padding: 2px 8px
 .carlosrx .expiredDrug, .carlosrx a.expiredDrug { color: #595959; }
 .longTermMed { font-style: italic; }
 .carlosrx .external, .carlosrx a.external { color: #8a027c; }
-#drugProfile a[name="delete"], #drugProfile a[id^="discont_"] { color: var(--rx-link); }
+#drugProfile button[name="delete"], #drugProfile button[id^="discont_"] { color: var(--rx-link); }
 .rx-other h2 { background: #595959; }
 .rx-other h2 span { margin-left: 8px; font-weight: normal; }
 #OMedsTabls :is(td, th):first-child { width: 22%; min-width: 92px; }
+#rxProfileLoading:not([hidden]) { display: block; }
 #rxProfileLoading, .rx-empty, #drugrefHeaderMetadata:not([hidden]) {
     display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 6px; color: #555;
 }
@@ -186,12 +187,13 @@ main > section > h2 { color: white; background: var(--rx-wine); padding: 2px 8px
 
 /* Dialogs */
 #discontinueUI {
+    inset: auto; margin: 0;
     position: fixed; box-sizing: border-box; z-index: 1010;
     width: min(400px, 100% - 16px); max-height: calc(100% - 16px);
     overflow: auto; padding: 12px; background: white; border: 1px solid #999;
     box-shadow: 0 4px 16px #0004; overflow-wrap: anywhere;
 }
-#discontinueUI h3 { font: bold 14px/1.3 Arial; color: white; background: var(--rx-wine); padding: 6px 8px; }
+#discontinueUI h3 { font: bold 14px/1.3 Arial, sans-serif; color: white; background: var(--rx-wine); padding: 6px 8px; }
 #discontinueUI label { display: block; font-weight: bold; }
 #discontinueUI select, #discontinueUI textarea { display: block; width: 100%; margin-bottom: 8px; }
 #carlosModal .modal-header { justify-content: space-between; gap: 8px; background: var(--rx-wine); color: white; padding: 3px 8px; }

@@ -49,7 +49,8 @@
     }
 %>
 
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
@@ -61,20 +62,18 @@
      a bean here sent a session with no open Rx patient to the error page before the search form (#3908). --%>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
     </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
+    <body>
+    <table role="presentation"
+           style="height: 100%; border-collapse: collapse"
+           id="AutoNumber1" class="rx-layout">
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
             <td></td>
-            <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%"
-                valign="top">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
+            <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
+                <table role="presentation"
+                       style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <tr>
-                        <td width="0%" valign="top">
+                        <td style="width: 0%">
                             <div class="DivCCBreadCrumbs"><a href="${pageContext.request.contextPath}/carlosrx/ViewPrint">
                                 <fmt:message key="SearchPatient.title"/></a> > <b><fmt:message key="ChoosePatient.title"/></b></div>
                         </td>
@@ -93,10 +92,10 @@
                     </tr>
                     <tr>
                         <td><form action="${pageContext.request.contextPath}/carlosrx/searchPatient" method="post" focus="surname">
-                            <table>
+                            <table role="presentation">
                                 <tr>
-                                    <td><fmt:message key="ChoosePatient.textBox"/></td>
-                                    <td><input type="text" name="surname" size="16" maxlength="16"
+                                    <td><label for="surname"><fmt:message key="ChoosePatient.textBox"/></label></td>
+                                    <td><input type="text" name="surname" id="surname" size="16" maxlength="16"
                                                value="<carlos:encode value='${requestScope.searchSurname}' context='htmlAttribute'/>" />
                                     </td>
                                     <td><input type="submit" name="submit" value="Search" class="ControlPushButton"/></td>
@@ -126,12 +125,12 @@
                     <c:if test="${not empty requestScope.searchResults}">
                         <tr>
                             <td>
-                                <table width="100%" border="0" cellpadding="2" cellspacing="0">
+                                <table class="rx-padded">
                                     <tr>
-                                        <th align="left">Patient</th>
-                                        <th align="left">Sex</th>
-                                        <th align="left">Age</th>
-                                        <th align="left">Chart No.</th>
+                                        <th style="text-align: left">Patient</th>
+                                        <th style="text-align: left">Sex</th>
+                                        <th style="text-align: left">Age</th>
+                                        <th style="text-align: left">Chart No.</th>
                                     </tr>
                                     <c:forEach var="patient" items="${requestScope.searchResults}">
                                         <c:url var="choosePatientUrl" value="/carlosrx/prescribe">
@@ -152,7 +151,7 @@
 
                     <!----End new rows here-->
 
-                    <tr height="100%">
+                    <tr style="height: 100%">
                         <td></td>
                     </tr>
                 </table>
@@ -160,16 +159,16 @@
         </tr>
 
         <tr>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td
+                style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td
+                style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
         </tr>
         <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
+            <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
         </tr>
         <tr>
-            <td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC"
+            <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px"
                 colspan="2"></td>
         </tr>
     </table>

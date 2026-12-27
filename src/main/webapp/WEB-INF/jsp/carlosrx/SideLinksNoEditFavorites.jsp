@@ -82,9 +82,9 @@
         RxPrescriptionData.Favorite[] favorites = new RxPrescriptionData().getFavorites(bean2.getProviderNo());
         for (int j=0; j<favorites.length; j++){ %>
 
-    <p class="PropSheetMenuItemLevel1"><a href="javascript:void(0);"
+    <p class="PropSheetMenuItemLevel1"><button type="button" class="rx-link"
                                           onclick="goSD3('<%= favorites[j].getFavoriteId() %>');"
-                                          title="<carlos:encode value='<%= favorites[j].getFavoriteName() %>' context="htmlAttribute"/>"><carlos:encode value='<%= favorites[j].getFavoriteName() %>' context="html"/></a></p>
+                                          title="<carlos:encode value='<%= favorites[j].getFavoriteName() %>' context="htmlAttribute"/>"><carlos:encode value='<%= favorites[j].getFavoriteName() %>' context="html"/></button></p>
     <%}%>
     <% } %>
 

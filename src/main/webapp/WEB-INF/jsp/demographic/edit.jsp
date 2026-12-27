@@ -409,7 +409,7 @@
                         </tr>
 
                         <tr>
-                            <td><c:url var="masterRecordLink4" value="<%= RxPageResolver.prescribe(LoggedInInfo.getLoggedInInfoFromSession(request)) %>">
+                            <td><c:url var="masterRecordLink4" value="<%= SafeEncode.forHtmlAttribute(RxPageResolver.prescribe(LoggedInInfo.getLoggedInInfoFromSession(request))) %>">
                                         <c:param name="providerNo" value='<%= curProvider_no %>'/>
                                         <c:param name="demographicNo" value='<%= demographic_no %>'/>
                                     </c:url>

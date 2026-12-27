@@ -51,7 +51,8 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass" %>
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
@@ -156,7 +157,7 @@
             }
         </script>
     </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+    <body>
     <form id="addReactionForm" method="post" action="<%= request.getContextPath() %>/carlosrx/addReaction" style="display:none">
         <input type="hidden" name="ID" value=""/>
         <input type="hidden" name="type" value=""/>
@@ -166,19 +167,17 @@
         <input type="hidden" name="demographicNo" value="<%= bean == null ? "" : String.valueOf(bean.getDemographicNo()) %>"/>
     </form>
 
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
+    <table role="presentation"
+           style="height: 100%; border-collapse: collapse"
+           id="AutoNumber1" class="rx-layout">
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
-            <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
-            <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%"
-                valign="top">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
+            <%@ include file="SideLinksNoEditFavorites2.jsp"%>
+            <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
+                <table role="presentation"
+                       style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <tr>
-                        <td width="0%" valign="top">
+                        <td style="width: 0%">
                             <div class="DivCCBreadCrumbs"><a href="<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=${bean.demographicNo}"> <fmt:message key="SearchDrug.title"/></a>&nbsp;&gt;&nbsp; <a
                                     href="<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<carlos:encode value='<%= String.valueOf(bean.getDemographicNo()) %>' context="uriComponent"/>"> <fmt:message key="EditAllergies.title"/></a>&nbsp;&gt;&nbsp; <b><fmt:message key="ChooseAllergy.title"/></b></div>
                         </td>
@@ -197,9 +196,9 @@
                     <tr>
                         <td><form id="RxSearchAllergyForm" name="RxSearchAllergyForm" action="${pageContext.request.contextPath}/carlosrx/searchAllergy2" method="post"
                                        focus="searchString" onsubmit="return isEmpty()">
-                            <table>
-                                <tr valign="center">
-                                    <td>Search:</td>
+                            <table role="presentation">
+                                <tr>
+                                    <td><label for="searchString">Search:</label></td>
                                     <td><input type="text" name="searchString" size="16" id="searchString"
                                                    maxlength="16"/></td>
                                 </tr>
@@ -220,17 +219,16 @@
                                 </tr>
                             </table>
                             &nbsp;
-                            <table bgcolor="#F5F5F5" cellspacing=2
-                                   cellpadding=2>
+                            <table role="presentation" class="rx-padded" style="background-color: #F5F5F5">
                                 <tr>
                                     <td colspan=4>Search the following categories: <i>(Listed
                                         general to specific)</i></td>
                                 </tr>
                                 <tr>
-                                    <td><input type="checkbox" name="type4"/> Drug Classes</td>
-                                    <td><input type="checkbox" name="type3"/> Ingredients</td>
-                                    <td><input type="checkbox" name="type2"/> Generic Names</td>
-                                    <td><input type="checkbox" name="type1"/> Brand Names</td>
+                                    <td><label><input type="checkbox" name="type4"/> Drug Classes</label></td>
+                                    <td><label><input type="checkbox" name="type3"/> Ingredients</label></td>
+                                    <td><label><input type="checkbox" name="type2"/> Generic Names</label></td>
+                                    <td><label><input type="checkbox" name="type1"/> Brand Names</label></td>
                                 </tr>
                                 <tr>
                                     <td colspan=4>
@@ -267,7 +265,7 @@
                     </tr>
                     <tr>
                         <td id="searchResultsContainer">
-                            <table>
+                            <table role="presentation">
                                 <tr>
                                     <td>
                                         <div class="DivContentSectionHead"><fmt:message key="ChooseAllergy.section2Title"/></div>
@@ -292,16 +290,16 @@
                                                     <!-- 判断是否为平铺结果显示 -->
                                                     <c:if test="${flatResults}">
                                                         <c:forEach var="allergy" items="${flatMap}">
-                                                            <a href="javascript:void(0)" data-id="${fn:escapeXml(allergy.value.drugrefId)}" data-type="${fn:escapeXml(allergy.value.typeCode)}" data-desc="${fn:escapeXml(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                            <button type="button" class="rx-link" data-id="${fn:escapeXml(allergy.value.drugrefId)}" data-type="${fn:escapeXml(allergy.value.typeCode)}" data-desc="${fn:escapeXml(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                     ${allergy.value.description}
-                                                            </a>
+                                                            </button>
 
                                                             <!-- 显示药物分类 -->
                                                             <c:forEach var="drugClass" items="${drugClasses[allergy.value.drugrefId]}">
                                                                 &nbsp;&nbsp;&nbsp;
-                                                                <a style="color: orange" href="javascript:void(0)" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                <button type="button" class="rx-link" style="color: orange" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                         <carlos:encode value="${drugClass[1]}"/>
-                                                                </a>
+                                                                </button>
                                                             </c:forEach>
                                                             <br/>
                                                         </c:forEach>
@@ -312,24 +310,24 @@
                                                         <c:forEach var="type" items="${['8', '10', '13', '11', '12', '14']}">
                                                             <c:if test="${not empty allergyResults[type]}">
                                                                 <div class="DivContentSectionHead">
-                                                                    <a href="javascript:void(0)" onclick="toggleSection('${type}');return false;">
-                                                                        <img border="0" id="${type}_img" src="<%= request.getContextPath() %>/images/${type == 8 || type == 10 || type == 13 || type == 14 ? 'collapser' : 'expander'}.png"/>
-                                                                    </a>
+                                                                    <button type="button" class="rx-link" onclick="toggleSection('${type}');return false;">
+                                                                        <img border="0" alt="Toggle section" id="${type}_img" src="<%= request.getContextPath() %>/images/${type == 8 || type == 10 || type == 13 || type == 14 ? 'collapser' : 'expander'}.png"/>
+                                                                    </button>
                                                                         ${type == 8 ? 'ATC Class' : type == 10 ? 'AHFS Class' : type == 13 ? 'Brand Name' : type == 11 ? 'Generic Name' : type == 12 ? 'Compound' : 'Ingredient'}
                                                                 </div>
 
                                                                 <div id="${type}_content" style="display: ${type == 11 || type == 12 ? 'none' : 'block'}">
                                                                     <c:forEach var="allergy" items="${allergyResults[type]}">
-                                                                        <a href="javascript:void(0)" data-id="${fn:escapeXml(allergy.drugrefId)}" data-type="${fn:escapeXml(allergy.typeCode)}" data-desc="${fn:escapeXml(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                        <button type="button" class="rx-link" data-id="${fn:escapeXml(allergy.drugrefId)}" data-type="${fn:escapeXml(allergy.typeCode)}" data-desc="${fn:escapeXml(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                                 ${allergy.description}
-                                                                        </a>
+                                                                        </button>
 
                                                                         <!-- 显示药物分类 -->
                                                                         <c:forEach var="drugClass" items="${drugClasses[allergy.drugrefId]}">
                                                                             &nbsp;&nbsp;&nbsp;
-                                                                            <a style="color: orange" href="javascript:void(0)" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                            <button type="button" class="rx-link" style="color: orange" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                                     <carlos:encode value="${drugClass[1]}"/>
-                                                                            </a>
+                                                                            </button>
                                                                         </c:forEach>
                                                                         <br/>
                                                                     </c:forEach>
@@ -353,23 +351,23 @@
                         </td>
                     </tr>
                     <!----End new rows here-->
-                    <tr height="100%">
+                    <tr style="height: 100%">
                         <td></td>
                     </tr>
                 </table>
             </td>
         </tr>
         <tr>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td
+                style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
+            <td
+                style="height: 0%; border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
         </tr>
         <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
+            <td colspan="2" style="width: 100%; height: 0%">&nbsp;</td>
         </tr>
         <tr>
-            <td width="100%" height="0%" style="padding: 5px" bgcolor="#DCDCDC"
+            <td style="width: 100%; height: 0%; background-color: #DCDCDC; padding: 5px"
                 colspan="2"></td>
         </tr>
     </table>
