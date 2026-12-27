@@ -25,6 +25,9 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -196,6 +199,35 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(second.getPosition()).isEqualTo(1);
         verify(mockDrugDao).merge(first);
         verify(mockDrugDao).merge(second);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"77,409", "78,409", "79,200"})
+    void shouldKeepStagedRenewalsSaveable_whenChangingProfileOrder(int sourceId, int status) throws Exception {
+        RxSessionBean draft = new RxSessionBean();
+        draft.setDemographicNo(DEMOGRAPHIC_NO);
+        var renewal = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        renewal.setDrugReferenceId(sourceId);
+        renewal.setSourceRowVersion(3L);
+        renewal.setSpecial("Edited directions");
+        draft.getStashList().add(renewal);
+        RxSessionBeanResolver.register(request.getSession(), draft);
+
+        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(draft.getStashItem(0)).isSameAs(renewal);
+        assertThat(renewal.getSpecial()).isEqualTo("Edited directions");
+        assertThat(renewal.getSourceRowVersion()).isEqualTo(3L);
+        if (status == 409) {
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("staged-renewal");
+            assertThat(first.getPosition()).isEqualTo(1);
+            assertThat(second.getPosition()).isEqualTo(2);
+            verifyNoInteractions(mockDrugDao);
+        } else {
+            verify(mockDrugDao).merge(first);
+            verify(mockDrugDao).merge(second);
+        }
     }
 
     @ParameterizedTest

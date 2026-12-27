@@ -42,6 +42,8 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -128,12 +130,26 @@ public class RxReorder2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        int myPosition = myDrug.getPosition();
-        int swapPosition = swapDrug.getPosition();
-        myDrug.setPosition(swapPosition);
-        swapDrug.setPosition(myPosition);
-        drugDao.merge(myDrug);
-        drugDao.merge(swapDrug);
+        // Both merges advance row_version. Do not invalidate an edited renewal merely
+        // to change display order. Update-only callers need not have a prescribing draft.
+        RxSessionBean draft = RxSessionBeanResolver.resolveForWrite(request);
+        synchronized (draft != null ? draft : this) {
+            if (draft != null) {
+                for (var card : draft.getStash()) {
+                    int source = card.sourceDrugId();
+                    if (card.getSourceRowVersion() != null && (source == drugId || source == swapDrugId)) {
+                        response.setHeader("X-Carlos-Rx-Review", "staged-renewal");
+                        response.sendError(HttpServletResponse.SC_CONFLICT);
+                        return NONE;
+                    }
+                }
+            }
+            int myPosition = myDrug.getPosition();
+            myDrug.setPosition(swapDrug.getPosition());
+            swapDrug.setPosition(myPosition);
+            drugDao.merge(myDrug);
+            drugDao.merge(swapDrug);
+        }
 
         try {
             response.setContentType("text/plain");

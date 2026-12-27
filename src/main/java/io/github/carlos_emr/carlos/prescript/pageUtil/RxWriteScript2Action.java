@@ -2853,7 +2853,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                         });
                 Map<Integer, Long> sourceVersions = new java.util.TreeMap<>();
                 for (var card : bean.getStash()) {
-                    int source = card.getDrugId() > 0 ? card.getDrugId() : card.getDrugReferenceId();
+                    int source = card.sourceDrugId();
                     if (source > 0 && card.getSourceRowVersion() != null) {
                         Long earlier = sourceVersions.putIfAbsent(source, card.getSourceRowVersion());
                         if (earlier != null && !earlier.equals(card.getSourceRowVersion())) {

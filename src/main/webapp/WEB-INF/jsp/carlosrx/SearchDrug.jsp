@@ -272,6 +272,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.saveWarning"               var="msg_saveWarning"/>
         <fmt:message key="SearchDrug.js.savePrompt"                var="msg_savePrompt"/>
         <fmt:message key="SearchDrug.js.saveRefused"               var="msg_saveRefused"/>
+        <fmt:message key="oscarRx.reorderStaged" var="msg_reorderStaged"/>
         <fmt:message key="oscarRx.stagedSourceChanged" var="msg_sourceChanged"/>
         <fmt:message key="carlosrx.leaveDraft" var="msg_leaveDraft"/>
         <fmt:message key="SearchDrug.js.longTermConflict" var="msg_longTermConflict"/>
@@ -340,6 +341,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 saveWarning: '${carlos:forJavaScript(msg_saveWarning)}',
                 savePrompt: '${carlos:forJavaScript(msg_savePrompt)}',
                 saveRefused: '${carlos:forJavaScript(msg_saveRefused)}',
+                reorderStaged: '${carlos:forJavaScript(msg_reorderStaged)}',
                 sourceChanged: '${carlos:forJavaScript(msg_sourceChanged)}',
                 leaveDraft: '${carlos:forJavaScript(msg_leaveDraft)}',
                 longTermConflict: '${carlos:forJavaScript(msg_longTermConflict)}',
@@ -2623,6 +2625,7 @@ function reportRefusedRequest(transport) {
     const review = transport?.status === 409 && typeof transport.getResponseHeader === 'function'
         ? transport.getResponseHeader('X-Carlos-Rx-Review') : null;
     if (review === 'dose-range') alert(jsMsg.doseRangeInvalid);
+    else if (review === 'staged-renewal') alert(jsMsg.reorderStaged);
     else if (review === 'dispensing') alert(jsMsg.dispensingReviewRequired);
     else if (review === 'cds-reconciliation') alert(jsMsg.cdsReviewRequired);
     else alert(jsMsg.requestRefused);

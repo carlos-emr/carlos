@@ -1262,6 +1262,11 @@ public class RxPrescriptionData {
             return drugReferenceId;
         }
 
+        /** The stored row whose version must still match when this draft is saved. */
+        public int sourceDrugId() {
+            return getDrugId() > 0 ? getDrugId() : getDrugReferenceId();
+        }
+
         public boolean getStartDateUnknown() {
             return startDateUnknown;
         }
