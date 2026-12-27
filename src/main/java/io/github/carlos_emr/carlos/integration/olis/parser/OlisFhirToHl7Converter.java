@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.time.Instant;
@@ -210,9 +209,8 @@ public class OlisFhirToHl7Converter {
             return er7.toString();
         }
 
-        // OBR-25 is the status of one request: what OLIS returned can be final while the report still waits.
-        // CANCELLED is left out, because it also stands for a final report in which no result could be obtained.
-        if (!asEarlierBuilds && report.reportStatus() != ReportStatus.CANCELLED && !report.reportStatus().toHl7Code()
+        // OBR-25 describes one request. Its results can be final while the report is partial or withdrawn.
+        if (!asEarlierBuilds && !report.reportStatus().toHl7Code()
                 .equals(OlisHl7v251ResponseParser.statusReadFrom(requests).toHl7Code())) {
             er7.append(OlisHl7v251ResponseParser.REPORT_STATUS_SEGMENT).append("|1|")
                     .append(report.reportStatus().name()).append('\r');

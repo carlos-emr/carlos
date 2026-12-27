@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
@@ -106,8 +107,10 @@ public final class OlisReportMeasurements {
 
         List<FiledMeasurementDto> filed = new ArrayList<>();
         Set<ReportedResult> released = new LinkedHashSet<>();
-        boolean withheld = saysResultsAreWithheld(report);
-        List<TestRequestRecord> requests = report.testRequests();
+        // A withdrawal replaces all earlier readings, even when the individual requests still say final.
+        boolean withdrawn = report.reportStatus() == ReportStatus.CANCELLED;
+        boolean withheld = !withdrawn && saysResultsAreWithheld(report);
+        List<TestRequestRecord> requests = withdrawn ? List.of() : report.testRequests();
         for (int obr = 0; obr < requests.size(); obr++) {
             TestRequestRecord request = requests.get(obr);
             List<ObservationRecord> results = new ArrayList<>();

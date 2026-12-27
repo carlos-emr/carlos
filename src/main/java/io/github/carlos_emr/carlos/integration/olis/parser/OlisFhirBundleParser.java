@@ -1211,37 +1211,20 @@ public class OlisFhirBundleParser {
     }
 
     private static ReportStatus deriveOverallStatus(ReportStatus declared, List<TestRequestRecord> requests) {
-        boolean anyPreliminary = false;
+        // A final report may contain only cancelled observations. Only the report's own status
+        // withdraws the whole report, including any observations that still say final.
+        if (declared == ReportStatus.CANCELLED || declared == ReportStatus.PRELIMINARY || declared == ReportStatus.PARTIAL) {
+            return declared;
+        }
         boolean anyCorrected = false;
-        boolean anyFinal = false;
-        boolean anyCancelled = false;
-        int totalObs = 0;
-
         for (TestRequestRecord req : requests) {
             for (ObservationRecord obs : flatten(req.observations())) {
-                totalObs++;
                 String st = obs.resultStatus().trim().toUpperCase(Locale.ROOT);
-                switch (st) {
-                    case "P", "I", "R" -> anyPreliminary = true;
-                    case "C" -> anyCorrected = true;
-                    case "F" -> anyFinal = true;
-                    case "X", "W", "D" -> anyCancelled = true;
-                    default -> {
-                        // Other observation statuses do not force final
-                    }
+                if ("P".equals(st) || "I".equals(st) || "R".equals(st)) {
+                    return ReportStatus.PARTIAL;
                 }
+                anyCorrected |= "C".equals(st);
             }
-        }
-        if (declared == ReportStatus.CANCELLED) {
-            return ReportStatus.CANCELLED;
-        }
-        // While OLIS calls the report partial, preliminary or corrected, that stands: other results may still come.
-        if (totalObs > 0 && anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary
-                && (declared == ReportStatus.FINAL || declared == ReportStatus.REGISTERED)) {
-            return ReportStatus.CANCELLED;
-        }
-        if (declared == ReportStatus.PRELIMINARY || declared == ReportStatus.PARTIAL || anyPreliminary) {
-            return declared == ReportStatus.PRELIMINARY ? ReportStatus.PRELIMINARY : ReportStatus.PARTIAL;
         }
         if (declared == ReportStatus.AMENDED) {
             return ReportStatus.AMENDED;

@@ -314,6 +314,37 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(onChart()).containsExactly("5.1");
     }
 
+    private String copyWithFinalRequest(String reportStatus, String issued) {
+        return copy(reportStatus, issued, result(A1C, "9.1", "final"))
+                .replace("\"result\": [", """
+                        "contained": [
+                          {"resourceType": "Specimen", "id": "sample", "collection": {"collectedDateTime": "2025-03-04"}},
+                          {"resourceType": "ServiceRequest", "id": "request", "status": "unknown", "intent": "order",
+                            "_status": {"extension": [{
+                              "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status",
+                              "valueCoding": {"code": "final"}}]}}],
+                        "basedOn": [{"reference": "#request"}], "specimen": [{"reference": "#sample"}], "result": [
+                        """);
+    }
+
+    @Test
+    void shouldRemovePriorReadings_whenOnlyTheReportIsWithdrawn() {
+        // Same specimen day in both the legacy and current stored forms. Only the report
+        // changes status, so the legacy comparison must not discard the withdrawal.
+        int first = importCopy(patient, copyWithFinalRequest("final", "2025-03-05T08:00:00-05:00")).labNumber();
+        assertThat(onChart()).containsExactly("9.1");
+
+        String withdrawn = copyWithFinalRequest("entered-in-error", "2025-03-06T08:00:00-05:00");
+        var removal = importCopy(patient, withdrawn);
+
+        assertThat(removal.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(removal.priorVersionLabNumbers()).containsExactly(first);
+        assertThat(removal.measurementsFiled()).isZero();
+        assertThat(onChart()).isEmpty();
+        assertThat(archived()).isEqualTo(1);
+        assertThat(importCopy(patient, withdrawn).status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+    }
+
     @Test
     void shouldKeepTheFullerCopysValue_whenOlisWithholdsItsRequest() {
         importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00",

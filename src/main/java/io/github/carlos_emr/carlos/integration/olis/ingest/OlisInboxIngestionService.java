@@ -866,7 +866,11 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 fhirToHl7Converter.toHl7v251OruR01AsEarlierBuilds(incoming))) {
             try {
                 for (OlisNormalizedReport asStored : hl7Parser.parse(storedForm).reports()) {
-                    incomingFingerprints.add(asStored.contentFingerprint());
+                    // An old copy lacks the report-level status. It can make a withdrawal look
+                    // identical to the final report whose readings it must replace.
+                    if (asStored.reportStatus().toHl7Code().equals(readBack.reportStatus().toHl7Code())) {
+                        incomingFingerprints.add(asStored.contentFingerprint());
+                    }
                 }
             } catch (IllegalArgumentException | OlisParseException ignored) {
                 // The other fingerprints still recognise the copies they stand for

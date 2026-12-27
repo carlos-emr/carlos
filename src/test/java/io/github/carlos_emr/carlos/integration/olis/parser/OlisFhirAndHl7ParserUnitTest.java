@@ -1043,6 +1043,8 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(chartStatus("corrected", "final", "final", "final")).isEqualTo("C [F, F]");
         assertThat(chartStatus("corrected", "final", "final", "entered-in-error"))
                 .as("the correction withdrew the only result").isEqualTo("C [F, F]");
+        assertThat(chartStatus("entered-in-error", "final", "final", "final")).isEqualTo("X [F, F]");
+        assertThat(chartStatus("cancelled", "final", "final", "final")).isEqualTo("X [F, F]");
         assertThat(chartStatus("final", "final", "I", "final")).isEqualTo("F [F, I]");
         assertThat(chartStatus("final", "final", "final", "final")).isEqualTo("F [F, F]");
         assertThat(chartStatus("final", "final", "final", "cancelled"))
