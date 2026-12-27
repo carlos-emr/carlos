@@ -51,6 +51,7 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
     // deployment, without retaining jar handles, class bytes or request class loaders.
     private static final ClassLoader LOADER = JdkReportCompiler.class.getClassLoader();
     private static final ImmutableSetMultimap<String, String> PACKAGES = indexPackages();
+    private static final String MEMORY_URI_PREFIX = "mem:///";
 
     /**
      * Creates an in-memory JDK report compiler bound to the given JasperReports context without
@@ -79,13 +80,7 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
 
     @Override
     protected String compileUnits(JRCompilationUnit[] units, String classpath, File tempDir) throws JRException {
-        var sources = new ArrayList<JavaFileObject>();
-        for (var unit : units) {
-            if (unit.hasSource()) {
-                URI uri = URI.create("mem:///" + getSourceFileName(unit.getCompileName()));
-                sources.add(SimpleJavaFileObject.forSource(uri, unit.getSourceCode()));
-            }
-        }
+        var sources = collectSources(units);
         if (sources.isEmpty()) return null;
 
         var compiler = ToolProvider.getSystemJavaCompiler();
@@ -98,21 +93,9 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
             var output = new ReportFiles(files);
             var compilerOutput = new StringWriter();
             var task = compiler.getTask(compilerOutput, output, diagnostics, List.of("-proc:none"), null, sources);
-            if (!task.call()) {
-                var message = new StringBuilder();
-                for (var diagnostic : diagnostics.getDiagnostics()) {
-                    if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
-                        var source = diagnostic.getSource();
-                        message.append(source == null ? sources.getFirst().getName() : source.getName())
-                                .append(':').append(diagnostic.getLineNumber()).append(' ')
-                                .append(diagnostic.getMessage(Locale.ROOT)).append('\n');
-                    }
-                }
-                if (message.isEmpty()) {
-                    String extra = compilerOutput.toString().trim();
-                    message.append(extra.isEmpty() ? sources.getFirst().getName() : extra);
-                }
-                throw new JRException("Failed to compile report " + message);
+            if (!Boolean.TRUE.equals(task.call())) {
+                throw new JRException("Failed to compile report "
+                        + formatCompilationErrors(diagnostics, compilerOutput, sources.getFirst().getName()));
             }
             var classes = new HashMap<String, byte[]>();
             output.buffers.forEach((name, bytes) -> classes.put(name, bytes.toByteArray()));
@@ -124,6 +107,35 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
         } catch (IOException e) {
             throw new JRException("Cannot compile report " + sources.getFirst().getName(), e);
         }
+    }
+
+    private List<JavaFileObject> collectSources(JRCompilationUnit[] units) {
+        var sources = new ArrayList<JavaFileObject>();
+        for (var unit : units) {
+            if (unit.hasSource()) {
+                URI uri = URI.create(MEMORY_URI_PREFIX + getSourceFileName(unit.getCompileName()));
+                sources.add(SimpleJavaFileObject.forSource(uri, unit.getSourceCode()));
+            }
+        }
+        return sources;
+    }
+
+    private static String formatCompilationErrors(DiagnosticCollector<JavaFileObject> diagnostics,
+                                                  StringWriter compilerOutput, String fallbackName) {
+        var message = new StringBuilder();
+        for (var diagnostic : diagnostics.getDiagnostics()) {
+            if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
+                var source = diagnostic.getSource();
+                message.append(source == null ? fallbackName : source.getName())
+                        .append(':').append(diagnostic.getLineNumber()).append(' ')
+                        .append(diagnostic.getMessage(Locale.ROOT)).append('\n');
+            }
+        }
+        if (message.isEmpty()) {
+            String extra = compilerOutput.toString().trim();
+            message.append(extra.isEmpty() ? fallbackName : extra);
+        }
+        return message.toString();
     }
 
     private static ImmutableSetMultimap<String, String> indexPackages() {
@@ -142,7 +154,7 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
         private final String binaryName;
 
         ApplicationClass(String name) {
-            super(URI.create("mem:///" + name.replace('.', '/') + ".class"), Kind.CLASS);
+            super(URI.create(MEMORY_URI_PREFIX + name.replace('.', '/') + ".class"), Kind.CLASS);
             binaryName = name;
         }
 
@@ -184,7 +196,7 @@ public final class JdkReportCompiler extends JRAbstractJavaCompiler {
                                                    FileObject sibling) {
             var buffer = new ByteArrayOutputStream();
             buffers.put(name, buffer);
-            return new SimpleJavaFileObject(URI.create("mem:///" + name.replace('.', '/') + kind.extension), kind) {
+            return new SimpleJavaFileObject(URI.create(MEMORY_URI_PREFIX + name.replace('.', '/') + kind.extension), kind) {
                 @Override
                 public OutputStream openOutputStream() {
                     return buffer;

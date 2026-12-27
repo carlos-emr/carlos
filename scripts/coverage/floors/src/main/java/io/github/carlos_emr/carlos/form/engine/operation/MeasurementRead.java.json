@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/MeasurementRead.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.71139971139971,
+    "branches": 94.11764705882354,
+    "missedLines": [],
+    "missedBranchLines": [
+      159,
+      177,
+      188,
+      200,
+      205,
+      212
+    ],
+    "executableLines": 99,
+    "sourceBlob": "6e546a1d881ca04d7d510eac59e2cff1068ed433"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

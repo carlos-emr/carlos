@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -42,6 +43,9 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
@@ -70,6 +74,16 @@ public interface FormsManager {
     public List<EncounterForm> getSelectedEncounterForms();
 
     public List<PatientForm> getEncounterFormsbyDemographicNumber(LoggedInInfo loggedInInfo, Integer demographicId, boolean getAllVersions, boolean getOnlyPDFReadyForms);
+
+    /**
+     * Numbers of existing attachment records for this patient, including those with no printable report.
+     * A legacy implementation cannot establish ownership from the printable list alone.
+     * @throws HistoryUnavailable when callers must retain links without displaying them
+     */
+    default Set<String> getFormAttachmentIds(LoggedInInfo loggedInInfo, Integer demographicId) {
+        throw new HistoryUnavailable(HandlerProblem.of(HandlerState.UNSUPPORTED, null, null,
+                "Form attachment history lookup is unavailable"));
+    }
 
     public Path renderForm(HttpServletRequest request, HttpServletResponse response, Integer formId, Integer demographicNo) throws PDFGenerationException;
 

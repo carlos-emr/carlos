@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/JdkReportCompiler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 72,
-    "lines": 90.27777777777777,
-    "instructions": 80.18433179723502,
+    "executableLines": 76,
+    "lines": 90.78947368421052,
+    "instructions": 81.941309255079,
     "branches": 56.81818181818182,
-    "sourceBlob": "3ac5d6f6243daeda8030400baa71e49a1ba3f89d"
+    "sourceBlob": "56dda8fe8c6d10e7ba82478541b8ab8eb58bb90f"
   },
-  "evidenceSha256": "02ff1a8122384a56198d337f68fb262bbdf83e217c9ae6b50d431f06400ba01e"
+  "evidenceSha256": "ea9e12405ab9d12af97ae54db7654257e55aadca182adc3f12cc4e418623cf3e"
 }

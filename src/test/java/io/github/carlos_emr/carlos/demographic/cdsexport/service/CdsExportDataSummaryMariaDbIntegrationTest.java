@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportSourceCatalogueDao;
@@ -30,6 +32,7 @@ import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportIdentityDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
@@ -227,8 +230,8 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 patient,
                 patient);
         sql.update(
-                "insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited)"
-                        + " values(?,?,'999998','2024-01-01',now())",
+                "insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited,c_pName)"
+                        + " values(?,?,'999998','2024-01-01',now(),'SAVED, BABY')",
                 patient,
                 patient);
         sql.update(
@@ -339,11 +342,16 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
 
     private record Captured(
             Map<String, List<Row>> rows,
+            Map<String, ReportRevision> revisions,
             List<CdsExportListedSourceDto> listed,
             List<CdsExportListedSourceDto> clinic) {}
 
     /** The same steps as the native capture, on the actual database, read back from the sealed bytes. */
     private Captured capture() {
+        return capture(patient);
+    }
+
+    private Captured capture(int chart) {
         var result = new Captured[1];
         stableLegacy(
                 () ->
@@ -353,8 +361,8 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                                             try {
                                                 catalogue.readSourceSchema();
                                                 // The chart is no longer refused at the source gate.
-                                                catalogue.requireUnclassifiedSourcesEmpty(patient, () -> {});
-                                                return captureInside(patient);
+                                                catalogue.requireUnclassifiedSourcesEmpty(chart, () -> {});
+                                                return captureInside(chart);
                                             } catch (java.io.IOException failed) {
                                                 throw new java.io.UncheckedIOException(failed);
                                             }
@@ -368,11 +376,16 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             readers.put(reader.table(), reader);
         assertThat(readers.keySet()).containsExactlyInAnyOrderElementsOf(CdsExportDataSummaryRegistry.tables());
         var plan = new TreeMap<String, CdsExportNativeCaptureReader.Table>();
+        var revisions = new TreeMap<String, ReportRevision>();
         var validator = new CdsExportSourceSchemaValidator();
         for (var reader : readers.values()) {
             String digest = validator.verify(reader.table(), reader.schema(), reader.columns());
             assertThat(validator.acceptedSha256(reader.table(), reader.columns())).contains(digest);
             long rows = reader.count(chart);
+            // Capture the report choice under the same read lock as the row. A missing pin
+            // and an explicit historical revision with no digest are distinct cases.
+            var revision = rows == 0 ? null : reader.reportRevision(chart);
+            if (revision != null) revisions.put(reader.table(), revision);
             plan.put(reader.table(), new CdsExportNativeCaptureReader.Table(reader.columns(), rows));
         }
         var values = new ByteArrayOutputStream();
@@ -441,9 +454,233 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             }
             var listed = summaries.listed(chart, () -> {});
             var clinic = summaries.listedClinicSources();
-            return new Captured(rows, listed, clinic);
+            return new Captured(rows, Map.copyOf(revisions), listed, clinic);
         } finally {
             Files.deleteIfExists(root);
+        }
+    }
+
+    @Test
+    void shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart() throws Exception {
+        int other = patient + 1;
+        String note = "Synthetic O'Brien <text>\r\nÉpreuve 😀";
+        try {
+            sql.update(
+                    "insert into formInvoice(ID,demographic_no,provider_no,formCreated,amountBilled,"
+                            + "invoiceRef,comments) values(?,?,'999998','2024-01-01','012.30','',?),"
+                            + "(?,?,'999998','2024-01-02','14.70',NULL,'other chart')",
+                    patient, patient, note, other, other);
+            sql.update(
+                    "insert into formBCAR2020(id,demographic_no,provider_no,formCreated)"
+                            + " values(?,?,'999998','2024-01-03'),(?,?,'999998','2024-01-04')",
+                    patient, patient, other, other);
+            sql.update(
+                    "insert into formBCAR2020Data(form_id,provider_no,page_no,field,val)"
+                            + " values(?,'999998',1,'question','0'),(?,'999998',1,'question','1')",
+                    patient, other);
+            sql.update(
+                    "insert into formBCAR2020Text(form_id,provider_no,page_no,field,val)"
+                            + " values(?,'999998',2,'note',?),(?,'999998',2,'note','other chart')",
+                    patient, note, other);
+
+            var captured = capture();
+            var invoices = captured.rows().get("formInvoice");
+            assertThat(invoices).hasSize(1);
+            var invoice = invoices.getFirst();
+            assertThat(invoice.values()).hasSize(21);
+            assertThat(invoice.text("comments")).isEqualTo(note);
+            assertThat(invoice.text("amountBilled")).isEqualTo("012.30");
+            assertThat(invoice.text("invoiceRef")).isEmpty();
+            assertThat(invoice.values().get("date_signature").storage())
+                    .isEqualTo(CdsExportDataSummaryPlanner.Storage.SQL_NULL);
+            assertThat(captured.rows().get("formBCAR2020Data")).extracting(row -> row.text("val"))
+                    .containsExactly("0");
+            assertThat(captured.rows().get("formBCAR2020Text")).extracting(row -> row.text("val"))
+                    .containsExactly(note);
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Vancouver"));
+            assertThat(groups).noneMatch(Group::detached);
+            assertThat(groups).extracting(Group::table).containsExactlyInAnyOrder("formInvoice", "formBCAR2020");
+            assertThat(emit(groups)).isEqualTo(2L);
+        } finally {
+            sql.update("delete from formBCAR2020Text where form_id in (?,?)", patient, other);
+            sql.update("delete from formBCAR2020Data where form_id in (?,?)", patient, other);
+            sql.update("delete from formBCAR2020 where id in (?,?) and id=demographic_no", patient, other);
+            sql.update("delete from formInvoice where ID in (?,?) and ID=demographic_no", patient, other);
+        }
+    }
+
+    /** One saved revision of the form engine with one answer. */
+    private void engineRevision(int chart, String form, Integer original, int number, Integer address, String day, String answer) {
+        String source = original == null ? null : "formRourke2006";
+        if (number == 1)
+            sql.update("insert into native_form_instance(demographic_no,form_key,provider_no,security_no,created_at,source_key,source_record_id,lastUpdateUser)"
+                    + " values(?,?,'999998',1,?,?,?,'synthetic')", chart, form, day, source, original);
+        int instance = sql.queryForObject("select max(instance_id) from native_form_instance where demographic_no=? and form_key=?", Integer.class, chart, form);
+        String snapshot = "{\"format\":1,\"form\":\"" + form + "\",\"answers\":{\"remark\":[\"VALUE\",\"" + answer + "\"]}}";
+        sql.update("insert into native_form_revision(instance_id,demographic_no,revision_no,previous_no,source_key,source_record_id,release_id,provider_no,security_no,recorded_at,"
+                + "submission,is_complete,language_tag,snapshot,snapshot_sha256,lastUpdateUser) select ?,?,?,?,?,?,release_id,'999998',1,?,?,1,'en',?,unhex(sha2(?,256)),'synthetic'"
+                + " from native_form_release where form_key=?", instance, chart, number, number == 1 ? null : number - 1, source, address, day, form + number, snapshot, snapshot, "fake-" + patient);
+        sql.update("insert into native_form_answer(revision_id,demographic_no,link_id,answer_state,value_text,lastUpdateUser)"
+                + " select revision_id,demographic_no,'remark','VALUE',?,'synthetic' from native_form_revision where instance_id=? and revision_no=?", answer, instance, number);
+    }
+
+    /** The table of the original visit is frozen. Its later versions are rows of the form engine, and so is a record of another form. Both provinces list this form. */
+    @Test
+    void shouldExportAContinuedVisitAsOneHistory_withoutTheOtherChart() throws Exception {
+        int other = patient + 1;
+        try {
+            sql.update("insert into formRourke2006(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-07','2023-06-07 09:00:00','first version')",
+                    patient, patient);
+            engineRelease();
+            engineRevision(patient, "fake-visits", patient, 1, 2_000_000_001, "2026-12-01 09:00:00", "second version");
+            engineRevision(other, "fake-visits", other, 1, 2_000_000_002, "2026-12-01 10:00:00", "other chart");
+            engineRevision(patient, "fake-visits", patient, 2, 2_000_000_003, "2026-12-02 09:00:00", "third version");
+            engineRevision(patient, "fake-letter", null, 1, null, "2026-12-03 09:00:00", "own record");
+
+            var captured = capture();
+            assertThat(captured.rows().get("native_form_answer")).extracting(row -> row.text("value_text")).containsExactlyInAnyOrder("second version", "third version", "own record");
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).noneMatch(Group::detached);
+            assertThat(groups).extracting(Group::subClass).containsExactly("formRourke2006 revision 1 of 3", "formRourke2006 revision 2 of 3", "formRourke2006 revision 3 of 3",
+                    "native_form_revision revision 1 of 1");
+            assertThat(groups).extracting(Group::saved).containsExactly("2023-06-07 09:00:00", "2026-12-01 09:00:00", "2026-12-02 09:00:00", "2026-12-03 09:00:00");
+            assertThat(groups.get(0).root().text("c_birthRemarks")).isEqualTo("first version");
+            assertThat(groups.subList(1, 4)).extracting(group -> group.rows().getLast().text("value_text")).containsExactly("second version", "third version", "own record");
+            assertThat(emit(groups)).isEqualTo(4L);
+
+            // The record of this chart now continues the visit of the other chart. Nobody can say whose answers it holds.
+            sql.update("insert into formRourke2006(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-08','2023-06-08 09:00:00','other visit')",
+                    2_000_000_004, other);
+            sql.update("update native_form_instance set source_record_id=2000000004 where demographic_no=? and form_key='fake-visits'", patient);
+            assertThatThrownBy(() -> capture(patient)).hasStackTraceContaining("CDS_EXPORT_DATA_SUMMARY_FORM_CONTINUES_ANOTHER_CHART").hasMessageNotContaining("other visit");
+            assertThat(CdsExportDataSummaryPlanner.plan(capture(other).rows(), ZoneId.of("America/Toronto"))).filteredOn(group -> group.table().equals("formRourke2006"))
+                    .extracting(Group::subClass).containsExactly("formRourke2006 revision 1 of 2");
+            sql.update("update native_form_instance set source_record_id=? where demographic_no=? and form_key='fake-visits'", patient, patient);
+
+            // The database itself refuses a version that points into the record of another patient.
+            assertThatThrownBy(() -> sql.update("update native_form_revision set demographic_no=? where demographic_no=? and source_record_id=2000000003", other, patient))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        } finally {
+            cleanupEngine(patient, other);
+            sql.update("delete from formRourke2006 where demographic_no in (?,?)", patient, other);
+        }
+    }
+
+    /** An answer outside a repeated group has empty text as its row key. The key is the cursor of a page and the address of a long value. */
+    @Test
+    void shouldReadEveryAnswerOnce_whenAPageEndsOutsideARepeatedGroup() throws Exception {
+        try {
+            engineRelease();
+            engineRevision(patient, "fake-letter", null, 1, null, "2026-12-03 09:00:00", "own record");
+            engineAnswer("allergies", "", 0, "none");
+            engineAnswer("story", "", 0, LONG_TEXT);
+            engineAnswer("visits", "row-1", 1, "first visit");
+            engineAnswer("visits", "row-2", 2, "second visit");
+            engineAnswer("weight", "", 0, "70");
+            long revision = sql.queryForObject("select revision_id from native_form_revision where demographic_no=?", Long.class, patient);
+            var expected = List.<List<Object>>of(List.of(revision, "allergies", ""), List.of(revision, "remark", ""), List.of(revision, "story", ""),
+                    List.of(revision, "visits", "row-1"), List.of(revision, "visits", "row-2"), List.of(revision, "weight", ""));
+            var plan = CdsExportDataSummaryReadDao.plan("native_form_answer");
+
+            for (int limit = 1; limit <= 6; limit++) assertThat(keys(plan, limit)).as("pages of %d", limit).containsExactlyElementsOf(expected);
+            byte[] part = read.execute(status -> summaries.chunk(plan, patient, List.of(revision, "story", ""), "value_text", 0, 15));
+            assertThat(new String(part, StandardCharsets.UTF_8)).isEqualTo("Ongoing concern");
+
+            var captured = capture();
+            assertThat(captured.rows().get("native_form_answer")).extracting(row -> row.text("link_id"), row -> row.text("row_key"), row -> row.text("value_text"))
+                    .containsExactlyInAnyOrder(tuple("allergies", "", "none"), tuple("remark", "", "own record"), tuple("story", "", LONG_TEXT),
+                            tuple("visits", "row-1", "first visit"), tuple("visits", "row-2", "second visit"), tuple("weight", "", "70"));
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).singleElement().satisfies(group -> assertThat(group.rows()).hasSize(7));
+            assertThat(emit(groups)).isEqualTo(1L);
+        } finally {
+            cleanupEngine(patient);
+        }
+    }
+
+    /** The keys of all pages, each page read after the last key of the one before. */
+    private List<List<Object>> keys(CdsExportDataSummaryReadDao.Plan plan, int limit) {
+        return read.execute(status -> {
+            var result = new ArrayList<List<Object>>();
+            for (var page = summaries.page(plan, patient, null, limit); !page.isEmpty(); page = summaries.page(plan, patient, result.getLast(), limit)) {
+                assertThat(page).hasSizeLessThanOrEqualTo(limit);
+                page.forEach(row -> result.add(row.key()));
+            }
+            return result;
+        });
+    }
+
+    private void engineRelease() {
+        sql.update("insert into native_form_release(form_key,edition,form_release,specification,language_tag,label,access_policy,manifest_sha256,lastUpdateUser)"
+                + " values(?,'1','1.0.0','1','en','Synthetic','{}',unhex(sha2(?,256)),'synthetic')", "fake-" + patient, "fake-" + patient);
+    }
+
+    /** One more answer of the only revision of the patient. */
+    private void engineAnswer(String question, String row, int ordinal, String text) {
+        sql.update("insert into native_form_answer(revision_id,demographic_no,link_id,row_key,ordinal,answer_state,value_text,lastUpdateUser)"
+                + " select revision_id,demographic_no,?,?,?,'VALUE',?,'synthetic' from native_form_revision where demographic_no=?", question, row, ordinal, text, patient);
+    }
+
+    private void cleanupEngine(int... charts) {
+        for (int chart : charts) {
+            sql.update("delete from native_form_answer where demographic_no=?", chart);
+            sql.update("delete from native_form_revision where demographic_no=? order by revision_id desc", chart);
+            sql.update("delete from native_form_instance where demographic_no=?", chart);
+        }
+        sql.update("delete from native_form_release where form_key=?", "fake-" + patient);
+    }
+
+    @Test
+    void shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision() throws Exception {
+        String note = "Synthetic O'Brien, naïve <text>\r\nsecond line 😀";
+        try {
+            sql.update(
+                    "insert into formRourke2017(ID,demographic_no,provider_no,formCreated,formEdited)"
+                            + " values(?,?,'999998','2024-01-01',now())",
+                    patient, patient);
+            sql.update(
+                    "insert into native_form_note(form_class,demographic_no,form_id,note_key,note_text,lastUpdateUser)"
+                            + " values('Rourke2017',?,?,'p3_immunization',?,'999998'),"
+                            + "('Rourke2017',?,?,'p4_immunization','second note','999998'),"
+                            + "('Rourke2017',?,?,'p3_immunization','other chart','999998')",
+                    patient, patient, note, patient, patient, patient + 1, patient);
+
+            var plan = CdsExportDataSummaryReadDao.plan("formRourke2017");
+            var legacy = read.execute(status -> summaries.reportRevision(plan, patient));
+            assertThat(legacy.record()).isEqualTo(patient);
+            assertThat(legacy.digest()).isNull();
+
+            String digest = "a1".repeat(32);
+            sql.update(
+                    "insert into native_form_ledger(native_table,demographic_no,record_id,form_key,"
+                            + "edition,manifest_sha256,origin,security_no,provider_no,lastUpdateUser)"
+                            + " values('formRourke2017',?,?,'rourke-2017','2017',unhex(?),"
+                            + "'OSCAR19',1,'999998','999998')",
+                    patient, patient, digest);
+            var revision = read.execute(status -> summaries.reportRevision(plan, patient));
+            assertThat(revision.patient()).isEqualTo(patient);
+            assertThat(revision.record()).isEqualTo(patient);
+            assertThat(revision.form()).isEqualTo("rourke-2017");
+            assertThat(revision.edition()).isEqualTo("2017");
+            assertThat(revision.digest()).isEqualTo(digest);
+
+            var captured = capture();
+            assertThat(captured.revisions()).containsEntry("formRourke2017", revision);
+            assertThat(captured.rows().get("native_form_note"))
+                    .extracting(row -> row.text("note_text"))
+                    .containsExactlyInAnyOrder(note, "second note");
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).hasSize(1);
+            assertThat(groups.getFirst().rows()).extracting(Row::table)
+                    .containsExactly("formRourke2017", "native_form_note", "native_form_note");
+            assertThat(emit(groups)).isEqualTo(1L);
+        } finally {
+            sql.update("delete from native_form_ledger where native_table='formRourke2017'"
+                    + " and demographic_no=? and record_id=? and origin='OSCAR19'"
+                    + " and lastUpdateUser='999998'", patient, patient);
+            sql.update("delete from native_form_note where form_class='Rourke2017' and form_id=?"
+                    + " and demographic_no in (?,?)", patient, patient, patient + 1);
+            sql.update("delete from formRourke2017 where ID=? and demographic_no=?", patient, patient);
         }
     }
 
@@ -485,6 +722,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         assertThat(byKind.get(Kind.EFORM).getFirst().rows().getFirst().text("form_data"))
                 .isEqualTo(EFORM_HTML);
         assertThat(rourke.subClass()).isEqualTo("formRourke2020 revision 1 of 1");
+        assertThat(rourke.rows().getFirst().text("c_pName")).isEqualTo("SAVED, BABY");
         assertThat(rourke.rows()).extracting(Row::table)
                 .containsExactly("formRourke2020", "form_boolean_value", "form_boolean_value");
         // The checkbox naming the 2017 form with the same id belongs to no revision of this chart
@@ -525,9 +763,15 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                         "year_of_birth", "2024",
                         "month_of_birth", "01",
                         "date_of_birth", "15");
+        var revision = captured.revisions().get(rourke.table());
+        assertThat(revision).isNotNull();
+        assertThat(revision.record()).isEqualTo(Integer.parseInt(rourke.id()));
+        assertThat(revision.patient()).isEqualTo(patient);
+        assertThat(revision.digest()).isNull();
         var plan =
                 new CdsExportDataSummaryOccurrenceService.Plan(
-                        groups, CdsExportDataSummaryHtmlComposer.Patient.of(demographic), demographic);
+                        groups, CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                        demographic, null, captured.revisions());
         var consultation = byKind.get(Kind.CONSULTATION_REQUEST).getFirst();
         var letterComposer =
                 new CdsExportConsultationLetterComposer(
@@ -538,14 +782,17 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         var letter = letterComposer.print(consultation, plan);
         CdsExportDataSummaryPdfService.requirePdf(letter.pdf());
         assertThat(letter.event().lexical()).isEqualTo("2024-07-08");
-        var chartComposer = new CdsExportRourkeChartComposer(references);
+        var chartComposer = new CdsExportRourkeChartComposer(references, org.mockito.Mockito.mock(CdsExportEngineFormComposer.class));
         assertThat(chartComposer.prints(rourke)).isTrue();
         var chart = chartComposer.print(rourke, plan);
         CdsExportDataSummaryPdfService.requirePdf(chart.pdf());
         assertThat(chart.event().lexical()).isEqualTo("2024-01-01");
         assertThat(chart.subClass()).isEqualTo("Rourke Baby Record 2020");
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(chart.pdf())) {
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("FIXTURE, SYNTHETIC");
+            // A later change to the chart must not replace the identity saved with the visit.
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("SAVED, BABY")
+                    .doesNotContain("FIXTURE", "SYNTHETIC");
         }
 
         // The removed-feature record is listed for this chart and never refused; the unlinked one

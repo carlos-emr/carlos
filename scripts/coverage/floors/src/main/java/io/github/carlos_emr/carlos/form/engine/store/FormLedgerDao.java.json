@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/FormLedgerDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.03921568627452,
+    "instructions": 95.06903353057199,
+    "branches": 78.26086956521739,
+    "missedLines": [
+      98
+    ],
+    "missedBranchLines": [
+      76,
+      97,
+      101,
+      110,
+      126
+    ],
+    "executableLines": 51,
+    "sourceBlob": "a33739e113a504e2506b9eb9ddcaf5ea9b208f81"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

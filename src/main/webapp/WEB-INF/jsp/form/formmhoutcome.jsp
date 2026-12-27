@@ -78,7 +78,7 @@
 
             int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
             int formId = Integer.parseInt(request.getParameter("formId"));
-            int provNo = Integer.parseInt((String) session.getAttribute("user"));
+            String provNo = (String) session.getAttribute("user");
             FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
             java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
             if (formId == 0) {
@@ -407,9 +407,9 @@
                     <input type="submit" value="<fmt:message key='global.btnPrint'/>"
                            onclick="javascript:return onPrint();"/></td>
                 <td align="right"><a
-                        href="<%= request.getContextPath() %>/form/formmhreferral?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Referral</a>
+                        href="<%= request.getContextPath() %>/form/formmhreferral?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Referral</a>
                     &nbsp;|&nbsp; <a
-                            href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Assessment</a>
+                            href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Assessment</a>
                     &nbsp;|&nbsp; Outcome
                 </td>
             </tr>
@@ -614,9 +614,9 @@
                     <input type="submit" value="<fmt:message key='global.btnPrint'/>"
                            onclick="javascript:return onPrint();"/></td>
                 <td align="right"><a
-                        href="<%= request.getContextPath() %>/form/formmhreferral?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Referral</a>
+                        href="<%= request.getContextPath() %>/form/formmhreferral?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Referral</a>
                     &nbsp;|&nbsp; <a
-                            href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Assessment</a>
+                            href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Assessment</a>
                     &nbsp;|&nbsp; Outcome
                 </td>
             </tr>

@@ -96,7 +96,10 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         String program = ChartProgramContext.resolveForPatient(request, Integer.parseInt(patient));
         List<CaseManagementNote> notes = caseManagementManager.getActiveNotes(login, patient,
                 new String[]{String.valueOf(issue.getId())});
-        return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program);
+        // A chart-visible note may still be locked against copying into another clinical document.
+        return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program).stream()
+                .filter(note -> !note.isLocked() && !note.isArchived())
+                .toList();
     }
 
     private static final ObjectMapper objectMapper = new ObjectMapper();

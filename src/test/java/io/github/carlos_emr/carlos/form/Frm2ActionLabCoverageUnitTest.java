@@ -172,13 +172,14 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getRequest).thenReturn(zeroSaveReq);
             servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(zeroSaveReq)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isEqualTo("exit");
+            assertThat(new Frm2Action().execute()).isEqualTo("failure");
             assertThat(zeroSaveReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
 
             servlet.when(ServletActionContext::getRequest).thenReturn(letterReq);
             servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(letterReq)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isNull();
+            assertThat(new Frm2Action().execute()).isEqualTo("failure");
+            assertThat(letterReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
             assertThat(factory.constructed()).hasSize(2);
         }
     }
