@@ -15,6 +15,7 @@ path = [
   "*.txt",
   "*.json",
   "ci/*",
+  "ci/wsdl/**",
   "ci/cleanroom/*",
   "ci/cleanroom/tests/**",
   "ci/cleanroom/workflows/**",

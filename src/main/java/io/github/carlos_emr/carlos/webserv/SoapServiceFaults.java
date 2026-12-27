@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 package io.github.carlos_emr.carlos.webserv;
 
 import jakarta.xml.soap.SOAPException;

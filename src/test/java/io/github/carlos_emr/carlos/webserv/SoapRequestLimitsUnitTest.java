@@ -1,6 +1,8 @@
 /*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
- * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Adapted from SpringWsBusLimitsUnitTest.java.
  */
 package io.github.carlos_emr.carlos.webserv;
 
