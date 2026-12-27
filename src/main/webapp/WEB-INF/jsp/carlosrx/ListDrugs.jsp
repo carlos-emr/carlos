@@ -366,10 +366,15 @@
             (function() {
                 var element = document.getElementById('hidecpp_${profileDrugId}');
                 if (element) {
-                    if (RxHideCpp.isPending('${profileDrugId}')) element.disabled = true;
+                    const longTerm = element.closest('tr').querySelector('.drug-maintenance-switch-input');
+                    if (RxHideCpp.isPending('${profileDrugId}')) {
+                        element.disabled = true;
+                        longTerm.disabled = true;
+                    }
                     // RxHideCpp (carlosrx/js/rx-hide-cpp.js, loaded by SearchDrug3.jsp) restores
                     // the stored state and says so when the save is refused or fails (#5001).
                     element.addEventListener('change', function () {
+                        longTerm.disabled = true;
                         var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                         RxHideCpp.save({
                             checkbox: element,
@@ -382,7 +387,7 @@
                             fetch: function (url, init) { return fetch(url, init); },
                             alert: function (message) { window.alert(message); },
                             // SearchDrug3.jsp's profile loader re-reads the stored flags.
-                            reload: typeof refreshDrugProfile === 'function' ? refreshDrugProfile : null
+                            reload: () => rxProfileLoader.refresh()
                         });
                     });
                 }

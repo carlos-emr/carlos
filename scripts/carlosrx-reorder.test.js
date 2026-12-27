@@ -139,20 +139,36 @@ test('a failed profile insertion clears partial results even on HTTP success and
     assert.deepEqual(events, [true, 'failed', false, true, false]);
 });
 
-test('a profile read overlapping a Hide from CPP write reloads the current selection after commit', async () => {
+test('Hide from CPP reloads the Long Term row version even without a concurrent view change', async () => {
     const cpp = require('../src/main/webapp/carlosrx/js/rx-hide-cpp.js');
-    assert.match(list, /if \(RxHideCpp.isPending\('\$\{profileDrugId\}'\)\) element.disabled = true/);
-    for (const view of ['same', 'loading', 'replaced']) {
-        const checkbox = {checked: true, isConnected: true, closest: () => view === 'loading'};
-        let reloads = 0;
-        const saving = cpp.save({checkbox, prescriptId: '12', reload() { reloads++; },
-            fetch: async () => ({ok: true, text: async () => 'ok'})});
-        assert.equal(cpp.isPending('12'), true);
-        assert.equal(cpp.isPending('13'), false);
-        checkbox.isConnected = view !== 'replaced';
-        assert.equal(await saving, true);
-        assert.equal(cpp.isPending('12'), false);
-        assert.equal(reloads, view === 'same' ? 0 : 1);
+    const script = list.slice(list.lastIndexOf('(function() {', list.indexOf('RxHideCpp.save(')), list.indexOf('</script>', list.indexOf('RxHideCpp.save(')));
+    for (const view of ['same', 'replaced']) {
+        let version = 1, checkbox, longTerm, posted;
+        function render() {
+            longTerm = {checked: true, dataset: {version: String(version)}};
+            checkbox = {checked: true, closest: () => ({querySelector: () => longTerm}),
+                addEventListener(name, listener) { this[name] = listener; }};
+            vm.runInNewContext(script, state);
+        }
+        const state = {
+            RxHideCpp: cpp, rxProfileLoader: {refresh: render},
+            document: {getElementById: () => checkbox, querySelector: () => null},
+            fetch: async () => { version++; return {ok: true, text: async () => 'ok'}; },
+            confirm: () => true, ctx: '', changeProfile(url, options) { posted = new URLSearchParams(options.parameters); }
+        };
+        render();
+        checkbox.change();
+        assert.equal(longTerm.disabled, true);
+        if (view === 'replaced') {
+            render();
+            assert.equal(checkbox.disabled, true);
+            assert.equal(longTerm.disabled, true);
+        }
+        await new Promise(resolve => setImmediate(resolve));
+        assert.ok(!longTerm.disabled);
+        vm.runInNewContext(page.slice(page.indexOf('function changeLt('), page.indexOf('function checkboxRevertStatus(')), state);
+        state.changeLt(longTerm, '12');
+        assert.equal(posted.get('originalVersion'), '2');
     }
 });
 

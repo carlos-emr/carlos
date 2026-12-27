@@ -25,8 +25,7 @@ var RxHideCpp = (function () {
      * @param {string} options.failureMessage shown when the change was not stored
      * @param {Function} options.fetch window.fetch
      * @param {Function} options.alert window.alert
-     * @param {Function} [options.reload] re-renders the list from the stored flags; called after any
-     *     failure, because a lost or unreadable answer can follow a save that did commit
+     * @param {Function} [options.reload] reloads stored flags and row versions after the write settles
      * @return {Promise<boolean>} whether the change was stored
      */
     function save(options) {
@@ -57,10 +56,8 @@ var RxHideCpp = (function () {
             pending.delete(options.prescriptId);
             checkbox.checked = requested;
             checkbox.disabled = false;
-            // A different view may have read the previous flag before the write committed.
-            if (!checkbox.isConnected || checkbox.closest('#drugProfile[aria-busy="true"]')) {
-                options.reload?.();
-            }
+            // Even the current view needs the new row version for the next Long Term edit.
+            options.reload?.();
             return true;
         }, function () {
             // The likely stored state until the list is re-read: a refusal (403, 4xx) wrote nothing,
