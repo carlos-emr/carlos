@@ -469,6 +469,17 @@ public final class Misc {
     }
 
     /**
+     * Turns typographic apostrophes and the acute accent sign into the plain apostrophe. Tablets and word
+     * processors type them on their own in a name such as O'Neil, and records that carry plain ASCII cannot.
+     *
+     * @param input the string to process
+     * @return the string with plain apostrophes, or null if input is null
+     */
+    public static String plainApostrophes(String input) {
+        return StringUtils.replaceChars(input, "\u2018\u2019\u02BC\u00B4", "''''");
+    }
+
+    /**
      * Returns the default value if check equals checkAgainst, otherwise returns check.
      * 
      * @param check the value to check
