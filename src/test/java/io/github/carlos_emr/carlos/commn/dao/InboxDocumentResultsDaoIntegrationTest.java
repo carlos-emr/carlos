@@ -67,6 +67,9 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private InboxResultsDao inboxResultsDao;
 
+    @Autowired
+    private SystemPreferencesDao systemPreferencesDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -185,11 +188,7 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
                 .containsExactly(String.valueOf(matchedDoc.getDocumentNo()));
 
         // 6. receivedCreated date mode uses contentdatetime formatted as yyyy-MM-dd HH:mm:ss
-        entityManager.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
-                .setParameter("name", "inboxDateSearchType").executeUpdate();
-        entityManager.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
-        entityManager.flush();
-        entityManager.clear();
+        searchByDateReceived();
 
         List<LabResultData> receivedMode = inboxResultsDao.populateDocumentResultsData(
                 provider, String.valueOf(noHinPatient.getDemographicNo()), "", "", "", "", false, 0, 10, false, null, null, null, null);
@@ -284,9 +283,8 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
     }
 
     private void searchByDateReceived() {
-        entityManager.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
-                .setParameter("name", "inboxDateSearchType").executeUpdate();
-        entityManager.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+        systemPreferencesDao.upsertPreference(
+                SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType, "receivedCreated");
         entityManager.flush();
         entityManager.clear();
     }
