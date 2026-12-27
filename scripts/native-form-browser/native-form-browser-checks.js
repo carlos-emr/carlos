@@ -4640,6 +4640,50 @@ describe('drafts and timed saves', () => {
             assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard']);
         });
 
+        it('leaves the form untouched when a draft row mixes known and unknown answers', async () => {
+            const page = await opened('river-walk', {draft: {...draft, page: 'notes',
+                rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren', gone: 'x'}}]}}});
+            await offer(page).getByRole('button', {name: 'Use them'}).click();
+            await notice(page, 'No answers were restored.').waitFor();
+            assert.deepEqual(await visible(page), ['walk']);
+            assert.equal(await field(page, 'guide').inputValue(), '');
+            assert.equal(await offer(page).count(), 1);
+            await fill(page, {guide: 'FAKE edit'});
+            await button(page, 'Save').click();
+            await saved(page);
+            const [request] = backend.bodies('nativeSave');
+            assert.equal(request.keepDraft, true);
+            assert.deepEqual(request.set, {guide: 'FAKE edit'});
+            assert.deepEqual(request.rows, {});
+        });
+
+        for (const discardFirst of [true, false]) it('serializes a draft decision and a manual save with ' +
+                (discardFirst ? 'discard' : 'save') + ' first', async () => {
+            const page = await openWalk({draft});
+            await fill(page, {guide: 'FAKE edit'});
+            const discard = offer(page).getByRole('button', {name: 'Discard them'});
+            const save = button(page, 'Save');
+            const [first, second] = discardFirst ? [discard, save] : [save, discard];
+            const held = Promise.withResolvers();
+            const kind = discardFirst ? 'nativeDraft' : 'nativeSave';
+            backend.next(kind, async carryOut => { await held.promise; return carryOut(); });
+            try {
+                await first.click();
+                await eventually(() => assert.equal(backend.bodies(kind).length, 1));
+                await second.click();
+            } finally {
+                held.resolve();
+            }
+            await saved(page);
+            await offer(page).waitFor({state: 'detached'});
+            assert.deepEqual(backend.bodies('nativeDraft').map(({action, token}) => [action, token]),
+                [['discard', discardFirst ? 'token-0' : 'token-1']]);
+            const [request] = backend.bodies('nativeSave');
+            assert.equal(request.keepDraft, discardFirst ? undefined : true);
+            assert.deepEqual(request.set, {guide: 'FAKE edit'});
+            assert.equal([...backend.forms.values()].at(-1).drafts.size, 0);
+        });
+
         it('says with the offer that the record is another one by now, and no longer than the offer stands', async () => {
             const older = {draft: {...draft, isOlder: true, notice: 'FAKE started from another version.'}, record: {id: '7', isNew: false}};
             const discarded = await opened('river-walk', older);
