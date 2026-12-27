@@ -383,7 +383,22 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.token(chart)).isNotEqualTo(firstWindow);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        mockRequest.removeParameter("chartContext");
         assertThat(action.getChartContext()).isEqualTo(firstWindow);
+    }
+
+    @Test
+    void shouldRejectAnotherChartsContextBeforeWritingAnAllergy() {
+        MockHttpServletRequest other = new MockHttpServletRequest();
+        other.setSession(mockRequest.getSession());
+        other.setParameter("demographicNo", "456");
+        ChartProgramContext.remember(other, "0");
+        mockRequest.setParameter("chartContext", ChartProgramContext.token(other));
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
+        logActionMock.verifyNoInteractions();
     }
 
     @ParameterizedTest

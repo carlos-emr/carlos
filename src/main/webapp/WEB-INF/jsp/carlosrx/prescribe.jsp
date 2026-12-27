@@ -215,7 +215,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 archivedDate=rx.getLastArchDate();
          }
 
-          if((outsideProvOhip!=null && !outsideProvOhip.equals("")) || (outsideProvName!=null && !outsideProvName.equals(""))){
+          if((outsideProvOhip!=null && !outsideProvOhip.isBlank()) || (outsideProvName!=null && !outsideProvName.isBlank())){
              isOutsideProvider=true;
          }
          else{

@@ -59,8 +59,8 @@ test('the combined profile renders external prescriptions only once so each Hide
         }
     }).select('combined');
     assert.deepEqual(locations, ['internal', 'internal', 'internal', 'external']);
-    assert.match(list, /"internal".equals\(location\) && drug.isExternal\(\)/);
-    assert.match(list, /"external".equals\(location\) && !drug.isExternal\(\)/);
+    assert.match(list, /"internal".equals\(location\) && hasOutsideProvider\(drug\)/);
+    assert.match(list, /"external".equals\(location\) && !hasOutsideProvider\(drug\)/);
 });
 
 test('Active and Expired partition the profile even after a long-term course end date', () => {
@@ -98,4 +98,15 @@ test('long-term flags cannot make suspended, new, unknown or archived medication
             assert.equal(vm.runInNewContext(expression, {drug}), !archived && (!status || status === 'CURRENT'));
         }
     }
+});
+
+test('external grouping accepts either prescriber field without displaying an OHIP number', () => {
+    const expression = list.match(/boolean hasOutsideProvider\(Drug drug\) \{\s*return ([^;]+);/)[1];
+    const org = {apache: {commons: {lang3: {StringUtils: {isNotBlank: value => !!value?.trim()}}}}};
+    for (const [name, ohip, external] of [['Outside', null, true], [null, '123', true],
+        ['Outside', '123', true], [null, null, false], [' ', '', false]]) {
+        const drug = {getOutsideProviderName: () => name, getOutsideProviderOhip: () => ohip};
+        assert.equal(vm.runInNewContext(expression, {drug, org}), external);
+    }
+    assert.match(list, /else if \(hasOutsideProvider\(prescriptDrug\)\)[^]*chartspace.chartSpace.medExternal/);
 });

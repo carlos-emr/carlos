@@ -104,6 +104,8 @@ public final class RxAddAllergy2Action extends ActionSupport {
             return NONE;
         }
 
+        // Resolve the redirect context before claiming the save or changing the chart.
+        chartContext = ChartProgramContext.token(request);
         String id = request.getParameter("ID");
 
             if (id == null || "null".equals(id)) {
@@ -334,10 +336,11 @@ public final class RxAddAllergy2Action extends ActionSupport {
 
     /** @return the originating chart window's validated token, or null for a standalone visit */
     public String getChartContext() {
-        return ChartProgramContext.token(request);
+        return chartContext;
     }
 
     private int demographicNo;
+    private String chartContext;
 
     /** DrugRef search category of a branded product, the only allergen type with a drug-code id. */
     private static final String BRAND_TYPE = String.valueOf(AllergyDrugIdentifierResolver.BRAND_TYPE_CODE);

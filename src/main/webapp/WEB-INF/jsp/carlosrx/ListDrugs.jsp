@@ -198,8 +198,8 @@
                     || ("inactive".equals(status) && activeInProfile(drug))
                     || ("true".equals(term) && !drug.isLongTerm())
                     || ("acute".equals(term) && drug.isLongTerm())
-                    || ("internal".equals(location) && drug.isExternal())
-                    || ("external".equals(location) && !drug.isExternal()));
+                    || ("internal".equals(location) && hasOutsideProvider(drug))
+                    || ("external".equals(location) && !hasOutsideProvider(drug)));
 
             DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
 
@@ -271,7 +271,7 @@
                         <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
                     </strong>
                 <% } %>
-                <% if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().isBlank()) { %>
+                <% if (hasOutsideProvider(prescriptDrug)) { %>
                     <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value='<%= prescriptDrug.getOutsideProviderName() %>'/></span>
                 <% } %>
                 <% if (xComment != null && !xComment.isBlank()) { %>
@@ -336,6 +336,8 @@
             <td class="rx-extra">
                 <% if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().isBlank()) { %>
                     <span class="external"><carlos:encode value='<%=prescriptDrug.getOutsideProviderName()%>'/></span>
+                <% } else if (hasOutsideProvider(prescriptDrug)) { %>
+                    <span class="external"><fmt:message key="chartspace.chartSpace.medExternal"/></span>
                 <% } else { %>
                     local
                 <% } %>
@@ -399,6 +401,11 @@
     }
 
 
+    private static boolean hasOutsideProvider(Drug drug) {
+        return org.apache.commons.lang3.StringUtils.isNotBlank(drug.getOutsideProviderName())
+                || org.apache.commons.lang3.StringUtils.isNotBlank(drug.getOutsideProviderOhip());
+    }
+
     // A native long-term course can outlast its end date. Imported status takes precedence.
     private static boolean activeInProfile(Drug drug) {
         return !drug.isArchived() && (drug.isCurrent()
@@ -437,7 +444,7 @@
 
         }
 
-        if (drug.getOutsideProviderName() != null && !drug.getOutsideProviderName().equals("")) {
+        if (hasOutsideProvider(drug)) {
             sb.append("external ");
         }
         return sb.toString().strip();
