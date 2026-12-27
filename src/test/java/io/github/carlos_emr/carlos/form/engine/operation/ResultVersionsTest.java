@@ -121,6 +121,8 @@ class ResultVersionsTest {
             "final, then wrong, then one without a status and one not yet final|F 4.3 500 3, W - 501 5, P 2.5 502 6, - 4.1 502 6|3 4|a later report has \"4.1\" for the same time",
             "preliminary beside one without a status|P 2.9 500 2, - 3.4 501 3|1 2|none",
             "two tests of one report|F 5.1 500 3 FAST, C 9.4 500 3 RAND|1 2|none",
+            "unobtainable beside another test|F 5.1 500 3 FAST, X - 501 5 fast, F 9.4 501 5 RAND|3|the laboratory later marked it as \"not obtainable\"",
+            "unobtainable beside the same test|F 5.1 500 3 FAST, X - 501 5 fast, F 5.1 501 5 FAST|1 3|none",
             "two tests of one report, and its correction|F 5.1 500 3 FAST, F 9.0 500 3 RAND, F 5.1 501 5 FAST, C 9.4 501 5 rand|1 3 4|the laboratory has corrected it to \"9.4\"",
             "another code in another report|F 5.1 500 3 FAST, C 9.4 501 5 RAND|none|a report has \"9.4\" for the same time, marked as \"corrected\", and it is not clear which one counts",
             "another code and wrong|F 5.1 500 3 FAST, W - 501 5 RAND|1|none",
@@ -251,6 +253,22 @@ class ResultVersionsTest {
         var results = List.of(new Version("1", "LDL", null, 1, "2.4", "mmol/L", ResultStatus.of("F"), "500"), new Version("2", "LDL", null, 1, "2.4", unit, ResultStatus.of("C"), "501"));
         var objections = ResultVersions.objections(results, _ -> Map.of("500", SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "501", SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))), ZONE);
         assertThat(objections.values()).extracting(one -> said(one.reason())).isEqualTo(reason == null ? List.of() : List.of(reason));
+    }
+
+    @Test
+    void shouldCompareOnlyTheMatchingCode_whenReportsHaveDifferentTimeZonePrecision() {
+        var rows = results("F 5.1 500 3 FAST, X - 501 5 FAST, F 9.4 501 5 RAND");
+        var earlier = SentTime.of(OffsetDateTime.parse("2026-02-03T09:00:00-05:00"));
+        var later = SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0));
+        var reports = Map.of("500", earlier, "501", later);
+
+        assertThat(issues(ResultVersions.objections(rows, _ -> reports, ZONE))).containsOnly(Map.entry("1", "withdrawn"));
+        assertThat(issues(ResultVersions.objections(rows.reversed(), _ -> reports, ZONE))).containsOnly(Map.entry("1", "withdrawn"));
+
+        // When the timestamps could overlap, only the fasting result needs review.
+        var nearby = SentTime.of(LocalDateTime.of(2026, 2, 3, 10, 0));
+        assertThat(issues(ResultVersions.objections(rows, _ -> Map.of("500", earlier, "501", nearby), ZONE)))
+                .containsOnly(Map.entry("1", "unclear"));
     }
 
     @Test

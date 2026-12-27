@@ -764,6 +764,37 @@ class RecordOpenerUnitTest {
     }
 
     @Test
+    void shouldKeepOnlyExcludedRows_whenAnEarlierDraftIsAutosavedReopenedAndSaved() throws FormRefusal {
+        site.install(WITH_ROWS);
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        var rows = Map.of("drugs", List.of(row("new-1", "drug", "FAKE drug")));
+        site.lifecycle.draft(site.user, site.session, slow, new AnswerPatch(values("note", "FAKE earlier"), rows));
+        var originalTime = site.drafts().values().iterator().next().kept();
+        OpenedForm restored = site.open(FORM, "2");
+        assertThat(restored.draft().patch()).isEqualTo(new AnswerPatch(values("note", "FAKE earlier"), Map.of()));
+
+        // Even if the clinic clock steps back, both replacement tokens must advance.
+        site.day("2026-03-10");
+        draft(restored.token(), "note", "FAKE updated");
+        assertThatThrownBy(() -> draft(slow, "note", "FAKE late"))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.CONFLICT));
+        OpenedForm reopened = site.open(FORM, "2");
+        assertThat(reopened.draft().patch()).isEqualTo(new AnswerPatch(values("note", "FAKE updated"), Map.of()));
+        var updatedTime = site.drafts().values().stream().filter(draft -> draft.base().id() == 2).findFirst().orElseThrow().kept();
+        site.save(edit(reopened.token()).set("note", "FAKE updated"));
+
+        assertThat(site.drafts().values()).singleElement().satisfies(remaining -> {
+            assertThat(remaining.patch()).isEqualTo(new AnswerPatch(Map.of(), rows));
+            assertThat(remaining.kept()).isAfter(originalTime).isBefore(updatedTime);
+        });
+        OpenedForm latest = site.open(FORM, "3");
+        assertThat(latest.draft().patch().isEmpty()).isTrue();
+        assertThat(latest.draft().notice()).contains("FAKE drugs");
+    }
+
+    @Test
     void shouldSayWhatBecameOfTheDraft_whenNothingOfItCanBeOffered() throws FormRefusal {
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
         String slow = site.open(FORM, "1").token();

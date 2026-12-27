@@ -365,7 +365,8 @@ final class ResultVersions {
     }
 
     /**
-     * An unobtainable ({@code X}) row beside a valid result in the same report says nothing about other reports.
+     * An unobtainable ({@code X}) row beside a valid result for the same laboratory code in the same report
+     * says nothing about other reports. The initial comparison may still contain several codes for one clinic type.
      * An active retraction ({@code W}, {@code D}, {@code DNS}) still takes back results in other reports even when its own
      * report also carries a replacement result.
      */
@@ -374,7 +375,8 @@ final class ResultVersions {
             return same.stream().anyMatch(other -> !other.status().isWithdrawn() && !Objects.equals(other.report(), withdrawn.report()))
                     || same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report()));
         }
-        return same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report()));
+        return same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report())
+                && other.codeKey().equals(withdrawn.codeKey()));
     }
 
     private static Objection unclear(Version other, Collection<Version> same) {

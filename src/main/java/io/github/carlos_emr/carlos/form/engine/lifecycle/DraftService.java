@@ -91,8 +91,12 @@ public class DraftService {
             discard(drafts, editor);
             return List.of();
         }
-        KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
-        if (patch.isEmpty()) return clearEditable(editor, base);
+        // The database keeps microseconds. A replacement needs a new token even within one clock tick.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+        for (KeptDraft own : opening.drafts()) {
+            if (!own.kept().isBefore(now)) now = own.kept().plus(1, ChronoUnit.MICROS);
+        }
+        if (patch.isEmpty()) return clearEditable(editor, base, null, now);
         if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         records.requireUsable(plan, user, opening.language());
         // A late draft must not come back after its answers were saved.
@@ -101,8 +105,7 @@ public class DraftService {
                 && patch.rows().entrySet().stream().allMatch(entry -> plan.groups().containsKey(entry.getKey())
                 && entry.getValue().stream().allMatch(row -> plan.groups().get(entry.getKey()).items().containsAll(row.values().keySet())));
         if (!known) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
-        // The database keeps microseconds. The moment has to be the same when it is read again.
-        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+        KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
         String fingerprint = opening.record() == null ? null : opening.record().fingerprint();
         String manifest = plan.manifest();
         AnswerPatch storedPatch = patch;
@@ -116,26 +119,24 @@ public class DraftService {
                 manifest = existing.manifest();
             }
         }
+        // A reopened editor owns only the newest draft. Leave just the excluded answers on older revisions
+        // and keep the current edits strictly newer so that reopening offers them first.
+        var own = clearEditable(editor, base, before, now);
+        if (!own.isEmpty()) now = now.plus(1, ChronoUnit.MICROS);
         var draft = new Draft(base, fingerprint, manifest, opening.day(), now, storedPatch);
         if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), draft, before == null ? null : before.kept())) {
             throw otherDraft(opening);
-        }
-        var own = new ArrayList<KeptDraft>();
-        for (KeptDraft other : opening.drafts()) {
-            if (other.equals(before)) continue;
-            // The clinician was told what is left out of it, and may still want it. A save removes it, as the offer has said.
-            if (other.isPartly()) own.add(other);
-            else discard(drafts, editor, other);
         }
         own.add(new KeptDraft(base, now, stillPartly));
         return own;
     }
 
-    /** Clear only what could be restored, even for a draft of an earlier revision whose rows could not be copied. */
-    private List<KeptDraft> clearEditable(Editor editor, RecordRef base) throws FormRefusal {
+    /** Clear only what could be restored. The draft being replaced is merged separately. */
+    private List<KeptDraft> clearEditable(Editor editor, RecordRef base, KeptDraft replacing, LocalDateTime now) throws FormRefusal {
         Opening opening = editor.opening();
         var remaining = new ArrayList<KeptDraft>();
         for (KeptDraft own : opening.drafts()) {
+            if (own.equals(replacing)) continue;
             if (!own.isPartly()) {
                 discard(drafts, editor, own);
                 continue;
@@ -150,7 +151,6 @@ public class DraftService {
                 discard(drafts, editor, own);
                 continue;
             }
-            LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
             var updated = new Draft(own.base(), existing.fingerprint(), existing.manifest(), existing.openingDay(), now, excluded);
             if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), opening.plan().id(), updated, own.kept())) {
                 throw otherDraft(opening);

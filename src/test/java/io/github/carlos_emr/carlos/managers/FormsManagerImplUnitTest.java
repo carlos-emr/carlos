@@ -22,7 +22,9 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
+import io.github.carlos_emr.carlos.eform.util.EFormBrowserPdfService;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
@@ -124,6 +126,25 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
                 .extracting(EctFormData.PatientForm::getFormId).containsExactly("11", "12");
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true))
                 .extracting(EctFormData.PatientForm::getFormId).containsExactly("11");
+    }
+
+    @Test
+    void shouldStopTheEFormPacket_whenTheInstalledReaderNoLongerOffersAnAttachmentReport() throws Exception {
+        savedForms();
+        DocumentAttachmentManager links = mock(DocumentAttachmentManager.class);
+        when(links.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of("12"));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, "123")).thenReturn(true);
+        EformDataManagerImpl packets = new EformDataManagerImpl(securityInfoManager, mock(EFormBrowserPdfService.class));
+        injectDependency(packets, "documentAttachmentManager", links);
+        injectDependency(packets, "formsManager", manager);
+        assertThat(packets.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12");
+
+        site.installFor("_form", "annual", "formAnnual");
+        assertThat(site.history().records(site.user, 123, "Annual")).extracting(entry -> entry.ref().id()).contains(12);
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true)).isEmpty();
+        assertThatThrownBy(() -> packets.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("attached form");
     }
 
     @Test

@@ -426,6 +426,20 @@ class LabResultsOperationTest {
     }
 
     @Test
+    void shouldWithdrawOnlyTheAffectedCode_whenAnotherTestSharesTheMeasurementType() throws Exception {
+        filed(1, "GLU", "5.1", "lab_no", "88", "identifier", "FAST", "olis_status", "F");
+        filed(2, "GLU", "clotted", "lab_no", "89", "identifier", "fast", "olis_status", "X");
+        filed(3, "GLU", "9.4", "lab_no", "89", "identifier", "RAND", "olis_status", "F");
+        when(reports.messages(Set.of("88", "89"))).thenReturn(Map.of(
+                "88", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 2, 9, 0)),
+                "89", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 2, 10, 0))));
+
+        assertThat(read(Map.of("codes", List.of("GLU"), "origin", "measurements")))
+                .extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"))
+                .containsExactly(tuple("1", null, "withdrawn"), tuple("3", "9.4", null));
+    }
+
+    @Test
     void shouldWithdrawEarlierFinal_whenLaterReportCombinesRetractionAndReplacement() throws Exception {
         reported(from(500, 1, "2.4", "F", false), from(501, 2, "2.4", "W", false), from(501, 3, "3.1", "F", false));
         when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of(

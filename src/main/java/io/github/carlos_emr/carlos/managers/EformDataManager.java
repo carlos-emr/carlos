@@ -126,7 +126,12 @@ public interface EformDataManager {
 
     public ArrayList<HashMap<String, ? extends Object>> getHRMDocumentsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
 
-    public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
+    /**
+     * Resolves each saved encounter form attachment in packet order.
+     * @throws PDFGenerationException if a stored number cannot be matched to exactly one form
+     */
+    public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId)
+            throws PDFGenerationException;
 
     public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient);
 

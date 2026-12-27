@@ -20,12 +20,18 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.util.EFormBrowserPdfService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
@@ -90,6 +96,44 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (mocks != null) mocks.close();
+    }
+
+    @Test
+    void shouldSkipEncounterFormHistory_whenThePacketHasNoFormLinks() throws Exception {
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of());
+        assertThat(manager.getFormsAttachedToEForm(loggedInInfo, "77", "123")).isEmpty();
+        verifyNoInteractions(formsManager);
+    }
+
+    @Test
+    void shouldPreserveLinkOrderAndDuplicates_whenEachNumberHasOneMatch() throws Exception {
+        PatientForm older = new PatientForm("formAnnual", "Annual", 11, 123);
+        PatientForm newer = new PatientForm("formAnnual", "Annual", 12, 123);
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123))
+                .thenReturn(List.of("11", "12", "11"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
+                .thenReturn(List.of(newer, older));
+        assertThat(manager.getFormsAttachedToEForm(loggedInInfo, "77", "123")).containsExactly(older, newer, older);
+    }
+
+    @Test
+    void shouldRefuseThePacket_whenTwoSourcesShareAnAttachedNumber() {
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of("11", "12"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true)).thenReturn(List.of(
+                new PatientForm("formAnnual", "Annual", 11, 123),
+                new PatientForm("formAnnual", "Annual", 12, 123),
+                new PatientForm("annual", "Annual", 12, 123)));
+        assertThatThrownBy(() -> manager.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("ambiguous").hasMessageNotContaining("12");
+    }
+
+    @Test
+    void shouldReportAPdfFailure_whenEncounterFormHistoryCannotBeRead() {
+        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of("11"));
+        HistoryUnavailable failure = new HistoryUnavailable(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, "FAKE"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true)).thenThrow(failure);
+        assertThatThrownBy(() -> manager.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasCause(failure).hasMessageNotContaining("FAKE");
     }
 
     @Test
