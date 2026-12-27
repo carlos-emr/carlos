@@ -81,18 +81,23 @@ public class EReferralWorkflowService {
         return true;
     }
 
-    /** Opaque form version for the pending message. Do not expose clinical data in the form. */
-    public static String correctionVersion(EReferralRequest request) {
-        String payload = request.getPayloadJson();
-        return request.awaitsCorrection() && payload != null && !payload.isBlank()
-                ? DigestUtils.sha256Hex(payload) : null;
+    /** One source for the partner reference on the page and the version checked on submit. */
+    public record CorrectionReview(String messageId, String version) {}
+
+    public static Optional<CorrectionReview> pendingReview(EReferralRequest request) {
+        if (request.isRevoked() || !request.awaitsCorrection()) {
+            return Optional.empty();
+        }
+        return EReferralDirectMessagingService.correctionHeaderId(request)
+                .map(id -> new CorrectionReview(id, DigestUtils.sha256Hex(request.getPayloadJson())));
     }
 
     /** Compare the submitted version with the locked row, including changes after the action's read. */
     @Transactional
     public boolean reconcileCorrection(EReferralRequest request, String providerNo, String reviewedVersion) {
         Optional<EReferralRequest> locked = lockAuthorizedRequest(request);
-        if (locked.isEmpty() || reviewedVersion == null || !reviewedVersion.equals(correctionVersion(locked.get()))) {
+        if (reviewedVersion == null || locked.flatMap(EReferralWorkflowService::pendingReview)
+                .map(CorrectionReview::version).filter(reviewedVersion::equals).isEmpty()) {
             return false;
         }
         LocalDateTime now = LocalDateTime.now(clock);

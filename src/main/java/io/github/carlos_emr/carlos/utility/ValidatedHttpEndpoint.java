@@ -51,16 +51,26 @@ public final class ValidatedHttpEndpoint {
         this.normalizedHost = normalizedHost;
     }
 
+    private record ParsedEndpoint(URI uri, String normalizedHost, boolean https) {}
+
     /**
-     * Validates an operator-configured endpoint and resolves every address exactly once.
-     *
-     * <p>Hosts explicitly listed in {@code allowlistProperty} may resolve to private addresses, but
-     * are still pinned to the validated result for the lifetime of the HTTP client.</p>
+     * Checks HTTPS endpoint syntax without DNS or network access. Delivery must still
+     * call {@link #resolve} to validate and pin the actual addresses.
      */
+    public static boolean hasValidHttpsSyntax(String endpoint) {
+        try {
+            ParsedEndpoint parsed = parse(endpoint);
+            URI uri = parsed.uri();
+            return parsed.https() && !uri.getRawAuthority().endsWith(":")
+                    && uri.getPort() != 0 && uri.getPort() <= 65535;
+        } catch (ValidationException invalid) {
+            return false;
+        }
+    }
+
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "URI schemes and DNS host labels are protocol identifiers; Locale.ROOT and exact case-insensitive DNS comparison do not fold user identity")
-    public static ValidatedHttpEndpoint resolve(String endpoint, String allowlistProperty)
-            throws ValidationException {
+    private static ParsedEndpoint parse(String endpoint) throws ValidationException {
         URI uri;
         try {
             uri = new URI(endpoint == null ? "" : endpoint.trim());
@@ -81,7 +91,19 @@ public final class ValidatedHttpEndpoint {
         if (host == null || host.isBlank()) {
             throw new ValidationException("The endpoint must include a host.");
         }
-        String normalizedHost = normalizeHost(host);
+        return new ParsedEndpoint(uri, normalizeHost(host), "https".equals(scheme));
+    }
+
+    /**
+     * Validates an operator-configured endpoint and resolves every address exactly once.
+     *
+     * <p>Hosts explicitly listed in {@code allowlistProperty} may resolve to private addresses, but
+     * are still pinned to the validated result for the lifetime of the HTTP client.</p>
+     */
+    public static ValidatedHttpEndpoint resolve(String endpoint, String allowlistProperty)
+            throws ValidationException {
+        ParsedEndpoint parsed = parse(endpoint);
+        String normalizedHost = parsed.normalizedHost();
 
         InetAddress[] addresses;
         try {
@@ -107,7 +129,7 @@ public final class ValidatedHttpEndpoint {
             }
         }
         return new ValidatedHttpEndpoint(
-                uri, addresses, "https".equals(scheme), normalizedHost);
+                parsed.uri(), addresses, parsed.https(), normalizedHost);
     }
 
     /**

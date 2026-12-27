@@ -39,8 +39,8 @@ import java.util.Set;
  * FHIR R4 {@code ServiceRequest} lifecycle and optional link to OSCAR 19
  * {@code consultationRequests}.
  *
- * <p>On revocation ({@code revoke-service-request}), {@link #payloadJson} MUST be atomically
- * erased (set to {@code null}) while non-PHI tombstone metadata ({@code fhirServiceRequestId},
+ * <p>On revocation ({@code revoke-service-request}), {@link #payloadJson} and {@link #reconciliationHcn}
+ * MUST be atomically erased (set to {@code null}) while non-PHI tombstone metadata ({@code fhirServiceRequestId},
  * {@code status = REVOKED}, {@code revoked = true}, {@code revokedAt}) is preserved.</p>
  *
  * <p>{@link #toString()} strictly omits {@code payloadJson} and patient-identifying values.</p>
@@ -125,6 +125,10 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     @Column(name = "payload_json", columnDefinition = "MEDIUMTEXT")
     private String payloadJson;
+
+    /** Ontario health number verified on the latest correction, independent of subsequent status messages. */
+    @Column(name = "reconciliation_hcn", length = 10)
+    private String reconciliationHcn;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -299,6 +303,14 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setPayloadJson(String payloadJson) {
         this.payloadJson = payloadJson;
+    }
+
+    public String getReconciliationHcn() {
+        return reconciliationHcn;
+    }
+
+    public void setReconciliationHcn(String reconciliationHcn) {
+        this.reconciliationHcn = reconciliationHcn;
     }
 
     public LocalDateTime getCreatedAt() {

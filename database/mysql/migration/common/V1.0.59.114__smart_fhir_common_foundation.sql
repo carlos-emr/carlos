@@ -33,9 +33,12 @@ ALTER TABLE demographic
 
 -- Ontario only. Retain a visit request across Task updates and the latest
 -- workflow status while a correction is waiting for clinician review.
+-- Keep the correction's verified patient identifier with the revocable
+-- clinical record, never in the operational delivery log.
 ALTER TABLE IF EXISTS ereferral_request
     ADD COLUMN IF NOT EXISTS needs_in_person_visit TINYINT(1) NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS status_after_correction VARCHAR(32) DEFAULT NULL;
+    ADD COLUMN IF NOT EXISTS status_after_correction VARCHAR(32) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS reconciliation_hcn VARCHAR(10) DEFAULT NULL;
 
 CREATE TABLE IF NOT EXISTS `fhir_smart_client` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,

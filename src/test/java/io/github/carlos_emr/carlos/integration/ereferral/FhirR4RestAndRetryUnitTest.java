@@ -889,7 +889,10 @@ class FhirR4RestAndRetryUnitTest {
         @ParameterizedTest
         @NullAndEmptySource
         @ValueSource(strings = {"   ", "/gateway/pccg", "http://partner.example.test/fhir",
-                "//partner.example.test/fhir", "https:/bad"})
+                "//partner.example.test/fhir", "https:/bad", "https://", "https://partner.example.test/fhir?tenant=on",
+                "https://partner.example.test/fhir#fragment", "https://user@partner.example.test/fhir",
+                "https://partner.example.test:/fhir", "https://partner.example.test:0/fhir",
+                "https://partner.example.test:65536/fhir"})
         void shouldSkipDirectRetry_whenEndpointIsMissingRelativeOrInvalid(String endpoint) {
             config.setPccgEndpointUrl(endpoint);
 
@@ -1018,6 +1021,8 @@ class FhirR4RestAndRetryUnitTest {
         when(fakeEndpoint.isHttps()).thenReturn(true);
         try (var mockedEndpoint = org.mockito.Mockito.mockStatic(
                 io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint.class)) {
+            mockedEndpoint.when(() -> io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint
+                    .hasValidHttpsSyntax(cfg.getPccgEndpointUrl())).thenReturn(true);
             mockedEndpoint.when(() -> io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint.resolve(any(), any()))
                     .thenReturn(fakeEndpoint);
 

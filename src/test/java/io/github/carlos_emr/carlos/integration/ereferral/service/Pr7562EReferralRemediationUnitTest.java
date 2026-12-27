@@ -454,9 +454,15 @@ class Pr7562EReferralRemediationUnitTest {
             ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(
                     sec, onAvail, reqDao, workflow);
             reqRow.beginCorrectionReview();
-            reqRow.setPayloadJson("FAKE correction");
+            reqRow.setPayloadJson("""
+                    {"resourceType":"Bundle","type":"message","entry":[
+                      {"resource":{"resourceType":"MessageHeader","id":"FAKE-source-message",
+                        "eventCoding":{"code":"notify-data-correction"}}},
+                      {"resource":{"resourceType":"ServiceRequest","id":"FAKE-sr-mut","status":"active","intent":"order"}}
+                    ]}
+                    """);
             rec.setServiceRequestId("FAKE-sr-mut");
-            rec.setCorrectionVersion(EReferralWorkflowService.correctionVersion(reqRow));
+            rec.setCorrectionVersion(EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version());
             rec.execute();
             assertThat(r2.getStatus()).isEqualTo(303);
             assertThat(txCommits.get()).isEqualTo(2);

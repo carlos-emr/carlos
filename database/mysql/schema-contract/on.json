@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "3d0ed7555e001db808e10546cdbb7f0e17e6c8818e5a087451cdd86c4eb6b823",
+ "migration_sha256": "03bc20a371186226ff4f550c7604193b288c8ded078ffb6c2c6ef9126f9dc3f7",
  "province": "on",
  "schema": {
   "checks": [
@@ -30059,6 +30059,18 @@
     "utf8mb4_general_ci",
     null,
     5
+   ],
+   [
+    "ereferral_request",
+    "reconciliation_hcn",
+    "varchar(10)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    20
    ],
    [
     "ereferral_request",

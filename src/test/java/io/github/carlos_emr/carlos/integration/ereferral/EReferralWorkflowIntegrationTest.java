@@ -156,7 +156,8 @@ class EReferralWorkflowIntegrationTest {
             requests.persist(request);
             assertStatusSearchMatchesRead(requests, request);
             var workflow = context.getBean(EReferralWorkflowService.class);
-            String reviewedVersion = EReferralWorkflowService.correctionVersion(request);
+            String reviewedVersion = EReferralWorkflowService.pendingReview(request)
+                    .map(EReferralWorkflowService.CorrectionReview::version).orElse(null);
             BooleanSupplier transition = convert
                     ? () -> workflow.convertToReferral(request, "999998")
                     : () -> workflow.reconcileCorrection(request, "999998", reviewedVersion);

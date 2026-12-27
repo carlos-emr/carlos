@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.model;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
+import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -44,7 +45,6 @@ public class EReferralConfig extends AbstractModel<Integer> implements Serializa
     private static final long serialVersionUID = 1L;
 
     public static final int SINGLETON_ID = 1;
-    private static final String HTTPS_PREFIX = "https://";
 
     @Id
     @Column(name = "id", nullable = false)
@@ -149,14 +149,14 @@ public class EReferralConfig extends AbstractModel<Integer> implements Serializa
     /**
      * Returns the explicitly configured HTTPS endpoint for direct staging and retries.
      * Relative PCCG paths belong to the provincial gateway. Browser launch origins
-     * are never delivery destinations. The transport validates the full URL before sending.
+     * are never delivery destinations. The transport checks DNS at delivery time.
      */
     public Optional<String> directPartnerEndpoint() {
         if (!enabled || !directMessagingEnabled || pccgEndpointUrl == null) {
             return Optional.empty();
         }
         String endpoint = pccgEndpointUrl.trim();
-        return endpoint.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length())
+        return ValidatedHttpEndpoint.hasValidHttpsSyntax(endpoint)
                 ? Optional.of(endpoint) : Optional.empty();
     }
 

@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -261,6 +262,10 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return trimmed;
         }
         originValidator.validateHttpsUri(trimmed, "pccg_endpoint_url");
+        if (!ValidatedHttpEndpoint.hasValidHttpsSyntax(trimmed)) {
+            throw new io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException(
+                    400, "invalid_request", "Invalid direct pccg_endpoint_url");
+        }
         return trimmed;
     }
 

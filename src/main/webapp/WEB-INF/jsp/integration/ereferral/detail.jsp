@@ -87,6 +87,14 @@
             </c:if>
 
             <c:if test="${ereferralCanWrite}">
+                <c:if test="${ereferralCanReconcile}">
+                    <div class="alert alert-info" id="correction-review">
+                        <fmt:message key="ereferral.detail.correctionReview"/>
+                        <div><fmt:message key="ereferral.admin.deadLetter.headerId"/>
+                            <strong><carlos:encode value="${ereferralCorrectionMessageId}"/></strong>
+                        </div>
+                    </div>
+                </c:if>
                 <div class="d-flex gap-2">
                     <c:if test="${ereferralCanConvert}">
                         <form method="post" action="<c:url value='/ereferral/convertToReferral'/>">
@@ -100,7 +108,7 @@
                         <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>">
                             <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
                             <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(ereferralCorrectionVersion)}">
-                            <button type="submit" class="btn btn-outline-info btn-sm">
+                            <button type="submit" class="btn btn-outline-info btn-sm" aria-describedby="correction-review">
                                 <fmt:message key="ereferral.btn.reconcileCorrection"/>
                             </button>
                         </form>

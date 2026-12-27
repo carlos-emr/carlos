@@ -94,18 +94,22 @@ class SmartReferralDaoMariaDbIntegrationTest {
                     + "VALUES ('fake-sr', 1001, '999998', 'EREFERRAL', 'completed', 'completed', NOW(3))");
             var migration = new ResourceDatabasePopulator(new ClassPathResource(COMMON));
             migration.execute(database.dataSource());
-            assertThat(jdbc.queryForMap("SELECT status, status_after_correction FROM ereferral_request"))
-                    .containsEntry("status", "completed").containsEntry("status_after_correction", null);
+            assertThat(jdbc.queryForMap("SELECT status, status_after_correction, reconciliation_hcn FROM ereferral_request"))
+                    .containsEntry("status", "completed").containsEntry("status_after_correction", null)
+                    .containsEntry("reconciliation_hcn", null);
             assertThat(jdbc.queryForObject("SELECT needs_in_person_visit FROM ereferral_request", Boolean.class))
                     .isFalse();
 
             jdbc.update("UPDATE ereferral_request SET needs_in_person_visit=1, status='data-correction-pending', "
-                    + "status_after_correction='on-hold' WHERE fhir_service_request_id='fake-sr'");
+                    + "status_after_correction='on-hold', reconciliation_hcn='0123456789' "
+                    + "WHERE fhir_service_request_id='fake-sr'");
             migration.execute(database.dataSource());
             assertThat(jdbc.queryForObject("SELECT needs_in_person_visit FROM ereferral_request", Boolean.class))
                     .isTrue();
-            assertThat(jdbc.queryForMap("SELECT status, task_status, status_after_correction FROM ereferral_request"))
+            assertThat(jdbc.queryForMap("SELECT status, task_status, status_after_correction, reconciliation_hcn "
+                    + "FROM ereferral_request"))
                     .containsEntry("status", "data-correction-pending")
+                    .containsEntry("reconciliation_hcn", "0123456789")
                     .containsEntry("status_after_correction", "on-hold")
                     .containsEntry("task_status", "completed");
         }

@@ -49,8 +49,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -93,6 +95,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -738,11 +741,86 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         request.setDemographicNo(1001);
         request.setStatus("active");
         request.setPayloadJson(payload);
-        EReferralMessageLog notification = new EReferralMessageLog();
-        notification.setOutcome(EReferralMessageLog.OUTCOME_IN_FLIGHT);
-        msgLogStore.put("mh-rec-first", notification);
+        EReferralMessageLog notification = stageReconciliation(request);
         return messagingService.verifiedReconciliationSubject(request, configDao.findSingleton().orElseThrow(),
-                "mh-rec-first");
+                notification.getMessageHeaderId());
+    }
+
+    private EReferralMessageLog stageReconciliation(EReferralRequest request) {
+        request.setStatus(request.workflowStatus());
+        EReferralMessageLog notification = new EReferralMessageLog();
+        notification.setMessageHeaderId(EReferralMessageLog.RECONCILIATION_HEADER_PREFIX + "first");
+        notification.setEventCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
+        notification.setServiceRequestRef(request.getFhirServiceRequestId());
+        notification.setOutcome(EReferralMessageLog.OUTCOME_IN_FLIGHT);
+        msgLogStore.put(notification.getMessageHeaderId(), notification);
+        return notification;
+    }
+
+    private EReferralRequest acceptCorrectionWithCard() {
+        addReferralForPatient("1001");
+        Patient patient = buildFakePatient("external");
+        patient.getIdentifierFirstRep().setValue("9991-112-222 AB");
+        Bundle message = correction(new Reference("Patient/external"), patient);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), "fake-client", "999998", 1001, "corr-review");
+        EReferralRequest request = requestStore.get("fake-sr");
+        assertThat(request.getReconciliationHcn()).isEqualTo(CANARY_HIN);
+        assertThat(request.toString()).doesNotContain(CANARY_HIN);
+        return request;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSendReviewedCardAndLatestStatus_whenHoldWithoutCardArrivesBeforeDelivery(boolean legacy) {
+        EReferralRequest request = acceptCorrectionWithCard();
+        if (legacy) {
+            request.setReconciliationHcn(null);
+        }
+        EReferralMessageLog notification = stageReconciliation(request);
+        String hold = updateServiceRequest(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        assertThat(request.getReconciliationHcn()).isEqualTo(CANARY_HIN);
+        assertThat(request.getPayloadJson()).isEqualTo(hold).doesNotContain(CANARY_HIN);
+        configDao.findSingleton().orElseThrow().setPccgEndpointUrl("https://partner.example.test/fhir");
+        var transport = mock(EReferralOutboundTransport.class);
+        var handler = new EReferralOutboundRetryDeliveryHandler(
+                transport, configDao, requestDao, communicationDao, messagingService);
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
+                new EReferralOutboundTransport.DeliveryResult(
+                        true, 200, notification.getMessageHeaderId(), null, null, null, false));
+
+        assertThat(handler.attemptRedelivery(notification).delivered()).isTrue();
+        var sent = ArgumentCaptor.forClass(Bundle.class);
+        verify(transport).redeliverViaDirectPartnerWithoutLogging(any(), any(), sent.capture(), any());
+        ServiceRequest order = (ServiceRequest) sent.getValue().getEntry().get(1).getResource();
+        assertThat(order.getStatus()).isEqualTo(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        assertThat(order.getSubject().getIdentifier().getValue()).isEqualTo(CANARY_HIN);
+    }
+
+    @Test
+    void shouldRejectBoundCard_whenChartChangesAfterReview() {
+        EReferralRequest request = acceptCorrectionWithCard();
+        EReferralMessageLog notification = stageReconciliation(request);
+        chart.setHin("2223334444");
+        assertThatThrownBy(() -> messagingService.verifiedReconciliationSubject(
+                request, configDao.findSingleton().orElseThrow(), notification.getMessageHeaderId()))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                        ex -> assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_HCN_MISMATCH"));
+    }
+
+    @Test
+    void shouldClearEarlierBinding_whenReplacementCorrectionOmitsCard() {
+        EReferralRequest request = acceptCorrectionWithCard();
+        Bundle replacement = correction(new Reference("Patient/1001"), null);
+        replacement.getEntryFirstRep().getResource().setId("mh-replacement");
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(replacement), "fake-client", "999998", 1001, "corr-replace");
+        assertThat(request.getReconciliationHcn()).isNull();
+        EReferralMessageLog notification = stageReconciliation(request);
+        assertThatThrownBy(() -> messagingService.verifiedReconciliationSubject(
+                request, configDao.findSingleton().orElseThrow(), notification.getMessageHeaderId()))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                        ex -> assertThat(ex.getErrorCategory()).isEqualTo("MISSING_ONTARIO_HCN"));
     }
 
     @Test
@@ -757,12 +835,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     @Test
     void shouldRejectClaimedNotification_whenNewerCorrectionHasAlreadyBeenReconciled() {
-        EReferralRequest request = new EReferralRequest();
-        request.setFhirServiceRequestId("fake-sr");
-        request.setDemographicNo(1001);
-        request.setStatus("active");
-        request.setPayloadJson(EReferralMessageBundleBuilder.encode(
-                correction(new Reference("Patient/external"), buildFakePatient("external"))));
+        EReferralRequest request = acceptCorrectionWithCard();
+        stageReconciliation(request);
         EReferralMessageLog older = new EReferralMessageLog();
         older.setOutcome(EReferralMessageLog.OUTCOME_CANCELLED);
         msgLogStore.put("mh-rec-older", older);
@@ -773,8 +847,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"NOTIFY_DATA_CORRECTION, true", "NOTIFY_UPDATE_SERVICE_REQUEST, false"})
-    void shouldReturnOnlyVerifiedOntarioCard_whenSuppliedOnSubjectOrPatient(EReferralEventCode event, boolean bundled) {
+    @ValueSource(booleans = {true, false})
+    void shouldVerifyLegacyCorrection_whenCardSuppliedOnSubjectOrPatient(boolean bundled) {
         Patient patient = bundled ? buildFakePatient("external") : null;
         Reference subject = bundled ? new Reference("Patient/external") : new Reference();
         subject.setDisplay(CANARY_NAME);
@@ -782,7 +856,6 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         card.setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("9991-112-222 AB")
                 .setUse(Identifier.IdentifierUse.OFFICIAL);
         Bundle message = correction(subject, patient);
-        ((MessageHeader) message.getEntryFirstRep().getResource()).getEventCoding().setCode(event.getCode());
         chart.setHcType("CA-ON");
         Reference result = reconciliationSubject(EReferralMessageBundleBuilder.encode(message));
 
@@ -792,6 +865,14 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(result.getIdentifier().getSystem()).isEqualTo(EReferralEventCode.ONTARIO_HCN_SYSTEM);
         assertThat(result.getIdentifier().getValue()).isEqualTo(CANARY_HIN);
         assertThat(result.getIdentifier().hasUse()).isFalse();
+    }
+
+    @Test
+    void shouldRejectUnboundReconciliation_whenOnlyLaterUpdateSuppliesCard() {
+        Bundle update = correction(new Reference("Patient/external"), buildFakePatient("external"));
+        ((MessageHeader) update.getEntryFirstRep().getResource()).getEventCoding()
+                .setCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
+        assertReconciliationRejected(EReferralMessageBundleBuilder.encode(update));
     }
 
     private static List<Bundle> unverifiableCorrections() {
@@ -1624,6 +1705,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(dcBundle), "fake-client", "999998", 1001, "corr-10");
         assertThat(requestStore.get(srId).getStatus()).isEqualTo("data-correction-pending");
+        assertThat(requestStore.get(srId).getReconciliationHcn()).isEqualTo(CANARY_HIN);
 
         // 11. revoke-service-request -> MANDATORY ATOMIC PHI ERASURE
         Bundle revokeBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
@@ -1642,6 +1724,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(tomb.isInPersonVisitRequired()).isFalse();
         assertThat(tomb.getRevokedAt()).isNotNull();
         assertThat(tomb.getPayloadJson()).isNull();
+        assertThat(tomb.getReconciliationHcn()).isNull();
 
         for (EReferralCommunication c : commStore.values()) {
             assertThat(c.isPayloadRedacted()).isTrue();

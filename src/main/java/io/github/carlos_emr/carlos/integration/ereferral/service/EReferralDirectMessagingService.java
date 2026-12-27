@@ -327,6 +327,10 @@ public class EReferralDirectMessagingService {
     }
 
     private ParsedMessage parseMessage(String rawJson) {
+        return parseMessage(rawJson, maxPayloadBytes);
+    }
+
+    private static ParsedMessage parseMessage(String rawJson, int maxPayloadBytes) {
         if (rawJson == null || rawJson.isBlank()) {
             throw new EReferralMessageValidationException(
                     400, ISSUE_REQUIRED, "EMPTY_PAYLOAD", "FHIR message Bundle body is required");
@@ -370,10 +374,38 @@ public class EReferralDirectMessagingService {
         return new ParsedMessage(bundle, header, eventCode);
     }
 
+    /** Identify the exact partner message a clinician must reconcile with the source record. */
+    static Optional<String> correctionHeaderId(EReferralRequest request) {
+        try {
+            return Optional.of(extractResourceId(storedCorrection(request).header()));
+        } catch (EReferralMessageValidationException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    /** The stored payload may have been replaced by an ordinary status update after review. */
+    private static ParsedMessage storedCorrection(EReferralRequest request) {
+        ParsedMessage message;
+        try {
+            message = parseMessage(request.getPayloadJson(), HARD_MAX_PAYLOAD_BYTES);
+        } catch (EReferralMessageValidationException invalid) {
+            throw new EReferralMessageValidationException(422, "structure", "INVALID_STORED_MESSAGE",
+                    "Stored referral message requires review");
+        }
+        if (message.event() != EReferralEventCode.NOTIFY_DATA_CORRECTION) {
+            throw subjectMismatch();
+        }
+        validateMessageFocus(message.bundle(), message.header(), EReferralEventCode.BundleFamily.SERVICE_REQUEST);
+        ServiceRequest order = requireFirstResource(message.bundle(), ServiceRequest.class, ERR_MISSING_SR);
+        if (!requireBoundedResourceId(order, ERR_MISSING_SR_ID).equals(request.getFhirServiceRequestId())) {
+            throw subjectMismatch();
+        }
+        return message;
+    }
+
     /**
-     * Recheck the stored message against today's chart before sending a status notification.
-     * A logical Patient reference uses only a health number the sender already provided.
-     * Bundle-local references cannot be reused in a different message.
+     * Recheck the health number supplied with the reviewed correction against today's chart.
+     * Routine status updates can replace the payload while delivery is pending.
      */
     public Reference verifiedReconciliationSubject(EReferralRequest request, EReferralConfig config, String headerId) {
         // A worker may have claimed an older notification before a second correction was
@@ -386,32 +418,29 @@ public class EReferralDirectMessagingService {
             throw new EReferralMessageValidationException(409, ISSUE_CONFLICT, "RECONCILIATION_SUPERSEDED",
                     "This reconciliation notification is no longer pending");
         }
-        ParsedMessage message;
-        try {
-            message = parseMessage(request.getPayloadJson());
-        } catch (EReferralMessageValidationException invalid) {
-            throw new EReferralMessageValidationException(422, "structure", "INVALID_STORED_MESSAGE",
-                    "Stored referral message requires review");
-        }
-        Bundle bundle = message.bundle();
-        if (message.event() != EReferralEventCode.NOTIFY_DATA_CORRECTION
-                && message.event() != EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST) {
-            throw subjectMismatch();
-        }
-        validateMessageFocus(bundle, message.header(), EReferralEventCode.BundleFamily.SERVICE_REQUEST);
-        ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         Integer chart = request.getDemographicNo();
-        if (chart == null || chart <= 0
-                || !requireBoundedResourceId(sr, ERR_MISSING_SR_ID).equals(request.getFhirServiceRequestId())) {
+        if (chart == null || chart <= 0) {
             throw subjectMismatch();
         }
-        ReferralPatient patient = verifyReferralPatient(bundle, chart, resolveLocalEndpoints(config).resourceBase());
+        String hcn = request.getReconciliationHcn();
+        if (hcn != null) {
+            verifyExplicitDemographicMatchesHcn(chart, hcn);
+        } else {
+            hcn = verifiedLegacyCorrectionHcn(request, resolveLocalEndpoints(config).resourceBase());
+        }
+        return new Reference().setType("Patient").setIdentifier(
+                new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(hcn));
+    }
+
+    /** Only an intact correction can supply a missing pre-upgrade binding. */
+    private String verifiedLegacyCorrectionHcn(EReferralRequest request, String resourceBase) {
+        ReferralPatient patient = verifyReferralPatient(storedCorrection(request).bundle(),
+                request.getDemographicNo(), resourceBase);
         if (patient.hcn() == null) {
             throw new EReferralMessageValidationException(422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN",
                     "Reconciliation requires a verified patient identifier from the stored message");
         }
-        return new Reference().setType("Patient").setIdentifier(
-                new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(patient.hcn()));
+        return patient.hcn();
     }
 
     private ProcessMessageResult processInboundInternal(
@@ -657,6 +686,15 @@ public class EReferralDirectMessagingService {
             entity.applyRelatedStatus(truncate(nextStatus, MAX_STATUS_LEN));
         }
         if (!entity.awaitsCorrection()) {
+            // A pre-upgrade correction may have been reviewed after migration. Verify its
+            // identifier before replacing the only remaining copy with a later status notice.
+            if (entity.getReconciliationHcn() == null && !EReferralRequest.isTerminalStatus(entity.getStatus())) {
+                try {
+                    entity.setReconciliationHcn(verifiedLegacyCorrectionHcn(entity, endpoints.resourceBase()));
+                } catch (EReferralMessageValidationException unbound) {
+                    // Keep the binding absent. A later update cannot supply the reviewed identifier.
+                }
+            }
             entity.setPayloadJson(rawJson);
         }
         entity.setLastUpdateUser(actor);
@@ -724,10 +762,11 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot apply data correction to a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot apply data correction to a terminal ServiceRequest");
-        verifyReferralPatient(bundle, entity.getDemographicNo(), endpoints.resourceBase());
+        ReferralPatient patient = verifyReferralPatient(bundle, entity.getDemographicNo(), endpoints.resourceBase());
 
         // Record pending data-correction payload & review flag without auto-overwriting patient chart demographics.
         entity.setPayloadJson(rawJson);
+        entity.setReconciliationHcn(patient.hcn());
         entity.beginCorrectionReview();
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);

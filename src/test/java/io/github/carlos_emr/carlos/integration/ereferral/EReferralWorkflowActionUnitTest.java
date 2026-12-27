@@ -24,12 +24,15 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
@@ -37,6 +40,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -49,6 +54,7 @@ import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -108,7 +114,13 @@ class EReferralWorkflowActionUnitTest {
         request.setMethod("GET");
         referral.setWorkflowKind(kind);
         referral.setStatus(status);
-        referral.setPayloadJson("FAKE correction");
+        referral.setPayloadJson("""
+                    {"resourceType":"Bundle","type":"message","entry":[
+                      {"resource":{"resourceType":"MessageHeader","id":"FAKE-source-message",
+                        "eventCoding":{"code":"notify-data-correction"}}},
+                      {"resource":{"resourceType":"ServiceRequest","id":"FAKE-workflow","status":"active","intent":"order"}}
+                    ]}
+                    """);
         referral.setRevoked(revoked);
         when(security.hasPrivilege(staff, SmartPrivileges.CON, "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(staff, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
@@ -130,11 +142,74 @@ class EReferralWorkflowActionUnitTest {
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(canSend);
         assertThat(request.getAttribute("ereferralCanConvert")).isEqualTo(canConvert);
         assertThat(request.getAttribute("ereferralCanReconcile")).isEqualTo(canReconcile);
+        assertThat(request.getAttribute("ereferralCorrectionMessageId")).isEqualTo(
+                canReconcile ? "FAKE-source-message" : null);
         assertThat(request.getAttribute("ereferralCorrectionVersion")).isEqualTo(
-                canReconcile ? EReferralWorkflowService.correctionVersion(referral) : null);
+                canReconcile ? EReferralWorkflowService.pendingReview(referral).orElseThrow().version() : null);
         config.setPccgEndpointUrl("/gateway");
         assertThat(action.execute()).isEqualTo("success");
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(false);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://partner.example.test/fhir?tenant=on, 400, false",
+            "https://partner.example.test/fhir?,          400, false",
+            "/gateway/pccg/v1,                            303, false",
+            "hTtPs://partner.example.test:8443/Fhir,      303, true"
+    })
+    void shouldValidateDirectEndpointBeforeSavingSettings(String endpoint, int status, boolean direct)
+            throws IOException {
+        request.setMethod("POST");
+        when(security.hasPrivilege(staff, SmartPrivileges.EREFERRAL_ADMIN, "w", (String) null)).thenReturn(true);
+        var settings = mock(EReferralConfigDao.class);
+        var config = new EReferralConfig();
+        when(settings.findSingletonForUpdate()).thenReturn(Optional.of(config));
+        var action = new SaveEReferralSettings2Action(security, availability, settings, null, null, null);
+        action.setTransactionManager(null);
+        action.setEnabled(true);
+        action.setDirectMessagingEnabled(true);
+        action.setPccgEndpointUrl(endpoint);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        if (status == 400) {
+            verifyNoInteractions(settings);
+        } else {
+            verify(settings).merge(config);
+            assertThat(config.getPccgEndpointUrl()).isEqualTo(endpoint);
+            assertThat(config.directPartnerEndpoint().isPresent()).isEqualTo(direct);
+        }
+    }
+
+    @Test
+    void shouldRejectClarificationWithoutRecordingIt_whenLegacyEndpointHasQuery() throws IOException {
+        request.setMethod("POST");
+        when(security.hasPrivilege(staff, SmartPrivileges.CON, "w", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(staff, SmartPrivileges.CON, "w", "1001")).thenReturn(true);
+        referral.setStatus("active");
+        when(requests.findByFhirServiceRequestIdForUpdate("FAKE-workflow")).thenReturn(Optional.of(referral));
+        var config = new EReferralConfig();
+        config.setEnabled(true);
+        config.setDirectMessagingEnabled(true);
+        config.setPccgEndpointUrl("https://partner.example.test/fhir?tenant=on");
+        var settings = mock(EReferralConfigDao.class);
+        when(settings.findSingleton()).thenReturn(Optional.of(config));
+        var communications = mock(EReferralCommunicationDao.class);
+        var messages = mock(EReferralMessageLogDao.class);
+        var action = new SendEReferralMessage2Action(
+                security, availability, settings, requests, communications, messages, null);
+        action.setTransactionManager(null);
+        action.setCaseManagementManager(programs);
+        action.setServiceRequestId("FAKE-workflow");
+        action.setMessageText("FAKE clarification");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(settings).findSingleton();
+        verifyNoInteractions(communications, messages);
     }
 
     @ParameterizedTest

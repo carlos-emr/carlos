@@ -174,9 +174,10 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralCanConvert", canTransition
                 && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())
                 && !EReferralRequest.isTerminalStatus(entity.getStatus()));
-        String correctionVersion = canTransition ? EReferralWorkflowService.correctionVersion(entity) : null;
-        request.setAttribute("ereferralCanReconcile", correctionVersion != null);
-        request.setAttribute("ereferralCorrectionVersion", correctionVersion);
+        var review = canTransition ? EReferralWorkflowService.pendingReview(entity).orElse(null) : null;
+        request.setAttribute("ereferralCanReconcile", review != null);
+        request.setAttribute("ereferralCorrectionMessageId", review != null ? review.messageId() : null);
+        request.setAttribute("ereferralCorrectionVersion", review != null ? review.version() : null);
         return SUCCESS;
     }
 

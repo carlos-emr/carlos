@@ -167,6 +167,7 @@ public class EReferralRevocationService {
         }
 
         EReferralRequest req = foundOpt.get();
+        req.setReconciliationHcn(null);
         if (req.isRevoked()) {
             // Repair late writes from earlier deployments without resending a revocation.
             int communications = communicationDao.eraseMessageTextByRequestId(req.getId(), now, actorUser);
