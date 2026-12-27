@@ -559,6 +559,13 @@ class TestTheDdlParser(unittest.TestCase):
         schema.feed(ddl)
         return schema
 
+    def test_alter_table_if_exists_only_changes_profiles_with_the_table(self):
+        ddl = ("ALTER TABLE IF EXISTS ereferral_request "
+               "ADD COLUMN IF NOT EXISTS needs_in_person_visit TINYINT(1) NOT NULL DEFAULT 0;")
+        ontario = self.parse("CREATE TABLE ereferral_request (id BIGINT);" + ddl)
+        self.assertEqual(list(ontario.tables["ereferral_request"]), ["id", "needs_in_person_visit"])
+        self.assertEqual(self.parse(ddl).tables, {})
+
     def test_a_backticked_reserved_word_is_a_column_not_a_constraint(self):
         # MySQL requires the quoting precisely so a column may be called
         # `key`; O19 has one (phr_document_ext.`key`)
@@ -729,8 +736,8 @@ class TestTheDdlOracleStaysUsable(unittest.TestCase):
             self.assertNotIn("`t`", got)
 
     def test_an_alter_is_retargeted_at_the_probe_table(self):
-        got = self.mod.probe_alter("ALTER TABLE t ADD c int", "p7")
-        self.assertEqual(got, "ALTER TABLE `p7` ADD c int")
+        for sql in ("ALTER TABLE t ADD c int", "ALTER TABLE IF EXISTS `t` ADD c int"):
+            self.assertEqual(self.mod.probe_alter(sql, "p7"), "ALTER TABLE `p7` ADD c int")
 
     def test_both_oracle_failures_are_reported_not_just_the_first(self):
         """An unbuildable probe used to `return 1` before the

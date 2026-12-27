@@ -424,7 +424,7 @@ def check_expected(out):
             # changed for this exercise. Pin the reviewed successor independently of
             # the CLI under test so stale or unexpected mappings still fail the check.
             if name in ("adaptation-ledger.txt", "adaptation-ledger.json"):
-                want = want.replace("o19map-13+11e82b0d", "o19map-14+6931ec59", 1)
+                want = want.replace("o19map-13+11e82b0d", "o19map-14+4cf499e6", 1)
             got = (out / name).read_text(encoding="utf-8")
             if want != got:
                 differ = True

@@ -2,7 +2,7 @@
  "format": 9,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-14+6931ec59",
+ "SCHEMA_MAP_VERSION": "o19map-14+4cf499e6",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -2972,7 +2972,8 @@
     "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
     "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for",
     "cds_identity_hin": "generated column",
-    "cds_identity_issuer": "generated column"
+    "cds_identity_issuer": "generated column",
+    "fhir_hin": "generated column"
    }
   },
   "demographicArchive": {
@@ -15679,7 +15680,8 @@
    "pref_name",
    "cds_identity_hin",
    "cds_identity_issuer",
-   "program_id"
+   "program_id",
+   "fhir_hin"
   ],
   "demographicArchive": [
    "id",
@@ -26866,7 +26868,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-14+cade3be4",
+   "SCHEMA_MAP_VERSION": "o19map-14+069c0d3a",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -29806,7 +29808,8 @@
       "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
       "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for",
       "cds_identity_hin": "generated column",
-      "cds_identity_issuer": "generated column"
+      "cds_identity_issuer": "generated column",
+      "fhir_hin": "generated column"
      }
     },
     "demographicArchive": {
@@ -47239,7 +47242,8 @@
      "pref_name",
      "cds_identity_hin",
      "cds_identity_issuer",
-     "program_id"
+     "program_id",
+     "fhir_hin"
     ],
     "demographicArchive": [
      "id",
