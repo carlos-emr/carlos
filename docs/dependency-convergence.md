@@ -36,6 +36,17 @@ JasperReports, POI and Tomcat.
 (SLF4J, the Commons libraries, Guava and others) in the CXF, HAPI and Drools trees, which would
 turn each library bump into a list of unrelated pins.
 
+### Report and rule compilers
+
+CARLOS uses the Java 25 `jdk.compiler` module for JasperReports and Drools
+([#7430](https://github.com/carlos-emr/carlos/issues/7430)). The Enforcer execution
+`ban-ecj-compilers` bans both `jasperreports-jdt` and `drools-ecj` in every scope and
+`org.eclipse.jdt` in compile, runtime and provided scope. Embedded Tomcat still needs
+test-scope ECJ for JSPs. Tomcat also owns JSP compilation on the server.
+`scripts/check-war-container-apis.py` checks the actual WAR for compiler jars and
+repackaged classes. Remove a dependency that brings ECJ back into the application
+before regenerating the lock.
+
 ### Known downgrades
 
 `requireUpperBoundDeps` lists each reviewed downgrade it ignores, with the reason, in
@@ -47,7 +58,6 @@ turn each library bump into a list of unrelated pins.
 | `com.fasterxml.woodstox:woodstox-core` | 7.2.0 | 7.2.2 (CXF) | release-line maintenance pin holding the version this line resolved |
 | `com.github.javaparser:javaparser-core` | 3.25.10 | 3.27.0 (Drools) | release-line maintenance pin holding the version this line resolved |
 | `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |
-| `org.eclipse.jdt:ecj` | 3.21.0 (`jasperreports-jdt`) | 3.44.0 (Drools) | not yet reviewed for a move |
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |
 | `org.jboss.logging:jboss-logging` | 3.6.1.Final (Hibernate) | 3.6.3.Final (`hibernate-models`) | not yet reviewed for a move |
 

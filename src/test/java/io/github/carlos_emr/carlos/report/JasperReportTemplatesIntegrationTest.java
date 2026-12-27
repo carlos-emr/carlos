@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors.
+ */
 package io.github.carlos_emr.carlos.report;
 
 import java.io.IOException;
@@ -58,7 +61,7 @@ class JasperReportTemplatesIntegrationTest {
         }
     }
 
-    private static boolean isJasperTemplate(Path path) {
+    static boolean isJasperTemplate(Path path) {
         String name = path.toString();
         if (name.endsWith(".jrxml")) {
             return true;

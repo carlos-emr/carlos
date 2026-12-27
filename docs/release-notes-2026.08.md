@@ -9,6 +9,33 @@
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
 
+## Clinic reports and rules
+
+CARLOS now compiles JasperReports templates and Drools rules with the Java 25
+runtime compiler. Startup requires the `jdk.compiler` module, an unpacked WAR
+and a writable Tomcat work directory. JSP compilation is unchanged.
+
+Before upgrading, unpack the new WAR in a staging directory. Run this command
+from that directory with Java 25, your Tomcat installation's `lib/*` (for
+example `/usr/share/tomcat11/lib/*` on Debian/Ubuntu or `$CATALINA_HOME/lib/*`
+in a container image, so container-provided Servlet/JSP/EL APIs resolve without
+bundling them into `WEB-INF/lib`), and your own file paths. Only check trusted
+clinic files. Reports and rules can contain executable code.
+
+```sh
+java -cp 'WEB-INF/classes:WEB-INF/lib/*:/usr/share/tomcat11/lib/*' \
+  io.github.carlos_emr.carlos.report.ClinicCompilerCheck \
+  /site/label.xml /site/invoice.jrxml /site/prevention.drl
+```
+
+The check compiles each file without filling reports or firing rules. It
+prints the file name and compiler diagnostic for each failure and returns
+a nonzero status if any file fails. The JDK rejects Java imports of missing
+packages even when unused. Remove obsolete imports such as
+`net.sf.jasperreports.engine.images.*`, correct other errors and rerun the
+check before switching over. Verify flowsheet colours and recommendations
+and print a label, Rourke page and billing report with test data in staging.
+
 ## Annual review lists and prevention reminders
 
 Before replacing the old web application, [back up and transfer the clinic's
