@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.olis.ingest;
 
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -139,6 +140,7 @@ public final class OlisLaboratoryCopy {
         Map<String, List<Reading>> results = new HashMap<>();
         boolean statesCorrection = false;
         for (int i = 0; i < report.getOBRCount(); i++) {
+            if (report instanceof CMLHandler cml && !cml.canCompareOrderWithOlis(i)) return Map.of();
             List<String> orderNotes = new ArrayList<>();
             for (int k = 0; k < report.getOBRCommentCount(i); k++) {
                 orderNotes.add(comment(report.getOBRComment(i, k)));

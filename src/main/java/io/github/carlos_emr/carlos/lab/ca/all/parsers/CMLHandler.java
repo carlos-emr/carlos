@@ -48,6 +48,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -329,22 +330,18 @@ public class CMLHandler implements MessageHandler {
      */
     @Override
     public int getOBRCommentCount(int i){
-        /*try {
-            int lastOBX = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps() - 1;
-            return(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(lastOBX).getNTEReps());
-        } catch (Exception e) {*/
-        return(0);
-        // }
+        try {
+            return msg.getRESPONSE().getORDER_OBSERVATION(i).getNTEReps();
+        } catch (RuntimeException unreadable) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(unreadable);
+            return 0;
+        }
     }
 
     @Override
     public String getOBRComment(int i, int j){
-       /* try {
-            int lastOBX = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps() - 1;
-            return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(lastOBX).getNTE(j).getComment(0).getValue()));
-        } catch (Exception e) {*/
-        return("");
-        //}
+        return Hl7Utils.safeHl7String(() -> MessageHandler.commentText(
+                msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
     }
 
     /**
@@ -359,8 +356,7 @@ public class CMLHandler implements MessageHandler {
             // a bug in getNTEReps() causes it to return 1 instead of 0 so we check to make
             // sure there actually is a comment there
             if (count == 1){
-                String comment = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE().getComment(0).getValue();
-                if (comment == null)
+                if (getOBXComment(i, j, 0).isEmpty())
                     count = 0;
             }
 
@@ -372,12 +368,8 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXComment(int i, int j, int k){
-        try {
-            //int lastOBX = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps() - 1;
-            return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment(0).getValue()));
-        } catch (Exception e) {
-            return("");
-        }
+        return Hl7Utils.safeHl7String(() -> MessageHandler.commentText(
+                msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
     }
 
 
@@ -492,6 +484,28 @@ public class CMLHandler implements MessageHandler {
             return(getString(msg.getRESPONSE().getORDER_OBSERVATION(0).getORC().getOrderStatus().getValue()));
         }catch(Exception e){
             return("");
+        }
+    }
+
+    /** Final observations can still accompany a cancellation. Only compare completed CML orders with OLIS. */
+    public boolean canCompareOrderWithOlis(int i) {
+        try {
+            var order = msg.getRESPONSE().getORDER_OBSERVATION(i);
+            var orc = order.getORC();
+            // CML also sends result-only orders with no ORC or OBR status. Check each OBX separately.
+            String orderStatus = getString(orc.getOrderStatus().getValue());
+            String resultStatus = getString(order.getOBR().getResultStatus().getValue());
+            if (!Set.of("", "NW", "RE").contains(getString(orc.getOrderControl().getValue()))
+                    || !Set.of("", "F", "CM", "C").contains(orderStatus)
+                    || !Set.of("", "F", "C").contains(resultStatus)) return false;
+            // A correction to the order itself is not captured by comparing final observations.
+            if ("C".equals(orderStatus) || "C".equals(resultStatus)) {
+                return IntStream.range(0, getOBXCount(i)).anyMatch(j -> "C".equalsIgnoreCase(getOBXResultStatus(i, j)));
+            }
+            return true;
+        } catch (RuntimeException unreadable) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(unreadable);
+            return false;
         }
     }
 
@@ -745,7 +759,11 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getNteForPID() {
-    	return "";
+        var patient = msg.getRESPONSE().getPATIENT();
+        return IntStream.range(0, patient.getNTEReps())
+                .mapToObj(i -> Hl7Utils.safeHl7String(() -> MessageHandler.commentText(patient.getNTE(i).getComment())))
+                .filter(note -> !note.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
     
     

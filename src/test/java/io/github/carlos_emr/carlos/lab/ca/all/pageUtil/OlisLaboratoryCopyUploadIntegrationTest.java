@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Uploads a laboratory's file whose report OLIS has already delivered. */
 @Tag("integration")
@@ -194,6 +195,40 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"ORC", "OBX"})
+    void shouldKeepTheDirectReport_whenOnlyItHasAPatientOrOrderWarning(String followingSegment) throws Exception {
+        String warning = "NTE|1|L|Specimen compromised. Repeat test required.\r";
+        String lab = REPORT.replace(followingSegment + "|", warning + followingSegment + "|");
+        assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
+        assertThat(skipped()).isEmpty();
+        assertThat(storedMessages()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 1", "false, 0"})
+    void shouldCompareEveryPartOfTheResultNote_whenTheFirstPartMatches(boolean warning, int newReports) throws Exception {
+        remove(olisCopy);
+        String note = "\rNTE|1|L|Fasting sample";
+        olisCopy = fromOlis(FROM_OLIS + note);
+        String lab = REPORT + note + (warning ? "~Repeat test required." : "");
+        assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
+        assertThat(storedMessages()).hasSize(newReports);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ORC-1, CA", "ORC-5, CA", "OBR-25, X", "ORC-5, C", "OBR-25, C"})
+    void shouldKeepAnOrderChange_whenTheObservationStillSaysFinal(String field, String status) throws Exception {
+        String changed = switch (field) {
+            case "ORC-1" -> REPORT.replace("ORC|NW|", "ORC|" + status + "|");
+            case "ORC-5" -> REPORT.replace("FK00771|||F|", "FK00771|||" + status + "|");
+            default -> REPORT.replace("|F\rOBX", "|" + status + "\rOBX");
+        };
+        assertThat(upload("CML", changed)).isEqualTo("COMPLETED");
+        assertThat(skipped()).isEmpty();
+        assertThat(storedMessages()).hasSize(1);
+    }
+
+    @ParameterizedTest
     @CsvSource({"true, 0", "false, 1"})
     void shouldCompareEachCommentWithItsOwnResult_whenTheOrderChanges(boolean staysWithAlt, int newReports) throws Exception {
         remove(olisCopy);
@@ -295,7 +330,8 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
                 "20250306120000", accession, "FK00771-00001");
         int original = fromOlis(FROM_OLIS);
         try {
-            String lab = matchesCorrection ? REPORT.replace("|5.40|mmol/L|3.6-6.0|N|||F", corrected) : REPORT;
+            String lab = matchesCorrection ? REPORT.replace("|5.40|mmol/L|3.6-6.0|N|||F", corrected)
+                    .replace("|F\rOBX", "|C\rOBX") : REPORT;
             assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
 
             assertThat(storedMessages()).hasSize(matchesCorrection ? 0 : 1);
