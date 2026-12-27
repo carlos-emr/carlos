@@ -82,6 +82,20 @@ class PrintedFormUnitTest {
     }
 
     @Test
+    void shouldRequireStoredInputs_throughEveryDerivedValueOfACorrectedReport() {
+        String derived = """
+                {"id": "fake-paper", "pages": [{"items": [{"id": "packs", "type": "decimal", "text": "FAKE packs"}]}],
+                 "behaviour": {"derived": {"load": {"value": {"mul": [{"derived": "base"}, 7]}}, "base": {"value": {"item": "packs"}}}},
+                 "reports": {"reports": {"sheet": {"sheets": [{"id": "a", "marks": [
+                   {"kind": "text", "value": {"item": "packs"}, "x": 50, "y": 700},
+                   {"kind": "text", "value": {"derived": "load"}, "x": 50, "y": 600}]}]}}}}
+                """;
+        assertThat(site.compile(derived).reports().correctionKey()).isNotNull();
+        var live = derived.replace("\"base\": {\"value\": {\"item\": \"packs\"}", "\"base\": {\"value\": {\"fact\": \"chart.packs\"}");
+        assertThat(site.compile(live).reports().correctionKey()).isNull();
+    }
+
+    @Test
     void shouldNeverExportAPresentersQuestionnaire_asTheOneThatRecordedTheAnswers() throws Exception {
         FormPlan original = site.install(PAPER);
         site.existing(original, values("note", "FAKE saved text"), Map.of());

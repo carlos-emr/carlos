@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
@@ -84,6 +85,21 @@ class FormPageAssemblerUnitTest {
                 List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), token, token == null ? "reading" : null, values, results, Set.of("task", "bill", "measure"), Map.of("reason", "a+b"), links,
                 List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new code"))), List.of(new OpenedForm.Notice("info", "FAKE notice")), draft,
                 LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, language);
+    }
+
+    @Test
+    void shouldOfferTheApprovedCorrection_onlyOnTheSavedOriginal() {
+        var catalog = mock(FormCatalog.class);
+        var assembler = new FormPageAssembler(facts, operations, catalog);
+        var fixed = WebFixture.plan(plan.id(), "cd".repeat(32), null, Map.of());
+        when(catalog.printCorrection(plan.manifest())).thenReturn(Optional.of(fixed));
+        var record = WebFixture.record(plan, Answers.EMPTY);
+
+        var data = assembler.data(opened(plan, record, null, Map.of(), null, "en"), "", "edit");
+        assertThat(data.at("/printCorrection/manifest").asText()).isEqualTo(fixed.manifest());
+        assertThat(data.at("/printCorrection/release").asText()).isEqualTo(fixed.release());
+        assertThat(assembler.data(opened(plan, null, "tok", Map.of(), null, "en"), "", "edit").has("printCorrection")).isFalse();
+        assertThat(assembler.data(opened(fixed, record, null, Map.of(), null, "en"), "", "edit").has("printCorrection")).isFalse();
     }
 
     @Test

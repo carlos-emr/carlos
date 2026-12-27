@@ -261,7 +261,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules), commands.targets()),
-                    storage, forPrinting(source, reports), source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
+                    storage, forPrinting(source, reports, derived), source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()), alternateKey);
         }
@@ -272,12 +272,15 @@ public final class DefaultPackageCompiler implements PackageCompiler {
          * companion links include digests, so changing even a translation requires separate clinical review.
          * Never substitute an operation result, live value, or a fresh calculation for a stored answer.
          */
-        private static Reports forPrinting(Source source, Reports reports) {
-            if (reports.reports().isEmpty() || reports.expressions().values().stream()
-                    .flatMap(expression -> expression.references().stream()).anyMatch(reference -> switch (reference.kind()) {
-                        case ITEM, WRITTEN, STORED, RECORD, GROUP, COLUMN -> false;
-                        default -> true;
-                    })) return reports;
+        private static Reports forPrinting(Source source, Reports reports, Map<String, Expression> derived) {
+            if (reports.reports().isEmpty()) return reports;
+            // BehaviourCompiler orders derived expressions after all their dependencies. Allow a display
+            // expression only when its complete chain of inputs can be read from the saved revision.
+            var fromRecord = new HashSet<String>();
+            derived.forEach((name, value) -> {
+                if (recorded(value, fromRecord)) fromRecord.add(name);
+            });
+            if (reports.expressions().values().stream().anyMatch(expression -> !recorded(expression, fromRecord))) return reports;
             ObjectNode form = source.questionnaire.node().deepCopy();
             form.remove(List.of("version", "extension"));
             ObjectNode attachment = source.definition.attachment().node().deepCopy();
@@ -296,6 +299,15 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             }
             form.set("paper", paper);
             return new Reports(reports.reports(), reports.plots(), reports.expressions(), DigestUtils.sha256Hex(form.toString()));
+        }
+
+        private static boolean recorded(Expression expression, Set<String> fromRecord) {
+            return expression.references().stream().allMatch(reference -> switch (reference.kind()) {
+                case ITEM, WRITTEN, STORED, GROUP, COLUMN -> true;
+                case RECORD -> Set.of("created", "edited", "author", "origin", "id", "savedBefore").contains(reference.name());
+                case DERIVED -> fromRecord.contains(reference.name());
+                default -> false;
+            });
         }
 
         /** A form may ask for a comment in several places. But then a message, the history and a list of answers do not say which one they mean. */
