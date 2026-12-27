@@ -128,10 +128,10 @@ public final class UniqueMedicationList {
     static boolean isActiveCourse(boolean longTerm, Date endDate, boolean past, String status) {
         if (longTerm) return true;
         if (endDate == null) {
-            // Do not infer an open-ended course from an explicitly historical or stopped entry.
+            // Do not infer an open-ended course from a planned, historical or stopped entry.
             if (past) return false;
             return switch (StringUtils.defaultString(status)) {
-                case "Suspended", "Aborted", "Completed", "Obsolete", "Nullified" -> false;
+                case "New", "Suspended", "Aborted", "Completed", "Obsolete", "Nullified" -> false;
                 default -> true;
             };
         }
