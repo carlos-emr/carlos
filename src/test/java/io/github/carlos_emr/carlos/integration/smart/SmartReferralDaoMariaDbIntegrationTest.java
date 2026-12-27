@@ -26,8 +26,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -90,8 +92,8 @@ class SmartReferralDaoMariaDbIntegrationTest {
         try (var database = new IsolatedJpaTestDatabase("smart_visit")) {
             var jdbc = legacySchema(database);
             jdbc.update("INSERT INTO ereferral_request (fhir_service_request_id, demographic_no, provider_no, "
-                    + "workflow_kind, status, task_status, created_at) "
-                    + "VALUES ('fake-sr', 1001, '999998', 'EREFERRAL', 'completed', 'completed', NOW(3))");
+                    + "workflow_kind, status, task_status, created_at, lastUpdateDate) "
+                    + "VALUES ('fake-sr', 1001, '999998', 'EREFERRAL', 'completed', 'completed', NOW(3), NOW(3))");
             var migration = new ResourceDatabasePopulator(new ClassPathResource(COMMON));
             migration.execute(database.dataSource());
             assertThat(jdbc.queryForMap("SELECT status, status_after_correction, reconciliation_hcn FROM ereferral_request"))
@@ -112,6 +114,18 @@ class SmartReferralDaoMariaDbIntegrationTest {
                     .containsEntry("reconciliation_hcn", "0123456789")
                     .containsEntry("status_after_correction", "on-hold")
                     .containsEntry("task_status", "completed");
+
+            var cfg = new Configuration().addAnnotatedClass(EReferralRequest.class);
+            cfg.getProperties().put("hibernate.connection.datasource", database.dataSource());
+            try (var factory = cfg.buildSessionFactory()) {
+                factory.inTransaction(session -> {
+                    var requests = new EReferralRequestDao();
+                    ReflectionTestUtils.setField(requests, "entityManager", session);
+                    assertThat(requests.findByFhirServiceRequestIdForUpdate("Fake-SR")).isEmpty();
+                    assertThat(requests.findByFhirServiceRequestIdForUpdate("fake-sr"))
+                            .map(EReferralRequest::getFhirServiceRequestId).contains("fake-sr");
+                });
+            }
         }
     }
 

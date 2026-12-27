@@ -21,6 +21,29 @@ For each result, obtain a query-free HTTPS key URL or inline public JWKS from th
 
 If an older response contains malformed JSON or names a patient that cannot be verified against its referral, FHIR returns `entered-in-error` without answers. Download and print return HTTP 409 for a conflicting patient, missing or malformed response, unsafe text, more than 500 items, nesting deeper than 16 levels below a top-level item, or a label or answer longer than 65,536 characters. No partial packet is issued. Have the clinic review the original response and correct or split it through the clinical workflow before generating the packet.
 
+### Check pending corrections
+
+Ontario's legacy database can match two referral IDs that differ in letter case. FHIR treats them as distinct. Before cutover, identify pending rows whose saved message lacks a matching ServiceRequest or a source message ID. This query returns only internal row numbers.
+
+```sql
+SELECT r.id
+FROM ereferral_request AS r
+WHERE r.revoked = 0 AND r.status = 'data-correction-pending'
+  AND (NULLIF(TRIM(JSON_VALUE(r.payload_json, '$.entry[0].resource.id')), '') IS NULL
+       OR NOT EXISTS (
+          SELECT 1
+          FROM JSON_TABLE(IF(JSON_VALID(r.payload_json), r.payload_json, '{}'),
+                          '$.entry[*].resource' COLUMNS (
+                              kind VARCHAR(64) PATH '$.resourceType',
+                              resource_id VARCHAR(512) PATH '$.id'
+                          )) AS item
+          WHERE item.kind = 'ServiceRequest'
+            AND BINARY item.resource_id = BINARY r.fhir_service_request_id
+       ));
+```
+
+Leave these referrals pending. Have the clinic verify the patient and order with the sender and obtain a replacement correction using the exact referral ID and a new MessageHeader ID. Never change case or rewrite the stored message to force a match. On the detail page, match the displayed message ID to the sender's correction before marking it reconciled. The button is unavailable when the message cannot be identified.
+
 ### Reconcile pending in-person referrals
 
 The previous Ontario handler did not store the Task's `need-to-be-seen` flag. It could mark a converted referral completed when only the eConsult Task was complete. Even an active referral could still have an outstanding visit request. Before switching versions, have the clinic compare these candidates with the sender's original Task and current appointment records. The migration defaults the new flag to false because the existing rows alone cannot establish whether an in-person visit is still required.

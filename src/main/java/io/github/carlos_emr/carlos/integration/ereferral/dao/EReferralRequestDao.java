@@ -227,8 +227,9 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 EReferralRequest.class);
         query.setParameter("srId", fhirServiceRequestId);
         query.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-        List<EReferralRequest> rows = query.getResultList();
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+        // Ontario's unique index ignores case and accents. FHIR IDs and correction review require an exact match.
+        return Optional.ofNullable(query.getSingleResultOrNull())
+                .filter(row -> fhirServiceRequestId.equals(row.getFhirServiceRequestId()));
     }
 
     public int convertToReferralIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
