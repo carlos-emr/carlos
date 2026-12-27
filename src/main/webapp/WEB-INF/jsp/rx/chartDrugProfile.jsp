@@ -49,6 +49,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -76,10 +77,6 @@
     MedicationTimeline timeline = MedicationTimeline.load(Integer.parseInt(demographicNo), requested);
     Map<String, List<MedicationTimeline.Course>> products = timeline.products();
     Set<String> selected = timeline.selected();
-    StringBuilder drugForGraph = new StringBuilder("&amp;timeline=").append(timeline.version());
-    for (String identifierForGraph : selected) {
-        drugForGraph.append("&amp;drug=").append(SafeEncode.forUriComponent(identifierForGraph));
-    }
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
@@ -135,27 +132,26 @@
             </table>
 
 
-            <fmt:message key="clinical.graph.alt" var="graphAlt"/>
-            <img id="measurementGraph" alt="${carlos:forHtmlAttribute(graphAlt)}" src="<%= request.getContextPath() %>/encounter/GraphMeasurements?method=ChartMeds&demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/><%=drugForGraph%>"/>
-            <p id="graphUnavailable" hidden role="alert"><fmt:message key="clinical.graph.unavailable"/>
-                <button type="button" onclick="window.location.reload()"><fmt:message key="clinical.graph.retry"/></button>
-            </p>
+            <%@ include file="/WEB-INF/jspf/rx-timeline-omissions.jspf" %>
+            <%@ include file="/WEB-INF/jspf/rx-timeline-graphs.jspf" %>
             <script data-carlos-graph-recovery>
                 (function () {
                     const image = document.getElementById('measurementGraph');
                     const warning = document.getElementById('graphUnavailable');
                     if (!image || !warning) throw new Error('Graph recovery markup is missing');
-                    image.addEventListener('error', function () { warning.hidden = false; });
-                    // A cached failure may finish before the listener is attached.
-                    if (image.complete && image.naturalWidth === 0) warning.hidden = false;
+                    for (let panel = image; panel; panel = panel.nextElementSibling) {
+                        panel.addEventListener('error', function () { warning.hidden = false; });
+                        // A cached failure may finish before the listener is attached.
+                        if (panel.complete && panel.naturalWidth === 0) warning.hidden = false;
+                    }
                 }());
             </script>
 
 
-            <%@ include file="/WEB-INF/jspf/rx-timeline-omissions.jspf" %>
             <fieldset>
                 <legend><fmt:message key="oscarrx.chartdrugprofile.medlist"/></legend>
-                <form action="<%= request.getContextPath() %>/rx/ViewChartDrugProfile">
+                <form method="post" action="<%= request.getContextPath() %>/rx/ViewChartDrugProfile">
+                    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <input type="hidden" name="labType" value="<carlos:encode value='<%= labType %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="testName" value="<carlos:encode value='<%= testName %>' context="htmlAttribute"/>"/>

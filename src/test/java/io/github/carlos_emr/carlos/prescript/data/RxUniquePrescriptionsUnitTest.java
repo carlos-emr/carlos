@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -168,6 +169,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         undated.setRxDate(null);
         undated.setEndDate(null);
         undated.setWrittenDate(null);
+        createAndRegisterMock(DemographicDao.class);
         Drug other = drug(6, "Other chart");
         other.setDemographicId(1002);
         Drug invalid = drug(7, "Invalid");
@@ -195,13 +197,58 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldIncludeTheLinkedChartsDatesWithoutUsingAPartialStartAsAnExactDay() {
+        Drug child = drug(1, "Linked medication");
+        child.setDemographicId(1002);
+        child.setCustomName(null);
+        child.setRegionalIdentifier("00123456");
+        Drug unrelated = drug(2, "Unrelated");
+        unrelated.setDemographicId(1003);
+        var demographics = createAndRegisterMock(DemographicDao.class);
+        when(demographics.getMergedDemographics(1001)).thenReturn(List.of(1002));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(child, unrelated));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001, 1002))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY)));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.selected()).containsExactly("00123456");
+        assertThat(timeline.products().get("00123456").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(timeline.omissions()).isEmpty();
+    }
+
+    @Test
+    void shouldRenderEverySelectedRowAcrossBoundedImagesAndDetectChangesBetweenRequests() {
+        var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(rows);
+        var timeline = MedicationTimeline.load(1001, null);
+        var included = new ArrayList<String>();
+        assertThat(timeline.imageQueries()).hasSize(6);
+        for (String query : timeline.imageQueries()) {
+            assertThat(query.length()).isLessThan(4300);
+            String[] components = query.substring("&timeline=".length()).split("&drug=");
+            String[] keys = Stream.of(components).skip(1)
+                    .map(key -> java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))
+                    .toArray(String[]::new);
+            assertThat(keys).hasSizeLessThanOrEqualTo(100);
+            included.addAll(List.of(keys));
+            assertThat(MedicationTimeline.load(1001, keys).version()).isEqualTo(components[0]);
+        }
+        assertThat(included).containsExactlyElementsOf(timeline.selected());
+        var cleared = MedicationTimeline.load(1001, new String[0]);
+        assertThat(cleared.imageQueries()).containsExactly("&timeline=" + cleared.version());
+    }
+
+    @Test
     void shouldOnlyPlotKnownDatesAndNeverExtendAnUnknownCourseToToday() {
         Drug start = drug(1, "Open duration");
         start.setEndDate(null);
         Drug end = drug(2, "Unknown start");
         end.setStartDateUnknown(true);
         Drug written = drug(3, "Partial start");
-        written.setEndDate(null);
+        written.setEndDate(daysFromToday(-50));
         written.setWrittenDate(daysFromToday(-55));
         Drug uncertain = drug(4, "Year only");
         uncertain.setRxDate(null);
@@ -213,18 +260,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         sentinel.setRxDate(Date.valueOf("0001-01-01"));
         sentinel.setWrittenDate(null);
         sentinel.setEndDate(null);
+        Drug stopped = drug(7, "Unknown start with recorded stop");
+        stopped.setStartDateUnknown(true);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ALLERGY);
+        stopped.setArchivedDate(daysFromToday(-3));
+        Drug onlyEnd = drug(8, "Only an end date");
+        onlyEnd.setRxDate(null);
         var dates = createAndRegisterMock(PartialDateDao.class);
-        when(dates.findMedicationDates(1001)).thenReturn(List.of(
+        when(dates.findMedicationDates(java.util.Set.of(1001))).thenReturn(List.of(
                 new PartialDate(PartialDate.DRUGS, 3, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH),
                 new PartialDate(PartialDate.DRUGS, 4, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY),
                 new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY),
                 new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, null)));
-        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDay, sentinel));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDay, sentinel, stopped, onlyEnd));
 
         var timeline = MedicationTimeline.load(1001, null);
 
         assertThat(timeline.products().get("#1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.START);
-        assertThat(timeline.products().get("#2").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(timeline.products().get("#2").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(timeline.products().get("#7").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(timeline.products().get("#7").getFirst().first()).isEqualTo(TODAY.minusDays(3));
+        assertThat(timeline.products().get("#8").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
         var issued = timeline.products().get("#3").getFirst();
         assertThat(issued.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
         assertThat(issued.first()).isEqualTo(TODAY.minusDays(55));

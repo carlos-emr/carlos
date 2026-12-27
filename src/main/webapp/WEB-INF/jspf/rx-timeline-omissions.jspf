@@ -30,8 +30,8 @@
                     <% } %>
                 </li>
             <% } %>
-            <% if (timeline.notes() > 0) { %>
-                <li><fmt:message key="oscarRx.timeline.notes"><fmt:param value="<%=timeline.notes()%>"/></fmt:message></li>
+            <% if (timeline.notes() > 0) { pageContext.setAttribute("timelineNoteCount", timeline.notes()); %>
+                <li><fmt:message key="oscarRx.timeline.notes"><fmt:param value="${timelineNoteCount}"/></fmt:message></li>
             <% } %>
         </ul>
     </div>

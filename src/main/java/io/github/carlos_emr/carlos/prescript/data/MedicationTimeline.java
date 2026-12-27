@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.codec.digest.DigestUtils;
 
@@ -34,13 +35,14 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
     /**
      * A null request selects every plottable product. An empty request explicitly clears the graph.
      * Keep the entire prescription history, including expired, discontinued and imported courses.
-     * Neither graph nor picker resolves a submitted identifier outside the patient's own chart.
+     * Neither graph nor picker resolves a submitted identifier outside the patient's merged history.
      */
     public static MedicationTimeline load(int demographicNo, String[] requested) {
         List<Drug> chart = SpringUtils.getBean(DrugDao.class).findByDemographicId(demographicNo);
+        Set<Integer> owners = RxPrescriptionData.historyOwners(demographicNo, chart.stream());
         var partialStarts = new HashSet<Integer>();
         var partialWritten = new HashSet<Integer>();
-        for (PartialDate marker : SpringUtils.getBean(PartialDateDao.class).findMedicationDates(demographicNo)) {
+        for (PartialDate marker : SpringUtils.getBean(PartialDateDao.class).findMedicationDates(owners)) {
             Set<Integer> partial;
             if (PartialDate.DRUGS_STARTDATE.equals(marker.getFieldName())) partial = partialStarts;
             else if (PartialDate.DRUGS_WRITTENDATE.equals(marker.getFieldName())) partial = partialWritten;
@@ -54,7 +56,7 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
         var omissions = new ArrayList<Omission>();
         int notes = 0;
         for (Drug drug : chart.stream().sorted(new Drug.ComparatorIdDesc()).toList()) {
-            if (drug.isDeleted() || !Integer.valueOf(demographicNo).equals(drug.getDemographicId())) continue;
+            if (drug.isDeleted() || !owners.contains(drug.getDemographicId())) continue;
             if (drug.isCustomNote()) {
                 notes++;
                 continue;
@@ -66,7 +68,11 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             }
             LocalDate start = drug.getStartDateUnknown() || partialStarts.contains(drug.getId())
                     ? null : date(drug.getRxDate());
-            LocalDate end = date(drug.getEndDate());
+            // A native duration is added to the stored start, even when that date is only a
+            // placeholder. An actual discontinuation has its own independently recorded date.
+            boolean approximateStart = start == null && (drug.getStartDateUnknown() || drug.getRxDate() != null);
+            LocalDate end = approximateStart && !drug.isDiscontinued() && drug.getCdsCurrentness() == null
+                    ? null : date(drug.getEndDate());
             Kind kind;
             if (start != null && end != null) {
                 if (end.isBefore(start)) {
@@ -113,8 +119,38 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
         return day.getYear() <= 1 ? null : day;
     }
 
-    /** Detect a chart change between the page and the separately authorized PNG request. */
+    /** Keep each image below the browser canvas height and request-line limits. */
+    public List<String> imageQueries() {
+        List<String> queries = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        StringBuilder params = new StringBuilder();
+        String snapshot = snapshot();
+        for (String key : selected) {
+            String param = "&drug=" + SafeEncode.forUriComponent(key);
+            if (!keys.isEmpty() && (keys.size() >= 100 || params.length() + param.length() > 4096)) {
+                queries.add("&timeline=" + version(snapshot, keys) + params);
+                keys.clear();
+                params.setLength(0);
+            }
+            keys.add(key);
+            params.append(param);
+        }
+        // Clearing every checkbox still renders the empty graph.
+        queries.add("&timeline=" + version(snapshot, keys) + params);
+        return queries;
+    }
+
+    private String snapshot() {
+        return DigestUtils.sha256Hex(products.toString() + omissions.stream()
+                .filter(item -> item.reason() != Reason.NOT_SELECTED).toList() + notes);
+    }
+
+    private static String version(String snapshot, Iterable<String> keys) {
+        return DigestUtils.sha256Hex(snapshot + keys);
+    }
+
+    /** Detect changes between the picker and each separately authorized image request. */
     public String version() {
-        return DigestUtils.sha256Hex(products.toString() + selected + omissions + notes);
+        return version(snapshot(), selected);
     }
 }

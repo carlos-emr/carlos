@@ -264,7 +264,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         partialDateDao.persist(new PartialDate(PartialDate.ALLERGIES, own.getId(), PartialDate.ALLERGIES_STARTDATE, PartialDate.YEARONLY));
         partialDateDao.persist(new PartialDate(PartialDate.DRUGS, own.getId(), PartialDate.DRUGS_STARTDATE, null));
         entityManager.flush();
-        assertThat(partialDateDao.findMedicationDates(DEMO_NO))
+        assertThat(partialDateDao.findMedicationDates(java.util.Set.of(DEMO_NO)))
                 .filteredOn(date -> date.getTableId().equals(own.getId()) || date.getTableId().equals(other.getId()))
                 .extracting(PartialDate::getFormat).containsExactly(PartialDate.YEARONLY, null);
     }

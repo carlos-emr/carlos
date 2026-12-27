@@ -120,14 +120,14 @@ public class PartialDateDaoImpl extends AbstractDaoImpl<PartialDate> implements 
     }
 
     @Override
-    public java.util.List<PartialDate> findMedicationDates(int demographicNo) {
+    public java.util.List<PartialDate> findMedicationDates(java.util.Set<Integer> owners) {
         return entityManager.createQuery("""
                 select p from PartialDate p where p.tableName = :table
-                and p.tableId in (select d.id from Drug d where d.demographicId = :patient)
+                and p.tableId in (select d.id from Drug d where d.demographicId in :owners)
                 order by p.id
                 """, PartialDate.class)
                 .setParameter("table", PartialDate.DRUGS)
-                .setParameter("patient", demographicNo)
+                .setParameter("owners", owners)
                 .getResultList();
     }
 

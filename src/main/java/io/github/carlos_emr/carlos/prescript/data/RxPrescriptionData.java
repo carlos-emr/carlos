@@ -542,18 +542,23 @@ public class RxPrescriptionData {
         return toPrescription(drugs.get(0), demographicNo);
     }
 
+    /** A merge-aware history read may also return drugs owned by a directly linked child chart. */
+    static Set<Integer> historyOwners(int demographicNo, java.util.stream.Stream<Drug> rows) {
+        Set<Integer> owners = new HashSet<>();
+        owners.add(demographicNo);
+        if (rows.anyMatch(drug -> !owners.contains(drug.getDemographicId()))) {
+            owners.addAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(demographicNo));
+        }
+        return owners;
+    }
+
     /*
      * Limit returned prescriptions to those which have an entry in both drugs and prescription table
      */
     public Prescription[] getPrescriptionScriptsByPatient(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         var pairs = dao.findDrugsAndPrescriptions(demographicNo);
-        Set<Integer> owners = new HashSet<>();
-        owners.add(demographicNo);
-        // A merge-aware DAO can also return scripts still stored under a linked child chart.
-        if (pairs.stream().anyMatch(pair -> !owners.contains(((Drug) pair[0]).getDemographicId()))) {
-            owners.addAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(demographicNo));
-        }
+        Set<Integer> owners = historyOwners(demographicNo, pairs.stream().map(pair -> (Drug) pair[0]));
         // Both history views render one heading per script. Manual profile ordering can
         // interleave scripts, so keep the first-seen order of scripts and of their lines.
         var scripts = new LinkedHashMap<String, List<Prescription>>();
