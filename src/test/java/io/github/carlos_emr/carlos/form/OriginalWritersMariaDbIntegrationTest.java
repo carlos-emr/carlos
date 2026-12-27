@@ -29,6 +29,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
+import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
@@ -118,7 +120,7 @@ class OriginalWritersMariaDbIntegrationTest {
 
     private enum Writer {
         ROURKE_2017("formRourke2017"), ROURKE_2020("formRourke2020"), BPMH("formBPMH"), WCB_REPORT("wcb"), BCAR_2020("formBCAR2020"),
-        REHABILITATION("formCESD"), GROWTH("formGrowth0_36"), RECORD_HELP("formMMSE"), XML_FILE("formFalls"), XML_ARCHIVE("formCaregiver");
+        REHABILITATION("formCESD"), GROWTH("formGrowth0_36"), RECORD_HELP("formMMSE"), XML_FILE("formFalls"), XML_ARCHIVE("formCaregiver"), CLINICAL("formConsult");
 
         final String table;
 
@@ -141,7 +143,7 @@ class OriginalWritersMariaDbIntegrationTest {
         database = new StoreDatabase(StoreDatabase.PACKAGED);
         var vendor = new HibernateJpaVendorAdapter();
         var configuration = new Configuration();
-        for (var entity : List.of(NativeFormNote.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
+        for (var entity : List.of(NativeFormNote.class, FormConsult.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
                 FormBCAR2020.class, FormBCAR2020Data.class, FormBCAR2020Text.class, FormGrowth0To36.class)) configuration.addAnnotatedClass(entity);
         RehabStudyForms.all().forEach(type -> configuration.addAnnotatedClass(type.entity()));
         configuration.setProperty("hibernate.dialect", "io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect").setProperty("hibernate.hbm2ddl.auto", "none");
@@ -354,6 +356,21 @@ class OriginalWritersMariaDbIntegrationTest {
                         SpringUtils.getBean(OriginalFormTable.class))).saveVersion(actor, RehabStudyForms.forFormClass("CESD").orElseThrow(), patient, 0, posted("studyID", "N/A")) > 0;
                 case GROWTH -> transactional(new Growth0To36FormService(entity(new FormGrowth0To36Dao()), mock(DemographicManager.class), security,
                         SpringUtils.getBean(OriginalFormTable.class))).saveVersion(actor, patient, 0, new Properties()) > 0;
+                case CLINICAL -> {
+                    var dao = entity(new ClinicalFormDao());
+                    ReflectionTestUtils.setField(dao, "originals", SpringUtils.getBean(OriginalFormTable.class));
+                    var form = ClinicalFormValues.fromProperties(ClinicalForms.CONSULTANT, posted("billingreferral_no", "  "));
+                    var now = new java.util.Date();
+                    form.bindHeader(patient, Integer.valueOf(PROVIDER), now, now);
+                    var writerDao = transactional(dao);
+                    writerDao.persist(form);
+                    int id = form.versionId();
+                    assertThat(database.one("SELECT billingreferral_no IS NULL FROM formConsult WHERE ID = ?", id)).isEqualTo("1");
+                    var xml = writerDao.readArchive(FormConsult.class, patient, id);
+                    assertThat(xml.getElementsByTagName("ID").item(0).getTextContent()).isEqualTo(Integer.toString(id));
+                    assertThat(xml.getElementsByTagName("billingreferral_no").item(0).getAttributes().getNamedItem("sqlNull").getNodeValue()).isEqualTo("true");
+                    yield id > 0;
+                }
                 case RECORD_HELP -> new FrmRecordHelp().saveFormRecord(posted("demographic_no", Integer.toString(patient)),
                         "SELECT * FROM formMMSE WHERE demographic_no=? AND ID=0", patient) > 0;
                 case XML_FILE -> importer().importEntry(new ByteArrayInputStream(document()), name(writer.table, patient)) > 0;

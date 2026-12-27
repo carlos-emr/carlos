@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7ce083add20eea1a033e7c633e99a28957df459d",
+  "comparisonSha256": "c04f4e413b8801e2a38f81b0d5bb7a50f5dc08cf0a836d6045874003567f855c",
+  "baselineCommit": "266e361f4b5c98fb1438bcf0b68041ae259baba1",
+  "baselineSourceTree": "7ce083add20eea1a033e7c633e99a28957df459d",
+  "baselineReportSha256": "67d1b9ad31dd7a63e28a05a3c0902b92f66244a7cacd3e4c53a624b24f028d90",
+  "baselineLane": "OpenJDK 25 focused clinical forms migration JaCoCo run (package-info.java non-executable documentation exclusion)",
+  "files": {},
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/package-info.java": {
+      "reason": "Package-level documentation only; a package-info.java with no annotations has no executable Java bytecode.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/clinical/ClinicalFormEntitySchemaContractUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/package-info.java": "1206f59dc1df28e88b08801efc5909399eb43822"
+  }
+}

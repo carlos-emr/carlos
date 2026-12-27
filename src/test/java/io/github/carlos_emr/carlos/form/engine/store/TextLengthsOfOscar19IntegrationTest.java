@@ -23,11 +23,29 @@ import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIEN
 import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PROVIDER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
-import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
+import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.form.ClinicalFormService;
+import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.form.model.clinical.FormBCClientChartChecklist;
 import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmRecord;
@@ -345,7 +363,8 @@ class TextLengthsOfOscar19IntegrationTest {
     /** The original page posts the same texts to the class that has always saved the form. */
     @Test
     void shouldReadBackLongestTexts_throughTheOriginalForm() throws Exception {
-        var records = Map.<String, Supplier<FrmRecord>>of("formBCNewBorn", FrmBCNewBornRecord::new, "formBCNewBorn2008", FrmBCNewBorn2008Record::new, "formBCClientChartChecklist", FrmBCClientChartChecklistRecord::new);
+        var records = Map.<String, Supplier<FrmRecord>>of("formBCNewBorn", FrmBCNewBornRecord::new, "formBCNewBorn2008", FrmBCNewBorn2008Record::new,
+                "formBCClientChartChecklist", () -> new FrmRecordFactory().factory("BCClientChartChecklist"));
         for (var record : records.entrySet()) {
             String table = record.getKey();
             if (columns(table, "COLUMN_TYPE").isEmpty()) continue;
@@ -360,6 +379,10 @@ class TextLengthsOfOscar19IntegrationTest {
             try (var beans = mockStatic(SpringUtils.class)) {
                 beans.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(database.dataSource());
                 beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(mock(OriginalFormTable.class));
+                if (table.equals("formBCClientChartChecklist")) {
+                    checkClinicalChecklist(record.getValue(), posted, texts, beans);
+                    continue;
+                }
                 int id = record.getValue().get().saveFormRecord(posted);
 
                 assertThat(stored(table, texts, id)).as(table).hasSize(texts.size()).containsOnly(TINYTEXT);
@@ -368,6 +391,34 @@ class TextLengthsOfOscar19IntegrationTest {
             } finally {
                 database.sql("DELETE FROM " + table + " WHERE demographic_no = ?", PATIENT);
             }
+        }
+    }
+
+    private void checkClinicalChecklist(Supplier<FrmRecord> routed, Properties posted, List<String> texts,
+            org.mockito.MockedStatic<SpringUtils> beans) throws Exception {
+        var configuration = new HibernatePersistenceConfiguration("checklist").managedClasses(FormBCClientChartChecklist.class)
+                .property("hibernate.connection.datasource", database.dataSource());
+        try (var factory = configuration.createEntityManagerFactory(); var manager = factory.createEntityManager()) {
+            var dao = new ClinicalFormDao();
+            ReflectionTestUtils.setField(dao, "entityManager", manager);
+            ReflectionTestUtils.setField(dao, "originals", SpringUtils.getBean(OriginalFormTable.class));
+            var security = mock(SecurityInfoManager.class);
+            var actor = mock(LoggedInInfo.class);
+            when(actor.getLoggedInProviderNo()).thenReturn(PROVIDER);
+            when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+            var service = new ClinicalFormService(dao, mock(DemographicManager.class), security, mock(ClinicDAO.class),
+                    mock(ProviderDataDao.class), mock(ProfessionalSpecialistDao.class), mock(DemographicDao.class),
+                    mock(ProgramDao.class), mock(AdmissionDao.class), mock(AllergyDao.class), mock(CaseManagementIssueDAO.class), mock(DrugDao.class));
+            beans.when(() -> SpringUtils.getBean(ClinicalFormService.class)).thenReturn(service);
+            var record = routed.get();
+            manager.getTransaction().begin();
+            int id = record.saveFormRecord(actor, posted);
+            manager.getTransaction().commit();
+            manager.clear();
+            assertThat(stored("formBCClientChartChecklist", texts, id)).hasSize(texts.size()).containsOnly(TINYTEXT);
+            var shown = record.getFormRecord(actor, PATIENT, id);
+            assertThat(texts).allSatisfy(column -> assertThat(shown.getProperty(column)).as(column).isEqualTo(TINYTEXT));
         }
     }
 

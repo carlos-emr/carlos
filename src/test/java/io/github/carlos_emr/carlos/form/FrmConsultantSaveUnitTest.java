@@ -25,13 +25,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
+import io.github.carlos_emr.carlos.form.model.clinical.ClinicalFormColumn.Text;
+import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** An unselected referral is nullable even under MariaDB strict SQL mode. */
 @Tag("form")
@@ -41,36 +40,26 @@ class FrmConsultantSaveUnitTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  "})
-    void writeSqlNullForAnUnselectedSpecialist(String value) throws SQLException {
+    void writeSqlNullForAnUnselectedSpecialist(String value) {
         var posted = new Properties();
         posted.setProperty("comments", "\nFirst line\nSecond line");
         if (value != null) posted.setProperty(REFERRAL, value);
-        var bound = bind(posted);
-        verify(bound).updateNull(REFERRAL);
-        verify(bound, never()).updateString(eq(REFERRAL), anyString());
-        verify(bound).updateString("comments", posted.getProperty("comments"));
+        var form = ClinicalFormValues.fromProperties(ClinicalForms.CONSULTANT, posted);
+        assertNull(valueOf(form, REFERRAL));
+        assertEquals(posted.getProperty("comments"), valueOf(form, "comments"));
         assertEquals(value, posted.getProperty(REFERRAL));
     }
 
     @Test
-    void keepTheChosenSpecialistNumber() throws SQLException {
+    void keepTheChosenSpecialistNumber() {
         var posted = new Properties();
         posted.setProperty(REFERRAL, "001234");
-        var bound = bind(posted);
-        verify(bound).updateString(REFERRAL, "001234");
-        verify(bound, never()).updateNull(REFERRAL);
+        var form = ClinicalFormValues.fromProperties(ClinicalForms.CONSULTANT, posted);
+        assertEquals("001234", valueOf(form, REFERRAL));
     }
 
-    private static ResultSet bind(Properties fields) throws SQLException {
-        var result = mock(ResultSet.class);
-        var meta = mock(ResultSetMetaData.class);
-        when(result.getMetaData()).thenReturn(meta);
-        when(meta.getColumnCount()).thenReturn(2);
-        when(meta.getColumnName(1)).thenReturn(REFERRAL);
-        when(meta.getColumnTypeName(1)).thenReturn("INT");
-        when(meta.getColumnName(2)).thenReturn("comments");
-        when(meta.getColumnTypeName(2)).thenReturn("MEDIUMTEXT");
-        new FrmRecordHelp().updateResultSet(FrmConsultantRecord.insertProperties(fields), result, true);
-        return result;
+    private static String valueOf(FormConsult form, String name) {
+        var column = ClinicalForms.CONSULTANT.columns().stream().filter(field -> field.name().equals(name)).findFirst().orElseThrow();
+        return ((Text<FormConsult>) column).reader().apply(form);
     }
 }
