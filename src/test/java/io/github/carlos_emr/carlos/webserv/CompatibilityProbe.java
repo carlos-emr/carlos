@@ -120,14 +120,29 @@ final class CompatibilityProbe {
         var slot = new CalendarScheduleCodePairTransfer();
         slot.setScheduleCode((char) 1);
         var day = new DayWorkScheduleTransfer();
-        day.setTimeSlots(new CalendarScheduleCodePairTransfer[]{slot});
+        day.setTimeSlots(new CalendarScheduleCodePairTransfer[]{null, slot});
         var document = new DocumentTransfer();
         document.setStatus((char) 1);
-        checkCharacterOutput("ScheduleService", "getScheduleTemplateCodes", "", new ScheduleTemplateCodeTransfer[]{code}, "code");
+        checkCharacterOutput("ScheduleService", "getScheduleTemplateCodes", "", new ScheduleTemplateCodeTransfer[]{null, code}, "code");
         checkCharacterOutput("ScheduleService", "getDayWorkSchedule", "", day, "scheduleCode");
         checkCharacterOutput("DocumentService", "getDocument", "", document, "status");
         checkCharacterOutput("DocumentService", "getDocumentsUpdateAfterDate", "<arg1>1</arg1>",
-                new DocumentTransfer[]{document}, "status");
+                new DocumentTransfer[]{null, document}, "status");
+
+        // A null slot list and sparse results are valid. Check the successful literal path too.
+        try {
+            characterResult = new DayWorkScheduleTransfer();
+            post("empty-day", "uncaptured", "ScheduleService.getDayWorkSchedule", "", "published", 200);
+            slot.setScheduleCode('A');
+            characterResult = day;
+            post("valid-day", "uncaptured", "ScheduleService.getDayWorkSchedule", "", "published", 200);
+            document.setStatus('A');
+            characterResult = new DocumentTransfer[]{null, document};
+            post("valid-documents", "uncaptured", "DocumentService.getDocumentsUpdateAfterDate",
+                    "<arg1>1</arg1>", "published", 200);
+        } finally {
+            characterResult = null;
+        }
     }
 
     private void checkCharacterOutput(String service, String method, String args, Object result, String field) throws Exception {

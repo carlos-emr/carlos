@@ -26,6 +26,55 @@ class EbsTransportPolicyUnitTest {
     @TempDir Path directory;
 
     @Test
+    void shouldRefuseUnknownContracts_beforeLoadingClientSettings() {
+        var builder = new EdtClientBuilder();
+        assertThatThrownBy(() -> builder.build(Runnable.class))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown Ontario service");
+    }
+
+    @Test
+    void shouldReportMissingPackagedWsdl_beforeOpeningTransport() throws Exception {
+        // Simulate a WAR missing its contracts without moving resources shared by other tests.
+        var classes = EdtClientBuilder.class.getProtectionDomain().getCodeSource().getLocation();
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes}, getClass().getClassLoader()) {
+            Class<?> loadBuilder() throws ClassNotFoundException {
+                return findClass(EdtClientBuilder.class.getName());
+            }
+            @Override public java.net.URL getResource(String name) {
+                return name.startsWith("META-INF/ontario/") ? null : super.getResource(name);
+            }
+        }) {
+            var type = loader.loadBuilder();
+            var builder = type.getConstructor().newInstance();
+            var build = type.getMethod("build", Class.class);
+            assertThatThrownBy(() -> build.invoke(builder, ca.ontario.health.edt.EDTDelegate.class))
+                    .hasCauseInstanceOf(jakarta.xml.ws.WebServiceException.class)
+                    .cause().hasMessageContaining("Missing packaged Ontario WSDL");
+        }
+    }
+
+    @Test
+    void shouldReportUnavailableTls_whenBuildingPort() throws Exception {
+        try (var tls = org.mockito.Mockito.mockStatic(javax.net.ssl.SSLContext.class)) {
+            tls.when(() -> javax.net.ssl.SSLContext.getInstance("TLS"))
+                    .thenThrow(new java.security.NoSuchAlgorithmException());
+            assertThatThrownBy(() -> new EdtClientBuilder().build(ca.ontario.health.hcv.HCValidation.class))
+                    .isInstanceOf(jakarta.xml.ws.WebServiceException.class)
+                    .hasCauseInstanceOf(java.security.NoSuchAlgorithmException.class);
+        }
+    }
+
+    @Test
+    void shouldLoadClasspathProperties_andReportMissingFiles() {
+        var builder = new EdtClientBuilder();
+        builder.setClientKeystoreFilename("ebs/fixture-client.properties");
+        assertThat(builder.crypto().get()).isInstanceOf(org.apache.wss4j.common.crypto.Merlin.class);
+        builder.setClientKeystoreFilename(directory.resolve("missing.properties").toUri().toString());
+        assertThatThrownBy(() -> builder.crypto().get()).isInstanceOf(jakarta.xml.ws.WebServiceException.class)
+                .hasMessageContaining("Failed to load EBS keystore properties");
+    }
+
+    @Test
     void shouldKeepVerifiedContentBinary_untilTheGeneratedPortReadsIt() throws Exception {
         var doc = javax.xml.parsers.DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
         var payload = doc.createElementNS(null, "content");
