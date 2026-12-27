@@ -455,3 +455,27 @@ test('a late allergy response cannot overwrite a new card with the same ID', () 
     assert.equal(renders.length, 3);
     assert.equal(renders.at(-1).unchecked[0], 'example');
 });
+
+test('Reset binds the displayed revisions and leaves newer cards visible on conflicts or late responses', () => {
+    let request, cleared = 0, notices = 0;
+    const fields = [{name: 'draftRevision_42', value: 'shown'}];
+    const state = {
+        ctx: '', URLSearchParams, document: {querySelectorAll: () => fields},
+        changeDraft: (send, options) => send(options),
+        CarlosAjax: {request(url, options) { request = options; }},
+        clearStashDisplay() { cleared++; },
+        jsMsg: {reopenToContinue: 'reopen'}, showRxRecoveryNotice() { notices++; }
+    };
+    vm.runInNewContext(page.slice(page.indexOf('function resetStash()'), page.indexOf('function iterateStash()')), state);
+    state.resetStash();
+    assert.equal(request.parameters, 'draftCount=1&draftRevision_42=shown');
+    request.onFailure({status: 409});
+    state.resetStash();
+    fields.push({name: 'draftRevision_99', value: 'new'});
+    request.onSuccess();
+    assert.equal(cleared, 0);
+    assert.equal(notices, 2);
+    state.resetStash();
+    request.onSuccess();
+    assert.equal(cleared, 1);
+});

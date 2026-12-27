@@ -346,6 +346,37 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             logActionMock.verifyNoInteractions();
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"missing", "added", "replaced", "changed", "matching"})
+        void shouldClearOnlyDisplayedWorkspaceDrafts(String scenario) throws Exception {
+            namePatient();
+            request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
+            request.setParameter("parameterValue", "clearStash");
+            when(stagedCard.getDraftRevision()).thenReturn("current");
+            var second = bean.getStashItem(1);
+            second.setRandomId(222222L);
+            if (!"missing".equals(scenario)) {
+                request.setParameter("draftCount", "added".equals(scenario) ? "1" : "2");
+                request.setParameter("draftRevision_111111", "current");
+                if (!"added".equals(scenario)) {
+                    String key = "replaced".equals(scenario) ? "333333" : "222222";
+                    request.setParameter("draftRevision_" + key, "changed".equals(scenario) ? "old" : second.getDraftRevision());
+                }
+            }
+
+            String result = new RxDeleteRx2Action().execute();
+            if ("matching".equals(scenario)) {
+                assertThat(result).isEqualTo("successClearStash");
+                assertThat(bean.getStashSize()).isZero();
+                assertThat(bean.getReRxDrugIdList()).isEmpty();
+            } else {
+                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(bean.getStashList()).containsExactly(stagedCard, second);
+                assertThat(bean.getReRxDrugIdList()).containsExactly("55");
+            }
+        }
+
         @Test
         @DisplayName("should refuse to clear the stash without the _rx update privilege")
         void shouldRefuseClearStash_whenRxUpdatePrivilegeMissing() {

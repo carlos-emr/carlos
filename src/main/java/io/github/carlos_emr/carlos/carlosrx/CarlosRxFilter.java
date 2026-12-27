@@ -71,7 +71,8 @@ public final class CarlosRxFilter extends HttpFilter {
         }, response);
     }
 
-    static boolean isWorkspace(HttpServletRequest request) {
+    /** Whether the request passed through the independent prescribing workspace filter. */
+    public static boolean isWorkspace(HttpServletRequest request) {
         return Boolean.TRUE.equals(request.getAttribute(MODULE));
     }
 

@@ -1712,11 +1712,23 @@ function renderRxStage() {
 
     function resetStash() {
         var url = ctx + "/carlosrx/deleteRx?parameterValue=clearStash";
-        var data = "rand=" + Math.floor(Math.random()*10001);
+        function displayedDrafts() {
+            const fields = document.querySelectorAll('#rxText input[name^="draftRevision_"]');
+            const data = new URLSearchParams({draftCount: fields.length});
+            fields.forEach(field => data.append(field.name, field.value));
+            return data.toString();
+        }
+        const data = displayedDrafts();
         changeDraft(tracked => CarlosAjax.request(url, tracked), {
             method: 'post', parameters: data,
-            onSuccess: clearStashDisplay,
-            onFailure: reportRefusedRemoval
+            onSuccess() {
+                if (displayedDrafts() === data) clearStashDisplay();
+                else showRxRecoveryNotice(jsMsg.reopenToContinue);
+            },
+            onFailure(transport) {
+                if (transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
+                else reportRefusedRemoval(transport);
+            }
         });
     }
 

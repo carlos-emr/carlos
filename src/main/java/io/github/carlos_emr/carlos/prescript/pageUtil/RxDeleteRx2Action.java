@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -283,8 +284,29 @@ public final class RxDeleteRx2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        bean.clearStash();
+        synchronized (bean) {
+            // The same patient can be open in two windows. Check and clear atomically
+            // so Reset cannot discard a card added or replaced since this page loaded.
+            if (CarlosRxFilter.isWorkspace(request) && !matchesDisplayedDrafts(bean)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
+            bean.clearStash();
+        }
         return "successClearStash";
+    }
+
+    private boolean matchesDisplayedDrafts(RxSessionBean bean) {
+        if (!Integer.toString(bean.getStashSize()).equals(request.getParameter("draftCount"))) {
+            return false;
+        }
+        for (var card : bean.getStashList()) {
+            String revision = request.getParameter("draftRevision_" + card.getRandomId());
+            if (revision == null || !revision.equals(card.getDraftRevision())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
