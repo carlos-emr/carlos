@@ -4,6 +4,7 @@
 import importlib.util
 import io
 import os
+import re
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -354,6 +355,29 @@ class EvidenceDestinationArgumentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             self.assertIn('outside target/ requires --container-evidence-output for an explicit shared mount',
                           self.refuse(['--evidence-output', str(Path(root, 'evidence'))]))
+
+
+class ServerProfileTest(unittest.TestCase):
+    """The native tests also run on the oldest MariaDB release line the package accepts."""
+
+    def profile(self, *arguments):
+        with patch.object(sys, 'argv', ['native', *arguments]):
+            return NATIVE.server_profile(NATIVE.parse_args())
+
+    def test_the_oldest_server_is_the_floor_of_the_package(self):
+        control = MODULE_PATH.parents[2].joinpath('debian/control').read_text()
+        floor = re.search(r'mariadb-server \(>= 1:([0-9]+\.[0-9]+)\)', control).group(1)
+        image, _ = self.profile('--oldest-supported-server')
+        self.assertRegex(image, r'^mariadb:' + re.escape(floor) + r'\.[0-9]+@sha256:[0-9a-f]{64}$')
+
+    def test_the_default_server_is_the_reference_server(self):
+        self.assertEqual(self.profile(), (NATIVE.IMAGE, 'utf8mb4_unicode_ci'))
+
+    def test_the_oldest_server_never_regenerates_the_reference_contracts(self):
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit):
+            self.profile('--oldest-supported-server', '--refresh-schema-contracts')
+        self.assertIn('cannot regenerate the reference schema contracts', stderr.getvalue())
 
 
 if __name__ == '__main__':

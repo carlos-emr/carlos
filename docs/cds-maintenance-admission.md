@@ -54,6 +54,17 @@ ledger and source-derived login tables have an exact SQL allowlist. Joins/subque
 tables still require admission. Vendor unwrap, multiple SQL statements, callable routines,
 unreviewed functions and implicit-commit SQL are refused while the guard is installed.
 
+A statement the guard cannot read is refused in every request, not only in the import, so SQL
+the application sends must stay within what it reads. Besides the read-only built-ins the
+reporting validator knows, the guard admits `REGEXP_REPLACE`, `REGEXP_SUBSTR` and `CHAR` (telephone
+searches, prevention report) and `SCHEMA()`, all unqualified only. Its SQL parser does not know
+the `BINARY x` operator or a `BETWEEN` that ends with a `CASE`: write an exact byte comparison as
+`CAST(x AS BINARY)`, and the upper bound as its own `<=`.
+`CdsJdbcAdmissionGuardUnitTest` classifies the SQL that the DAOs behind the day sheet, the
+unbilled visits report, the Phone review page and the telephone searches send, and checks every
+database function that JPQL in the application calls through `function('name', ...)`;
+`PreventionReportBuilderIntegrationTest` classifies the prevention report.
+
 The export wait adapter may prepare exactly `SET SESSION max_statement_time = ?`.
 It sets or restores a bound statement deadline without committing the transaction or
 changing its isolation, admission locks, or autocommit. Global settings, expressions,
@@ -71,8 +82,9 @@ SQL keyword and allowlist-token classification folds ASCII letters only. The cla
 `Owner.close()` stops new unit admission, drains old units and releases the advisory connection.
 It retains durable maintenance by default, including after failure or process/connection loss.
 Only an explicit `allowReopen()` after successful clinical reconciliation and backlog/care-owner
-policy, or after an operator's audited abandon has released a stopped run's holds, can reopen,
-and a remaining chart hold vetoes reopening. A successor first drains old units
+policy, after an operator's audited abandon has released a stopped run's holds, or after an
+explicit cancel of a stopped run that wrote nothing, can reopen, and a remaining chart hold vetoes
+reopening. A successor first drains old units
 and advances the owner generation. The HTTP filter keeps login, static assets and authenticated
 import/recovery routes available; clinical chart/API/print/download routes receive a safe 503.
 It does not grant import privileges.

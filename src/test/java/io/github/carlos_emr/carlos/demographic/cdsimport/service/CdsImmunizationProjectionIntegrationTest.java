@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImmunizationFieldReconcilerUnitTest;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
 
 /** Each accepted schema type survives a real write and is recognized by the native page configuration. */
@@ -64,6 +66,12 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
         io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager cvcManager() {
             // Use the release's actual no-argument bean and field injection path.
             return new io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager();
+        }
+
+        @org.springframework.context.annotation.Bean
+        io.github.carlos_emr.carlos.managers.DHIRSubmissionManager dhirSubmissionManager() {
+            // PreventionData asks it whether a dose was sent to the registry: none of these was.
+            return org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DHIRSubmissionManager.class);
         }
     }
 
@@ -215,6 +223,37 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldNameTheImportedVaccineWhereItIsRead_withoutChangingWhatIsExported() throws Exception {
+        try (var _ = new NativeCatalogueScope(true); var _ = new PreventionReaderScope()) {
+            var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
+            var writer = new CdsImmunizationPersister(
+                    preventions, extensions, dates, normalization, ZoneId.systemDefault().getId(),
+                    "classpath:oscar/prevention/PreventionItems.xml", mappings, vaccines);
+            // Rotavirus is a CDS type the shipped prevention list does not know.
+            var source = normalization.immunization(CdsClinicalFixture.record(
+                    directory, "Immunizations", Map.of("ImmunizationName", "FAKE Rotarix",
+                            "ImmunizationType", "ROT", "Date/FullDate", "2024-05-11",
+                            "RefusedFlag/ynIndicatorsimple", "N")));
+            writer.validate(source);
+            String id = writer.write(974235, "999998", source).get("preventions");
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(preventions.find(Integer.parseInt(id)).getPreventionType()).isEqualTo("OtherA");
+            assertThat(PreventionData.getPreventionKeyValues(id)).containsEntry("name", "FAKE Rotarix");
+            assertThat(PreventionData.getPreventionById(id)).containsEntry("name", "FAKE Rotarix")
+                    .extractingByKey("summary").asString().contains("\nName: FAKE Rotarix");
+            // The exporter refuses a row whose name and cdsName are both stored.
+            assertThat(extensions.getPreventionExt(Integer.valueOf(id)))
+                    .containsEntry("cdsName", "FAKE Rotarix").doesNotContainKey("name");
+            try (var items = getClass().getResourceAsStream("/oscar/prevention/PreventionItems.xml")) {
+                CdsExportImmunizationFieldReconcilerUnitTest.assertReexportable(directory, source, "OtherA",
+                        new String(items.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8), null, null);
+            }
+        }
+    }
+
+    @Test
     void shouldUseCurrentCatalogue_andRestoreDelegatesAfterAnEarlierContext() throws Exception {
         try (var _ = new NativeCatalogueScope(false)) {
             var stale =
@@ -240,6 +279,24 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
         var field = PreventionDisplayConfig.class.getDeclaredField(name);
         field.setAccessible(true);
         return field;
+    }
+
+    /** The prevention screens and the printout read through static DAOs that can belong to another test context. */
+    private final class PreventionReaderScope implements AutoCloseable {
+        private final Map<String, Object> previous = new LinkedHashMap<>();
+
+        private PreventionReaderScope() {
+            Map.of("preventionDao", preventions, "preventionExtDao", extensions, "partialDateDao", dates)
+                    .forEach((name, current) -> {
+                        previous.put(name, ReflectionTestUtils.getField(PreventionData.class, name));
+                        ReflectionTestUtils.setField(PreventionData.class, name, current);
+                    });
+        }
+
+        @Override
+        public void close() {
+            previous.forEach((name, dao) -> ReflectionTestUtils.setField(PreventionData.class, name, dao));
+        }
     }
 
     private final class NativeCatalogueScope implements AutoCloseable {
