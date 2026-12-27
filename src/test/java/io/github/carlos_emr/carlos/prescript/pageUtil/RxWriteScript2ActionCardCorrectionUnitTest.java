@@ -1121,6 +1121,15 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     void shouldRequireReviewOfStaleGeneratedValues_whenLegacyEditorChangesProduct(String dose, String quantity,
                                                                                 int status) throws Exception {
         calculateCustomStrength();
+        // The calculation and the subsequent edit are separate requests. Carry the session
+        // and card version forward, without replaying the AJAX parseInstructions selector.
+        var session = request.getSession();
+        request = new MockHttpServletRequest("POST", "/rx/WriteScript");
+        request.setSession(session);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         request.setParameter("calculationAck_1", "1");
