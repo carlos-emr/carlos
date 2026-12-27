@@ -400,7 +400,7 @@ public class RxPrescriptionData {
         prescription.setLongTerm(rePrescribe.getLongTerm());
         prescription.setShortTerm(rePrescribe.getShortTerm());
         prescription.setCustomNote(rePrescribe.isCustomNote());
-        prescription.setPastMed(rePrescribe.getPastMed());
+        // Past-medication and course status belong to the source, not this new course.
         prescription.setDispenseInternal(rePrescribe.isDispenseInternal());
         prescription.setPatientCompliance(rePrescribe.getPatientCompliance());
         prescription.setOutsideProviderName(rePrescribe.getOutsideProviderName());
@@ -409,7 +409,6 @@ public class RxPrescriptionData {
         prescription.setPickupDate(rePrescribe.getPickupDate());
         prescription.setPickupTime(rePrescribe.getPickupTime());
         prescription.setETreatmentType(rePrescribe.getETreatmentType());
-        prescription.setRxStatus(rePrescribe.getRxStatus());
         if (rePrescribe.getDispenseInterval() != null)
             prescription.setDispenseInterval(rePrescribe.getDispenseInterval());
         if (rePrescribe.getRefillDuration() != null) prescription.setRefillDuration(rePrescribe.getRefillDuration());
