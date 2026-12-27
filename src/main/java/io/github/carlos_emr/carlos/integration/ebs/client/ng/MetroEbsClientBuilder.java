@@ -13,6 +13,7 @@ import com.sun.xml.ws.developer.JAXWSProperties;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
+import jakarta.xml.soap.SOAPException;
 import jakarta.xml.soap.SOAPMessage;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.Service;
@@ -79,11 +80,11 @@ final class MetroEbsClientBuilder {
     private final SSLSocketFactory tls;
 
     MetroEbsClientBuilder(EdtClientBuilderConfig config, Supplier<Crypto> crypto, SSLSocketFactory tls) {
-        this.security = new Security(crypto, config);
+        this.security = new Security(crypto, config, config.isMtomEnabled());
         this.tls = tls;
     }
 
-    <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type, boolean mtom) {
+    <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type) {
         URI endpoint = URI.create(security.config().getServiceUrl());
         var transport = new MetroHttpsTransport(endpoint, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES) {
             @Override protected Codec codec(Codec original) {
@@ -95,7 +96,7 @@ final class MetroEbsClientBuilder {
             }
         };
         Service service = transport.create(wsdl, serviceName);
-        T client = service.getPort(name, type, new MTOMFeature(mtom, 0));
+        T client = service.getPort(name, type, new MTOMFeature(security.mtom(), 0));
         var port = (BindingProvider) client;
         var context = port.getRequestContext();
         context.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint.toString());
@@ -176,7 +177,8 @@ final class MetroEbsClientBuilder {
         }
     }
 
-    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config) implements SOAPHandler<SOAPMessageContext> {
+    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config, boolean mtom)
+            implements SOAPHandler<SOAPMessageContext> {
         @Override public Set<QName> getHeaders() {
             return Set.of(new QName(WSConstants.WSSE_NS, "Security"));
         }
@@ -199,14 +201,7 @@ final class MetroEbsClientBuilder {
         @Override public boolean handleFault(SOAPMessageContext context) { return handleMessage(context); }
         @Override public void close(MessageContext context) { }
 
-        private void sign(SOAPMessage message) throws Exception {
-            var envelope = message.getSOAPPart().getEnvelope();
-            var header = envelope.getHeader() == null ? envelope.addHeader() : envelope.getHeader();
-            var ebs = header.addHeaderElement(new QName(EBS, "EBS", "ebs"));
-            ebs.addChildElement("SoftwareConformanceKey").addTextNode(config.getConformanceKey());
-            ebs.addChildElement("AuditId").addTextNode(config.getAuditId());
-            var idp = header.addHeaderElement(new QName(IDP, "IDP", "idp"));
-            idp.addChildElement("ServiceUserMUID").addTextNode(config.getServiceId());
+        private static void attachContents(SOAPMessage message) throws SOAPException {
             // SOAPHandler conversion materializes binary JAXB fields as base64 in SAAJ.
             var contents = message.getSOAPBody().getElementsByTagName("content");
             for (int i = 0; i < contents.getLength(); i++) {
@@ -224,6 +219,17 @@ final class MetroEbsClientBuilder {
                 content.setTextContent("");
                 content.appendChild(include);
             }
+        }
+
+        private void sign(SOAPMessage message) throws Exception {
+            var envelope = message.getSOAPPart().getEnvelope();
+            var header = envelope.getHeader() == null ? envelope.addHeader() : envelope.getHeader();
+            var ebs = header.addHeaderElement(new QName(EBS, "EBS", "ebs"));
+            ebs.addChildElement("SoftwareConformanceKey").addTextNode(config.getConformanceKey());
+            ebs.addChildElement("AuditId").addTextNode(config.getAuditId());
+            var idp = header.addHeaderElement(new QName(IDP, "IDP", "idp"));
+            idp.addChildElement("ServiceUserMUID").addTextNode(config.getServiceId());
+            if (mtom) attachContents(message);
             var security = new WSSecHeader(message.getSOAPPart());
             security.insertSecurityHeader();
             var token = new WSSecUsernameToken(security);

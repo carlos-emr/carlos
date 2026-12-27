@@ -123,7 +123,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
                 SSLContext tlsServer, Merlin serverCrypto, Merlin rogueCrypto) { }
-    record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts) { }
+    record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts,
+                   String inlineContent) { }
     private record Wire(byte[] bytes, String contentType, boolean encryptedAttachment) { }
     private record Identity(KeyPair pair, X509Certificate certificate) { }
 
@@ -291,7 +292,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
         if (operation == null) throw new IOException("Synthetic EBS request has no operation");
         EbsFixtureContracts.validateRequest(operation, new LinkedHashMap<>(binaries));
-        return new Request(operation.getLocalName(), multipart, List.copyOf(binaries.values()), Set.copyOf(signed));
+        return new Request(operation.getLocalName(), multipart, List.copyOf(binaries.values()), Set.copyOf(signed),
+                text(document, "", "content"));
     }
 
     private Wire response(String operation, Mode responseMode) throws Exception {

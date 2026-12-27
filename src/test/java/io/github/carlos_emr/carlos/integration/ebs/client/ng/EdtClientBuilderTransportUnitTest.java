@@ -27,6 +27,7 @@ import java.net.SocketTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -103,15 +104,30 @@ class EdtClientBuilderTransportUnitTest {
         assertThat(peer.requests).hasSize(2);
     }
 
-    @Test
-    void shouldExchangeMtom_withSignedUploadAndEncryptedDownload() throws Exception {
-        EDTDelegate client = client(EDTDelegate.class);
+    private void upload(EDTDelegate client) throws Exception {
         UploadData upload = new UploadData();
         upload.setContent(EbsHttpsTestFixture.PAYLOAD);
         upload.setDescription("synthetic");
         upload.setResourceType("fixture");
         EbsOperationChecks.receipt(client.upload(List.of(upload)), ca.ontario.health.edt.ResourceStatus.UPLOADED);
         assertReplaysReleased();
+    }
+
+    @Test
+    void shouldSignInlineUpload_whenMtomDisabled() throws Exception {
+        EDTDelegate client = client(EDTDelegate.class, peer.address(), false);
+        upload(client);
+        EbsHttpsTestFixture.Request request = peer.requests.element();
+        assertThat(request.multipart()).isFalse();
+        assertThat(request.attachments()).isEmpty();
+        assertThat(Base64.getDecoder().decode(request.inlineContent())).containsExactly(EbsHttpsTestFixture.PAYLOAD);
+        peer.assertHealthy();
+    }
+
+    @Test
+    void shouldExchangeMtom_withSignedUploadAndEncryptedDownload() throws Exception {
+        EDTDelegate client = client(EDTDelegate.class);
+        upload(client);
         EbsHttpsTestFixture.Request request = peer.requests.element();
         assertThat(request.multipart()).isTrue();
         assertThat(request.attachments()).hasSize(1);
@@ -297,6 +313,22 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldRejectEndpointOverride_beforeContactingEitherPeer() throws Exception {
+        HCValidation client = client(HCValidation.class);
+        var settings = context(client);
+        try (var other = new EbsHttpsTestFixture(keys, false)) {
+            settings.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, other.address() + "/ebs");
+            assertThatThrownBy(() -> client.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
+            assertThat(peer.requests).isEmpty();
+            assertThat(other.requests).isEmpty();
+            other.assertHealthy();
+        }
+        settings.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, peer.address() + "/ebs");
+        assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+        peer.assertHealthy();
+    }
+
+    @Test
     void shouldVerifyServerIdentity_withScopedTransport() throws Exception {
         HCValidation client = client(HCValidation.class);
         var trusted = context(client).remove(JAXWSProperties.SSL_SOCKET_FACTORY);
@@ -386,6 +418,10 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     private <T> T client(Class<T> contract, String address) throws Exception {
+        return client(contract, address, contract == EDTDelegate.class);
+    }
+
+    private <T> T client(Class<T> contract, String address, boolean mtom) throws Exception {
         EdtClientBuilderConfig config = new EdtClientBuilderConfig();
         config.setServiceUrl(address + "/ebs");
         config.setConformanceKey("fixture-conformance");
@@ -395,7 +431,7 @@ class EdtClientBuilderTransportUnitTest {
         config.setKeystorePassword(EbsHttpsTestFixture.PASSWORD);
         config.setUserNameTokenUser("synthetic-user");
         config.setUserNameTokenPassword(EbsHttpsTestFixture.TOKEN_PASSWORD);
-        config.setMtomEnabled(contract == EDTDelegate.class);
+        config.setMtomEnabled(mtom);
         EdtClientBuilder builder = new EdtClientBuilder(config);
         builder.setClientKeystoreFilename(keys.clientProperties().toUri().toString());
         T port = builder.build(contract);

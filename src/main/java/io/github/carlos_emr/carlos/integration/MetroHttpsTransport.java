@@ -81,6 +81,9 @@ public class MetroHttpsTransport extends Container {
                     private HttpsURLConnection connection;
 
                     @Override protected HttpsURLConnection openConnection(Packet request) {
+                        if (!endpoint.equals(request.endpointAddress.getURI())) {
+                            throw new WebServiceException("Cannot override the configured HTTPS service URL");
+                        }
                         try {
                             connection = (HttpsURLConnection) endpoint.toURL().openConnection(Proxy.NO_PROXY);
                             connection.setInstanceFollowRedirects(false);
