@@ -116,6 +116,11 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
         return new Answers(values, stored.rows());
     }
 
+    /** A site has explicitly selected another presenter for an identifiable previous release. */
+    boolean changesRelease() {
+        return record != null && record.manifest() != null && !record.manifest().equals(plan.manifest());
+    }
+
     Answers stored() {
         return record == null ? Answers.EMPTY : record.answers();
     }

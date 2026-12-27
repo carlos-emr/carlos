@@ -326,6 +326,7 @@ public class RecordOpener {
             if (fill) calculate();
             if (compareWithChart) recalculate();
             if (compareWithChart) live();
+            if (compareWithChart && base.changesRelease()) reviewScores();
             tellLengths();
             if (compareWithChart) {
                 compare();
@@ -525,6 +526,50 @@ public class RecordOpener {
                     waiting.put(item, "");
                 }
             }
+        }
+
+        /**
+         * An explicit change of presenter can correct a formula even though none of its inputs has changed. Offer a result
+         * only for a locked score based entirely on recorded, readable, single answers. Never use a prefill, a lookup,
+         * another calculation or the current chart to reconstruct the earlier visit. Acceptance follows the ordinary
+         * suggestion path and the save also requires confirmation of the change of release.
+         */
+        private void reviewScores() {
+            warn(notices, base.language(), "notice.releaseReview", plan.release());
+            var original = context(new AnswerState(base.stored()));
+            var uncertain = new LinkedHashSet<String>();
+            for (Behaviour.Calculation calculation : plan.behaviour().calculations().values()) {
+                String item = calculation.item();
+                Question question = plan.questions().get(item);
+                if (!calculation.automatic() || !calculation.locked() || question.type() != Question.Type.DECIMAL
+                        || question.group() != null || question.isHidden()) continue;
+                Answer before = base.stored().values().get(item);
+                if (before == null || before.state() != Answer.State.VALUE) continue;
+                var sources = calculation.value().references();
+                if (sources.isEmpty() || !recorded(item) || sources.stream().anyMatch(ref -> ref.kind() != Kind.ITEM
+                        || plan.behaviour().calculations().containsKey(ref.name()) || !recorded(ref.name()))) {
+                    uncertain.add(item);
+                    continue;
+                }
+                Object value = calculation.value().evaluate(original);
+                Answer proposed = value == null ? null : AnswerValues.answer(question, value, before);
+                if (proposed == null || AnswerValues.broken(question, proposed) != null) {
+                    uncertain.add(item);
+                } else if (!AnswerValues.sameValue(question, before, proposed)) {
+                    warn(notices, base.language(), "notice.scoreReview", messages.question(plan, base.language(), item, 0), before.text(), proposed.text());
+                    state.set(item, proposed);
+                    waiting.put(item, "");
+                }
+            }
+            if (!uncertain.isEmpty()) warn(notices, base.language(), "notice.scoreUnknown", messages.questions(plan, base.language(), uncertain));
+        }
+
+        private boolean recorded(String item) {
+            Answer saved = base.stored().values().get(item);
+            return saved != null && saved.state() == Answer.State.VALUE && saved.equals(state.get(item))
+                    && !base.unavailable().contains(item) && !outdated.containsKey(Place.of(item))
+                    && !plan.behaviour().live().containsKey(item) && !waiting.containsKey(item)
+                    && AnswerValues.broken(plan.questions().get(item), saved) == null;
         }
 
         /** The chart value replaces the copy in the record when the form is saved, and fills a new record. A failed read is not an empty chart. */

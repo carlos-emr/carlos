@@ -379,7 +379,7 @@ public class SaveService {
                          StoredRecord base) throws FormRefusal {
         Opening opening = editor.opening();
         FormPlan plan = opening.plan();
-        if (request.timed() && (submission.complete() || !REVISION.equals(plan.behaviour().lifecycle().autosave()))) {
+        if (request.timed() && (opening.changesRelease() || submission.complete() || !REVISION.equals(plan.behaviour().lifecycle().autosave()))) {
             throw refusal(opening, Code.INVALID, "refusal.timed");
         }
         LocalDate today = opening.today(clock);
@@ -404,6 +404,10 @@ public class SaveService {
         // A result that does not belong to its answers is only stored after the clinician has read that.
         (request.timed() ? issues : questions).addAll(evaluator.unresolved(work));
         if (!issues.isEmpty()) throw refused(opening, issues, false);
+        if (opening.changesRelease()) {
+            String review = "release:" + CommandDigest.review(opening, submission.name(), decision.answers());
+            questions.add(new Issue(null, review, messages.engine(opening.language(), "rule.releaseReview", plan.release()), true));
+        }
         questions.addAll(leftOut(opening, decision));
         (base == null ? records.since(user, plan, opening.demographicNo(), opening.newest()) : records.newer(user, plan, opening.demographicNo(), base)).ifPresent(newer -> questions.add(new Issue(null, NEWER + newer.ref().id(),
                 newer.sentence(messages, opening.language(), "rule.newer"), true)));

@@ -269,6 +269,40 @@ class FormRulesUnitTest {
         assertThat(saved.answers().values()).containsAllEntriesOf(values("count", "80", "cost", "160", "twice", "320"));
     }
 
+    @Test
+    void shouldReviewCorrectedScore_andBindConfirmationToTheProposedRevision() throws FormRefusal {
+        String form = """
+                {"id": "fake-rules", "release": "1.0.0", "pages": [{"items": [
+                    {"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "score", "type": "decimal", "text": "FAKE score"}]}],
+                 "behaviour": {"calculations": [{"item": "score", "value": {"mul": [{"item": "count"}, 2]}, "override": "locked"}]}}
+                """;
+        var original = site.install(form);
+        site.existing(original, values("count", "3", "score", "6"), Map.of());
+        site.existing(original, values("score", "6"), Map.of());
+        var fixed = site.install(form.replace("1.0.0", "1.0.1").replace(", 2]", ", 4]"));
+        site.forms.presenters.put(original.manifest(), fixed);
+
+        var opened = site.open(FORM, "1");
+        assertThat(opened.record().answers().values()).containsEntry("score", Answer.of("6"));
+        assertThat(opened.initial()).containsEntry("score", Answer.of("12"));
+        assertThat(opened.waiting()).containsEntry("score", "");
+        assertThat(opened.notices()).anyMatch(n -> n.text().contains("recorded as 6") && n.text().contains("gives 12"));
+        assertThat(site.refused(edit(opened.token()).set("score", "12").timed()).code()).isEqualTo(FormRefusal.Code.INVALID);
+        var correction = edit(opened.token()).set("score", "12");
+        var check = site.refused(correction).issues().getFirst();
+        assertThat(check.check()).startsWith("release:");
+        assertThat(site.refused(edit(opened.token()).set("count", "5").accept(check.check())).issues().getFirst().check())
+                .startsWith("release:").isNotEqualTo(check.check());
+        var saved = site.save(correction.accept(check.check())).record();
+        assertThat(saved.manifest()).isEqualTo(fixed.manifest());
+        assertThat(saved.answers().values()).containsEntry("score", Answer.of("12"));
+        assertThat(site.open(FORM, "1").record().answers().values()).containsEntry("score", Answer.of("6"));
+
+        var uncertain = site.open(FORM, "2");
+        assertThat(uncertain.waiting()).isEmpty();
+        assertThat(uncertain.notices()).anyMatch(n -> n.text().contains("could not be verified"));
+    }
+
     /** A result without its answer can be old. It goes when the clinician typed an answer and took it away again. */
     @ParameterizedTest
     @ValueSource(strings = {"allowed", "locked"})

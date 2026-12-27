@@ -36,7 +36,7 @@ import java.util.TreeSet;
 
 /**
  * SHA-256 of a complete request, so that a repeated receipt with other content is noticed. Every part is written with its
- * length, so no two different requests give the same bytes. The digest never leaves the server.
+ * length, so no two different requests give the same bytes. The receipt digest stays on the server.
  */
 final class CommandDigest {
     private final ByteArrayOutputStream request = new ByteArrayOutputStream();
@@ -48,6 +48,12 @@ final class CommandDigest {
         digest.add(request.submission()).add(request.page()).add(request.timed()).add(request.keepDraft()).add(new TreeSet<>(request.acceptedChecks()))
                 .add(new TreeSet<>(request.refreshItems())).add(new TreeMap<>(request.patch().values())).add(new TreeMap<>(request.patch().rows()));
         return digest.hex();
+    }
+
+    /** A separate review id. A confirmation cannot carry over to another base revision, release or set of proposed answers. */
+    static String review(Opening opening, String submission, Answers answers) {
+        return new CommandDigest().editor("release-review", opening).add(opening.record().manifest()).add(submission)
+                .add(new TreeMap<>(answers.values())).add(new TreeMap<>(answers.rows())).hex();
     }
 
     static String of(Opening opening, String operation, Map<String, Object> arguments) {
