@@ -31,13 +31,17 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceAgeRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceSexRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingCdmServiceCodes;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServiceAgeRules;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServiceSexRules;
@@ -72,6 +76,7 @@ public class ServiceCodeValidationLogic {
     public static final int YEARLY_CODES_USED = 1;
     public static final String ANNUAL_AVAILABLE_UNITS = "ANNUAL_AVAILABLE_UNITS";
     public static final String DAILY_AVAILABLE_UNITS = "DAILY_AVAILABLE_UNITS";
+    private static final Pattern CUT_BEFORE_DAY = Pattern.compile("[0-9]{4}([-/.])[0-9]{2}\\1");
 
     /**
      * Create a new ServiceCodeValidationLogic object
@@ -190,20 +195,32 @@ public class ServiceCodeValidationLogic {
         BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
         List<Billingmaster> bills = dao.findByDemoNoCodeAndStatuses(
                 ConversionUtils.fromIntString(demoNo), code, List.of("D", "R", "F"));
-        Date latest = bills.stream().map(Billingmaster::getServiceDate).map(ServiceCodeValidationLogic::reminderDate)
+        Date latest = bills.stream().map(ServiceCodeValidationLogic::reminderDate)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder()).orElse(null);
         return new BillingHistory(!bills.isEmpty(), latest);
     }
 
-    private static Date reminderDate(String stored) {
+    private static Date reminderDate(Billingmaster line) {
+        String stored = line.getServiceDate().trim();
         String compact = BcBillingDates.storedOrNull(stored);
-        // Adjust Bill also accepted two-digit years. Use the reports' century rule, but never restore
-        // a typed day rejected by storedOrNull: the eight-character column may have cut off a digit.
-        if (compact == null && BcBillingDates.typedOrNull(stored) == null) {
-            compact = BcBillingDates.reportDay(stored, null);
+        if (compact != null) {
+            return BcBillingDates.dateOrNull(compact);
         }
-        return BcBillingDates.dateOrNull(compact);
+        // An eight-character column kept 2026/01/ or a seemingly complete 2026/1/1 of 15 January.
+        // Only those cuts need an invoice lookup. For two-digit years use the reports' century rule.
+        if (!CUT_BEFORE_DAY.matcher(stored).matches() && BcBillingDates.typedOrNull(stored) == null) {
+            return BcBillingDates.dateOrNull(BcBillingDates.reportDay(stored, null));
+        }
+        Billing invoice = SpringUtils.getBean(BillingDao.class).find(line.getBillingNo());
+        if (invoice == null || invoice.getDemographicNo() != line.getDemographicNo()
+                || invoice.getBillingDate() == null) {
+            return null;
+        }
+        String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(invoice.getBillingDate());
+        String confirmed = BcBillingDates.reportDay(stored, day);
+        // Without a prefix match reportDay falls back to the typed day, which may itself be truncated.
+        return day.replace("-", "").equals(confirmed) ? BcBillingDates.dateOrNull(confirmed) : null;
     }
 
     /**

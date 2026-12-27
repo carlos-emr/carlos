@@ -7,8 +7,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO.CdmPatientRow;
+import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingCdmServiceCodes;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -62,6 +64,7 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     private static final String HEART_FAILURE_DUE = "SERVICE CODE 14051 - Never billed for this patient";
 
     @Autowired private TicklerManager ticklers;
+    @Autowired private BillingDao invoices;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     private final BillingmasterDAO bills = mock(BillingmasterDAO.class);
@@ -98,6 +101,7 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
             beans.when(() -> SpringUtils.getBean(BillingCdmServiceCodesDao.class)).thenReturn(codes);
             beans.when(() -> SpringUtils.getBean(DxresearchDAO.class)).thenReturn(diagnoses);
             beans.when(() -> SpringUtils.getBean(BillingmasterDAO.class)).thenReturn(bills);
+            beans.when(() -> SpringUtils.getBean(BillingDao.class)).thenReturn(invoices);
             beans.when(() -> SpringUtils.getBean(TicklerManager.class)).thenReturn(ticklers);
             new CDMReminderHlp().manageCDMTicklers(system, "-1", configuredCodes);
         }
@@ -117,6 +121,17 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     private static Billingmaster legacyBill(String serviceDate) {
         Billingmaster line = new Billingmaster();
         line.setServiceDate(serviceDate);
+        return line;
+    }
+
+    private Billingmaster invoiceLine(String stored, int invoicePatient, LocalDate day) {
+        Billing invoice = new Billing();
+        invoice.setDemographicNo(invoicePatient);
+        invoice.setBillingDate(day == null ? null : java.sql.Date.valueOf(day));
+        entityManager.persist(invoice);
+        Billingmaster line = legacyBill(stored);
+        line.setBillingNo(invoice.getId());
+        line.setDemographicNo(DIABETIC);
         return line;
     }
 
@@ -200,6 +215,50 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         poll("250", "428");
 
         assertThat(reminders()).extracting(Tickler::getMessage).containsExactly(HEART_FAILURE_DUE);
+    }
+
+    @Test
+    @DisplayName("a truncated date needs a matching invoice for the same patient")
+    void shouldIgnoreTruncatedDates_whenTheInvoiceDoesNotConfirmTheDay() throws Exception {
+        LocalDate lastBilled = LocalDate.now().minusDays(400);
+        LocalDate january = LocalDate.now().withDayOfYear(15);
+        String year = String.valueOf(january.getYear());
+        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any())).thenReturn(List.of(
+                legacyBill(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE)),
+                legacyBill(year + "/1/1"), invoiceLine(year + "/01/", DIABETIC, null),
+                invoiceLine(year + "/01/", DIABETIC, january.plusMonths(1)),
+                invoiceLine(year + "/1/2", DIABETIC, january),
+                invoiceLine(year + "/1/1", CARDIAC, january)));
+        entityManager.clear();
+
+        poll("250", "428");
+
+        assertThat(reminders()).extracting(Tickler::getMessage)
+                .containsExactly(lastBilledOn(lastBilled), HEART_FAILURE_DUE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"uuuu/MM/dd", "uuuu/M/d"})
+    @DisplayName("a truncated Adjust Bill date takes its day from a matching invoice")
+    void shouldUseTheInvoiceDay_whenTheServiceDateWasCutShort(String format) throws Exception {
+        LocalDate january = LocalDate.now().withDayOfYear(15);
+        LocalDate recent = january.isAfter(LocalDate.now()) ? january.minusYears(1) : january;
+        LocalDate earlier = recent.minusYears(2);
+        DateTimeFormatter typed = DateTimeFormatter.ofPattern(format);
+        Billingmaster older = legacyBill(earlier.minusDays(30).format(DateTimeFormatter.BASIC_ISO_DATE));
+        Billingmaster prior = invoiceLine(earlier.format(typed).substring(0, 8), DIABETIC, earlier);
+        Billingmaster adjusted = invoiceLine(recent.format(typed).substring(0, 8), DIABETIC, recent);
+        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any()))
+                .thenReturn(List.of(older, prior)).thenReturn(List.of(older, adjusted));
+        entityManager.clear();
+
+        poll("250", "428");
+        assertThat(reminders()).extracting(Tickler::getMessage)
+                .containsExactly(lastBilledOn(earlier), HEART_FAILURE_DUE);
+
+        poll("250", "428");
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(lastBilledOn(earlier), Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
     }
 
     @Test
