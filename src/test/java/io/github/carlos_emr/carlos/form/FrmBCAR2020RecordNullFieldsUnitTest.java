@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -63,6 +64,7 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
 
     private static final int PATIENT = 42;
 
+    private final DemographicExtDao demographics = mock(DemographicExtDao.class);
     private Demographic patient;
 
     @BeforeEach
@@ -78,7 +80,7 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
         DemographicManager demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(), eq(PATIENT))).thenReturn(patient);
         registerMock(DemographicManager.class, demographicManager);
-        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
+        registerMock(DemographicExtDao.class, demographics);
         FormBCAR2020DataDao dataDao = mock(FormBCAR2020DataDao.class);
         when(dataDao.findFieldsForPage(anyInt(), anyInt())).thenReturn(List.of());
         registerMock(FormBCAR2020DataDao.class, dataDao);
@@ -91,6 +93,56 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
         FormBCAR2020Dao formDao = mock(FormBCAR2020Dao.class);
         when(formDao.find(7)).thenReturn(saved);
         registerMock(FormBCAR2020Dao.class, formDao);
+    }
+
+    @Test
+    void chartPrefillKeepsPartialAndImpossibleBirthDatesInsteadOfRollingIntoAnotherMonth() {
+        var formRecord = new FrmBCAR2020Record();
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "04/03/1985");
+        patient.setMonthOfBirth("2");
+        patient.setDateOfBirth("31");
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "31/02/1985");
+        patient.setDateOfBirth("xx");
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "xx/02/1985");
+        patient.setDateOfBirth(null);
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "/02/1985");
+        patient.setMonthOfBirth(null);
+        patient.setYearOfBirth(null);
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"04,03,1985,04/03/1985", "31,2,1985,31/02/1985", "xx,02,1985,xx/02/1985",
+            "NULL,02,1985,/02/1985", "NULL,NULL,1985,//1985", "NULL,NULL,NULL,''"}, nullValues = "NULL")
+    void shouldUseTheSameChartBirthDate_forTheNewFormAndStoredReport(String day, String month, String year,
+                                                                   String expected) throws Exception {
+        patient.setDateOfBirth(day);
+        patient.setMonthOfBirth(month);
+        patient.setYearOfBirth(year);
+        var formRecord = new FrmBCAR2020Record();
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", expected);
+        assertThat(formRecord.getFormRecord(null, PATIENT, 0)).containsEntry("t_patientDOB", expected);
+        assertThat(formRecord.getFormRecord(null, PATIENT, 7, 1)).containsEntry("t_patientDOB", expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ON,OHIP", "QC,RAMQ", "BC,PHN", "AB,OTHER"})
+    void shouldKeepChartDefaultsWithoutReplacingSavedClinicalAnswers(String province, String plan) throws Exception {
+        var provider = new Provider();
+        provider.setFirstName("Alex");
+        provider.setLastName("Test");
+        patient.setProvider(provider);
+        patient.setHcType(province);
+        patient.setFamilyPhysician("<fd>Clinic</fd>");
+        when(demographics.getValueForDemoKey(PATIENT, "demo_cell")).thenReturn("555-0100");
+        var formRecord = new FrmBCAR2020Record();
+        assertThat(formRecord.getFormRecord(null, PATIENT, 0, 1))
+                .containsEntry("t_primaryCareProvider", "Test, Alex")
+                .containsEntry("t_familyPhysician", "Clinic")
+                .containsEntry("t_hinType", plan)
+                .containsEntry("t_patientPhoneCell", "555-0100");
+        assertThat(formRecord.getFormRecord(null, PATIENT, 7, 1))
+                .doesNotContainKeys("t_primaryCareProvider", "t_familyPhysician", "t_patientPhoneCell");
     }
 
     @Test

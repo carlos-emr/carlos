@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
@@ -806,14 +807,35 @@ public class DocumentPreview2Action extends ActionSupport {
         List<AttachmentLabResultData> allLabsSortedByVersions = canReadLabs
                 ? documentAttachmentManager.getAllLabsSortedByVersions(loggedInInfo, demographicNo)
                 : new ArrayList<>();
-        List<EctFormData.PatientForm> allForms = hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
-                ? formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicId, false, true)
-                : new ArrayList<>();
+        List<EctFormData.PatientForm> allForms = new ArrayList<>();
+        String formsUnavailableWarning = null;
+        if (hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)) {
+            try {
+                List<EctFormData.PatientForm> loadedForms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicId, false, true);
+                if (loadedForms != null) {
+                    for (EctFormData.PatientForm form : loadedForms) {
+                        if (form.problem != null) {
+                            if (formsUnavailableWarning == null) {
+                                formsUnavailableWarning = form.problem;
+                            }
+                            continue;
+                        }
+                        allForms.add(form);
+                    }
+                }
+            } catch (HistoryUnavailable unavailable) {
+                logger.warn("Encounter forms unavailable for attachment picker (state={})", unavailable.problem().state());
+                formsUnavailableWarning = unavailable.problem().clinical();
+            }
+        }
 
         request.setAttribute("allDocuments", allDocuments);
         request.setAttribute("allHRMDocuments", allHRMDocuments);
-		request.setAttribute("allLabsSortedByVersions", allLabsSortedByVersions);
-		request.setAttribute("allForms", allForms);
+        request.setAttribute("allLabsSortedByVersions", allLabsSortedByVersions);
+        request.setAttribute("allForms", allForms);
+        if (formsUnavailableWarning != null && !formsUnavailableWarning.isBlank()) {
+            request.setAttribute("formsUnavailableWarning", formsUnavailableWarning);
+        }
     }
 
     private void requirePatientRecordAccess(LoggedInInfo info, Integer patient) {

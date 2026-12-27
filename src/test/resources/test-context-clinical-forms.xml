@@ -8,6 +8,5 @@
        xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
     <bean id="clinicalFormDao" class="io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao"/>
     <bean id="clinicalFormService" class="io.github.carlos_emr.carlos.form.ClinicalFormService" autowire="constructor"/>
-    <!-- Restores clinical form versions from their XML copies (archive restore test). -->
-    <bean class="io.github.carlos_emr.carlos.form.service.FormXmlImportService" autowire="constructor"/>
+    <import resource="test-form-xml-import-context.xml"/>
 </beans>

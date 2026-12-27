@@ -56,7 +56,7 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         criteria.setUserName("test-user");
         criteria.setProgramId("test-program");
         try (var forms = mockStatic(EctFormData.class); var eForms = mockStatic(EFormUtil.class)) {
-            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101))
+            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(loggedIn, 101))
                     .thenAnswer(ignored -> new ArrayList<>(patientForms));
             eForms.when(() -> EFormUtil.listPatientEFormsNoData(loggedIn, "101"))
                     .thenReturn(new ArrayList<>());
@@ -79,6 +79,16 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
             criteria.setEndDate(edited);
             assertThat(service.findNotes(loggedIn, criteria).getNotes()).extracting(NoteDisplay::getNoteId)
                     .containsExactly(1);
+
+            // The forms that could not be read may belong to any of these days.
+            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(loggedIn, 101)).thenAnswer(ignored -> new ArrayList<>(
+                    List.of(patientForms.get(2), new PatientForm("FAKE not read", -2, 101, null, new java.util.Date()))));
+            var notes = service.findNotes(loggedIn, criteria).getNotes();
+            assertThat(notes).extracting(NoteDisplay::getNoteId).containsExactly(1, -2);
+            assertThat(notes.getLast().getNote()).isEqualTo("FAKE not read");
+            // No form is shown for a provider, so nothing is missing there.
+            criteria.setProviders(new ArrayList<>(List.of("101")));
+            assertThat(service.findNotes(loggedIn, criteria).getNotes()).isEmpty();
         }
     }
 }

@@ -211,6 +211,36 @@ class ClinicalFormDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRefuseIncompleteVersions_whenTheClinicAddedAnAnswerColumn() throws Exception {
+        var type = ClinicalForms.CONSULTANT;
+        int id = service.saveVersion(actor, type, PATIENT, 0, basePost(type, PATIENT));
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE formConsult ADD COLUMN clinic_answer VARCHAR(40)");
+            try {
+                try (var update = connection.prepareStatement("UPDATE formConsult SET clinic_answer = ? WHERE ID = ? AND demographic_no = ?")) {
+                    update.setString(1, "FAKE retained answer");
+                    update.setInt(2, id);
+                    update.setInt(3, PATIENT);
+                    assertThat(update.executeUpdate()).isOne();
+                }
+                Properties post = basePost(type, PATIENT);
+                post.setProperty("clinic_answer", "FAKE new answer");
+                assertThatThrownBy(() -> service.saveVersion(actor, type, PATIENT, id, post))
+                        .isInstanceOf(FormStorageUnavailableException.class);
+                assertThatThrownBy(() -> service.saveVersion(actor, type, PATIENT, 0, post))
+                        .isInstanceOf(FormStorageUnavailableException.class);
+                assertThat(independentCount(type.table(), PATIENT)).isOne();
+                var xml = forms.readArchive(type.entity(), PATIENT, id);
+                var row = xml.getElementsByTagName("Row").item(0);
+                assertThat(row.getTextContent()).contains("FAKE retained answer");
+            } finally {
+                statement.execute("ALTER TABLE formConsult DROP COLUMN clinic_answer");
+            }
+        }
+        assertThat(service.saveVersion(actor, type, PATIENT, id, basePost(type, PATIENT))).isGreaterThan(id);
+    }
+
+    @Test
     void shouldStoreBlankBillingReferralAsNull_forConsultAndCounseling() throws Exception {
         for (ClinicalFormType<?> type : List.of(type("Consultant"), type("Counseling"))) {
             Properties post = basePost(type, PATIENT);
