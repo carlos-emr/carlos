@@ -18,7 +18,7 @@
  *     the response body instead of redirecting.
  *
  * Context / Why Added:
- *   Part of OAuth 1.0a implementation replacing CXF’s generic handlers.
+ *   Handles the consent step of OAuth 1.0a.
  *   Explicit JAX-RS resource allows integration with OSCAR’s login/session
  *   model and JSP-based consent UI.
  *
@@ -74,7 +74,7 @@ public class AuthorizeResource {
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
 
-    @Autowired  private OscarOAuthDataProvider provider;
+    @Autowired private OscarOAuthDataProvider provider;
     private ProviderDao providerDao;
     private SecurityDao securityDao;
 

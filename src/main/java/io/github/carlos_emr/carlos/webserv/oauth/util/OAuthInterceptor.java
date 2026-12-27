@@ -31,40 +31,6 @@
  * Written by Brandon Aubie <brandon@aubie.ca>
  */
 
-/**
- * OAuthInterceptor
- *
- * Purpose:
- *   CXF phase interceptor that wires OAuth1 requests into OSCAR’s provider model.
- *
- * Responsibilities:
- *   • Detect OAuth 1.0a requests on incoming HTTP messages.
- *   • Verify the request signature on the RESOURCE leg: the signing key needs the
- *     secret of an access token issued to the signing consumer.
- *   • Resolve the access token only if it belongs to the signing consumer, and its
- *     provider only if that provider exists and is not inactive (status "0"), the
- *     same rule interactive login applies.
- *   • Attach a LoggedInInfo object to the HttpServletRequest for downstream use.
- *
- * Design notes:
- *   • Runs in Phase.READ, before JAXRSInInterceptor (UNMARSHAL) selects the resource
- *     method and reads the entity body, so an unauthenticated caller never gets a
- *     body parsed, a provider or filter run, or a 404/OPTIONS answer that maps the
- *     API. A form-encoded body is still covered by the signature: the
- *     verifier reads it through getParameterMap(), and CXF's form reader falls back
- *     to those servlet parameters once the container has consumed the stream.
- *   • Every refusal after the consumer is known is a 401 or 403 whose reason is
- *     fixed; nothing about whose token was presented is returned.
- *
- * Error handling:
- *   • Throws OAuth1Exception for missing/invalid consumer keys or providers.
- *   • Wraps errors in CXF Faults for consistent exception handling.
- *
- * Why simplified:
- *   • Replaces older CXF OAuth filter with a minimal interceptor that fits the
- *     current request format and avoids unused AppDefinition / verifier logic.
- */
-
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
@@ -104,6 +70,12 @@ import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopeEnforcement;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 
+/**
+ * Authenticates signed OAuth 1.0a data requests before Jersey matches a resource or reads
+ * its entity. For form requests, the verifier and resource receive the same bounded bytes.
+ * The provider is attached only after verifying the consumer, grant, account and scopes.
+ * RestServlet renders controlled OAuth1Exception refusals as plain text with their HTTP status.
+ */
 @Component
 public class OAuthInterceptor implements RestRequestFilter {
 
@@ -351,7 +323,7 @@ public class OAuthInterceptor implements RestRequestFilter {
         if (decision == FailureAuditBudget.Decision.SUPPRESS) {
             return;
         }
-        // Guard the audit write so a logging failure cannot replace the intended 400/401 Fault
+        // Guard the audit write so a logging failure cannot replace the intended 400/401 response
         // with an unexpected error surfaced to the caller.
         try {
             OscarLog oscarLog = new OscarLog();

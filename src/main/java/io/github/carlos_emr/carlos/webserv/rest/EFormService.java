@@ -595,7 +595,7 @@ public class EFormService extends AbstractServiceImpl {
 	 */
 	@DELETE
 	@Path("/instance/{fdid}")
-	// Explicit, although DELETE has no body: without it CXF answers 415 to a client that sends
+	// Explicit, although DELETE has no body: without it the endpoint answers 415 to a client that sends
 	// Content-Type: application/json on every request, as JSON clients commonly do.
 	@Consumes(MediaType.WILDCARD)
 	@Produces(MediaType.APPLICATION_JSON)
@@ -655,7 +655,7 @@ public class EFormService extends AbstractServiceImpl {
 	 * unvalidated {@code Host} header cannot be persisted into stored chart URLs.
 	 */
 	private String applicationUrl() {
-		// No current CXF message outside a REST request; getHttpServletRequest() assumes one.
+		// Direct callers have no current REST request.
 		if (RestRequestContext.current() == null) {
 			return "";
 		}

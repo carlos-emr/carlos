@@ -230,12 +230,16 @@ final class MetroEbsClientBuilder {
             token.setUserInfo(config.getUserNameTokenUser(), config.getUserNameTokenPassword());
             token.setPasswordType(WSConstants.PASSWORD_TEXT);
             token.build();
-            new WSSecTimestamp(security).build();
+            // Ontario EBS technical specification v3.0, pp. 15–17 (IDP profile).
+            var timestamp = new WSSecTimestamp(security);
+            timestamp.setTimeToLive(600);
+            timestamp.build();
             var signature = new WSSecSignature(security);
             signature.setUserInfo(config.getKeystoreUser(), config.getKeystorePassword());
             signature.setKeyIdentifierType(WSConstants.BST_DIRECT_REFERENCE);
             signature.getParts().addAll(List.of(new WSEncryptionPart("EBS", EBS, "Element"),
                     new WSEncryptionPart("IDP", IDP, "Element"),
+                    new WSEncryptionPart("UsernameToken", WSConstants.WSSE_NS, "Element"),
                     new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, "Element"),
                     new WSEncryptionPart("Body", SOAP, "Element")));
             signature.build(crypto.get());

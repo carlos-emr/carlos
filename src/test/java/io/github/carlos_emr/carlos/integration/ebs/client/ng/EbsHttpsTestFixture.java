@@ -117,7 +117,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
     }
 
-    enum Mode { NORMAL, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
+    enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
 
@@ -183,6 +183,10 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             }
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             negotiatedProtocol = ((HttpsExchange) exchange).getSSLSession().getProtocol();
+            if (!"POST".equals(exchange.getRequestMethod())
+                    || !"\"\"".equals(exchange.getRequestHeaders().getFirst("SOAPAction"))) {
+                throw new IOException("Expected SOAP 1.1 POST with the empty action declared in both Ontario WSDLs");
+            }
             Request request = verifyRequest(input, contentType);
             requests.add(request);
             Wire reply = response(request.operation(), responseMode);
@@ -239,6 +243,13 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             }
         }
         Document document = parse(envelope);
+        var security = (Element) document.getElementsByTagNameNS(WSConstants.WSSE_NS, "Security").item(0);
+        if (security == null || !"1".equals(security.getAttributeNS(SOAP, "mustUnderstand"))) {
+            throw new IOException("Missing mandatory Ontario Security header");
+        }
+        Instant created = Instant.parse(text(document, WSConstants.WSU_NS, "Created"));
+        Instant expires = Instant.parse(text(document, WSConstants.WSU_NS, "Expires"));
+        if (!created.plusSeconds(600).equals(expires)) throw new IOException("Expected 10-minute EBS timestamp");
         RequestData data = new RequestData();
         data.setSigVerCrypto(keys.serverCrypto());
         data.setDecCrypto(keys.serverCrypto());
@@ -264,7 +275,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             }
         }
         Set<QName> required = Set.of(new QName(SOAP, "Body"), new QName(WSConstants.WSU_NS, "Timestamp"),
-                new QName(EBS, "EBS"), new QName(IDP, "IDP"));
+                new QName(WSConstants.WSSE_NS, "UsernameToken"), new QName(EBS, "EBS"), new QName(IDP, "IDP"));
         if (!username || !signed.containsAll(required)) {
             throw new IOException("Synthetic EBS request is not authenticated and signed as required");
         }
@@ -342,7 +353,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 signature.setAttachmentCallbackHandler(callback);
             }
             signature.build(responseMode == Mode.UNTRUSTED_SIGNER ? keys.rogueCrypto() : keys.serverCrypto());
-            if (responseMode != Mode.SOAP_FAULT) {
+            if (responseMode != Mode.SOAP_FAULT && responseMode != Mode.SIGNED_ONLY) {
                 WSSecEncrypt encrypt = new WSSecEncrypt(security); encrypt.setUserInfo("client");
                 encrypt.setKeyIdentifierType(WSConstants.BST_DIRECT_REFERENCE);
                 encrypt.setKeyEncAlgo(WSConstants.KEYTRANSPORT_RSA15);

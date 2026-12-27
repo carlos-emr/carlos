@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.container.PreMatching;
+import jakarta.ws.rs.core.HttpHeaders;
 import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
@@ -26,7 +30,7 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
         ResourceConfig config = new ResourceConfig()
                 .property(ServerProperties.WADL_FEATURE_DISABLE, true)
                 .property(ServerProperties.RESPONSE_SET_STATUS_OVER_SEND_ERROR, true)
-                .property(ServerProperties.MEDIA_TYPE_MAPPINGS, MEDIA_TYPES);
+                .register(new MediaExtension());
         var types = resources.stream().map(AopUtils::getTargetClass).toList();
         for (Object provider : providers) {
             if (provider instanceof CompatibilityJaxbProvider jaxb) jaxb.initialize(types);
@@ -40,6 +44,25 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
             config.registerResources(bind(resource.build(), bean));
         }
         return config;
+    }
+
+    /**
+     * The same case-sensitive terminal suffix rule used by OAuthScopes. Jersey's built-in
+     * extension feature also removes a recognized suffix before another extension and
+     * on matrix-parameter paths, which would disagree with the published routes.
+     */
+    @PreMatching
+    static final class MediaExtension implements ContainerRequestFilter {
+        @Override public void filter(ContainerRequestContext request) {
+            var uri = request.getUriInfo();
+            String path = uri.getRequestUri().getRawPath();
+            int dot = path.lastIndexOf('.');
+            if (path.indexOf(';') >= 0 || dot <= path.lastIndexOf('/') + 1) return;
+            MediaType media = MEDIA_TYPES.get(path.substring(dot + 1));
+            if (media == null) return;
+            request.getHeaders().putSingle(HttpHeaders.ACCEPT, media.toString());
+            request.setRequestUri(uri.getRequestUriBuilder().replacePath(path.substring(0, dot)).build());
+        }
     }
 
     /** Read annotations from the application class, then dispatch through the original Spring proxy. */
