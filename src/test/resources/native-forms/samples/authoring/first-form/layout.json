@@ -1,0 +1,72 @@
+{
+  "styles": [{"select": ".walks td, .walks th", "set": {"padding": "2px 8px"}}],
+  "controls": {
+    "visitDate": {"label": {"text": "visitDate"}},
+    "weight": {"label": {"text": "weight"}, "control": "number", "size": 6, "number": {"integerDigits": 3, "fractionDigits": 1, "min": 1, "max": 400}},
+    "hasPain": {"label": {"text": "hasPain"}},
+    "painWhere": {"label": {"text": "painWhere"}},
+    "remarks": {"label": {"text": "remarks"}, "rows": 4, "cols": 60},
+    "walkDay": {"label": {"text": "walkDay"}},
+    "walkMinutes": {"label": {"text": "walkMinutes"}, "control": "number", "size": 5, "number": {"fractionDigits": 0, "min": 1, "max": 1440}},
+    "totalMinutes": {"label": {"text": "totalMinutes"}, "control": "readout"},
+    "reviewedOn": {"label": {"text": "reviewedOn"}}
+  },
+  "pages": [
+    {
+      "id": "today",
+      "label": {"text": "todayPage"},
+      "items": [
+        {"kind": "element", "tag": "p", "items": [
+          {"kind": "element", "tag": "label", "for": "visitDate", "items": [{"kind": "text", "text": {"text": "visitDate"}}]}, " ",
+          {"kind": "field", "item": "visitDate"}]},
+        {"kind": "element", "tag": "p", "items": [
+          {"kind": "element", "tag": "label", "for": "weight", "items": [{"kind": "text", "text": {"text": "weight"}}]}, " ",
+          {"kind": "field", "item": "weight"}, " kg"]},
+        {"kind": "element", "tag": "fieldset", "items": [
+          {"kind": "element", "tag": "legend", "items": [{"kind": "text", "text": {"text": "hasPain"}}]},
+          {"kind": "field", "item": "hasPain"}]},
+        {"kind": "element", "tag": "p", "when": {"item": "hasPain"}, "items": [
+          {"kind": "element", "tag": "label", "for": "painWhere", "items": [{"kind": "text", "text": {"text": "painWhere"}}]}, " ",
+          {"kind": "field", "item": "painWhere"}]},
+        {"kind": "element", "tag": "p", "items": [
+          {"kind": "element", "tag": "label", "for": "remarks", "items": [{"kind": "text", "text": {"text": "remarks"}}]},
+          {"kind": "element", "tag": "br"},
+          {"kind": "field", "item": "remarks"}]}
+      ]
+    },
+    {
+      "id": "walks",
+      "label": {"text": "walksPage"},
+      "items": [
+        {"kind": "element", "tag": "table", "classes": ["walks"], "items": [
+          {"kind": "element", "tag": "thead", "items": [{"kind": "element", "tag": "tr", "items": [
+            {"kind": "element", "tag": "th", "items": [{"kind": "text", "text": {"text": "walkDay"}}]},
+            {"kind": "element", "tag": "th", "items": [{"kind": "text", "text": {"text": "walkMinutes"}}]},
+            {"kind": "element", "tag": "td"}]}]},
+          {"kind": "element", "tag": "tbody", "items": [{"kind": "repeat", "group": "walks", "items": [{"kind": "element", "tag": "tr", "items": [
+            {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "walkDay"}]},
+            {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "walkMinutes"}]},
+            {"kind": "element", "tag": "td", "items": [{"kind": "button", "command": {"name": "rowRemove", "with": {"group": "walks"}}}]}]}]}]}
+        ]},
+        {"kind": "element", "tag": "p", "items": [{"kind": "button", "command": {"name": "rowAdd", "with": {"group": "walks"}}}]},
+        {"kind": "element", "tag": "p", "items": [
+          {"kind": "text", "text": {"text": "oneWalk"}, "when": {"eq": [{"countRows": ["walks"]}, 1]}},
+          {"kind": "text", "text": {"text": "walkCount", "with": {"count": {"countRows": ["walks"]}}}, "when": {"ne": [{"countRows": ["walks"]}, 1]}},
+          " ",
+          {"kind": "text", "text": {"text": "totalMinutes"}}, ": ",
+          {"kind": "field", "item": "totalMinutes"}]},
+        {"kind": "element", "tag": "p", "items": [
+          {"kind": "element", "tag": "label", "for": "reviewedOn", "items": [{"kind": "text", "text": {"text": "reviewedOn"}}]}, " ",
+          {"kind": "field", "item": "reviewedOn"}]}
+      ]
+    }
+  ],
+  "actions": {
+    "items": [
+      {"kind": "button", "command": "save"},
+      {"kind": "button", "command": "saveExit"},
+      {"kind": "button", "command": "printDiary", "label": {"text": "printDiary"}},
+      {"kind": "button", "command": "exit"}
+    ]
+  }
+}
