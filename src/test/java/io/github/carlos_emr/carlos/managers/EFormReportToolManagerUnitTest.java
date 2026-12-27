@@ -123,15 +123,18 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         when(mockEFormDataDao.findMetaFieldsByFormId(500)).thenReturn(List.of(rowOne, rowTwo, rowThree));
         when(mockEFormValueDao.findByFormDataIdList(List.of(10, 11, 12))).thenReturn(List.of(valueOne, valueThree));
 
+        Set<String> columns = Set.of("bp", "weight");
+        when(mockEFormReportToolDao.getColumnNames(reportTool)).thenReturn(columns);
+
         // When
         manager.populateReportTable(mockLoggedInInfo, 77);
 
         // Then
         verify(mockEFormValueDao).findByFormDataIdList(List.of(10, 11, 12));
         verify(mockEFormValueDao, never()).findByFormDataId(anyInt());
-        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(List.of(valueOne)), eq(10), eq(1001), any(Date.class), eq("999998"));
-        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(List.of(valueThree)), eq(12), eq(1003), any(Date.class), eq("999999"));
-        verify(mockEFormReportToolDao, never()).populateReportTableItem(eq(reportTool), anyList(), eq(11), eq(1002), any(Date.class), eq("999998"));
+        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(columns), eq(List.of(valueOne)), eq(10), eq(1001), any(Date.class), eq("999998"));
+        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(columns), eq(List.of(valueThree)), eq(12), eq(1003), any(Date.class), eq("999999"));
+        verify(mockEFormReportToolDao, never()).populateReportTableItem(eq(reportTool), eq(columns), anyList(), eq(11), eq(1002), any(Date.class), eq("999998"));
     }
 
     @Test
@@ -166,6 +169,9 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         when(mockEFormValueDao.findByFormDataIdList(firstBatch)).thenReturn(List.of(createValue(1, "bp")));
         when(mockEFormValueDao.findByFormDataIdList(secondBatch)).thenReturn(List.of(createValue(501, "weight")));
 
+        Set<String> columns = Set.of("bp", "weight");
+        when(mockEFormReportToolDao.getColumnNames(reportTool)).thenReturn(columns);
+
         // When
         manager.populateReportTable(mockLoggedInInfo, 78);
 
@@ -173,7 +179,7 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         verify(mockEFormValueDao).findByFormDataIdList(firstBatch);
         verify(mockEFormValueDao).findByFormDataIdList(secondBatch);
         verify(mockEFormValueDao, never()).findByFormDataId(anyInt());
-        verify(mockEFormReportToolDao, times(populatedFdids.size())).populateReportTableItem(eq(reportTool), anyList(), anyInt(), anyInt(), any(Date.class), eq("999998"));
+        verify(mockEFormReportToolDao, times(populatedFdids.size())).populateReportTableItem(eq(reportTool), eq(columns), anyList(), anyInt(), anyInt(), any(Date.class), eq("999998"));
     }
 
     /**

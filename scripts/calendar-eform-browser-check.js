@@ -216,6 +216,271 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await shortcut.locator('textarea[name="billDate"]').inputValue(), `${todayIso}\n`);
     assert.deepEqual(shortcutErrors, [], 'closing must not re-enter itself through the page\'s cal.hide()');
 
+    // Typed text. Flatpickr reads whatever pieces of its format it finds in the text and writes the
+    // result back: 19800512 became 1984-03-02, and any date in another style 1 January of this year.
+    const typed = await browser.newPage();
+    const typedErrors = [], typedAlerts = [];
+    typed.on('pageerror', error => typedErrors.push(error.message));
+    typed.on('dialog', dialog => { typedAlerts.push(dialog.message()); return dialog.accept(); });
+    // What a mouse has to reach comes first: a calendar opens below its box.
+    await typed.setContent('<p id="elsewhere">Elsewhere</p><form id="f">'
+      + '<p><a id="today" href="#">Today</a> <button id="save">Save</button> <button id="skip" formnovalidate>Print</button> '
+      + '<button id="script" type="button">Save by script</button></p>'
+      + '<input id="iso"><button id="iso_cal" type="button">Calendar</button>'
+      + '<input id="time"><input id="dmy"><input id="month"><input id="partial">'
+      + '<input id="stored" value="May 2019"><input id="storedIso" value="2019-05-04"><input id="storedTime" value="12 May 2019">'
+      + '<input id="spelled" value="2026-01-05"><input id="spelledTime" value="2026-01-05 10:15">'
+      + '<input id="spelledLive" value="2026-01-05"></form>'
+      + '<form id="own" novalidate><input name="submit" type="submit" value="Save"><div id="section"><input id="ownIso"></div><input id="below"></form>');
+    await typed.addStyleTag({path:path.join(web, 'library/flatpickr/flatpickr.min.css')});
+    await typed.addScriptTag({path:path.join(web, 'library/flatpickr/flatpickr.min.js')});
+    await typed.evaluate(() => {
+      window.Calendar = {_flatpickrReady:true};
+      window.saves = [];
+      // Stands for the browser sending the form: nothing after it may run, nothing before it may be skipped.
+      const record = form => window.saves.push([...form.querySelectorAll('input[id]')].filter(box => box.value)
+        .map(box => `${box.id}=${box.value}`).join(' '));
+      HTMLFormElement.prototype.submit = function () { record(this); };
+      document.addEventListener('submit', event => { event.preventDefault(); record(event.target); });
+      document.getElementById('today').addEventListener('click', event => {
+        event.preventDefault(); document.getElementById('iso').value = '2026-07-01'; });
+      document.getElementById('script').addEventListener('click', () => document.getElementById('f').submit());
+      // A form that shows each date in a spelling of its own, 9 January 2026 for 2026-01-09.
+      window.spell = event => {
+        event.target.value = event.target.value.trim().replace(/^(\d{4})-01-(\d\d)/, (iso, year, day) => `${+day} January ${year}`);
+      };
+      for (const [id, when] of [['spelled', 'change'], ['spelledTime', 'change'], ['spelledLive', 'input']]) {
+        document.getElementById(id).addEventListener(when, window.spell);
+      }
+    });
+    await typed.addScriptTag({path:path.join(web, 'share/calendar/lang/calendar-en.js')});
+    await typed.addScriptTag({path:path.join(web, 'share/calendar/calendar-setup.js')});
+    await typed.evaluate(() => {
+      Calendar.setup({inputField:'iso', button:'iso_cal', ifFormat:'%Y-%m-%d'});
+      Calendar.setup({inputField:'time', ifFormat:'%Y-%m-%d %H:%M', showsTime:true});
+      Calendar.setup({inputField:'dmy', ifFormat:'%d/%m/%Y'});
+      Calendar.setup({inputField:'month', ifFormat:'%b %Y'});
+      Calendar.setup({inputField:'partial', ifFormat:'%Y-%m-%d', partialDates:true});
+      Calendar.setup({inputField:'stored', ifFormat:'%Y-%m-%d'});
+      Calendar.setup({inputField:'storedIso', ifFormat:'%d/%m/%Y'});
+      Calendar.setup({inputField:'storedTime', ifFormat:'%Y-%m-%d %H:%M', showsTime:true});
+      Calendar.setup({inputField:'spelled', ifFormat:'%Y-%m-%d'});
+      Calendar.setup({inputField:'spelledTime', ifFormat:'%Y-%m-%d %H:%M', showsTime:true});
+      Calendar.setup({inputField:'spelledLive', ifFormat:'%Y-%m-%d'});
+      Calendar.setup({inputField:'ownIso', ifFormat:'%Y-%m-%d'});
+      ['spelled', 'spelledTime', 'spelledLive'].forEach(id => { document.getElementById(id).value = ''; });
+    });
+    const stored = 'stored=May 2019 storedIso=2019-05-04 storedTime=12 May 2019';
+    const saves = () => typed.evaluate(() => window.saves.splice(0));
+    const leave = {
+      tab: () => typed.keyboard.press('Tab'),
+      click: () => typed.locator('#elsewhere').click(),
+    };
+    const type = async (id, text, how) => {
+      await typed.locator(`#${id}`).click();
+      await typed.locator(`#${id}`).fill('');
+      await typed.keyboard.type(text);
+      await leave[how]();
+      return typed.locator(`#${id}`).inputValue();
+    };
+    const marked = id => typed.locator(`#${id}`).evaluate(el => {
+      const note = (el.getAttribute('aria-describedby') || '').split(' ').map(ref => ref && document.getElementById(ref)).find(Boolean);
+      return [el.getAttribute('aria-invalid'), el.checkValidity(), note ? note.textContent : null];
+    });
+    const unmarked = [null, true, null];
+    const refusals = {
+      iso: ['19800512', '05/02/2026', '02-05-2026', '5/3/2026', 'Mar 5 2026', '20260405', '2026-02-31', '2026-13-01',
+        '26-03-05', '2026', '2026-05', 'abc'],
+      time: ['12/11/2026 09:30', '2026-05-12 25:00', '2026-05-12 9'],
+      dmy: ['31/02/2026', '2026-05-12', '05/2026'],
+      month: ['2018', 'Foo 2018'],
+      partial: ['2019-13', '19'],
+    };
+    const examples = {iso:'2026-12-31', time:'2026-12-31 14:30', dmy:'31/12/2026', month:'Dec 2026', partial:'2026-12-31'};
+    for (const [id, texts] of Object.entries(refusals)) {
+      for (const text of texts) {
+        for (const how of ['tab', 'click']) {
+          assert.equal(await type(id, text, how), text, `${id}: "${text}" left by ${how} stays as typed`);
+          const [invalid, valid, message] = await marked(id);
+          assert.deepEqual([invalid, valid], ['true', false], `${id}: "${text}" left by ${how} is marked`);
+          assert.ok(message && message.includes(examples[id]), `${id}: the message shows how to write it (${message})`);
+        }
+      }
+      for (const button of ['#save', '#script']) {
+        await typed.locator(button).click();
+        assert.deepEqual(await saves(), [], `${id}: ${button} saves nothing while the date is unreadable`);
+        assert.equal(await typed.locator(`#${id}`).evaluate(el => el === document.activeElement), true, `${id}: ${button} leads back to the box`);
+      }
+      await typed.locator(`#${id}`).click();
+      await typed.locator(`#${id}`).fill('');
+      assert.deepEqual(await marked(id), unmarked, `${id}: an empty box is not marked`);
+      await leave.click();
+      await typed.locator('#save').click();
+      assert.deepEqual(await saves(), [stored], `${id}: an empty box can be saved`);
+    }
+    // The focus can go into the calendar and come back before the box is left.
+    const visits = {
+      'by key': async id => {
+        await typed.keyboard.press('Alt+ArrowDown');
+        assert.equal(await typed.locator('.flatpickr-day:focus').count(), 1);
+        await typed.keyboard.press('Escape');
+        assert.equal(await typed.locator(`#${id}`).evaluate(el => el === document.activeElement), true);
+      },
+      'by mouse': async id => {
+        await typed.locator('.flatpickr-calendar.open .cur-year').click();
+        await typed.locator(`#${id}`).click();
+      },
+    };
+    for (const [id, text] of [['iso', '19800512'], ['time', '12/11/2026 09:30']]) {
+      for (const [visit, through] of Object.entries(visits)) {
+        for (const how of ['tab', 'click']) {
+          await typed.locator(`#${id}`).click();
+          await typed.locator(`#${id}`).fill('');
+          await typed.keyboard.type(text);
+          await through(id);
+          await leave[how]();
+          assert.equal(await typed.locator(`#${id}`).inputValue(), text, `${id}: visit ${visit}, left by ${how}`);
+          assert.deepEqual((await marked(id)).slice(0, 2), ['true', false], `${id}: visit ${visit}, left by ${how} is marked`);
+          await typed.locator('#save').click();
+          assert.deepEqual(await saves(), [], `${id}: visit ${visit}, left by ${how} is not saved`);
+        }
+      }
+      await typed.locator(`#${id}`).fill('');
+      await leave.tab();
+    }
+    // Text that the page writes after the user's own was read is the page's.
+    for (const [visit, through] of [['none', async () => {}], ...Object.entries(visits)]) {
+      await typed.locator('#iso').click();
+      await typed.locator('#iso').fill('');
+      await typed.keyboard.type('2026-03-05');
+      await through('iso');
+      await leave.click();
+      await typed.locator('#iso').click();
+      await typed.locator('#iso').evaluate(el => { el.value = '5 March 2026'; });
+      await leave.tab();
+      assert.equal(await typed.locator('#iso').inputValue(), '5 March 2026', `visit ${visit}`);
+      assert.deepEqual(await marked('iso'), unmarked, `visit ${visit}: the page's own text is not marked`);
+    }
+    await typed.locator('#iso').fill('');
+    await leave.tab();
+    // Only the user's own text is refused, not the spelling a form gives to a date typed or picked in its box.
+    const pick = async day => {
+      await typed.locator('.flatpickr-calendar.open .flatpickr-day:not(.prevMonthDay):not(.nextMonthDay)').nth(day - 1).click();
+    };
+    const respelled = {
+      'typed': async (enter, how) => { await enter('2026-01-09'); await leave[how](); },
+      'emptied, then picked': async (enter, how) => { await enter(''); await pick(9); await leave[how](); },
+      'emptied, picked, then another day picked': async (enter, how, id) => {
+        await enter(''); await pick(8); await leave[how]();
+        await typed.locator(`#${id}`).click(); await pick(9); await leave[how]();
+      },
+      'typed unreadable, then picked': async (enter, how) => { await enter('19800512'); await pick(9); await leave[how](); },
+      'refused, then picked': async (enter, how, id) => {
+        // The form trims the blank, which does not make the text its own.
+        await enter('19800512 '); await leave[how]();
+        assert.deepEqual((await marked(id)).slice(0, 2), ['true', false], `${id}: unreadable text left by ${how} is marked`);
+        await typed.locator('#save').click();
+        assert.deepEqual(await saves(), [], `${id}: unreadable text left by ${how} is not saved`);
+        await typed.locator(`#${id}`).click(); await pick(9); await leave[how]();
+      },
+      'refused, then typed as the message says': async (enter, how) => {
+        await enter('19800512'); await leave[how](); await enter('2026-01-09'); await leave[how]();
+      },
+    };
+    for (const [id, time] of [['spelled', ''], ['spelledTime', ' 10:15'], ['spelledLive', '']]) {
+      for (const [name, fillIn] of Object.entries(respelled)) {
+        for (const how of ['tab', 'click']) {
+          // After a pick the focus is in the time boxes of the calendar, which a tab does not leave.
+          if (how === 'tab' && time && name.includes('picked')) continue;
+          await typed.locator(`#${id}`).evaluate((el, value) => {
+            el._flatpickr.setDate(value);
+            window.spell({target:el});
+          }, `2026-01-05${time}`);
+          await fillIn(async text => {
+            // Flatpickr reports the change of a box with a time 300 ms after the calendar was left.
+            if (time) await typed.waitForTimeout(350);
+            await typed.locator(`#${id}`).click();
+            await typed.keyboard.press('ControlOrMeta+A');
+            await typed.keyboard.press('Delete');
+            await typed.keyboard.type(/^2026/.test(text) ? text + time : text);
+          }, how, id);
+          const shown = `9 January 2026${time}`, where = `${id}: ${name}, left by ${how}`;
+          await typed.waitForFunction(([box, value]) => document.getElementById(box).value === value, [id, shown], {timeout:3000})
+            .catch(() => {});
+          assert.equal(await typed.locator(`#${id}`).inputValue(), shown, where);
+          await typed.locator('#save').click();
+          assert.deepEqual(await saves(), [`${stored} ${id}=${shown}`], `${where} is saved`);
+          assert.deepEqual(await marked(id), unmarked, `${where} is not marked`);
+        }
+      }
+      await typed.locator(`#${id}`).fill('');
+      await leave.tab();
+    }
+    const accepted = {
+      iso: {'2026-03-05':'2026-03-05', '2026/03/05':'2026-03-05', '2026-3-5':'2026-03-05', '2024-02-29':'2024-02-29', 'today':null},
+      time: {'2026-05-12 09:30':'2026-05-12 09:30', '2026-05-12':'2026-05-12 00:00'},
+      dmy: {'05/12/2026':'05/12/2026', '5.12.2026':'05/12/2026'},
+      month: {'mar 2018':'Mar 2018'},
+      partial: {'2019':'2019-01-01', '2019-05':'2019-05-01', '2019-05-06':'2019-05-06'},
+    };
+    for (const [id, texts] of Object.entries(accepted)) {
+      for (const [text, expected] of Object.entries(texts)) {
+        for (const how of ['tab', 'click']) {
+          const value = await type(id, text, how);
+          if (expected) assert.equal(value, expected, `${id}: "${text}" left by ${how}`);
+          else assert.match(value, /^\d{4}-\d{2}-\d{2}$/, `${id}: "${text}" left by ${how}`);
+          assert.deepEqual(await marked(id), unmarked, `${id}: "${text}" left by ${how} is not marked`);
+        }
+      }
+      await typed.locator(`#${id}`).fill('');
+      await leave.tab();
+    }
+    // Enter commits the text and submits the form in one key press.
+    await typed.locator('#iso').click();
+    await typed.keyboard.type('19800512');
+    await typed.keyboard.press('Enter');
+    assert.equal(await typed.locator('#iso').inputValue(), '19800512');
+    assert.deepEqual(await saves(), [], 'Enter in the box saves nothing while the date is unreadable');
+    // A button that skips the browser's checks (print, cancel) still works.
+    await typed.locator('#skip').click();
+    assert.deepEqual(await saves(), [`iso=19800512 ${stored}`]);
+    // The calendar and the page's own scripts correct the box.
+    await typed.locator('#iso_cal').click();
+    await typed.locator('.flatpickr-calendar.open .flatpickr-day.today').click();
+    assert.match(await typed.locator('#iso').inputValue(), /^\d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual(await marked('iso'), unmarked, 'a picked date clears the mark');
+    await type('iso', '19800512', 'tab');
+    await typed.locator('#today').click();
+    await typed.locator('#save').click();
+    assert.deepEqual(await saves(), [`iso=2026-07-01 ${stored}`], 'a date the page put in clears the mark');
+    // Text the page opened with is the server's: passing through the box neither changes nor refuses it.
+    for (const [id, text] of [['stored', 'May 2019'], ['storedIso', '2019-05-04'], ['storedTime', '12 May 2019']]) {
+      for (const how of ['tab', 'click']) {
+        await typed.locator(`#${id}`).click();
+        await leave[how]();
+        assert.equal(await typed.locator(`#${id}`).inputValue(), text, `${id} left by ${how}`);
+        assert.deepEqual(await marked(id), unmarked, `${id} left by ${how}`);
+      }
+    }
+    // A form that turns the browser's checks off, with a control named "submit", and a box hidden since.
+    await type('ownIso', '19800512', 'tab');
+    // The message lies over the row below, so it goes out of the way of the box being filled in there.
+    assert.equal(await typed.evaluate(() => document.activeElement.id), 'below');
+    const message = typed.locator('#section [role=alert]');
+    assert.equal(await message.isVisible(), false, 'the message does not cover the box in use');
+    await typed.locator('#dmy').focus();
+    assert.equal(await message.isVisible(), true, 'the message is back when it covers nothing in use');
+    await typed.keyboard.press('Escape');
+    await typed.locator('#own [name=submit]').click();
+    assert.deepEqual(await saves(), [], 'a novalidate form is not saved either');
+    assert.deepEqual(typedAlerts, []);
+    await typed.locator('#section').evaluate(el => { el.hidden = true; });
+    await typed.locator('#own [name=submit]').click();
+    assert.deepEqual(await saves(), []);
+    assert.equal(typedAlerts.length, 1, 'a box out of sight is named in a message');
+    assert.match(typedAlerts[0], /19800512/);
+    assert.deepEqual(typedErrors, []);
+
     // Production path: flatpickr and the French locale load asynchronously, so the setups are
     // queued and replayed once both have arrived, still without rewriting the fields.
     const queued = await browser.newPage();
@@ -241,6 +506,6 @@ const server = http.createServer(async (req, res) => {
       return [date.getFullYear(), date.getMonth(), date.getDate(), instance.l10n.months.longhand[8]];
     }), [2026, 8, 30, 'septembre']);
     assert.deepEqual(queuedErrors, []);
-    console.log('PASS calendar preserves eForm values, keyboard trigger visibility and date selection, directly and after queued replay');
+    console.log('PASS calendar preserves eForm values and unreadable typed text, keyboard trigger visibility and date selection, directly and after queued replay');
   } finally { releaseFlatpickr(); await browser.close(); server.close(); }
 })().catch(error => {console.error(error); releaseFlatpickr(); server.close(); process.exitCode=1;});

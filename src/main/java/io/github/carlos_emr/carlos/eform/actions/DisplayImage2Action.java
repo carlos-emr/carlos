@@ -38,9 +38,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Optional;
 
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
+import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,7 +69,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Files are resolved relative to the configured eform image directory
  * ({@code CarlosProperties.getEformImageDirectory()}). Path traversal attempts are
- * rejected before any file I/O is performed.</p>
+ * rejected before any file I/O is performed. A name may have folders before it
+ * ({@code clinic/visit.png}); see {@link EFormAssetResolver}.</p>
  *
  * <p>Supported file types include common raster image formats (PNG, JPEG, BMP, GIF, TIFF,
  * ICO, etc.), SVG, CSS, JavaScript, JSON, and HTML. An unsupported extension causes the
@@ -149,6 +152,10 @@ public class DisplayImage2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
+        if (EFormAssetResolver.isInSubfolder(fileName)) {
+            return serveFromSubfolder(fileName);
+        }
+
         // editControl2.js is MANAGED (EFormAssetDeployer replaces it on every startup when the on-disk
         // bytes differ), so the WAR copy is authoritative by definition and serving it from the
         // immutable path costs nothing. It stays exempt from the sandbox CSP so the editor can run.
@@ -218,6 +225,33 @@ public class DisplayImage2Action extends ActionSupport {
             }
             return NONE;
         }
+    }
+
+    /** Streams exactly the file that the name gives. A file with that name in another folder is no substitute. */
+    private String serveFromSubfolder(String relativeName) throws IOException {
+        EFormAssetResolver.validateName(relativeName);
+        Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
+        if (contentType.isEmpty()) {
+            logger.debug("eForm asset request rejected (unsupported type in a subfolder)");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported eform asset type");
+            return NONE;
+        }
+        Optional<EFormAssetResolver.OpenAsset> found = EFormAssetResolver.openInSubfolder(relativeName);
+        if (found.isEmpty()) {
+            logger.debug("eForm asset not found");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        try (EFormAssetResolver.OpenAsset asset = found.get()) {
+            setAssetHeaders(contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
+            asset.content().transferTo(response.getOutputStream());
+        } catch (IOException | IllegalStateException e) {
+            logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
+            if (!response.isCommitted()) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
+        }
+        return NONE;
     }
 
     /**
@@ -311,10 +345,17 @@ public class DisplayImage2Action extends ActionSupport {
         }
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     StreamData process(File file, String fileName) throws IOException {
         String contentType = resolveContentType(file);
+        setAssetHeaders(contentType, fileName);
+
+        InputStream fileStream = new FileInputStream(file);
+        return new StreamData(fileStream, contentType);
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private void setAssetHeaders(String contentType, String fileName) {
         // nosniff: the declared allowlist type is the contract; a browser second-guessing bytes
         // into a scriptable type is never wanted on an asset route.
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -325,9 +366,6 @@ public class DisplayImage2Action extends ActionSupport {
         }
         response.setContentType(contentType);
         response.setHeader("Content-disposition", "inline; filename=\"" + sanitizeHeaderValue(fileName) + "\"");
-
-        InputStream fileStream = new FileInputStream(file);
-        return new StreamData(fileStream, contentType);
     }
 
     private String resolveContentType(File file) {
