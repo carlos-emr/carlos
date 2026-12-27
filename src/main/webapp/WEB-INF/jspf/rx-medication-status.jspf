@@ -13,6 +13,8 @@
         <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
         <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
     </strong>
+<% } else if (UniqueMedicationList.uncertainStatus(prescriptDrug, partial)) { %>
+    <strong class="rx-import-status"><fmt:message key="dms.documentList.msgStatus"/> &middot; <fmt:message key="WriteScript.msgUnknown"/></strong>
 <% } else if (!noteRow && !UniqueMedicationList.isActive(prescriptDrug)) { %>
     <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
 <% } %>

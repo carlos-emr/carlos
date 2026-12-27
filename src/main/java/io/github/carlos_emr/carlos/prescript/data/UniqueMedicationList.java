@@ -173,13 +173,9 @@ public final class UniqueMedicationList {
         Date scheduled = recordedDate(drug.scheduledEndDate());
         if (scheduled != null && drug.getCdsCurrentness() == null) {
             Date start = drug.getRxDate();
-            // Saving without a duration can copy the start into the end column. This value
-            // cannot establish expiry or override a subsequent independent discontinuation.
-            boolean copiedStart = start != null && DateUtils.isSameDay(start, scheduled)
-                    && !RxPrescriptionData.Prescription.hasRecordedDuration(drug.getDuration());
             boolean uncertainStart = partialStart || drug.getStartDateUnknown()
                     || (start != null && recordedDate(start) == null);
-            if (copiedStart || (uncertainStart && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug))) {
+            if (uncertainStart && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug)) {
                 scheduled = null;
             }
         }
@@ -187,13 +183,43 @@ public final class UniqueMedicationList {
         // Re-prescribing an expired course archives it today. Preserve the gap between courses.
         Date stopped = recordedDate(drug.getArchivedDate());
         if (stopped == null || scheduled == null) return stopped;
+        // A documented discontinuation is independent of a copied start. A renewal only
+        // tells us when the next prescription was written, not how long the old one lasted.
+        if (!Drug.REPRESCRIBED.equals(drug.getArchivedReason()) && sameDateWithoutDuration(drug)) return stopped;
         return scheduled.before(stopped) ? scheduled : stopped;
+    }
+
+    /**
+     * A native save can copy the start date when duration is absent. Explicit same-day
+     * orders from the REST API have the same representation. Preserve the recorded date
+     * without treating it as proof of duration or an expiry for a countdown.
+     */
+    public static boolean uncertainDuration(Drug drug) {
+        return (!drug.isDiscontinued() || Drug.REPRESCRIBED.equals(drug.getArchivedReason()))
+                && sameDateWithoutDuration(drug);
+    }
+
+    private static boolean sameDateWithoutDuration(Drug drug) {
+        Date scheduled = drug.scheduledEndDate();
+        return drug.getCdsCurrentness() == null && scheduled != null && drug.getRxDate() != null
+                && DateUtils.isSameDay(drug.getRxDate(), scheduled)
+                && !RxPrescriptionData.Prescription.hasRecordedDuration(drug.getDuration());
+    }
+
+    /** Avoid a definite status when classification depends on an unreliable end date. */
+    public static boolean uncertainStatus(Drug drug, boolean partialStart) {
+        if (drug.isArchived() || drug.isCustomNote() || drug.getCdsCurrentness() != null || drug.getEndDate() == null) {
+            return false;
+        }
+        if (!sameDateWithoutDuration(drug) && recordedEnd(drug, partialStart) != null) return false;
+        return isActive(drug) != isActiveCourse(drug.isLongTerm(), recordedStart(drug, false), null,
+                drug.isPastMed(), drug.getRxStatus());
     }
 
     /** A profile reports when a row was archived, even when its scheduled end was in the future. */
     public static Date profileStatusDate(Drug drug, boolean partialStart) {
         if (drug.isArchived()) return recordedDate(drug.getArchivedDate());
-        if (drug.getCdsCurrentness() != null || recordedDate(drug.getRxDate()) == null) return null;
+        if (drug.getCdsCurrentness() != null || recordedDate(drug.getRxDate()) == null || sameDateWithoutDuration(drug)) return null;
         return recordedEnd(drug, partialStart);
     }
 

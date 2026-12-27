@@ -324,7 +324,9 @@
                                             <carlos:encode value='<%= drug.startDate %>' context="html"/>
                                         <% } %>
                                     </td>
-                                    <td><carlos:encode value='<%= drug.endDate %>' context="html"/></td>
+                                    <td><carlos:encode value='<%= drug.endDate %>' context="html"/>
+                                        <% if (drug.durationUnknown) { %> &middot; <fmt:message key="oscarRx.timeline.durationUnknown"/><% } %>
+                                    </td>
                                     <td>
                                         <% if (!drug.writtenDate.equals("0001/01/01")) { %>
                                             <%= SafeEncode.forHtml(partialDateDao.getDatePartial(drug.writtenDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_WRITTENDATE)) %>

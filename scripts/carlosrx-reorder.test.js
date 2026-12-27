@@ -111,8 +111,12 @@ test('the profile uses the shared active state for colours and still explains im
         assert.match(profile, /String importedStatus = prescriptDrug.getCdsCurrentness\(\)/);
         assert.match(profile, /type=CHECKBOX\s*<% if \(importedStatus != null && !"CURRENT".equals\(importedStatus\)\) \{ %>disabled/);
         assert.match(profile, /if \(RxPatientData.hasOutsideProvider\(drug\)\) \{\s*sb.append\("external /);
+        assert.match(profile, /else if \(drug\.isArchived\(\)\)[^]*?else if \(showExpiry && drug\.isExpired\(\)\)/);
+        assert.match(profile, /&& !UniqueMedicationList\.uncertainDuration\(prescriptDrug\)/);
     }
-    assert.match(list, /else if \(drug\.isArchived\(\)\)[^]*?else if \(drug\.isExpired\(\)\)/);
+    assert.match(status, /UniqueMedicationList\.uncertainStatus\(prescriptDrug, partial\)[^]*?WriteScript\.msgUnknown[^]*?SearchDrug\.msgInactive/);
+    const print = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    assert.match(print, /UniqueMedicationList\.uncertainStatus\(drug, partial\).*WriteScript\.msgUnknown/);
 });
 
 test('external grouping accepts either prescriber field without displaying an OHIP number', () => {

@@ -252,7 +252,8 @@
                         && Integer.valueOf(patient.getDemographicNo()).equals(prescriptDrug.getDemographicId());
                 String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
                 boolean partial = UniqueMedicationList.partialDate(precision);
-                boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null;
+                boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null
+                        && !UniqueMedicationList.uncertainDuration(prescriptDrug);
                 String styleColor = getClassColour(prescriptDrug, active, showExpiry, now, month);
                 Integer prescriptIdInt = prescriptDrug.getId();
                 String bn = prescriptDrug.getBrandName();
@@ -463,7 +464,7 @@
             sb.append("currentDrug ");
         } else if (drug.isArchived()) {
             sb.append("archivedDrug ");
-        } else if (drug.isExpired()) {
+        } else if (showExpiry && drug.isExpired()) {
             sb.append("expiredDrug ");
         }
 

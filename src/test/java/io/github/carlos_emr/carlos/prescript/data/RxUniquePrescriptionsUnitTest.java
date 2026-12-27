@@ -368,18 +368,58 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
         var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
         assertThat(row.scheduledEndDate()).isEqualTo(row.getRxDate());
-        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
-        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getRxDate());
+        assertThat(UniqueMedicationList.uncertainDuration(row)).isTrue();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isTrue();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
         assertThat(course.first()).isEqualTo(TODAY.minusDays(60));
         assertThat(course.last()).isEqualTo(course.first());
 
         row.setArchived(true);
         row.setArchivedReason(Drug.ALLERGY);
         row.setArchivedDate(daysFromToday(-21));
+        assertThat(UniqueMedicationList.uncertainDuration(row)).isFalse();
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isFalse();
         assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
         var stopped = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
         assertThat(stopped.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
         assertThat(stopped.last()).isEqualTo(TODAY.minusDays(21));
+    }
+
+    @Test
+    void shouldKeepAnExplicitSameDayOrderSeparateFromALaterRenewal() {
+        Drug order = drug(1, "One-time order");
+        order.setEndDate(order.getRxDate());
+        order.setDuration(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(order));
+        createAndRegisterMock(PartialDateDao.class);
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
+        order.setArchived(true);
+        order.setArchivedReason(Drug.REPRESCRIBED);
+        order.setArchivedDate(daysFromToday(-1));
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(course.last()).isEqualTo(TODAY.minusDays(60));
+    }
+
+    @Test
+    void shouldQualifyOnlyStatusesThatDependOnAnUnreliableEndDate() {
+        Drug row = drug(1, "Course");
+        row.setEndDate(daysFromToday(-50));
+        row.setDuration("10");
+        row.setDurUnit("D");
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isFalse();
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isTrue();
+        row.setRxStatus("Completed");
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+        row.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+        row.setCdsCurrentness(null);
+        row.setRxStatus("Active");
+        row.setLongTerm(true);
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
     }
 
     @Test

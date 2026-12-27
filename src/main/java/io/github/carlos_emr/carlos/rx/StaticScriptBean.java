@@ -77,6 +77,7 @@ public class StaticScriptBean {
         public String startDate = null;
         protected Date dateStartDate = null;
         public String endDate = null;
+        public boolean durationUnknown;
         public String writtenDate = null;
         public String prescriptionDetails = null;
         public String genericName = null;
@@ -148,6 +149,7 @@ public class StaticScriptBean {
         var end = UniqueMedicationList.recordedEnd(drug, partial);
         var written = UniqueMedicationList.recordedDate(drug.getWrittenDate());
         drugDisplayData.endDate = RxUtil.DateToString(end);
+        drugDisplayData.durationUnknown = end != null && UniqueMedicationList.uncertainDuration(drug);
         drugDisplayData.writtenDate = RxUtil.DateToString(written);
 
         drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(drug))

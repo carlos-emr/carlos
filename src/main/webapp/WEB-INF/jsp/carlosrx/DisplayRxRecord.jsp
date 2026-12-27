@@ -247,6 +247,9 @@
                     <td class="label">Rx End Date:</td>
                     <td><% if (recordedEnd != null) { %>
                         <carlos:encode value='<%= UtilDateUtilities.DateToString(recordedEnd) %>' context="html"/>
+                        <% if (UniqueMedicationList.uncertainDuration(drug)) { %>
+                            &middot; <fmt:message key="oscarRx.timeline.durationUnknown"/>
+                        <% } %>
                     <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
                 </tr>
                 <tr>

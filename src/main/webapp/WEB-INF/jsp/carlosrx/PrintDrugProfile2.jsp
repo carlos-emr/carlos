@@ -187,6 +187,7 @@
                                     <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
                                     <% } else if (importedStatus != null) { %><fmt:message key="WriteScript.msgUnknown"/>
                                     <% } else if (drug.isCustomNote()) { %>&mdash;
+                                    <% } else if (UniqueMedicationList.uncertainStatus(drug, partial)) { %><fmt:message key="WriteScript.msgUnknown"/>
                                     <% } else if (!active) { %><fmt:message key="SearchDrug.msgInactive"/>
                                         <% if (statusDate != null) { %> · <fmt:message key="WriteScript.endDate"/><% } %>
                                     <% } else if (drug.isLongTerm()) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
