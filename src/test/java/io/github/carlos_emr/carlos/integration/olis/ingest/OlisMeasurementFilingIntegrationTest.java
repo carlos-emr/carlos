@@ -780,6 +780,33 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(onChart()).containsExactly("9.1");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "999999999701, 999999999702, 1980-01-03, false",
+            "999999999701, 999999999701, 1980-01-04, false",
+            "999999999701, 999999999701, 1980-01-03, true",
+            "9999999997AB, 9999999997CD, 1980-01-03, true",
+            "UNKNOWN, UNKNOWN, 1980-01-03, false",
+            "'', '', 1980-01-03, false"})
+    void shouldMatchOnlyTheSameReportedPatient_whenOlisCopiesShareAFiller(
+            String firstHin, String nextHin, String birthDate, boolean samePatient) {
+        // The last two digits of a Newfoundland and Labrador number are part of the number.
+        // An Ontario version code, in contrast, is a separate field in the stored report.
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected"));
+        int first = importCopy(null, forPatient(withFiller(original, true)).replace("9999999997", firstHin)).labNumber();
+        int next = importCopy(null, forPatient(withFiller(corrected, false)).replace("9999999997", nextHin)
+                .replace("1980-01-03", birthDate)).labNumber();
+        assertThat(charts(first)).containsExactly(0);
+        assertThat(charts(next)).containsExactly(0);
+
+        matching.matchPatientLab(Integer.toString(first), "HL7", patient, "999998");
+
+        assertThat(charts(first)).containsExactly(patient);
+        assertThat(charts(next)).containsExactly(samePatient ? patient : 0);
+        assertThat(onChart()).containsExactly(samePatient ? "5.4" : "9.1");
+    }
+
     /** The report names a practitioner by licence number, type and province; one clinician's record holds the rest. */
     @ParameterizedTest
     @CsvSource({

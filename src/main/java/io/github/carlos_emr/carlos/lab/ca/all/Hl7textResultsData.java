@@ -701,8 +701,10 @@ public class Hl7textResultsData {
     }
 
     public static String getMatchingLabs(String lab_no) {
-        return getMatchingLabs(lab_no, ignored -> true, (candidate, selected) -> true, true);
+        return getMatchingLabs(lab_no, ignored -> true, (candidate, selected) -> true, OlisPatientScope.ROUTING);
     }
+
+    private enum OlisPatientScope { ROUTING, PATIENT_MATCH, FILING }
 
     /** Resolve the patient before counting assigning labs. Filing already checked its eligible
      * reports under lock, including a legacy unlink that left readings on this chart. */
@@ -760,7 +762,7 @@ public class Hl7textResultsData {
             if (id > reviewed) return false;
             var message = messages.find(id);
             return message != null && selected.getType().equals(message.getType());
-        }, olis);
+        }, OlisPatientScope.ROUTING);
         if (cml || olis || !chain.contains(",")) return chain;
         String[] deliveries = Arrays.stream(chain.split(",")).map(Integer::valueOf).distinct().sorted()
                 .map(String::valueOf).toArray(String[]::new);
@@ -816,11 +818,20 @@ public class Hl7textResultsData {
             String selectedHin = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
             return StringUtils.isNotBlank(selectedHin)
                     && selectedHin.equals(LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber()));
-        });
+        }, OlisPatientScope.PATIENT_MATCH);
+    }
+
+    /** The HL7 index treats the last two characters of a 12-digit number as a version code.
+     * OLIS already separates version codes, so require the whole number before moving another report. */
+    private static boolean sameOlisPatientForMatch(OlisNormalizedReport selected, OlisNormalizedReport candidate) {
+        String hin = OlisPatientIdentity.healthNumber(selected.patient().hin());
+        return !hin.isBlank() && !"UNKNOWN".equals(hin)
+                && hin.equals(OlisPatientIdentity.healthNumber(candidate.patient().hin()))
+                && OlisPatientIdentity.sameReportedPatient(selected.patient(), candidate.patient());
     }
 
     static String getMatchingLabs(String lab_no, IntPredicate includeReport) {
-        return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true);
+        return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true, OlisPatientScope.FILING);
     }
 
     private static Optional<Integer> routedPatient(int labNo) {
@@ -850,12 +861,7 @@ public class Hl7textResultsData {
     }
 
     private static String getMatchingLabs(String lab_no, IntPredicate includeReport,
-                                          BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches) {
-        return getMatchingLabs(lab_no, includeReport, sourceMatches, false);
-    }
-
-    private static String getMatchingLabs(String lab_no, IntPredicate includeReport,
-                                          BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches, boolean checkPatient) {
+                                          BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches, OlisPatientScope scope) {
         String ret = "";
         int monthsBetween = 0;
 
@@ -928,7 +934,10 @@ public class Hl7textResultsData {
                     // using this number. It cannot supply or replace the chart's measurements.
                     OlisNormalizedReport copy = labNo == b.getLabNumber()
                             ? order : olisReport(currentMessageDao().find(labNo));
-                    if (copy != null) olisVersions.put(labNo, copy);
+                    if (copy == null) continue;
+                    olisVersions.put(labNo, copy);
+                    if (scope == OlisPatientScope.PATIENT_MATCH && labNo != b.getLabNumber()
+                            && !sameOlisPatientForMatch(order, copy)) continue;
                     if (eligible) eligibleOlis.add(labNo);
                 } else if (!eligible) {
                     continue;
@@ -953,7 +962,8 @@ public class Hl7textResultsData {
         }
 
         if (olis) {
-            retainOlisPatient(Integer.parseInt(lab_no), olisVersions, checkPatient ? Set.of() : eligibleOlis);
+            retainOlisPatient(Integer.parseInt(lab_no), olisVersions,
+                    scope == OlisPatientScope.FILING ? eligibleOlis : Set.of());
             List<Integer> matches = order.matchingOrderVersions(olisVersions).stream().filter(eligibleOlis::contains).toList();
             ret = OlisNormalizedReport.orderedOlisVersions(matches, id -> parseObservationDate(olisVersions.get(id).issuedTimestamp()))
                     .stream().map(String::valueOf).collect(Collectors.joining(","));
