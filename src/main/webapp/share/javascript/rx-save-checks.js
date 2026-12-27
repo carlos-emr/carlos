@@ -42,7 +42,9 @@
                 const previous = timedOut;
                 timedOut = null;
                 previous.observer.disconnect();
-                if (previous.draft === snapshot() &&
+                // A manual retry acknowledges the timeout, not a result that arrived later.
+                if (previous.hasNewWarning()) return message('review');
+                if (previous.draft === snapshot() && previous.checks.every(check => form.contains(check)) &&
                     pending().every(check => previous.checks.includes(check))) return proceed();
             }
 
@@ -67,6 +69,11 @@
             observer.observe(form, {subtree: true, attributes: true, attributeFilter: ['data-check-status']});
             const timer = setTimeout(() => finish(true), 4000);
 
+            function hasNewWarning() {
+                return checks.some(check => check.dataset.checkStatus !== 'pending' && needsReview(check) &&
+                    (check !== interaction || prior === undefined || prior !== visibleInteractions()));
+            }
+
             function finish(expired) {
                 const remaining = pending();
                 if (!expired && remaining.length) return;
@@ -74,18 +81,20 @@
                 if (expired && remaining.length && !changed) {
                     // Keep watching for a late warning but never auto-save after a timeout.
                     waiting = false;
-                    timedOut = {draft, checks: remaining, observer};
+                    timedOut = {draft, checks, observer, hasNewWarning};
                     return message('timeout');
                 }
                 observer.disconnect();
                 clearTimeout(timer);
                 const resume = waiting;
                 waiting = false;
+                if (changed) {
+                    timedOut = null;
+                    return message('changed');
+                }
+                // Retain a late result until the next click pauses for review.
+                if (hasNewWarning()) return message('review');
                 timedOut = null;
-                if (changed) return message('changed');
-                const lateWarning = checks.some(check => needsReview(check) &&
-                    (check !== interaction || prior === undefined || prior !== visibleInteractions()));
-                if (lateWarning) return message('review');
                 if (resume) {
                     message('');
                     proceed();

@@ -107,6 +107,8 @@ test('a late warning replaces the timeout notice without saving', t => {
     t.mock.timers.tick(4000);
     f.answer(0, 'review');
     assert.equal(f.state(), 'review');
+    f.save();
+    assert.equal(f.state(), 'review');
     assert.deepEqual(f.saved, []);
     f.save();
     assert.deepEqual(f.saved, ['save']);
@@ -131,5 +133,28 @@ test('a new interaction on a fresh check pauses the save, an unchanged warning d
     assert.deepEqual(f.saved, []);
     f.save();
     f.answer(0, 'checked', {hasWarnings: 'true'});
+    assert.deepEqual(f.saved, ['save']);
+});
+
+test('a timeout retry pauses for an incomplete result even while another check is pending', t => {
+    const f = fixture(t, 'pending', 'pending');
+    f.save('print');
+    t.mock.timers.tick(4000);
+    f.answer(0, 'unavailable');
+    f.save('print');
+    assert.deepEqual(f.saved, []);
+    assert.equal(f.state(), 'review');
+    f.answer(1, 'checked');
+    f.save('print');
+    assert.deepEqual(f.saved, ['print']);
+});
+
+test('a clear result after timeout allows a manual retry without auto-saving', t => {
+    const f = fixture(t, 'pending');
+    f.save();
+    t.mock.timers.tick(4000);
+    f.answer(0, 'checked');
+    assert.deepEqual(f.saved, []);
+    f.save();
     assert.deepEqual(f.saved, ['save']);
 });
