@@ -14,7 +14,7 @@ const read = (moduleName, jsp) => fs.readFileSync(
 function editorForm(moduleName) {
     const form = read(moduleName, 'SearchDrug3').match(/<form\b[^>]*id="drugForm"[^>]*>/)[0];
     const action = form.match(/action="([^"]+)"/)[1].replace(/^\$\{[^}]+\}/, '/clinic');
-    return {getAttribute(name) { return name === 'action' ? action : null; }};
+    return {closest() { return null; }, getAttribute(name) { return name === 'action' ? action : null; }};
 }
 
 function openPicker(moduleName, chartContext) {
@@ -72,4 +72,15 @@ test('an unavailable, unidentified or read-only editor cannot receive a drug sel
             assert.deepEqual(picker.pick(), ['stale']);
         }
     }
+});
+
+test('a surviving picker waits for the same patient editor to finish restoring drafts', () => {
+    const {editor, pick} = openPicker('carlosrx', 'chart-A');
+    const form = editorForm('carlosrx');
+    let restoring = true;
+    form.closest = selector => selector === '[inert]' && restoring ? {} : null;
+    editor.document.getElementById = () => form;
+    assert.deepEqual(pick(), ['stale']);
+    restoring = false;
+    assert.deepEqual(pick(), ['stale', ['17', 'Test drug'], 'closed']);
 });

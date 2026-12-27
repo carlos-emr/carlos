@@ -142,7 +142,7 @@
                     const picker = window.RxPatientContext;
                     const current = editor && !editor.closed && editor.RxPatientContext;
                     const form = current && editor.document.getElementById('drugForm');
-                    return !!(picker && picker.demographicNo && form
+                    return !!(picker && picker.demographicNo && form && !form.closest('[inert]')
                         && current.demographicNo === picker.demographicNo
                         && current.chartContext === picker.chartContext
                         && form.getAttribute('action') === '${carlos:forJavaScript(ctx)}/carlosrx/searchDrug'
