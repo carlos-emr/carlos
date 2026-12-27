@@ -22,10 +22,13 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.schedule;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdSettingException;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -42,6 +45,8 @@ public class EReferralRetryBootstrap implements SmartLifecycle, ApplicationConte
 
     /** Bean name of the lazily initialized {@link EReferralRetryScheduler}. */
     public static final String SCHEDULER_BEAN_NAME = "eReferralRetryScheduler";
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final SmartFeatureAvailability availability;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -72,9 +77,16 @@ public class EReferralRetryBootstrap implements SmartLifecycle, ApplicationConte
         if (ctx == null || !running.compareAndSet(false, true)) {
             return;
         }
-        EReferralRetryScheduler scheduler = ctx.getBean(SCHEDULER_BEAN_NAME, EReferralRetryScheduler.class);
-        scheduler.start();
-        this.startedScheduler.set(scheduler);
+        try {
+            EReferralRetryScheduler scheduler = ctx.getBean(SCHEDULER_BEAN_NAME, EReferralRetryScheduler.class);
+            scheduler.start();
+            this.startedScheduler.set(scheduler);
+        } catch (RuntimeException e) {
+            // Referrals go out through ONE ID. A wrong ONE ID setting must not keep CARLOS from starting.
+            running.set(false);
+            logger.error("eReferral messages are not sent again until this is corrected and CARLOS is restarted: {}",
+                    OneIdSettingException.describe(e));
+        }
     }
 
     @Override

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.service;
 
+import org.springframework.transaction.TransactionDefinition;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -130,6 +131,7 @@ public class SmartAuthorizationService {
             String grantedScopes,
             List<String> scopeList,
             String state,
+            String nonce,
             String codeChallenge,
             Long launchContextId,
             String providerNo,
@@ -225,7 +227,8 @@ public class SmartAuthorizationService {
             Instant accessExp,
             Instant grantExp,
             boolean requestsOffline,
-            String effectiveScopes) {
+            String effectiveScopes,
+            String idToken) {
     }
 
     private static final class PostRollbackRevocationException extends RuntimeException {
@@ -574,6 +577,27 @@ public class SmartAuthorizationService {
             String correlationId,
             Integer expectedSecurityNo,
             String expectedProviderNo) {
+        return stageAuthorizeRequest(clientId, redirectUri, responseType, scope, state, aud, launchToken,
+                codeChallenge, codeChallengeMethod, requestBaseUrl, correlationId, expectedSecurityNo,
+                expectedProviderNo, null);
+    }
+
+    /** Stage the authenticated launch, retaining an optional OpenID nonce only until its code is exchanged. */
+    public PendingConsent stageAuthorizeRequest(
+            String clientId,
+            String redirectUri,
+            String responseType,
+            String scope,
+            String state,
+            String aud,
+            String launchToken,
+            String codeChallenge,
+            String codeChallengeMethod,
+            String requestBaseUrl,
+            String correlationId,
+            Integer expectedSecurityNo,
+            String expectedProviderNo,
+            String nonce) {
         List<SmartAuditService.AuditEntry> pendingAudits = new ArrayList<>();
         try {
             return executeInTransaction(true, () -> {
@@ -583,23 +607,19 @@ public class SmartAuthorizationService {
                 if (!"code".equals(responseType)) {
                     throw new SmartProtocolException(400, "unsupported_response_type", "Only response_type=code is supported");
                 }
-                if (state == null || state.isBlank() || state.length() > 512) {
+                if (state == null || state.isBlank() || state.length() > MAX_STATE_LENGTH) {
                     throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Valid state parameter is required");
+                }
+                if (nonce != null && nonce.length() > MAX_NONCE_LENGTH) {
+                    throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "nonce parameter is too long");
                 }
                 if (aud == null || !normalizeUrl(aud).equals(normalizeUrl(expectedAud))) {
                     throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Invalid aud parameter");
                 }
                 SmartPkceValidator.validateChallenge(codeChallenge, codeChallengeMethod);
 
-                SmartClient client = clientDao.findByClientId(clientId)
-                        .filter(SmartClient::isEnabled)
-                        .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
-
-                List<String> registeredRedirects = parseRedirectUris(client.getRedirectUrisJson());
-                if (redirectUri == null || !registeredRedirects.contains(redirectUri)) {
-                    throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
-                }
-                originValidator.validateHttpsUri(redirectUri, "redirect_uri");
+                RegisteredCallback callback = clientOfCallback(clientId, redirectUri);
+                SmartClient client = callback.client();
 
                 List<SmartScopeParser.ParsedScope> validatedScopes =
                         SmartScopeParser.validateAgainstAllowlist(scope, client.getAllowedScopes());
@@ -665,15 +685,19 @@ public class SmartAuthorizationService {
                     throw new SmartProtocolException(401, "login_required", "Clinician account is no longer active");
                 }
 
+                if (asksForIdToken(canonicalScope)) {
+                    idTokenIssuer.requireSigningKey();
+                }
                 String handle = SmartSecretHasher.generateOpaqueToken();
                 PendingConsent staged = new PendingConsent(
                         handle,
                         client.getClientId(),
                         client.getDisplayName(),
-                        redirectUri,
+                        callback.redirectUri(),
                         canonicalScope,
                         scopeTokens,
                         state,
+                        nonce,
                         codeChallenge,
                         launchCtx.getId(),
                         launchCtx.getProviderNo(),
@@ -909,7 +933,7 @@ public class SmartAuthorizationService {
                     return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
                 }
 
-                String rawCode = SmartSecretHasher.generateOpaqueToken();
+                String rawCode = newToken(staged.nonce());
                 SmartAuthorization auth = new SmartAuthorization();
                 auth.setGrantId(UUID.randomUUID().toString());
                 auth.setClientId(staged.clientId());
@@ -1065,6 +1089,7 @@ public class SmartAuthorizationService {
             return action.get();
         }
         TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         template.setReadOnly(readOnly);
         return template.execute(status -> action.get());
     }
@@ -1089,7 +1114,7 @@ public class SmartAuthorizationService {
                 if (loadEnabledSmartConfigInternal().isEmpty()) {
                     throw new SmartProtocolException(404, ERR_NOT_FOUND, "SMART FHIR server is disabled");
                 }
-                if (rawAccessToken == null || rawAccessToken.isBlank() || rawAccessToken.length() > 512) {
+                if (rawAccessToken == null || rawAccessToken.isBlank() || rawAccessToken.length() > MAX_ACCESS_TOKEN_LENGTH) {
                     throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Missing or malformed bearer token");
                 }
                 Instant now = clock.instant();
@@ -1149,7 +1174,7 @@ public class SmartAuthorizationService {
                         auth.getDemographicNo(),
                         auth.getEncounterId(),
                         auth.getServiceRequestId(),
-                        auth.getGrantedScopes(),
+                        Objects.requireNonNullElse(carriedText(rawAccessToken), auth.getGrantedScopes()),
                         auth.getOneIdBrowserGrantId(),
                         auth.getAuthMethod());
             });
@@ -1231,7 +1256,7 @@ public class SmartAuthorizationService {
                     REASON_ACCOUNT_NOT_LIVE, "Clinician account is no longer active", now);
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
         long refreshTtlSec = boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), cap);
         Instant grantExp = requestsOffline
@@ -1248,7 +1273,9 @@ public class SmartAuthorizationService {
                     auth, client.getClientId(), OP_TOKEN_EXCHANGE, correlationId,
                     REASON_SESSION_ENDED, "Clinician session ended", now);
         }
-        return new GrantPrecheck(true, auth, now, accessExp, grantExp, requestsOffline, auth.getGrantedScopes());
+        String idToken = issueIdToken(auth, auth.getGrantedScopes(), carriedText(request.code()),
+                resolveFhirBaseUrl(config, request.requestBaseUrl()), now, accessExp);
+        return new GrantPrecheck(true, auth, now, accessExp, grantExp, requestsOffline, auth.getGrantedScopes(), idToken);
     }
 
     private Map<String, Object> activateAuthorizationCodeGrant(
@@ -1281,7 +1308,8 @@ public class SmartAuthorizationService {
 
         recordSuccessAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
                 client.getClientId(), correlationId);
-        return buildTokenResponse(auth, fhirBaseUrl, rawAccessToken, rawRefreshToken, now, precheck.accessExp());
+        return buildTokenResponse(auth, precheck.effectiveScopes(), precheck.idToken(),
+                rawAccessToken, rawRefreshToken, now, precheck.accessExp());
     }
 
     private GrantPrecheck precheckRefreshTokenGrant(
@@ -1321,11 +1349,14 @@ public class SmartAuthorizationService {
         // RFC 6749 §6: optional scope parameter may narrow granted scopes, never escalate them.
         String effectiveScopes = prior.getGrantedScopes();
         if (request.scope() != null && !request.scope().isBlank()) {
-            List<SmartScopeParser.ParsedScope> narrowed =
-                    SmartScopeParser.validateAgainstAllowlist(request.scope(), prior.getGrantedScopes());
+            if (!SmartScopeParser.covers(prior.getGrantedScopes(), request.scope())) {
+                throw new SmartProtocolException(400, "invalid_scope", "Requested scope exceeds approved scopes");
+            }
+            List<SmartScopeParser.ParsedScope> narrowed = SmartScopeParser.parse(request.scope());
             effectiveScopes = SmartScopeParser.format(narrowed);
         }
-        if (!SmartScopeParser.containsScope(client.getAllowedScopes(), SCOPE_OFFLINE_ACCESS)
+        if (!parseRedirectUris(client.getRedirectUrisJson()).contains(prior.getRedirectUri())
+                || !SmartScopeParser.containsScope(client.getAllowedScopes(), SCOPE_OFFLINE_ACCESS)
                 || !areScopesWithinClientAllowlist(effectiveScopes, client.getAllowedScopes())) {
             throw new PostRollbackRevocationException(
                     prior, client.getClientId(), "SMART_REFRESH_ROTATE", correlationId,
@@ -1338,11 +1369,12 @@ public class SmartAuthorizationService {
                     REASON_ACCOUNT_NOT_LIVE, "Clinician account is no longer active", now);
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
-        boolean keepOffline = SmartScopeParser.containsScope(effectiveScopes, SCOPE_OFFLINE_ACCESS);
-        Instant grantExp = keepOffline ? prior.getExpiresAt() : accessExp;
-        return new GrantPrecheck(false, prior, now, accessExp, grantExp, keepOffline, effectiveScopes);
+        // A narrower access token does not change the original grant or extend its expiry (RFC 6749 §6).
+        String idToken = issueIdToken(prior, effectiveScopes, null,
+                resolveFhirBaseUrl(config, request.requestBaseUrl()), now, accessExp);
+        return new GrantPrecheck(false, prior, now, accessExp, prior.getExpiresAt(), true, effectiveScopes, idToken);
     }
 
     private Map<String, Object> completeRefreshTokenGrant(
@@ -1353,7 +1385,8 @@ public class SmartAuthorizationService {
         SmartAuthorization prior = precheck.auth();
         Instant now = precheck.now();
         Instant accessExp = precheck.accessExp();
-        String newAccessToken = SmartSecretHasher.generateOpaqueToken();
+        String newAccessToken = newToken(prior.getGrantedScopes().equals(precheck.effectiveScopes())
+                ? null : precheck.effectiveScopes());
         String newRefreshToken = precheck.requestsOffline() ? SmartSecretHasher.generateOpaqueToken() : null;
 
         SmartAuthorization next = new SmartAuthorization();
@@ -1367,7 +1400,7 @@ public class SmartAuthorizationService {
         next.setOneIdBrowserGrantId(null);
         next.setAuthMethod(prior.getAuthMethod());
         next.setRedirectUri(prior.getRedirectUri());
-        next.setGrantedScopes(precheck.effectiveScopes());
+        next.setGrantedScopes(prior.getGrantedScopes());
         next.setCodeChallenge(prior.getCodeChallenge());
         next.setAccessTokenHash(SmartSecretHasher.sha256Hex(newAccessToken));
         next.setAccessExpiresAt(accessExp);
@@ -1394,7 +1427,8 @@ public class SmartAuthorizationService {
 
         recordSuccessAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), correlationId);
-        return buildTokenResponse(next, fhirBaseUrl, newAccessToken, newRefreshToken, now, accessExp);
+        return buildTokenResponse(next, precheck.effectiveScopes(), precheck.idToken(),
+                newAccessToken, newRefreshToken, now, accessExp);
     }
 
     private SmartPlatformConfig requireEnabledSmartConfigWithReadLock() {
@@ -1524,7 +1558,8 @@ public class SmartAuthorizationService {
 
     private Map<String, Object> buildTokenResponse(
             SmartAuthorization auth,
-            String fhirBaseUrl,
+            String scopes,
+            String idToken,
             String rawAccessToken,
             String rawRefreshToken,
             Instant now,
@@ -1533,14 +1568,12 @@ public class SmartAuthorizationService {
         resp.put("access_token", rawAccessToken);
         resp.put("token_type", "Bearer");
         resp.put("expires_in", Math.max(1L, Duration.between(now, accessExp).getSeconds()));
-        resp.put("scope", auth.getGrantedScopes());
+        resp.put("scope", scopes);
         if (rawRefreshToken != null) {
             resp.put("refresh_token", rawRefreshToken);
         }
-        if (SmartScopeParser.containsScope(auth.getGrantedScopes(), "openid")
-                && SmartScopeParser.containsScope(auth.getGrantedScopes(), "fhirUser")) {
-            resp.put("id_token", idTokenIssuer.issueIdToken(
-                    fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), now, accessExp));
+        if (idToken != null) {
+            resp.put("id_token", idToken);
         }
         if (auth.getDemographicNo() != null) {
             resp.put("patient", String.valueOf(auth.getDemographicNo()));
@@ -1627,5 +1660,68 @@ public class SmartAuthorizationService {
     private static String normalizeUrl(String url) {
         String trimmed = url.trim();
         return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    static final long MAX_ACCESS_TOKEN_SECONDS = 3600;
+
+    public static final int MAX_STATE_LENGTH = 512;
+
+    private static final int MAX_NONCE_LENGTH = 512;
+
+    private static final int MAX_ACCESS_TOKEN_LENGTH = 2048;
+
+    private record RegisteredCallback(SmartClient client, String redirectUri) {
+    }
+
+    @Transactional(readOnly = true)
+    public String requireRegisteredCallback(String clientId, String redirectUri) {
+        requireEnabledSmartConfig();
+        return clientOfCallback(clientId, redirectUri).redirectUri();
+    }
+
+    private RegisteredCallback clientOfCallback(String clientId, String redirectUri) {
+        SmartClient client = clientDao.findByClientId(clientId)
+                .filter(SmartClient::isEnabled)
+                .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
+        String registeredRedirectUri = redirectUri == null ? null
+                : parseRedirectUris(client.getRedirectUrisJson()).stream()
+                        .filter(redirectUri::equals)
+                        .findFirst()
+                        .orElse(null);
+        if (registeredRedirectUri == null) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
+        }
+        originValidator.validateHttpsUri(registeredRedirectUri, "redirect_uri");
+        return new RegisteredCallback(client, registeredRedirectUri);
+    }
+
+    private static boolean asksForIdToken(String scopes) {
+        return SmartScopeParser.containsScope(scopes, "openid");
+    }
+
+    private String issueIdToken(SmartAuthorization auth, String scopes, String nonce, String fhirBaseUrl,
+            Instant now, Instant accessExp) {
+        return asksForIdToken(scopes)
+                ? idTokenIssuer.issueIdToken(
+                        fhirBaseUrl, auth.getClientId(), auth.getProviderNo(),
+                        SmartScopeParser.containsScope(scopes, "fhirUser"), nonce, now, accessExp)
+                : null;
+    }
+
+    public static Duration maximumGrantLifetime(SmartPlatformConfig config, String grantedScopes) {
+        return Duration.ofSeconds(SmartScopeParser.containsScope(grantedScopes, SCOPE_OFFLINE_ACCESS)
+                ? boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400)
+                : boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS));
+    }
+
+    private static String newToken(String carried) {
+        String random = SmartSecretHasher.generateOpaqueToken();
+        return carried == null ? random : random + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(carried.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String carriedText(String token) {
+        int dot = token.indexOf('.');
+        return dot < 0 ? null : new String(Base64.getUrlDecoder().decode(token.substring(dot + 1)), StandardCharsets.UTF_8);
     }
 }

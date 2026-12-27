@@ -26,16 +26,22 @@ import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -105,6 +111,104 @@ public class ConsultationRequestDaoIntegrationTest extends CarlosTestBase {
                 .setParameter("id", opened.getId()).executeUpdate();
         assertThat(opened.getStatus()).isEqualTo("1");
         assertThat(consultationRequestDao.lockForEdit(opened.getId()).getStatus()).isEqualTo("4");
+        assertThat(consultationRequestDao.lockForEdit(null)).isNull();
+        assertThat(consultationRequestDao.lockForAttachmentSync(null)).isNull();
+    }
+
+    @Test
+    @DisplayName("should store an edit that is still unwritten when the attachments of the same save lock the request")
+    void shouldStoreUnwrittenEdit_whenAttachmentSyncLocksTheRequest() {
+        Integer id = createConsultRequest(DEMO_1, "1", createSpecialist("FAKE-Edit", "FAKE-Specialist")).getId();
+        entityManager.flush();
+        entityManager.clear();
+        Date followUp = java.sql.Date.valueOf("2027-01-09");
+
+        // The order of an Update: lock and change the request, then lock it again for each attachment type.
+        ConsultationRequest edited = consultationRequestDao.lockForEdit(id);
+        edited.setFollowUpDate(followUp);
+        edited.setReasonForReferral("FAKE changed reason");
+        consultationRequestDao.merge(edited);
+        ConsultationRequest first = consultationRequestDao.lockForAttachmentSync(id);
+        assertThat(first.getReasonForReferral()).isEqualTo("FAKE changed reason");
+        assertThat(first).isSameAs(edited);
+        // What the save still changes after an attachment lock belongs to it as well.
+        edited.setStatus("2");
+        assertThat(consultationRequestDao.lockForAttachmentSync(id)).isSameAs(edited);
+
+        entityManager.flush();
+        entityManager.clear();
+        ConsultationRequest stored = entityManager.find(ConsultationRequest.class, id);
+        assertThat(stored.getFollowUpDate()).isEqualTo(followUp);
+        assertThat(stored.getReasonForReferral()).isEqualTo("FAKE changed reason");
+        assertThat(stored.getStatus()).isEqualTo("2");
+    }
+
+    @Test
+    @DisplayName("should lock only consultationRequests without joining specialist or contact tables")
+    void shouldLockOnlyConsultationRequestRow_whenLockingForEditOrAttachmentSync() {
+        List<String> statements = new ArrayList<>();
+        StatementInspector inspector = sql -> {
+            statements.add(sql);
+            return sql;
+        };
+        try (Session session = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).withOptions()
+                .statementInspector(inspector).openSession()) {
+            ConsultationRequestDaoImpl dao = new ConsultationRequestDaoImpl();
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+            session.beginTransaction();
+
+            ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+            specialist.setFirstName("FAKE-Lock");
+            specialist.setLastName("FAKE-Specialist");
+            specialist.setSpecialtyType("Cardiology");
+            specialist.setReferralNo("REF-" + System.nanoTime());
+            session.persist(specialist);
+
+            // Preload a request in the same transaction's L1 cache and verify both lock methods emit root-only FOR UPDATE.
+            ConsultationRequest seeded = new ConsultationRequest();
+            seeded.setDemographicId(DEMO_1);
+            seeded.setStatus("1");
+            seeded.setReferralDate(new Date());
+            seeded.setProviderNo("999998");
+            seeded.setReasonForReferral("FAKE lock SQL test");
+            seeded.setLastUpdateDate(new Date());
+            seeded.setProfessionalSpecialist(specialist);
+            session.persist(seeded);
+            session.flush();
+            session.createNativeMutationQuery("UPDATE consultationRequests SET status='4' WHERE requestId=:id")
+                    .setParameter("id", seeded.getId()).executeUpdate();
+
+            statements.clear();
+            ConsultationRequest edited = dao.lockForEdit(seeded.getId());
+            assertThat(edited).isNotNull();
+            assertThat(edited.getStatus()).isEqualTo("4");
+            assertOnlyRootTableLocked(statements);
+
+            statements.clear();
+            ConsultationRequest synced = dao.lockForAttachmentSync(seeded.getId());
+            assertThat(synced).isNotNull();
+            assertThat(synced.getStatus()).isEqualTo("4");
+            assertOnlyRootTableLocked(statements);
+
+            session.getTransaction().rollback();
+        }
+    }
+
+    private static void assertOnlyRootTableLocked(List<String> statements) {
+        List<String> lockingReads = statements.stream()
+                .map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("for update"))
+                .toList();
+        assertThat(lockingReads).hasSize(1);
+        String sql = lockingReads.get(0);
+        int fromIndex = sql.indexOf("from ");
+        assertThat(fromIndex).isPositive();
+        String fromClause = sql.substring(fromIndex);
+        assertThat(fromClause)
+                .contains("from consultationrequests")
+                .doesNotContain("join")
+                .doesNotContain("professionalspecialists")
+                .doesNotContain("demographiccontact");
     }
 
     @Nested

@@ -160,6 +160,19 @@ public class EReferralConfig extends AbstractModel<Integer> implements Serializa
                 ? Optional.of(endpoint) : Optional.empty();
     }
 
+    /**
+     * Address messages are sent to, or {@code null} while none is set that CARLOS can reach. The delivery runs without
+     * a signed-in clinician, so a path on the provincial gateway, which needs one, does not count.
+     */
+    public String findPartnerMessagingUrl() {
+        return directPartnerEndpoint().orElse(null);
+    }
+
+    /** Whether CARLOS sends messages to the partner; nothing is queued for delivery otherwise. */
+    public boolean isMessageDeliveryConfigured() {
+        return directPartnerEndpoint().isPresent();
+    }
+
     public String getOtnhubLaunchUrl() {
         return otnhubLaunchUrl;
     }

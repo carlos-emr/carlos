@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pa
 
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
+import java.util.ResourceBundle;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -79,6 +80,12 @@ public class EctConAddInstitution2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
+        // The lists show the name as the link to edit an entry, so one without a name cannot be opened again.
+        if (getName() == null || getName().isBlank()) {
+            addActionError(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
+            return SUCCESS;
+        }
         var phones = new PhoneColumnForm(request, "Institution",
                 "encounter.oscarConsultationRequest.config.EditSpecialists.Annotation");
         phones.add("phone", "phone", "appointment.addappointment.msgPhone", institution.getPhone(), institution::setPhone,
@@ -94,6 +101,8 @@ public class EctConAddInstitution2Action extends ActionSupport {
         }, institution::getId);
 
         this.resetForm();
+        // An emptied form that still names this entry would store its empty boxes on the next Update.
+        if (editing) return "edited";
 
         String added = "" + institution.getName();
         request.setAttribute("Added", added);

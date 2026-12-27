@@ -57,6 +57,9 @@ public final class CanadianIdentifierSystems {
         } else if (province.startsWith("ca-")) {
             province = province.substring(3);
         }
+        if ("nf".equals(province)) {
+            province = "nl";
+        }
         if (!JURISDICTIONS.contains(province)) {
             return Optional.empty();
         }

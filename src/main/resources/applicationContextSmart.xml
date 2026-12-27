@@ -198,6 +198,8 @@
         <constructor-arg ref="smartDirectOneIdVerifier"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicDao" ref="demographicDao"/>
+        <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
     </bean>
 
     <bean id="fhirR4ResourcePolicy"

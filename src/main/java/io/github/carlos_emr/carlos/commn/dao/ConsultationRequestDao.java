@@ -145,9 +145,16 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
     /** Gets the current consultation patient for attachment authorization without locking the row. */
     Integer findAttachmentPatient(Integer id);
 
+    /**
+     * Locks the request while its attachments change. A save calls this after changing the request, so the
+     * request stays the managed one and changes not written yet are kept.
+     */
     ConsultationRequest lockForAttachmentSync(Integer id);
 
-    /** Reload the current stored fields after acquiring the exclusive edit lock. */
+    /**
+     * Reload the current stored fields after acquiring the exclusive edit lock. Call it before changing the
+     * request: changes not written yet are dropped, and an instance loaded earlier is detached.
+     */
     ConsultationRequest lockForEdit(Integer id);
 
 }
