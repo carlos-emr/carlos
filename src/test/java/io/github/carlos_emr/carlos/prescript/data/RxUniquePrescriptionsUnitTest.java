@@ -431,6 +431,24 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.displayText(liquid)).doesNotContain("Dose:");
     }
 
+    @Test
+    void shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen() {
+        Drug imported = drug(1, "Synthetic liquid");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setCdsDoseText("2.5");
+        imported.setUnit("mL");
+        imported.setDosage("10 mg/mL");
+        imported.setPrn(true);
+        imported.setSpecial("Synthetic liquid\nUse as directed");
+        assertThat(UniqueMedicationList.displayText(imported)).isEqualTo("Synthetic liquid\nUse as directed");
+        assertThat(UniqueMedicationList.currentImportLines(List.of(imported))).containsExactly("Synthetic liquid Use as directed");
+
+        imported.setSpecial(null);
+        String fallback = "Synthetic liquid 10 mg/mL Dose: 2.5 mL oral OD PRN";
+        assertThat(UniqueMedicationList.displayText(imported)).isEqualTo(fallback);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(imported))).containsExactly(fallback);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"null", "", " "})
     void shouldNotUseTheCatalogueStrengthUnitForATabletCount(String storedName) {
@@ -491,6 +509,29 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
         home.setRxStatus("Suspended");
         assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"suspended", "Aborted", "COMPLETED", "Obsolete", "Nullified"})
+    void shouldOverrideLongTermAndRemainingDays_whenCourseIsStopped(String status) {
+        Drug stopped = drug(1, "Synthetic maintenance");
+        stopped.setLongTerm(true);
+        stopped.setRxStatus(status);
+
+        assertThat(UniqueMedicationList.isActive(stopped)).isFalse();
+        assertThat(unique(stopped)[0].isCurrent()).isFalse();
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(stopped))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Legacy, 0, true", "Legacy, -1, false", ", 0, true", ", -1, false"})
+    void shouldUseCourseDates_whenNativeStatusIsUnknownOrAbsent(String status, int endDay, boolean expected) {
+        Drug nativeDrug = drug(1, "Synthetic course");
+        nativeDrug.setRxStatus(status);
+        nativeDrug.setEndDate(daysFromToday(endDay));
+
+        assertThat(UniqueMedicationList.isActive(nativeDrug)).isEqualTo(expected);
+        assertThat(unique(nativeDrug)[0].isCurrent()).isEqualTo(expected);
     }
 
     @Test
