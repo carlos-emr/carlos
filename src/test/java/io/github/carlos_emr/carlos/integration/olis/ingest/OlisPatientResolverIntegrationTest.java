@@ -104,6 +104,44 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN", "999999997%", "999999997_"})
+    void shouldNotFindAChartByPlaceholderOrPattern(String number) {
+        chart("FAKE-ALPHA", "UNKNOWN", "F");
+        chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        var reported = patient(number, "FAKE-ALPHA", "1985-01-02", "F");
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(reported)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {HEALTH_NUMBER + "A", HEALTH_NUMBER + "AB", "9999-999-974 a", "9999 999 974 AB"})
+    void shouldFindASoleOntarioChart_whenItsNumberIncludesTheVersion(String stored) {
+        int chart = chart("FAKE-ALPHA", stored, "F");
+        demographics.getDemographicById(chart).setHcType("ON");
+        hibernateTemplate.flush();
+        var reported = new PatientSnapshot(HEALTH_NUMBER, "A", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "ON");
+
+        assertThat(resolver.resolve(reported)).isEqualTo(new Match(chart, "999998"));
+        int duplicate = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        demographics.getDemographicById(duplicate).setHcType("ON");
+        hibernateTemplate.flush();
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"NL, 999999997412", "BC, 9999999974A", "ON, 99999999740"})
+    void shouldIgnoreLongerCardNumbers_whenOnlyTheFirstTenDigitsAgree(String province, String stored) {
+        int chart = chart("FAKE-ALPHA", stored, "F");
+        demographics.getDemographicById(chart).setHcType(province);
+        hibernateTemplate.flush();
+        var reported = patient(HEALTH_NUMBER, "FAKE-ALPHA", "1985-01-02", "F");
+
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(reported)).isEmpty();
+    }
+
+    @ParameterizedTest
     @CsvSource({"CA-ON, ON", "' bc ', BC", "NF, NL", "ON, ''", "'', ON", "OT, ON"})
     void shouldRecogniseTheNumber_whenTheIssuerAgreesOrIsUnknown(String cardType, String province) {
         int chart = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");

@@ -241,8 +241,6 @@ class OlisInboxIngestionServiceUnitTest {
 
     @Test
     void shouldPersistOscar19InvariantsAndMeasurementsWithOlisStatus_whenIngestingAbnormalReport() {
-        when(labRoutingLookupDao.findHl7Patients(anyString(), anyString(), anyString(), anyString(), anyString(), eq(true)))
-                .thenReturn(List.of(new LabRoutingLookupDao.Patient(420, "999998")));
         Demographic chart = new Demographic();
         chart.setDemographicNo(420);
         chart.setProviderNo("999998");
@@ -252,6 +250,7 @@ class OlisInboxIngestionServiceUnitTest {
         chart.setYearOfBirth("1985");
         chart.setMonthOfBirth("01");
         chart.setDateOfBirth("01");
+        when(labRoutingLookupDao.findOlisCandidates("9999999991")).thenReturn(List.of(chart));
         when(demographicDao.getDemographicById(420)).thenReturn(chart);
         when(labRoutingLookupDao.findProvidersByLicence(eq("55555"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999998"));

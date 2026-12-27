@@ -101,6 +101,25 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
     }
 
     /**
+     * Lists possible charts, including merged charts, before OLIS compares the complete card and issuer.
+     * Ontario numbers may be stored with a version suffix and with spaces or hyphens between groups.
+     * Keep the indexed HIN column unmodified and allow patterns only for ten validated digits.
+     *
+     * @param number nonempty canonical health number
+     * @return candidate charts, which may include longer numbers sharing the same prefix
+     */
+    public List<Demographic> findOlisCandidates(String number) {
+        if (!number.matches("\\d{10}")) {
+            // In particular, all twelve digits on a Newfoundland and Labrador card identify the patient.
+            return entityManager.createQuery("FROM Demographic d WHERE d.hin = ?1", Demographic.class)
+                    .setParameter(1, number).getResultList();
+        }
+        String grouped = number.substring(0, 4) + "_" + number.substring(4, 7) + "_" + number.substring(7);
+        return entityManager.createQuery("FROM Demographic d WHERE d.hin LIKE ?1 OR d.hin LIKE ?2", Demographic.class)
+                .setParameter(1, number + "%").setParameter(2, grouped + "%").getResultList();
+    }
+
+    /**
      * Matches HL7 patients with legacy HIN, name-prefix, DOB and sex rules. A 12-character
      * HIN loses its final two characters only when its first ten characters are numeric.
      * Missing HIN requires full names, a complete DOB and sex; non-F/M stored sex remains a wildcard.

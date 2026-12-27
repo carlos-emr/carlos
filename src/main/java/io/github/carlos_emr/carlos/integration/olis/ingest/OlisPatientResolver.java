@@ -162,22 +162,14 @@ public class OlisPatientResolver {
         return new Candidate(remaining, comparison);
     }
 
-    /**
-     * The lookup only lists the charts with this number. Which one is the patient's is decided by the comparison,
-     * because the lookup lets a sex or a birth date that the report does not state match every chart.
-     */
+    /** Discard prefix-only hits before either filing or explaining what kept a report out of a chart. */
     private List<Demographic> chartsWithHealthNumber(PatientSnapshot patient) {
         String healthNumber = patient == null ? "" : OlisPatientIdentity.healthNumber(patient.hin());
-        if (healthNumber.isEmpty()) {
+        if (healthNumber.isEmpty() || "UNKNOWN".equals(healthNumber)) {
             return List.of();
         }
-        // The legacy HL7 lookup treats the final two characters as an Ontario version code.
-        // Newfoundland and Labrador issue twelve-digit numbers, all of which identify the card.
-        if (healthNumber.matches("\\d{12}")) {
-            return demographics.searchByHealthCard(healthNumber);
-        }
-        return lookups.findHl7Patients("", "", "", "", healthNumber, true).stream()
-                .map(candidate -> demographics.getDemographicById(candidate.demographicNo()))
+        return lookups.findOlisCandidates(healthNumber).stream()
+                .filter(chart -> healthNumber.equals(OlisPatientIdentity.chartHealthNumber(chart)))
                 .toList();
     }
 }
