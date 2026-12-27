@@ -765,7 +765,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 continue;
             }
             Integer existingDemo = resolveExistingPatient(candidate.getLabNumber());
-            if (!isSamePatientCandidate(incomingDemographicNo, existingDemo, stored, incoming.getNormalizedReport())) {
+            if (!isSamePatientAndOrder(incomingDemographicNo, existingDemo, stored, incoming.getNormalizedReport())) {
                 continue;
             }
             scoped.add(candidate);
@@ -773,16 +773,15 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         return scoped;
     }
 
-    private boolean isSamePatientCandidate(
+    private boolean isSamePatientAndOrder(
             Integer incomingDemo, Integer existingDemo, Hl7TextMessage stored, OlisNormalizedReport incoming) {
-        boolean hasIncomingDemo = incomingDemo != null && incomingDemo > 0;
-        boolean hasExistingDemo = existingDemo != null && existingDemo > 0;
-        if (hasIncomingDemo && hasExistingDemo) {
-            return incomingDemo.equals(existingDemo)
-                    || patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo);
+        boolean bothFiled = incomingDemo != null && incomingDemo > 0 && existingDemo != null && existingDemo > 0;
+        if (bothFiled && !incomingDemo.equals(existingDemo)
+                && !patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)) {
+            return false;
         }
-        // Reimport can file every unmatched version on the chosen chart. A matching filler number and
-        // health number alone cannot confirm that an older message was about this patient or order.
+        // Even on one chart, different orders can share a filler number. Only versions of the same
+        // order may inherit a label or send a correction to the earlier report's recipients.
         try {
             List<OlisNormalizedReport> reports = hl7Parser.parse(decode(stored)).reports();
             if (reports.size() != 1 || incoming.placerGroupNumber().isEmpty()) {
@@ -791,7 +790,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             OlisNormalizedReport copy = reports.getFirst();
             return copy.placerGroupNumber().equals(incoming.placerGroupNumber())
                     && isNoConflict(copy.placerGroupAssigner(), incoming.placerGroupAssigner())
-                    && sameReportedPatient(copy.patient(), incoming.patient());
+                    && (bothFiled || sameReportedPatient(copy.patient(), incoming.patient()));
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return false;
         }

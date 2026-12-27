@@ -36,6 +36,9 @@ step is stricter: it needs `ON` as the card type.
 - As with reports from a laboratory's own connection, the lab forwarding rules of each clinician apply, and somebody has
   to open the inbox. A report whose clinicians have all left goes to the patient's doctor, or to the unclaimed inbox.
   Whoever imports a report by hand gets it unread, whatever the own rule says.
+- A correction inherits an earlier OLIS report's label and goes to its recipients only when the patient and
+  placer group number match. If both reports name the organization that assigned the number, it must also match.
+  These checks apply even after a chart merge.
 
 ### A report that arrives twice
 

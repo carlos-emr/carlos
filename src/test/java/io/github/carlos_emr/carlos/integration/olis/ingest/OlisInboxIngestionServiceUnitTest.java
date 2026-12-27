@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -111,6 +112,7 @@ class OlisInboxIngestionServiceUnitTest {
     private PatientLabRoutingDao patientLabRoutingDao;
     private LabRoutingLookupDao labRoutingLookupDao;
     private DemographicDao demographicDao;
+    private DemographicMergedDao merges;
     private MeasurementMapDao measurementMapDao;
     private OscarLogDao auditLog;
     private OlisInboxIngestionService service;
@@ -132,6 +134,7 @@ class OlisInboxIngestionServiceUnitTest {
         patientLabRoutingDao = mock(PatientLabRoutingDao.class);
         labRoutingLookupDao = mock(LabRoutingLookupDao.class);
         demographicDao = mock(DemographicDao.class);
+        merges = mock(DemographicMergedDao.class);
         measurementMapDao = mock(MeasurementMapDao.class);
         auditLog = mock(OscarLogDao.class);
 
@@ -225,8 +228,7 @@ class OlisInboxIngestionServiceUnitTest {
                 providerLabRoutingDao,
                 patientLabRoutingDao,
                 labRoutingLookupDao,
-                new OlisPatientResolver(labRoutingLookupDao, demographicDao,
-                        new DemographicMergeResolver(mock(DemographicMergedDao.class))),
+                new OlisPatientResolver(labRoutingLookupDao, demographicDao, new DemographicMergeResolver(merges)),
                 OpenInboxes.ofEveryone(),
                 measurementMapDao,
                 RecordedMeasurementFiling.into(storedMeasurements, storedMeasurementsExts),
@@ -400,6 +402,38 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(v2Routing.getLabType()).isEqualTo("HL7");
         assertThat(v2Routing.getStatus()).isEqualTo("N");
         assertThat(v2Routing.getProviderNo()).isEqualTo("999998");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "501, FAKE-PGN-7, FAKE-PGN-8, false",
+            "501, :4004^ISO, :5407^ISO, false",
+            "502, FAKE-PGN-7, FAKE-PGN-8, false",
+            "502, :4004^ISO, :5407^ISO, false",
+            "502, FAKE-PGN-7, FAKE-PGN-7, true"})
+    void shouldInheritLabelsAndRecipientsOnlyForTheSameOrder_whenOnePatientHasARepeatedFillerNumber(
+            int chart, String original, String replacement, boolean sameOrder) {
+        int prior = service.ingestNormalizedReport(newborn("", ""), 501, "999998", "999998").labNumber();
+        storedInfos.getFirst().setLabel("FAKE annual check");
+        storedProviderRoutings.getFirst().setStatus("A");
+        if (chart != 501) {
+            var link = new DemographicMerged();
+            link.setDemographicNo(501);
+            link.setMergedTo(chart);
+            when(merges.findCurrentByDemographicNo(501)).thenReturn(List.of(link));
+            when(merges.findCurrentByMergedTo(chart)).thenReturn(List.of(link));
+        }
+
+        String message = newborn(original, replacement).rawHl7Message()
+                .replace("5.2|mmol/L|3.6-6.0|N|||F", "11.8|mmol/L|3.6-6.0|H|||C");
+        var correction = new OlisHl7v251ResponseParser().parseSingleReport(message);
+        var result = service.ingestNormalizedReport(correction, chart, "999997", "999997");
+
+        assertThat(result.priorVersionLabNumbers()).isEqualTo(sameOrder ? List.of(prior) : List.of());
+        assertThat(storedInfos.getLast().getLabel()).isEqualTo(sameOrder ? "FAKE annual check" : "");
+        assertThat(result.reopenedForAmendmentOrCancellation()).isEqualTo(sameOrder);
+        assertThat(inbox(result.labNumber())).containsExactlyInAnyOrderElementsOf(
+                sameOrder ? List.of("999997:N", "999998:N") : List.of("999997:N"));
     }
 
     @ParameterizedTest
