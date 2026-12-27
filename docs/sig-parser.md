@@ -144,6 +144,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Take 1 tab prn x 7 days | none | nothing says how many a day |
 | Take 1 tab TID or less often x 7 days | 21 | the most that is taken |
 | Take 1-2 tabs q4h prn, max 8 tabs per day, x 5 days | 40 | as-needed use is capped at 8 a day |
+| Take 1 tablet every 4 hours as needed on Monday, Wednesday and Friday for 2 weeks, max 4 tablets per day | 24 | 6 treatment days, at most 4 tablets on each |
 
 #### Eyes, ears and nostrils
 

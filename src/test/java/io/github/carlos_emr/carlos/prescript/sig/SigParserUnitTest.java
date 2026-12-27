@@ -960,6 +960,69 @@ class SigParserUnitTest {
     }
 
     @Test
+    void shouldCheckDispensingAgainstOnlyTreatmentDays_whenDailyPrnLimitApplies() {
+        String text = "Take 1 tablet every 4 hours as needed on Monday, Wednesday and Friday for 2 weeks, "
+                + "max 4 tablets per day";
+        ParsedSig capped = tablets(text);
+        assertThat(capped.suggestedQuantityText()).isEqualTo("24");
+        assertThat(capped.atMost()).isTrue();
+        assertThat(capped.calendarDependent()).isTrue();
+        assertThat(capped.suggestionSites()).isZero();
+
+        ParsedSig matching = tablets(text + ". Dispense 24 tablets");
+        assertThat(matching.suggestedQuantity()).isEqualTo(24);
+        assertThat(matching.saveBlocker()).isNull();
+        ParsedSig excess = tablets(text + ". Dispense 36 tablets");
+        assertThat(excess.suggestedQuantity()).isZero();
+        assertThat(excess.saveBlocker()).isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab q4h PRN on Mon Wed Fri max 4 tabs/day x 10 days starting Monday   | 20",
+        "Take 1 tab q4h PRN on Mon Wed Fri max 4 tabs/day x 10 days starting Thursday | 16",
+        "Take 1 tab q4h PRN on Mon Wed Fri max 4 tabs/day, max 15 tabs/week x 2 weeks | 24",
+        "Take 1 tab q4h PRN on Mon Wed Fri max 10 tabs/week, max 4 tabs/day x 2 weeks | 20",
+        "Take 1 tab q4h PRN 3 days a week max 4 tabs/day, max 15 tabs/week x 2 weeks  | 24",
+        "Take 1 tab q4h PRN 3 days a week max 4 tabs/day, max 10 tabs/week x 2 weeks  | 20",
+        "Take 1 tab BID PRN 5 days a week max 1 tab per day x 2 weeks                | 10",
+        "Take 1 tab BID PRN 5 days a week alternate weeks max 1 tab/day x 8 weeks    | 20",
+        "Take 1 tab BID PRN 5 days a week 3 weeks on 1 week off x 8 weeks max 1 tab/day | 30",
+        "Take 1-2 tabs PRN twice weekly every other week max 1 tab/day, max 1 tab/week x 8 weeks | 4",
+        "Take 1 tab BID PRN every other day max 1 tab per day x 2 weeks              | 7",
+        "Take 1 tab q4h PRN 3 days on 4 days off max 4 tabs/day x 2 weeks            | 24",
+        "Take 1-2 tabs BID PRN on weekdays max 3 tabs/day x 2 weeks                  | 30",
+        "Take 2 tabs q4h PRN on Mon Wed Fri max 5 tabs/day x 2 weeks                 | 24",
+        "Take 1-2 tabs every other day PRN max 1 tab per day x 7 days                | 4",
+        "Take 1-2 tabs q36h PRN max 1 tab per day x 10 days                          | 7",
+        "Take 1-2 tabs q48h PRN max 1 tab per day x 14 days                          | 7",
+        "Take 1 tab q48h PRN max 1 tab/day, max 2 tabs/week x 10 days                | 4",
+        "Take 1 tab every 2 days PRN max 2 tabs/week, max 1 tab/day x 10 days        | 4",
+        "Take 1-2 tabs twice weekly PRN max 1 tab per day x 2 weeks                  | 4"})
+    void shouldIntersectPrnLimitsWithTheSchedule_whenSomeDaysHaveNoDose(String text, int expected) {
+        ParsedSig answer = tablets(text);
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+        assertThat(answer.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldUseResolvedUnits_whenCappingIntermittentPrnDoses() {
+        ProductContext tablet = new ProductContext("TABLET", "500 mg", "", "", false, "");
+        assertThat(SigParser.parse("Take 500 mg q4h PRN on Mon Wed Fri max 2 g/day x 2 weeks", tablet)
+                .suggestedQuantity()).isEqualTo(24);
+        ProductContext liquid = ProductContext.ofForm("SUSPENSION");
+        ParsedSig measured = SigParser.parse("Take 2.5 mL q4h PRN on Mon Wed Fri max 10 mL/day x 2 weeks", liquid);
+        assertThat(measured.suggestedQuantityText()).isEqualTo("60");
+        assertThat(measured.quantityUnit()).isEqualTo("mL");
+        assertThat(tablets("Take 1 tab q4h PRN on Mon Wed Fri max 4 tabs/day x 10 days")
+                .suggestedQuantity()).isZero();
+        assertThat(tablets("Take 1 tab q4h PRN 3 days a week max 4 tabs/day, max 25 tabs/month x 6 weeks")
+                .suggestedQuantity()).isZero();
+        assertThat(tablets("Take 1 tab q4h on Mon Wed Fri max 4 tabs/day x 2 weeks")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
+    @Test
     void shouldBoundPartialTrailingPeriods_forScheduledPrnAndWithholdUnscheduledPrn() {
         assertThat(tablets("Take 1 tab daily prn, max 4 tabs/week x 10 days").suggestedQuantity()).isEqualTo(7);
         assertThat(tablets("Take 1 tab q12h prn, max 4 tabs/week x 10 days").suggestedQuantity()).isEqualTo(8);
@@ -1113,7 +1176,7 @@ class SigParserUnitTest {
         assertThat(tablets("Take 1 tab x 2 doses then 1 tab x 2 doses. Max 5 tabs.")
                 .suggestedQuantity()).isEqualTo(4);
 
-        // Multi-day PRN schedule with partial trailing period exercises maxWindowDoses sweep.
+        // A PRN interval allows spacing the doses across the partial trailing week.
         ParsedSig everyTwoDaysPrn = tablets("Take 1 tab every 2 days PRN x 10 days, max 2 tabs per week");
         assertThat(everyTwoDaysPrn.suggestedQuantity()).isEqualTo(4);
         assertThat(everyTwoDaysPrn.atMost()).isTrue();

@@ -297,6 +297,31 @@ class SigGeneratedDirectionsUnitTest {
         assertAllRight();
     }
 
+    /** Count scheduled dates independently, including partial weeks and limits in either order. */
+    @Test
+    void shouldApplyDailyAndWeeklyPrnLimits_onlyOnTreatmentDays() {
+        Set<DayOfWeek> active = Set.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY);
+        for (DayOfWeek start : DayOfWeek.values()) {
+            int treated = 0;
+            for (int days = 1; days <= 28; days++) {
+                if (active.contains(start.plus(days - 1L))) {
+                    treated++;
+                }
+                if (days >= 7) {
+                    String text = "Take 1 tab q4h PRN on Mon Wed Fri ";
+                    String length = " x " + days + " days starting " + weekday(start);
+                    check(text + "max 4 tabs/day" + length, 4 * treated);
+                    // A six-day remainder can contain all three treatment days.
+                    int remainder = treated - 3 * (days / 7);
+                    int weekly = 10 * (days / 7) + Math.min(10, 4 * remainder);
+                    check(text + "max 4 tabs/day, max 10 tabs/week" + length, weekly);
+                    check(text + "max 10 tabs/week, max 4 tabs/day" + length, weekly);
+                }
+            }
+        }
+        assertAllRight();
+    }
+
     private static String weekday(DayOfWeek day) {
         return day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
     }
