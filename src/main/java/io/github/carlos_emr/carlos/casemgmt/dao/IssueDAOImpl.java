@@ -88,6 +88,11 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
 
     private org.springframework.cache.CacheManager cacheManager;
 
+    /**
+     * Enables caching for issue lookups when a cache manager is available.
+     *
+     * @param cacheManager application cache manager
+     */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setCacheManager(org.springframework.cache.CacheManager cacheManager) {
         this.cacheManager = cacheManager;

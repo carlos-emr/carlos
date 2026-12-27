@@ -32,6 +32,9 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.form.LegacyFormColumns;
 import io.github.carlos_emr.carlos.form.LegacyFormColumns.Column;
 import io.github.carlos_emr.carlos.util.NativeQueryValues;
@@ -45,6 +48,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.Cache;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -198,24 +205,29 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     private static final String BY_NAME_PREFIX = "ef:name:";
     private static final String BY_TABLE_PREFIX = "ef:table:";
 
-    private org.springframework.cache.CacheManager cacheManager;
+    private CacheManager cacheManager;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCacheManager(org.springframework.cache.CacheManager cacheManager) {
+    /**
+     * Enables caching for encounter form lookups when a cache manager is available.
+     *
+     * @param cacheManager application cache manager
+     */
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
         this.cacheManager = cacheManager;
     }
 
-    private org.springframework.cache.Cache formCache() {
-        return io.github.carlos_emr.carlos.config.DaoCacheSupport.resolveCache(
-                cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS);
+    private Cache formCache() {
+        return DaoCacheSupport.resolveCache(
+                cacheManager, CacheConfig.ENCOUNTER_FORMS);
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public List<EncounterForm> findAll() {
-        org.springframework.cache.Cache cache = formCache();
+        Cache cache = formCache();
         if (cache != null) {
-            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
             if (wrapper != null) {
                 return copyList((List<EncounterForm>) wrapper.get());
             }
@@ -232,9 +244,9 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @SuppressWarnings("unchecked")
     @Override
     public List<EncounterForm> findAllNotHidden() {
-        org.springframework.cache.Cache cache = formCache();
+        Cache cache = formCache();
         if (cache != null) {
-            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(NOT_HIDDEN_KEY);
+            Cache.ValueWrapper wrapper = cache.get(NOT_HIDDEN_KEY);
             if (wrapper != null) {
                 return copyList((List<EncounterForm>) wrapper.get());
             }
@@ -252,11 +264,11 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @Override
     @SuppressWarnings("unchecked")
     public List<EncounterForm> findByFormName(String formName) {
-        org.springframework.cache.Cache cache = formCache();
+        Cache cache = formCache();
         String cacheKey = null;
         if (cache != null && formName != null) {
             cacheKey = BY_NAME_PREFIX + formName;
-            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<EncounterForm>) wrapper.get());
             }
@@ -276,11 +288,11 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @Override
     @SuppressWarnings("unchecked")
     public List<EncounterForm> findByFormTable(String formTable) {
-        org.springframework.cache.Cache cache = formCache();
+        Cache cache = formCache();
         String cacheKey = null;
         if (cache != null && formTable != null) {
             cacheKey = BY_TABLE_PREFIX + formTable;
-            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
             if (wrapper != null) {
                 return copyList((List<EncounterForm>) wrapper.get());
             }
@@ -308,57 +320,147 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
         return copies;
     }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
     @Override
-    public void persist(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.persist(o); }
+    public void persist(AbstractModel<?> o) {
+        super.persist(o);
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
     @Override
-    public void merge(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.merge(o); }
+    public void merge(AbstractModel<?> o) {
+        super.merge(o);
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
     @Override
-    public void remove(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.remove(o); }
+    public void remove(AbstractModel<?> o) {
+        super.remove(o);
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
     @Override
-    public boolean remove(Object id) { return super.remove(id); }
+    public boolean remove(Object id) {
+        return super.remove(id);
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
     @Override
-    public EncounterForm saveEntity(EncounterForm entity) { return super.saveEntity(entity); }
+    public EncounterForm saveEntity(EncounterForm entity) {
+        return super.saveEntity(entity);
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<EncounterForm> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    public void batchPersist(List<EncounterForm> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<EncounterForm> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    public void batchPersist(List<EncounterForm> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<EncounterForm> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    public void batchRemove(List<EncounterForm> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<EncounterForm> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    public void batchRemove(List<EncounterForm> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
 
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
-    @Override public void batchPersistAtomically(List<EncounterForm> list) { super.batchPersistAtomically(list); }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
-    @Override public void batchPersistAtomically(List<EncounterForm> list, int size) { super.batchPersistAtomically(list, size); }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
-    @Override public void batchRemoveAtomically(List<EncounterForm> list) { super.batchRemoveAtomically(list); }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
-    @Override public void batchRemoveAtomically(List<EncounterForm> list, int size) { super.batchRemoveAtomically(list, size); }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<EncounterForm> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<EncounterForm> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<EncounterForm> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
-    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<EncounterForm> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
-
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void batchPersistAtomically(List<EncounterForm> list) {
+        super.batchPersistAtomically(list);
+    }
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void batchPersistAtomically(List<EncounterForm> list, int size) {
+        super.batchPersistAtomically(list, size);
+    }
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void batchRemoveAtomically(List<EncounterForm> list) {
+        super.batchRemoveAtomically(list);
+    }
+    /** {@inheritDoc} Invalidate encounter form lookups when the transaction commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void batchRemoveAtomically(List<EncounterForm> list, int size) {
+        super.batchRemoveAtomically(list, size);
+    }
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersistWithIndependentCommits(List<EncounterForm> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersistWithIndependentCommits(List<EncounterForm> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemoveWithIndependentCommits(List<EncounterForm> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
+    /** {@inheritDoc} Clear encounter form lookups before and after the batch, including partial commits. */
+    @CacheEvict(value = CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemoveWithIndependentCommits(List<EncounterForm> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.ENCOUNTER_FORMS);
+        }
+    }
 }

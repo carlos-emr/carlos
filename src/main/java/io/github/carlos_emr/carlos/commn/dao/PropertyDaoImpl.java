@@ -65,6 +65,11 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
         super(Property.class);
     }
 
+    /**
+     * Enables caching for property lookups when a cache manager is available.
+     *
+     * @param cacheManager application cache manager
+     */
     @Autowired(required = false)
     public void setCacheManager(CacheManager cacheManager) {
         this.cacheManager = cacheManager;
@@ -301,56 +306,147 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
         return copies;
     }
 
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
-    public void persist(AbstractModel<?> o) { super.persist(o); }
+    public void persist(AbstractModel<?> o) {
+        super.persist(o);
+    }
 
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
-    public void merge(AbstractModel<?> o) { super.merge(o); }
+    public void merge(AbstractModel<?> o) {
+        super.merge(o);
+    }
 
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
-    public void remove(AbstractModel<?> o) { super.remove(o); }
+    public void remove(AbstractModel<?> o) {
+        super.remove(o);
+    }
 
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
-    public boolean remove(Object id) { return super.remove(id); }
+    public boolean remove(Object id) {
+        return super.remove(id);
+    }
 
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
-    public Property saveEntity(Property entity) { return super.saveEntity(entity); }
+    public Property saveEntity(Property entity) {
+        return super.saveEntity(entity);
+    }
 
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<Property> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    public void batchPersist(List<Property> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
 
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<Property> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    public void batchPersist(List<Property> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
 
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<Property> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    public void batchRemove(List<Property> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
 
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<Property> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    public void batchRemove(List<Property> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
 
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
-    @Override public void batchPersistAtomically(List<Property> list) { super.batchPersistAtomically(list); }
+    @Override
+    public void batchPersistAtomically(List<Property> list) {
+        super.batchPersistAtomically(list);
+    }
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
-    @Override public void batchPersistAtomically(List<Property> list, int size) { super.batchPersistAtomically(list, size); }
+    @Override
+    public void batchPersistAtomically(List<Property> list, int size) {
+        super.batchPersistAtomically(list, size);
+    }
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
-    @Override public void batchRemoveAtomically(List<Property> list) { super.batchRemoveAtomically(list); }
+    @Override
+    public void batchRemoveAtomically(List<Property> list) {
+        super.batchRemoveAtomically(list);
+    }
+    /** {@inheritDoc} Invalidate property lookups when the transaction commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
-    @Override public void batchRemoveAtomically(List<Property> list, int size) { super.batchRemoveAtomically(list, size); }
+    @Override
+    public void batchRemoveAtomically(List<Property> list, int size) {
+        super.batchRemoveAtomically(list, size);
+    }
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<Property> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    @Override
+    public void batchPersistWithIndependentCommits(List<Property> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<Property> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    @Override
+    public void batchPersistWithIndependentCommits(List<Property> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<Property> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    @Override
+    public void batchRemoveWithIndependentCommits(List<Property> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
+    /** {@inheritDoc} Clear property lookups before and after the batch, including partial commits. */
     @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<Property> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES); } }
+    @Override
+    public void batchRemoveWithIndependentCommits(List<Property> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
+        }
+    }
 }
