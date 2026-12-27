@@ -1,11 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
+import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.PreMatching;
 import jakarta.ws.rs.core.HttpHeaders;
-import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,7 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
         ResourceConfig config = new ResourceConfig()
                 .property(ServerProperties.WADL_FEATURE_DISABLE, true)
                 .property(ServerProperties.RESPONSE_SET_STATUS_OVER_SEND_ERROR, true)
-                .register(new MediaExtension());
+                .register(new MediaNegotiation());
         var types = resources.stream().map(AopUtils::getTargetClass).toList();
         for (Object provider : providers) {
             if (provider instanceof CompatibilityJaxbProvider jaxb) jaxb.initialize(types);
@@ -52,8 +53,11 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
      * on matrix-parameter paths, which would disagree with the published routes.
      */
     @PreMatching
-    static final class MediaExtension implements ContainerRequestFilter {
+    static final class MediaNegotiation implements ContainerRequestFilter {
         @Override public void filter(ContainerRequestContext request) {
+            // Clients often set Content-Type on every call. Our GET methods take no entity,
+            // so keep inherited @Consumes from rejecting these reads with HTTP 415.
+            if (HttpMethod.GET.equals(request.getMethod())) request.getHeaders().remove(HttpHeaders.CONTENT_TYPE);
             var uri = request.getUriInfo();
             String path = uri.getRequestUri().getRawPath();
             int dot = path.lastIndexOf('.');

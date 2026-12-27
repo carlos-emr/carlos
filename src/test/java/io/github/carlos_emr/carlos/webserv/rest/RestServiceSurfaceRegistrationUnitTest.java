@@ -22,14 +22,25 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
+import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormInstanceTo1;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
@@ -67,6 +78,41 @@ class RestServiceSurfaceRegistrationUnitTest {
     /** OAuth-status endpoint is intentionally OAuth-surface only. */
     private static final String OAUTH_ONLY_SERVICE =
             "io.github.carlos_emr.carlos.webserv.oauth.OAuthStatusService";
+
+    @ParameterizedTest
+    @CsvSource({
+            "/ws/rs,       GET,  application/json, application/json, 200",
+            "/ws/services, GET,  application/json, application/json, 200",
+            "/ws/services, GET,  application/json, application/xml,  406",
+            "/ws/rs,       HEAD, application/json, application/json, 415",
+            "/ws/rs,       PUT,  application/xml,  application/json, 415"
+    })
+    void shouldIgnoreContentTypeOnlyForGet_whenReadingJsonEFormInstances(
+            String mount, String method, String contentType, String accept, int status) throws Exception {
+        var service = mock(EFormService.class);
+        var instance = new EFormInstanceTo1();
+        instance.setFdid(17);
+        when(service.getEFormInstance(17)).thenReturn(RestResponse.successResponse(instance));
+        var servlet = new RestServlet(new RestApplication(List.of(service), List.of(new JacksonJsonProvider()), List.of()));
+        servlet.init(new MockServletConfig());
+        try {
+            String path = "/eform/instance/17";
+            var request = new MockHttpServletRequest(method, mount + path);
+            request.setServletPath(mount);
+            request.setPathInfo(path);
+            request.setContentType(contentType);
+            request.addHeader("Accept", accept);
+            var response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertThat(response.getStatus()).isEqualTo(status);
+            if (status == 200) {
+                assertThat(response.getContentType()).startsWith("application/json");
+                assertThat(response.getContentAsString()).contains("\"fdid\":17");
+            }
+        } finally {
+            servlet.destroy();
+        }
+    }
 
     /** The session {@code /ws/rs} surface must publish DocumentService (the gap fixed by #2961). */
     @Test
