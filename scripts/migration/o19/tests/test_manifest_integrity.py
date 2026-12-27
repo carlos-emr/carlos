@@ -651,7 +651,7 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertEqual(v.split("+")[0], p.split("+")[0])
 
     def test_the_version_suffix_tracks_the_classification(self):
-        """The digest must match this profile's emitted table and null-coercion rules."""
+        """Each token must describe its own emitted rules."""
         import hashlib
         digest = hashlib.sha256(
             repr([("__province__", self.province),
@@ -662,6 +662,13 @@ class TestSchemaManifest(unittest.TestCase):
             self.schema_map_version.split("+", 1)[1], digest,
             "regenerate the manifests: the shipped token does not "
             "describe the shipped TABLES, PRIMITIVE_COLUMNS and province")
+        # PREFIX_RULES are pairs in the overlay and JSON arrays on disk.
+        rules = (sorted(o19map_props.KEYS.items()),
+                 [tuple(pair) for pair in o19map_props.PREFIX_RULES])
+        self.assertEqual(
+            o19map_props.PROPS_MAP_VERSION.split("+", 1)[1],
+            hashlib.sha256(repr(rules).encode("utf-8")).hexdigest()[:8],
+            "regenerate the properties token from KEYS and PREFIX_RULES")
 
 
 class TestDroppedPrefixesTrackTheFileRules(unittest.TestCase):
@@ -849,8 +856,10 @@ class TestPreflightDriftLock(unittest.TestCase):
                     self.assertIn(previous, refusal)
                     self.assertIn(current, refusal)
                     self.assertIn("reinstall the carlos-emr package version", refusal)
+                    self.assertIn(previous, o19import.cleanup_manifest_refusal(state, current))
                     state["inputs"]["schema_map_version"] = current
                     self.assertIsNone(o19import.manifest_change_refusal(state, current))
+                    self.assertIsNone(o19import.cleanup_manifest_refusal(state, current))
 
                     with tempfile.TemporaryDirectory() as directory:
                         progress = {"tables": {"program": {"done": True}},
