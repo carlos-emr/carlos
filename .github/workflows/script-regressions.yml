@@ -84,7 +84,7 @@ jobs:
             sudo apt-get "${apt_sources[@]}" update
             sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils fonts-dejavu-core fonts-liberation python3-pil python3-defusedxml
           fi
-      - name: Install Chromium for isolated browser fixtures
+      - name: Install Chromium for the script regressions and browser fixtures
         run: npx --no-install playwright install --with-deps chromium
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
@@ -186,5 +186,9 @@ jobs:
         run: node --test scripts/admin-jobs-save-browser-checks.js
       - name: Check shared phone entry and submission in Chromium
         run: node scripts/phone-input-browser-check.js
+      - name: Check classic inbox loading and retry in Chromium
+        run: node --test scripts/inbox-classic-list-browser-checks.js
+      - name: Check keyboard use of the document split page in Chromium
+        run: node --test scripts/document-split-keyboard-browser-checks.js
       - name: Check native form browser runtime and interactions in Chromium
         run: node --test scripts/native-form-browser/native-form-browser-checks.js

@@ -510,6 +510,72 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldImportTheLatestQuantity_whenRenewalsArriveInEitherOrder() {
+        Drug older = drug(11, "Synthetic renewal");
+        Drug newer = drug(12, "Synthetic renewal");
+        older.setSpecial("Synthetic renewal\n\n1 tab daily\nQty:15");
+        newer.setSpecial("Synthetic renewal\n1 tab daily\nQty:30");
+        String expected = "Synthetic renewal 1 tab daily Qty:30";
+        assertThat(UniqueMedicationList.currentImportLines(List.of(older, newer))).containsExactly(expected);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(newer, older))).containsExactly(expected);
+    }
+
+    @Test
+    void shouldSkipBlankRowsButKeepUnidentifiedDirections_whenImportingCurrentMedications() {
+        Drug blank = new Drug();
+        Drug first = new Drug();
+        Drug second = new Drug();
+        first.setSpecial("One daily");
+        second.setSpecial("One daily");
+        assertThat(UniqueMedicationList.currentImportLines(List.of(blank, first, second)))
+                .containsExactly("One daily", "One daily");
+    }
+
+    @Test
+    void shouldPreferTheRecordedDoseAndKeepPrn_whenCatalogueStrengthIsAlsoPresent() {
+        Drug row = drug(1, "Synthetic liquid");
+        row.setCustomName(null);
+        row.setSpecial(null);
+        row.setCdsDoseText("2.5");
+        row.setPrn(true);
+        assertThat(UniqueMedicationList.displayText(row)).isEqualTo("Synthetic liquid 10 Dose: 2.5 mg oral OD PRN");
+    }
+
+    @Test
+    void shouldShowOnlySupportedBounds_whenRecordedDoseLimitsAreIncompleteOrInvalid() {
+        Drug liquid = drug(1, "Synthetic liquid");
+        liquid.setSpecial(null);
+        liquid.setDosage(null);
+        liquid.setUnit("mL");
+        liquid.setTakeMin(2);
+        liquid.setTakeMax(-1);
+        assertThat(UniqueMedicationList.displayText(liquid)).isEqualTo("Synthetic liquid Dose: min 2 mL oral OD");
+        liquid.setTakeMax(1);
+        assertThat(UniqueMedicationList.displayText(liquid)).isEqualTo("Synthetic liquid oral OD");
+        liquid.setTakeMax(Float.POSITIVE_INFINITY);
+        assertThat(UniqueMedicationList.displayText(liquid)).isEqualTo("Synthetic liquid oral OD");
+    }
+
+    @Test
+    void shouldIgnoreThePlaceholderDate_whenTheStartOfAnOpenCourseIsUnknown() {
+        Drug row = drug(1, "Synthetic ongoing");
+        row.setEndDate(null);
+        row.setRxDate(daysFromToday(1));
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setStartDateUnknown(true);
+        assertThat(UniqueMedicationList.isActive(row)).isTrue();
+    }
+
+    @Test
+    void shouldMergeRenewals_whenOnlyThePharmacyNoteMentionsAnotherStep() {
+        Drug older = drug(1, "Synthetic renewal");
+        Drug newer = drug(2, "Synthetic renewal");
+        newer.setSpecialInstruction("Check stock then call the clinic");
+        newer.setSpecial("Synthetic renewal\n1 tab once daily\n" + newer.getSpecialInstruction());
+        assertThat(uniqueIds(older, newer)).containsExactly(2);
+    }
+
+    @Test
     void shouldIgnorePharmacyNotesAndRepeatCountsOnOtherwiseIdenticalTapers() {
         Drug first = drug(1, "Synthetic taper");
         Drug second = drug(2, "Synthetic taper");
