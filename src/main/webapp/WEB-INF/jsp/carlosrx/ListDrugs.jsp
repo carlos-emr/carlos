@@ -106,6 +106,40 @@
             ? String.valueOf(patient.getDemographicNo()) : null;
     boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
+    if ("true".equals(request.getParameter("history"))) {
+        if (!hasRxWriteAccess || patient == null) { response.sendError(403); return; }
+        RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
+        // History includes linked charts. Reprinting requires a script owned by this chart.
+        var historyIds = Arrays.stream(prescribedDrugs).map(RxPrescriptionData.Prescription::getDrugId).toList();
+        var localIds = new HashSet<Integer>();
+        for (Drug local : SpringUtils.getBean(DrugDao.class).findSelectedForPatient(patient.getDemographicNo(), historyIds)) {
+            localIds.add(local.getId());
+        }
+        String script_no = "";
+%>
+        <div id="reprintHistory">
+            <% if (prescribedDrugs.length == 0) { %><fmt:message key="carlosrx.none"/><% } %>
+            <% for (int i = 0; i < prescribedDrugs.length; i++) {
+                RxPrescriptionData.Prescription drug = prescribedDrugs[i];
+                boolean localScript = localIds.contains(drug.getDrugId());
+                if (drug.getScript_no() == null || !script_no.equals(drug.getScript_no())) {
+                    if (i > 0) { %></div><% } %>
+                    <div class="reprintRxItem">
+                        <div class="reprintRxItemHeading">
+                            <strong><carlos:encode value='<%= String.valueOf(drug.getRxDate()) %>'/></strong>
+                            <button type="button" class="rx-link" <% if (!localScript) { %>disabled<% } %> data-script="<carlos:encode value='<%= drug.getScript_no() %>' context="htmlAttribute"/>" onclick="showPreviousPrints(this.dataset.script);return false;">
+                                <fmt:message key="SearchDrug.Print"/> (<carlos:encode value='<%= String.valueOf(drug.getNumPrints()) %>'/>)
+                            </button>
+                        </div>
+                <% } %>
+                    <button type="button" class="rx-link" <% if (!localScript) { %>disabled<% } %> data-script="<carlos:encode value='<%= drug.getScript_no() %>' context="htmlAttribute"/>" onclick="reprint2(this.dataset.script);return false;"><carlos:encode value='<%= drug.getRxDisplay() %>'/></button>
+                <% script_no = drug.getScript_no() == null ? "" : drug.getScript_no();
+                   if (i + 1 == prescribedDrugs.length) { %></div><% }
+            } %>
+        </div>
+<%
+        return;
+    }
     PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
 
     boolean showall = false;
@@ -217,6 +251,7 @@
                     <% String drugMaintenanceSwitch = "drugMaintenanceSwitch_" + prescriptIdInt + Math.abs(new Random().nextInt(10001)); %>
                     <input id="<%=drugMaintenanceSwitch%>" type="checkbox" name="checkBox_${profileDrugId}"
                            aria-label="<fmt:message key="WriteScript.msgLongTermMedication"/>" class="drug-maintenance-switch-input" data-version="<%=java.util.Objects.toString(prescriptDrug.getRowVersion(), "")%>"
+                           <% if (prescriptDrug.getCdsCurrentness() != null) { %>data-imported="true"<% } %>
                            onclick="changeLt(this, '${profileDrugId}');"
                             <% if (!hasRxWriteAccess) {%> disabled <%}%>
                             <% if (prescriptDrug.isLongTerm()) {%> checked <%}%> />

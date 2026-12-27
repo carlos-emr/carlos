@@ -556,8 +556,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                             Prescription prescription, PreparedFaxFiles preparedFiles, FaxRecipient recipient, String pdfFile) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         boolean persistenceAttempted = false;
+        FaxJob faxJob;
         try {
-            FaxJob faxJob = buildFaxJob(preparedFiles, recipient, pdfFile, providerNo, prescription);
+            faxJob = buildFaxJob(preparedFiles, recipient, pdfFile, providerNo, prescription);
 
             // A commit acknowledgement can be lost after the job becomes visible.
             // Once persistence starts, an exception does not prove rollback: retain
@@ -584,7 +585,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             logger.error("Prescription fax was queued, but the legacy SENT audit entry failed ({})",
                     e.getClass().getSimpleName());
         }
-        writer.println("<div id='fax-success' style='color:green;'><h3>Fax successfully generated</h3><p>" + SafeEncode.forHtml(recipient.name()) + " (" + SafeEncode.forHtml(recipient.number()) + ")</p><br><p>This window will close after follow-up processing completes.</p></div>"); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- recipient name and number are HTML-encoded with SafeEncode on this line
+        writer.println("<div id='fax-success' data-queued-at='" + faxJob.getStamp().toInstant() + "' style='color:green;'><h3>Fax successfully generated</h3><p>" + SafeEncode.forHtml(recipient.name()) + " (" + SafeEncode.forHtml(recipient.number()) + ")</p><br><p>This window will close after follow-up processing completes.</p></div>"); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- recipient name and number are HTML-encoded with SafeEncode on this line
         writer.flush();
     }
 

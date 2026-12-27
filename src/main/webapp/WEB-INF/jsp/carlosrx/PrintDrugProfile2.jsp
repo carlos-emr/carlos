@@ -158,16 +158,19 @@
                                for (Drug drug : drugs) {
                                    if (!idFilter.isEmpty() && !idFilter.contains(drug.getId())) continue;
                                    any = true;
-                                   boolean unknownStart = drug.getStartDateUnknown() || drug.getRxDate() == null;
+                                   String precision = partialDates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
+                                   boolean partial = PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
+                                   boolean unknownStart = drug.getRxDate() == null || (drug.getStartDateUnknown() && !partial);
+                                   String importedStatus = drug.getCdsCurrentness();
                                    // Deletion preserves the scheduled course end, which may still be in the future.
                                    java.util.Date statusDate = drug.isArchived() ? drug.getArchivedDate()
-                                           : (unknownStart ? null : drug.getEndDate());
+                                           : (unknownStart || importedStatus != null ? null : drug.getEndDate());
                             %>
                             <tr>
                                 <td class="rx-date">
                                     <% if (unknownStart) { %><fmt:message key="WriteScript.msgUnknown"/>
                                     <% } else { %>
-                                        <carlos:encode value='<%= partialDates.getDatePartial(drug.getRxDate(), PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE) %>' context="html"/>
+                                        <carlos:encode value='<%= partialDates.getDatePartial(drug.getRxDate(), precision) %>' context="html"/>
                                     <% } %>
                                 </td>
                                 <td>
@@ -178,6 +181,10 @@
                                 <td class="rx-term"><% if (drug.isLongTerm()) { %><fmt:message key="chartspace.chartSpace.medLongTerm"/><% } %></td>
                                 <td>
                                     <% if (drug.isArchived()) { %><fmt:message key="carlosrx.print.archived"/>
+                                    <% } else if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
+                                    <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
+                                    <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
+                                    <% } else if (importedStatus != null) { %><fmt:message key="WriteScript.msgUnknown"/>
                                     <% } else if (unknownStart) { %>&mdash;
                                     <% } else if (statusDate == null) { %><fmt:message key="carlosrx.print.noDate"/>
                                     <% } else if (new java.sql.Date(statusDate.getTime()).toLocalDate().isBefore(today)) { %><fmt:message key="carlosrx.print.ended"/>

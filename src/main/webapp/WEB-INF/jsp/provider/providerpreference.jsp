@@ -142,7 +142,7 @@
 
     // ── Bulk-load all UserProperty values into a map for efficient access ──
     Map<String, String> props = propertyDao.getProviderPropertiesAsMap(providerNo);
-    pageContext.setAttribute("carlosRxEnabled", "true".equals(props.get(RxPageResolver.PROPERTY)));
+    pageContext.setAttribute("carlosRxEnabled", RxPageResolver.enabled(loggedInInfo));
 
     // eChart display settings (section "eChart"): stored value or the setting's default, read through
     // the same resolver the chart uses so a provider with duplicate legacy rows sees what the chart

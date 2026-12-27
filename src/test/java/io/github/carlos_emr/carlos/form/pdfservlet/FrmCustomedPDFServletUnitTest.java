@@ -625,6 +625,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             verify(faxConfigDao).getActiveConfigByNumber("4165553434");
             ArgumentCaptor<FaxJob> faxJobCaptor = ArgumentCaptor.forClass(FaxJob.class);
             verify(faxManager).persistAndLogFaxJob(any(), faxJobCaptor.capture(), eq(TransactionType.RX), eq(SCRIPT_ID));
+            assertThat(response.getContentAsString()).contains("data-queued-at='" + faxJobCaptor.getValue().getStamp().toInstant() + "'");
             assertThat(faxJobCaptor.getValue().getDemographicNo()).isEqualTo(DEMOGRAPHIC_NO);
             assertThat(faxJobCaptor.getValue().getDestination()).isEqualTo(SRFAX_DESTINATION);
         } finally {

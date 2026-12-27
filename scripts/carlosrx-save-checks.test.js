@@ -341,8 +341,8 @@ test('bulk staging removes only rendered renewals from the skip prompt and resto
     assert.match(page, /if \(!loading\) syncRenewals\(\)/);
 });
 
-test('long-term changes block a pending Save, refresh interactions and retire only the affected renewal', () => {
-    for (const conflict of [false, true]) {
+test('long-term changes block a pending Save, refresh interactions and keep pending renewals only for successful in-place edits', () => {
+    for (const [conflict, imported] of [[false, false], [false, true], [true, false], [true, true]]) {
         const state = startSave();
         const selectedReRxIDs = new Set([40, 50]);
         let request, checks = 0;
@@ -355,7 +355,7 @@ test('long-term changes block a pending Save, refresh interactions and retire on
         };
         vm.runInNewContext(page.slice(page.indexOf('function changeLt('), page.indexOf('function checkboxRevertStatus('))
             + page.slice(page.indexOf('function changeProfile('), page.indexOf('function Delete2(')), context);
-        context.changeLt({checked: true, dataset: {version: 'v1'}}, '40');
+        context.changeLt({checked: true, dataset: {version: 'v1', imported: String(imported)}}, '40');
         state.finish();
         assert.equal(state.saves(), 0, 'the previous answer no longer describes the current drug list');
         state.save();
@@ -363,7 +363,7 @@ test('long-term changes block a pending Save, refresh interactions and retire on
         if (conflict) request.onFailure({status: 409});
         else request.onSuccess({responseText: '{"success":true}'});
         request.onComplete();
-        assert.deepEqual([...selectedReRxIDs], [50]);
+        assert.deepEqual([...selectedReRxIDs], imported && !conflict ? [40, 50] : [50]);
         assert.equal(checks, 1);
         state.save();
         assert.equal(state.notice.dataset.state, 'waiting');

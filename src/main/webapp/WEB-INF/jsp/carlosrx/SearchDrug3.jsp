@@ -74,7 +74,6 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="java.util.List"%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.model.Issue" %>
@@ -194,11 +193,6 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 drugref_route = "";
             }
             String[] d_route = ("Oral," + drugref_route).split(",");
-
-            RxPrescriptionData.Prescription[] prescribedDrugs;
-
-  prescribedDrugs = patient.getPrescribedDrugScripts(); //this function only returns drugs which have an entry in prescription and drugs table
-                        String script_no = "";
 
             CaseManagementManager cmgmtMgr = SpringUtils.getBean(CaseManagementManager.class);
             List<Issue> issues = cmgmtMgr.getIssueInfoByCode(loggedInInfo.getLoggedInProviderNo(),"OMeds");
@@ -952,7 +946,7 @@ function renderRxStage() {
                     <button type="button" class="rx-link" onclick="printDrugProfile();return false;"><fmt:message key="SearchDrug.Print"/></button>
                     <% if (hasRxWriteAccess) { %>
                     <button type="button" class="rx-link" aria-controls="reprint" aria-expanded="false"
-                            onclick="const list=document.getElementById('reprint');list.hidden=!list.hidden;this.setAttribute('aria-expanded', String(!list.hidden));"><fmt:message key="SearchDrug.Reprint"/></button>
+                            onclick="toggleReprints(this)"><fmt:message key="SearchDrug.Reprint"/></button>
                     <button type="button" class="rx-link" id="cmdRePrescribe" onclick="RePrescribeLongTerm();return false;"><fmt:message key="SearchDrug.msgReprescribeLongTermMed"/></button>
                     <% } %>
                     <button type="button" class="rx-link" onclick="popupWindow(720,1080,ctx + '/carlosrx/ViewChartDrugProfile?demographic_no=<%=demoNo%>', 'carlosChartProfile<%=demoNo%>');return false;"><fmt:message key="SearchDrug.timelineDrugProfile"/></button>
@@ -960,25 +954,7 @@ function renderRxStage() {
                     <label><input type="checkbox" id="rxColumns"/> <fmt:message key="carlosrx.allColumns"/></label>
                 </div>
                 <% if (hasRxWriteAccess) { %>
-                <div id="reprint" hidden>
-                    <% if (prescribedDrugs.length == 0) { %><fmt:message key="carlosrx.none"/><% } %>
-                    <% for (int i = 0; i < prescribedDrugs.length; i++) {
-                        RxPrescriptionData.Prescription drug = prescribedDrugs[i];
-                        if (drug.getScript_no() == null || !script_no.equals(drug.getScript_no())) {
-                            if (i > 0) { %></div><% } %>
-                            <div class="reprintRxItem">
-                                <div class="reprintRxItemHeading">
-                                    <strong><%=drug.getRxDate()%></strong>
-                                    <button type="button" class="rx-link" onclick="showPreviousPrints(<%=drug.getScript_no()%>);return false;">
-                                        <fmt:message key="SearchDrug.Print"/> (<%=drug.getNumPrints()%>)
-                                    </button>
-                                </div>
-                        <% } %>
-                            <button type="button" class="rx-link" onclick="reprint2('<%=drug.getScript_no()%>');return false;"><carlos:encode value='<%= drug.getRxDisplay() %>'/></button>
-                        <% script_no = drug.getScript_no() == null ? "" : drug.getScript_no();
-                           if (i + 1 == prescribedDrugs.length) { %></div><% }
-                    } %>
-                </div>
+                <div id="reprint" hidden aria-live="polite"></div>
                 <% } %>
                 <div id="rxViews">
                     <%if(show_current){%>
@@ -1192,7 +1168,8 @@ function renderRxStage() {
                 let json;
                 try { json = JSON.parse(transport.responseText); } catch (e) { checkboxRevertStatus(element); return; }
                 if (json?.success === 'true' || json?.success === true) {
-                    refreshAfterProfileChange(drugId);
+                    // Imported medications are updated in place. Local ones are archived and replaced.
+                    refreshAfterProfileChange(element.dataset.imported === 'true' ? undefined : drugId);
                 } else {
                     checkboxRevertStatus(element);
                     if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
@@ -1777,6 +1754,29 @@ function renderRxStage() {
                CarlosAjax.request(url, {method: 'post',parameters:params});
     }
 
+    // The history changes after saves and previews, independently of the selected profile.
+    let historyRequest = 0;
+    async function toggleReprints(button) {
+        const list = document.getElementById('reprint');
+        const request = ++historyRequest;
+        list.hidden = !list.hidden;
+        button.setAttribute('aria-expanded', String(!list.hidden));
+        list.replaceChildren();
+        if (list.hidden) { list.removeAttribute('aria-busy'); return; }
+        list.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(RxPatientContext.withPatient(ctx + '/carlosrx/ViewListDrugs?history=true'), {cache: 'no-store'});
+            if (!response.ok || response.redirected) throw new Error();
+            const history = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('reprintHistory');
+            if (!history) throw new Error();
+            if (request === historyRequest) list.replaceChildren(...history.childNodes);
+        } catch {
+            if (request === historyRequest) list.textContent = jsMsg.profileLoadFailed;
+        } finally {
+            if (request === historyRequest) list.removeAttribute('aria-busy');
+        }
+    }
+
     function reprint2(scriptNo){
         var data="scriptNo="+scriptNo + "&rand=" + Math.floor(Math.random()*10001);
         var url= ctx + "/carlosrx/rePrescribe2?method=reprint2";
@@ -1846,8 +1846,8 @@ function renderRxStage() {
 
     // A different view may be loading, and a clinic may hide the Delete column.
     // Refresh the selected view without replacing the prescriber's open cards.
-    function refreshAfterProfileChange(drugId) {
-        selectedReRxIDs.delete(Number(drugId));
+    function refreshAfterProfileChange(retiredId) {
+        if (retiredId != null) selectedReRxIDs.delete(Number(retiredId));
         refreshDrugProfile();
         updateCurrentInteractions();
     }
@@ -2205,6 +2205,8 @@ function popForm2(scriptId, saveAndPrint){
     }
 
     function refreshDrugProfile() {
+        const historyButton = document.querySelector('[aria-controls="reprint"][aria-expanded="true"]');
+        if (historyButton) toggleReprints(historyButton);
         rxProfileLoader.refresh();
     }
 

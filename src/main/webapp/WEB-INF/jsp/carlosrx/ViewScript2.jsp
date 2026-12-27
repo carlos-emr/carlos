@@ -62,7 +62,6 @@
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProviderManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderData" %>
-<%@ page import="java.text.SimpleDateFormat" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
@@ -376,6 +375,7 @@
             }
 
             function resetStash() {
+                if (previewBusy()) return Promise.resolve(false);
                 cancelPendingFax();
                 var url = "${carlos:forJavaScript(ctx)}" + "/carlosrx/deleteRx?parameterValue=clearStash";
                 return fetch(url, {
@@ -434,15 +434,25 @@
                 }
             }
 
+            // Reopening the modal destroys this frame and its result handlers.
+            // A deferred fax can still be cancelled until the POST starts.
+            function previewBusy() {
+                return printPending || faxPastePending || (faxSubmissionPending && !pendingFaxCancellation);
+            }
+
             function bindFaxModalCancellation() {
                 var modal;
                 try { modal = parent.document.getElementById('carlosModal'); } catch (error) { return; }
                 if (!modal) return;
-                modal.addEventListener('hide.bs.modal', cancelPendingFax);
+                function beforeHide(event) {
+                    if (previewBusy()) event.preventDefault();
+                    else cancelPendingFax();
+                }
+                modal.addEventListener('hide.bs.modal', beforeHide);
                 window.addEventListener('pagehide', function (event) {
                     cancelPendingFax();
                     if (!event.persisted) {
-                        modal.removeEventListener('hide.bs.modal', cancelPendingFax);
+                        modal.removeEventListener('hide.bs.modal', beforeHide);
                     }
                 });
             }
@@ -584,7 +594,8 @@
                                         // The fax is already queued. Keep this page alive until the
                                         // encounter write confirms success; closing earlier can abort
                                         // the fetch and leave a fax with no chart note.
-                                        printPaste2Parent(false, true, true, capturedPasteText)
+                                        faxPastePending = true;
+                                        printPaste2Parent(false, true, true, capturedPasteText, false, faxSucceeded.dataset.queuedAt)
                                                 .then(function (pasted) {
                                                     if (!pasted) {
                                                         // The pharmacy has the prescription but the chart
@@ -596,7 +607,7 @@
                                                 }, function (e) {
                                                     console.error('Encounter paste failed after the fax was queued', e);
                                                     enterFaxPasteRecovery(lastFaxPasteText || capturedPasteText);
-                                                });
+                                                }).finally(function () { faxPastePending = false; });
                                     }
                                 } else {
                                     const refusal = document.getElementById('faxRefusal');
@@ -807,7 +818,7 @@
                 }
             }
 
-            function printPaste2Parent(print, fax, pasteRx, capturedPasteText, useCapturedPasteTextAsIs) {
+            function printPaste2Parent(print, fax, pasteRx, capturedPasteText, useCapturedPasteTextAsIs, queuedAt) {
                 if (notesConflict) { document.getElementById('additionalNotesSaveError').hidden = false; return Promise.resolve(false); }
                 //console.log("in printPaste2Parent");
                 if (faxSubmissionUncertain || faxPreviewReloading || ((isReprint || !hasPreview || faxQueued || faxSubmissionPending) && !fax)) return Promise.resolve(false);
@@ -837,21 +848,11 @@
                         if (print) {
                             text += "Prescription prepared for printing by <carlos:encode value='<%= loggedInInfo.getLoggedInProvider().getFormattedName() %>' context="javaScript"/>\n";
                         } else if (fax) {
-                            <%--    	 <% if(echartPreferencesMap.getOrDefault("echart_paste_fax_note", false)) {--%>
-                            <% String timeStamp = new SimpleDateFormat("dd-MMM-yyyy hh:mm a").format(Calendar.getInstance().getTime()); %>
-                            // %>
                             text = "[Rx fax queued for " + '<%= pharmacy!=null?SafeEncode.forJavaScript(pharmacy.getName()):""%>' + " Fax#: " + '<%= pharmacy!=null?SafeEncode.forJavaScript(pharmacy.getFax()):""%>';
-                            // Built here, before the fax is sent, so the text captured for a paste retry
-                            // already carries it and useCapturedPasteTextAsIs never appends it twice.
+                            // The server returns the persisted job timestamp. Retries reuse this entire note.
                             text += '<%= SafeEncode.forJavaScript(pharmacyPhoneSegment) %>';
-
-                            <%--    	 <% if (rxPreferencesMap.getOrDefault("rx_paste_provider_to_echart", false)) { %>--%>
                             text += " prescribed by <carlos:encode value='<%= loggedInInfo.getLoggedInProvider().getFormattedName() %>' context="javaScript"/>";
-                            <%--    	 <% } %>--%>
-                            text += ", <%= timeStamp %>]\n";
-                            <%--   		 <%--%>
-                            <%--    	 }--%>
-                            <%--    	 %>    	--%>
+                            text += (queuedAt ? ", " + queuedAt : "") + "]\n";
                         }
 
                         if (pasteRx) {
@@ -1013,6 +1014,8 @@
                 var clinicAddress = frames['preview'].document.getElementById("clinicAddress");
                 if (clinicAddress && document.getElementById("addressSel").value == "<%=i%>") {
                     clinicAddress.innerHTML = "<%=SafeEncode.forJavaScript((String) vecAddress.get(i))%>";
+                    const heading = frames['preview'].document.getElementById('printClinicName');
+                    if (heading) heading.textContent = document.getElementById('addressSel').selectedOptions[0].textContent;
                 }
                 <%       }
                       }%>
@@ -1131,7 +1134,7 @@
             // them with a later timestamp or changed page state.
             var lastFaxPasteText = null;
             var faxPasteCanRetry = false;
-            var faxPasteRetryPending = false;
+            var faxPastePending = false;
 
             function lockFaxNotes() {
                 var notes = document.getElementById('additionalNotes');
@@ -1276,14 +1279,14 @@
             }
 
             function retryFaxPaste() {
-                if (typeof faxPasteRetryText !== 'string' || !faxPasteCanRetry || faxPasteRetryPending || faxSubmissionUncertain) return false;
-                faxPasteRetryPending = true;
+                if (typeof faxPasteRetryText !== 'string' || !faxPasteCanRetry || faxPastePending || faxSubmissionUncertain) return false;
+                faxPastePending = true;
                 var retryButton = document.getElementById('faxPasteRetryButton');
                 if (retryButton) retryButton.disabled = true;
                 // Repeat the exact encounter note text the fax already carried, including its
                 // original header/footer, never a later recomposition from current page state.
                 printPaste2Parent(false, true, true, faxPasteRetryText, true).then(function (pasted) {
-                    faxPasteRetryPending = false;
+                    faxPastePending = false;
                     if (pasted) {
                         faxPasteRetryText = null;
                         lastFaxPasteText = null;
@@ -1295,7 +1298,7 @@
                     }
                 }, function (e) {
                     console.error('Encounter paste retry failed', e);
-                    faxPasteRetryPending = false;
+                    faxPastePending = false;
                     faxPasteCanRetry = false;
                     enterFaxPasteRecovery(faxPasteRetryText);
                 });
@@ -1766,7 +1769,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% if (canWriteScript && reprintEntry == null) { %>
                         <button type="button" onclick="resetStash()"><fmt:message key="ViewScript.msgCreateNewRx"/></button>
                     <% } %>
-                    <button type="button" onclick="if (!isReprint) clearPending('close'); parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
+                    <button type="button" onclick="if (previewBusy()) return; if (!isReprint) clearPending('close'); parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
                 </div>
             </aside>
         </main>

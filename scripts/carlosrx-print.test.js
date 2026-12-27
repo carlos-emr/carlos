@@ -176,9 +176,9 @@ test('a selected profile includes archived doses by default and preserves the se
 
 test('printed drug profiles retain unknown and partial start dates from the chart', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /unknownStart = drug\.getStartDateUnknown\(\) \|\| drug\.getRxDate\(\) == null/);
+    assert.match(profile, /unknownStart = drug\.getRxDate\(\) == null \|\| \(drug\.getStartDateUnknown\(\) && !partial\)/);
     assert.match(profile, /if \(unknownStart\).*?WriteScript\.msgUnknown/);
-    assert.match(profile, /getDatePartial\(drug\.getRxDate\(\), PartialDate\.DRUGS, drug\.getId\(\), PartialDate\.DRUGS_STARTDATE\)/);
+    assert.match(profile, /getDatePartial\(drug\.getRxDate\(\), precision\)/);
     assert.doesNotMatch(profile, /fmt:formatDate[^>]*drug\.getRxDate/);
     assert.match(profile, /if \(statusDate != null\).*?fmt:formatDate value="<%= statusDate %>"/);
 });
@@ -188,7 +188,7 @@ test('archived profile rows show the actual archive date, never a future schedul
     const expression = profile.match(/java\.util\.Date statusDate = ([^;]+);/)[1];
     // This JSP conditional uses the same getter calls and ternary syntax in Java and JS.
     const drug = { isArchived: () => true, getArchivedDate: () => '2026-01-05', getEndDate: () => '2026-12-31' };
-    const statusDate = unknownStart => vm.runInNewContext(expression, { drug, unknownStart });
+    const statusDate = (unknownStart, importedStatus = null) => vm.runInNewContext(expression, { drug, unknownStart, importedStatus });
     assert.equal(statusDate(false), '2026-01-05');
     assert.equal(statusDate(true), '2026-01-05');
     drug.getArchivedDate = () => null;
@@ -339,7 +339,7 @@ function savingNotes() {
     return page;
 }
 
-function faxWaitingForNotes() {
+function faxWaitingForNotes(append = false) {
     const page = savingNotes();
     const { controls, state, form, calls } = page;
     controls.preview.contentWindow = state.frames.preview;
@@ -354,7 +354,7 @@ function faxWaitingForNotes() {
     vm.runInContext(fromView('onPrint2').replace(/<% if\(vecAddressName[\s\S]*?let action =/, 'let action ='), state);
     vm.runInContext(['cancelPendingFax', 'resetFailedFaxSubmission', 'unlockFaxNotes'].map(fromView).join('\n'), state);
     state.faxNotesState = null;
-    state.onPrint2('oscarRxFax', '24', 'test-id');
+    state.onPrint2('oscarRxFax', '24', 'test-id', append, 'note');
     assert.deepEqual(calls, []);
     return page;
 }
@@ -475,4 +475,104 @@ test('repeated Print clicks share one action through the notes save and encounte
     controls.addToNote.checked = false;
     await controls.printButton.click();
     assert.deepEqual(calls, ['append', ['print']]);
+});
+
+test('the preview can cancel a deferred fax but stays open through submission and encounter writes', async () => {
+    for (const deferred of [true, false]) {
+        const {state, controls, preview, confirmSave, calls} = faxWaitingForNotes(true);
+        let hide;
+        state.parent = {document: {getElementById: () => ({
+            addEventListener(name, handler) { if (name === 'hide.bs.modal') hide = handler; }
+        })}};
+        state.window.addEventListener = () => {};
+        state.faxPastePending = false;
+        vm.runInContext(fromView('previewBusy') + '\n' + fromView('bindFaxModalCancellation'), state);
+        state.bindFaxModalCancellation();
+        function blocked() {
+            let prevented = false;
+            hide({preventDefault() { prevented = true; }});
+            return prevented;
+        }
+        if (deferred) assert.equal(blocked(), false);
+        confirmSave();
+        await new Promise(resolve => setImmediate(resolve));
+        if (deferred) {
+            assert.deepEqual(calls, []);
+            continue;
+        }
+        assert.equal(blocked(), true);
+        controls.faxQueuedNotice = {};
+        controls.preview.getAttribute = () => '/preview';
+        preview['fax-success'] = {dataset: {queuedAt: '2026-12-27T09:30:00Z'}};
+        let finish;
+        state.printPaste2Parent = (...args) => new Promise(resolve => {
+            assert.equal(args[5], '2026-12-27T09:30:00Z');
+            finish = resolve;
+        });
+        controls.preview.load();
+        assert.equal(state.faxQueued, true);
+        assert.equal(blocked(), true);
+        finish(true);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(blocked(), false);
+        state.printPending = true;
+        assert.equal(blocked(), true);
+    }
+});
+
+test('imported profiles distinguish suspended treatment and partial dates from unknown starts', () => {
+    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    const unknown = profile.match(/boolean unknownStart = ([^;]+);/)[1];
+    const date = profile.match(/java\.util\.Date statusDate = ([^;]+);/)[1];
+    const drug = {getRxDate: () => '2025-07-01', getStartDateUnknown: () => true,
+        isArchived: () => false, getEndDate: () => '2027-01-01'};
+    assert.match(profile, /PartialDate\.YEARONLY\.equals\(precision\) \|\| PartialDate\.YEARMONTH\.equals\(precision\)/);
+    assert.equal(vm.runInNewContext(unknown, {drug, partial: true}), false);
+    assert.equal(vm.runInNewContext(unknown, {drug, partial: false}), true);
+    assert.equal(vm.runInNewContext(date, {drug, importedStatus: 'SUSPENDED', unknownStart: false}), null);
+    assert.match(profile, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus\.Suspended/);
+});
+
+test('reopening Reprint fetches fresh history and ignores an older response', async () => {
+    const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+    const pending = [];
+    const list = {hidden: true, replaceChildren(...rows) { this.rows = rows; }, setAttribute() {}, removeAttribute() {}};
+    const state = {
+        document: {getElementById: () => list}, ctx: '/clinic',
+        RxPatientContext: {withPatient: url => url + '&demographicNo=11'},
+        fetch(url, options) {
+            assert.equal(url, '/clinic/carlosrx/ViewListDrugs?history=true&demographicNo=11');
+            assert.equal(options.cache, 'no-store');
+            return new Promise(resolve => pending.push(rows => resolve({ok: true, text: () => rows})));
+        },
+        DOMParser: class { parseFromString(rows) { return {getElementById: () => ({childNodes: rows})}; } }
+    };
+    vm.runInNewContext(page.slice(page.indexOf('let historyRequest'), page.indexOf('function reprint2(')), state);
+    const button = {setAttribute() {}};
+    const earlier = state.toggleReprints(button);
+    await state.toggleReprints(button);
+    const later = state.toggleReprints(button);
+    pending[1](['saved']);
+    await later;
+    pending[0]([]);
+    await earlier;
+    assert.deepEqual(list.rows, ['saved']);
+});
+
+test('the repeating print heading follows the visit site and manual address changes', () => {
+    assert.match(read('WEB-INF/jsp/carlosrx/Preview2.jsp'), /<thead>[\s\S]*?id="printClinicName"[\s\S]*?<\/thead>/);
+    const heading = {textContent: 'Main'};
+    const site = {value: '0', selectedOptions: [{textContent: 'North & West'}]};
+    const state = {
+        hasPreview: true, setDefaultAddr() {}, setComment() {},
+        document: {getElementById: () => site},
+        frames: {preview: {document: {getElementById: id => id === 'printClinicName' ? heading : {}}}}
+    };
+    const handler = fromView('addressSelect').replace('<%=i%>', '0').replace(/<%[\s\S]*?%>/g, '');
+    vm.runInNewContext(handler, state);
+    state.addressSelect(false);
+    assert.equal(heading.textContent, 'North & West');
+    site.selectedOptions[0].textContent = 'South';
+    state.addressSelect(true);
+    assert.equal(heading.textContent, 'South');
 });
