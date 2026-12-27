@@ -47,7 +47,7 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
         stopped.setRxStatus("COMPLETED");
 
         assertThat(ConsultationClinicalData2Action.currentMedicationText(List.of(active, renewal, note, stopped)))
-                .isEqualTo("Current Once Daily\n");
+                .isEqualTo("Current once daily\n");
     }
 
     @Test
@@ -62,7 +62,7 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
         maintenance.setEndDate(Date.valueOf(LocalDate.now().minusDays(1)));
         List<Drug> medications = List.of(active, renewal, maintenance);
         assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
-                .isEqualTo("Maintenance Once Daily\nCurrent OD\n");
+                .isEqualTo("Maintenance once daily\nCurrent OD\n");
         maintenance.setPastMed(true);
         assertThat(ConsultationClinicalData2Action.currentMedicationText(medications)).isEqualTo("Current OD\n");
         maintenance.setPastMed(false);
@@ -71,6 +71,20 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
                     .isEqualTo("Current OD\n");
         }
+    }
+
+    @Test
+    void preservesTheCaseOfWrittenAndStructuredMedicationUnits() {
+        Drug written = medication(1, "Written");
+        written.setSpecial("Written 2 mL BID");
+        Drug structured = medication(2, "Structured");
+        structured.setImportedArchiveRegimen(null, null, " ", null);
+        structured.setUnit("mL");
+        structured.setTakeMin(2);
+        structured.setTakeMax(2);
+        structured.setFreqCode("BID");
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(List.of(written, structured)))
+                .isEqualTo("Structured Dose: 2 mL BID\nWritten 2 mL BID\n");
     }
 
     private static Drug medication(int id, String name) {

@@ -357,7 +357,8 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             String prescription = UniqueMedicationList.displayText(medication);
             if (!prescription.isEmpty()) {
                 String line = prescription.replace('\n', ' ').replace('\r', ' ');
-                text.append(medication.getSpecial() == null ? line : WordUtils.capitalizeFully(line)).append('\n');
+                // Units and abbreviations are case-sensitive in both written and structured directions.
+                text.append(line).append('\n');
             }
         }
         return text.toString();
