@@ -89,6 +89,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -304,13 +305,12 @@ class OlisPostMergeReviewFixesUnitTest {
         otherPatRoute.setDemographicNo(222);
         when(patDao.findByLabNoAndLabType(102, PatientLabRoutingDao.HL7)).thenReturn(List.of(otherPatRoute));
 
-        // Lab 103: OLIS_HL7 lab with same accession AND same patient (demo 111) -> MUST be included
+        // Lab 103: OLIS_HL7 lab with the same order and patient (demo 111) -> MUST be included
         Hl7TextInfo samePatientInfo = new Hl7TextInfo();
         samePatientInfo.setLabNumber(103);
         samePatientInfo.setHealthNumber("1234567890");
         Hl7TextMessage samePatientMsg = new Hl7TextMessage();
         samePatientMsg.setType(LabType.OLIS_HL7.name());
-        samePatientMsg.setBase64EncodedeMessage("");
         when(msgDao.find(103)).thenReturn(samePatientMsg);
         PatientLabRouting samePatRoute = new PatientLabRouting();
         samePatRoute.setLabNo(103);
@@ -337,6 +337,11 @@ class OlisPostMergeReviewFixesUnitTest {
                 + "ORC|RE|FAKE-P1|FAKE-F1|FAKE-ACC-COLLIDE\r"
                 + "OBR|1|FAKE-P1|FAKE-F1|718-7^Hemoglobin^LN|||20261221000000||||||||||||||||||F\r"
                 + "OBX|1|NM|718-7^Hemoglobin^LN||135|g/L|120-160|N|||F\r";
+        // Use readable prior copies so both candidates pass the order check independently of patient matching.
+        String earlier = er7.replace("FAKE-MSG-500", "FAKE-MSG-103").replace("|135|", "|130|");
+        samePatientMsg.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(earlier.getBytes(StandardCharsets.UTF_8)));
+        otherPatientMsg.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                earlier.replace("1234567890", "9999999999").getBytes(StandardCharsets.UTF_8)));
         OlisNormalizedReport report = parser.parseSingleReport(er7);
 
         OlisInboxIngestionService service = createIngestionService(msgDao, infoDao, provDao, patDao, lookupDao);
