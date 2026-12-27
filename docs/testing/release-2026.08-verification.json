@@ -6776,6 +6776,10 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
             },
             {
+              "name": "shouldCompareCompletedContinuations_withoutInferringCompletionOfTheFrozenRow()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
               "name": "shouldContinueRecord_withoutWritingItsSource()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
             },
@@ -6821,6 +6825,10 @@
             },
             {
               "name": "shouldRefuseContinuation_whenGrantedRelationIsGone()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCompareCompletedContinuations_withoutInferringCompletionOfTheFrozenRow()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
             },
             {
@@ -7000,6 +7008,10 @@
           "check": "java-native-form-store-on",
           "cases": [
             {
+              "name": "shouldCompareCompletedAnswers_onlyWithinTheExportedInstanceAndBeforeItsRevision(Path)[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
               "name": "shouldStoreDeliveryOnce_perEffect()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
             },
@@ -7040,7 +7052,7 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
             },
             {
-              "name": "shouldRefuseDamagedSnapshot_onRead()[1]",
+              "name": "shouldRefuseDamagedSnapshot_onReadAndWhenComparingAnAmendment()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
             },
             {
@@ -7058,6 +7070,10 @@
             {
               "name": "shouldRefuseRevision_whenAnswerOrRowIsLost()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCompareCompletedAnswers_onlyWithinTheExportedInstanceAndBeforeItsRevision(Path)[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
             },
             {
               "name": "shouldStoreDeliveryOnce_perEffect()[2]",
@@ -7100,7 +7116,7 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
             },
             {
-              "name": "shouldRefuseDamagedSnapshot_onRead()[2]",
+              "name": "shouldRefuseDamagedSnapshot_onReadAndWhenComparingAnAmendment()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
             },
             {
@@ -7118,6 +7134,10 @@
             {
               "name": "shouldRefuseRevision_whenAnswerOrRowIsLost()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCompareCompletedAnswers_onlyWithinTheExportedInstanceAndBeforeItsRevision(Path)[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
             },
             {
               "name": "shouldStoreDeliveryOnce_perEffect()[3]",
@@ -7160,7 +7180,7 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
             },
             {
-              "name": "shouldRefuseDamagedSnapshot_onRead()[3]",
+              "name": "shouldRefuseDamagedSnapshot_onReadAndWhenComparingAnAmendment()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
             },
             {
