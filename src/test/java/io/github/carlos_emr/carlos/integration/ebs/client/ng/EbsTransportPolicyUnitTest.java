@@ -1,29 +1,81 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
+import ca.ontario.health.hcv.HCValidation;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.handler.MessageContext;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.NoSuchAlgorithmException;
 import java.util.Map;
+import javax.net.ssl.SSLContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.OverridingClassLoader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @Tag("unit")
 @Tag("mcedt")
 class EbsTransportPolicyUnitTest {
     @TempDir Path directory;
+
+    @Test
+    void shouldRejectUnknownContract_beforeOpeningTheTransport() {
+        var builder = new EdtClientBuilder();
+        assertThatThrownBy(() -> builder.build(Runnable.class)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldReportMissingWsdl_whenTheInstallationIsIncomplete() throws Exception {
+        // Hide just the packaged HCV contract without modifying the shared test classpath.
+        var loader = new OverridingClassLoader(EdtClientBuilder.class.getClassLoader()) {
+            @Override protected boolean isEligibleForOverriding(String name) {
+                return name.equals(EdtClientBuilder.class.getName());
+            }
+            @Override public URL getResource(String name) {
+                return name.startsWith("META-INF/ontario/hcv/") ? null : super.getResource(name);
+            }
+        };
+        var type = loader.loadClass(EdtClientBuilder.class.getName());
+        var builder = type.getConstructor().newInstance();
+        var build = type.getMethod("build", Class.class);
+        assertThatThrownBy(() -> build.invoke(builder, HCValidation.class))
+                .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: hcv/");
+    }
+
+    @Test
+    void shouldPreserveTlsFailure_whenTheProviderIsUnavailable() {
+        var missing = new NoSuchAlgorithmException("synthetic provider failure");
+        try (var tls = mockStatic(SSLContext.class)) {
+            tls.when(() -> SSLContext.getInstance("TLS")).thenThrow(missing);
+            assertThatThrownBy(() -> new EdtClientBuilder().build(HCValidation.class))
+                    .isInstanceOf(WebServiceException.class).hasCause(missing);
+        }
+    }
+
+    @Test
+    void shouldLoadClasspathProperties_andReportMissingFileOnFirstUse() throws Exception {
+        var builder = new EdtClientBuilder();
+        builder.setClientKeystoreFilename("ebs/synthetic-crypto.properties");
+        var fromClasspath = builder.crypto();
+        builder.setClientKeystoreFilename(directory.resolve("missing.properties").toString());
+        var fromFile = builder.crypto();
+        assertThat(fromClasspath.get().getDefaultX509Identifier()).isEqualTo("synthetic-classpath");
+        assertThatThrownBy(fromFile::get).isInstanceOf(WebServiceException.class).hasCauseInstanceOf(IOException.class);
+    }
 
     @Test
     void shouldExposeOnlyFixedEventsAndNumericStatus_whenDiagnosticsAreEnabled() {

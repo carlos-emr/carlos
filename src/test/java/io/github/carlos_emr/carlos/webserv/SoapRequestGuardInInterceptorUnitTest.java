@@ -165,6 +165,18 @@ class SoapRequestGuardInInterceptorUnitTest {
     }
 
     @Test
+    void shouldPreserveEndOfStreamAtLimit_afterEmptyReadsAndSkips() throws Exception {
+        var input = chunked(4);
+        var bytes = new byte[4];
+        assertThat(input.read(bytes)).isEqualTo(4);
+        assertThat(input.read(bytes, 0, 0)).isZero();
+        assertThat(input.skip(0)).isZero();
+        assertThat(input.skip(1)).isZero();
+        assertThat(input.read()).isEqualTo(-1);
+        assertThat(input.read(bytes)).isEqualTo(-1);
+    }
+
+    @Test
     void shouldCheckLabDeadlineWhenReadingEndOfStreamAtByteLimit() throws Exception {
         var clock = new AtomicLong();
         var timed = new SoapRequestGuardInInterceptor(4, clock::get);
