@@ -5,20 +5,26 @@
 package io.github.carlos_emr.carlos.config;
 
 import com.github.benmanes.caffeine.cache.Cache;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +64,12 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
     private SecObjPrivilegeDao secObjPrivilegeDao;
 
     @Autowired
+    private SecRoleDao secRoleDao;
+
+    @Autowired
+    private SecUserRoleDao secUserRoleDao;
+
+    @Autowired
     private UserPropertyDAO userPropertyDao;
 
     @Autowired
@@ -65,6 +77,9 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private ProviderPreferenceDao providerPreferenceDao;
+
+    @Autowired
+    private ProviderDao providerDao;
 
     @Autowired
     private SystemPreferencesDao systemPreferencesDao;
@@ -219,6 +234,41 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should recheck assignments and actor privileges under the staff administration lock")
+    void shouldIgnorePrecheckResults_whenAcquiringRoleAdministrationLock() {
+        String provider = "9" + String.format("%05d", Math.abs(System.nanoTime() % 100000));
+        try (var _ = DaoCacheSupport.openRequestScope()) {
+            var roles = tx.execute(s -> secUserRoleDao.getUserRoles(provider));
+            assertThat(roles).isEmpty();
+            var privileges = cacheManager.getCache(CacheConfig.SEC_OBJ_PRIVILEGES);
+            privileges.put("precheck", "old");
+            tx.executeWithoutResult(s -> {
+                s.setRollbackOnly();
+                SecRole role = new SecRole();
+                role.setName("cacheRole" + provider);
+                role.setDescription("Synthetic administration lock test");
+                entityManager.persist(role);
+                Secuserrole assignment = new Secuserrole();
+                assignment.setRoleName(role.getName());
+                assignment.setProviderNo(provider);
+                assignment.setActiveyn(1);
+                assignment.setLastUpdateDate(new Date());
+                entityManager.persist(assignment);
+                entityManager.flush();
+
+                // The precheck has cached a negative result before the new assignment.
+                assertThat(secUserRoleDao.getUserRoles(provider)).isEmpty();
+                assertThat(privileges.get("precheck")).isNotNull();
+                secRoleDao.lockRoleAdministration();
+                assertThat(secUserRoleDao.getUserRoles(provider)).extracting(r -> r.getRoleName())
+                        .containsExactly(role.getName());
+                assertThat(privileges.get("precheck")).isNull();
+            });
+            assertThat(privileges.get("precheck", String.class)).isEqualTo("old");
+        }
+    }
+
+    @Test
     @DisplayName("should cache RBAC privileges, skip patient directive noise, and respect CDS authorization bypass")
     void shouldCacheAndBypassRbacPrivileges_forSecObjPrivilegeDao() {
         String role = "cacheRole" + (System.nanoTime() % 100000);
@@ -234,27 +284,37 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
         });
 
         try {
-            // Patient-specific directive lookup should bypass DB and avoid polluting cache with per-patient keys.
+            // Patient-specific directives must use database matching without filling the shared cache.
             List<SecObjPrivilege> directiveResult = tx.execute(s ->
                     secObjPrivilegeDao.findByObjectNames(List.of("_demographic$123456")));
             assertThat(directiveResult).isEmpty();
-            assertThat(cacheSize(CacheConfig.SEC_OBJ_PRIVILEGES)).isEqualTo(1);
+            assertThat(cacheSize(CacheConfig.SEC_OBJ_PRIVILEGES)).isZero();
 
             List<SecObjPrivilege> cachedRead = tx.execute(s ->
                     secObjPrivilegeDao.findByRoleUserGroupAndObjectName(role, obj));
             assertThat(cachedRead).hasSize(1);
             assertThat(cachedRead.get(0).getPrivilege()).isEqualTo("r");
-            long sizeAfterRead = cacheSize(CacheConfig.SEC_OBJ_PRIVILEGES);
-            assertThat(sizeAfterRead).isGreaterThanOrEqualTo(2);
+            assertThat(cacheSize(CacheConfig.SEC_OBJ_PRIVILEGES)).isEqualTo(1);
 
-            // Inside CDS authorization bypass scope, reads must not populate or consult the cache.
+            // Bulk JPQL bypasses DAO eviction, leaving a stale value for the control read.
+            tx.executeWithoutResult(s -> assertThat(entityManager.createQuery(
+                    "update SecObjPrivilege p set p.privilege = 'w' where p.id = :id")
+                    .setParameter("id", new SecObjPrivilegePrimaryKey(role, obj)).executeUpdate()).isOne());
+            var control = tx.execute(s -> secObjPrivilegeDao.findByRoleUserGroupAndObjectName(role, obj));
+            assertThat(control).extracting(SecObjPrivilege::getPrivilege).containsExactly("r");
+            try (var _ = DaoCacheSupport.bypassAuthorizationCaches()) {
+                var fresh = tx.execute(s -> secObjPrivilegeDao.findByRoleUserGroupAndObjectName(role, obj));
+                assertThat(fresh).extracting(SecObjPrivilege::getPrivilege).containsExactly("w");
+            }
+
+            // A bypassed read must also leave an empty cache empty.
             clearCache(CacheConfig.SEC_OBJ_PRIVILEGES);
             List<SecObjPrivilege> bypassedRead = tx.execute(s -> {
                 try (DaoCacheSupport.BypassScope ignored = DaoCacheSupport.bypassAuthorizationCaches()) {
                     return secObjPrivilegeDao.findByRoleUserGroupAndObjectName(role, obj);
                 }
             });
-            assertThat(bypassedRead).hasSize(1);
+            assertThat(bypassedRead).extracting(SecObjPrivilege::getPrivilege).containsExactly("w");
             assertThat(cacheSize(CacheConfig.SEC_OBJ_PRIVILEGES)).isZero();
         } finally {
             tx.executeWithoutResult(s -> {
@@ -410,12 +470,10 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should preserve JPA dirty-checking on ProviderDao.getProvider while caching ProviderSummaryDTO")
     void shouldKeepProviderManagedForDirtyChecking_whileCachingProviderSummary() {
-        io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao providerDao =
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
         String providerNo = "9" + String.format("%05d", Math.abs(System.nanoTime() % 100000));
 
         tx.executeWithoutResult(s -> {
-            io.github.carlos_emr.carlos.commn.model.Provider p = new io.github.carlos_emr.carlos.commn.model.Provider();
+            Provider p = new Provider();
             p.setProviderNo(providerNo);
             p.setFirstName("FAKEInitial");
             p.setLastName("FAKEProvider");
@@ -428,35 +486,62 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
         });
 
         try {
-            // Warm summary cache and verify defensive copy isolation.
+            // Warm the summary before a bulk update that bypasses managed entity callbacks.
             var summary1 = tx.execute(s -> providerDao.getProviderSummary(providerNo));
             assertThat(summary1).isNotNull();
             assertThat(summary1.getFirstName()).isEqualTo("FAKEInitial");
             assertThat(cacheSize(CacheConfig.PROVIDERS)).isPositive();
 
-            // CDS authorization bypass must not consult or populate PROVIDERS cache.
+            tx.executeWithoutResult(s -> assertThat(entityManager.createQuery(
+                    "update Provider p set p.firstName = 'FAKEFresh' where p.providerNo = :id")
+                    .setParameter("id", providerNo).executeUpdate()).isOne());
+            var control = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+            assertThat(control.getFirstName()).isEqualTo("FAKEInitial");
+            try (var _ = DaoCacheSupport.bypassAuthorizationCaches()) {
+                var fresh = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+                assertThat(fresh.getFirstName()).isEqualTo("FAKEFresh");
+            }
             clearCache(CacheConfig.PROVIDERS);
             var bypassed = tx.execute(s -> {
                 try (var _ = DaoCacheSupport.bypassAuthorizationCaches()) {
                     return providerDao.getProviderSummary(providerNo);
                 }
             });
-            assertThat(bypassed).isNotNull();
+            assertThat(bypassed.getFirstName()).isEqualTo("FAKEFresh");
             assertThat(cacheSize(CacheConfig.PROVIDERS)).isZero();
 
-            // getProvider() must return a JPA-managed entity so dirty-checking persists changes on flush.
-            tx.executeWithoutResult(s -> {
-                io.github.carlos_emr.carlos.commn.model.Provider managed = providerDao.getProvider(providerNo);
-                assertThat(managed).isNotNull();
-                managed.setTeam("TeamB");
-            });
+            var shared = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+            assertThat(shared.getFirstName()).isEqualTo("FAKEFresh");
+            assertThat(cacheSize(CacheConfig.PROVIDERS)).isPositive();
+            try (var _ = DaoCacheSupport.openRequestScope()) {
+                var local = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+                assertThat(local.getFirstName()).isEqualTo("FAKEFresh");
+                tx.executeWithoutResult(s -> {
+                    providerDao.getProvider(providerNo).setFirstName("FAKERolledBack");
+                    entityManager.flush();
+                    s.setRollbackOnly();
+                });
+                assertThat(cacheSize(CacheConfig.PROVIDERS)).isPositive();
+                var rolledBack = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+                assertThat(rolledBack.getFirstName()).isEqualTo("FAKEFresh");
 
-            io.github.carlos_emr.carlos.commn.model.Provider reloaded = tx.execute(s -> providerDao.getProvider(providerNo));
+                // No explicit DAO update. Hibernate flushes the managed provider at commit.
+                tx.executeWithoutResult(s -> {
+                    var managed = providerDao.getProvider(providerNo);
+                    managed.setFirstName("FAKEChanged");
+                    managed.setTeam("TeamB");
+                });
+                var refreshed = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+                assertThat(refreshed.getFirstName()).isEqualTo("FAKEChanged");
+            }
+            var committed = tx.execute(s -> providerDao.getProviderSummary(providerNo));
+            assertThat(committed.getFirstName()).isEqualTo("FAKEChanged");
+            Provider reloaded = tx.execute(s -> providerDao.getProvider(providerNo));
             assertThat(reloaded).isNotNull();
             assertThat(reloaded.getTeam()).isEqualTo("TeamB");
         } finally {
             tx.executeWithoutResult(s -> {
-                io.github.carlos_emr.carlos.commn.model.Provider existing = providerDao.getProvider(providerNo);
+                Provider existing = providerDao.getProvider(providerNo);
                 if (existing != null) {
                     entityManager.remove(existing);
                 }

@@ -77,6 +77,41 @@ class TransactionAwareCacheServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should expose only the first conditional insertion immediately, even on rollback")
+    void shouldKeepFirstValue_whenPuttingIfAbsentInTransaction() {
+        var backing = new ConcurrentMapCacheManager("properties");
+        Cache cache = new TransactionAwareCacheService(backing).getCache("properties");
+        for (boolean commit : List.of(true, false)) {
+            TransactionSynchronizationManager.initSynchronization();
+            assertThat(cache.putIfAbsent(commit, "first")).isNull();
+            assertThat(backing.getCache("properties").get(commit, String.class)).isEqualTo("first");
+            assertThat(cache.putIfAbsent(commit, "second").get()).isEqualTo("first");
+            for (var sync : TransactionSynchronizationManager.getSynchronizations()) {
+                if (commit) {
+                    sync.afterCommit();
+                }
+                sync.afterCompletion(commit ? TransactionSynchronization.STATUS_COMMITTED
+                        : TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            TransactionSynchronizationManager.clearSynchronization();
+            assertThat(cache.get(commit, String.class)).isEqualTo("first");
+        }
+    }
+
+    @Test
+    @DisplayName("should discard a conditional insertion after a miss races with invalidation")
+    void shouldDropStaleConditionalInsert_whenInvalidatedAfterMiss() {
+        Cache cache = new TransactionAwareCacheService(new ConcurrentMapCacheManager("properties"))
+                .getCache("properties");
+        assertThat(cache.get("key")).isNull();
+        CompletableFuture.runAsync(cache::clear).join();
+        cache.putIfAbsent("key", "old");
+        assertThat(cache.get("key")).isNull();
+        cache.putIfAbsent("key", "new");
+        assertThat(cache.get("key", String.class)).isEqualTo("new");
+    }
+
+    @Test
     @DisplayName("should invalidate immediately before independent batches even on rollback")
     void shouldInvalidateImmediately_whenOuterTransactionRollsBack() {
         var backing = new ConcurrentMapCacheManager("properties");

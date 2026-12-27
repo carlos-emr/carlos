@@ -26,8 +26,14 @@ import java.time.Duration;
 import java.util.List;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.event.spi.EventType;
+import org.hibernate.event.spi.PostUpdateEventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.caffeine.CaffeineCache;
@@ -143,7 +149,7 @@ public class CacheConfig {
      *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>0 or 30 sec</td>
      *       <td>Per-provider active role assignments; evicted on role/provider writes and bypassed during CDS fresh-auth checks</td></tr>
      *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>0 or 30 sec</td>
-     *       <td>Per-object RBAC rules and patient-directive object index; evicted on all privilege writes and bypassed during CDS fresh-auth checks</td></tr>
+     *       <td>RBAC results by role and object or exact name set. Patient directives stay request-local. CDS fresh-auth checks bypass this cache.</td></tr>
      *   <tr><td>{@code secRoles}</td><td>100</td><td>0 or 30 sec</td>
      *       <td>Role catalogue and name lookups</td></tr>
      *   <tr><td>{@code properties}</td><td>5000</td><td>15 min</td>
@@ -215,6 +221,29 @@ public class CacheConfig {
                 managers.forEach(manager -> manager.addListener(listener));
             }
         };
+    }
+
+    /**
+     * Hibernate can flush a managed provider without an explicit DAO write.
+     * Use the transaction-aware caches so rollback preserves the previous snapshots.
+     */
+    @Bean
+    SmartInitializingSingleton providerCacheInvalidation(
+            @Qualifier("entityManagerFactory") ObjectProvider<EntityManagerFactory> factories) {
+        return () -> factories.ifAvailable(factory -> {
+            CacheManager manager = cacheManager();
+            PostUpdateEventListener listener = event -> {
+                if (event.getEntity() instanceof Provider) {
+                    manager.getCache(PROVIDER_NAMES).clear();
+                    manager.getCache(ACTIVE_PROVIDERS).clear();
+                    manager.getCache(ACTIVE_PROVIDER_SUMMARIES).clear();
+                    manager.getCache(PROVIDERS).clear();
+                    manager.getCache(SEC_USER_ROLES).clear();
+                }
+            };
+            factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry()
+                    .appendListeners(EventType.POST_UPDATE, listener);
+        });
     }
 
     private static CaffeineCache buildCache(String name, long maximumSize, Duration ttl) {

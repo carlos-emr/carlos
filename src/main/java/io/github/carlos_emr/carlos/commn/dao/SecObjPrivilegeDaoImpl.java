@@ -34,20 +34,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.config.DaoCacheSupport;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -59,16 +52,8 @@ import org.springframework.stereotype.Repository;
 @SuppressWarnings("unchecked")
 public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> implements SecObjPrivilegeDao {
 
-    private static final String PATIENT_DIRECTIVES_KEY = "commn:patientDirectives";
-    private static final String OBJECT_KEY_PREFIX = "commn:obj:";
+    private static final String OBJECT_NAMES_KEY = "commn:objects";
     private static final String ROLE_OBJ_KEY_PREFIX = "commn:roleObj:";
-
-    private static final Comparator<SecObjPrivilege> OBJECT_NAMES_ORDER =
-            Comparator.comparingInt(SecObjPrivilege::getPriority).reversed()
-                    .thenComparing(s -> s.getId() != null ? s.getId().getObjectName() : null,
-                            Comparator.nullsLast(String::compareTo))
-                    .thenComparing(s -> s.getId() != null ? s.getId().getRoleUserGroup() : null,
-                            Comparator.nullsLast(String::compareTo));
 
     private CacheManager cacheManager;
 
@@ -178,106 +163,22 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
             return queryByObjectNames(objectNames);
         }
 
+        // MariaDB can match several spellings to the same stored name. Cache the
+        // entire ordered result so only the database decides which rows match.
+        SimpleKey key = DaoCacheSupport.sortedNamesKey(OBJECT_NAMES_KEY, objectNames);
+        if (key == null || (!DaoCacheSupport.isRequestScopeActive()
+                && objectNames.stream().anyMatch(name -> name.indexOf('$') >= 0))) {
+            // Keep high-cardinality patient directives out of the shared cache.
+            return copyList(queryByObjectNames(objectNames));
+        }
         long generation = DaoCacheSupport.captureGeneration(cache);
-        Set<String> uniqueRequested = new LinkedHashSet<>(objectNames);
-        List<SecObjPrivilege> combined = new ArrayList<>();
-        Set<io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey> seenIds = new HashSet<>();
-        List<String> missed = collectCachedOrMissed(cache, uniqueRequested, combined, seenIds, generation);
-
-        if (!missed.isEmpty()) {
-            fetchAndCacheMissed(cache, missed, combined, seenIds, generation);
+        Cache.ValueWrapper cached = cache.get(key);
+        if (cached != null) {
+            return copyList((List<SecObjPrivilege>) cached.get());
         }
-
-        if (uniqueRequested.size() > 1 && combined.size() > 1) {
-            combined.sort(OBJECT_NAMES_ORDER);
-        }
-        return combined;
-    }
-
-    private List<String> collectCachedOrMissed(
-            Cache cache,
-            Set<String> uniqueRequested,
-            List<SecObjPrivilege> combined,
-            Set<io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey> seenIds,
-            long generation) {
-        Set<String> patientDirectives = null;
-        List<String> missed = new ArrayList<>();
-        for (String objectName : uniqueRequested) {
-            if (objectName == null) {
-                continue;
-            }
-            // A request-local key cannot pollute the shared cache. Query only the
-            // requested directives instead of scanning all patient names per request.
-            if (objectName.indexOf('$') >= 0 && !DaoCacheSupport.isRequestScopeActive()) {
-                if (patientDirectives == null) {
-                    patientDirectives = loadPatientDirectiveObjectNames(cache, generation);
-                }
-                if (!patientDirectives.contains(normalizeObjectKey(objectName))) {
-                    continue;
-                }
-            }
-            Cache.ValueWrapper wrapper = cache.get(OBJECT_KEY_PREFIX + objectName);
-            if (wrapper != null) {
-                appendUniqueCopies((List<SecObjPrivilege>) wrapper.get(), combined, seenIds);
-            } else {
-                missed.add(objectName);
-            }
-        }
-        return missed;
-    }
-
-    private void fetchAndCacheMissed(
-            Cache cache,
-            List<String> missed,
-            List<SecObjPrivilege> combined,
-            Set<io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey> seenIds,
-            long generation) {
-        List<SecObjPrivilege> fetched = queryByObjectNames(missed);
-        appendUniqueCopies(fetched, combined, seenIds);
-        if (missed.size() == 1) {
-            DaoCacheSupport.put(
-                    cache,
-                    OBJECT_KEY_PREFIX + missed.get(0),
-                    Collections.unmodifiableList(copyList(fetched)),
-                    generation);
-            return;
-        }
-        Map<String, List<SecObjPrivilege>> byNormalized = new HashMap<>();
-        for (SecObjPrivilege row : fetched) {
-            String rowObj = row.getId() != null ? row.getId().getObjectName() : null;
-            if (rowObj != null) {
-                byNormalized.computeIfAbsent(normalizeObjectKey(rowObj), k -> new ArrayList<>()).add(row);
-            }
-        }
-        Map<String, Integer> normalizedRequestCount = new HashMap<>();
-        for (String req : missed) {
-            normalizedRequestCount.merge(normalizeObjectKey(req), 1, Integer::sum);
-        }
-        for (String req : missed) {
-            String norm = normalizeObjectKey(req);
-            // Skip caching ambiguous mixed-case siblings requested together in one batch so
-            // case-insensitive databases never cache an empty list for a sibling casing.
-            if (normalizedRequestCount.getOrDefault(norm, 0) == 1) {
-                List<SecObjPrivilege> rowsForReq = byNormalized.getOrDefault(norm, Collections.emptyList());
-                DaoCacheSupport.put(
-                        cache,
-                        OBJECT_KEY_PREFIX + req,
-                        Collections.unmodifiableList(copyList(rowsForReq)),
-                        generation);
-            }
-        }
-    }
-
-    private static void appendUniqueCopies(
-            List<SecObjPrivilege> rows,
-            List<SecObjPrivilege> target,
-            Set<io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey> seenIds) {
-        for (SecObjPrivilege row : rows) {
-            io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey id = row.getId();
-            if (id == null || seenIds.add(id)) {
-                target.add(SecObjPrivilege.copyOf(row));
-            }
-        }
+        List<SecObjPrivilege> rows = queryByObjectNames(objectNames);
+        DaoCacheSupport.put(cache, key, Collections.unmodifiableList(copyList(rows)), generation);
+        return copyList(rows);
     }
 
     private List<SecObjPrivilege> queryByObjectNames(Collection<String> objectNames) {
@@ -287,29 +188,6 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, objectNames);
         return query.getResultList();
-    }
-
-    private Set<String> loadPatientDirectiveObjectNames(Cache cache, long generation) {
-        Cache.ValueWrapper wrapper = cache.get(PATIENT_DIRECTIVES_KEY);
-        if (wrapper != null) {
-            return (Set<String>) wrapper.get();
-        }
-        Query query = entityManager.createQuery(
-                "select distinct s.id.objectName FROM SecObjPrivilege s WHERE s.id.objectName LIKE '%$%'");
-        List<String> rows = query.getResultList();
-        Set<String> normalized = new HashSet<>(rows.size() * 2);
-        for (String name : rows) {
-            if (name != null) {
-                normalized.add(normalizeObjectKey(name));
-            }
-        }
-        Set<String> immutable = Collections.unmodifiableSet(normalized);
-        DaoCacheSupport.put(cache, PATIENT_DIRECTIVES_KEY, immutable, generation);
-        return immutable;
-    }
-
-    private static String normalizeObjectKey(String objectName) {
-        return OscarRoleObjectPrivilege.asciiLowerCase(objectName.stripTrailing());
     }
 
     private static List<SecObjPrivilege> copyList(List<SecObjPrivilege> source) {

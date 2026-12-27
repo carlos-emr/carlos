@@ -55,6 +55,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       read, discarding any stale read that raced with a committed invalidation.</li>
  * </ul>
  *
+ * <p>Like Spring's transaction-aware decorator, {@code putIfAbsent} is atomic and
+ * immediately visible even if the caller later rolls back. Use {@code put} for
+ * values that should only be published after a successful commit.</p>
+ *
  * @since 2026-12-24
  */
 public class TransactionAwareCacheService extends TransactionAwareCacheManagerProxy
@@ -156,7 +160,7 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
         return null;
     }
 
-    private record StampedPut(Object value, long expectedGeneration, boolean ifAbsent) {
+    private record StampedPut(Object value, long expectedGeneration) {
     }
 
     private static final class PendingInvalidation {
@@ -191,10 +195,9 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
                 ReadYourWritesTransactionAwareCache cache,
                 Object key,
                 Object value,
-                long expectedGeneration,
-                boolean ifAbsent) {
+                long expectedGeneration) {
             pendingPuts.computeIfAbsent(cache, ignored -> new LinkedHashMap<>())
-                    .put(key, new StampedPut(value, expectedGeneration, ifAbsent));
+                    .put(key, new StampedPut(value, expectedGeneration));
         }
 
         void recordClear(ReadYourWritesTransactionAwareCache cache) {
@@ -235,7 +238,7 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
                             putEntry.getKey(),
                             stamped.value(),
                             stamped.expectedGeneration(),
-                            stamped.ifAbsent());
+                            false);
                 }
             }
         }
@@ -274,18 +277,14 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
 
         void putWithGeneration(Object key, Object value, long expectedGeneration) {
             lastMissGeneration.remove();
-            putWithGeneration(key, value, expectedGeneration, false);
-        }
-
-        private void putWithGeneration(Object key, Object value, long expectedGeneration, boolean ifAbsent) {
             if (isDirtyInCurrentTransaction(getName())) {
                 return;
             }
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                getOrCreateSynchronization().recordPut(this, key, value, expectedGeneration, ifAbsent);
+                getOrCreateSynchronization().recordPut(this, key, value, expectedGeneration);
                 return;
             }
-            putIfGenerationMatches(key, value, expectedGeneration, ifAbsent);
+            putIfGenerationMatches(key, value, expectedGeneration, false);
         }
 
         private long consumeMissOrCurrentGeneration() {
@@ -403,7 +402,7 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
             } catch (Exception ex) {
                 throw new ValueRetrievalException(key, valueLoader, ex);
             }
-            putWithGeneration(key, loaded, gen, false);
+            putWithGeneration(key, loaded, gen);
             return loaded;
         }
 
@@ -443,7 +442,7 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
         @Override
         public void put(Object key, Object value) {
             long gen = consumeMissOrCurrentGeneration();
-            putWithGeneration(key, value, gen, false);
+            putWithGeneration(key, value, gen);
         }
 
         @Override
@@ -452,14 +451,6 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
                 return null;
             }
             long gen = consumeMissOrCurrentGeneration();
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                ValueWrapper existing = lookupStore().get(key);
-                if (existing != null) {
-                    return existing;
-                }
-                putWithGeneration(key, value, gen, true);
-                return null;
-            }
             lock.readLock().lock();
             try {
                 if (invalidationGeneration == gen) {

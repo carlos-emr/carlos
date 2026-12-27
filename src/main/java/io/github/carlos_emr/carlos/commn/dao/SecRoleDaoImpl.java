@@ -70,7 +70,10 @@ public class SecRoleDaoImpl extends AbstractDaoImpl<SecRole> implements SecRoleD
         return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_ROLES);
     }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    // A staff precheck can precede a concurrent change. Re-read both the target's
+    // assignments and the actor's privileges after acquiring the administration lock.
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES},
+            allEntries = true)
     @Override
     public void lockRoleAdministration() {
         // Every installation with assignable roles has a first role. Role edits are infrequent.
