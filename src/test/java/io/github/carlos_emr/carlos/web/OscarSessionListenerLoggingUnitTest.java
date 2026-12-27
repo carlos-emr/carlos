@@ -228,4 +228,82 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
         verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
         verify(casemgmtNoteLockDao, org.mockito.Mockito.times(1)).removeAllForSession(org.mockito.ArgumentMatchers.anyString());
     }
+
+    @Test
+    @DisplayName("should revoke native-session SMART grants when clinician's last active session ends")
+    void shouldRevokeSmartSessionGrants_whenLastActiveSessionIsDestroyed() {
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var beanFactory = mock(org.springframework.beans.factory.BeanFactory.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(beanFactory);
+        registerMock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class,
+                smartRevocation);
+
+        HttpSession expiringSession = mock(HttpSession.class);
+        when(expiringSession.getId()).thenReturn(RAW_SESSION_ID);
+        when(expiringSession.getAttribute("user")).thenReturn("1001");
+        when(expiringSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        when(userSessionManager.getRegisteredSession(42)).thenReturn(null);
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(expiringSession));
+
+        verify(smartRevocation).revokeNativeSessionOnLogout(42);
+    }
+
+    @Test
+    @DisplayName("should not revoke SMART grants when another session for the same clinician remains active")
+    void shouldSkipSmartSessionRevocation_whenAnotherClinicianSessionRemainsRegistered() {
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var beanFactory = mock(org.springframework.beans.factory.BeanFactory.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(beanFactory);
+        registerMock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class,
+                smartRevocation);
+
+        HttpSession expiringSession = mock(HttpSession.class);
+        when(expiringSession.getId()).thenReturn(RAW_SESSION_ID);
+        when(expiringSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        when(userSessionManager.getRegisteredSession(42)).thenReturn(mock(HttpSession.class));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(expiringSession));
+
+        verify(smartRevocation, never()).revokeNativeSessionOnLogout(org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    @DisplayName("should safely ignore missing SMART bean, revocation errors, and unreadable session attributes")
+    void shouldHandleMissingSmartBeanAndSessionErrors_whenSessionIsDestroyed() {
+        // 1. BeanFactory does not contain smartGrantRevocationCollaborator -> no error.
+        var beanFactory = mock(org.springframework.beans.factory.BeanFactory.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(false);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(beanFactory);
+
+        HttpSession missingBeanSession = mock(HttpSession.class);
+        when(missingBeanSession.getId()).thenReturn(RAW_SESSION_ID);
+        when(missingBeanSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        when(userSessionManager.getRegisteredSession(42)).thenReturn(null);
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(missingBeanSession));
+
+        // 2. SMART revocation collaborator throws RuntimeException -> caught and logged safely.
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        registerMock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class,
+                smartRevocation);
+        when(smartRevocation.revokeNativeSessionOnLogout(42)).thenThrow(new IllegalStateException("db down"));
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(missingBeanSession));
+
+        // 3. Session throwing on security code attribute lookup and non-String user attribute -> handled safely.
+        HttpSession failingSession = mock(HttpSession.class);
+        when(failingSession.getId()).thenReturn(RAW_SESSION_ID);
+        when(failingSession.getAttribute("user")).thenReturn(Integer.valueOf(1001));
+        when(failingSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenThrow(new IllegalStateException("invalidated"));
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(failingSession));
+    }
 }

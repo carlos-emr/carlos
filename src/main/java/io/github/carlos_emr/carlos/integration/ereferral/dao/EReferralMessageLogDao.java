@@ -105,6 +105,55 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
     }
 
     /**
+     * Atomically records the delivery outcome of an {@code IN_FLIGHT} outbound retry row only if
+     * it still holds this worker's lease ({@code outcome = 'IN_FLIGHT' AND nextRetryAt = :leaseUntil}),
+     * preventing a detached {@code merge()} from resurrecting rows concurrently marked
+     * {@code CANCELLED} by referral revocation.
+     *
+     * @param id             Long message log row id
+     * @param leaseUntil     LocalDateTime lease timestamp acquired by {@link #claimForDelivery}
+     * @param httpStatus     int partner HTTP status code
+     * @param retryCount     int updated retry attempt counter
+     * @param newOutcome     String next outcome ({@code SENT}, {@code RETRY_PENDING}, or {@code DEAD_LETTER})
+     * @param deadLettered   boolean updated dead-letter flag
+     * @param nextRetryAt    LocalDateTime next retry timestamp (null for terminal states)
+     * @param errorCategory  String optional non-PHI error category
+     * @param now            LocalDateTime current UTC timestamp
+     * @return int {@code 1} if updated, {@code 0} if concurrently cancelled or superseded
+     */
+    public int completeInFlightAttempt(
+            Long id,
+            LocalDateTime leaseUntil,
+            int httpStatus,
+            int retryCount,
+            String newOutcome,
+            boolean deadLettered,
+            LocalDateTime nextRetryAt,
+            String errorCategory,
+            LocalDateTime now) {
+        if (id == null || leaseUntil == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE EReferralMessageLog m SET m.httpStatus = :httpStatus, m.retryCount = :retryCount, "
+                        + "m.outcome = :newOutcome, m.deadLettered = :deadLettered, m.nextRetryAt = :nextRetryAt, "
+                        + "m.errorCategory = :errorCategory, m.lastUpdateUser = 'retry-worker', "
+                        + "m.lastUpdateDate = :now "
+                        + "WHERE m.id = :id AND m.outcome = :inFlight AND m.nextRetryAt = :leaseUntil")
+                .setParameter("httpStatus", httpStatus)
+                .setParameter("retryCount", retryCount)
+                .setParameter("newOutcome", newOutcome)
+                .setParameter("deadLettered", deadLettered)
+                .setParameter("nextRetryAt", nextRetryAt)
+                .setParameter("errorCategory", errorCategory)
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
+                .setParameter("leaseUntil", leaseUntil)
+                .executeUpdate();
+    }
+
+    /**
      * Cancels all pending outbound retry rows (other than {@code revoke-service-request}) when a
      * referral is revoked so revoked PHI is never retransmitted.
      *

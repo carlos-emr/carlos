@@ -124,6 +124,8 @@ class ContextualLaunchServiceUnitTest {
 
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq(null)))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
+                .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001)))
@@ -329,6 +331,69 @@ class ContextualLaunchServiceUnitTest {
         assertThat(failRes.status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
         assertThat(failRes.errorCategory()).isEqualTo("ONEID_PRIMARY_GRANT_UNRESOLVED");
         verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(null), eq("corr-hybrid-fail"));
+    }
+
+    @Test
+    void shouldEnforcePerPatientPrivilegeCaisiMergedChartAndShortTx_onPrepareLaunch() throws Exception {
+        // LOW-3: prepareLaunch MUST NOT hold an outer @Transactional across outbound CMS HTTPS calls.
+        assertThat(ContextualLaunchService.class.getMethod(
+                "prepareLaunch",
+                jakarta.servlet.http.HttpServletRequest.class,
+                LoggedInInfo.class,
+                ContextualLaunchRequest.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class)).isNull();
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        ContextualLaunchRequest launchReq = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-sec");
+
+        // HIGH-6: per-patient _ereferral$1001 denied (even with global _ereferral r) -> DENIED.
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
+                .thenReturn(false);
+        assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq).status())
+                .isEqualTo(ContextualLaunchResult.Status.DENIED);
+        when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL), eq("r"), eq("1001")))
+                .thenReturn(true);
+
+        // HIGH-3: merged child chart in demographic_merged -> DENIED (MERGED_PATIENT_CHART).
+        var mergedDao = mock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class);
+        when(mergedDao.findCurrentByDemographicNo(1001))
+                .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.DemographicMerged()));
+        launchService.setDemographicMergedDao(mergedDao);
+        ContextualLaunchResult mergedRes = launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq);
+        assertThat(mergedRes.status()).isEqualTo(ContextualLaunchResult.Status.DENIED);
+        assertThat(mergedRes.errorCategory()).isEqualTo("MERGED_PATIENT_CHART");
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
+
+        // HIGH-5: CAISI program domain enforced and patient out of domain -> DENIED.
+        var cmMgr = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(cmMgr.isClientInProgramDomain("999998", "1001")).thenReturn(false);
+        launchService.setCaseManagementManager(cmMgr);
+        var txMgr = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(txMgr.getTransaction(any())).thenAnswer(inv -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        launchService.setTransactionManager(txMgr);
+        var props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String prevProgram = props.getProperty("program");
+        String prevShow = props.getProperty("program_domain.show_echart");
+        try {
+            props.setProperty("program", "true");
+            props.setProperty("program_domain.show_echart", "false");
+            assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), launchReq).status())
+                    .isEqualTo(ContextualLaunchResult.Status.DENIED);
+        } finally {
+            if (prevProgram == null) {
+                props.remove("program");
+            } else {
+                props.setProperty("program", prevProgram);
+            }
+            if (prevShow == null) {
+                props.remove("program_domain.show_echart");
+            } else {
+                props.setProperty("program_domain.show_echart", prevShow);
+            }
+        }
+        verify(cmsService, never()).patientOpen(any(), any(), any(), eq(1001), any());
     }
 
     private static LoggedInInfo fakeClinician(int secNo, String provNo) {

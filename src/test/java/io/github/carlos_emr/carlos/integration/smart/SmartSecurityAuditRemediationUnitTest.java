@@ -50,9 +50,11 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -60,6 +62,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -133,6 +136,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import jakarta.servlet.FilterChain;
 import java.nio.charset.StandardCharsets;
@@ -232,8 +236,10 @@ class SmartSecurityAuditRemediationUnitTest {
             link.setStatus(d.getDocumentNo() == 105 ? "D" : "A");
             when(ctlDao.findByDocumentNoAndModule(d.getDocumentNo(), "demographic")).thenReturn(List.of(link));
         }
-        when(docDao.findActiveByDemographicId(1001))
+        when(docDao.findActiveByDemographicId(eq(1001), org.mockito.ArgumentMatchers.isNull(), anyInt()))
                 .thenReturn(List.of(labDoc, consultDoc, restrictedDoc, queuedDoc, crossRoutedDoc));
+        when(docDao.findActiveByDemographicId(eq(1001), eq(106), anyInt()))
+                .thenReturn(List.of());
 
         // Program restriction: provider 999998 is NOT in program 55 initially
         ProgramProvider otherProgram = new ProgramProvider();
@@ -349,7 +355,8 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
 
-        // Granting _con r satisfies referral read/search privilege.
+        // Granting global + per-patient _con r satisfies referral read/search privilege.
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         assertThat(rest.readResource(principal, "ServiceRequest", "FAKE-sr-h2", "corr-h2-con-ok")).isNotNull();
         assertThat(rest.searchResources(principal, "ServiceRequest", Map.of(), BASE_FHIR_URL, "corr-h2-con-s")
@@ -550,12 +557,40 @@ class SmartSecurityAuditRemediationUnitTest {
         SmartAuthorizationDao authDao = mock(SmartAuthorizationDao.class);
         when(authDao.findByRefreshTokenHash(anyString())).thenReturn(Optional.of(prior));
         when(authDao.consumeRefreshAtomically(eq(55L), any())).thenReturn(1);
-        // H-5: simulate concurrent revocation between consumeRefreshAtomically and child issuance!
+        // HIGH-1/HIGH-2: simulate concurrent revocation detected after persist+flush in ACTIVE->ROTATED order!
         when(authDao.confirmRotatedNotRevokedAtomically(eq(55L), any())).thenReturn(0);
+
+        AtomicBoolean insideTx = new AtomicBoolean(false);
+        AtomicBoolean txRolledBack = new AtomicBoolean(false);
+        AtomicBoolean familyRevokedOutsideTx = new AtomicBoolean(false);
+        PlatformTransactionManager txMgr = new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                insideTx.set(true);
+                return new SimpleTransactionStatus();
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                insideTx.set(false);
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+                insideTx.set(false);
+                txRolledBack.set(true);
+            }
+        };
 
         SmartJtiReplayDao jtiDao = mock(SmartJtiReplayDao.class);
         when(jtiDao.recordIfFresh(anyString(), anyString(), any(), any())).thenReturn(true);
-        SmartReplayProtectionService replaySvc = new SmartReplayProtectionService(authDao, jtiDao);
+        SmartReplayProtectionService replaySvc = org.mockito.Mockito.spy(
+                new SmartReplayProtectionService(authDao, jtiDao));
+        doAnswer(inv -> {
+            familyRevokedOutsideTx.set(!insideTx.get());
+            return inv.callRealMethod();
+        }).when(replaySvc).revokeGrantAndFamily(any(), any(), any(), any());
+
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
@@ -564,6 +599,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 cfgDao, clientDao, mock(SmartLaunchContextDao.class), authDao, replaySvc,
                 new SmartJwtAssertionVerifier(replaySvc, FIXED_CLOCK), mock(SmartIdTokenIssuer.class),
                 mock(SmartDirectOneIdVerifier.class), new SmartOriginValidator(), sec, null, FIXED_CLOCK);
+        authSvc.setTransactionManager(txMgr);
 
         assertThatThrownBy(() -> authSvc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, "FAKE-refresh-raw",
@@ -572,8 +608,13 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getErrorCode()).isEqualTo("invalid_grant"));
 
-        // Child grant MUST NEVER be persisted when concurrent revocation is detected!
-        verify(authDao, never()).persist(any());
+        // HIGH-1 & HIGH-2: Phase 3 TX MUST roll back (reverting child persist) BEFORE REQUIRES_NEW family revocation!
+        assertThat(txRolledBack.get()).isTrue();
+        assertThat(familyRevokedOutsideTx.get()).isTrue();
+        var inOrder = org.mockito.Mockito.inOrder(authDao);
+        inOrder.verify(authDao).persist(any(SmartAuthorization.class));
+        inOrder.verify(authDao).flush();
+        inOrder.verify(authDao).confirmRotatedNotRevokedAtomically(eq(55L), any());
     }
 
     @Test
@@ -614,22 +655,24 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(audit).record(eq("999998"), eq(2002), eq("FHIR_READ:Patient"),
                 eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("SUCCESS"), eq("corr-h6-read"), isNull());
 
-        // H-6: Search returning patients 2002 and 3003 MUST audit BOTH 2002 and 3003!
+        // H-6 + MED-6: Multi-patient search MUST batch-audit BOTH 2002 and 3003 outside read TX!
         rest.searchResources(userPrincipal, "Patient", Map.of("family", "FAKE"), BASE_FHIR_URL, "corr-h6-search");
-        verify(audit).record(eq("999998"), eq(2002), eq("FHIR_SEARCH:Patient"),
-                eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("SUCCESS"), eq("corr-h6-search"), isNull());
-        verify(audit).record(eq("999998"), eq(3003), eq("FHIR_SEARCH:Patient"),
-                eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("SUCCESS"), eq("corr-h6-search"), isNull());
+        @SuppressWarnings("unchecked")
+        var batchCaptor = org.mockito.ArgumentCaptor.forClass((Class<List<SmartAuditService.AuditEntry>>) (Class<?>) List.class);
+        verify(audit).recordBatch(batchCaptor.capture());
+        assertThat(batchCaptor.getValue())
+                .extracting(SmartAuditService.AuditEntry::demographicNo)
+                .containsExactlyInAnyOrder(2002, 3003);
 
         // H-6: Non-patient directory read MUST audit demographicNo=null (NOT 1001!).
         rest.readResource(userPrincipal, "Organization", ClinicalResourceMapper.LOCAL_ORGANIZATION_ID, "corr-h6-org");
         verify(audit).record(eq("999998"), isNull(), eq("FHIR_READ:Organization"),
                 eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("SUCCESS"), eq("corr-h6-org"), isNull());
 
-        // H-6: 403 denial on locked patient 4004 MUST record DENIED audit!
+        // H-6 + MED-4: Locked patient 4004 returns uniform anti-oracle 404 while recording DENIED audit!
         assertThatThrownBy(() -> rest.readResource(userPrincipal, "Patient", "4004", "corr-h6-deny"))
                 .isInstanceOf(SmartProtocolException.class)
-                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
         verify(audit).record(eq("999998"), eq(4004), eq("FHIR_READ:Patient"),
                 eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("DENIED"), eq("corr-h6-deny"), eq("CHART_ACCESS_DENIED"));
     }
@@ -950,7 +993,10 @@ class SmartSecurityAuditRemediationUnitTest {
                 StandardCharsets.UTF_8);
         assertThat(sql).doesNotContainPattern("\\bTIMESTAMP\\b");
         assertThat(sql).contains("`client_id` VARCHAR(128) DEFAULT NULL");
-        assertThat(sql).contains("fhir_base_url IS NOT NULL AND TRIM(fhir_base_url) <>");
+        assertThat(sql).contains("TRIM(fhir_base_url) REGEXP ''^https://");
+        assertThat(sql).contains("idx_fhir_smart_auth_client");
+        assertThat(sql).contains("idx_fhir_smart_launch_client");
+        assertThat(sql).contains("UTC_TIMESTAMP(3)");
     }
 
     @Test
@@ -1019,11 +1065,21 @@ class SmartSecurityAuditRemediationUnitTest {
 
         DemographicDao demoDao = mock(DemographicDao.class);
         Demographic activeDemo = buildDemo(1001, "FAKE-Smith", "9991112222", "BC", "AC");
-        Demographic mergedDemo = buildDemo(1002, "FAKE-Smith", "9991112223", "BC", "MERGED");
+        // HIGH-3: Real CARLOS merged child charts keep patientStatus="AC" and are tracked in demographic_merged!
+        Demographic mergedDemo = buildDemo(1002, "FAKE-Smith", "9991112223", "BC", "AC");
         Demographic outOfDomainDemo = buildDemo(1003, "FAKE-Smith", "9991112224", "BC", "AC");
         when(demoDao.getDemographicById(1002)).thenReturn(mergedDemo);
         when(demoDao.searchDemographicByName(eq("FAKE-Smith"), anyInt(), anyInt(), eq("999998"), anyBoolean()))
                 .thenReturn(List.of(activeDemo, mergedDemo, outOfDomainDemo));
+
+        DemographicMergedDao mergedDao = mock(DemographicMergedDao.class);
+        DemographicMerged mergeRow = new DemographicMerged();
+        mergeRow.setDemographicNo(1002);
+        mergeRow.setMergedTo(1001);
+        mergeRow.setDeleted(0);
+        when(mergedDao.findCurrentByDemographicNo(1002)).thenReturn(List.of(mergeRow));
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
+        when(mergedDao.findCurrentByDemographicNo(1003)).thenReturn(List.of());
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         for (int id : List.of(1001, 1002, 1003)) {
@@ -1039,6 +1095,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 policy, demoDao, mock(ProviderDao.class), mock(DocumentDao.class), mock(CtlDocumentDao.class),
                 mock(ClinicDAO.class), sec, null);
         rest.setCaseManagementManager(cmMgr);
+        rest.setDemographicMergedDao(mergedDao);
 
         SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "g-m5", CLIENT_ID, "999998", 42, null, null, null,
@@ -1052,19 +1109,37 @@ class SmartSecurityAuditRemediationUnitTest {
                     .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
         }
 
-        // M-5: MERGED patient returns 404 on read and is excluded from search!
+        // HIGH-3: Merged patient (patientStatus=AC + demographic_merged row) returns 404 on read and is excluded from search!
         assertThatThrownBy(() -> rest.readResource(userPrincipal, "Patient", "1002", "corr-m5-merged"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
 
-        // M-5: searchDemographicByName receives providerNo="999998" (never null) and filters MERGED rows!
-        Bundle results = rest.searchResources(
-                userPrincipal, "Patient", Map.of("family", "FAKE-Smith"), BASE_FHIR_URL, "corr-m5-ok");
-        verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(50), eq(0), eq("999998"), anyBoolean());
-        assertThat(results.getEntry())
-                .extracting(e -> e.getResource().getIdElement().getIdPart())
-                .doesNotContain("1002")
-                .contains("1001");
+        // M-5 + HIGH-3 + HIGH-5: With CAISI program domain enforced, both merged (1002) and out-of-domain (1003) are excluded!
+        CarlosProperties props = CarlosProperties.getInstance();
+        String prevProgram = props.getProperty("program");
+        String prevShow = props.getProperty("program_domain.show_echart");
+        try {
+            props.setProperty("program", "true");
+            props.setProperty("program_domain.show_echart", "false");
+            Bundle results = rest.searchResources(
+                    userPrincipal, "Patient", Map.of("family", "FAKE-Smith"), BASE_FHIR_URL, "corr-m5-ok");
+            verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(50), eq(0), eq("999998"), anyBoolean());
+            assertThat(results.getEntry())
+                    .extracting(e -> e.getResource().getIdElement().getIdPart())
+                    .doesNotContain("1002", "1003")
+                    .containsExactly("1001");
+        } finally {
+            if (prevProgram == null) {
+                props.remove("program");
+            } else {
+                props.setProperty("program", prevProgram);
+            }
+            if (prevShow == null) {
+                props.remove("program_domain.show_echart");
+            } else {
+                props.setProperty("program_domain.show_echart", prevShow);
+            }
+        }
     }
 
     @Test
@@ -1163,7 +1238,16 @@ class SmartSecurityAuditRemediationUnitTest {
         when(maintOff.blocksClinicalAccess(any())).thenReturn(false);
         consentFilter.setMaintenanceFilter(maintOff);
 
+        // MED-11: Insecure HTTP GET /smart/consent is refused (400 https_required) fail-closed!
+        MockHttpServletRequest insecureConsent = new MockHttpServletRequest("GET", "/carlos/smart/consent");
+        insecureConsent.setSecure(false);
+        insecureConsent.setParameter("request", staged2.handle());
+        MockHttpServletResponse insecureConsentResp = new MockHttpServletResponse();
+        consentFilter.doFilter(insecureConsent, insecureConsentResp, mock(FilterChain.class));
+        assertThat(insecureConsentResp.getStatus()).isEqualTo(400);
+
         MockHttpServletRequest getConsent = new MockHttpServletRequest("GET", "/carlos/smart/consent");
+        getConsent.setSecure(true);
         getConsent.setParameter("request", staged2.handle());
         staff.setSession(getConsent.getSession(true));
         getConsent.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
@@ -1499,23 +1583,22 @@ class SmartSecurityAuditRemediationUnitTest {
             ActionContext.clear();
         }
 
-        // L-6: SmartJtiReplayDao discriminates SQLState 23xxx constraint violations (false) from DB outages (rethrow).
+        // L-6 + MED-6: SmartJtiReplayDao uses atomic INSERT IGNORE (1=fresh, 0=replay) and propagates DB outages.
         SmartJtiReplayDao jtiDao = new SmartJtiReplayDao();
         EntityManager em = mock(EntityManager.class);
-        TypedQuery<Long> countQ = mock(TypedQuery.class);
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(countQ);
-        when(countQ.setParameter(anyString(), any())).thenReturn(countQ);
-        when(countQ.getSingleResult()).thenReturn(0L);
+        Query nativeQ = mock(Query.class);
+        when(em.createNativeQuery(anyString())).thenReturn(nativeQ);
+        when(nativeQ.setParameter(anyString(), any())).thenReturn(nativeQ);
         ReflectionTestUtils.setField(jtiDao, "entityManager", em);
 
-        doAnswer(inv -> {
-            throw new PersistenceException("dup", new SQLException("duplicate key", "23000"));
-        }).when(em).persist(any());
+        when(nativeQ.executeUpdate()).thenReturn(1);
+        assertThat(jtiDao.recordIfFresh(CLIENT_ID, "FAKE-hash", NOW.plusSeconds(60), NOW)).isTrue();
+
+        when(nativeQ.executeUpdate()).thenReturn(0);
         assertThat(jtiDao.recordIfFresh(CLIENT_ID, "FAKE-hash", NOW.plusSeconds(60), NOW)).isFalse();
 
-        doAnswer(inv -> {
-            throw new PersistenceException("down", new SQLException("connection refused", "08001"));
-        }).when(em).persist(any());
+        when(nativeQ.executeUpdate()).thenThrow(
+                new PersistenceException("down", new SQLException("connection refused", "08001")));
         assertThatThrownBy(() -> jtiDao.recordIfFresh(CLIENT_ID, "FAKE-hash", NOW.plusSeconds(60), NOW))
                 .isInstanceOf(PersistenceException.class);
 

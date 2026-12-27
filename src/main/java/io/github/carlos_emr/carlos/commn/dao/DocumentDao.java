@@ -229,6 +229,18 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
      */
     public List<Document> findActiveByDemographicId(int demographicId);
 
+    /**
+     * Finds a bounded newest-first keyset page of non-deleted documents linked to a demographic via
+     * a live ({@code NULL} or non-{@code D}) {@code ctl_document} row. Callers remain responsible for
+     * stored-document RBAC, program-restriction, inbox queue, and multi-patient ownership enforcement.
+     *
+     * @param demographicId    int target patient demographic number
+     * @param beforeDocumentNo Integer optional exclusive upper bound on {@code documentNo} for next pages
+     * @param limit            int maximum number of rows to fetch (must be positive)
+     * @return List&lt;Document&gt; bounded candidate page ordered descending by {@code documentNo}
+     */
+    public List<Document> findActiveByDemographicId(int demographicId, Integer beforeDocumentNo, int limit);
+
     public Document findByDemographicAndFilename(int demographicId, String fileName);
 
     /**

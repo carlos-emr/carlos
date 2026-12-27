@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
@@ -40,15 +41,17 @@ import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Clean-room Struts 7 action mapped to {@code /econsult} launching OntarioMD OTNhub eConsult
  * over CARLOS's {@link ContextualLaunchService} (ONE ID + CMS + SMART EHR launch).
  *
- * <p>Enforces {@code _con r} and patient-chart {@code _demographic r}, relies exclusively on
- * CARLOS's modern ONE ID grant enforcement and {@link OneIdReturnDestination#ECONSULT_RESUME}
- * step-up flow (zero reliance on retired legacy {@code "oneid_token"} session attributes), and
- * fails closed with HTTPS allowlist validation.</p>
+ * <p>Enforces {@code _con r} or {@code _ereferral r}, patient-chart {@code _demographic r}, and
+ * CAISI program-domain isolation, relies exclusively on CARLOS's modern ONE ID grant enforcement
+ * and {@link OneIdReturnDestination#ECONSULT_RESUME} step-up flow (zero reliance on retired
+ * legacy {@code "oneid_token"} session attributes), and fails closed with HTTPS allowlist
+ * validation.</p>
  *
  * @since 2026-12-21
  */
@@ -59,6 +62,7 @@ public class EConsult2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ContextualLaunchService contextualLaunchService;
+    private transient CaseManagementManager caseManagementManager;
 
     private String demographicNo;
     private String encounterId;
@@ -68,6 +72,7 @@ public class EConsult2Action extends ActionSupport {
         this(
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(ContextualLaunchService.class));
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public EConsult2Action(
@@ -75,6 +80,12 @@ public class EConsult2Action extends ActionSupport {
             ContextualLaunchService contextualLaunchService) {
         this.securityInfoManager = securityInfoManager;
         this.contextualLaunchService = contextualLaunchService;
+    }
+
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getDemographicNo() {
@@ -114,13 +125,22 @@ public class EConsult2Action extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
 
+        String method = request.getMethod();
+        if (!"GET".equals(method) && !"POST".equals(method)) {
+            response.setHeader("Allow", "GET, POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
+        if (!hasGlobalRead) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
 
         int parsedDemoNo = parsePositiveInt(demographicNo != null
@@ -129,8 +149,11 @@ public class EConsult2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, parsedDemoNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, parsedDemoNo)
+                || !SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, parsedDemoNo)
+                || !SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, loggedInInfo.getLoggedInProviderNo(), parsedDemoNo)) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
         }
 
         if (contextualLaunchService == null) {
@@ -176,7 +199,8 @@ public class EConsult2Action extends ActionSupport {
             return -1;
         }
         try {
-            return Integer.parseInt(raw.trim());
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 ? parsed : -1;
         } catch (NumberFormatException ignored) {
             return -1;
         }
@@ -184,5 +208,13 @@ public class EConsult2Action extends ActionSupport {
 
     private static String normalizeContextPath(String ctx) {
         return (ctx == null || "/".equals(ctx)) ? "" : ctx;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

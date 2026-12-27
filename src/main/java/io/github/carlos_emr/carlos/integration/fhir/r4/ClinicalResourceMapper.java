@@ -142,18 +142,18 @@ public final class ClinicalResourceMapper {
     }
 
     /**
-     * Returns whether a CARLOS {@link Provider} is active ({@code status == "1"}, or unset in
-     * synthetic fixtures without an explicit deactivated {@code "0"} status).
+     * Returns whether a CARLOS {@link Provider} is explicitly active ({@code status == "1"}),
+     * failing closed when {@code status} is {@code null} or blank.
      *
      * @param provider Provider CARLOS clinician entity
-     * @return boolean {@code true} when active
+     * @return boolean {@code true} only when status is {@code "1"}
      */
     public static boolean isProviderActive(Provider provider) {
         if (provider == null) {
             return false;
         }
         String status = provider.getStatus();
-        return status == null || "1".equals(status.trim());
+        return status != null && "1".equals(status.trim());
     }
 
     /**

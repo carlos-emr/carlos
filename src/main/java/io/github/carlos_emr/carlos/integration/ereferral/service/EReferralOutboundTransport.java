@@ -56,10 +56,14 @@ import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
-import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder;
+import org.apache.hc.client5.http.ssl.HostnameVerificationPolicy;
+import org.apache.hc.client5.http.ssl.HttpsSupport;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
+import org.apache.hc.core5.http.ssl.TLS;
+import org.apache.hc.core5.ssl.SSLContexts;
 import org.apache.hc.core5.util.Timeout;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -89,6 +93,7 @@ public class EReferralOutboundTransport {
     private static final String ALLOWLIST_PROPERTY = "ereferral.partner.allowedPrivateHosts";
     private static final long INITIAL_BACKOFF_SECONDS = 60L;
     private static final int MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
+    private static final int MAX_TIMEOUT_SECONDS = 60;
 
     /** Result of an outbound {@code $process-message} delivery attempt (zero PHI). */
     public record DeliveryResult(
@@ -307,12 +312,14 @@ public class EReferralOutboundTransport {
         }
         byte[] payload = EReferralMessageBundleBuilder.encode(messageBundle).getBytes(StandardCharsets.UTF_8);
         try {
+            int connectSec = Math.max(1, Math.min(config.getConnectTimeoutSeconds(), MAX_TIMEOUT_SECONDS));
+            int readSec = Math.max(1, Math.min(config.getReadTimeoutSeconds(), MAX_TIMEOUT_SECONDS));
             WireResponse wire = partnerHttpExecutor.postFhirJson(
                     validated,
                     payload,
                     bearerToken,
-                    Math.max(1, config.getConnectTimeoutSeconds()),
-                    Math.max(1, config.getReadTimeoutSeconds()));
+                    connectSec,
+                    readSec);
             boolean ok = wire.statusCode() >= 200 && wire.statusCode() < 300;
             String errCat = ok ? null : "PARTNER_HTTP_" + wire.statusCode();
             return new DeliveryResult(ok, wire.statusCode(), headerId, corr, wire.body(), errCat, false);
@@ -398,7 +405,26 @@ public class EReferralOutboundTransport {
         if (entryOpt.isEmpty() || entryOpt.get().getEncryptedValue() == null) {
             return null;
         }
-        return keyEnvelopeService.decrypt(entryOpt.get().getEncryptedValue());
+        String decrypted = keyEnvelopeService.decrypt(
+                entryOpt.get().getEncryptedValue(),
+                SmartKeyEnvelopeService.ereferralVaultAad(credentialKey));
+        if (!isSafeBearerSecret(decrypted)) {
+            return null;
+        }
+        return decrypted;
+    }
+
+    private static boolean isSafeBearerSecret(String secret) {
+        if (secret == null || secret.isBlank()) {
+            return false;
+        }
+        for (int i = 0; i < secret.length(); i++) {
+            char c = secret.charAt(i);
+            if (c <= 0x20 || c >= 0x7F || c == '{' || c == '}') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static WireResponse defaultPostFhirJson(
@@ -413,7 +439,12 @@ public class EReferralOutboundTransport {
                 .build();
         var connManager = PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(endpoint.pinnedDnsResolver())
-                .setTlsSocketStrategy(DefaultClientTlsStrategy.createDefault())
+                .setTlsSocketStrategy(ClientTlsStrategyBuilder.create()
+                        .setTlsVersions(TLS.V_1_2, TLS.V_1_3)
+                        .setSslContext(SSLContexts.createDefault())
+                        .setHostVerificationPolicy(HostnameVerificationPolicy.BOTH)
+                        .setHostnameVerifier(HttpsSupport.getDefaultHostnameVerifier())
+                        .buildClassic())
                 .setDefaultConnectionConfig(connConfig)
                 .build();
         RequestConfig requestConfig = RequestConfig.custom()
@@ -425,6 +456,8 @@ public class EReferralOutboundTransport {
                 .setConnectionManager(connManager)
                 .setDefaultRequestConfig(requestConfig)
                 .disableRedirectHandling()
+                .disableAutomaticRetries()
+                .disableCookieManagement()
                 .build()) {
             HttpPost post = new HttpPost(endpoint.uri());
             post.setHeader("Accept", FHIR_JSON_CONTENT_TYPE);

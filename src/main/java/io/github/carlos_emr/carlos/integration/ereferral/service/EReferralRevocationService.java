@@ -160,13 +160,25 @@ public class EReferralRevocationService {
             String correlationId,
             boolean enqueueOutboundRevocation) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestIdForUpdate(fhirServiceRequestId);
+        if (foundOpt.isEmpty()) {
+            foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
+        }
         if (foundOpt.isEmpty()) {
             recordAudit(actorUser, null, clientId, "NOT_FOUND", correlationId, "SERVICE_REQUEST_NOT_FOUND");
             return new RevocationReceipt(fhirServiceRequestId, false, 0, 0, now);
         }
 
         EReferralRequest req = foundOpt.get();
+        if (req.isRevoked()) {
+            recordAudit(actorUser, req.getDemographicNo(), clientId, "ALREADY_REVOKED", correlationId, null);
+            return new RevocationReceipt(
+                    fhirServiceRequestId,
+                    true,
+                    0,
+                    0,
+                    req.getRevokedAt() != null ? req.getRevokedAt() : now);
+        }
         Long reqId = req.getId();
 
         // Erase entity fields directly AND issue bulk DAO erasure so both in-memory/detached and DB states clear.

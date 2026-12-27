@@ -598,20 +598,30 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
 
     @Override
     public List<Document> findActiveByDemographicId(int demographicId) {
-        if (demographicId <= 0) {
+        return findActiveByDemographicId(demographicId, null, 0);
+    }
+
+    @Override
+    public List<Document> findActiveByDemographicId(int demographicId, Integer beforeDocumentNo, int limit) {
+        if (demographicId <= 0 || (beforeDocumentNo != null && beforeDocumentNo <= 0)) {
             return Collections.emptyList();
         }
-        jakarta.persistence.TypedQuery<Document> query = entityManager.createQuery(
-                "SELECT DISTINCT d FROM Document d, CtlDocument c "
-                        + "WHERE d.documentNo = c.id.documentNo "
-                        + "AND c.id.module = 'demographic' AND c.id.moduleId = :demographicId "
-                        + "AND d.status <> 'D' "
-                        + "AND (c.status IS NULL OR c.status <> 'D') "
-                        + "ORDER BY d.documentNo DESC",
-                Document.class);
+        String jpql = "SELECT DISTINCT d FROM Document d, CtlDocument c "
+                + "WHERE d.documentNo = c.id.documentNo "
+                + "AND c.id.module = 'demographic' AND c.id.moduleId = :demographicId "
+                + "AND d.status <> 'D' AND d.status <> 'd' "
+                + "AND (c.status IS NULL OR (c.status <> 'D' AND c.status <> 'd')) "
+                + (beforeDocumentNo != null ? "AND d.documentNo < :beforeDocumentNo " : "")
+                + "ORDER BY d.documentNo DESC";
+        jakarta.persistence.TypedQuery<Document> query = entityManager.createQuery(jpql, Document.class);
         query.setParameter("demographicId", demographicId);
-        List<Document> results = query.getResultList();
-        return results != null ? results : Collections.emptyList();
+        if (beforeDocumentNo != null) {
+            query.setParameter("beforeDocumentNo", beforeDocumentNo);
+        }
+        if (limit > 0) {
+            query.setMaxResults(limit);
+        }
+        return query.getResultList();
     }
 
     /** Raw legacy DAO lookup; callers remain responsible for clinical authorization. */

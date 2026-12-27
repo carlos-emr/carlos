@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
@@ -53,15 +54,16 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Read-only Struts 7 action streaming a consolidated Ontario eReferral / eConsult summary PDF
  * ({@code /ereferral/downloadPdf}).
  *
- * <p>Enforces Ontario-only availability, {@code _ereferral r}, and patient-chart {@code _demographic r}
- * privilege (#3903), refuses revoked referrals, and writes verified {@code %PDF-} bytes with
- * {@code Content-Type: application/pdf}, {@code X-Content-Type-Options: nosniff}, and
- * {@code Cache-Control: no-store}.</p>
+ * <p>Enforces Ontario-only availability, {@code _ereferral r} or {@code _con r}, patient-chart
+ * {@code _demographic r} privilege (#3903), and CAISI program-domain isolation, refuses revoked
+ * referrals, and writes verified {@code %PDF-} bytes with {@code Content-Type: application/pdf},
+ * {@code X-Content-Type-Options: nosniff}, and {@code Cache-Control: no-store}.</p>
  *
  * @since 2026-12-21
  */
@@ -79,6 +81,7 @@ public class EReferralPdfDownload2Action extends ActionSupport {
     private transient DemographicDao demographicDao;
     private transient ConsultationRequestDao consultationRequestDao;
     private transient EReferAttachmentDao attachmentDao;
+    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
 
@@ -94,6 +97,7 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         this.demographicDao = resolveOptionalBean(DemographicDao.class);
         this.consultationRequestDao = resolveOptionalBean(ConsultationRequestDao.class);
         this.attachmentDao = resolveOptionalBean(EReferAttachmentDao.class);
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public EReferralPdfDownload2Action(
@@ -127,6 +131,12 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         this.attachmentDao = attachmentDao;
     }
 
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
     public String getServiceRequestId() {
         return serviceRequestId;
     }
@@ -150,8 +160,10 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)) {
-            throw new SecurityException("missing required sec object (_ereferral)");
+        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, "r", null);
+        if (!hasGlobalRead) {
+            throw new SecurityException("missing required sec object (_ereferral/_con)");
         }
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");
@@ -170,9 +182,11 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (!SmartPrivileges.hasPatientChartAccess(
-                securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic/_ereferral)");
         }
         if (entity.isRevoked()) {
             response.sendError(HttpServletResponse.SC_GONE);

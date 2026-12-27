@@ -501,7 +501,7 @@ class SmartAuthorizationServerUnitTest {
         assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
-        assertThat(get(filter, "/Patient/1001", bearer).getStatus()).isEqualTo(403);
+        assertThat(get(filter, "/Patient/1001", bearer).getStatus()).isEqualTo(404);
         org.mockito.Mockito.verifyNoInteractions(referralConfig, referrals, messaging, oneId);
     }
 

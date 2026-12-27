@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -38,10 +39,12 @@ import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code GET /ereferral/viewWorkqueue}: read-only clinician eReferral and eConsult workqueue
- * displaying outbound/inbound requests, Task statuses, and revoked tombstones ({@code _con r}).
+ * displaying outbound/inbound requests, Task statuses, and revoked tombstones ({@code _con r} or
+ * {@code _ereferral r}).
  *
  * @since 2026-12-21
  */
@@ -53,6 +56,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
+    private transient CaseManagementManager caseManagementManager;
 
     private String demographicNo;
 
@@ -61,6 +65,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(SmartFeatureAvailability.class),
                 SpringUtils.getBean(EReferralRequestDao.class));
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public ViewEReferralWorkqueue2Action(
@@ -70,6 +75,12 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
+    }
+
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getDemographicNo() {
@@ -87,8 +98,10 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
+        if (!hasGlobalRead) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -100,11 +113,18 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
             return NONE;
         }
 
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         List<EReferralRequest> rows;
-        int demoId = parsePositiveInt(demographicNo);
-        if (demoId > 0) {
-            if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
-                throw new SecurityException("missing required sec object (_demographic)");
+        if (demographicNo != null && !demographicNo.isBlank()) {
+            int demoId = parsePositiveInt(demographicNo);
+            if (demoId <= 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)
+                    || !SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, demoId)
+                    || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, demoId)) {
+                throw new SecurityException("missing required sec object (_demographic/_con)");
             }
             rows = requestDao.findByDemographicNo(demoId, DEFAULT_LIMIT);
         } else {
@@ -112,15 +132,22 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
                     .filter(row -> row != null
                             && row.getDemographicNo() != null
                             && row.getDemographicNo() > 0
-                            && SmartPrivileges.hasPatientChartAccess(
-                                    securityInfoManager, loggedInInfo, row.getDemographicNo()))
+                            && SmartPrivileges.hasPatientChartAccessReadOnly(
+                                    securityInfoManager, loggedInInfo, row.getDemographicNo())
+                            && SmartPrivileges.hasEReferralReadAccessReadOnly(
+                                    securityInfoManager, loggedInInfo, row.getDemographicNo())
+                            && SmartPrivileges.isInProgramDomain(
+                                    caseManagementManager, providerNo, row.getDemographicNo()))
                     .toList();
         }
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequests", rows);
-        request.setAttribute("ereferralCanWrite",
-                Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        boolean canWrite = securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
+        request.setAttribute("ereferralCanWrite", Boolean.valueOf(canWrite));
         return SUCCESS;
     }
 
@@ -129,9 +156,18 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
             return -1;
         }
         try {
-            return Integer.parseInt(raw.trim());
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 ? parsed : -1;
         } catch (NumberFormatException ignored) {
             return -1;
+        }
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 }

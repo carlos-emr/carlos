@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
@@ -51,11 +52,12 @@ import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
  * {@code POST /ereferral/reconcileCorrection}: POST-only clinician mutator marking a pending
- * {@code notify-data-correction} review as reconciled ({@code _con w}).
+ * {@code notify-data-correction} review as reconciled ({@code _con w} or {@code _ereferral w}).
  *
  * @since 2026-12-21
  */
@@ -70,6 +72,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     private final transient Clock clock;
     private transient EReferralConfigDao configDao;
     private transient EReferralMessageLogDao messageLogDao;
+    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
 
@@ -86,6 +89,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.configDao = resolveOptionalBean(EReferralConfigDao.class);
         this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public void setConfigDao(EReferralConfigDao configDao) {
@@ -94,6 +98,12 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
 
     public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
         this.messageLogDao = messageLogDao;
+    }
+
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     @StrutsParameter
@@ -107,8 +117,10 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
+        if (!hasGlobalWrite) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -125,29 +137,34 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
+        if (foundOpt.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (!SmartPrivileges.hasPatientChartAccess(
-                securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
+        }
+        if (entity.isRevoked()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        int updated = requestDao.reconcileCorrectionIfActive(
-                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), now);
+        int updated = requestDao.reconcileCorrectionIfActive(serviceRequestId, providerNo, now);
         if (updated == 0) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
 
-        stageOutboundReconcileNotification(entity, loggedInInfo.getLoggedInProviderNo(), now);
+        stageOutboundReconcileNotification(entity, providerNo, now);
 
         if (auditService != null) {
             auditService.record(
-                    loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo(),
+                    providerNo, entity.getDemographicNo(),
                     "EREFERRAL_DATA_CORRECTION_RECONCILED", "RMS_SOURCE", null,
                     "SUCCESS", UUID.randomUUID().toString(), null);
         }

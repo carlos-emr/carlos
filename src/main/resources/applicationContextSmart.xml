@@ -116,6 +116,10 @@
         <constructor-arg ref="smartAuthorizationDao"/>
         <constructor-arg ref="smartLaunchContextDao"/>
         <constructor-arg ref="smartClock"/>
+        <property name="clientDao" ref="smartClientDao"/>
+        <property name="authorizationService" ref="smartAuthorizationService"/>
+        <property name="jwtAssertionVerifier" ref="smartJwtAssertionVerifier"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="smartEhrLaunchService"
@@ -127,6 +131,8 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="clientDao" ref="smartClientDao"/>
+        <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
     </bean>
 
     <bean id="smartAuthorizationService"
@@ -146,6 +152,8 @@
         <constructor-arg ref="smartClock"/>
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
         <property name="transactionManager" ref="transactionManager"/>
+        <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
     </bean>
 
     <bean id="smartAdminService"
@@ -160,6 +168,7 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="revocationCollaborator" ref="smartGrantRevocationCollaborator"/>
+        <property name="jwtAssertionVerifier" ref="smartJwtAssertionVerifier"/>
     </bean>
 
     <!-- Tier 1 & Tier 2 DelegatingFilterProxy Targets -->
@@ -184,6 +193,7 @@
         <constructor-arg ref="smartAuthorizationService"/>
         <constructor-arg ref="smartDirectOneIdVerifier"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <property name="caseManagementManager" ref="caseManagementManager"/>
     </bean>
 
     <bean id="fhirR4ResourcePolicy"
@@ -207,6 +217,8 @@
         <property name="queueDocumentLinkDao" ref="queueDocumentLinkDAO"/>
         <property name="programManager2" ref="programManager2Impl"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="fhirR4RestEndpointDispatcher"

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
@@ -53,13 +54,15 @@ import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /ereferral/sendMessage}: POST-only clinician mutator recording and staging an
- * outbound eReferral/eConsult clarification {@code Communication} ({@code _con w}).
+ * outbound eReferral/eConsult clarification {@code Communication} ({@code _con w} or
+ * {@code _ereferral w}).
  *
  * @since 2026-12-21
  */
@@ -75,6 +78,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
     private final transient EReferralMessageLogDao messageLogDao;
     private final transient Clock clock;
     private transient TransactionTemplate transactionTemplate;
+    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
     private String messageText;
@@ -96,10 +100,17 @@ public class SendEReferralMessage2Action extends ActionSupport {
         this.clock = clock != null ? clock : Clock.systemUTC();
         PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
         this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public void setTransactionManager(PlatformTransactionManager transactionManager) {
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     @StrutsParameter
@@ -118,8 +129,10 @@ public class SendEReferralMessage2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
+        if (!hasGlobalWrite) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -137,17 +150,23 @@ public class SendEReferralMessage2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
+        if (foundOpt.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (!SmartPrivileges.hasPatientChartAccess(
-                securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
+        }
+        if (isNonMessageable(entity)) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
-        Boolean persisted = persistMessageAtomically(loggedInInfo.getLoggedInProviderNo());
+        Boolean persisted = persistMessageAtomically(providerNo);
         if (!Boolean.TRUE.equals(persisted)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -155,6 +174,16 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
+    }
+
+    private static boolean isNonMessageable(EReferralRequest entity) {
+        if (entity == null || entity.isRevoked()) {
+            return true;
+        }
+        String status = entity.getStatus();
+        return status != null
+                && (com.google.common.base.Ascii.equalsIgnoreCase(EReferralRequest.STATUS_REVOKED, status)
+                        || com.google.common.base.Ascii.equalsIgnoreCase("entered-in-error", status));
     }
 
     private Boolean persistMessageAtomically(String providerNo) {
@@ -169,7 +198,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         if (lockedOpt.isEmpty()) {
             lockedOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
         }
-        if (lockedOpt.isEmpty() || lockedOpt.get().isRevoked()) {
+        if (lockedOpt.isEmpty() || isNonMessageable(lockedOpt.get())) {
             return Boolean.FALSE;
         }
         EReferralRequest entity = lockedOpt.get();

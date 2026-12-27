@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -51,6 +52,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.owasp.csrfguard.CsrfGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -59,10 +61,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>Registered in {@code web.xml} directly beside {@code mobileStaff} (after
  * {@code LoggedInUserFilter}, before {@code ChartProgramContextFilter} and
- * {@code struts2-execute}). Enforces native CARLOS MFA or active Direct ONE ID assurance,
- * {@code CsrfGuard} token validation, #3903 patient-chart privilege, {@code X-Frame-Options: DENY},
- * {@code Referrer-Policy: no-referrer}, and exact-origin {@code Content-Security-Policy}
- * {@code form-action 'self' https://<callback-authority>}.</p>
+ * {@code struts2-execute}). Enforces HTTPS transport, native CARLOS MFA or active Direct ONE ID
+ * assurance, {@code CsrfGuard} token validation, #3903 patient-chart privilege, CAISI program-domain
+ * isolation, {@code X-Frame-Options: DENY}, {@code Referrer-Policy: no-referrer}, and exact-origin
+ * {@code Content-Security-Policy} {@code form-action 'self' https://<callback-authority>}.</p>
  *
  * @since 2026-12-21
  */
@@ -76,6 +78,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     private final SmartDirectOneIdVerifier directOneIdVerifier;
     private final SecurityInfoManager securityInfoManager;
     private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private CaseManagementManager caseManagementManager;
 
     /**
      * Constructs the Tier 2 SMART consent filter.
@@ -104,6 +107,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         }
     }
 
+    /** Injects {@link CaseManagementManager} for CAISI program-domain consent checks. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -120,6 +129,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         response.setHeader("X-Correlation-ID", correlationId);
 
         try {
+            if (!request.isSecure()) {
+                throw new SmartProtocolException(400, "https_required", "HTTPS transport is required");
+            }
             LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (staff == null || staff.getLoggedInSecurity() == null || staff.getLoggedInProvider() == null) {
                 throw new SmartProtocolException(403, "access_denied", "Authenticated clinician required");
@@ -214,7 +226,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean assuranceOk = SmartBrowser.isClinicianAssuranceVerified(staff, staged.authMethod());
         boolean chartOk = sameClinician
-                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo());
+                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo())
+                && SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, staff.getLoggedInProviderNo(), staged.demographicNo());
         boolean requiresDirectOneId = io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext
                 .AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod()) || staged.oneIdBrowserGrantId() != null;
         boolean oneIdOk = !requiresDirectOneId

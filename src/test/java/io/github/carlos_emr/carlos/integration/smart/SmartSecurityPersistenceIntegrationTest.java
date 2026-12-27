@@ -162,7 +162,8 @@ class SmartSecurityPersistenceIntegrationTest {
             }
         }
 
-        // Control case: without concurrent revocation, confirmRotatedNotRevokedAtomically returns 1.
+        // Control case: even with the EXACT same timestamp (useAffectedRows=true edge case),
+        // confirmRotatedNotRevokedAtomically uses scalar SELECT ... FOR UPDATE and returns 1.
         SmartAuthorization unrevoked = buildAuth(
                 "FAKE-grant-h5-ok", "FAKE-client-1", 43, "999997", SmartAuthorization.STATUS_ACTIVE,
                 "FAKE-refresh-hash-2", "FAKE-family-2", T0.plusSeconds(3600));
@@ -172,13 +173,13 @@ class SmartSecurityPersistenceIntegrationTest {
         });
         int confirmedOk = inTx(em1, () -> {
             assertThat(authDao1.consumeRefreshAtomically(unrevoked.getId(), T0.plusSeconds(20))).isEqualTo(1);
-            return authDao1.confirmRotatedNotRevokedAtomically(unrevoked.getId(), T0.plusSeconds(21));
+            return authDao1.confirmRotatedNotRevokedAtomically(unrevoked.getId(), T0.plusSeconds(20));
         });
         assertThat(confirmedOk).isEqualTo(1);
     }
 
     @Test
-    void shouldRevokeSelectively_forClientIdAndNonOfflineLogout() {
+    void shouldRevokeSelectively_forClientIdDemographicAndNonOfflineLogout() {
         SmartAuthorization clientASession = buildAuth(
                 "FAKE-grant-a-sess", "FAKE-client-A", 50, "999998", SmartAuthorization.STATUS_ACTIVE,
                 null, null, T0.plusSeconds(3600));
@@ -206,25 +207,63 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThat(authDao1.findByGrantId("FAKE-grant-a-off").orElseThrow().getStatus())
                 .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
 
-        // M-2: client revocation revokes remaining active grants for FAKE-client-A (including offline_access).
+        // M-2 + MED-1: client revocation revokes remaining active grants AND unconsumed launches for FAKE-client-A.
         SmartAuthorization clientBActive = buildAuth(
                 "FAKE-grant-b-keep", "FAKE-client-B", 51, "999997", SmartAuthorization.STATUS_ACTIVE,
                 "FAKE-ref-b-keep", "FAKE-fam-b-keep", T0.plusSeconds(3600));
+        clientBActive.setDemographicNo(2002);
+        SmartLaunchContext clientALaunch = new SmartLaunchContext();
+        clientALaunch.setLaunchTokenHash("FAKE-launch-client-A");
+        clientALaunch.setClientId("FAKE-client-A");
+        clientALaunch.setProviderNo("999998");
+        clientALaunch.setSecurityNo(50);
+        clientALaunch.setDemographicNo(1001);
+        clientALaunch.setAuthMethod(SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        clientALaunch.setExpiresAt(T0.plusSeconds(300));
+        clientALaunch.setCreatedAt(T0);
+        clientALaunch.setLastUpdateDate(T0);
+        SmartLaunchContext demo2002Launch = new SmartLaunchContext();
+        demo2002Launch.setLaunchTokenHash("FAKE-launch-demo-2002");
+        demo2002Launch.setClientId("FAKE-client-B");
+        demo2002Launch.setProviderNo("999997");
+        demo2002Launch.setSecurityNo(51);
+        demo2002Launch.setDemographicNo(2002);
+        demo2002Launch.setAuthMethod(SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        demo2002Launch.setExpiresAt(T0.plusSeconds(300));
+        demo2002Launch.setCreatedAt(T0);
+        demo2002Launch.setLastUpdateDate(T0);
         inTx(em1, () -> {
             authDao1.persist(clientBActive);
+            launchContextDao.persist(clientALaunch);
+            launchContextDao.persist(demo2002Launch);
             return null;
         });
         int clientARevoked = inTx(em1, () -> authDao1.revokeByClientId("FAKE-client-A", "CLIENT_DISABLED", T0.plusSeconds(10)));
+        int clientALaunchesRevoked = inTx(em1, () -> launchContextDao.invalidateByClientId("FAKE-client-A", T0.plusSeconds(10)));
         assertThat(clientARevoked).isEqualTo(1);
+        assertThat(clientALaunchesRevoked).isEqualTo(1);
         em1.clear();
         assertThat(authDao1.findByGrantId("FAKE-grant-a-off").orElseThrow().getStatus())
                 .isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(launchContextDao.findByLaunchTokenHash("FAKE-launch-client-A").orElseThrow().getConsumedAt())
+                .isEqualTo(T0.plusSeconds(10));
         assertThat(authDao1.findByGrantId("FAKE-grant-b-keep").orElseThrow().getStatus())
                 .isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+
+        // MED-3: patient-scoped lockout revokes grants & unconsumed launches bound to demographic 2002.
+        assertThat(inTx(em1, () -> authDao1.revokeByDemographicNo(2002, "PATIENT_LOCKOUT_CHANGED", T0.plusSeconds(15))))
+                .isEqualTo(1);
+        assertThat(inTx(em1, () -> launchContextDao.invalidateByDemographicNo(2002, T0.plusSeconds(15))))
+                .isEqualTo(1);
+        em1.clear();
+        assertThat(authDao1.findByGrantId("FAKE-grant-b-keep").orElseThrow().getStatus())
+                .isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(launchContextDao.findByLaunchTokenHash("FAKE-launch-demo-2002").orElseThrow().getConsumedAt())
+                .isEqualTo(T0.plusSeconds(15));
     }
 
     @Test
-    void shouldManageSigningKeyLifecycle_withDeterministicTieBreakAndRetirement() {
+    void shouldManageSigningKeyLifecycle_withoutResurrectingRetiredKeysOnPrimaryDeactivation() {
         SmartSigningKey k1 = buildSigningKey("FAKE-kid-1", T0);
         SmartSigningKey k2 = buildSigningKey("FAKE-kid-2", T0); // exact same timestamp -> higher id wins
         inTx(em1, () -> {
@@ -244,16 +283,18 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThat(signingKeyDao.findByKid("FAKE-kid-1").orElseThrow().getRetiredAt()).isEqualTo(T0.plusSeconds(60));
         assertThat(signingKeyDao.findByKid("FAKE-kid-2").orElseThrow().getRetiredAt()).isNull();
 
-        // Still active inside grace window; deactivated once cutoff passes retiredAt.
-        assertThat(inTx(em1, () -> signingKeyDao.deactivateRetiredBefore(T0.plusSeconds(30), T0.plusSeconds(90))))
-                .isZero();
-        assertThat(inTx(em1, () -> signingKeyDao.deactivateRetiredBefore(T0.plusSeconds(7260), T0.plusSeconds(7300))))
+        // HIGH-9: Emergency deactivation of primary k2 while retired k1 is STILL active in its grace window
+        // MUST NOT resurrect retired k1 as the primary signing key, while k1 remains in findActiveKeys() for JWKS!
+        assertThat(inTx(em1, () -> signingKeyDao.deactivateByKid("FAKE-kid-2", "999998", T0.plusSeconds(90))))
                 .isEqualTo(1);
         em1.clear();
-        assertThat(signingKeyDao.findActiveKeys()).extracting(SmartSigningKey::getKid).containsExactly("FAKE-kid-2");
+        assertThat(signingKeyDao.findPrimaryActiveKey()).isEmpty();
+        assertThat(signingKeyDao.findActiveKeys()).extracting(SmartSigningKey::getKid).containsExactly("FAKE-kid-1");
 
-        // Emergency compromise deactivation removes k2 immediately.
-        assertThat(inTx(em1, () -> signingKeyDao.deactivateByKid("FAKE-kid-2", "999998", T0.plusSeconds(7400))))
+        // Still active inside grace window; deactivated once cutoff passes retiredAt.
+        assertThat(inTx(em1, () -> signingKeyDao.deactivateRetiredBefore(T0.plusSeconds(30), T0.plusSeconds(95))))
+                .isZero();
+        assertThat(inTx(em1, () -> signingKeyDao.deactivateRetiredBefore(T0.plusSeconds(7260), T0.plusSeconds(7300))))
                 .isEqualTo(1);
         em1.clear();
         assertThat(signingKeyDao.findActiveKeys()).isEmpty();
@@ -328,12 +369,17 @@ class SmartSecurityPersistenceIntegrationTest {
     }
 
     @Test
-    void shouldDistinguishJtiReplay_fromNonConstraintDatabaseErrors() {
-        // L-6: first insert succeeds, duplicate returns false.
-        assertThat(inTx(em1, () -> jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-1", T0.plusSeconds(300), T0)))
-                .isTrue();
-        assertThat(inTx(em1, () -> jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-1", T0.plusSeconds(300), T0)))
-                .isFalse();
+    void shouldDistinguishJtiReplayWithoutRollbackOnly_fromNonConstraintDatabaseErrors() {
+        // MED-6: native INSERT IGNORE inserts fresh JTI and returns false on duplicate WITHOUT
+        // triggering a ConstraintViolationException or marking the transaction rollbackOnly!
+        Boolean[] results = inTx(em1, () -> {
+            boolean first = jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-1", T0.plusSeconds(300), T0);
+            boolean replay = jtiReplayDao.recordIfFresh("FAKE-client", "FAKE-jti-hash-1", T0.plusSeconds(300), T0);
+            assertThat(em1.getTransaction().getRollbackOnly()).isFalse();
+            return new Boolean[]{first, replay};
+        });
+        assertThat(results[0]).isTrue();
+        assertThat(results[1]).isFalse();
 
         // L-6: non-constraint DB error (e.g. missing table / broken schema, SQLState 42S02) MUST propagate!
         inTx(em1, () -> em1.createNativeQuery("DROP TABLE fhir_smart_jti_replay").executeUpdate());

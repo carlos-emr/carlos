@@ -77,11 +77,13 @@ public class SdcQuestionnaireService {
 
     private static final FhirContext FHIR_R4 = EReferralMessageBundleBuilder.FHIR_R4;
     private static final int MAX_NESTING_DEPTH = 16;
+    private static final int MAX_RESPONDENT_TEXT_LENGTH = 65_536;
+    private static final int MAX_TOTAL_ITEMS = 500;
     private static final Pattern ISO_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final Pattern UNSAFE_CONTENT_PATTERN = Pattern.compile(
             "(?i)<\\s*/?\\s*(?:script|iframe|object|embed|svg|math|form|style)\\b"
                     + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html"
-                    + "|<[^>]*\\bon[a-z]{2,24}\\s*="
+                    + "|<[^<>]*\\bon[a-z]{2,24}\\s*="
                     + "|\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
                     + "|input|change|submit|keydown|keyup|keypress|animationstart|toggle|pointerenter)\\s*=");
 
@@ -264,10 +266,19 @@ public class SdcQuestionnaireService {
     }
 
     /**
-     * Validates that respondent text does not contain active script or event-handler markup.
+     * Validates that respondent text is bounded in length and does not contain active script or
+     * event-handler markup.
      */
     public static void assertSafeRespondentText(String value) {
-        if (value != null && UNSAFE_CONTENT_PATTERN.matcher(value).find()) {
+        if (value == null) {
+            return;
+        }
+        if (value.length() > MAX_RESPONDENT_TEXT_LENGTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_TEXT_TOO_LONG",
+                    "QuestionnaireResponse respondent text exceeds maximum length");
+        }
+        if (UNSAFE_CONTENT_PATTERN.matcher(value).find()) {
             throw new EReferralMessageValidationException(
                     422, "security", "UNSAFE_SDC_NARRATIVE_CONTENT",
                     "Unsafe HTML or script markup rejected in QuestionnaireResponse");
@@ -354,6 +365,11 @@ public class SdcQuestionnaireService {
             return;
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
+            if (out.size() >= MAX_TOTAL_ITEMS) {
+                throw new EReferralMessageValidationException(
+                        422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                        "QuestionnaireResponse exceeds maximum allowed item count");
+            }
             List<String> values = new ArrayList<>();
             List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
             for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
@@ -368,6 +384,7 @@ public class SdcQuestionnaireService {
             }
             if (!values.isEmpty()) {
                 String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
+                assertSafeRespondentText(label);
                 out.add(new ExtractedAnswer(item.getLinkId(), label, values));
             }
             if (!nestedAnswerItems.isEmpty()) {
@@ -384,10 +401,24 @@ public class SdcQuestionnaireService {
             Map<String, String> translatedLabels,
             StringBuilder html,
             int depth) {
+        appendNarrativeItems(items, translatedLabels, html, depth, new int[] {0});
+    }
+
+    private void appendNarrativeItems(
+            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> items,
+            Map<String, String> translatedLabels,
+            StringBuilder html,
+            int depth,
+            int[] visitedCount) {
         if (items == null || depth > MAX_NESTING_DEPTH) {
             return;
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
+            if (++visitedCount[0] > MAX_TOTAL_ITEMS) {
+                throw new EReferralMessageValidationException(
+                        422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                        "QuestionnaireResponse exceeds maximum allowed item count");
+            }
             String linkId = item.getLinkId();
             String label = (linkId != null && translatedLabels.containsKey(linkId))
                     ? translatedLabels.get(linkId)
@@ -412,10 +443,10 @@ public class SdcQuestionnaireService {
                         .append("</dd>");
             }
             if (!nestedAnswerItems.isEmpty()) {
-                appendNarrativeItems(nestedAnswerItems, translatedLabels, html, depth + 1);
+                appendNarrativeItems(nestedAnswerItems, translatedLabels, html, depth + 1, visitedCount);
             }
             if (!item.getItem().isEmpty()) {
-                appendNarrativeItems(item.getItem(), translatedLabels, html, depth + 1);
+                appendNarrativeItems(item.getItem(), translatedLabels, html, depth + 1, visitedCount);
             }
         }
     }

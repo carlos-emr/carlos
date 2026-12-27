@@ -53,12 +53,21 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
     }
 
     /**
-     * Finds the newest active signing key for signing new OIDC {@code id_token} JWTs.
+     * Finds the newest active, unretired signing key for signing new OIDC {@code id_token} JWTs.
+     *
+     * <p>Retired keys ({@code retiredAt != null}) remain verify-only in {@link #findActiveKeys()}
+     * for the post-rotation grace window and must never be resurrected to sign new tokens if the
+     * primary key is emergency-deactivated.</p>
      *
      * @return Optional&lt;SmartSigningKey&gt; primary signing key
      */
     public Optional<SmartSigningKey> findPrimaryActiveKey() {
-        List<SmartSigningKey> active = findActiveKeys();
+        List<SmartSigningKey> active = entityManager.createQuery(
+                "SELECT k FROM SmartSigningKey k WHERE k.active = true AND k.retiredAt IS NULL "
+                        + "ORDER BY k.createdAt DESC, k.id DESC",
+                SmartSigningKey.class)
+                .setMaxResults(1)
+                .getResultList();
         return active.isEmpty() ? Optional.empty() : Optional.of(active.getFirst());
     }
 

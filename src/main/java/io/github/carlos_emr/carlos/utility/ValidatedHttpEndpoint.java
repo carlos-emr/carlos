@@ -142,19 +142,43 @@ public final class ValidatedHttpEndpoint {
             if (first == 192 && second == 0 && (octets[2] & 0xff) == 0) {
                 return true;
             }
-            // 255.255.255.255 (limited broadcast).
-            return first == 255 && second == 255
-                    && (octets[2] & 0xff) == 255 && (octets[3] & 0xff) == 255;
+            // 240.0.0.0/4 (Class E reserved, including 255.255.255.255 limited broadcast).
+            return first >= 240;
         }
         if (octets.length == 16) {
+            int b0 = octets[0] & 0xff;
+            int b1 = octets[1] & 0xff;
+            int b2 = octets[2] & 0xff;
+            int b3 = octets[3] & 0xff;
             // fc00::/7 (unique local). isSiteLocalAddress only covers the deprecated fec0::/10.
-            if ((octets[0] & 0xfe) == 0xfc) {
+            if ((b0 & 0xfe) == 0xfc) {
                 return true;
             }
-            // 64:ff9b::/96 (NAT64 well-known prefix), which embeds an IPv4 destination.
-            return (octets[0] & 0xff) == 0x00 && (octets[1] & 0xff) == 0x64
-                    && (octets[2] & 0xff) == 0xff && (octets[3] & 0xff) == 0x9b
-                    && allZero(octets, 4, 12);
+            // ::/96 (IPv4-compatible IPv6), which can embed internal IPv4 destinations.
+            if (allZero(octets, 0, 12)) {
+                return true;
+            }
+            // ::ffff:0:0:0/96 (RFC 2765 SIIT IPv4-translated).
+            if (allZero(octets, 0, 8)
+                    && (octets[8] & 0xff) == 0xff && (octets[9] & 0xff) == 0xff
+                    && octets[10] == 0 && octets[11] == 0) {
+                return true;
+            }
+            // 64:ff9b::/96 (RFC 6052 well-known NAT64) and 64:ff9b:1::/48 (RFC 8215 local-use NAT64).
+            if (b0 == 0x00 && b1 == 0x64 && b2 == 0xff && b3 == 0x9b) {
+                if (allZero(octets, 4, 12) || (octets[4] == 0x00 && (octets[5] & 0xff) == 0x01)) {
+                    return true;
+                }
+            }
+            // 2002::/16 (RFC 3056 6to4), 2001:0000::/32 (RFC 4380 Teredo), 2001:db8::/32 (RFC 3849 docs).
+            if (b0 == 0x20 && b1 == 0x02) {
+                return true;
+            }
+            if (b0 == 0x20 && b1 == 0x01 && ((b2 == 0x00 && b3 == 0x00) || (b2 == 0x0d && b3 == 0xb8))) {
+                return true;
+            }
+            // 100::/64 (RFC 6666 discard-only).
+            return b0 == 0x01 && b1 == 0x00 && allZero(octets, 2, 8);
         }
         return false;
     }
@@ -207,6 +231,9 @@ public final class ValidatedHttpEndpoint {
     }
 
     private static boolean isAllowlisted(String host, String propertyName) {
+        if (propertyName == null || propertyName.isBlank()) {
+            return false;
+        }
         String value = System.getProperty(propertyName, "");
         return Arrays.stream(value.split(","))
                 .map(String::trim)

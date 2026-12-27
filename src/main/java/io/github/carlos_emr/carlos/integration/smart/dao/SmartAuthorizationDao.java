@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.time.Instant;
 import java.util.List;
@@ -137,22 +138,32 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
-     * Atomically verifies via a locking InnoDB current-read UPDATE that a rotated refresh parent row
-     * was not concurrently flipped to {@code REVOKED} by an overlapping revocation transaction
-     * (bypassing Hibernate L1 cache and MariaDB {@code REPEATABLE READ} snapshots).
+     * Atomically verifies via a locking InnoDB current-read ({@code SELECT ... FOR UPDATE}) that a
+     * rotated refresh parent row was not concurrently flipped to {@code REVOKED} by an overlapping
+     * revocation transaction, bypassing Hibernate L1 cache, MariaDB {@code REPEATABLE READ}
+     * snapshots, and {@code useAffectedRows=true} sensitivities.
      *
      * @param id  Long parent refresh row primary key
-     * @param now Instant current UTC instant
+     * @param now Instant current UTC instant (retained for signature compatibility)
      * @return int 1 if parent is still {@code ROTATED}, 0 if concurrently revoked
      */
     public int confirmRotatedNotRevokedAtomically(Long id, Instant now) {
-        return entityManager.createQuery(
-                "UPDATE SmartAuthorization a SET a.lastUpdateDate = :now "
-                        + "WHERE a.id = :id AND a.status = :rotated")
+        List<Long> rows = entityManager.createQuery(
+                "SELECT a.id FROM SmartAuthorization a WHERE a.id = :id AND a.status = :rotated",
+                Long.class)
                 .setParameter("id", id)
                 .setParameter("rotated", SmartAuthorization.STATUS_ROTATED)
-                .setParameter("now", now)
-                .executeUpdate();
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        return rows.isEmpty() ? 0 : 1;
+    }
+
+    /**
+     * Flushes pending entity inserts/updates to the database inside the current transaction so
+     * subsequent locking queries serialize in ascending index order.
+     */
+    public void flush() {
+        entityManager.flush();
     }
 
     public int revokeByGrantId(String grantId, String reason, Instant now) {
@@ -193,7 +204,8 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
 
     /**
      * Revokes active session-bound (non-{@code offline_access}) SMART grants for a clinician login
-     * on explicit CARLOS logout while preserving explicitly consented {@code offline_access} grants.
+     * on explicit CARLOS logout or session expiration while preserving explicitly consented
+     * {@code offline_access} grants.
      *
      * @param securityNo Integer CARLOS {@code security.security_no}
      * @param reason     String non-PHI revocation reason token
@@ -230,6 +242,29 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
                         + "WHERE a.clientId = :clientId AND a.status <> :revoked")
                 .setParameter("clientId", clientId.trim())
+                .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
+                .setParameter("reason", reason)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Revokes all active or issued SMART grants bound to a specific patient {@code demographic_no}.
+     *
+     * @param demographicNo Integer target patient demographic number
+     * @param reason        String non-PHI revocation reason token
+     * @param now           Instant current UTC instant
+     * @return int number of revoked rows
+     */
+    public int revokeByDemographicNo(Integer demographicNo, String reason, Instant now) {
+        if (demographicNo == null || demographicNo <= 0) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
+                        + "a.revocationReason = :reason, a.lastUpdateDate = :now "
+                        + "WHERE a.demographicNo = :demoNo AND a.status <> :revoked")
+                .setParameter("demoNo", demographicNo)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)
@@ -321,7 +356,7 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
             return 0;
         }
         List<Long> ids = entityManager.createQuery(
-                "SELECT a.id FROM SmartAuthorization a WHERE a.expiresAt < :cutoff ORDER BY a.id ASC",
+                "SELECT a.id FROM SmartAuthorization a WHERE a.expiresAt < :cutoff ORDER BY a.expiresAt ASC, a.id ASC",
                 Long.class)
                 .setParameter("cutoff", cutoff)
                 .setMaxResults(batchSize)

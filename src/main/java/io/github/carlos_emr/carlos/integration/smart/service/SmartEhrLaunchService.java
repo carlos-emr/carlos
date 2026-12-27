@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.service;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
@@ -39,6 +41,8 @@ import java.time.Instant;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Issues short-lived opaque EHR {@code launch} tokens bound to an authenticated clinician,
@@ -58,6 +62,8 @@ public class SmartEhrLaunchService {
     private final SmartAuditService auditService;
     private final Clock clock;
     private SmartClientDao clientDao;
+    private CaseManagementManager caseManagementManager;
+    private DemographicMergedDao demographicMergedDao;
 
     /**
      * Issued launch token and expiry metadata returned to EHR launch callers.
@@ -101,6 +107,18 @@ public class SmartEhrLaunchService {
         this.clientDao = clientDao;
     }
 
+    /** Injects {@link CaseManagementManager} for CAISI program-domain chart checks. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
+    /** Injects {@link DemographicMergedDao} to reject launches against merged child charts. */
+    @Autowired(required = false)
+    public void setDemographicMergedDao(DemographicMergedDao demographicMergedDao) {
+        this.demographicMergedDao = demographicMergedDao;
+    }
+
     /**
      * Verifies SMART activation, clinician authentication, and #3903 patient-chart privilege,
      * then persists a hashed single-use EHR {@code launch} handle.
@@ -126,8 +144,9 @@ public class SmartEhrLaunchService {
     }
 
     /**
-     * Verifies SMART activation, clinician authentication, #3903 patient-chart privilege, and optional
-     * target {@code client_id} validity, then persists a hashed single-use EHR {@code launch} handle.
+     * Verifies SMART activation, clinician authentication, #3903 patient-chart privilege, CAISI
+     * program-domain isolation, merged-chart exclusion, and optional target {@code client_id}
+     * validity, then persists a hashed single-use EHR {@code launch} handle.
      *
      * @param loggedInInfo        LoggedInInfo authenticated clinician session
      * @param demographicNo       int target patient demographic_no
@@ -161,7 +180,10 @@ public class SmartEhrLaunchService {
         if (demographicNo <= 0) {
             throw new SmartProtocolException(400, "invalid_request", "Valid patient context is required");
         }
-        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)) {
+        if (SmartPrivileges.isMergedChart(demographicMergedDao, demographicNo)
+                || !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)
+                || !SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, loggedInInfo.getLoggedInProviderNo(), demographicNo)) {
             recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
                     "DENIED", correlationId, "CHART_ACCESS_DENIED");
             throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");
@@ -201,8 +223,8 @@ public class SmartEhrLaunchService {
         ctx.setLastUpdateDate(now);
         launchContextDao.persist(ctx);
 
-        recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
-                "SUCCESS", correlationId, null);
+        recordSuccessAuditAfterCommit(
+                loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE", correlationId);
         return new IssuedLaunch(rawToken, expiresAt, configuredBaseUrl);
     }
 
@@ -216,6 +238,26 @@ public class SmartEhrLaunchService {
         if (auditService != null) {
             auditService.record(providerNo, demographicNo, op, "CLINICIAN", null, outcome, corrId, errorCat);
         }
+    }
+
+    private void recordSuccessAuditAfterCommit(
+            String providerNo,
+            Integer demographicNo,
+            String op,
+            String corrId) {
+        if (auditService == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    auditService.record(providerNo, demographicNo, op, "CLINICIAN", null, "SUCCESS", corrId, null);
+                }
+            });
+            return;
+        }
+        auditService.record(providerNo, demographicNo, op, "CLINICIAN", null, "SUCCESS", corrId, null);
     }
 
     private static String trimToNull(String value, int maxLen) {

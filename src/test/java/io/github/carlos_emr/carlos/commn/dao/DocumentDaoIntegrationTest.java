@@ -1396,6 +1396,26 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
                     .containsExactly(docC.getDocumentNo(), docB.getDocumentNo(), docA.getDocumentNo());
         }
 
+        @Test
+        @DisplayName("should page active patient documents by descending keyset cursor and reject non-positive inputs")
+        void shouldPageActivePatientDocuments_byKeysetCursor() {
+            // Invalid demographicId or non-positive cursor fails closed with empty list.
+            assertThat(documentDao.findActiveByDemographicId(0, null, 10)).isEmpty();
+            assertThat(documentDao.findActiveByDemographicId(DEMO_ID, 0, 10)).isEmpty();
+
+            // Active-only listing (excludes deleted docB) with unbounded limit (limit <= 0).
+            List<Document> allActive = documentDao.findActiveByDemographicId(DEMO_ID, null, 0);
+            assertThat(allActive)
+                    .extracting(Document::getDocumentNo)
+                    .containsExactly(docC.getDocumentNo(), docA.getDocumentNo());
+
+            // Bounded keyset cursor page (beforeDocumentNo = docC -> returns only docA).
+            List<Document> olderPage = documentDao.findActiveByDemographicId(DEMO_ID, docC.getDocumentNo(), 1);
+            assertThat(olderPage)
+                    .extracting(Document::getDocumentNo)
+                    .containsExactly(docA.getDocumentNo());
+        }
+
         private Date date(int year, int month, int day) {
             Calendar cal = Calendar.getInstance();
             cal.clear();

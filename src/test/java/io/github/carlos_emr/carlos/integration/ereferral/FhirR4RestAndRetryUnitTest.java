@@ -106,6 +106,7 @@ class FhirR4RestAndRetryUnitTest {
         ProviderDao provDao = mock(ProviderDao.class);
         Provider clinician = new Provider();
         clinician.setProviderNo("999998");
+        clinician.setStatus("1");
         clinician.setFirstName("FAKE");
         clinician.setLastName("Clinician");
         clinician.setPractitionerNo("FAKE-CPSO-1");
@@ -135,6 +136,7 @@ class FhirR4RestAndRetryUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq((String) null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
@@ -227,6 +229,8 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgDao = mock(EReferralMessageLogDao.class);
         when(msgDao.findDueRetries(any(), anyInt())).thenReturn(List.of(pending));
         when(msgDao.claimForDelivery(any(), any(), any())).thenReturn(1);
+        when(msgDao.completeInFlightAttempt(any(), any(), anyInt(), anyInt(), any(), org.mockito.ArgumentMatchers.anyBoolean(),
+                any(), any(), any())).thenReturn(1);
         when(msgDao.find(77L)).thenReturn(pending);
         SmartAuditService audit = mock(SmartAuditService.class);
 
@@ -276,6 +280,7 @@ class FhirR4RestAndRetryUnitTest {
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), eq((String) null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq((String) null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
@@ -348,6 +353,8 @@ class FhirR4RestAndRetryUnitTest {
 
         FhirR4RestService rest = new FhirR4RestService(
                 referralPolicy(onAvail), demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
+        rest.setPatientLabRoutingDao(mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
+        rest.setQueueDocumentLinkDao(mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class));
 
         SmartAuthorizationService.SmartPrincipal pat1001 = new SmartAuthorizationService.SmartPrincipal(
                 "g-b2", "smart-app", "999998", 1, 1001, null, null,
@@ -425,10 +432,14 @@ class FhirR4RestAndRetryUnitTest {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_admin.ereferral"), eq("w"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
+        when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
 
         EReferralRequest rowAllowed = new EReferralRequest();
         rowAllowed.setId(1L);
@@ -600,6 +611,8 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
         when(msgLogDao.findDueRetries(any(), anyInt())).thenReturn(List.of(sharedLog));
         when(msgLogDao.claimForDelivery(any(), any(), any())).thenReturn(1);
+        when(msgLogDao.completeInFlightAttempt(any(), any(), anyInt(), anyInt(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any())).thenReturn(1);
         when(msgLogDao.findByMessageHeaderId("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
 
         var realTransport = new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport(
@@ -636,6 +649,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
@@ -756,6 +770,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq((String) null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 

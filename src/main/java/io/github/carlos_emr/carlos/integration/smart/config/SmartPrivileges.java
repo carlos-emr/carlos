@@ -22,12 +22,16 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.config;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * RBAC security object names for SMART-on-FHIR v2.0, OntarioMD Contextual Launch, and
- * Ontario eReferral-eConsult.
+ * RBAC security object names and shared authorization predicates for SMART-on-FHIR v2.0,
+ * OntarioMD Contextual Launch, and Ontario eReferral-eConsult.
  *
  * @since 2026-12-21
  */
@@ -79,6 +83,102 @@ public final class SmartPrivileges {
     }
 
     /**
+     * Side-effect-free variant of {@link #hasPatientChartAccess} for multi-patient list discovery
+     * (such as clinic-wide workqueue filtering) so inspecting rows for restricted patients never
+     * mutates {@code session.accountLocked}.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNo       Integer target patient demographic number
+     * @return boolean {@code true} only when both read-only chart privilege and patient lockout permit access
+     */
+    public static boolean hasPatientChartAccessReadOnly(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo) {
+        if (securityInfoManager == null || loggedInInfo == null
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
+                && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+    }
+
+    /**
+     * Returns {@code true} when CARLOS's CAISI program-domain chart boundary is enforced.
+     *
+     * @return boolean {@code true} when program domains restrict eChart/clinical access
+     */
+    public static boolean isProgramDomainEnforced() {
+        CarlosProperties props = CarlosProperties.getInstance();
+        return props.isProgramsEnabled()
+                && !"true".equals(props.getProperty("program_domain.show_echart", "false"));
+    }
+
+    /**
+     * Evaluates CAISI program-domain isolation, failing closed whenever program domains are
+     * enforced and {@code caseManagementManager}, {@code providerNo}, or {@code demographicNo} is
+     * unavailable or denies access.
+     *
+     * @param caseManagementManager CaseManagementManager CAISI program-domain evaluator
+     * @param providerNo            String clinician provider number
+     * @param demographicNo         Integer target patient demographic number
+     * @return boolean {@code true} if program domains are disabled or the patient is in the provider's domain
+     */
+    public static boolean isInProgramDomain(
+            CaseManagementManager caseManagementManager,
+            String providerNo,
+            Integer demographicNo) {
+        if ("true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))) {
+            return true;
+        }
+        if (caseManagementManager == null) {
+            return !isProgramDomainEnforced();
+        }
+        if (providerNo == null || providerNo.isBlank()
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return caseManagementManager.isClientInProgramDomain(providerNo.trim(), String.valueOf(demographicNo));
+    }
+
+    /**
+     * Checks whether a patient demographic record is a merged child chart via either CARLOS's
+     * canonical {@code demographic_merged} table ({@link DemographicMergedDao}) or an explicit
+     * {@code patientStatus = "MERGED"} marker.
+     *
+     * @param demographicMergedDao DemographicMergedDao canonical merge lookup DAO
+     * @param demo                 Demographic patient entity
+     * @return boolean {@code true} if the demographic record is a merged child chart
+     */
+    public static boolean isMergedChart(DemographicMergedDao demographicMergedDao, Demographic demo) {
+        if (demo == null) {
+            return false;
+        }
+        if (demo.getPatientStatus() != null
+                && com.google.common.base.Ascii.equalsIgnoreCase("MERGED", demo.getPatientStatus().trim())) {
+            return true;
+        }
+        return isMergedChart(demographicMergedDao, demo.getDemographicNo());
+    }
+
+    /**
+     * Checks whether {@code demographicNo} has an active non-deleted merge row in
+     * {@code demographic_merged}.
+     *
+     * @param demographicMergedDao DemographicMergedDao canonical merge lookup DAO
+     * @param demographicNo        Integer patient demographic number
+     * @return boolean {@code true} if {@code demographicNo} is a merged child chart
+     */
+    public static boolean isMergedChart(DemographicMergedDao demographicMergedDao, Integer demographicNo) {
+        if (demographicMergedDao == null || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        var merged = demographicMergedDao.findCurrentByDemographicNo(demographicNo);
+        return merged != null && !merged.isEmpty();
+    }
+
+    /**
      * Checks both global and patient-scoped {@code _edoc r} privileges matching CARLOS's canonical
      * stored-document read gate ({@code IncomingDocumentCapacityResponse}).
      *
@@ -119,6 +219,27 @@ public final class SmartPrivileges {
         String demoStr = String.valueOf(demographicNo);
         return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
                 || securityInfoManager.hasPrivilege(loggedInInfo, CON, "r", demoStr);
+    }
+
+    /**
+     * Side-effect-free variant of {@link #hasEReferralReadAccess} for clinic-wide workqueue filtering.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNo       Integer target patient demographic number
+     * @return boolean {@code true} when read-only {@code _ereferral r} or {@code _con r} is granted
+     */
+    public static boolean hasEReferralReadAccessReadOnly(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo) {
+        if (securityInfoManager == null || loggedInInfo == null
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        String demoStr = String.valueOf(demographicNo);
+        return securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
+                || securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, CON, "r", demoStr);
     }
 
     /**

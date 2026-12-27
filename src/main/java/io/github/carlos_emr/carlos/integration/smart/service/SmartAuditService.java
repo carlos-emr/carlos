@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -43,6 +45,29 @@ import org.springframework.transaction.annotation.Transactional;
         value = "IMPROPER_UNICODE",
         justification = "ASCII-only audit event token normalization using Locale.ROOT")
 public class SmartAuditService {
+
+    /**
+     * Immutable structured non-PHI audit entry for batched persistence.
+     *
+     * @param providerNo    String optional clinician provider_no
+     * @param demographicNo Integer optional internal demographic_no
+     * @param operation     String fixed operation token
+     * @param actorRole     String optional actor role token
+     * @param clientId      String optional OAuth client_id
+     * @param outcome       String fixed outcome token ({@code SUCCESS}, {@code DENIED}, {@code ERROR}, {@code GONE}, {@code NOT_FOUND})
+     * @param correlationId String request correlation id
+     * @param errorCategory String optional fixed error code token
+     */
+    public record AuditEntry(
+            String providerNo,
+            Integer demographicNo,
+            String operation,
+            String actorRole,
+            String clientId,
+            String outcome,
+            String correlationId,
+            String errorCategory) {
+    }
 
     private final SmartAuditLogDao auditLogDao;
     private final Clock clock;
@@ -81,11 +106,57 @@ public class SmartAuditService {
             String outcome,
             String correlationId,
             String errorCategory) {
+        SmartAuditLog row = buildAuditRow(
+                clock.instant(), providerNo, demographicNo, operation, actorRole, clientId, outcome,
+                correlationId, errorCategory);
+        auditLogDao.persist(row);
+        return row.getCorrelationId();
+    }
+
+    /**
+     * Writes a batch of PHIPA audit events in a single independent {@code REQUIRES_NEW} transaction
+     * so multi-patient searches commit atomically without opening one transaction per patient row.
+     *
+     * @param entries List&lt;AuditEntry&gt; audit events to persist
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordBatch(List<AuditEntry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        Instant now = clock.instant();
+        for (AuditEntry entry : entries) {
+            if (entry == null) {
+                continue;
+            }
+            auditLogDao.persist(buildAuditRow(
+                    now,
+                    entry.providerNo(),
+                    entry.demographicNo(),
+                    entry.operation(),
+                    entry.actorRole(),
+                    entry.clientId(),
+                    entry.outcome(),
+                    entry.correlationId(),
+                    entry.errorCategory()));
+        }
+    }
+
+    private SmartAuditLog buildAuditRow(
+            Instant now,
+            String providerNo,
+            Integer demographicNo,
+            String operation,
+            String actorRole,
+            String clientId,
+            String outcome,
+            String correlationId,
+            String errorCategory) {
         String corr = (correlationId == null || correlationId.isBlank())
                 ? UUID.randomUUID().toString()
                 : truncate(correlationId.trim(), 64);
         SmartAuditLog row = new SmartAuditLog();
-        row.setCreatedAt(clock.instant());
+        row.setCreatedAt(now);
         row.setProviderNo(truncate(providerNo, 16));
         row.setLastUpdateUser(providerNo == null || providerNo.isBlank() ? "SYSTEM" : row.getProviderNo());
         row.setDemographicNo(demographicNo);
@@ -95,8 +166,7 @@ public class SmartAuditService {
         row.setOutcome(normalizeToken(outcome, "ERROR", 32));
         row.setCorrelationId(corr);
         row.setErrorCategory(errorCategory == null ? null : normalizeToken(errorCategory, "ERROR", 64));
-        auditLogDao.persist(row);
-        return corr;
+        return row;
     }
 
     private static String normalizeToken(String raw, String fallback, int maxLen) {

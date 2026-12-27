@@ -159,16 +159,24 @@ public final class FhirR4RestResourceMapper {
 
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
             EReferralQuestionnaireResponse row, EReferralRequest parent) {
+        QuestionnaireResponse qr;
         if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-            return EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
+            qr = EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
                     .parseResource(QuestionnaireResponse.class, row.getResponseJson());
+            // Strip untrusted partner HTML narratives and contained resources, then rebind id/subject
+            // to the authoritative CARLOS DB parent so audit attribution cannot be spoofed.
+            qr.setText(null);
+            qr.getContained().clear();
+        } else {
+            qr = new QuestionnaireResponse();
+            qr.setQuestionnaire(row.getQuestionnaireUrl());
+            qr.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
         }
-        QuestionnaireResponse qr = new QuestionnaireResponse();
         qr.setId(row.getFhirQrId());
-        qr.setQuestionnaire(row.getQuestionnaireUrl());
-        qr.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
         if (parent != null && parent.getDemographicNo() != null && parent.getDemographicNo() > 0) {
             qr.setSubject(new Reference("Patient/" + parent.getDemographicNo()));
+        } else {
+            qr.setSubject(null);
         }
         return qr;
     }

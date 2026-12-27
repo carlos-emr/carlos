@@ -26,6 +26,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
@@ -45,6 +47,7 @@ import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.LockModeType;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -65,6 +68,8 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -209,6 +214,41 @@ public class SmartAuthorizationService {
             String basicSecret) {
     }
 
+    private static final class PostRollbackRevocationException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final String grantId;
+        final String refreshFamilyId;
+        final String providerNo;
+        final Integer demographicNo;
+        final String clientId;
+        final String operation;
+        final String correlationId;
+        final String reason;
+        final String publicMessage;
+        final Instant now;
+
+        PostRollbackRevocationException(
+                SmartAuthorization auth,
+                String clientId,
+                String operation,
+                String correlationId,
+                String reason,
+                String publicMessage,
+                Instant now) {
+            super(reason);
+            this.grantId = auth.getGrantId();
+            this.refreshFamilyId = auth.getRefreshFamilyId();
+            this.providerNo = auth.getProviderNo();
+            this.demographicNo = auth.getDemographicNo();
+            this.clientId = clientId;
+            this.operation = operation;
+            this.correlationId = correlationId;
+            this.reason = reason;
+            this.publicMessage = publicMessage;
+            this.now = now;
+        }
+    }
+
     private final SmartPlatformConfigDao configDao;
     private final SmartClientDao clientDao;
     private final SmartLaunchContextDao launchContextDao;
@@ -225,6 +265,8 @@ public class SmartAuthorizationService {
     private final Cache<Long, String> activeHandleByLaunchId;
     private AccountLivenessResolver accountLivenessResolver;
     private PlatformTransactionManager transactionManager;
+    private CaseManagementManager caseManagementManager;
+    private DemographicMergedDao demographicMergedDao;
 
     /**
      * Constructs the SMART-on-FHIR v2.0 authorization server service with an inline fallback
@@ -316,6 +358,67 @@ public class SmartAuthorizationService {
     @Autowired(required = false)
     public void setTransactionManager(PlatformTransactionManager transactionManager) {
         this.transactionManager = transactionManager;
+    }
+
+    /** Injects {@link CaseManagementManager} for CAISI program-domain enforcement during consent. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
+    }
+
+    /** Injects {@link DemographicMergedDao} to block consent on merged child charts. */
+    @Autowired(required = false)
+    public void setDemographicMergedDao(DemographicMergedDao demographicMergedDao) {
+        this.demographicMergedDao = demographicMergedDao;
+    }
+
+    /**
+     * Evicts all staged in-memory consent flows for {@code clientId}.
+     *
+     * @param clientId String target OAuth2 client identifier
+     */
+    public void invalidatePendingConsentsByClientId(String clientId) {
+        if (clientId == null || clientId.isBlank()) {
+            return;
+        }
+        String trimmed = clientId.trim();
+        pendingConsents.asMap().entrySet().removeIf(entry -> {
+            PendingConsent staged = entry.getValue();
+            if (staged != null && trimmed.equals(staged.clientId())) {
+                if (staged.launchContextId() != null) {
+                    activeHandleByLaunchId.asMap().remove(staged.launchContextId(), entry.getKey());
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /**
+     * Evicts all staged in-memory consent flows bound to {@code demographicNo}.
+     *
+     * @param demographicNo Integer target patient demographic number
+     */
+    public void invalidatePendingConsentsByDemographicNo(Integer demographicNo) {
+        if (demographicNo == null || demographicNo <= 0) {
+            return;
+        }
+        pendingConsents.asMap().entrySet().removeIf(entry -> {
+            PendingConsent staged = entry.getValue();
+            if (staged != null && demographicNo.equals(staged.demographicNo())) {
+                if (staged.launchContextId() != null) {
+                    activeHandleByLaunchId.asMap().remove(staged.launchContextId(), entry.getKey());
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /** Evicts all staged in-memory consent flows across the deployment. */
+    public void invalidateAllPendingConsents() {
+        pendingConsents.invalidateAll();
+        activeHandleByLaunchId.invalidateAll();
     }
 
     /**
@@ -603,7 +706,10 @@ public class SmartAuthorizationService {
         boolean identityMatches = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean chartAuthorized = identityMatches
-                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo());
+                && !SmartPrivileges.isMergedChart(demographicMergedDao, staged.demographicNo())
+                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo())
+                && SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, staff.getLoggedInProviderNo(), staged.demographicNo());
 
         if (!approved || !chartAuthorized) {
             if (identityMatches && staged.launchContextId() != null) {
@@ -616,10 +722,9 @@ public class SmartAuthorizationService {
             return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
-        // Re-verify client enablement, registered redirect_uri, and allowed_scopes at consent commit time.
-        SmartClient liveClient = clientDao.findByClientId(staged.clientId())
-                .filter(SmartClient::isEnabled)
-                .orElse(null);
+        // Re-verify client enablement, registered redirect_uri, and allowed_scopes under PESSIMISTIC_READ
+        // so concurrent per-client revocation/config edits serialize with consent commit.
+        SmartClient liveClient = findEnabledClientWithReadLock(staged.clientId()).orElse(null);
         if (liveClient == null || !parseRedirectUris(liveClient.getRedirectUrisJson()).contains(staged.redirectUri())) {
             if (staged.launchContextId() != null) {
                 launchContextDao.consumeAtomically(staged.launchContextId(), now);
@@ -689,9 +794,15 @@ public class SmartAuthorizationService {
         auth.setLastUpdateDate(now);
         authorizationDao.persist(auth);
 
-        recordAudit(staged.providerNo(), staged.demographicNo(), "SMART_AUTHZ_CODE_ISSUED",
-                staged.clientId(), OUTCOME_SUCCESS, correlationId, null);
+        recordSuccessAuditAfterCommit(staged.providerNo(), staged.demographicNo(), "SMART_AUTHZ_CODE_ISSUED",
+                staged.clientId(), correlationId);
         return new ConsentOutcome(staged.redirectUri(), staged.state(), rawCode, null);
+    }
+
+    private Optional<SmartClient> findEnabledClientWithReadLock(String clientId) {
+        Optional<SmartClient> locked = clientDao.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_READ);
+        Optional<SmartClient> resolved = locked.isPresent() ? locked : clientDao.findByClientId(clientId);
+        return resolved.filter(SmartClient::isEnabled);
     }
 
     /**
@@ -700,7 +811,8 @@ public class SmartAuthorizationService {
      *
      * <p>Deliberately non-{@code @Transactional}: client authentication (including any outbound
      * remote {@code jwks_uri} fetch) runs strictly outside database transactions so slow or
-     * adversarial remote JWKS endpoints cannot exhaust the EMR database connection pool.</p>
+     * adversarial remote JWKS endpoints cannot exhaust the EMR database connection pool, and any
+     * post-failure family revocation runs strictly after Phase 3 rolls back and releases row locks.</p>
      */
     public Map<String, Object> exchangeToken(TokenRequest request, String correlationId) {
         // Phase 1 (short read-only DB TX): load enabled config + client metadata.
@@ -710,20 +822,41 @@ public class SmartAuthorizationService {
         verifyClientCredentialsOutsideTx(candidate, request);
 
         // Phase 3 (short read-write DB TX): re-check live config/client and perform grant exchange.
-        return executeInTransaction(false, () -> {
-            SmartPlatformConfig liveConfig = requireEnabledSmartConfig();
-            String liveBaseUrl = resolveFhirBaseUrl(liveConfig, request.requestBaseUrl());
-            SmartClient liveClient = clientDao.findByClientId(candidate.client().getClientId())
-                    .filter(SmartClient::isEnabled)
-                    .orElseThrow(() -> new SmartProtocolException(401, ERR_INVALID_CLIENT, "Unknown SMART client"));
-            if ("authorization_code".equals(request.grantType())) {
-                return handleAuthorizationCodeGrant(liveConfig, liveBaseUrl, liveClient, request, correlationId);
-            }
-            if ("refresh_token".equals(request.grantType())) {
-                return handleRefreshTokenGrant(liveConfig, liveBaseUrl, liveClient, request, correlationId);
-            }
-            throw new SmartProtocolException(400, "unsupported_grant_type", "Unsupported grant_type");
-        });
+        try {
+            return executeInTransaction(false, () -> {
+                SmartPlatformConfig liveConfig = requireEnabledSmartConfig();
+                String liveBaseUrl = resolveFhirBaseUrl(liveConfig, request.requestBaseUrl());
+                SmartClient liveClient = clientDao.findByClientId(candidate.client().getClientId())
+                        .filter(SmartClient::isEnabled)
+                        .orElseThrow(() -> new SmartProtocolException(
+                                401, ERR_INVALID_CLIENT, "Unknown SMART client"));
+                if (!sameClientCredentials(candidate.client(), liveClient)) {
+                    throw new SmartProtocolException(
+                            401, ERR_INVALID_CLIENT, "SMART client credentials changed during authentication");
+                }
+                if ("authorization_code".equals(request.grantType())) {
+                    return handleAuthorizationCodeGrant(liveConfig, liveBaseUrl, liveClient, request, correlationId);
+                }
+                if ("refresh_token".equals(request.grantType())) {
+                    return handleRefreshTokenGrant(liveConfig, liveBaseUrl, liveClient, request, correlationId);
+                }
+                throw new SmartProtocolException(400, "unsupported_grant_type", "Unsupported grant_type");
+            });
+        } catch (PostRollbackRevocationException revoke) {
+            // Phase 3 has rolled back and released all InnoDB locks; safe to revoke family in REQUIRES_NEW.
+            replayProtectionService.revokeGrantAndFamily(
+                    revoke.grantId, revoke.refreshFamilyId, revoke.reason, revoke.now);
+            recordAudit(revoke.providerNo, revoke.demographicNo, revoke.operation,
+                    revoke.clientId, OUTCOME_DENIED, revoke.correlationId, revoke.reason);
+            throw new SmartProtocolException(400, ERR_INVALID_GRANT, revoke.publicMessage);
+        }
+    }
+
+    private static boolean sameClientCredentials(SmartClient before, SmartClient after) {
+        return Objects.equals(before.getAuthMethod(), after.getAuthMethod())
+                && Objects.equals(before.getClientSecretHash(), after.getClientSecretHash())
+                && Objects.equals(before.getJwksUri(), after.getJwksUri())
+                && Objects.equals(before.getJwksJson(), after.getJwksJson());
     }
 
     private <T> T executeInTransaction(boolean readOnly, Supplier<T> action) {
@@ -915,14 +1048,13 @@ public class SmartAuthorizationService {
                 grantExp,
                 now);
         if (activated != 1) {
-            revokeEntireGrant(auth, "CONCURRENT_REVOCATION", now);
-            recordAudit(auth.getProviderNo(), auth.getDemographicNo(), OP_TOKEN_EXCHANGE,
-                    client.getClientId(), OUTCOME_DENIED, correlationId, "CONCURRENT_REVOCATION");
-            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Authorization grant was concurrently revoked");
+            throw new PostRollbackRevocationException(
+                    auth, client.getClientId(), OP_TOKEN_EXCHANGE, correlationId,
+                    "CONCURRENT_REVOCATION", "Authorization grant was concurrently revoked", now);
         }
 
-        recordAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
-                client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
+        recordSuccessAuditAfterCommit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
+                client.getClientId(), correlationId);
         return buildTokenResponse(auth, fhirBaseUrl, rawAccessToken, rawRefreshToken, now, accessExp);
     }
 
@@ -989,17 +1121,6 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token already rotated");
         }
 
-        // Atomic locking current-read CAS on prior (bypassing Hibernate L1 cache and MariaDB
-        // REPEATABLE READ snapshots) guarantees any overlapping revocation aborts rotation
-        // before inserting a rotated child grant.
-        int stillRotated = authorizationDao.confirmRotatedNotRevokedAtomically(prior.getId(), now);
-        if (stillRotated != 1 || !isNativeAccountLive(prior.getSecurityNo(), prior.getProviderNo())) {
-            revokeEntireGrant(prior, "CONCURRENT_REVOCATION", now);
-            recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATE",
-                    client.getClientId(), OUTCOME_DENIED, correlationId, "CONCURRENT_REVOCATION");
-            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh grant was concurrently revoked");
-        }
-
         long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
         String newAccessToken = SmartSecretHasher.generateOpaqueToken();
@@ -1027,10 +1148,24 @@ public class SmartAuthorizationService {
         next.setCreatedAt(now);
         next.setLastUpdateUser(prior.getProviderNo());
         next.setLastUpdateDate(now);
-        authorizationDao.persist(next);
 
-        recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
-                client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
+        // Persist and flush `next` (status = ACTIVE) BEFORE locking `prior` (status = ROTATED) so
+        // refresh rotation and concurrent revocations acquire secondary-index locks in identical
+        // ascending ('ACTIVE' -> 'ROTATED') order without AB-BA deadlocks. On failure, throwing
+        // PostRollbackRevocationException rolls back `next` and releases all InnoDB locks BEFORE
+        // the outer exchangeToken() invokes REQUIRES_NEW revokeGrantAndFamily.
+        authorizationDao.persist(next);
+        authorizationDao.flush();
+
+        int stillRotated = authorizationDao.confirmRotatedNotRevokedAtomically(prior.getId(), now);
+        if (stillRotated != 1 || !isNativeAccountLive(prior.getSecurityNo(), prior.getProviderNo())) {
+            throw new PostRollbackRevocationException(
+                    prior, client.getClientId(), "SMART_REFRESH_ROTATE", correlationId,
+                    "CONCURRENT_REVOCATION", "Refresh grant was concurrently revoked", now);
+        }
+
+        recordSuccessAuditAfterCommit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
+                client.getClientId(), correlationId);
         return buildTokenResponse(next, fhirBaseUrl, newAccessToken, newRefreshToken, now, accessExp);
     }
 
@@ -1175,6 +1310,27 @@ public class SmartAuthorizationService {
         if (auditService != null) {
             auditService.record(providerNo, demographicNo, op, "SMART_SERVER", clientId, outcome, corrId, errCat);
         }
+    }
+
+    private void recordSuccessAuditAfterCommit(
+            String providerNo,
+            Integer demographicNo,
+            String op,
+            String clientId,
+            String corrId) {
+        if (auditService == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    recordAudit(providerNo, demographicNo, op, clientId, OUTCOME_SUCCESS, corrId, null);
+                }
+            });
+            return;
+        }
+        recordAudit(providerNo, demographicNo, op, clientId, OUTCOME_SUCCESS, corrId, null);
     }
 
     private static List<String> parseRedirectUris(String json) {

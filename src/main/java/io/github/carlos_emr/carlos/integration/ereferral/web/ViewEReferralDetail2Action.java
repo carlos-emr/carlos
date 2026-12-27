@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
@@ -43,11 +44,12 @@ import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code GET /ereferral/viewDetail}: read-only clinician view showing referral details, SDC
  * {@code QuestionnaireResponse} records, communication thread, and consolidated PDF print link
- * ({@code _con r} + #3903 patient chart {@code _demographic r}).
+ * ({@code _con r} or {@code _ereferral r} + #3903 patient chart {@code _demographic r} + CAISI).
  *
  * @since 2026-12-21
  */
@@ -60,6 +62,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralQuestionnaireResponseDao qrDao;
+    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
 
@@ -70,6 +73,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(EReferralRequestDao.class),
                 SpringUtils.getBean(EReferralCommunicationDao.class),
                 SpringUtils.getBean(EReferralQuestionnaireResponseDao.class));
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
     public ViewEReferralDetail2Action(
@@ -83,6 +87,12 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
+    }
+
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getServiceRequestId() {
@@ -100,8 +110,10 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
+        if (!hasGlobalRead) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -123,9 +135,11 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (!SmartPrivileges.hasPatientChartAccess(
-                securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
         }
 
         List<EReferralCommunication> comms = entity.isRevoked()
@@ -137,8 +151,24 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralRequest", entity);
         request.setAttribute("ereferralCommunications", comms);
         request.setAttribute("ereferralQuestionnaires", qrs);
-        request.setAttribute("ereferralCanWrite",
-                Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        String demoStr = String.valueOf(entity.getDemographicNo());
+        boolean canWrite = (securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
+                    || securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null))
+                && (securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, demoStr)
+                    || securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, demoStr));
+        request.setAttribute("ereferralCanWrite", Boolean.valueOf(canWrite));
         return SUCCESS;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

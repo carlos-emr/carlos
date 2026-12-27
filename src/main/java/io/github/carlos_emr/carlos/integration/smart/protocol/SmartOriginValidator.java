@@ -260,7 +260,19 @@ public class SmartOriginValidator {
             }
             if (b0 == 0x00 && b1 == 0x64
                     && (raw[2] & 0xFF) == 0xFF && (raw[3] & 0xFF) == 0x9B
-                    && isAllZero(raw, 4, 12)) {
+                    && (isAllZero(raw, 4, 12) || (raw[4] == 0x00 && (raw[5] & 0xFF) == 0x01))) {
+                return true;
+            }
+            if (b0 == 0x20 && b1 == 0x01
+                    && (((raw[2] & 0xFF) == 0x00 && (raw[3] & 0xFF) == 0x00)
+                            || ((raw[2] & 0xFF) == 0x0D && (raw[3] & 0xFF) == 0xB8))) {
+                return true;
+            }
+            if (b0 == 0x01 && b1 == 0x00 && isAllZero(raw, 2, 8)) {
+                return true;
+            }
+            if (isAllZero(raw, 0, 8) && (raw[8] & 0xFF) == 0xFF && (raw[9] & 0xFF) == 0xFF
+                    && raw[10] == 0 && raw[11] == 0) {
                 return true;
             }
             if (isAllZero(raw, 0, 12)) {

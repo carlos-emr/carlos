@@ -24,13 +24,10 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
-import jakarta.persistence.PersistenceException;
-import java.sql.SQLException;
-import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Persistence DAO for single-use {@code private_key_jwt} {@code jti} replay prevention
@@ -50,61 +47,32 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
      * seen (replay detected). Non-constraint database errors propagate so callers fail closed with
      * HTTP 503 rather than masking outages as replay.
      *
+     * <p>Uses {@code INSERT IGNORE} within the caller's single {@code REQUIRES_NEW} boundary
+     * ({@code Propagation.REQUIRED}) so concurrent duplicate keys never mark the Hibernate
+     * transaction rollback-only or hold two nested JDBC connections.</p>
+     *
      * @param clientId  String OAuth2 client id
      * @param jtiHash   String 64-char hex SHA-256 of the assertion {@code jti}
      * @param expiresAt Instant assertion expiration timestamp
      * @param now       Instant current UTC instant
      * @return boolean {@code true} if newly recorded, {@code false} on replay
      */
-    @org.springframework.transaction.annotation.Transactional(
-            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    @Transactional
     public boolean recordIfFresh(String clientId, String jtiHash, Instant expiresAt, Instant now) {
-        Long existing = entityManager.createQuery(
-                "SELECT COUNT(j) FROM SmartJtiReplay j WHERE j.clientId = :clientId AND j.jtiHash = :jtiHash",
-                Long.class)
+        if (clientId == null || clientId.isBlank() || jtiHash == null || jtiHash.isBlank()
+                || expiresAt == null || now == null) {
+            throw new IllegalArgumentException("SMART JTI replay fields must not be null or blank");
+        }
+        int inserted = entityManager.createNativeQuery(
+                        "INSERT IGNORE INTO fhir_smart_jti_replay "
+                                + "(client_id, jti_hash, expires_at, created_at) "
+                                + "VALUES (:clientId, :jtiHash, :expiresAt, :createdAt)")
                 .setParameter("clientId", clientId)
                 .setParameter("jtiHash", jtiHash)
-                .getSingleResult();
-        if (existing != null && existing > 0L) {
-            return false;
-        }
-        SmartJtiReplay row = new SmartJtiReplay();
-        row.setClientId(clientId);
-        row.setJtiHash(jtiHash);
-        row.setExpiresAt(expiresAt);
-        row.setCreatedAt(now);
-        try {
-            entityManager.persist(row);
-            entityManager.flush();
-            return true;
-        } catch (DataIntegrityViolationException duplicate) {
-            return false;
-        } catch (PersistenceException ex) {
-            if (isIntegrityConstraintViolation(ex)) {
-                return false;
-            }
-            throw ex;
-        }
-    }
-
-    private static boolean isIntegrityConstraintViolation(Throwable throwable) {
-        Throwable current = throwable;
-        int depth = 0;
-        while (current != null && depth++ < 16) {
-            if (current instanceof DataIntegrityViolationException
-                    || current instanceof ConstraintViolationException
-                    || current instanceof SQLIntegrityConstraintViolationException) {
-                return true;
-            }
-            if (current instanceof SQLException sqlEx) {
-                String state = sqlEx.getSQLState();
-                if (state != null && state.startsWith("23")) {
-                    return true;
-                }
-            }
-            current = current.getCause();
-        }
-        return false;
+                .setParameter("expiresAt", Timestamp.from(expiresAt))
+                .setParameter("createdAt", Timestamp.from(now))
+                .executeUpdate();
+        return inserted == 1;
     }
 
     /**

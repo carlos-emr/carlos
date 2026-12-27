@@ -134,11 +134,20 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
 
     private static Map<String, String> flattenSingleParams(HttpServletRequest request) {
         Map<String, String> out = new LinkedHashMap<>();
-        request.getParameterMap().forEach((key, values) -> {
-            if (key != null && values != null && values.length > 0 && values[0] != null) {
+        for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
+            String key = entry.getKey();
+            String[] values = entry.getValue();
+            if (key == null || values == null || values.length == 0) {
+                continue;
+            }
+            if (values.length > 1) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "Duplicate search parameters are not supported");
+            }
+            if (values[0] != null) {
                 out.put(key, values[0]);
             }
-        });
+        }
         return out;
     }
 

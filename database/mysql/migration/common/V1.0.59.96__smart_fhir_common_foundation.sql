@@ -61,12 +61,16 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_launch_context` (
     KEY `idx_fhir_smart_launch_expires` (`expires_at`),
     KEY `idx_fhir_smart_launch_provider` (`provider_no`),
     KEY `idx_fhir_smart_launch_security` (`security_no`),
-    KEY `idx_fhir_smart_launch_oneid` (`oneid_browser_grant_id`)
+    KEY `idx_fhir_smart_launch_oneid` (`oneid_browser_grant_id`),
+    KEY `idx_fhir_smart_launch_client` (`client_id`),
+    KEY `idx_fhir_smart_launch_demo` (`demographic_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- Bind optional target client_id on upgraded Ontario launch context tables as well.
+-- Bind optional target client_id and index client/patient revocations on upgraded Ontario launch tables.
 ALTER TABLE `fhir_smart_launch_context`
-    ADD COLUMN IF NOT EXISTS `client_id` VARCHAR(128) DEFAULT NULL;
+    ADD COLUMN IF NOT EXISTS `client_id` VARCHAR(128) DEFAULT NULL,
+    ADD INDEX IF NOT EXISTS `idx_fhir_smart_launch_client` (`client_id`),
+    ADD INDEX IF NOT EXISTS `idx_fhir_smart_launch_demo` (`demographic_no`);
 
 CREATE TABLE IF NOT EXISTS `fhir_smart_authorization` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
@@ -106,8 +110,15 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_authorization` (
     KEY `idx_fhir_smart_auth_security` (`security_no`, `status`),
     KEY `idx_fhir_smart_auth_provider` (`provider_no`, `status`),
     KEY `idx_fhir_smart_auth_oneid` (`oneid_browser_grant_id`, `status`),
-    KEY `idx_fhir_smart_auth_family` (`refresh_family_id`, `status`)
+    KEY `idx_fhir_smart_auth_family` (`refresh_family_id`, `status`),
+    KEY `idx_fhir_smart_auth_client` (`client_id`, `status`),
+    KEY `idx_fhir_smart_auth_demo` (`demographic_no`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Index client_id and demographic_no revocations on upgraded Ontario tables to avoid table-wide InnoDB gap locks.
+ALTER TABLE `fhir_smart_authorization`
+    ADD INDEX IF NOT EXISTS `idx_fhir_smart_auth_client` (`client_id`, `status`),
+    ADD INDEX IF NOT EXISTS `idx_fhir_smart_auth_demo` (`demographic_no`, `status`);
 
 CREATE TABLE IF NOT EXISTS `fhir_smart_jti_replay` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
@@ -175,8 +186,8 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
     KEY `idx_fhir_smart_audit_corr` (`correlation_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- Backfill only the effective Ontario switch when a canonical fhir_base_url is configured.
--- A previously disabled platform or blank issuer must never become enabled on upgrade.
+-- Backfill only the effective Ontario switch when a canonical HTTPS /fhir/r4 fhir_base_url is configured.
+-- A previously disabled platform or non-canonical/blank issuer must never become enabled on upgrade.
 SET @smart_backfill = IF(
     EXISTS (SELECT 1 FROM information_schema.tables
             WHERE table_schema = DATABASE() AND table_name = 'ereferral_config'),
@@ -185,13 +196,14 @@ SET @smart_backfill = IF(
          refresh_token_ttl_seconds, lastUpdateUser, lastUpdateDate)
      SELECT id,
             CASE WHEN enabled <> 0 AND smart_enabled <> 0
-                      AND fhir_base_url IS NOT NULL AND TRIM(fhir_base_url) <> ''''
+                      AND fhir_base_url IS NOT NULL
+                      AND TRIM(fhir_base_url) REGEXP ''^https://[^[:space:]/?#@]+(/[^[:space:]?#]*)?/fhir/r4/?$''
                  THEN 1 ELSE 0 END,
-            NULLIF(TRIM(fhir_base_url), ''''),
+            NULLIF(TRIM(TRAILING ''/'' FROM TRIM(fhir_base_url)), ''''),
             access_token_ttl_seconds,
             refresh_token_ttl_seconds,
             COALESCE(NULLIF(TRIM(lastUpdateUser), ''''), ''SYSTEM''),
-            COALESCE(lastUpdateDate, CURRENT_TIMESTAMP(3))
+            COALESCE(lastUpdateDate, UTC_TIMESTAMP(3))
      FROM ereferral_config WHERE id = 1
        AND NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
     'DO 0');
@@ -200,7 +212,7 @@ EXECUTE smart_backfill;
 DEALLOCATE PREPARE smart_backfill;
 
 INSERT INTO fhir_smart_config (id, lastUpdateUser, lastUpdateDate)
-SELECT 1, 'SYSTEM', CURRENT_TIMESTAMP(3)
+SELECT 1, 'SYSTEM', UTC_TIMESTAMP(3)
 WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1);
 
 INSERT INTO secObjectName (objectName, description, orgapplicable)

@@ -294,4 +294,117 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
         verifyNoMoreInteractions(smartRevocation);
         verifyNoInteractions(lifecycle);
     }
+
+    @Test
+    @DisplayName("should revoke patient-scoped SMART grants when _all patient lockout row changes")
+    void shouldRevokePatientSmartGrants_whenAllPatientLockoutChanges() throws Exception {
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        request.setParameter("submit", "Add");
+        request.setParameter("roleUserGroup", "_all");
+        request.setParameter("object$Name1", "_demographic$12345");
+        request.setParameter("privilege$Name1$o", "o");
+        ProviderPrivilege2Action allAction = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> lifecycle, () -> smartRevocation,
+                roleName -> {
+                    roleLookups.add(roleName);
+                    return holders;
+                });
+
+        assertThat(allAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(smartRevocation).revokeByDemographicNo(12345, "PATIENT_LOCKOUT_CHANGED");
+        verifyNoMoreInteractions(smartRevocation);
+        assertThat(roleLookups).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should revoke all SMART grants when a global _all security object row changes")
+    void shouldRevokeAllSmartGrants_whenGlobalAllPrivilegeChanges() throws Exception {
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        request.setParameter("buttonUpdate", "Update");
+        request.setParameter("roleUserGroup", "_all");
+        request.setParameter("objectName", "_edoc");
+        request.setParameter("privilege$o", "o");
+        ProviderPrivilege2Action allAction = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> null, () -> smartRevocation, roleName -> holders);
+
+        assertThat(allAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(smartRevocation).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+        verifyNoMoreInteractions(smartRevocation);
+    }
+
+    @Test
+    @DisplayName("should survive SMART revocation lookup and runtime failures while guarding malformed _all object names")
+    void shouldSurviveSmartRevocationFailuresAndMalformedAllObjects_whenPrivilegeChanges() throws Exception {
+        // 1. smartRevocationLookup throws and revokeByProviderNo throws: action still succeeds and notifies ONE ID.
+        holder("101");
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_demographic");
+        ProviderPrivilege2Action failingLookup = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> lifecycle,
+                () -> {
+                    throw new IllegalStateException("smart bean unavailable");
+                },
+                roleName -> holders);
+        assertThat(failingLookup.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var throwingSmart = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("db lock"))
+                .when(throwingSmart).revokeByProviderNo(any(), any());
+        ProviderPrivilege2Action failingProviderRevoke = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> null, () -> throwingSmart, roleName -> holders);
+        assertThat(failingProviderRevoke.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // 2. _all with null smartRevocation collaborator returns cleanly.
+        request.removeAllParameters();
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "_all");
+        request.setParameter("objectName", "_demographic$12345");
+        ProviderPrivilege2Action nullSmartAll = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> lifecycle, () -> null, roleName -> holders);
+        assertThat(nullSmartAll.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // 3a. _all patient-scoped revocation failure is caught and logged safely.
+        org.mockito.Mockito.doThrow(new IllegalStateException("patient revoke err"))
+                .when(throwingSmart).revokeByDemographicNo(eq(12345), any());
+        request.removeAllParameters();
+        request.setParameter("submit", "Add");
+        request.setParameter("roleUserGroup", "_all");
+        request.setParameter("object$Name1", "_demographic$12345");
+        request.setParameter("privilege$Name1$o", "o");
+        ProviderPrivilege2Action throwingPatientAll = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> null, () -> throwingSmart, roleName -> holders);
+        assertThat(throwingPatientAll.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(throwingSmart).revokeByDemographicNo(12345, "PATIENT_LOCKOUT_CHANGED");
+
+        // 3b. _all global revocation failure plus malformed $ suffixes, blank custom Name1, null objectName, and null submit.
+        org.mockito.Mockito.doThrow(new IllegalStateException("global revoke err"))
+                .when(throwingSmart).revokeAll(any());
+        request.removeAllParameters();
+        request.setParameter("submit", "Add");
+        request.setParameter("roleUserGroup", "_all");
+        request.setParameter("object$Name1", "   ");
+        request.setParameter("object$$999", "on");
+        request.setParameter("object$_demographic$", "on");
+        request.setParameter("object$_demographic$abc", "on");
+        request.setParameter("privilege$_demographic$abc$o", "o");
+        ProviderPrivilege2Action throwingAll = new ProviderPrivilege2Action(
+                securityInfoManager, providerPrivilegeService, () -> null, () -> throwingSmart, roleName -> holders);
+        assertThat(throwingAll.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(throwingSmart).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+
+        // _all Delete with missing objectName triggers empty-object-list global revocation; POST with no submit is a no-op.
+        request.removeAllParameters();
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "_all");
+        assertThat(throwingAll.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        request.removeAllParameters();
+        assertThat(throwingAll.execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
 }

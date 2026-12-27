@@ -126,6 +126,44 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
     }
 
     /**
+     * Invalidates unconsumed launch contexts explicitly bound to a target OAuth2 {@code client_id}.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param now      Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateByClientId(String clientId, Instant now) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.clientId = :clientId AND l.consumedAt IS NULL")
+                .setParameter("clientId", clientId.trim())
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Invalidates unconsumed launch contexts bound to a target patient {@code demographic_no}.
+     *
+     * @param demographicNo Integer target patient demographic number
+     * @param now           Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateByDemographicNo(Integer demographicNo, Instant now) {
+        if (demographicNo == null || demographicNo <= 0) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.demographicNo = :demoNo AND l.consumedAt IS NULL")
+                .setParameter("demoNo", demographicNo)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
      * Invalidates all unconsumed launch contexts across the deployment.
      *
      * @param now Instant current UTC instant

@@ -211,16 +211,17 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                         503, "temporarily_unavailable", "Clinical access paused during maintenance");
             }
 
+            Optional<SmartPlatformConfig> enabledConfigOpt = authorizationService.loadEnabledSmartConfig();
+            if (enabledConfigOpt.isEmpty()) {
+                throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
+            }
+
             applyCorsHeaders(request, response);
             if ("OPTIONS".equals(request.getMethod())) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 return;
             }
 
-            Optional<SmartPlatformConfig> enabledConfigOpt = authorizationService.loadEnabledSmartConfig();
-            if (enabledConfigOpt.isEmpty()) {
-                throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
-            }
             SmartPlatformConfig config = enabledConfigOpt.get();
             // Strictly use administrator-configured fhir_base_url; never fall back to request Host header.
             String fhirBaseUrl = authorizationService.resolveFhirBaseUrl(config, null);
@@ -248,6 +249,10 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             } else if (TOKEN_PATH.equals(path)) {
                 requireMethod(request, "POST");
                 response.setHeader("Pragma", "no-cache");
+                if (hasNonBlankQueryString(request)) {
+                    throw new SmartProtocolException(
+                            400, "invalid_request", "Token endpoint parameters must be sent in the POST body");
+                }
                 if (!isFormUrlEncoded(request.getContentType())) {
                     throw new SmartProtocolException(
                             400, "invalid_request", "Token endpoint requires application/x-www-form-urlencoded");
@@ -308,9 +313,15 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         if (!"GET".equals(method) && !"POST".equals(method)) {
             throw new SmartProtocolException(405, "invalid_request", "Only GET and POST are supported");
         }
-        if ("POST".equals(method) && !isFormUrlEncoded(request.getContentType())) {
-            throw new SmartProtocolException(
-                    400, "invalid_request", "POST authorize requires application/x-www-form-urlencoded");
+        if ("POST".equals(method)) {
+            if (hasNonBlankQueryString(request)) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "POST authorize parameters must be sent in the POST body");
+            }
+            if (!isFormUrlEncoded(request.getContentType())) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "POST authorize requires application/x-www-form-urlencoded");
+            }
         }
         if (maintenanceFilter.blocksClinicalAccess(request)) {
             throw new SmartProtocolException(
@@ -665,5 +676,13 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             error.put("correlationId", correlationId);
             JSON.writeValue(body, error);
         }
+    }
+
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "SERVLET_QUERY_STRING",
+            justification = "Inspects query string solely to fail closed with HTTP 400 when OAuth POST secrets are supplied in the URL")
+    private static boolean hasNonBlankQueryString(HttpServletRequest request) {
+        String qs = request.getQueryString();
+        return qs != null && !qs.isBlank();
     }
 }

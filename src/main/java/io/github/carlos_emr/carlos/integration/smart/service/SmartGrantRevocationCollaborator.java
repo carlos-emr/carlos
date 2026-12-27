@@ -25,12 +25,24 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.function.IntSupplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Lazy revocation collaborator wired into all seven CARLOS account and Ontario
@@ -45,10 +57,16 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class SmartGrantRevocationCollaborator {
 
+    private static final int MAX_LOCK_RETRY_ATTEMPTS = 3;
+
     private final SmartFeatureAvailability availability;
     private final SmartAuthorizationDao authorizationDao;
     private final SmartLaunchContextDao launchContextDao;
     private final Clock clock;
+    private SmartClientDao clientDao;
+    private SmartAuthorizationService authorizationService;
+    private SmartJwtAssertionVerifier jwtAssertionVerifier;
+    private PlatformTransactionManager transactionManager;
 
     /**
      * Constructs the SMART revocation collaborator.
@@ -69,6 +87,30 @@ public class SmartGrantRevocationCollaborator {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    /** Injects optional {@link SmartClientDao} to serialize per-client revocations with consent issuance. */
+    @Autowired(required = false)
+    public void setClientDao(SmartClientDao clientDao) {
+        this.clientDao = clientDao;
+    }
+
+    /** Injects optional {@link SmartAuthorizationService} to evict in-memory staged consents on revocation. */
+    @Autowired(required = false)
+    public void setAuthorizationService(SmartAuthorizationService authorizationService) {
+        this.authorizationService = authorizationService;
+    }
+
+    /** Injects optional {@link SmartJwtAssertionVerifier} to evict cached remote JWKS on client revocation. */
+    @Autowired(required = false)
+    public void setJwtAssertionVerifier(SmartJwtAssertionVerifier jwtAssertionVerifier) {
+        this.jwtAssertionVerifier = jwtAssertionVerifier;
+    }
+
+    /** Injects optional {@link PlatformTransactionManager} to retry transient InnoDB lock/deadlock failures cleanly. */
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
     /**
      * Revokes all SMART authorizations and unconsumed launch handles for a {@code security_no}.
      *
@@ -76,14 +118,15 @@ public class SmartGrantRevocationCollaborator {
      * @param reason     String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeBySecurityNo(Integer securityNo, String reason) {
         if (securityNo == null) {
             return 0;
         }
-        Instant now = clock.instant();
-        launchContextDao.invalidateBySecurityNo(securityNo, now);
-        return authorizationDao.revokeBySecurityNo(securityNo, safeReason(reason), now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            launchContextDao.invalidateBySecurityNo(securityNo, now);
+            return authorizationDao.revokeBySecurityNo(securityNo, safeReason(reason), now);
+        });
     }
 
     /**
@@ -93,15 +136,16 @@ public class SmartGrantRevocationCollaborator {
      * @param reason     String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeByProviderNo(String providerNo, String reason) {
         if (providerNo == null || providerNo.isBlank()) {
             return 0;
         }
-        Instant now = clock.instant();
         String trimmed = providerNo.trim();
-        launchContextDao.invalidateByProviderNo(trimmed, now);
-        return authorizationDao.revokeByProviderNo(trimmed, safeReason(reason), now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            launchContextDao.invalidateByProviderNo(trimmed, now);
+            return authorizationDao.revokeByProviderNo(trimmed, safeReason(reason), now);
+        });
     }
 
     /**
@@ -111,47 +155,97 @@ public class SmartGrantRevocationCollaborator {
      * @param reason              String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeByOneIdBrowserGrantId(Long oneIdBrowserGrantId, String reason) {
         if (oneIdBrowserGrantId == null) {
             return 0;
         }
-        Instant now = clock.instant();
-        launchContextDao.invalidateByOneIdBrowserGrantId(oneIdBrowserGrantId, now);
-        return authorizationDao.revokeByOneIdBrowserGrantId(oneIdBrowserGrantId, safeReason(reason), now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            launchContextDao.invalidateByOneIdBrowserGrantId(oneIdBrowserGrantId, now);
+            return authorizationDao.revokeByOneIdBrowserGrantId(oneIdBrowserGrantId, safeReason(reason), now);
+        });
     }
 
     /**
-     * Revokes all active SMART authorizations belonging to a specific OAuth2 {@code client_id}.
+     * Revokes all active SMART authorizations, invalidates client-bound launch contexts, evicts
+     * staged in-memory consents, and evicts cached remote JWKS belonging to a specific OAuth2
+     * {@code client_id}.
      *
      * @param clientId String OAuth2 client identifier
      * @param reason   String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeByClientId(String clientId, String reason) {
         if (clientId == null || clientId.isBlank()) {
             return 0;
         }
-        Instant now = clock.instant();
-        return authorizationDao.revokeByClientId(clientId.trim(), safeReason(reason), now);
+        String trimmed = clientId.trim();
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            if (clientDao != null) {
+                clientDao.findByClientIdWithLock(trimmed, LockModeType.PESSIMISTIC_WRITE);
+            }
+            if (authorizationService != null) {
+                authorizationService.invalidatePendingConsentsByClientId(trimmed);
+            }
+            launchContextDao.invalidateByClientId(trimmed, now);
+            int revoked = authorizationDao.revokeByClientId(trimmed, safeReason(reason), now);
+            runAfterCommitOrNow(() -> {
+                if (authorizationService != null) {
+                    authorizationService.invalidatePendingConsentsByClientId(trimmed);
+                }
+                if (jwtAssertionVerifier != null) {
+                    jwtAssertionVerifier.invalidateClientJwks(trimmed);
+                }
+            });
+            return revoked;
+        });
+    }
+
+    /**
+     * Revokes all active SMART authorizations and unconsumed launch contexts bound to a specific
+     * patient {@code demographic_no} (e.g. when a global {@code _all} patient lockout is applied).
+     *
+     * @param demographicNo Integer target patient demographic number
+     * @param reason        String non-PHI revocation reason token
+     * @return int number of revoked SMART authorization rows
+     */
+    public int revokeByDemographicNo(Integer demographicNo, String reason) {
+        if (demographicNo == null || demographicNo <= 0) {
+            return 0;
+        }
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            if (authorizationService != null) {
+                authorizationService.invalidatePendingConsentsByDemographicNo(demographicNo);
+            }
+            launchContextDao.invalidateByDemographicNo(demographicNo, now);
+            int revoked = authorizationDao.revokeByDemographicNo(demographicNo, safeReason(reason), now);
+            runAfterCommitOrNow(() -> {
+                if (authorizationService != null) {
+                    authorizationService.invalidatePendingConsentsByDemographicNo(demographicNo);
+                }
+            });
+            return revoked;
+        });
     }
 
     /**
      * Invalidates unconsumed EHR launch handles and revokes session-bound (non-{@code offline_access})
-     * SMART authorizations for a clinician login upon explicit CARLOS logout.
+     * SMART authorizations for a clinician login upon explicit CARLOS logout or session expiration.
      *
      * @param securityNo Integer CARLOS {@code security.security_no}
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeNativeSessionOnLogout(Integer securityNo) {
         if (securityNo == null) {
             return 0;
         }
-        Instant now = clock.instant();
-        launchContextDao.invalidateBySecurityNo(securityNo, now);
-        return authorizationDao.revokeNonOfflineBySecurityNo(securityNo, "CLINICIAN_LOGOUT", now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            launchContextDao.invalidateBySecurityNo(securityNo, now);
+            return authorizationDao.revokeNonOfflineBySecurityNo(securityNo, "CLINICIAN_LOGOUT", now);
+        });
     }
 
     /**
@@ -161,11 +255,53 @@ public class SmartGrantRevocationCollaborator {
      * @param reason String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeAll(String reason) {
-        Instant now = clock.instant();
-        launchContextDao.invalidateAll(now);
-        return authorizationDao.revokeAll(safeReason(reason), now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            if (authorizationService != null) {
+                authorizationService.invalidateAllPendingConsents();
+            }
+            launchContextDao.invalidateAll(now);
+            int revoked = authorizationDao.revokeAll(safeReason(reason), now);
+            runAfterCommitOrNow(() -> {
+                if (authorizationService != null) {
+                    authorizationService.invalidateAllPendingConsents();
+                }
+            });
+            return revoked;
+        });
+    }
+
+    private int executeRevocationWithRetry(IntSupplier action) {
+        if (transactionManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            return action.getAsInt();
+        }
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                int[] revoked = new int[1];
+                txTemplate.executeWithoutResult(status -> revoked[0] = action.getAsInt());
+                return revoked[0];
+            } catch (ConcurrencyFailureException | PessimisticLockException | LockTimeoutException ex) {
+                if (attempt >= MAX_LOCK_RETRY_ATTEMPTS) {
+                    throw ex;
+                }
+            }
+        }
+    }
+
+    private static void runAfterCommitOrNow(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
+        }
+        action.run();
     }
 
     /**
@@ -175,16 +311,17 @@ public class SmartGrantRevocationCollaborator {
      * @param reason String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeAllOneIdBacked(String reason) {
-        Instant now = clock.instant();
-        launchContextDao.invalidateAllOneIdBacked(now);
-        return authorizationDao.revokeAllOneIdBacked(safeReason(reason), now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            launchContextDao.invalidateAllOneIdBacked(now);
+            return authorizationDao.revokeAllOneIdBacked(safeReason(reason), now);
+        });
     }
 
     /**
      * Atomically revokes a provider's ONE ID browser grants, queued tokens, and ONE ID-backed SMART
-     * authorizations in one {@code @Transactional} boundary when a UAO authority is deactivated.
+     * authorizations in one transaction boundary when a UAO authority is deactivated.
      *
      * @param browserGrantDao OneIdBrowserGrantDao optional ONE ID grant DAO
      * @param cleanupQueueDao OneIdTokenCleanupQueueDao optional ONE ID cleanup queue DAO
@@ -193,7 +330,6 @@ public class SmartGrantRevocationCollaborator {
      * @param uaoUpi          String deactivated UAO UPI
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
     public int revokeOnUaoDeactivation(
             OneIdBrowserGrantDao browserGrantDao,
             OneIdTokenCleanupQueueDao cleanupQueueDao,
@@ -203,16 +339,18 @@ public class SmartGrantRevocationCollaborator {
         if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
             return 0;
         }
-        Instant now = clock.instant();
         String trimmed = providerNo.trim();
-        if (browserGrantDao != null && deploymentBytes != null && uaoUpi != null) {
-            browserGrantDao.revokeByDeploymentProviderAndUao(deploymentBytes, trimmed, uaoUpi, now);
-        }
-        if (cleanupQueueDao != null && deploymentBytes != null && uaoUpi != null) {
-            cleanupQueueDao.transitionHeldToPendingByRevokedProviderAndUao(deploymentBytes, trimmed, uaoUpi, now);
-        }
-        launchContextDao.invalidateOneIdBackedByProviderNo(trimmed, now);
-        return authorizationDao.revokeOneIdBackedByProviderNo(trimmed, "ONEID_UAO_DEACTIVATED", now);
+        return executeRevocationWithRetry(() -> {
+            Instant now = clock.instant();
+            if (browserGrantDao != null && deploymentBytes != null && uaoUpi != null) {
+                browserGrantDao.revokeByDeploymentProviderAndUao(deploymentBytes, trimmed, uaoUpi, now);
+            }
+            if (cleanupQueueDao != null && deploymentBytes != null && uaoUpi != null) {
+                cleanupQueueDao.transitionHeldToPendingByRevokedProviderAndUao(deploymentBytes, trimmed, uaoUpi, now);
+            }
+            launchContextDao.invalidateOneIdBackedByProviderNo(trimmed, now);
+            return authorizationDao.revokeOneIdBackedByProviderNo(trimmed, "ONEID_UAO_DEACTIVATED", now);
+        });
     }
 
     private static String safeReason(String reason) {

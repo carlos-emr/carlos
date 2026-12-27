@@ -24,10 +24,12 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -35,10 +37,11 @@ import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code POST /admin/smart/revokeGrants}: POST-only admin mutator revoking active SMART-on-FHIR
- * tokens and unconsumed launches by provider or across the clinic ({@code _admin.smart w}).
+ * tokens and unconsumed launches by client, provider, or across the clinic ({@code _admin.smart w}).
  *
  * @since 2026-12-21
  */
@@ -48,6 +51,7 @@ public class RevokeSmartGrants2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartGrantRevocationCollaborator revocationCollaborator;
+    private transient SmartAuditService auditService;
 
     private String targetProviderNo;
     private String targetClientId;
@@ -57,6 +61,21 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             SmartGrantRevocationCollaborator revocationCollaborator) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.revocationCollaborator = Objects.requireNonNull(revocationCollaborator, "revocationCollaborator");
+        this.auditService = resolveOptionalBean(SmartAuditService.class);
+    }
+
+    /** Injects optional {@link SmartAuditService} for PHIPA administrative revocation auditing. */
+    @Autowired(required = false)
+    public void setAuditService(SmartAuditService auditService) {
+        this.auditService = auditService;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     @StrutsParameter
@@ -84,16 +103,27 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             return NONE;
         }
 
+        String actor = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         if (targetClientId != null && !targetClientId.isBlank()) {
-            revocationCollaborator.revokeByClientId(targetClientId.trim(), "ADMIN_SMART_CLIENT_REVOKE");
+            String trimmedClient = targetClientId.trim();
+            revocationCollaborator.revokeByClientId(trimmedClient, "ADMIN_SMART_CLIENT_REVOKE");
+            recordAudit(actor, "ADMIN_SMART_CLIENT_REVOKE", trimmedClient);
         } else if (targetProviderNo != null && !targetProviderNo.isBlank()) {
             revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
+            recordAudit(actor, "ADMIN_SMART_REVOKE", null);
         } else {
             revocationCollaborator.revokeAll("ADMIN_SMART_REVOKE_ALL");
+            recordAudit(actor, "ADMIN_SMART_REVOKE_ALL", null);
         }
 
         redirectToClients(request, response);
         return NONE;
+    }
+
+    private void recordAudit(String actorProviderNo, String operation, String clientId) {
+        if (auditService != null) {
+            auditService.record(actorProviderNo, null, operation, "ADMIN", clientId, "SUCCESS", null, null);
+        }
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

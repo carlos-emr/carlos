@@ -126,16 +126,26 @@ public class SmartExpiryService implements ServletContextAware {
             return;
         }
         Instant now = clock.instant();
+        runIsolatedCleanup(() -> drainBoundedBatches(
+                () -> jtiReplayDao.deleteExpiredBeforeBatch(now, BATCH_SIZE)));
+        Instant launchCutoff = now.minus(Duration.ofHours(1));
+        runIsolatedCleanup(() -> drainBoundedBatches(
+                () -> launchContextDao.deleteExpiredBeforeBatch(launchCutoff, BATCH_SIZE)));
+        Instant authCutoff = now.minus(Duration.ofDays(7));
+        runIsolatedCleanup(() -> drainBoundedBatches(
+                () -> authorizationDao.deleteExpiredBeforeBatch(authCutoff, BATCH_SIZE)));
+        if (signingKeyDao != null && !maintenance.isClinicalAccessBlocked()) {
+            Instant keyCutoff = now.minus(RETIRED_KEY_GRACE_WINDOW);
+            runIsolatedCleanup(() -> runInShortTx(() -> signingKeyDao.deactivateRetiredBefore(keyCutoff, now)));
+        }
+    }
+
+    private void runIsolatedCleanup(Runnable step) {
+        if (maintenance.isClinicalAccessBlocked()) {
+            return;
+        }
         try {
-            drainBoundedBatches(() -> jtiReplayDao.deleteExpiredBeforeBatch(now, BATCH_SIZE));
-            Instant launchCutoff = now.minus(Duration.ofHours(1));
-            drainBoundedBatches(() -> launchContextDao.deleteExpiredBeforeBatch(launchCutoff, BATCH_SIZE));
-            Instant authCutoff = now.minus(Duration.ofDays(7));
-            drainBoundedBatches(() -> authorizationDao.deleteExpiredBeforeBatch(authCutoff, BATCH_SIZE));
-            if (signingKeyDao != null) {
-                Instant keyCutoff = now.minus(RETIRED_KEY_GRACE_WINDOW);
-                runInShortTx(() -> signingKeyDao.deactivateRetiredBefore(keyCutoff, now));
-            }
+            step.run();
         } catch (RuntimeException failure) {
             // Scheduled cleanup must not propagate uncaught exceptions or log sensitive SQL/PHI details.
             LOG.warn("SMART scheduled expiry sweep deferred ({})", failure.getClass().getName());
@@ -169,6 +179,8 @@ public class SmartExpiryService implements ServletContextAware {
         }
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setTimeout(BATCH_TX_TIMEOUT_SECONDS);
-        return template.execute(status -> work.getAsInt());
+        int[] deleted = new int[1];
+        template.executeWithoutResult(status -> deleted[0] = work.getAsInt());
+        return deleted[0];
     }
 }

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "a8bb29141ab2058b9fbb3b753d804d148ab950754b6a4acef73bfc356b1c07ce",
+ "migration_sha256": "aeb7daf4c091cf0f746dd830cc5620b70118f7daec12375b26c9cc154436fa9e",
  "province": "on",
  "schema": {
   "checks": [
@@ -147165,6 +147165,50 @@
    ],
    [
     "fhir_smart_authorization",
+    "idx_fhir_smart_auth_client",
+    1,
+    1,
+    "client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_client",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_demo",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
+    "idx_fhir_smart_auth_demo",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
     "idx_fhir_smart_auth_expires",
     1,
     1,
@@ -147389,6 +147433,28 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_launch_context",
+    "idx_fhir_smart_launch_client",
+    1,
+    1,
+    "client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_launch_context",
+    "idx_fhir_smart_launch_demo",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",

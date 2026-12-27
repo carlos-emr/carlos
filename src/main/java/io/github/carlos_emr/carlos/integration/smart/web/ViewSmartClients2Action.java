@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -78,13 +79,18 @@ public class ViewSmartClients2Action extends ActionSupport {
             return NONE;
         }
 
-        List<SmartClient> clients = adminService.listClients(loggedInInfo);
-        request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
-        request.setAttribute("smartClients", clients);
-        request.setAttribute("smartSigningKeys", adminService.listActiveSigningKeys(loggedInInfo));
-        request.setAttribute("smartConfig", adminService.platformConfig(loggedInInfo));
-        request.setAttribute("canWriteSmart", Boolean.valueOf(
-                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
-        return SUCCESS;
+        try {
+            List<SmartClient> clients = adminService.listClients(loggedInInfo);
+            request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
+            request.setAttribute("smartClients", clients);
+            request.setAttribute("smartSigningKeys", adminService.listActiveSigningKeys(loggedInInfo));
+            request.setAttribute("smartConfig", adminService.platformConfig(loggedInInfo));
+            request.setAttribute("canWriteSmart", Boolean.valueOf(
+                    securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
+            return SUCCESS;
+        } catch (SmartProtocolException ex) {
+            response.sendError(ex.getHttpStatus());
+            return NONE;
+        }
     }
 }

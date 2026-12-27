@@ -28,6 +28,7 @@ import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.function.Function;
@@ -174,45 +175,62 @@ public class ProviderPrivilege2Action extends ActionSupport {
             if (msg != null && !msg.isEmpty()) {
                 request.setAttribute(MESSAGE_ATTRIBUTE, msg);
             }
-            notifyOneIdLifecycle(outcome.changedRoleUserGroup(), loggedInInfo, request.getRemoteAddr());
+            notifyOneIdLifecycle(
+                    outcome.changedRoleUserGroup(),
+                    outcome.changedObjectNames(),
+                    loggedInInfo,
+                    request.getRemoteAddr());
         }
 
         return SUCCESS;
     }
 
     /**
-     * What a write said and, when it changed a row, the privilege-row owner it changed.
+     * What a write said and, when it changed a row, the privilege-row owner and security objects it
+     * changed.
      *
      * @param message              String the status message for the page, possibly empty
      * @param changedRoleUserGroup String the {@code roleUserGroup} whose rows changed, or {@code null}
      *                             when the request named no write or the service changed nothing
+     * @param changedObjectNames   List of changed security object names, empty when unchanged
      */
-    private record WriteOutcome(String message, String changedRoleUserGroup) {
+    private record WriteOutcome(
+            String message,
+            String changedRoleUserGroup,
+            List<String> changedObjectNames) {
 
-        static WriteOutcome of(PrivilegeWriteResult result, String roleUserGroup) {
-            return new WriteOutcome(result.message(), result.changed() ? roleUserGroup : null);
+        static WriteOutcome of(PrivilegeWriteResult result, String roleUserGroup, List<String> objectNames) {
+            return new WriteOutcome(
+                    result.message(),
+                    result.changed() ? roleUserGroup : null,
+                    result.changed() && objectNames != null ? List.copyOf(objectNames) : List.of());
         }
     }
 
     /**
-     * Tells ONE ID, after the write has been saved, that privileges changed for the provider or role
-     * the write changed, so their ONE ID grants are checked again.
+     * Tells ONE ID and SMART revocation, after the write has been saved, that privileges changed
+     * for the provider, role, or {@code _all} wildcard target so active grants are re-evaluated.
      *
      * <p>A privilege row belongs to one provider, named by provider number (the page's
-     * {@code roleUserGroup1}), or to a role, named by role name ({@code roleUserGroup}). Both
-     * readings are sent: the value as a provider number, and every provider who holds a role of that
-     * name. A value that names no linked provider changes nothing in ONE ID. Only Ontario billing
-     * regions with the lifecycle service wired take part.</p>
+     * {@code roleUserGroup1}), to a role, named by role name ({@code roleUserGroup}), or to the
+     * global {@code _all} pseudo-role. For {@code _all}, patient-scoped objects
+     * ({@code <object>$<demographicNo>}) revoke SMART grants and launches for each affected patient,
+     * while non-patient-scoped global objects revoke all clinic SMART grants.</p>
      *
      * <p>The privilege change has already committed, so a failure here must not turn it into an
      * error page, and one provider's failure must not stop the others being told. Each failure is
      * logged by exception class name only, as {@link OneIdProviderChangeInterceptor} does.</p>
      *
-     * @param roleUserGroup String the provider number or role name whose rows changed, or {@code null}
-     * @param loggedInInfo  LoggedInInfo the administrator who made the change
-     * @param remoteIp      String the administrator's address
+     * @param roleUserGroup      String the provider number, role name, or {@code _all} whose rows changed
+     * @param changedObjectNames List of mutated {@code objectName} values
+     * @param loggedInInfo       LoggedInInfo the administrator who made the change
+     * @param remoteIp           String the administrator's address
      */
-    private void notifyOneIdLifecycle(String roleUserGroup, LoggedInInfo loggedInInfo, String remoteIp) {
+    private void notifyOneIdLifecycle(
+            String roleUserGroup,
+            List<String> changedObjectNames,
+            LoggedInInfo loggedInInfo,
+            String remoteIp) {
         String target = StringUtils.trimToNull(roleUserGroup);
         if (target == null) {
             return;
@@ -232,6 +250,11 @@ public class ProviderPrivilege2Action extends ActionSupport {
                     failure.getClass().getName());
         }
         if (oneIdLifecycle == null && smartRevocation == null) {
+            return;
+        }
+        if (com.google.common.base.Ascii.equalsIgnoreCase(
+                io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.EVERYONE, target)) {
+            revokeSmartForEveryoneTarget(smartRevocation, changedObjectNames);
             return;
         }
         Set<String> providerNos = new LinkedHashSet<>();
@@ -272,6 +295,59 @@ public class ProviderPrivilege2Action extends ActionSupport {
         }
     }
 
+    private static void revokeSmartForEveryoneTarget(
+            SmartGrantRevocationCollaborator smartRevocation,
+            List<String> changedObjectNames) {
+        if (smartRevocation == null) {
+            return;
+        }
+        boolean anyGlobalObject = changedObjectNames == null || changedObjectNames.isEmpty();
+        Set<Integer> affectedDemographics = new LinkedHashSet<>();
+        if (changedObjectNames != null) {
+            for (String objName : changedObjectNames) {
+                Integer demoNo = extractPatientScopeDemographicNo(objName);
+                if (demoNo != null) {
+                    affectedDemographics.add(demoNo);
+                } else {
+                    anyGlobalObject = true;
+                }
+            }
+        }
+        if (anyGlobalObject) {
+            try {
+                smartRevocation.revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+            } catch (RuntimeException failure) {
+                LOG.error("Privilege change saved, but global SMART grant revocation failed: {}",
+                        failure.getClass().getName());
+            }
+            return;
+        }
+        for (Integer demoNo : affectedDemographics) {
+            try {
+                smartRevocation.revokeByDemographicNo(demoNo, "PATIENT_LOCKOUT_CHANGED");
+            } catch (RuntimeException failure) {
+                LOG.error("Privilege change saved, but patient-scoped SMART grant revocation failed: {}",
+                        failure.getClass().getName());
+            }
+        }
+    }
+
+    private static Integer extractPatientScopeDemographicNo(String objectName) {
+        if (objectName == null) {
+            return null;
+        }
+        String trimmed = objectName.trim();
+        int dollar = trimmed.lastIndexOf('$');
+        if (dollar <= 0 || dollar == trimmed.length() - 1) {
+            return null;
+        }
+        String suffix = trimmed.substring(dollar + 1);
+        if (!suffix.matches("^[1-9][0-9]{0,8}$")) {
+            return null;
+        }
+        return Integer.valueOf(suffix);
+    }
+
     private WriteOutcome dispatchWrite(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
         String remoteIp = request.getRemoteAddr();
@@ -282,13 +358,15 @@ public class ProviderPrivilege2Action extends ActionSupport {
             String objectName = request.getParameter("objectName");
             String privilege = collectPrivilegeFlags(request, "privilege");
             String priority = request.getParameter("priority");
+            List<String> objects = objectName != null ? List.of(objectName) : List.of();
             return WriteOutcome.of(providerPrivilegeService.updatePrivilege(
-                    loggedInInfo, roleUserGroup, objectName, privilege, priority, remoteIp, locale), roleUserGroup);
+                    loggedInInfo, roleUserGroup, objectName, privilege, priority, remoteIp, locale),
+                    roleUserGroup, objects);
         }
 
         String submit = request.getParameter("submit");
         if (submit == null) {
-            return new WriteOutcome("", null);
+            return new WriteOutcome("", null, List.of());
         }
 
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
@@ -301,20 +379,25 @@ public class ProviderPrivilege2Action extends ActionSupport {
                 roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup1"));
             }
             List<PrivilegeGrant> grants = collectAddGrants(request);
+            List<String> objects = grants.stream()
+                    .map(PrivilegeGrant::objectName)
+                    .filter(Objects::nonNull)
+                    .toList();
             return WriteOutcome.of(
                     providerPrivilegeService.addPrivileges(loggedInInfo, roleUserGroup, grants, remoteIp, locale),
-                    roleUserGroup);
+                    roleUserGroup, objects);
         }
 
         if ("Delete".equals(submit) || deleteLabel.equals(submit)) {
             String roleUserGroup = request.getParameter(ROLE_USER_GROUP);
             String objectName = request.getParameter("objectName");
+            List<String> objects = objectName != null ? List.of(objectName) : List.of();
             return WriteOutcome.of(
                     providerPrivilegeService.deletePrivilege(loggedInInfo, roleUserGroup, objectName, remoteIp, locale),
-                    roleUserGroup);
+                    roleUserGroup, objects);
         }
 
-        return new WriteOutcome("", null);
+        return new WriteOutcome("", null, List.of());
     }
 
     private static List<PrivilegeGrant> collectAddGrants(HttpServletRequest request) {

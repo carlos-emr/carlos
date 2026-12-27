@@ -54,6 +54,9 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="caseManagementManager" ref="caseManagementManager"/>
+        <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <!-- Ontario eReferral-eConsult DAOs (Batch 11b) -->
@@ -129,6 +132,8 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="demographicDao" ref="demographicDao"/>
+        <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>
+        <property name="caseManagementManager" ref="caseManagementManager"/>
     </bean>
 
     <bean id="eReferralOutboundTransport"
@@ -176,6 +181,7 @@
         <property name="retryDeliveryHandler" ref="eReferralOutboundRetryDeliveryHandler"/>
         <property name="maintenanceActiveSupplier" ref="eReferralMaintenanceActiveSupplier"/>
         <property name="transactionManager" ref="transactionManager"/>
+        <property name="requestDao" ref="eReferralRequestDao"/>
     </bean>
 
     <bean id="eReferralRetryScheduler"

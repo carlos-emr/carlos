@@ -231,8 +231,11 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
                                 + "SET r.workflowKind = :kind, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
-                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE")
+                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE "
+                                + "AND r.workflowKind = :econsult "
+                                + "AND r.status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error')")
                 .setParameter("kind", EReferralRequest.WORKFLOW_EREFERRAL)
+                .setParameter("econsult", EReferralRequest.WORKFLOW_ECONSULT)
                 .setParameter("actor", actorUser)
                 .setParameter("now", now)
                 .setParameter("srId", fhirServiceRequestId)
@@ -246,7 +249,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
                                 + "SET r.status = :status, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
-                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE")
+                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE "
+                                + "AND r.status = 'data-correction-pending'")
                 .setParameter("status", "active")
                 .setParameter("actor", actorUser)
                 .setParameter("now", now)
@@ -263,7 +267,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                                 + "SET r.payloadJson = NULL, r.revoked = TRUE, r.revokedAt = :revokedAt, "
                                 + "r.status = :status, r.taskStatus = :taskStatus, "
                                 + "r.lastUpdateUser = :actor, r.lastUpdateDate = :revokedAt "
-                                + "WHERE r.id = :id")
+                                + "WHERE r.id = :id AND r.revoked = FALSE")
                 .setParameter("revokedAt", revokedAt)
                 .setParameter("status", EReferralRequest.STATUS_REVOKED)
                 .setParameter("taskStatus", "cancelled")

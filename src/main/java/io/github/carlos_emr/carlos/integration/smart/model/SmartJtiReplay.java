@@ -29,6 +29,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
 import java.time.Instant;
 
@@ -38,7 +39,11 @@ import java.time.Instant;
  * @since 2026-12-21
  */
 @Entity
-@Table(name = "fhir_smart_jti_replay")
+@Table(
+        name = "fhir_smart_jti_replay",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uq_fhir_smart_jti_client_hash",
+                columnNames = {"client_id", "jti_hash"}))
 public class SmartJtiReplay extends AbstractModel<Long> implements Serializable {
 
     private static final long serialVersionUID = 1L;
