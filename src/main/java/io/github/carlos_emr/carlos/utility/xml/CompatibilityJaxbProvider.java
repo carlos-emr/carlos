@@ -27,9 +27,12 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.annotation.XmlRootElement;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -141,9 +144,7 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
             Unmarshaller reader = getJAXBContext(elementType).createUnmarshaller();
             var original = reader.getEventHandler();
             reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
-            var factory = BoundedXmlInputFactory.create();
-            String charset = mediaType.getParameters().get(MediaType.CHARSET_PARAMETER);
-            var xml = charset == null ? factory.createXMLStreamReader(stream) : factory.createXMLStreamReader(stream, charset);
+            var xml = openXml(stream, mediaType.getParameters().get(MediaType.CHARSET_PARAMETER));
             try {
                 while (xml.hasNext() && !xml.isStartElement()) {
                     if (xml.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
@@ -158,6 +159,17 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         } catch (JAXBException | XMLStreamException failure) {
             throw buildXmlFailure(failure, true);
         }
+    }
+
+    private static XMLStreamReader openXml(InputStream stream, String charset) throws XMLStreamException {
+        var factory = BoundedXmlInputFactory.create();
+        if (charset == null) return factory.createXMLStreamReader(stream);
+        // Woodstox assumes little-endian for an explicit generic UTF-32 charset.
+        // The JDK decoder honors either BOM and rejects malformed UTF-32 input.
+        if (StandardCharsets.UTF_32.equals(Charset.forName(charset, null))) {
+            return factory.createXMLStreamReader(new InputStreamReader(stream, StandardCharsets.UTF_32.newDecoder()));
+        }
+        return factory.createXMLStreamReader(stream, charset);
     }
 
     private static Object readElement(Unmarshaller reader, XMLStreamReader xml, Class<?> type) throws JAXBException {

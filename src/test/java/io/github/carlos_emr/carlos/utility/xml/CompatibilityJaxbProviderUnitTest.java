@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.lang.annotation.Annotation;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import javax.xml.stream.XMLStreamException;
@@ -47,6 +48,8 @@ import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
@@ -127,6 +130,26 @@ class CompatibilityJaxbProviderUnitTest {
         var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
         assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class,
                 item -> assertThat(item.getBrandName()).isEqualTo("Synthétique"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-32", "utf32", "UTF_32"})
+    void shouldRespectBothByteOrderMarksForGenericUtf32(String charset) {
+        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        String xml = "\uFEFF<?xml version='1.0' encoding='UTF-32'?>"
+                + "<drugs><drug><brandName>Hôpital</brandName></drug></drugs>";
+        for (var order : List.of(StandardCharsets.UTF_32BE, StandardCharsets.UTF_32LE)) {
+            var drugs = (List<?>) readList(DRUGS, media, xml.getBytes(order));
+            assertThat(drugs).as(order.name()).singleElement().isInstanceOfSatisfying(DrugTo1.class,
+                    item -> assertThat(item.getBrandName()).isEqualTo("Hôpital"));
+        }
+    }
+
+    @Test
+    void shouldRejectUtf8WhenTheHeaderDeclaresUtf32() {
+        var media = MediaType.valueOf("application/xml;charset=UTF-32");
+        byte[] xml = "<drugs><drug/></drugs>".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> readList(DRUGS, media, xml)).isInstanceOf(BadRequestException.class);
     }
 
     @Test
