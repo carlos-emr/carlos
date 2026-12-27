@@ -1156,6 +1156,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         private boolean discardOnly;
         private volatile Connection delegate;
         private final Connection pooledConnection;
+        private final long borrowedAt = System.nanoTime();
         private final CarlosDataSource ownerPool;
         private final OwnerState ownerConnections;
         // Native CDS reads use Connector/J directly, outside Hikari's statement list.
@@ -1518,7 +1519,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     if (ownerPool == null || target != pooledConnection) {
                         target.close();
                     } else {
-                        ownerPool.returnPolicy.close(target);
+                        ownerPool.returnPolicy.close(target, borrowedAt);
                     }
                 } catch (SQLException | RuntimeException | Error failure) {
                     if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {

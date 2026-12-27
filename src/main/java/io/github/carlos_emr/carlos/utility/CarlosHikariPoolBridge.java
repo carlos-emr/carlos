@@ -80,6 +80,7 @@ final class CarlosHikariPoolBridge {
     static final class ReturnPolicy implements SQLExceptionOverride {
         // Set when constructing the pool, before the first connection is published.
         private boolean defaultAutoCommit;
+        private boolean testOnBorrow;
         private HikariDataSource pool;
         private final ScopedValue<Boolean> returning = ScopedValue.newInstance();
         private final ScopedValue<WarmCheckout> warmCheckout = ScopedValue.newInstance();
@@ -134,6 +135,10 @@ final class CarlosHikariPoolBridge {
         }
 
         void close(Connection connection) throws SQLException {
+            close(connection, System.nanoTime());
+        }
+
+        void close(Connection connection, long borrowedAt) throws SQLException {
             try {
                 ScopedValue.where(returning, true).call(() -> {
                     if (connection instanceof ProxyConnection && !connection.isClosed()) {
@@ -152,6 +157,14 @@ final class CarlosHikariPoolBridge {
                             return null;
                         }
                         boolean actual = physical.getAutoCommit();
+                        // Hikari starts its 500 ms validation bypass at return, even if the
+                        // session spent minutes idle in application code. An autocommit
+                        // return has no rollback to discover that the server closed it.
+                        if (actual && !testOnBorrow
+                                && System.nanoTime() - borrowedAt >= TimeUnit.MILLISECONDS.toNanos(500)
+                                && !physical.isValid(1) && tryEvict(pool, connection)) {
+                            return null;
+                        }
                         if (!actual) connection.rollback();
                         if (actual != defaultAutoCommit) connection.setAutoCommit(defaultAutoCommit);
                     }
@@ -233,6 +246,7 @@ final class CarlosHikariPoolBridge {
          * restoration before returning the connection to HikariCP.
          */
         Connection guardClose(Connection pooled) {
+            long borrowedAt = System.nanoTime();
             return new ForwardingConnection() {
                 @java.lang.Override
                 Connection connection() {
@@ -241,7 +255,7 @@ final class CarlosHikariPoolBridge {
 
                 @java.lang.Override
                 public void close() throws SQLException {
-                    ReturnPolicy.this.close(pooled);
+                    ReturnPolicy.this.close(pooled, borrowedAt);
                 }
 
                 @java.lang.Override
@@ -475,6 +489,7 @@ final class CarlosHikariPoolBridge {
         config.setLeakDetectionThreshold(settings.leakDetectionThresholdMs());
         config.setAutoCommit(settings.autoCommit());
         returnPolicy.defaultAutoCommit = settings.autoCommit();
+        returnPolicy.testOnBorrow = settings.testOnBorrow();
 
         String isolationName = toTransactionIsolationName(settings.defaultTransactionIsolation());
         if (isolationName != null) {

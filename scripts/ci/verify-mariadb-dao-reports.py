@@ -248,6 +248,7 @@ REQUIRED_CASES = {
         for index in (1, 2, 3)
     },
     "JdbcConnectorMariaDbIntegrationTest": {
+        "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
         "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
@@ -493,7 +494,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
-                          "JdbcConnectorMariaDbIntegrationTest": 47,
+                          "JdbcConnectorMariaDbIntegrationTest": 48,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
                           "AbstractDaoFindAllOrderingIntegrationTest": 6,
                           "CaseManagementIssueDAOIntegrationTest": 21,

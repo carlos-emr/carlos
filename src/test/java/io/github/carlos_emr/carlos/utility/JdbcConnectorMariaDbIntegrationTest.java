@@ -99,6 +99,24 @@ class JdbcConnectorMariaDbIntegrationTest {
         return source;
     }
 
+    @Test
+    void shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease() throws Exception {
+        try (var pool = source(false, "")) {
+            pool.setMaxTotal(1);
+            try (var lease = pool.getConnection()) {
+                try (var statement = lease.createStatement()) {
+                    statement.execute("SET SESSION wait_timeout=1");
+                }
+                Thread.sleep(2_000);
+            }
+            // Reborrow immediately, inside Hikari's validation bypass window.
+            try (var next = pool.getConnection(); var statement = next.createStatement();
+                    var rows = statement.executeQuery("SELECT 1")) {
+                assertThat(rows.next()).isTrue();
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPreserveGeneratedKeysUnicodeBinaryAndBooleanMetadata_forBothConfigurations(boolean legacy) throws Exception {
