@@ -18,6 +18,7 @@ on:
       - 'src/main/java/db/migration/**'
       - 'src/main/java/io/github/carlos_emr/carlos/phone/**'
       - 'scripts/test-patient-alert-migration.py'
+      - 'scripts/test-native-form-history-migrations.py'
       - 'scripts/test-provider-signature-migration.py'
       - 'scripts/schema-contract.py'
       - 'scripts/test-schema-policy-mariadb.py'
@@ -123,6 +124,14 @@ jobs:
           MYSQL_USER: root
           MYSQL_PWD: password
         run: python3 scripts/test-patient-alert-migration.py
+
+      - name: Test native form history creation, preservation and partial-schema refusal
+        if: matrix.province == 'on'
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PWD: password
+        run: python3 scripts/test-native-form-history-migrations.py
 
       - name: Test WorkSafeBC reference migration content and preservation
         if: matrix.province == 'bc'

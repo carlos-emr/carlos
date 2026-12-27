@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/FormEarlierOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.39622641509433,
+    "missedLines": [
+      194,
+      196,
+      197,
+      198,
+      199,
+      200
+    ],
+    "missedBranchLines": [
+      134,
+      149,
+      188,
+      192,
+      193,
+      194,
+      195,
+      196,
+      227,
+      231,
+      234,
+      235,
+      258
+    ],
+    "executableLines": 110,
+    "sourceBlob": "77557a93978c572c744f62ca5add0b4261189d22"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

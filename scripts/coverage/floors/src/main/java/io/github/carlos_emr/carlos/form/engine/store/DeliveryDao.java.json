@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/DeliveryDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 95.87628865979381,
+    "branches": 80.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      73,
+      77
+    ],
+    "executableLines": 23,
+    "sourceBlob": "fc24a2a65bbdaa7bc247cb17e0344e0ae00a646c"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}
