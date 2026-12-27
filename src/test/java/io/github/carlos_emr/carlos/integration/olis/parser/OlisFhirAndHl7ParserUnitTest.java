@@ -1022,11 +1022,12 @@ class OlisFhirAndHl7ParserUnitTest {
         }
     }
 
-    @Test
-    void shouldRefuseAnAmbiguousCard_whenTwoRegisteredSystemsDisagree() {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "A", "AB"})
+    void shouldRefuseAnAmbiguousCard_whenTwoRegisteredSystemsDisagree(String version) {
         String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
         String on = "{\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn\","
-                + " \"value\": \"9999999999AB\"}";
+                + " \"value\": \"9999999999" + version + "\"}";
         String bc = bare.replace("{\"type\"", "{\"system\": "
                 + "\"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\", \"type\"");
         for (String identifiers : List.of(on + "," + bc, bc + "," + on)) {

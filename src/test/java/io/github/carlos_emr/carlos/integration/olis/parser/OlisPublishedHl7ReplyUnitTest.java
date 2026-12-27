@@ -85,6 +85,18 @@ class OlisPublishedHl7ReplyUnitTest {
     }
 
     @Test
+    void shouldKeepOntarioIssuerAndVersion_whenOnlyOneIdentifierHasASingleLetterSuffix() {
+        String versioned = "9999-999-941 a^^^ON^JHN";
+        String bare = "9999999941^^^^JHN";
+        for (String ids : List.of(versioned + "~" + bare, bare + "~" + versioned)) {
+            var card = patientOf(ids);
+            assertThat(card.hin()).isEqualTo("9999999941");
+            assertThat(card.hinVersion()).isEqualTo("A");
+            assertThat(card.hinProvince()).isEqualTo("ON");
+        }
+    }
+
+    @Test
     void shouldAcceptCompatibleRepeats_whenTheIssuerHasAnAliasOrTheVersionIsRepeated() {
         var nl = patientOf("999999994112^^^NF^JHN~999999994112^^^NL^JHN");
         assertThat(nl.hin()).isEqualTo("999999994112");

@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.olis.parser;
 
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,10 +27,11 @@ final class OlisHealthCardIdentifiers {
     void add(String raw, String issuer, String version, boolean fallback) {
         String number = PatientSnapshot.canonicalHin(raw);
         if (number.isEmpty()) return;
-        // Only a letter suffix is a version. Newfoundland and Labrador numbers use all twelve digits.
-        if (number.matches("\\d{10}[A-Z]{2}")) {
-            if (version.isEmpty()) version = number.substring(10);
-            number = number.substring(0, 10);
+        // Ontario versions can have one or two letters. Keep all twelve digits of an NL card.
+        String digits = OntarioHealthCards.digits(number);
+        if (digits != null && number.length() > digits.length()) {
+            if (version.isEmpty()) version = number.substring(digits.length());
+            number = digits;
         }
         if (!fallback || selected.isEmpty()) selected = number;
         if (!issuer.isEmpty()) {
