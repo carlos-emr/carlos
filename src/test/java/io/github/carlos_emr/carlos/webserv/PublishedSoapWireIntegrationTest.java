@@ -47,6 +47,45 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
+    void shouldPublishWsdlWithContainerResolvedOrigin() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            assertWsdlOrigin(servlet, "wsdl", "https", "clinic.example", 8443, "https://clinic.example:8443");
+            // A container-resolved origin also takes precedence over unrelated forwarded values.
+            assertWsdlOrigin(servlet, "lang=en&Wsdl=", "https", "clinic.example", 443, "https://clinic.example");
+            assertWsdlOrigin(servlet, "wsdl", "http", "localhost", 80, "http://localhost");
+            assertWsdlOrigin(servlet, "wsdl", "http", "::1", 8080, "http://[::1]:8080");
+            assertWsdlOrigin(servlet, "wsdl", "https", "[::1]", 443, "https://[::1]");
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    private static void assertWsdlOrigin(MetroSoapServlet servlet, String query, String scheme,
+                                         String host, int port, String expected) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/carlos/ws/LoginService");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/LoginService");
+        request.setQueryString(query);
+        // Packaged nginx passes the public port separately. RemoteIpValve resolves it.
+        if ("clinic.example".equals(host)) request.addHeader("Host", host);
+        request.addHeader("X-Forwarded-Host", "clinic.example");
+        request.addHeader("X-Forwarded-Proto", "https");
+        request.addHeader("X-Forwarded-Port", "8443");
+        request.setScheme(scheme);
+        request.setSecure("https".equals(scheme));
+        request.setServerName(host);
+        request.setServerPort(port);
+        var response = new MockHttpServletResponse();
+        servlet.doGet(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("location=\"" + expected + "/carlos/ws/LoginService\"");
+    }
+
+    @Test
     void shouldFailStartupWhenSpringServiceIsMissing() {
         var servlet = new MetroSoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator());
         assertThatThrownBy(() -> servlet.init(new MockServletConfig()))

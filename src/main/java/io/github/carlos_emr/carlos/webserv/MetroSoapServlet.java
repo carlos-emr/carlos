@@ -78,11 +78,16 @@ public final class MetroSoapServlet extends HttpServlet {
     /** The operations reported by Metro after publishing the actual service endpoint interfaces. */
     public Set<String> operations() { return publisher.operations(); }
 
+    // The outer ResponseSanitizationFilter handles servlet failures, including client aborts.
+    // Propagate to it so it can discard a partial response and issue one correlation ID.
+    @SuppressWarnings("java:S1989")
     @Override protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         dispatch(request, response, true);
     }
 
+    // PublishedSoapWireIntegrationTest verifies failed reads reach ResponseSanitizationFilter.
+    @SuppressWarnings("java:S1989")
     @Override protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         dispatch(request, response, false);
@@ -159,20 +164,36 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
+    // Metro prefers forwarded headers and ignores the separate port sent by nginx.
+    // Use the public origin already resolved by Tomcat's RemoteIpValve for WSDL addresses.
+    private static HttpServletRequest metadataRequest(HttpServletRequest request) {
+        String query = metadataQuery(request.getQueryString());
+        String host = request.getServerName();
+        if (host.indexOf(':') >= 0 && !host.startsWith("[")) host = "[" + host + "]";
+        int port = request.getServerPort();
+        boolean defaultPort = (port == 80 && "http".equalsIgnoreCase(request.getScheme()))
+                || (port == 443 && "https".equalsIgnoreCase(request.getScheme()));
+        String authority = defaultPort ? host : host + ":" + port;
+        return new HttpServletRequestWrapper(request) {
+            @Override public String getQueryString() { return query; }
+            @Override public String getHeader(String name) {
+                if (AsciiStrings.equalsIgnoreCase(name, "X-Forwarded-Host")
+                        || AsciiStrings.equalsIgnoreCase(name, "X-Forwarded-Proto")) return null;
+                if (AsciiStrings.equalsIgnoreCase(name, "Host")) return authority;
+                return super.getHeader(name);
+            }
+        };
+    }
+
     // Metro recognizes only the literal query "wsdl" or "WSDL". Existing clients also send an empty
     // case-insensitive wsdl parameter alongside unrelated query parameters.
-    private static HttpServletRequest metadataRequest(HttpServletRequest request) {
-        String query = request.getQueryString();
+    private static String metadataQuery(String query) {
         if (query != null && !query.equals("wsdl")) {
             for (String parameter : query.split("&")) {
-                if ("wsdl".equalsIgnoreCase(parameter) || "wsdl=".equalsIgnoreCase(parameter)) {
-                    return new HttpServletRequestWrapper(request) {
-                        @Override public String getQueryString() { return "wsdl"; }
-                    };
-                }
+                if ("wsdl".equalsIgnoreCase(parameter) || "wsdl=".equalsIgnoreCase(parameter)) return "wsdl";
             }
         }
-        return request;
+        return query;
     }
 
     static void checkEnvelope(InputStream input, String charset) throws XMLStreamException {

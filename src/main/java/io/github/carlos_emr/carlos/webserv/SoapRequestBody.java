@@ -22,6 +22,9 @@ final class SoapRequestBody implements AutoCloseable {
         this.spill = spill;
     }
 
+    // Channels.newOutputStream has no independent resources. Closing the adapter here would
+    // close the channel before preflight. Capture failures and SoapRequestBody.close own it.
+    @SuppressWarnings("java:S2095")
     static SoapRequestBody capture(InputStream bounded, Path privateDirectory) throws IOException {
         byte[] prefix = bounded.readNBytes(MEMORY_LIMIT + 1);
         if (prefix.length <= MEMORY_LIMIT) return new SoapRequestBody(prefix, null);
