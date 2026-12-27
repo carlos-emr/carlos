@@ -922,6 +922,16 @@ public class RxUtil {
     }
 
     /**
+     * Checks whether the written directions support a PRN flag filled in during renewal.
+     *
+     * @param directions String directions without the product heading or dispensing footer
+     * @return boolean whether the parser recognized as-needed use
+     */
+    public static boolean directionsSpecifyPrn(String directions) {
+        return readDirections(directions, ProductContext.EMPTY).prn();
+    }
+
+    /**
      * Number of places the stored dose goes into, for converting between that dose and a supply.
      *
      * <p>Zero is an answer, not an absence: the directions were read, and dose and frequency alone do not say how long a

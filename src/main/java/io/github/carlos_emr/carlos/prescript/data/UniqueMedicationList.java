@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 
@@ -191,7 +192,8 @@ public final class UniqueMedicationList {
             String method,
             boolean prn,
             String freeText,
-            String writtenDirections) {
+            String writtenDirections,
+            String prnDirections) {
 
         private static Entry from(Drug drug) {
             String written = writtenDirections(drug);
@@ -203,7 +205,8 @@ public final class UniqueMedicationList {
                             strengthText(drug.getDosage()), text(drug.getUnit()), text(drug.getDrugForm())),
                     // Not unitName: RxWriteScript2Action stores the quantity's unit (and the Mitte marker) there.
                     drug.getTakeMin(), drug.getTakeMax(), freq, text(drug.getRoute()),
-                    text(drug.getMethod()), drug.isPrn(), freeText, written);
+                    text(drug.getMethod()), drug.isPrn(), freeText, written,
+                    drug.isPrn() ? RxUtil.renewalDirections(drug) : null);
         }
 
         private boolean sameRegimen(Entry other) {
@@ -232,15 +235,17 @@ public final class UniqueMedicationList {
             if (prn == other.prn) {
                 return true;
             }
-            return prn ? backfilledFrom(other) : other.backfilledFrom(this);
+            return prn ? prnBackfilledFrom(other) : other.prnBackfilledFrom(this);
         }
 
-        private boolean backfilledFrom(Entry earlier) {
-            return (isUnspecifiedDose(earlier.takeMin) && !isUnspecifiedDose(takeMin))
+        private boolean prnBackfilledFrom(Entry earlier) {
+            boolean filledAnotherField = (isUnspecifiedDose(earlier.takeMin) && !isUnspecifiedDose(takeMin))
                     || (isUnspecifiedDose(earlier.takeMax) && !isUnspecifiedDose(takeMax))
                     || (earlier.freqCode == null && freqCode != null)
                     || (earlier.route == null && route != null)
                     || (earlier.method == null && method != null);
+            // A filled route or dose alone cannot explain a change from scheduled to as-needed use.
+            return filledAnotherField && RxUtil.directionsSpecifyPrn(prnDirections);
         }
 
         private static boolean isUnspecifiedDose(float value) {

@@ -481,6 +481,35 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(uniqueIds(positive, negInfDose)).containsExactly(4, 2);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Synthetic X", "Synthetic PRN"})
+    void shouldKeepScheduledAndPrnRegimensSeparate_whenOnlyRouteIsBackfilled(String product) {
+        Drug scheduled = drug(1, product);
+        scheduled.setFreqCode("Q4H");
+        scheduled.setRoute(null);
+        scheduled.setSpecial(product + "\nTake 1 tab q4h\nQty:30 Repeats:0");
+        Drug asNeeded = drug(2, product);
+        asNeeded.setFreqCode("Q4H");
+        asNeeded.setPrn(true);
+        asNeeded.setSpecial(scheduled.getSpecial());
+
+        assertThat(uniqueIds(scheduled, asNeeded)).containsExactly(2, 1);
+        scheduled.setId(3);
+        assertThat(uniqueIds(scheduled, asNeeded)).containsExactly(3, 2);
+    }
+
+    @Test
+    void shouldRecognizeWrittenAsNeededUse_whenRenewalAlsoFillsRoute() {
+        Drug earlier = drug(1, "Synthetic X");
+        earlier.setRoute(null);
+        earlier.setSpecial("Synthetic X\nTake 1 tab daily as needed\nQty:30 Repeats:0");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setPrn(true);
+        renewal.setSpecial(earlier.getSpecial());
+
+        assertThat(uniqueIds(earlier, renewal)).containsExactly(2);
+    }
+
     @Test
     void shouldCollapseDirectionalPrnBackfill_withoutCollapsingExplicitPrnFreeTextWithScheduled() {
         // Post-upgrade PRN row backfilling each structured column collapses with pre-upgrade non-PRN row (both orders).
@@ -500,7 +529,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
             assertThat(uniqueIds(earlier, later)).as("forward backfill field " + field).containsExactly(2);
 
-            // Reverse ID order exercises (!prn && other.prn && other.backfilledFrom(this)).
+            // Reverse ID order exercises the same backfill with the PRN row listed second.
             earlier.setId(4);
             later.setId(3);
             assertThat(uniqueIds(earlier, later)).as("reverse backfill field " + field).containsExactly(4);
