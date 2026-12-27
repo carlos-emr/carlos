@@ -34,10 +34,14 @@ class CandidateCliPackageTest(unittest.TestCase):
         workflow = (cli.ROOT / '.github/workflows/package-smoke.yml').read_text()
         block = workflow.split('repository: carlos-emr/carlos-ctl\n', 1)[1].split('path:', 1)[0]
         references = re.findall(r'^\s+ref: ([0-9a-f]{40})\s*$', block, re.MULTILINE)
-        self.assertEqual(references, [cli.specification()['sourceCommit']])
         pin = dict(line.split('=', 1) for line in (cli.ROOT / 'debian/carlos-ctl.pin').read_text().splitlines()
                    if line and not line.startswith('#'))
-        self.assertEqual(references[0], pin['fallback'])
+        spec = cli.specification()
+        self.assertEqual(references, [pin['fallback']])
+        if 'sourceCommit' in spec:
+            self.assertEqual(references, [spec['sourceCommit']])
+        else:
+            self.assertEqual(spec['tag'], pin['tag'])
 
     def test_release_checks_the_attested_download_against_the_qualified_binary_before_reattaching_it(self):
         workflow = (cli.ROOT / '.github/workflows/deb-packages.yml').read_text()
