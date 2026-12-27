@@ -392,6 +392,9 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("tdSet0_Row0_comments_text", "");
         request.setParameter("tdSet0_Row1_comments_text", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><b>note</b>");
         request.setParameter("tdSet0_Row2_comments_text", "");
+        request.setParameter("tdSet0_Row3_comments_text", "firstsecondthird");
+        request.setParameter("tdSet0_Row4_comments_text", "edited");
+        String multiline = "<comments>first&#xD;second\nthird</comments>";
         String legacy = "<comments>before<html><b>value</b></html>after</comments>";
         Immunizations current = new Immunizations();
         current.setId(5);
@@ -399,6 +402,8 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                 + "<row><cell index=\"0\"/>" + legacy + "</row>"
                 + "<row><comments><b>note</b></comments></row>"
                 + "<row><comments>clear me</comments></row>"
+                + "<row>" + multiline + "</row>"
+                + "<row>" + multiline + "</row>"
                 + "</rowList></immunizationSet></immunizations>");
 
         var savedXml = org.mockito.ArgumentCaptor.forClass(String.class);
@@ -411,7 +416,8 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
             verify(schedules.constructed().getFirst())
                     .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
             assertThat(savedXml.getValue()).contains("lot=\"FAKE-LOT\"", legacy,
-                    "<row><comments><b>note</b></comments></row>", "<row><comments/></row>")
+                    "<row><comments><b>note</b></comments></row>", "<row><comments/></row>",
+                    "<row>" + multiline + "</row><row><comments>edited</comments></row>")
                     .doesNotContain("clear me");
         }
     }

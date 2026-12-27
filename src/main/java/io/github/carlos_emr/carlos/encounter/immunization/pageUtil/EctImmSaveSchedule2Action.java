@@ -201,7 +201,9 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
         }
         // Recheck the stored DOM even for an old form that posted an empty input.
         var current = UtilXML.getEditableText(comment);
-        if (current.isPresent() && !current.get().equals(submitted)) {
+        // A single-line HTML input strips CR and LF, even when the user never edits it.
+        // Compare the value the browser displays, retaining the original DOM on a match.
+        if (current.isPresent() && !current.get().replace("\r", "").replace("\n", "").equals(submitted)) {
             comment.setTextContent(submitted);
         }
     }
