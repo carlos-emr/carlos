@@ -681,6 +681,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
         RequestConfig requestConfig = RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofSeconds(30))
                 .setResponseTimeout(Timeout.ofSeconds(60))
+                .setRedirectsEnabled(false)
                 .build();
 
         // RequestConfig no longer carries the TCP connect timeout (httpclient5 >= 5.2); without
@@ -697,6 +698,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
         try (CloseableHttpClient client = HttpClients.custom()
                 // Fax jobs own retries; internal 503 retries drain uncapped bodies before returning.
                 .disableAutomaticRetries()
+                .disableRedirectHandling()
                 .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
                         .setDefaultConnectionConfig(connectionConfig)
                         .build())

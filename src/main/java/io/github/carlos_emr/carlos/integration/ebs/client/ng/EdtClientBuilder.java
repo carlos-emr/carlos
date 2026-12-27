@@ -55,7 +55,7 @@ import org.springframework.core.io.ClassPathResource;
  * only. The request always goes to the configured service URL with its own transport settings.
  */
 public class EdtClientBuilder {
-    private String clientKeystore = "clientKeystore.properties";
+    private String clientKeystore;
     protected EdtClientBuilderConfig config;
 
     public EdtClientBuilder() { }
@@ -156,6 +156,9 @@ public class EdtClientBuilder {
 
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "Administrator-provisioned Crypto properties")
     private static Properties loadKeystoreProperties(String source) {
+        if (source == null || source.isBlank()) {
+            throw new WebServiceException("EBS client keystore properties are not configured");
+        }
         Properties properties = new Properties();
         try (InputStream resource = EdtClientBuilder.class.getClassLoader().getResourceAsStream(source)) {
             if (resource != null) {

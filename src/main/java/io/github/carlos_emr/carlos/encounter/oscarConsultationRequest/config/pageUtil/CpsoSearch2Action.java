@@ -62,10 +62,26 @@ public class CpsoSearch2Action extends ActionSupport {
     private static final String EMPTY_RESPONSE = "{\"totalcount\":0,\"results\":[]}";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private final HttpServletRequest request;
+    private final HttpServletResponse response;
+    private final SecurityInfoManager securityInfoManager;
+    private final String searchEndpointUrl;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    /**
+     * Creates a new CPSO search action wired to the current Struts request context.
+     */
+    public CpsoSearch2Action() {
+        this(ServletActionContext.getRequest(), ServletActionContext.getResponse(),
+                SpringUtils.getBean(SecurityInfoManager.class), CPSO_SEARCH_URL);
+    }
+
+    CpsoSearch2Action(HttpServletRequest request, HttpServletResponse response,
+            SecurityInfoManager securityInfoManager, String searchEndpointUrl) {
+        this.request = request;
+        this.response = response;
+        this.securityInfoManager = securityInfoManager;
+        this.searchEndpointUrl = searchEndpointUrl;
+    }
 
     /**
      * Proxies a physician search request to the CPSO register API.
@@ -143,8 +159,9 @@ public class CpsoSearch2Action extends ActionSupport {
             postData.append("&firstName=").append(URLEncoder.encode(firstName.trim(), StandardCharsets.UTF_8.name()));
         }
 
-        HttpURLConnection conn = (HttpURLConnection) URI.create(CPSO_SEARCH_URL).toURL().openConnection();
+        HttpURLConnection conn = (HttpURLConnection) URI.create(searchEndpointUrl).toURL().openConnection();
         try {
+            conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
             conn.setRequestProperty("User-Agent", "CARLOS-EMR/1.0");

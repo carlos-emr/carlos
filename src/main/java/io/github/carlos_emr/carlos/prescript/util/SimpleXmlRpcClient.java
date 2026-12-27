@@ -21,13 +21,17 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
+import java.net.InetAddress;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -40,6 +44,7 @@ import java.util.Vector;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import org.w3c.dom.Document;
@@ -64,9 +69,12 @@ public class SimpleXmlRpcClient {
 
     // XML-RPC parse error. Code zero is reserved for an explicit no-result fault from DrugRef.
     private static final int PARSE_ERROR = -32700;
+    static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    static final String ALLOW_INSECURE_HTTP_PROPERTY = "drugref.allow.insecure.http";
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .proxy(ProxySelector.getDefault())
+            .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(30))
             .build();
 
@@ -103,21 +111,72 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public Object execute(String methodName, Vector params) throws Exception {
+        URI endpoint = validateEndpointUri(URI.create(serverUrl));
         String requestXml = buildRequest(methodName, params);
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(serverUrl))
+                .uri(endpoint)
                 .header("Content-Type", "text/xml")
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(requestXml))
                 .build();
 
-        HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
-                    + " for '" + methodName + "'");
+        HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream body = response.body()) {
+            if (response.statusCode() != 200) {
+                throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
+                        + " for '" + methodName + "'");
+            }
+            return parseResponse(readBoundedBody(body, MAX_RESPONSE_BYTES));
         }
-        return parseResponse(response.body());
+    }
+
+    static URI validateEndpointUri(URI endpoint) throws IOException {
+        String scheme = endpoint.getScheme();
+        if ("https".equalsIgnoreCase(scheme)) {
+            return endpoint;
+        }
+        if ("http".equalsIgnoreCase(scheme)) {
+            if (isLoopbackHost(endpoint.getHost())
+                    || "true".equalsIgnoreCase(CarlosProperties.getInstance().getProperty(ALLOW_INSECURE_HTTP_PROPERTY))) {
+                return endpoint;
+            }
+            throw new IOException("Refusing plaintext HTTP DrugRef endpoint for non-loopback host; "
+                    + "configure HTTPS or set " + ALLOW_INSECURE_HTTP_PROPERTY + "=true");
+        }
+        throw new IOException("Unsupported DrugRef XML-RPC URL scheme");
+    }
+
+    static boolean isLoopbackHost(String host) {
+        if (host == null) {
+            return false;
+        }
+        String normalized = host.startsWith("[") && host.endsWith("]")
+                ? host.substring(1, host.length() - 1)
+                : host;
+        if ("localhost".equalsIgnoreCase(normalized)) {
+            return true;
+        }
+        try {
+            return InetAddress.ofLiteral(normalized).isLoopbackAddress();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    static String readBoundedBody(InputStream body, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int read;
+        while ((read = body.read(buffer)) != -1) {
+            total += read;
+            if (total > maxBytes) {
+                throw new IOException("DrugRef XML-RPC response exceeded maximum size of " + maxBytes + " bytes");
+            }
+            out.write(buffer, 0, read);
+        }
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     /**

@@ -73,13 +73,13 @@ final class HrmXmlReader {
     private static final String ROOT_XSD = XSD_DIR + "ontariomd_hrm.xsd";
     private static final Set<String> ALLOWED_IMPORTS = Set.of("ontariomd_hrm_dt.xsd");
 
-    private static final String[] JDK_XML_LIMIT_PROPERTIES = {
-            "http://www.oracle.com/xml/jaxp/properties/entityExpansionLimit",
-            "http://www.oracle.com/xml/jaxp/properties/totalEntitySizeLimit",
-            "http://www.oracle.com/xml/jaxp/properties/maxGeneralEntitySizeLimit",
-            "http://www.oracle.com/xml/jaxp/properties/elementAttributeLimit",
-            "http://www.oracle.com/xml/jaxp/properties/maxElementDepth"
-    };
+    private static final java.util.Map<String, String> JDK_XML_LIMIT_PROPERTIES = java.util.Map.of(
+            "http://www.oracle.com/xml/jaxp/properties/entityExpansionLimit", "0",
+            "http://www.oracle.com/xml/jaxp/properties/totalEntitySizeLimit", "0",
+            "http://www.oracle.com/xml/jaxp/properties/maxGeneralEntitySizeLimit", "0",
+            "http://www.oracle.com/xml/jaxp/properties/elementAttributeLimit", "1000",
+            "http://www.oracle.com/xml/jaxp/properties/maxElementDepth", "100"
+    );
 
     private static volatile JAXBContext cachedContext;
     private static volatile Schema cachedSchema;
@@ -318,12 +318,11 @@ final class HrmXmlReader {
         spf.setNamespaceAware(true);
 
         XMLReader reader = spf.newSAXParser().getXMLReader();
-        // With DOCTYPE unconditionally forbidden above, relax JDK 25 predefined-entity and
-        // structural limits (#6494) so large clinical reports (>100k &amp;, >200 attrs, >100 depth)
-        // unmarshal cleanly.
-        for (String property : JDK_XML_LIMIT_PROPERTIES) {
+        // With DOCTYPE unconditionally forbidden above, relax JDK 25 predefined-entity limits
+        // (#6494) for large clinical reports (>100k &amp;) while keeping structural bounds positive.
+        for (var entry : JDK_XML_LIMIT_PROPERTIES.entrySet()) {
             try {
-                reader.setProperty(property, "0");
+                reader.setProperty(entry.getKey(), entry.getValue());
             } catch (SAXNotRecognizedException | SAXNotSupportedException ignored) {
                 // Property not supported by this XMLReader implementation; continue safely.
             }

@@ -28,8 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mchcv;
 
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
 import ca.ontario.health.ebs.EbsFault;
 import ca.ontario.health.hcv.Faultexception;
 import ca.ontario.health.hcv.HCValidation;
@@ -38,26 +36,24 @@ import ca.ontario.health.hcv.HcvResults;
 import ca.ontario.health.hcv.Requests;
 
 import java.io.File;
-import java.net.MalformedURLException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 import jakarta.xml.soap.SOAPFault;
 import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.soap.SOAPFaultException;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.CarlosProperties;
 
 public class OnlineHCValidator implements HCValidator {
-    private static Logger logger = MiscUtils.getLogger();
 
+    private static final Logger logger = MiscUtils.getLogger();
     private final EdtClientBuilder builder;
 
     public OnlineHCValidator() {
@@ -134,12 +130,11 @@ public class OnlineHCValidator implements HCValidator {
     /**
      * Set an external client keystore properties file for the EDT client builder.
      * This method configures a custom keystore properties file path for HCV service
-     * client certificate authentication. If the provided path is null or the file does
-     * not exist, the default keystore at src/main/resources/clientKeystore.properties
-     * will be used.
+     * client certificate authentication. If a non-blank path is configured, it is
+     * passed to the builder verbatim so missing files fail closed at signing time.
      *
      * @param builder EdtClientBuilder the EDT client builder instance to configure
-     * @param clientKeystorePropertiesPath String the absolute path to the client keystore properties file, or null to use default
+     * @param clientKeystorePropertiesPath String the absolute path to the client keystore properties file
      * @since 2026-01-29
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
@@ -149,13 +144,6 @@ public class OnlineHCValidator implements HCValidator {
             return;
         }
         File signatureFile = PathValidationUtils.resolveTrustedPath(new File(clientKeystorePropertiesPath));
-        Path signaturePropFile = signatureFile.toPath();
-        if (Files.exists(signaturePropFile)) {
-            try {
-                builder.setClientKeystoreFilename(signatureFile.toURI().toURL().toString());
-            } catch (MalformedURLException e) {
-                logger.error("Malformed client keystore configuration URL: {}", LogSafe.exceptionTrace(e));
-            }
-        }
+        builder.setClientKeystoreFilename(signatureFile.toURI().toString());
     }
 }

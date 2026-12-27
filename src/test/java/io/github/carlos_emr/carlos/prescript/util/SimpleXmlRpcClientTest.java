@@ -384,4 +384,55 @@ class SimpleXmlRpcClientTest {
                 .hasMessageNotContaining("fixture-secret")
                 .hasMessageNotContaining("fixture-token");
     }
+
+    @Test
+    @DisplayName("should enforce HTTPS for non-loopback DrugRef endpoints unless explicitly opted in")
+    void shouldEnforceHttps_forNonLoopbackEndpoints() throws Exception {
+        java.net.URI httpsUri = java.net.URI.create("https://drugref.example.invalid/drugref2/DrugrefService");
+        assertThat(SimpleXmlRpcClient.validateEndpointUri(httpsUri)).isEqualTo(httpsUri);
+
+        java.net.URI loopbackV6 = java.net.URI.create("http://[::1]:8080/drugref2/DrugrefService");
+        assertThat(SimpleXmlRpcClient.validateEndpointUri(loopbackV6)).isEqualTo(loopbackV6);
+        assertThat(SimpleXmlRpcClient.isLoopbackHost(null)).isFalse();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("[unclosed")).isFalse();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("127.0.0.1")).isTrue();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("10.0.0.5")).isFalse();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("drugref")).isFalse();
+
+        assertThatThrownBy(() -> SimpleXmlRpcClient.validateEndpointUri(
+                java.net.URI.create("ftp://drugref.example.invalid/drugref2")))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("Unsupported");
+
+        java.net.URI dockerHttp = java.net.URI.create("http://drugref:8080/drugref2/DrugrefService");
+        try (var props = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+            props.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+
+            org.mockito.Mockito.when(config.getProperty(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY))
+                    .thenReturn(null);
+            assertThatThrownBy(() -> SimpleXmlRpcClient.validateEndpointUri(dockerHttp))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY);
+
+            org.mockito.Mockito.when(config.getProperty(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY))
+                    .thenReturn("true");
+            assertThat(SimpleXmlRpcClient.validateEndpointUri(dockerHttp)).isEqualTo(dockerHttp);
+        }
+    }
+
+    @Test
+    @DisplayName("should reject XML-RPC responses exceeding configured byte ceiling")
+    void shouldRejectResponse_whenBodyExceedsMaxBytes() throws Exception {
+        byte[] withinLimit = "<methodResponse/>".getBytes(StandardCharsets.UTF_8);
+        assertThat(SimpleXmlRpcClient.readBoundedBody(
+                new java.io.ByteArrayInputStream(withinLimit), withinLimit.length))
+                .isEqualTo("<methodResponse/>");
+
+        byte[] oversized = new byte[100];
+        assertThatThrownBy(() -> SimpleXmlRpcClient.readBoundedBody(
+                new java.io.ByteArrayInputStream(oversized), 64))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("maximum size");
+    }
 }

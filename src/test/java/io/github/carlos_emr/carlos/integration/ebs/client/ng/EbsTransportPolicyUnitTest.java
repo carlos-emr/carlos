@@ -130,6 +130,11 @@ class EbsTransportPolicyUnitTest {
     @Test
     void shouldLoadClasspathProvider_andReportMissingFileUri() {
         var builder = new EdtClientBuilder();
+        assertThatThrownBy(() -> builder.crypto().get()).isInstanceOf(WebServiceException.class)
+                .hasMessageContaining("not configured");
+        builder.setClientKeystoreFilename("   ");
+        assertThatThrownBy(() -> builder.crypto().get()).isInstanceOf(WebServiceException.class)
+                .hasMessageContaining("not configured");
         builder.setClientKeystoreFilename("ebs/fixture-client.properties");
         assertThat(builder.crypto().get()).isInstanceOf(org.apache.wss4j.common.crypto.Merlin.class);
         builder.setClientKeystoreFilename(directory.resolve("missing.properties").toUri().toString());

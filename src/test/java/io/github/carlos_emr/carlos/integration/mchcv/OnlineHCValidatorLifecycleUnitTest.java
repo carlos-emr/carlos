@@ -124,6 +124,26 @@ class OnlineHCValidatorLifecycleUnitTest {
         }
     }
 
+    @Test
+    void shouldForwardConfiguredKeystorePathEvenWhenMissing_soSigningFailsClosed(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) {
+        CarlosProperties blankConfig = onlineProperties();
+        when(blankConfig.getProperty("hcv.service.clientKeystore.properties")).thenReturn("   ");
+        CarlosProperties missingConfig = onlineProperties();
+        java.nio.file.Path missingPath = tempDir.resolve("missing-hcv.properties");
+        when(missingConfig.getProperty("hcv.service.clientKeystore.properties")).thenReturn(missingPath.toString());
+
+        try (var properties = mockStatic(CarlosProperties.class);
+             var builder = mockConstruction(EdtClientBuilder.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(blankConfig, missingConfig);
+            new OnlineHCValidator();
+            new OnlineHCValidator();
+
+            verify(builder.constructed().get(0), org.mockito.Mockito.never()).setClientKeystoreFilename(any());
+            verify(builder.constructed().get(1)).setClientKeystoreFilename(missingPath.toFile().toURI().toString());
+        }
+    }
+
     private static CarlosProperties onlineProperties() {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("hcv.type")).thenReturn("online");

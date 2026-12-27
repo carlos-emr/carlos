@@ -8,6 +8,9 @@ CARLOS connects via the URL configured in `carlos.properties`:
 
 ```properties
 drugref_url=http://drugref:8080/drugref2/DrugrefService
+# Required when using plaintext http:// on a non-loopback host (e.g. an internal Docker bridge);
+# remote deployments should use https:// instead.
+drugref.allow.insecure.http=true
 ```
 
 The endpoint is consumed by the prescription module for drug search, dosing, ATC code resolution, and interaction warnings.
