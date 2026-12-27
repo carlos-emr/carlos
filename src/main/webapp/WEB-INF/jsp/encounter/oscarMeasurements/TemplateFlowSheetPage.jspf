@@ -617,9 +617,8 @@ div.recommendations ul{
             <div class="wrapper" id="rxFullListing"  >
 
                 <%
-                    RxPrescriptionData prescriptData = new RxPrescriptionData();
-                    RxPrescriptionData.Prescription [] arr = {};
-                    arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographic_no));
+                    RxPrescriptionData.Prescription[] arr = new RxPrescriptionData()
+                            .getCurrentUniquePrescriptionsByPatient(Integer.parseInt(demographic_no));
                     // Drugs are linked by ATC code. A drug already linked to this flowsheet is shown as linked, like
                     // a linked diagnosis, rather than offered again; one without an ATC code has nothing to link by.
                     Set<String> linkedAtcCodes = new HashSet<>();
@@ -629,13 +628,10 @@ div.recommendations ul{
                     if (arr.length > 0){%>
                 <ul>
                     <%for (int i = 0; i < arr.length; i++){
-                        String rxD = arr[i].getRxDate().toString();
-                        //String rxP = arr[i].getRxDisplay();
-                        String rxP = arr[i].getFullOutLine().replaceAll(";"," ");
-                        rxP = rxP + "   " + arr[i].getEndDate();
-                        String styleColor = "";
-                        if(arr[i].isCurrent()){
-                            String rxAtc = arr[i].getAtcCode();
+                        String rxD = java.util.Objects.toString(arr[i].getRxDate(), "");
+                        String rxP = arr[i].getFullOutLine().replace(';', ' ');
+                        if (arr[i].getEndDate() != null) rxP += "   " + arr[i].getEndDate();
+                        String rxAtc = arr[i].getAtcCode();
                     %>
                     <li title="<carlos:encode value='<%= rxD %>' context="htmlAttribute"/> - <carlos:encode value='<%= rxP %>' context="htmlAttribute"/>">
                         <% if (rxAtc != null && linkedAtcCodes.contains(rxAtc)) { %>
@@ -654,8 +650,7 @@ div.recommendations ul{
                             </form>
                         <% } %>
                     </li>
-                    <%  }
-                    }%>
+                    <% } %>
                 </ul>
                 <%}%>
 

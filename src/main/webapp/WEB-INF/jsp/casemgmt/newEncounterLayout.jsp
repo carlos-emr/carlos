@@ -147,7 +147,7 @@
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-wspK2g6Nn7yBPzMrSqBV4wVf6G2lOKO6Zmh+fOPKyxDk6Svy69y8+yEdemGU+BTx" type="text/javascript"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-PE2HaVGd6hajPK6WGr6CrzH2abCTOWA6EC5ka8+4UMRVrcmalBPtpfjDsAm9/sFs" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-twtzqDsB5oe4pAW2xWZ6sZtAIHVfV7WaC2EFDwDQkLc/IGtEWZ72y2K0+oZyeIjA" type="text/javascript"></script>
         <!-- CSRFGuard must load AFTER prototype-compat.js so its XHR.send() interception
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>

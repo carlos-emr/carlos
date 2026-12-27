@@ -24,22 +24,15 @@ package io.github.carlos_emr.carlos.webserv.oauth.util;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.io.DelegatingInputStream;
-import org.apache.cxf.jaxrs.interceptor.JAXRSInInterceptor;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageUtils;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
@@ -53,37 +46,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Early {@link Phase#RECEIVE} guard for the OAuth 1.0a handshake JAX-RS server
- * ({@code /ws/oauth/*}: {@code /initiate}, {@code /authorize}, {@code /token})
- * (issues #6677 / #6854).
- *
- * <p>CXF's {@code JAXRSUtils.processFormParam()} calls {@code copyAndGetEntityStream()}, which
- * copies the raw request stream into an unbounded in-heap {@code LoadingByteArrayOutputStream}
- * before {@code AuthorizeResource.approve()} runs. This interceptor executes ahead of
- * {@link JAXRSInInterceptor} to:</p>
- * <ol>
- *   <li>Require an existing authenticated HTTP session (non-blank {@code user} attribute, never
- *       creating a session) for any non-read request to {@code /authorize} (such as
- *       {@code POST /ws/oauth/authorize}) before form binding reads a single byte;</li>
- *   <li>Reject any {@code /ws/oauth/*} request whose declared {@code Content-Length} exceeds
- *       {@link #MAX_BODY_BYTES} (8 KiB) with HTTP {@code 413 Content Too Large};</li>
- *   <li>For {@code application/x-www-form-urlencoded} writes to {@code /initiate} and
- *       {@code /token} (both fixed-length and chunked), read the body under the byte and
- *       parameter-count ceilings, expose merged query + bounded form parameters via an
- *       {@link HttpServletRequestWrapper} on {@link AbstractHTTPDestination#HTTP_REQUEST}, and
- *       replay the bounded bytes on both {@link InputStream} and {@link DelegatingInputStream};</li>
- *   <li>Wrap all other streamed/chunked {@code InputStream}s in a strict byte-capped decorator
- *       so bodies without a trustworthy {@code Content-Length} also abort immediately at
- *       {@link #MAX_BODY_BYTES} + 1 bytes with HTTP {@code 413};</li>
- *   <li>Clear {@link DelegatingInputStream} and request {@code Connection: close} on early
- *       rejections so CXF's {@code AbstractHTTPDestination.cacheInput()} does not drain up to
- *       16 MiB of rejected payloads off the socket before writing the error response.</li>
- * </ol>
- *
- * @since 2026-12-06
+ * Guard the OAuth handshake before any form binding. Check consent sessions before opening the
+ * stream, then read at most the configured ceiling plus one byte, even on chunked requests.
  */
-public final class OAuthRequestGuardInInterceptor extends AbstractPhaseInterceptor<Message> {
-
+public final class OAuthRequestGuardInInterceptor implements RestRequestFilter {
     public static final String XML_MEDIA_EXTENSION = "xml";
     public static final String JSON_MEDIA_EXTENSION = "json";
     static final Map<String, String> MEDIA_TYPE_EXTENSIONS = Map.of(
@@ -128,7 +94,6 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
      * @param maxFormParameters int positive maximum number of form parameters
      */
     OAuthRequestGuardInInterceptor(int maxBodyBytes, int maxFormParameters) {
-        super(Phase.RECEIVE);
         if (maxBodyBytes <= 0) {
             throw new IllegalArgumentException("maxBodyBytes must be positive");
         }
@@ -137,166 +102,53 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         }
         this.maxBodyBytes = maxBodyBytes;
         this.maxFormParameters = maxFormParameters;
-        addBefore(JAXRSInInterceptor.class.getName());
     }
 
-    /**
-     * Enforces authenticated-session presence on {@code POST /ws/oauth/authorize}, preserves
-     * bounded form parameters for {@code /initiate} and {@code /token}, and enforces strict
-     * request-body bounds (fixed-length and streamed) on all {@code /ws/oauth/*} routes.
-     *
-     * @param message Message the incoming CXF JAX-RS message
-     * @throws Fault wrapping {@link OAuth1Exception} with HTTP 400, 401, or 413
-     */
     @Override
-    public void handleMessage(Message message) throws Fault {
-        if (MessageUtils.isRequestor(message)) {
-            return;
-        }
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        String method = resolveHttpMethod(message, request);
-
-        if (isAuthorizeWrite(message, request, method) && !hasAuthenticatedSession(request)) {
-            throw earlyFault(message, new OAuth1Exception(401, "login_required"));
-        }
-
-        long declaredLength = resolveDeclaredContentLength(message, request);
-        if (declaredLength > maxBodyBytes) {
-            throw earlyFault(message, new OAuth1Exception(413, "payload_too_large"));
-        }
-
-        InputStream input = message.getContent(InputStream.class);
-        if (input == null) {
-            return;
-        }
-
-        if (request != null
-                && !isReadMethod(method)
-                && !isAuthorizePath(message, request)
-                && isFormUrlEncodedRequest(message, request)) {
-            // Fixed-length and chunked form posts to /initiate or /token: CXF has already opened
-            // request.getInputStream(), so Tomcat's getParameterMap() only contains query params.
-            // Parse the bounded form body once and expose merged query + form params on HTTP_REQUEST.
-            bindBoundedFormParameters(message, request, maxBodyBytes, maxFormParameters);
-            return;
-        }
-
-        wrapMessageInputStream(message, input, maxBodyBytes);
-    }
-
-    /**
-     * Reads a bounded {@code application/x-www-form-urlencoded} body for non-read requests,
-     * merges decoded form parameters after any query parameters already present on {@code request},
-     * replaces {@link AbstractHTTPDestination#HTTP_REQUEST} with an {@link HttpServletRequestWrapper}
-     * exposing those parameters, and replays the bounded bytes on CXF's message streams.
-     *
-     * <p>Used both by {@link OAuthRequestGuardInInterceptor} ({@code /ws/oauth/initiate},
-     * {@code /ws/oauth/token}) and by {@link OAuthInterceptor} ({@code /ws/services/*}) so
-     * form-encoded OAuth 1.0a requests continue working after {@code ChartProgramContextFilter}
-     * stops calling {@code getParameterValues()} on {@code /ws/*} writes.</p>
-     *
-     * @param message Message the incoming CXF message
-     * @param request HttpServletRequest the servlet request associated with {@code message}
-     * @param maxBodyBytes int strict upper bound on form body bytes
-     * @param maxFormParameters int strict upper bound on form parameter entries
-     * @return HttpServletRequest the wrapped request with merged parameters, or {@code request}
-     *         unchanged if not a form-urlencoded write with an attached input stream
-     */
-    static HttpServletRequest bindBoundedFormParameters(
-            Message message,
-            HttpServletRequest request,
-            int maxBodyBytes,
-            int maxFormParameters) {
-        if (message == null || request == null) {
-            return request;
-        }
-        String method = resolveHttpMethod(message, request);
-        if (isReadMethod(method) || !isFormUrlEncodedRequest(message, request)) {
-            return request;
-        }
-        long declaredLength = resolveDeclaredContentLength(message, request);
-        if (declaredLength > maxBodyBytes) {
-            throw earlyFault(message, new OAuth1Exception(413, "payload_too_large"));
-        }
-        InputStream input = message.getContent(InputStream.class);
-        if (input == null) {
-            return request;
-        }
-        byte[] bounded = readAtMost(message, input, maxBodyBytes);
-        Map<String, String[]> merged = parseAndMergeFormParameters(message, request, bounded, maxFormParameters);
-        HttpServletRequest wrapped = new BoundedFormParametersRequestWrapper(request, merged);
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, wrapped);
-        replaceMessageInputStream(message, input, new ByteArrayInputStream(bounded));
-        return wrapped;
-    }
-
-    /**
-     * Prevents CXF's {@code AbstractHTTPDestination.cacheInput()} from draining up to 16 MiB of a
-     * rejected request body off the socket during fault response flushing and asks the container
-     * to close the connection cleanly.
-     *
-     * @param message Message the rejected inbound CXF message
-     */
-    static void prepareEarlyRejection(Message message) {
-        if (message == null) {
-            return;
-        }
-        message.setContent(DelegatingInputStream.class, null);
-        Object rawResponse = message.get(AbstractHTTPDestination.HTTP_RESPONSE);
-        if (rawResponse instanceof HttpServletResponse response && !response.isCommitted()) {
-            response.setHeader("Connection", "close");
-        }
-    }
-
-    private static void wrapMessageInputStream(Message message, InputStream input, int limit) {
-        DelegatingInputStream delegating = message.getContent(DelegatingInputStream.class);
-        if (delegating != null && input == delegating) {
-            InputStream underlying = delegating.getInputStream();
-            if (underlying != null) {
-                delegating.setInputStream(new BoundedOAuthInputStream(underlying, limit, message));
-            }
-            return;
-        }
-        InputStream bounded = new BoundedOAuthInputStream(input, limit, message);
-        message.setContent(InputStream.class, bounded);
-        if (delegating != null) {
-            delegating.setInputStream(bounded);
-        }
-    }
-
-    private static void replaceMessageInputStream(Message message, InputStream currentInput, InputStream replacement) {
-        DelegatingInputStream delegating = message.getContent(DelegatingInputStream.class);
-        if (delegating != null) {
-            delegating.setInputStream(replacement);
-            if (currentInput != delegating) {
-                message.setContent(InputStream.class, replacement);
-            }
-        } else {
-            message.setContent(InputStream.class, replacement);
-        }
-    }
-
-    private static byte[] readAtMost(Message message, InputStream input, int limit) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(limit, 1024));
-        byte[] buffer = new byte[1024];
-        int total = 0;
+    public HttpServletRequest filter(HttpServletRequest request, HttpServletResponse response) {
         try {
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                total += read;
-                if (total > limit) {
-                    throw earlyFault(message, new OAuth1Exception(413, "payload_too_large"));
-                }
-                out.write(buffer, 0, read);
+            if (!isReadMethod(request.getMethod()) && isAuthorizePath(request) && !hasAuthenticatedSession(request)) {
+                throw new OAuth1Exception(401, "login_required");
             }
-        } catch (IOException e) {
-            throw earlyFault(message, new OAuth1Exception(400, "invalid_request_body"));
+            return boundedRequest(request, maxBodyBytes, maxFormParameters);
+        } catch (OAuth1Exception refused) {
+            prepareEarlyRejection(response);
+            throw refused;
         }
-        return out.toByteArray();
+    }
+
+    /** The signed data surface only bounds form bodies here. Its JSON and XML have separate limits. */
+    static HttpServletRequest bindBoundedFormParameters(HttpServletRequest request, int byteLimit, int parameterLimit) {
+        if (request == null || isReadMethod(request.getMethod())
+                || !OAuthRequestParser.isFormUrlEncoded(requestContentType(request))) return request;
+        return boundedRequest(request, byteLimit, parameterLimit);
+    }
+
+    static void prepareEarlyRejection(HttpServletResponse response) {
+        if (response != null && !response.isCommitted()) response.setHeader("Connection", "close");
+    }
+
+    private static HttpServletRequest boundedRequest(HttpServletRequest request, int byteLimit, int parameterLimit) {
+        if (resolveDeclaredContentLength(request) > byteLimit) throw new OAuth1Exception(413, "payload_too_large");
+        byte[] body;
+        try {
+            // Opening the servlet stream first keeps Tomcat from consuming form bytes during
+            // getParameterMap(). That call should expose only the query parameters.
+            InputStream input = request.getInputStream();
+            if (input == null) return request;
+            body = input.readNBytes(byteLimit + 1);
+        } catch (IOException failure) {
+            throw new OAuth1Exception(400, "invalid_request_body");
+        }
+        if (body.length > byteLimit) throw new OAuth1Exception(413, "payload_too_large");
+        if (isReadMethod(request.getMethod()) || !OAuthRequestParser.isFormUrlEncoded(requestContentType(request))) {
+            return new ReplayRequest(request, body);
+        }
+        var parameters = parseAndMergeFormParameters(request, body, parameterLimit);
+        return new BoundedFormParametersRequestWrapper(request, body, parameters);
     }
 
     private static Map<String, String[]> parseAndMergeFormParameters(
-            Message message,
             HttpServletRequest request,
             byte[] bodyBytes,
             int maxFormParameters) {
@@ -322,7 +174,7 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
                 if (end > start) {
                     paramCount++;
                     if (paramCount > maxFormParameters) {
-                        throw earlyFault(message, new OAuth1Exception(413, "payload_too_large"));
+                        throw new OAuth1Exception(413, "payload_too_large");
                     }
                     int eq = body.indexOf('=', start);
                     String rawName;
@@ -334,8 +186,8 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
                         rawName = body.substring(start, end);
                         rawValue = "";
                     }
-                    String name = decodeFormToken(message, rawName, charset);
-                    String value = decodeFormToken(message, rawValue, charset);
+                    String name = decodeFormToken(rawName, charset);
+                    String value = decodeFormToken(rawValue, charset);
                     combined.computeIfAbsent(name, ignored -> new ArrayList<>()).add(value);
                 }
                 if (amp < 0) {
@@ -363,23 +215,12 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         }
     }
 
-    private static String decodeFormToken(Message message, String raw, Charset charset) {
+    private static String decodeFormToken(String raw, Charset charset) {
         try {
             return URLDecoder.decode(raw, charset);
         } catch (IllegalArgumentException invalidEscape) {
-            throw earlyFault(message, new OAuth1Exception(400, "invalid_request_body"));
+            throw new OAuth1Exception(400, "invalid_request_body");
         }
-    }
-
-    private static boolean isFormUrlEncodedRequest(Message message, HttpServletRequest request) {
-        String contentType = requestContentType(request);
-        if (contentType == null) {
-            Object msgContentType = message.get(Message.CONTENT_TYPE);
-            if (msgContentType instanceof String ct) {
-                contentType = ct;
-            }
-        }
-        return OAuthRequestParser.isFormUrlEncoded(contentType);
     }
 
     // FindSecBugs SERVLET_CONTENT_TYPE: client Content-Type is checked only to bound and preserve
@@ -390,24 +231,14 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         return request == null ? null : request.getContentType();
     }
 
-    private static boolean isAuthorizeWrite(Message message, HttpServletRequest request, String method) {
-        return !isReadMethod(method) && isAuthorizePath(message, request);
-    }
-
     private static boolean isReadMethod(String method) {
         return asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD");
     }
 
-    private static boolean isAuthorizePath(Message message, HttpServletRequest request) {
-        if (request != null && matchesAuthorizeSegment(ContainerRequestPath.of(request))) {
-            return true;
-        }
-        Object pathInfo = message.get(Message.PATH_INFO);
-        if (pathInfo instanceof String path && matchesAuthorizeSegment(path)) {
-            return true;
-        }
-        Object requestUri = message.get(Message.REQUEST_URI);
-        return requestUri instanceof String uri && matchesAuthorizeSegment(uri);
+    private static boolean isAuthorizePath(HttpServletRequest request) {
+        return matchesAuthorizeSegment(ContainerRequestPath.of(request))
+                || matchesAuthorizeSegment(request.getPathInfo())
+                || matchesAuthorizeSegment(request.getRequestURI());
     }
 
     private static boolean matchesAuthorizeSegment(String rawPath) {
@@ -441,38 +272,19 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         return user instanceof String name ? !name.isBlank() : user != null;
     }
 
-    private static String resolveHttpMethod(Message message, HttpServletRequest request) {
-        if (request != null && request.getMethod() != null) {
-            return request.getMethod();
-        }
-        Object method = message.get(Message.HTTP_REQUEST_METHOD);
-        return method instanceof String m ? m : "";
-    }
-
-    private static long resolveDeclaredContentLength(Message message, HttpServletRequest request) {
-        long maxDeclared = -1L;
-        if (request != null) {
-            maxDeclared = Math.max(maxDeclared, request.getContentLengthLong());
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, List<String>> headers = (Map<String, List<String>>) message.get(Message.PROTOCOL_HEADERS);
-        if (headers != null) {
-            for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-                if (asciiEqualsIgnoreCase(entry.getKey(), "content-length") && entry.getValue() != null) {
-                    for (String value : entry.getValue()) {
-                        if (value == null || value.isBlank()) {
-                            continue;
-                        }
-                        try {
-                            maxDeclared = Math.max(maxDeclared, Long.parseLong(value.trim()));
-                        } catch (NumberFormatException ignored) {
-                            // Stream cap below still enforces the byte limit.
-                        }
-                    }
-                }
+    private static long resolveDeclaredContentLength(HttpServletRequest request) {
+        long declared = request.getContentLengthLong();
+        var headers = request.getHeaders("Content-Length");
+        while (headers != null && headers.hasMoreElements()) {
+            String value = headers.nextElement();
+            if (value == null || value.isBlank()) continue;
+            try {
+                declared = Math.max(declared, Long.parseLong(value.trim()));
+            } catch (NumberFormatException ignored) {
+                // The stream limit still applies.
             }
         }
-        return maxDeclared;
+        return declared;
     }
 
     private static boolean asciiEqualsIgnoreCase(String actual, String expected) {
@@ -504,23 +316,33 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
     }
 
-    private static Fault earlyFault(Message message, OAuth1Exception e) {
-        prepareEarlyRejection(message);
-        Fault fault = new Fault(e);
-        fault.setStatusCode(e.getHttpCode());
-        return fault;
+    /** Replay the bounded entity once to Jersey, including when it binds @FormParam values. */
+    private static class ReplayRequest extends HttpServletRequestWrapper {
+        private final ServletInputStream stream;
+
+        ReplayRequest(HttpServletRequest request, byte[] body) {
+            super(request);
+            var input = new ByteArrayInputStream(body);
+            stream = new ServletInputStream() {
+                @Override public int read() { return input.read(); }
+                @Override public int read(byte[] b, int off, int len) { return input.read(b, off, len); }
+                @Override public boolean isFinished() { return input.available() == 0; }
+                @Override public boolean isReady() { return true; }
+                @Override public void setReadListener(ReadListener listener) {
+                    throw new IllegalStateException("Synchronous REST dispatch");
+                }
+            };
+        }
+
+        @Override public ServletInputStream getInputStream() { return stream; }
     }
 
-    /**
-     * Servlet request wrapper exposing merged query and bounded form-body parameters after CXF
-     * has opened the raw servlet input stream.
-     */
-    private static final class BoundedFormParametersRequestWrapper extends HttpServletRequestWrapper {
+    private static final class BoundedFormParametersRequestWrapper extends ReplayRequest {
         private final Map<String, String[]> parameters;
 
         private BoundedFormParametersRequestWrapper(
-                HttpServletRequest request, Map<String, String[]> parameters) {
-            super(request);
+                HttpServletRequest request, byte[] body, Map<String, String[]> parameters) {
+            super(request, body);
             this.parameters = parameters;
         }
 
@@ -548,89 +370,6 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         @Override
         public Enumeration<String> getParameterNames() {
             return Collections.enumeration(parameters.keySet());
-        }
-    }
-
-    /**
-     * Strict byte-counting stream wrapper that aborts JAX-RS entity buffering immediately upon
-     * reading past {@code maxBytes}.
-     */
-    private static final class BoundedOAuthInputStream extends FilterInputStream {
-        private final int maxBytes;
-        private final Message message;
-        private int bytesRead;
-
-        private BoundedOAuthInputStream(InputStream in, int maxBytes, Message message) {
-            super(in);
-            this.maxBytes = maxBytes;
-            this.message = message;
-        }
-
-        @Override
-        public boolean markSupported() {
-            return false;
-        }
-
-        @Override
-        public synchronized void mark(int readlimit) {
-            // Mark/reset disabled so downstream callers cannot desync bytesRead.
-        }
-
-        @Override
-        public synchronized void reset() throws IOException {
-            throw new IOException("mark/reset not supported");
-        }
-
-        @Override
-        public int read() throws IOException {
-            int value = super.read();
-            if (value != -1) {
-                recordBytes(1);
-            }
-            return value;
-        }
-
-        @Override
-        public int read(byte[] b, int off, int len) throws IOException {
-            if (len == 0) {
-                return 0;
-            }
-            int remaining = maxBytes - bytesRead;
-            if (remaining <= 0) {
-                if (super.read() != -1) {
-                    prepareEarlyRejection(message);
-                    throw new OAuth1Exception(413, "payload_too_large");
-                }
-                return -1;
-            }
-            int toRead = (int) Math.min(len, (long) remaining + 1L);
-            int n = super.read(b, off, toRead);
-            if (n > 0) {
-                recordBytes(n);
-            }
-            return n;
-        }
-
-        @Override
-        public long skip(long n) throws IOException {
-            if (n <= 0) {
-                return 0;
-            }
-            int remaining = maxBytes - bytesRead;
-            long toSkip = Math.min(n, (long) remaining + 1L);
-            long skipped = super.skip(toSkip);
-            if (skipped > 0) {
-                recordBytes((int) skipped);
-            }
-            return skipped;
-        }
-
-        private void recordBytes(int count) {
-            bytesRead += count;
-            if (bytesRead > maxBytes) {
-                prepareEarlyRejection(message);
-                throw new OAuth1Exception(413, "payload_too_large");
-            }
         }
     }
 }

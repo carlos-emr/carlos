@@ -314,8 +314,8 @@
              Direct application API dependencies need these managed versions too. -->
         <hapifhir.version>8.12.1</hapifhir.version>
         <fhir-core.version>6.9.12</fhir-core.version>
-        <!-- Apache CXF Version -->
-        <cxf.version>4.1.9</cxf.version>
+        <metro.version>4.0.5</metro.version>
+        <jersey.version>3.1.12</jersey.version>
         <!-- Drools 10.x KIE API (upgraded from 7.74.1.Final for Jakarta EE compatibility) -->
         <drools.version>10.2.0</drools.version>
         <!-- Spring -->
@@ -650,7 +650,7 @@
                 <artifactId>httpcore5-h2</artifactId>
                 <version>${httpcore5.version}</version>
             </dependency>
-            <!-- shib-networking (cxf-rt-ws-security -> wss4j -> OpenSAML) is the only library
+            <!-- shib-networking (wss4j -> OpenSAML) is the only library
                  that asks for httpclient5-cache, at 5.3.1, so nearest-wins kept that version
                  beside the declared httpclient5 (#5711). Its caching client builders
                  link against the 5.6 cache API unchanged (every method and field they reference
@@ -1382,66 +1382,45 @@
             <version>3.0.6</version>
         </dependency>
 
-        <!-- ==================== Web Services (CXF) ==================== -->
-
-        <!-- Keep the servlet-hosted SOAP/REST stack explicit (#3445).
-             JAX-WS includes CXF core, SOAP bindings, JAXB and WS-Policy;
-             JAX-RS uses CARLOS's Jackson providers and OAuth 1.0a implementation. -->
+        <!-- Servlet-hosted SOAP and REST. Use the shared GlassFish JAXB runtime. -->
         <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-frontend-jaxws</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-frontend-jaxrs</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <!-- Tomcat supplies the server; CXF's HTTP transport also serves SOAP clients. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-transports-http</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <!-- UsernameToken authentication and EBS/MCEDT signing/encryption. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-ws-security</artifactId>
-            <version>${cxf.version}</version>
+            <groupId>com.sun.xml.ws</groupId>
+            <artifactId>jaxws-rt</artifactId>
+            <version>${metro.version}</version>
             <exclusions>
-                <!-- Only CXF WSN's embedded Artemis broker reaches Collections 3.
-                     CARLOS configures SOAP/REST endpoints, never that broker. -->
-                <exclusion>
-                    <groupId>commons-collections</groupId>
-                    <artifactId>commons-collections</artifactId>
-                </exclusion>
-                <!-- WSS4J's optional ENC(...) Crypto-property implementation is unmaintained.
-                     EBS supplies an explicit PasswordEncryptor instead; SOAP signing and
-                     decryption continue to use WSS4J/JCA. See docs/migration/ebs-without-jasypt.md. -->
-                <exclusion>
-                    <groupId>org.jasypt</groupId>
-                    <artifactId>jasypt</artifactId>
-                </exclusion>
+                <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
+                <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
             </exclusions>
         </dependency>
-        <!-- LoggingIn/OutInterceptor beans in spring_ws.xml. -->
         <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-features-logging</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <!-- In-process SOAP/REST endpoint tests; neither module ships in the WAR. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-rs-client</artifactId>
-            <version>${cxf.version}</version>
-            <scope>test</scope>
+            <groupId>org.glassfish.jersey.containers</groupId>
+            <artifactId>jersey-container-servlet-core</artifactId>
+            <version>${jersey.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-transports-local</artifactId>
-            <version>${cxf.version}</version>
-            <scope>test</scope>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-server</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-common</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-client</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.inject</groupId>
+            <artifactId>jersey-hk2</artifactId>
+            <version>${jersey.version}</version>
+            <exclusions>
+                <!-- Spring AOP supplies the AOP Alliance interfaces. Keep Struts' newer Javassist. -->
+                <exclusion><groupId>org.glassfish.hk2.external</groupId><artifactId>aopalliance-repackaged</artifactId></exclusion>
+                <exclusion><groupId>org.javassist</groupId><artifactId>javassist</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -1450,7 +1429,7 @@
             <version>0.27.1</version>
         </dependency>
 
-        <!-- Jackson JAX-RS JSON provider (used at runtime by CXF REST endpoints) -->
+        <!-- Jackson JAX-RS JSON provider for the three REST applications -->
         <dependency>
             <groupId>com.fasterxml.jackson.jakarta.rs</groupId>
             <artifactId>jackson-jakarta-rs-json-provider</artifactId>
@@ -1746,7 +1725,7 @@
             <artifactId>jakarta.xml.bind-api</artifactId>
         </dependency>
         <!-- The former production JAXB provider is retained only as an XML compatibility oracle.
-             CXF supplies JAX-WS; Glassfish is the sole packaged JAXB implementation (#5476).
+             Metro supplies JAX-WS. Glassfish is the sole packaged JAXB implementation (#5476).
              Declared after jaxb-runtime on purpose: both jars register a
              jakarta.xml.bind.JAXBContextFactory service, and ServiceLoader takes the first one on
              the class path, so this order is what keeps Glassfish the discovered provider in
@@ -1874,7 +1853,7 @@
             <groupId>org.apache.wss4j</groupId>
             <artifactId>wss4j-ws-security-common</artifactId>
             <version>4.0.2</version>
-            <!-- Preserve CXF's exclusion: EBS supplies its own PasswordEncryptor. -->
+            <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -1886,7 +1865,7 @@
             <groupId>org.apache.wss4j</groupId>
             <artifactId>wss4j-ws-security-dom</artifactId>
             <version>4.0.2</version>
-            <!-- Preserve CXF's exclusion: EBS supplies its own PasswordEncryptor. -->
+            <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -1945,23 +1924,6 @@
             <version>${jasperreports.version}</version>
         </dependency>
 
-        <!-- Additional direct imports in the current release branch (SOAP interceptors and
-             nullable diagnostics). Preserve their resolved versions. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-core</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-bindings-soap</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-frontend-simple</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
         <dependency>
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
@@ -1991,6 +1953,17 @@
 
     <build>
         <resources>
+            <resource>
+                <directory>${basedir}/archive/config/MCEDT-WSDL-SNAPSHOT</directory>
+                <targetPath>META-INF/ontario</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>edt/*.wsdl</include>
+                    <include>edt/*.xsd</include>
+                    <include>hcv/*.wsdl</include>
+                    <include>hcv/*.xsd</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>${basedir}/src/main/resources</directory>
                 <filtering>true</filtering>
@@ -2773,13 +2746,15 @@
                             <rules>
                                 <bannedDependencies>
                                     <excludes>
-                                        <exclude>org.apache.cxf:cxf-rt-transports-http-hc</exclude>
+                                        <exclude>org.apache.cxf:*</exclude>
+                                        <exclude>wsdl4j:*</exclude>
+                                        <exclude>javax.wsdl:*</exclude>
                                         <!-- HTTP Components 5 uses the separate
                                              org.apache.httpcomponents.client5/core5 groups. -->
                                         <exclude>org.apache.httpcomponents:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>HttpAsyncClient 4 is end-of-life. Use CXF's standard JDK HTTP transport or Apache HttpComponents 5; exclude the legacy transport and libraries from the dependency that brings them in.</message>
+                                    <message>Use Metro and Jersey with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2830,9 +2805,9 @@
                                 <requireSameVersions>
                                     <dependencies><dependency>org.apache.httpcomponents.core5</dependency></dependencies>
                                 </requireSameVersions>
-                                <!-- cxf.version -->
+                                <!-- jersey.version -->
                                 <requireSameVersions>
-                                    <dependencies><dependency>org.apache.cxf</dependency></dependencies>
+                                    <dependencies><dependency>org.glassfish.jersey.core</dependency></dependencies>
                                 </requireSameVersions>
                                 <!-- spring.version via spring-framework-bom -->
                                 <requireSameVersions>

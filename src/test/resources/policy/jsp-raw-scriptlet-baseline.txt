@@ -345,9 +345,9 @@
 92	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg2.jsp
 92	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg3.jsp
 86	0	src/main/webapp/WEB-INF/jsp/form/formCESD.jsp
-7	0	src/main/webapp/WEB-INF/jsp/form/formConsultant.jsp
+6	0	src/main/webapp/WEB-INF/jsp/form/formConsultant.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/formCounseling.jsp
-13	0	src/main/webapp/WEB-INF/jsp/form/formDischargeSummary.jsp
+12	0	src/main/webapp/WEB-INF/jsp/form/formDischargeSummary.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/formDischargeSummaryPrint.jsp
 40	0	src/main/webapp/WEB-INF/jsp/form/formGrowth0_36.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formGrowth0_36Print.jsp
@@ -424,11 +424,11 @@
 2	0	src/main/webapp/WEB-INF/jsp/form/formlatelifefunctionvisualAid1.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formlatelifefunctionvisualAid2.jsp
 4	0	src/main/webapp/WEB-INF/jsp/form/formmentalhealth.jsp
-25	0	src/main/webapp/WEB-INF/jsp/form/formmhassessment.jsp
+21	0	src/main/webapp/WEB-INF/jsp/form/formmhassessment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formmhassessmentprint.jsp
-25	0	src/main/webapp/WEB-INF/jsp/form/formmhoutcome.jsp
+21	0	src/main/webapp/WEB-INF/jsp/form/formmhoutcome.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formmhoutcomeprint.jsp
-27	1	src/main/webapp/WEB-INF/jsp/form/formmhreferral.jsp
+23	1	src/main/webapp/WEB-INF/jsp/form/formmhreferral.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formmhreferralprint.jsp
 11	0	src/main/webapp/WEB-INF/jsp/form/formmmse.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formpalliativecare.jsp

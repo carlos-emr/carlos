@@ -1393,6 +1393,33 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"OT", ""})
+    void shouldKeepReportsFromDifferentCardIssuersSeparate_whenTheSameChartOmitsTheIssuer(String cardType) {
+        var ontario = namedReport("", "");
+        var bc = new OlisHl7v251ResponseParser().parseSingleReport(
+                ontario.rawHl7Message().replace("^^^ON^JHN", "^^^BC^JHN"));
+        var chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setHin(ontario.patient().hin());
+        chart.setHcType(cardType);
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
+
+        var first = service.importIntoChart(ontario, 420, 420, "999997");
+        var second = service.importIntoChart(bc, 420, 420, "999997");
+
+        assertThat(second.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(second.labNumber()).isNotEqualTo(first.labNumber());
+        assertThat(second.priorVersionLabNumbers()).isEmpty();
+
+        var repeated = service.importIntoChart(bc, 420, 420, "999997");
+        assertThat(repeated.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(repeated.labNumber()).isEqualTo(second.labNumber());
+        assertThat(repeated.priorVersionLabNumbers()).containsExactly(second.labNumber());
+        assertThat(storedMessages).hasSize(2);
+        assertThat(storedPatientRoutings).extracting(PatientLabRouting::getDemographicNo).containsExactly(420, 420);
+    }
+
+    @ParameterizedTest
     @CsvSource({"BC, ON, false", "ON, ON, true"})
     void shouldCheckStoredIssuerBeforeLinking_whenAnImportOmitsIt(String storedIssuer, String cardType, boolean same) {
         String original = namedReport("", "").rawHl7Message();

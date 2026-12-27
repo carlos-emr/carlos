@@ -838,7 +838,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 return null;
             }
             OlisNormalizedReport copy = reports.getFirst();
-            if (bothFiled) return copy;
+            // A shared chart can omit the card issuer. It cannot reconcile two reports that name different ones.
+            if (bothFiled) {
+                return OlisPatientIdentity.compatibleIssuers(copy.patient(), incoming.patient()) ? copy : null;
+            }
             if (!OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient())) return null;
             // Before joining a version chain, check the unmatched copy against the other copy's
             // chart. Duplicate delivery can link every unmatched version and file its measurements.

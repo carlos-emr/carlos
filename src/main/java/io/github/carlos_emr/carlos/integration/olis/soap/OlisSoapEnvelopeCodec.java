@@ -154,9 +154,6 @@ public final class OlisSoapEnvelopeCodec {
      * @return OlisSoapReply SOAP fault or still unchecked signed message
      * @throws OlisTransportException if payload exceeds cap, contains DOCTYPE/XXE, is malformed XML, or is neither
      */
-    @SuppressFBWarnings(
-            value = "XXE_DOCUMENT",
-            justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
     public static OlisSoapReply parseSoap11Response(byte[] rawBytes, int maxResponseBytes) {
         int effectiveCap = maxResponseBytes <= 0
                 ? DEFAULT_MAX_RESPONSE_BYTES
@@ -170,26 +167,34 @@ public final class OlisSoapEnvelopeCodec {
                     "OLIS SOAP response exceeded configured size cap");
         }
 
+        return readBoundedResponse(new InputSource(new ByteArrayInputStream(rawBytes)));
+    }
+
+    /** Read only after the HTTP entity has passed the byte cap, without reserializing Metro's SOAP envelope. */
+    @SuppressFBWarnings(
+            value = "XXE_DOCUMENT",
+            justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
+    static OlisSoapReply readBoundedResponse(InputSource response) {
         Document doc;
         try {
-            DocumentBuilder builder = newHardenedDocumentBuilder();
-            doc = builder.parse(new ByteArrayInputStream(rawBytes));
+            doc = newHardenedDocumentBuilder().parse(response);
         } catch (SAXException | IOException ex) {
             throw new OlisTransportException("SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR",
                     "OLIS SOAP XML response could not be parsed safely", ex);
         }
 
         Element root = doc.getDocumentElement();
-        if (root == null || !"Envelope".equals(root.getLocalName())) {
+        if (root == null || !"Envelope".equals(root.getLocalName()) || !SOAP_11_NS.equals(root.getNamespaceURI())) {
             throw new OlisTransportException("SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE",
-                    "OLIS SOAP response root element is not Envelope");
+                    "Expected an OLIS SOAP 1.1 Envelope");
         }
 
-        Element body = findFirstElementByLocalName(root, "Body");
-        if (body == null) {
+        NodeList bodies = root.getElementsByTagNameNS(SOAP_11_NS, "Body");
+        if (bodies.getLength() != 1 || bodies.item(0).getParentNode() != root) {
             throw new OlisTransportException("SOAP_MISSING_BODY", "MISSING_BODY",
-                    "OLIS SOAP response is missing Body element");
+                    "Expected one SOAP 1.1 Body directly inside the OLIS Envelope");
         }
+        Element body = (Element) bodies.item(0);
 
         Element fault = findFirstElementByLocalName(body, "Fault");
         if (fault != null) {

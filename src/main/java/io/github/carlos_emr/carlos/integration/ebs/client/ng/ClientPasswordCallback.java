@@ -41,7 +41,7 @@ import org.apache.wss4j.common.ext.WSPasswordCallback;
  * 
  * <h3>Usage</h3>
  * 
- * This class is typically used in the context of Apache CXF-based www services that rely on WS-Security for
+ * This class is typically used in the context of Ontario SOAP services that rely on WS-Security for
  * securing messages. It handles the following WS-Security password callbacks:
  * <ul>
  *   <li>USERNAME_TOKEN: Provides the username and password for user authentication.</li>
@@ -51,7 +51,7 @@ import org.apache.wss4j.common.ext.WSPasswordCallback;
  * <h3>Implementation Notes</h3>
  * 
  * - For {@code WSPasswordCallback.USERNAME_TOKEN}, the class overrides the username to ensure proper authentication,
- *   as Apache CXF may use the same identifier for both the keystore and the username token.
+ *   as WSS4J may use the same identifier for both the keystore and the username token.
  * - It throws an {@link UnsupportedCallbackException} for unsupported callback types.
  */
 public class ClientPasswordCallback implements CallbackHandler {
@@ -92,7 +92,7 @@ public class ClientPasswordCallback implements CallbackHandler {
 				WSPasswordCallback pc = (WSPasswordCallback) c;
 				switch (pc.getUsage()) {
 				case WSPasswordCallback.USERNAME_TOKEN:
-					// for some reason, CXF uses the same username for both
+					// WSS4J may use the same username for both
 					// the keystore and the username token - we need to override it to make it work
 					pc.setIdentifier(username);
 					pc.setPassword(password);

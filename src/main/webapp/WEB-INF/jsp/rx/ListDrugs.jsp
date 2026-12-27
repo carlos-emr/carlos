@@ -56,6 +56,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@ page import="static io.github.carlos_emr.carlos.prescript.util.RxUtil.DateToString" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     RxPatientData.Patient patient = null;
@@ -250,16 +251,13 @@
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
-            // The rows this list shows. An arrow moves a drug past the row beside it, not past one the filter hides.
-            List<Drug> shownDrugs = new ArrayList<Drug>();
+            String status = request.getParameter("status");
+            // An arrow moves a drug past its visible neighbour, skipping rows hidden by the filters.
+            List<Drug> shownDrugs = new ArrayList<>();
             for (Drug prescriptDrug : prescriptDrugs) {
-                if (request.getParameter("status") != null) { //TODO: Redo this in a better way
-                    String stat = request.getParameter("status");
-                    if (stat.equals("active") && !prescriptDrug.isLongTerm() && !prescriptDrug.isCurrent()) {
-                        continue;
-                    } else if (stat.equals("inactive") && prescriptDrug.isCurrent()) {
-                        continue;
-                    }
+                if (("active".equals(status) && !UniqueMedicationList.isActive(prescriptDrug))
+                        || ("inactive".equals(status) && UniqueMedicationList.isActive(prescriptDrug))) {
+                    continue;
                 }
                 if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("true")) {
                     if (!prescriptDrug.isLongTerm()) {
@@ -280,11 +278,8 @@
             }
             for (int x = 0; x < shownDrugs.size(); x++) {
                 Drug prescriptDrug = shownDrugs.get(x);
-                String styleColor = "";
-//add all long term med drugIds to an array.
-                styleColor = getClassColour(prescriptDrug, now, month);
-                String specialText = prescriptDrug.getSpecial();
-                specialText = specialText == null ? "" : specialText.replace("\n", " ");
+                boolean active = UniqueMedicationList.isActive(prescriptDrug);
+                String styleColor = getClassColour(prescriptDrug, active, now, month);
                 Integer prescriptIdInt = prescriptDrug.getId();
                 String bn = prescriptDrug.getBrandName();
 
@@ -310,9 +305,7 @@
                 <% } %>
             </td>
             <td>
-                <% if (startDateUnknown) { %>
-
-                <% } else { %>
+                <% if (!startDateUnknown && prescriptDrug.getEndDate() != null) { %>
                 <%=prescriptDrug.daysToExpire()%>
                 <% } %>
             </td>
@@ -338,7 +331,7 @@
 			}
 			
 			%>
-            <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial()).replaceAll(";", " ") %>'/></a></td>
+            <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(";", " ") %>'/></a></td>
 			<%            			
 	           	if(hasRxWriteAccess) {            		
            	%>
@@ -478,22 +471,17 @@
 </script>
 <%!
 
-    String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
+    String getClassColour(Drug drug, boolean active, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder("class=\"");
 
-        if (!drug.isLongTerm() && (drug.isCurrent() && drug.getEndDate() != null && (drug.getEndDate().getTime() - referenceTime <= durationToSoon))) {
-            sb.append("expireInReference ");
-        }
-
-        if ((drug.isCurrent() && !drug.isArchived()) || drug.isLongTerm()) {
+        if (active) {
+            if (!drug.isLongTerm() && drug.getEndDate() != null && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
+                sb.append("expireInReference ");
+            }
             sb.append("currentDrug ");
-        }
-
-        if (drug.isArchived()) {
+        } else if (drug.isArchived()) {
             sb.append("archivedDrug ");
-        }
-
-        if (!drug.isLongTerm() && !drug.isCurrent()) {
+        } else if (drug.isExpired()) {
             sb.append("expiredDrug ");
         }
 

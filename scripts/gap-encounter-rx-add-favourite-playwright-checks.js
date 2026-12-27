@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Rx "Add to Favorites" from a staged prescription card and from the legacy write-script page, then
+ * Rx "Add to Favorites" from a staged prescription card and from a custom card opened via Search, then
  * re-use of the saved favourite.
  *
  * User path: Schedule ▸ Master Record ▸ E-Chart ▸ Prescriptions "+" (the Rx page) ▸ Custom Drug ▸
  * dosing fields ▸ the card's "Add to Favorites" (browser prompt, POST rx/addFavorite2) ▸ the side
  * panel's Favorites list ▸ discard the source card ▸ the saved favourite stages a card again (rx/useFavorite); then Search for
- * a drug that does not exist ▸ Custom Drug link (rx/chooseDrug) ▸ the write-script page's "Add to
- * Favorites" (rx/addFavoriteWriteScript). Cancelling the name prompt must write nothing.
+ * a drug that does not exist ▸ Custom Drug link (rx/chooseDrug) ▸ the same card's "Add to
+ * Favorites" (rx/addFavorite2). Cancelling the name prompt must write nothing.
  * Asserts the favorites row each save writes (provider, name, the custom drug name, the instruction
  * text and repeats typed on the card), that the Rx page lists the favourite and re-staging
- * it reproduces the drug name and instruction on a new card, that the write-script save answers the
- * write-script page and stores a row for the staged drug, and that a refused prompt stores nothing.
+ * it reproduces the drug name and instruction on a new card, that a custom card can be favourited
+ * without instructions, and that a refused prompt stores nothing.
  * rx-favorites-choose-drug seeds favourites by SQL and covers the Edit favourites page, copy and
  * sharing; rx-legacy-null-fields covers favouriting a saved drug from the history; neither adds a
- * favourite from a card or from the write-script page.
+ * favourite from a card.
  * Fixtures: the owned synthetic patient and marker-named favourites of the signed-in provider, and
  * session-only custom drug cards (nothing is saved to the chart). Cleanup deletes the favourites by
  * marker and asserts them gone. Implements gap-encounter "save a prescription as a favourite".
@@ -30,8 +30,7 @@ async function workflow(s) {
   const { sql, marker, provider, patient } = s;
   const cardDrug = `${marker}-card`;
   const cardFavourite = `${marker}-card-fav`;
-  const legacyDrug = `${marker}-legacy`;
-  const legacyFavourite = `${marker}-legacy-fav`;
+  const customDrug = `${marker}-search`;
   const favouriteRows = name => sql.rows(`SELECT favoriteid, favoritename, customName, special, quantity, \`repeat\`
     FROM favorites WHERE provider_no=${q(provider)} AND favoritename=${q(name)}`);
   s.cleanup(() => {
@@ -116,64 +115,35 @@ async function workflow(s) {
     h.assert(await rx.locator(`#repeats_${newKey}`).inputValue() === '2', 'The new card lost the favourite repeats');
   });
 
-  // The write-script page lists every staged card of the patient, each with its own "Add to Favorites".
-  let writeScript;
-  const favouriteByLink = async (link, favouriteName) => {
-    let response;
-    const dialogs = await h.withExpectedDialogs(writeScript, async () => {
-      // Keep the dialog handler scoped to this click through the asynchronous save callback.
-      [response] = await Promise.all([
-        writeScript.waitForResponse(r => r.request().method() === 'POST'
-          && new URL(r.url()).pathname.endsWith('/rx/addFavoriteWriteScript')
-          && new URLSearchParams(r.request().postData() || '').get('favoriteName') === favouriteName, { timeout: 30000 }),
-        writeScript.waitForEvent('dialog', { predicate: dialog => dialog.type() === 'alert', timeout: 30000 }),
-        link.click(),
+  await s.step('Search ▸ Custom Drug opens both cards on Rx and the new card can be favourited without instructions', async () => {
+    const page = await s.context.newPage();
+    await h.gotoApp(page, s.config.baseUrl, `/rx/searchDrug?demographicNo=${patient}&searchString=${encodeURIComponent(`${customDrug}-nosuchdrug`)}`);
+    await page.waitForLoadState('networkidle', { timeout: 30000 });
+    await h.withExpectedDialogs(page, async () => {
+      const [chosen] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/chooseDrug')),
+        page.locator('a[href="javascript:customWarning();"]').click(),
       ]);
-    }, { accept: true, promptText: favouriteName });
-    // Only the save callback's localized success notice is valid here (oscarrx.editfavorites.msgchangessaved).
-    const savedNotices = ['Changes saved!', 'Changements savegardés!', '¡Cambios guardados!', 'Zmiany zapisane!', 'Mudança salva!'];
-    h.assert(dialogs.length === 2 && dialogs[0].type === 'prompt' && dialogs[1].type === 'alert'
-      && savedNotices.includes(dialogs[1].text), 'Add to Favorites did not prompt for a name then confirm the save');
-    return response;
-  };
-
-  await s.step('Search (no match) ▸ Custom Drug ▸ the write-script page lists the staged cards', async () => {
-    writeScript = await s.context.newPage();
-    await h.gotoApp(writeScript, s.config.baseUrl, `/rx/searchDrug?demographicNo=${patient}&searchString=${encodeURIComponent(`${legacyDrug}-nosuchdrug`)}`);
-    await writeScript.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-    const chosen = writeScript.waitForResponse(r => /\/rx\/chooseDrug(\?|$)/.test(r.url()), { timeout: 30000 });
-    chosen.catch(() => {});
-    await h.withExpectedDialogs(writeScript, async () => {
-      await writeScript.locator('a[href="javascript:customWarning();"]').click();
-      await chosen;
+      h.assert(chosen.ok(), 'Choosing a custom drug failed');
     }, { accept: true });
-    await writeScript.locator('form#frm textarea[name="customName"]').waitFor({ state: 'attached', timeout: 20000 });
-    h.assert(await writeScript.locator('button[onclick^="addFavorite("]').count() >= 2,
-      'The write-script page does not offer Add to Favorites for the staged cards');
-  });
-
-  await s.step('write-script page ▸ Add to Favorites on the card with instructions stores a second favourite', async () => {
-    const row = writeScript.locator('tr', { hasText: cardDrug }).first();
-    const response = await favouriteByLink(row.locator('button[onclick^="addFavorite("]').first(), legacyFavourite);
-    h.assert(response.status() < 400, `rx/addFavoriteWriteScript answered HTTP ${response.status()}`);
-    await writeScript.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-    await h.assertNotErrorPage(writeScript, 'write-script page after Add to Favorites');
-    h.assert(await writeScript.locator('form#frm').count() === 1, 'The write-script page was not redisplayed after saving the favourite');
-    await expectValue(sql, `SELECT COUNT(*) FROM favorites WHERE provider_no=${q(provider)} AND favoritename=${q(legacyFavourite)}`, '1',
-      'The write-script Add to Favorites stored no favourite');
-    const [row2] = favouriteRows(legacyFavourite);
-    h.assert(row2[2] === cardDrug && row2[3] === 'Take one tablet twice daily', 'The write-script favourite is not the chosen card');
-  });
-
-  // A custom drug with no instructions must still save with an empty (not NULL) special value.
-  await s.step('write-script page ▸ Add to Favorites on a custom drug with no instructions stores the favourite', async () => {
+    const names = page.locator('#drugForm [id^="drugName_"]');
+    await names.nth(1).waitFor({state: 'visible'});
+    h.assert(await names.first().inputValue() === cardDrug, 'Opening the custom card lost the previous card');
+    await names.nth(1).fill(customDrug);
+    await names.nth(1).blur();
     const empty = `${marker}-noinstr-fav`;
-    const response = await favouriteByLink(writeScript.locator('button[onclick^="addFavorite("]').last(), empty);
-    h.assert(response.status() < 400, `Add to Favorites on a drug with no instructions answered HTTP ${response.status()}`);
+    await h.withExpectedDialogs(page, async () => {
+      const [saved] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite2')),
+        page.locator('#drugForm a[onclick^="addFav("]:visible').last().click(),
+      ]);
+      h.assert(saved.ok(), 'Saving the custom favourite failed');
+    }, { accept: true, promptText: empty });
     await expectValue(sql, `SELECT COUNT(*) FROM favorites WHERE provider_no=${q(provider)} AND favoritename=${q(empty)}`, '1',
       'A drug with no instructions could not be saved as a favourite');
     const [saved] = favouriteRows(empty);
-    h.assert(saved[3] === '', 'The instruction-free favourite must store empty instructions');
+    h.assert(saved[2] === customDrug && saved[3] === '', 'The instruction-free favourite changed name or instructions');
+    await page.close();
   });
 }
 

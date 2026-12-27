@@ -28,14 +28,15 @@ import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 
 /**
- * CXF local-transport endpoint tests for {@link StatusService} using CXF local transport.
+ * Jersey servlet endpoint tests for {@link StatusService}.
  *
  * @since 2026-03-31
  * @see CarlosRestTestBase
@@ -56,14 +57,16 @@ class StatusServiceEndpointTest extends CarlosRestTestBase {
         return service;
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"/status/checkIfAuthed", "/status/checkIfAuthed.json"})
     @DisplayName("should return 200 with provider number when authenticated")
-    void shouldReturn200WithProviderNo_whenAuthenticated() {
+    void shouldReturn200WithProviderNo_whenAuthenticated(String path) {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        Response response = request().path("/status/checkIfAuthed").get();
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.readEntity(String.class)).contains("999998");
+        try (Response response = request().path(path).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getMediaType().getSubtype()).isEqualTo("json");
+            assertThat(response.readEntity(String.class)).contains("999998");
+        }
     }
 }

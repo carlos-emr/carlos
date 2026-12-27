@@ -497,6 +497,11 @@ td#medicationsColumnOneRowTwo div p.PropSheetLevel1CurrentItemRed {
 
 }
 
+td#medicationsColumnOneRowTwo .PropSheetLevel1CurrentItemRed {
+    color: #8b1717;
+    font-weight: bold;
+}
+
 /*td#medicationsColumnOneRowTwo div p a {*/
 /*	text-decoration: none !important; */
 /*	display:block !important;*/

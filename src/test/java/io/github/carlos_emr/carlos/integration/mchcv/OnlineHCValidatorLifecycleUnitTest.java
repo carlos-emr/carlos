@@ -12,20 +12,11 @@ import ca.ontario.health.hcv.HcvResults;
 import ca.ontario.health.hcv.Requests;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
+import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.ws.WebServiceException;
-import java.util.ArrayList;
-import java.util.List;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.binding.soap.Soap11;
-import org.apache.cxf.binding.soap.SoapFault;
-import org.apache.cxf.endpoint.Client;
-import org.apache.cxf.endpoint.ClientLifeCycleListener;
-import org.apache.cxf.endpoint.ClientLifeCycleManager;
-import org.apache.cxf.frontend.ClientProxy;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
+import jakarta.xml.ws.soap.SOAPFaultException;
+import java.io.Closeable;
+import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +28,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 @Tag("unit")
 @Tag("integration-ebs")
@@ -44,53 +36,25 @@ class OnlineHCValidatorLifecycleUnitTest {
     private static final String SYNTHETIC_FAULT = "Synthetic local HCV fault";
 
     @Test
-    void shouldReleaseEachClient_whenOnlineValidationReturnsASoapFault() {
+    void shouldReleaseEachClient_whenOnlineValidationReturnsASoapFault() throws Exception {
         CarlosProperties configuration = onlineProperties();
-        Bus previousBus = BusFactory.getThreadDefaultBus(false);
-        Bus bus = BusFactory.newInstance().createBus();
-        BusFactory.setThreadDefaultBus(bus);
-        ClientLifeCycleManager lifecycle = bus.getExtension(ClientLifeCycleManager.class);
-        List<Client> created = new ArrayList<>();
-        List<Client> destroyed = new ArrayList<>();
-        ClientLifeCycleListener listener = new ClientLifeCycleListener() {
-            @Override
-            public void clientCreated(Client client) {
-                created.add(client);
-                client.getOutInterceptors().add(new AbstractPhaseInterceptor<Message>(Phase.SETUP) {
-                    @Override
-                    public void handleMessage(Message message) {
-                        throw new SoapFault(SYNTHETIC_FAULT, Soap11.getInstance().getSender());
-                    }
-                });
-            }
-
-            @Override
-            public void clientDestroyed(Client client) {
-                destroyed.add(client);
-            }
-        };
-        lifecycle.registerListener(listener);
-
-        try (var properties = mockStatic(CarlosProperties.class)) {
+        HCValidation first = mock(HCValidation.class, withSettings().extraInterfaces(Closeable.class));
+        HCValidation second = mock(HCValidation.class, withSettings().extraInterfaces(Closeable.class));
+        var fault = SOAPFactory.newInstance().createFault(SYNTHETIC_FAULT,
+                new QName("http://schemas.xmlsoap.org/soap/envelope/", "Server", "s"));
+        try (var properties = mockStatic(CarlosProperties.class);
+             var builder = mockConstruction(EdtClientBuilder.class,
+                     (mock, context) -> when(mock.build(HCValidation.class)).thenReturn(first, second))) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
             HCValidator validator = HCValidationFactory.getHCValidator();
-            int clientsBeforeValidation = created.size();
-
-            for (int attempt = 0; attempt < 2; attempt++) {
+            for (var port : java.util.List.of(first, second)) {
+                when(port.validate(any(Requests.class), eq("en"))).thenThrow(new SOAPFaultException(fault));
                 HCValidationResult result = validator.validate("0000000000", "ZZ");
                 // Code 05 would say that the number does not have ten digits.
                 assertNotChecked(result);
                 assertThat(result.getEbsFault().getMessage()).isEqualTo(SYNTHETIC_FAULT);
-                assertThat(destroyed).containsExactlyElementsOf(created);
+                verify((Closeable) port).close();
             }
-
-            assertThat(created).hasSize(2).doesNotHaveDuplicates();
-            assertThat(clientsBeforeValidation).isZero();
-        } finally {
-            lifecycle.unRegisterListener(listener);
-            created.stream().filter(client -> !destroyed.contains(client)).forEach(Client::destroy);
-            BusFactory.setThreadDefaultBus(previousBus);
-            bus.shutdown(true);
         }
     }
 
@@ -126,7 +90,7 @@ class OnlineHCValidatorLifecycleUnitTest {
     /** The answer for one card when the Ministry's service fails this way; null stands for an empty answer. */
     private static HCValidationResult validateWhenTheService(Exception fails) throws Exception {
         CarlosProperties configuration = onlineProperties();
-        HCValidation vendor = mock(HCValidation.class);
+        HCValidation vendor = mock(HCValidation.class, withSettings().extraInterfaces(Closeable.class));
         if (fails == null) {
             when(vendor.validate(any(), eq("en"))).thenReturn(new HcvResults());
         } else {
@@ -134,32 +98,29 @@ class OnlineHCValidatorLifecycleUnitTest {
         }
         try (var properties = mockStatic(CarlosProperties.class);
              var builder = mockConstruction(EdtClientBuilder.class,
-                     (mock, context) -> when(mock.build(HCValidation.class)).thenReturn(vendor));
-             var proxy = mockStatic(ClientProxy.class)) {
+                     (mock, context) -> when(mock.build(HCValidation.class)).thenReturn(vendor))) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            proxy.when(() -> ClientProxy.getClient(vendor)).thenReturn(mock(Client.class));
-            return HCValidationFactory.getHCValidator().validate("0000000000", "ZZ");
+            HCValidationResult result = HCValidationFactory.getHCValidator().validate("0000000000", "ZZ");
+            verify((Closeable) vendor).close();
+            return result;
         }
     }
 
     @Test
     void shouldReleaseClient_andReturnVendorBatchResult() throws Exception {
         CarlosProperties configuration = onlineProperties();
-        HCValidation vendor = mock(HCValidation.class);
-        Client client = mock(Client.class);
+        HCValidation vendor = mock(HCValidation.class, withSettings().extraInterfaces(Closeable.class));
         Requests requests = new Requests();
         HcvResults vendorResults = new HcvResults();
         when(vendor.validate(requests, "fr")).thenReturn(vendorResults);
 
         try (var properties = mockStatic(CarlosProperties.class);
              var builder = mockConstruction(EdtClientBuilder.class,
-                     (mock, context) -> when(mock.build(HCValidation.class)).thenReturn(vendor));
-             var proxy = mockStatic(ClientProxy.class)) {
+                     (mock, context) -> when(mock.build(HCValidation.class)).thenReturn(vendor))) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            proxy.when(() -> ClientProxy.getClient(vendor)).thenReturn(client);
 
             assertThat(HCValidationFactory.getHCValidator().validate(requests, "fr")).isSameAs(vendorResults);
-            verify(client).destroy();
+            verify((Closeable) vendor).close();
         }
     }
 

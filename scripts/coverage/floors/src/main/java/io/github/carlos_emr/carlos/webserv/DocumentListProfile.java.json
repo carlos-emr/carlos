@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentListProfile.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 34,
     "lines": 100.0,
     "instructions": 97.21,
-    "branches": 80.0,
-    "sourceBlob": "d288aaa94049387221185e7f2998da6875541460"
+    "branches": 84.61538461538461,
+    "executableLines": 34,
+    "sourceBlob": "d7646bd51ef5e758c670b2beac6f3b38b65c7aa7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

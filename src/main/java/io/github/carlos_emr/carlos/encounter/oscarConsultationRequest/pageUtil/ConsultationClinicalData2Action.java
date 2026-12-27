@@ -35,7 +35,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.WordUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -139,7 +138,10 @@ public class ConsultationClinicalData2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        medicationToJson(response, currentMedications(loggedInInfo, demographicNo), "Medications");
+        requireMedicationList(loggedInInfo, demographicNo);
+        // The chart summary groups by structured regimen. An explicit import also needs the
+        // written directions of each active row, which can specify different application sites.
+        medicationToJson(response, prescriptionManager.getActiveMedications(loggedInInfo, demographicNo), "Medications");
 
         return null;
     }
@@ -158,28 +160,13 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         requireMedicationList(loggedInInfo, demographicNo);
         // Chosen among the long-term rows only: a drug prescribed again by searching for it leaves the
         // earlier row in place, and a newer row without the flag must not hide it.
-        List<Drug> longTerm = UniqueMedicationList.select(
-                prescriptionManager.getLongTermDrugs(loggedInInfo, Integer.valueOf(demographicNo)));
+        List<Drug> longTerm = prescriptionManager.getLongTermDrugs(loggedInInfo, Integer.valueOf(demographicNo));
         medicationToJson(response, longTerm, "LongTermMedications");
 
         return null;
     }
 
-    /**
-     * The medications that the chart lists as current, one per product and regimen. A long-term
-     * drug stays current after its recorded end date: that date is when the supply runs out, and
-     * it is empty or the written date when no duration was given.
-     */
-    private List<Drug> currentMedications(LoggedInInfo login, String patient) {
-        requireMedicationList(login, patient);
-        return prescriptionManager.getUniqueDrugsByPatient(login, Integer.valueOf(patient)).stream()
-                .filter(UniqueMedicationList::isActive).toList();
-    }
-
-    /**
-     * Refuses a user to whom the prescription manager would answer with no rows: on a referral that
-     * would read as "no medications". The manager asks for the general right, not for this patient's.
-     */
+    /** Both imports must refuse a missing read privilege instead of showing an empty medication list. */
     private void requireMedicationList(LoggedInInfo login, String patient) {
         PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
         if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", (String) null)) {
@@ -366,27 +353,23 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         return null;
     }
 
+    /** Preserve distinct written directions (including application sites) on explicit chart imports. */
+    static String currentMedicationText(List<Drug> medications) {
+        StringBuilder text = new StringBuilder();
+        for (String line : UniqueMedicationList.currentImportLines(medications)) text.append(line).append('\n');
+        return text.toString();
+    }
+
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     private void medicationToJson(HttpServletResponse response, List<Drug> medications, String notetype) {
 
         ObjectNode json = objectMapper.createObjectNode();
-        json.put("noteType", notetype);
-        StringBuilder stringBuilder = new StringBuilder();
-
-        for (Drug medication : medications) {
-            // A drug without written directions is named, not left out without a word.
-            String line = StringUtils.firstNonBlank(medication.getSpecial(),
-                    medication.isCustom() ? medication.getCustomName() : null,
-                    medication.getBrandName(), medication.getGenericName());
-
-            if (line != null) {
-                line = line.replace("\n", " ").replace("\r", " ");
-                stringBuilder.append(WordUtils.capitalizeFully(line)).append("\n");
-            }
+        if (medications == null) {
+            throw new SecurityException("missing required sec object (_demographic)");
         }
-
-        json.put("note", stringBuilder.toString());
+        json.put("noteType", notetype);
+        json.put("note", currentMedicationText(medications));
 
         response.setContentType("application/json");
         try {

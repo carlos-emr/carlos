@@ -85,7 +85,7 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptio
 /**
  * The REST access audit row must be committed independently of the resource's own transaction.
  *
- * <p>Drives {@link TicklerWebService} over CXF through the proxy Spring builds for it in
+ * <p>Drives {@link TicklerWebService} through Jersey and the proxy Spring builds for it in
  * production: the real auto-proxy creator, the real annotation-driven transaction advisor and the
  * real {@link WebServiceLoggingAdvice}, with the transaction advisor ordered as
  * {@code applicationContext.xml} declares it. Only the managers behind the resource are mocked; the
@@ -314,8 +314,9 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
     @Test
     @DisplayName("a REST URL beyond the production column width still leaves a complete audit row")
     void shouldPersistFullUrlInAuditData_whenRequestUrlExceedsContentWidth() {
-        mockServletRequest.setRequestURI("/carlos/ws/services/schedule/fetchProviderAppts/999998/2026-01-01/2026-01-31");
-        String url = mockServletRequest.getRequestURL().toString();
+        mockServletRequest.setContextPath("/carlos-long-context-for-audit");
+        String url = "http://localhost" + mockServletRequest.getContextPath()
+                + java.net.URI.create(getServiceAddress()).getRawPath() + "/tickler/mine";
         assertThat(url.length()).isGreaterThan(80);
 
         assertThat(getMyTicklers()).isEqualTo(200);

@@ -71,7 +71,7 @@ class CdsLegacyProjectionServiceUnitTest {
     void shouldFaultAnUnscopedFeed_whenNativeEmptyResultsCannotProveNoSourceOnlyRecords() {
         when(records.hasAnySourceFields(Set.of("CareElements"))).thenReturn(true);
         assertThatThrownBy(()->service.requireSoapFeedSupported(Set.of("CareElements")))
-                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class).hasMessageContaining("cannot represent");
+                .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class).hasMessageContaining("cannot represent");
     }
     @Test
     void shouldReturnExplicitSafeConflict_whenRestCannotRepresentImportedCategory() {

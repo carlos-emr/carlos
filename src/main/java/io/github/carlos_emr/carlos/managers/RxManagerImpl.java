@@ -58,6 +58,8 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 
 
 /**
@@ -178,29 +180,8 @@ public class RxManagerImpl implements RxManager {
      * @return List of medication information from the medication's special field
      */
     public List<String> getCurrentSingleLineMedications(LoggedInInfo loggedInInfo, int demographicNo) {
-        List<String> singleLineMedications = new ArrayList<>();
-        // List<Drug> medications = getDrugs(loggedInInfo, demographicNo, CURRENT);
-
-        // for (Drug medication : medications) {
-        //     if(medication.isCurrent() || (medication.isLongTerm() && !medication.isArchived())) {
-        //         String prescription = medication.getSpecial();
-
-        //         if (StringUtils.isNotEmpty(prescription)) {
-        //             prescription = prescription.replace("\n", " ").replace("\r", " ");
-        //             singleLineMedications.add(WordUtils.capitalizeFully(prescription));
-        //         } else {
-        //             singleLineMedications.add(medication.getDrugName());
-        //         }
-        //     }
-        // }
-
-        RxInformation rxInformation = new RxInformation();
-        String[] medications = rxInformation.getCurrentMedication(String.valueOf(demographicNo)).split("\\n");
-        for (String medication : medications) {
-            singleLineMedications.add(medication);
-        }
-
-        return singleLineMedications;
+        String text = new RxInformation().getCurrentMedication(String.valueOf(demographicNo));
+        return text.lines().filter(StringUtils::isNotBlank).collect(Collectors.toCollection(ArrayList::new));
     }
 
     /**

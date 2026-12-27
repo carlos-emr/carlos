@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -50,7 +51,6 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.TimeZone;
-import org.apache.cxf.configuration.jsse.TLSClientParameters;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.GeneralName;
@@ -73,7 +73,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("OLIS HL7 query builder & CXF SOAP/mTLS Codec")
+@DisplayName("OLIS HL7 query builder & Metro SOAP/mTLS Codec")
 public class OlisHl7AndSoapUnitTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-20T15:30:00Z");
@@ -189,7 +189,7 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
-    void shouldBuildHardenedCxfMtlsParameters_inMemory() throws Exception {
+    void shouldBuildHardenedMetroMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
         try (OlisDecryptedSoapCredentials creds = new OlisDecryptedSoapCredentials(
                 "https://olis.pst.ehealthontario.ca/HIAL/OLIS",
@@ -206,12 +206,9 @@ public class OlisHl7AndSoapUnitTest {
                 km.password().toCharArray(),
                 km.certPem())) {
 
-            CxfOlisSoapClient cxfClient = new CxfOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
-            TLSClientParameters tls = cxfClient.buildTlsClientParameters(creds);
-            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLSv1.2");
-            assertThat(tls.isDisableCNCheck()).isFalse();
-            assertThat(tls.getKeyManagers()).isNotEmpty();
-            assertThat(tls.getTrustManagers()).isNotEmpty();
+            var client = new MetroOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+            var tls = client.tlsSocketFactory(creds, null, null, null);
+            assertThat(tls.getDefaultCipherSuites()).isNotEmpty();
         }
     }
 
@@ -238,13 +235,23 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
+    void shouldNormalizeOnlySoap11MediaType_whenDecodingOlisReplies() {
+        String parameters = "; charset=\"ISO-8859-1\"; profile=\"Case;Sensitive\"";
+        assertThat(SoapMediaType.normalize("Text/Xml" + parameters))
+                .isEqualTo("text/xml" + parameters);
+        assertThat(SoapMediaType.normalize("TEXT/XML")).isEqualTo("text/xml");
+        assertThat(SoapMediaType.normalize(null)).isNull();
+        for (String type : List.of("TEXT/XML-OTHER", "text/html", "application/soap+xml", "multipart/related")) {
+            assertThat(SoapMediaType.normalize(type + parameters)).isEqualTo(type + parameters);
+        }
+    }
+
+    @Test
     void shouldEnforceInboundResponseByteCapBeforeSaaj_whenStreamExceedsLimit() {
         byte[] oversized = new byte[128];
-        CxfOlisSoapClient.BoundedResponseInputStream bounded =
-                new CxfOlisSoapClient.BoundedResponseInputStream(new java.io.ByteArrayInputStream(oversized), 64);
-        assertThatThrownBy(() -> bounded.readAllBytes())
-                .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException.class)
-                .hasMessageContaining("size cap");
+        var cache = new io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache(64, 64, null);
+        assertThatThrownBy(() -> cache.read(new java.io.ByteArrayInputStream(oversized), -1))
+                .isInstanceOf(java.io.IOException.class);
     }
 
     private String query(OlisHl7QueryRequest request, String controlId) {

@@ -15,7 +15,6 @@ import java.security.cert.CertificateExpiredException;
 import java.util.Map;
 import java.util.Set;
 import javax.net.ssl.SSLException;
-import org.apache.cxf.transport.http.HTTPException;
 
 /**
  * Why an exchange with OLIS over HL7 did not succeed, in the fixed categories that the transaction log keeps and in
@@ -140,12 +139,6 @@ public final class OlisFailureCause {
             case RESPONSE_TOO_LARGE -> "olis.search.failure.tooLarge";
             default -> "olis.search.failure.unusable";
         };
-    }
-
-    /** The status of an answer that the SOAP library did not hand on, or {@code null} when no server answered. */
-    static Integer httpStatusOf(Throwable failure) {
-        HTTPException http = find(failure, HTTPException.class);
-        return http == null ? null : http.getResponseCode();
     }
 
     /**

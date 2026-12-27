@@ -286,6 +286,9 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
         int listEnd = page.indexOf("</ul>", loop);
 
         assertThat(listing).isPositive();
+        assertThat(page.substring(listing, listEnd))
+                .contains("getCurrentUniquePrescriptionsByPatient(Integer.parseInt(demographic_no))")
+                .doesNotContain(".isCurrent()");
         assertThat(linkedCodes).as("linked ATC codes are read before the drug list").isBetween(listing, loop);
         assertThat(linkedBranch).as("a linked drug is shown before any link is offered").isBetween(loop, saveForm);
         assertThat(blankBranch).as("a drug without an ATC code is not offered").isBetween(linkedBranch, saveForm);

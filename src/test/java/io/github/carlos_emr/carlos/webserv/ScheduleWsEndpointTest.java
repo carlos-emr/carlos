@@ -57,9 +57,9 @@ import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTypeTrans
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link ScheduleWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link ScheduleWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for schedule operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for schedule operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization of {@link AppointmentTransfer} arrays. Only the most
  * representative methods are tested from the 19-method service.</p>

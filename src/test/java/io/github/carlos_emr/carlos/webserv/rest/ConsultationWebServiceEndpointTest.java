@@ -36,7 +36,6 @@ import java.util.TreeMap;
 
 import jakarta.ws.rs.core.Response;
 
-import org.apache.cxf.jaxrs.client.WebClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -76,7 +75,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSear
 import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
 
 /**
- * CXF local-transport endpoint tests for {@link ConsultationWebService} using CXF local transport.
+ * Jersey servlet endpoint tests for {@link ConsultationWebService}.
  *
  * <p>These tests verify path routing, JSON serialization, and HTTP status codes
  * for the consultation (referral) REST API. All dependencies are mocked.</p>
@@ -108,6 +107,12 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
     private UserPropertyDAO mockUserPropertyDAO;
     @Mock
     private ConsultationServiceDao mockConsultationServiceDao;
+
+    @Override
+    protected String getServiceAddress() {
+        // Keep the request URL within log.content so log.data contains just the identifiers.
+        return "http://localhost/ws/services";
+    }
 
     @Override
     protected Object getServiceBean() {
@@ -334,14 +339,13 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
 
         /** Calls the service and returns the one audit row of the call. */
         private OscarLog auditRow(String path, Map<String, Integer> parameters) {
-            WebClient call = request().path(path);
-            parameters.forEach((name, value) -> {
-                call.query(name, value);
-                mockServletRequest.addParameter(name, value.toString());
-            });
+            var call = request().path(path);
+            parameters.forEach(call::query);
             try (var properties = mockStatic(CarlosProperties.class)) {
                 properties.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
-                assertThat(call.get().getStatus()).isEqualTo(200);
+                try (Response response = call.get()) {
+                    assertThat(response.getStatus()).isEqualTo(200);
+                }
             }
             ArgumentCaptor<OscarLog> row = ArgumentCaptor.forClass(OscarLog.class);
             logActionMock.verify(() -> LogAction.addLogSynchronousInNewTransaction(row.capture()));

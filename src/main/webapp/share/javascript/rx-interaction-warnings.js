@@ -6,8 +6,8 @@
  * markers, major_/moderate_/minor_/unknown_/unchecked_<randomId>, each marked data-rx-interaction.
  * The server (GET rx/interactionWarnings?demographicNo=N) checks every staged drug against the
  * other staged drugs and the patient's current medications and answers
- *   {status: 'checked'|'off'|'too_many_codes'|'unavailable', level, warnings: [{randomId,
- *    severity, partner, summary, evidence, comment}], unchecked: [randomId], maxCodes?: number}
+ *   {status: 'checked'|'off'|'too_many_codes'|'unavailable', level, levelSource, warnings: [{randomId,
+ *    severity, partner, summary, evidence, comment}], unchecked: [randomId], uncheckedCurrent: [name], maxCodes?: number}
  * A checked response marks cards without an ATC code as unchecked. When the entire list
  * exceeds the catalogue limit, the page clears old warnings and calls for a manual review.
  * An outage or malformed response displays "check unavailable" in #interactingDrugErrorMsg.
@@ -43,10 +43,16 @@
             && isText(item.partner) && isText(item.summary) && isText(item.evidence) && isText(item.comment);
     }
 
+    function isTextList(values) {
+        return Array.isArray(values) && values.every(isText);
+    }
+
     function isAnswer(result) {
+        if (result && (result.status === 'too_many_codes' || result.status === 'unavailable')) return true;
         return !!result && (result.status === 'checked' || result.status === 'off')
             && Array.isArray(result.warnings) && result.warnings.every(isWarning)
-            && (result.unchecked === undefined || (Array.isArray(result.unchecked) && result.unchecked.every(isText)));
+            && (result.unchecked === undefined || isTextList(result.unchecked))
+            && (result.uncheckedCurrent === undefined || isTextList(result.uncheckedCurrent));
     }
 
     function clear(marker) {
@@ -55,9 +61,36 @@
         marker.title = '';
     }
 
-    function setStatus(document, status) {
+    function setStatus(document, status, hasWarnings, hasUnchecked, level = 1) {
         var message = document.getElementById('interactingDrugErrorMsg');
-        if (message) message.setAttribute('data-check-status', status);
+        if (!message) return;
+        // Keep the last displayed threshold during a refresh, including a timeout retry.
+        // Default (0) and Low (1) both show all grades. Off (4) suppresses every grade.
+        if (status !== 'pending') {
+            message.setAttribute('data-interaction-level', String(status === 'off' ? 4 : Math.max(1, level)));
+        }
+        message.setAttribute('data-has-warnings', String(!!hasWarnings));
+        message.setAttribute('data-has-unchecked', String(!!hasUnchecked));
+        message.setAttribute('data-check-status', status);
+    }
+
+    function showMessage(message, text) {
+        message.textContent = text;
+        message.style.display = text ? 'block' : 'none';
+    }
+
+    function notice(result, labels) {
+        if (result.status === 'unavailable') return UNAVAILABLE;
+        if (result.status === 'too_many_codes') {
+            var limit = Number.isSafeInteger(result.maxCodes) && result.maxCodes > 0
+                ? ' of ' + result.maxCodes + ' distinct ATC codes' : '';
+            return 'The medication list exceeds the DrugRef limit' + limit
+                + '. Perform a manual interaction review of all medications before prescribing.';
+        }
+        var level = result.status === 'off' ? labels.off
+            : result.level === 3 ? labels.high : result.level === 2 ? labels.medium : '';
+        var source = ['patient', 'prescriber', 'clinic'].includes(result.levelSource) ? labels[result.levelSource] : '';
+        return level ? level + (source ? ' (' + source + ')' : '') + '.' : '';
     }
 
     function unique(values) {
@@ -71,33 +104,37 @@
      * @param result   the parsed JSON answer, or null when the request failed
      */
     function render(document, result) {
-        Array.prototype.forEach.call(document.querySelectorAll('[data-rx-interaction]'), clear);
-        var answered = isAnswer(result);
+        var markers = document.querySelectorAll('[data-rx-interaction]');
+        Array.prototype.forEach.call(markers, clear);
         var message = document.getElementById('interactingDrugErrorMsg');
-        if (result && result.status === 'too_many_codes') {
-            if (message) {
-                var limit = Number.isSafeInteger(result.maxCodes) && result.maxCodes > 0
-                    ? ' of ' + result.maxCodes + ' distinct ATC codes' : '';
-                message.textContent = 'The medication list exceeds the DrugRef limit' + limit
-                    + '. Perform a manual interaction review of all medications before prescribing.';
-                message.style.display = 'block';
-            }
-            setStatus(document, result.status);
+        if (!markers.length) {
+            if (message) showMessage(message, '');
+            setStatus(document, 'idle');
             return;
         }
+        if (!isAnswer(result)) result = {status: 'unavailable'};
+        var hasUnchecked = result.status !== 'off' && isTextList(result.uncheckedCurrent) && result.uncheckedCurrent.length > 0;
         if (message) {
-            message.textContent = answered ? '' : UNAVAILABLE;
-            message.style.display = answered ? 'none' : 'block';
+            var text = notice(result, message.dataset);
+            if (hasUnchecked) {
+                var names = result.uncheckedCurrent.map(function (name) { return name.trim() || message.dataset.unnamed; });
+                text += (text ? ' ' : '') + message.dataset.uncheckedCurrent + ' — ' + unique(names).join(', ');
+            }
+            showMessage(message, text);
         }
-        setStatus(document, answered ? result.status : 'unavailable');
-        if (!answered || result.status !== 'checked') return;
+        if (result.status !== 'checked') {
+            setStatus(document, result.status, false, hasUnchecked);
+            return;
+        }
 
+        var hasWarnings = false;
         (result.unchecked || []).forEach(function (randomId) {
             var marker = document.getElementById('unchecked_' + randomId);
             if (!marker) return;
             marker.textContent = NOT_CHECKED;
             marker.title = NOT_CHECKED_DETAIL;
             marker.style.display = 'inline';
+            hasUnchecked = true;
         });
 
         var groups = {};
@@ -121,7 +158,9 @@
                     + (warning.comment ? '\n' + warning.comment : '');
             }).join('\n\n');
             marker.style.display = 'inline';
+            hasWarnings = true;
         });
+        setStatus(document, 'checked', hasWarnings, hasUnchecked, result.level);
     }
 
     /**
@@ -137,17 +176,44 @@
     function create(options) {
         var latest = 0;
         var timer = null;
+        var later = options.setTimeout || setTimeout;
+        var cancel = options.clearTimeout || clearTimeout;
+
+        // A new card change supersedes both the debounce and any slow-check notice.
+        function begin() {
+            latest++;
+            if (timer !== null) cancel(timer);
+            if (!options.document.querySelectorAll('[data-rx-interaction]').length) {
+                render(options.document, null);
+                return false;
+            }
+            setStatus(options.document, 'pending');
+            return true;
+        }
 
         function refresh() {
-            var request = ++latest;
-            setStatus(options.document, 'pending');
+            if (!begin()) return;
+            var request = latest;
+            timer = later(function () {
+                var message = options.document.getElementById('interactingDrugErrorMsg');
+                if (request === latest && message) showMessage(message, message.dataset.pending);
+            }, 1000);
+            var deadline;
             function show(result) {
-                if (request === latest) render(options.document, result);
+                clearTimeout(deadline);
+                if (request !== latest) return;
+                cancel(timer);
+                timer = null;
+                render(options.document, result);
             }
             try {
+                // Keep the deadline through response.json(), including browsers without AbortSignal.timeout.
+                var controller = new AbortController();
+                deadline = setTimeout(function () { controller.abort(); }, 15000);
                 options.fetch(options.url, {
                     credentials: 'same-origin',
                     cache: 'no-store',
+                    signal: controller.signal,
                     headers: {Accept: 'application/json'}
                 }).then(function (response) {
                     // An expired session follows a redirect to the login page: not JSON, so unavailable.
@@ -159,10 +225,8 @@
         }
 
         function schedule() {
-            latest++;
-            setStatus(options.document, 'pending');
-            if (timer !== null) options.clearTimeout(timer);
-            timer = options.setTimeout(function () {
+            if (!begin()) return;
+            timer = later(function () {
                 timer = null;
                 refresh();
             }, options.delay === undefined ? 100 : options.delay);

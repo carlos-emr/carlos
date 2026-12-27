@@ -63,7 +63,7 @@ import static org.mockito.Mockito.when;
 class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
     private static final int PATIENT = 42;
     private static final int FORM = 7;
-    private static final float READABLE_SIZE = 5f;
+    private static final float READABLE_SIZE = 6f;
     private static final List<String> TEXT_AREAS = List.of("t_ethnicity", "t_comments", "t_prenatalGeneticResults");
     /** Printed from the master record, whatever the form holds. */
     private static final List<String> FROM_THE_CHART =
@@ -121,7 +121,7 @@ class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
 
         assertThat(fields).as("fields of page %s, with the rows the record writes", page).hasSizeGreaterThan(140);
         assertThat(fields.stream().filter(field -> printed.stream().noneMatch(p -> p.holds(entries.get(field)))))
-                .as("fields of page %s whose text is cut", page).isEmpty();
+                .as("fields of page %s whose text is cut or split across sheets", page).isEmpty();
         assertThat(fields.stream().filter(field -> printed.stream()
                 .noneMatch(p -> p.smallestLetterOf(entries.get(field)) >= READABLE_SIZE)))
                 .as("fields of page %s whose text is nowhere large enough to read", page).isEmpty();

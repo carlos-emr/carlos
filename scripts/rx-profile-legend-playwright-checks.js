@@ -13,12 +13,14 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0',
       'Owned profile drugs remain');
   });
-  for (const [suffix, longTerm] of [['LT', 1], ['ACUTE', 0], ['INACTIVE', 0], ['EXTERNAL', 0]]) {
+  for (const [suffix, longTerm] of [['LT', 1], ['ACUTE', 0], ['UNDATED', 0], ['INACTIVE', 0], ['EXTERNAL', 0]]) {
+    const endDate = suffix === 'UNDATED' ? 'NULL' : suffix === 'INACTIVE'
+      ? 'DATE_SUB(CURDATE(),INTERVAL 7 DAY)' : 'DATE_ADD(CURDATE(),INTERVAL 30 DAY)';
     sql.execute(`INSERT INTO drugs(provider_no,demographic_no,rx_date,end_date,written_date,
       BN,GCN_SEQNO,customName,takemin,takemax,freqcode,duration,durunit,quantity,\`repeat\`,
       special,archived,archived_reason,position,dispenseInternal,create_date,lastUpdateDate,long_term,
       outside_provider_name,outside_provider_ohip,non_authoritative,comment)
-      VALUES(${h.sqlString(provider)},${patient},CURDATE(),${suffix === 'INACTIVE' ? 'DATE_SUB(CURDATE(),INTERVAL 7 DAY)' : 'DATE_ADD(CURDATE(),INTERVAL 30 DAY)'},CURDATE(),
+      VALUES(${h.sqlString(provider)},${patient},CURDATE(),${endDate},CURDATE(),
       ${h.sqlString(`${marker}-${suffix}`)},0,${h.sqlString(`${marker}-${suffix}`)},1,1,'OD','30','D','30',0,
       ${h.sqlString(`${marker}-${suffix} one tablet daily`)},0,'',0,0,NOW(),NOW(),${longTerm},
       ${suffix === 'EXTERNAL' ? "'FAKE external','000000'" : "NULL,NULL"},
@@ -88,7 +90,14 @@ async function workflow(s) {
     for (const [heading, suffix] of [['Long Term Meds','LT'], ['Acute','ACUTE'], ['Inactive','INACTIVE'], ['External','EXTERNAL']]) {
       const text = await profile.locator(`table[id="Drug_table${heading}"]`).innerText();
       h.assert(text.includes(`${marker}-${suffix}`), `The ${heading} section omitted its owned medication`);
-      if (heading === 'Inactive') h.assert(!text.includes(`${marker}-ACUTE`), 'Inactive contains the active medication');
+      if (heading === 'Acute') {
+        const undated = profile.locator('#Drug_tableAcute a[id^="prescrip_"]').filter({hasText: `${marker}-UNDATED`});
+        h.assert(await undated.count() === 1 && await undated.evaluate(link => link.classList.contains('currentDrug')
+          && !link.classList.contains('expiredDrug') && !link.classList.contains('expireInReference')),
+        'An undated medication must appear as current without an expiry warning');
+      }
+      if (heading === 'Inactive') h.assert(!text.includes(`${marker}-ACUTE`) && !text.includes(`${marker}-UNDATED`),
+        'Inactive contains an active medication');
       if (heading === 'External') h.assert(!text.includes(`${marker}-LT`), 'External contains the local medication');
     }
   });

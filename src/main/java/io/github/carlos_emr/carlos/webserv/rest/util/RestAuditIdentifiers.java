@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
@@ -15,9 +16,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.aopalliance.intercept.MethodInvocation;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 /**
  * What a REST call was about, for its access audit row: the identifiers it passed as request parameters, and the
@@ -75,9 +73,8 @@ public final class RestAuditIdentifiers {
      * @param demographicNo Integer the patient whose record the call works on
      */
     public static void patientOpened(Integer demographicNo) {
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        if (message != null
-                && message.get(AbstractHTTPDestination.HTTP_REQUEST) instanceof HttpServletRequest request) {
+        HttpServletRequest request = RestRequestContext.current();
+        if (request != null) {
             request.setAttribute(OPENED_PATIENT, demographicNo);
         }
     }

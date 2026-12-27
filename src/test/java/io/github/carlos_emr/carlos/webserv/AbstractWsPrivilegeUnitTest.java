@@ -789,7 +789,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(service, "measurementManager", measurements);
 
         assertThatThrownBy(() -> service.getMeasurement(5))
-                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class)
+                .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
                 .hasMessage("Patient access could not be verified");
     }
 

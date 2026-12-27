@@ -115,8 +115,8 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         store(drug("FAKESUPPLIED 5 MG", LocalDate.now().plusDays(30), true));
 
         assertThat(imported(method)).containsExactlyInAnyOrder(
-                "Fakeoverdue 5 Mg Take 1 Daily", "Fakeyesterday 5 Mg Take 1 Daily",
-                "Fakenoend 5 Mg Take 1 Daily", "Fakesupplied 5 Mg Take 1 Daily");
+                "FAKEOVERDUE 5 MG Take 1 daily", "FAKEYESTERDAY 5 MG Take 1 daily",
+                "FAKENOEND 5 MG Take 1 daily", "FAKESUPPLIED 5 MG Take 1 daily");
     }
 
     @Test
@@ -127,8 +127,8 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         store(drug("FAKECHRONIC 5 MG", LocalDate.now().minusDays(3), true));
 
         assertThat(imported(ACTIVE)).containsExactlyInAnyOrder(
-                "Fakecourse 250 Mg Take 1 Daily", "Fakechronic 5 Mg Take 1 Daily");
-        assertThat(imported(LONG_TERM)).containsExactly("Fakechronic 5 Mg Take 1 Daily");
+                "FAKECOURSE 250 MG Take 1 daily", "FAKECHRONIC 5 MG Take 1 daily");
+        assertThat(imported(LONG_TERM)).containsExactly("FAKECHRONIC 5 MG Take 1 daily");
     }
 
     @ParameterizedTest
@@ -151,7 +151,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         stopped.setArchivedReason("adverseReaction");
         store(stopped);
 
-        assertThat(imported(method)).containsExactly("Fakerenewed 10 Mg Take 1 Daily Qty:90");
+        assertThat(imported(method)).containsExactly("FAKERENEWED 10 MG Take 1 daily Qty:90");
     }
 
     @ParameterizedTest
@@ -174,9 +174,9 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         }
 
         assertThat(imported(LONG_TERM)).containsExactlyInAnyOrder(
-                "Fakeagain 5 Mg Take 1 Daily Qty:90", "Fakelate 5 Mg Take 1 Daily Qty:90");
+                "FAKEAGAIN 5 MG Take 1 daily Qty:90", "FAKELATE 5 MG Take 1 daily Qty:90");
         assertThat(imported(ACTIVE)).containsExactlyInAnyOrder(
-                "Fakeagain 5 Mg Take 1 Daily Qty:30", "Fakelate 5 Mg Take 1 Daily Qty:30");
+                "FAKEAGAIN 5 MG Take 1 daily Qty:30", "FAKELATE 5 MG Take 1 daily Qty:30");
     }
 
     @Test
@@ -185,7 +185,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         store(drug("FAKEDOSE 5 MG", LocalDate.now().minusDays(2), false));
         store(drug("FAKEDOSE 10 MG", LocalDate.now().plusDays(20), true));
 
-        assertThat(imported(ACTIVE)).containsExactly("Fakedose 10 Mg Take 1 Daily");
+        assertThat(imported(ACTIVE)).containsExactly("FAKEDOSE 10 MG Take 1 daily");
     }
 
     @ParameterizedTest
@@ -205,7 +205,22 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         store(generic);
 
         assertThat(imported(method)).containsExactlyInAnyOrder(
-                "Fakebrand 5 Mg", "Fakecustom Cream", "Fakegeneric 5 Mg");
+                "FAKEBRAND 5 MG OD", "FAKECUSTOM CREAM OD", "FAKEGENERIC 5 MG OD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ACTIVE, LONG_TERM})
+    @DisplayName("should keep separate application sites and the latest quantity for each site")
+    void shouldKeepDistinctWrittenDirections_whenOneSiteWasRenewed(String method) throws Exception {
+        for (String directions : List.of("left arm\nQty:30", "right arm\nQty:30", "left arm\nQty:90")) {
+            Drug topical = drug("FAKECREAM", LocalDate.now().plusDays(20), true);
+            topical.setSpecial("FAKECREAM\nApply 2 mL daily to " + directions);
+            store(topical);
+        }
+
+        assertThat(imported(method)).containsExactlyInAnyOrder(
+                "FAKECREAM Apply 2 mL daily to left arm Qty:90",
+                "FAKECREAM Apply 2 mL daily to right arm Qty:30");
     }
 
     @Test
@@ -218,8 +233,8 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         uncertain.setCdsCurrentness("UNKNOWN");
         store(uncertain);
 
-        assertThat(imported(ACTIVE)).containsExactly("Fakeimported 5 Mg Take 1 Daily");
-        assertThat(imported(LONG_TERM)).containsExactly("Fakeimported 5 Mg Take 1 Daily");
+        assertThat(imported(ACTIVE)).containsExactly("FAKEIMPORTED 5 MG Take 1 daily");
+        assertThat(imported(LONG_TERM)).containsExactly("FAKEIMPORTED 5 MG Take 1 daily");
     }
 
     @ParameterizedTest

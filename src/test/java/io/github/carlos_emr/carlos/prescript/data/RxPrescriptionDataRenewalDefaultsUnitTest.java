@@ -209,6 +209,22 @@ class RxPrescriptionDataRenewalDefaultsUnitTest extends CarlosUnitTestBase {
         assertThat(drug.isNonAuthoritative()).isEqualTo(storedNonAuthoritative);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Completed", "Suspended", "Aborted", "New"})
+    void shouldLeavePriorCourseStatusOnTheSourceWhenRenewing(String status) {
+        Drug source = savedDrug(null, false);
+        source.setRxStatus(status);
+        source.setPastMed(true);
+        RxPrescriptionData data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMOGRAPHIC_NO, data.getPrescription(DRUG_ID));
+
+        assertThat(renewal.getRxStatus()).isNull();
+        assertThat(renewal.isPastMed()).isFalse();
+        assertThat(renewal.isCurrent()).isTrue();
+        assertThat(source.getRxStatus()).isEqualTo(status);
+        assertThat(source.isPastMed()).isTrue();
+    }
+
     @Test
     @DisplayName("should still restage the copy as a new script written today that points at its source")
     void shouldResetDatesAndLinkSource_whenRePrescribingNonAuthoritativeDrug() {

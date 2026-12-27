@@ -122,6 +122,17 @@ class RxInteractionWarningLevelResolverUnitTest {
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.LOW);
     }
 
+    @ParameterizedTest
+    @CsvSource({"0,0,clinic", "4,0,prescriber", "4,4,patient", "invalid,invalid,clinic"})
+    void shouldIdentifyTheWinningSetting_evenWhenLevelsMatch(String provider, String patient, String source) {
+        clinicLevel(RxInteractionWarningLevelResolver.NONE);
+        providerLevel(provider);
+        patientLevel(patient);
+
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT))
+                .isEqualTo(new RxInteractionWarningLevelResolver.Setting(RxInteractionWarningLevelResolver.NONE, source));
+    }
+
     @Test
     @DisplayName("should resolve provider level when no clinic preference DAO is wired")
     void shouldResolveProviderLevel_whenClinicPreferencesUnavailable() {

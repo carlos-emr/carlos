@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 232,
-    "lines": 79.74137931034483,
-    "instructions": 78.38589981447124,
-    "branches": 59.57446808510638,
-    "sourceBlob": "40936304fe719889d2e672316837ba5d975ad2a5"
-  },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java"
 }

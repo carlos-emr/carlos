@@ -259,6 +259,17 @@ class OlisPublishedReplyUnitTest {
     }
 
     @Test
+    void shouldRefuseSignedAnswers_outsideTheSoap11Body() throws Exception {
+        String answer = signed(content(printed("reply-z04.hl7")), olisSigner);
+        assertRefused(answer.replace(OlisSoapEnvelopeCodec.SOAP_11_NS, "http://www.w3.org/2003/05/soap-envelope"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+        assertRefused(answer.replace("<soap:Body>", "<soap:Header><soap:Body>")
+                        .replace("</soap:Body>", "</soap:Body></soap:Header>"),
+                "SOAP_MISSING_BODY", "MISSING_BODY");
+        assertRefused(answer.replace("soap:Body", "Body"), "SOAP_MISSING_BODY", "MISSING_BODY");
+    }
+
+    @Test
     void shouldRefuseAnAnswer_withoutAnHl7Message() throws Exception {
         assertRefused(signed("<Response xmlns=\"http://www.ssha.ca/2005/HIAL\"/>", olisSigner),
                 "SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD");
@@ -350,7 +361,7 @@ class OlisPublishedReplyUnitTest {
         java.net.Socket expected = mock(java.net.Socket.class);
         when(delegate.createSocket()).thenReturn(expected);
 
-        CxfOlisSoapClient.PinnedTlsSocketFactory factory = new CxfOlisSoapClient.PinnedTlsSocketFactory(
+        MetroOlisSoapClient.PinnedTlsSocketFactory factory = new MetroOlisSoapClient.PinnedTlsSocketFactory(
                 delegate, "olis.example.invalid", new java.net.InetAddress[0], 1000, null);
 
         assertThat(factory.createSocket()).isSameAs(expected);
@@ -378,7 +389,7 @@ class OlisPublishedReplyUnitTest {
     }
 
     private static void assertRefused(String body, String category, String code) throws Exception {
-        try (LogCapture log = LogCapture.forLogger(CxfOlisSoapClient.class)) {
+        try (LogCapture log = LogCapture.forLogger(MetroOlisSoapClient.class)) {
             OlisSoapResponse response = ask(body);
 
             assertThat(response.success()).isFalse();

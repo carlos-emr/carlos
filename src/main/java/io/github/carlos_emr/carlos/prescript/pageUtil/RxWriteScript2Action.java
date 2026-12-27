@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugComponent;
@@ -152,6 +153,12 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
 
+    /** Only these two current operations also post an action selector. */
+    private static boolean isCardAction(String method, String selector) {
+        return ("updateDrug".equals(method) && ("parseInstructions".equals(selector) || "updateQty".equals(selector)))
+                || ("updateReRxDrug".equals(method) && RE_RX_ACTIONS.contains(selector));
+    }
+
     /**
      * Dispatches to the Rx write operation named by the {@code parameterValue} request parameter.
      *
@@ -164,6 +171,18 @@ public final class RxWriteScript2Action extends ActionSupport {
      */
     public String execute() throws IOException, ServletException, Exception {
         String method = request.getParameter("parameterValue");
+        // A stale full-page form cannot submit the other open cards' fields. Reject it before
+        // dispatch, even if the request also names a valid operation on the current page.
+        String[] selectors = request.getParameterValues("action");
+        if (selectors != null && (selectors.length != 1 || !isCardAction(method, selectors[0]))) {
+            LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
+            checkPrivilege(info, PRIVILEGE_WRITE);
+            if (refuseUnlessPost()) return NONE;
+            if (selectors.length == 1 && "updateAndPrint".equals(selectors[0]) && StringUtils.isNullOrEmpty(method)) {
+                return reconcileRetiredSave(info);
+            }
+            return reportLegacyRecovery("SearchDrug.js.saveRefused");
+        }
 
         String dispatchResult = switch (method != null ? method : "") {
             case "updateReRxDrug" -> updateReRxDrug();
@@ -2154,6 +2173,27 @@ public final class RxWriteScript2Action extends ActionSupport {
         return "refresh";
     }
 
+    /** A pre-upgrade save may have committed before its reply was lost. Never dispatch the submitted edits. */
+    private String reconcileRetiredSave(LoggedInInfo info) throws IOException {
+        int patient = RxSessionBeanResolver.requestedDemographicNo(request);
+        String token = submittedReceiptToken();
+        if (patient <= 0 || token == null) return reportLegacyRecovery("SearchDrug.js.saveUncertain");
+        RxRequestedPatientAccess.requirePatient(securityInfoManager, info, patient, "_rx", PRIVILEGE_WRITE);
+        String provider = info.getLoggedInProviderNo();
+        var receipts = SpringUtils.getBean(RxSubmissionReceiptService.class);
+        var receipt = receipts.find(provider, patient, token);
+        if (receipt == null) return reportLegacyRecovery("SearchDrug.js.saveRefused");
+        if (!"SAVED".equals(receipt.outcome())) return reportLegacyRecovery("oscarRx.pendingSubmission");
+        boolean exact = receipts.storedContent(provider, patient, receipt, submittedContentToken(token, true));
+        // A lost commit acknowledgement can leave the saved cards marked unresolved.
+        // Only this provider's confirmed receipt can retire its own pending cards.
+        RxSessionBean workspace = RxSessionBeanResolver.resolve(request);
+        if (workspace != null && workspace.getDemographicNo() == patient && provider.equals(workspace.getProviderNo())) {
+            workspace.retirePendingCards(token);
+        }
+        return reportLegacyRecovery(exact ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
+    }
+
     private String submittedReceiptToken() {
         Map<String, String> versions = new java.util.TreeMap<>();
         Enumeration<String> names = request.getParameterNames();
@@ -2177,8 +2217,11 @@ public final class RxWriteScript2Action extends ActionSupport {
      * @return the content token, or {@code null} without a draft token
      */
     private String submittedContentToken(String draftToken) {
+        return submittedContentToken(draftToken, "updateAndPrint".equals(getAction()));
+    }
+
+    private String submittedContentToken(String draftToken, boolean legacyForm) {
         if (draftToken == null) return null;
-        boolean legacyForm = "updateAndPrint".equals(getAction());
         Map<String, String[]> fields = new java.util.TreeMap<>();
         Enumeration<String> names = request.getParameterNames();
         while (names.hasMoreElements()) {
@@ -2272,13 +2315,18 @@ public final class RxWriteScript2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setContentType("text/html;charset=UTF-8");
         var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
-        String link = request.getContextPath() + "/rx/choosePatient?demographicNo="
-                + RxSessionBeanResolver.requestedDemographicNo(request);
+        int patient = RxSessionBeanResolver.requestedDemographicNo(request);
+        // A missing or conflicting identifier cannot safely lead back to a patient pad.
+        String back = "";
+        if (patient > 0) {
+            String link = request.getContextPath() + "/rx/choosePatient?demographicNo=" + patient;
+            back = "<a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
+                    + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
+                    + "</a>";
+        }
         response.getWriter().write("<!doctype html><html><meta charset=\"UTF-8\"><body><p role=\"alert\">" // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss -- SafeEncode applies null-safe OWASP encoding to every dynamic value in its HTML context.
                 + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString(messageKey))
-                + "</p><a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
-                + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
-                + "</a></body></html>");
+                + "</p>" + back + "</body></html>");
         return NONE;
     }
 
@@ -3396,7 +3444,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     }
 
-    String action = "";
+    private String action = "";
     int drugId = 0;
     int demographicNo = 0;
     String rxDate = null;       //cnv to Date
@@ -3438,8 +3486,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.action;
     }
 
-    @StrutsParameter
-    public void setAction(String RHS) {
+    // The retired full-page editor must never bind its update/print selector from a request.
+    void setAction(String RHS) {
         this.action = RHS;
     }
 

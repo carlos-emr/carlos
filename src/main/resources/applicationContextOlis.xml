@@ -120,7 +120,7 @@
     </bean>
 
     <bean id="olisSoapTransport"
-          class="io.github.carlos_emr.carlos.integration.olis.soap.CxfOlisSoapClient"
+          class="io.github.carlos_emr.carlos.integration.olis.soap.MetroOlisSoapClient"
           lazy-init="true">
         <constructor-arg ref="olisClock"/>
     </bean>

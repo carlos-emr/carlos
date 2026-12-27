@@ -106,7 +106,8 @@
             String onsetOfReaction = "";
             Boolean nonDrug = null;
 
-            if (allergyToArchive != null && !allergyToArchive.isEmpty()) {
+            boolean editing = allergyToArchive != null && !allergyToArchive.isEmpty();
+            if (editing) {
                 Allergy a = patient.getAllergy(Integer.parseInt(allergyToArchive));
                 if (a != null) {
                     reaction = a.getReaction() != null ? a.getReaction() : "";
@@ -226,13 +227,13 @@
                             <table>
                                 <tr id="addReactionSubheading">
                                     <td>
-                                        Adding Allergy: <carlos:encode value='<%= name %>' context="html"/><% if (atc != null) { %> (ATC class <carlos:encode value='<%= atc %>' context="html"/>)<% } %>
+                                        <% if (editing) { %>Modify Allergy:<% } else { %>Adding Allergy:<% } %> <carlos:encode value='<%= name %>' context="html"/><% if (atc != null) { %> (ATC class <carlos:encode value='<%= atc %>' context="html"/>)<% } %>
                                     </td>
                                 </tr>
                                 <tr valign="center">
                                     <td>
-                                        <label for="reactionDescription" class="label">Comment: </label>
-                                        <textarea name="reactionDescription" id="reactionDescription" cols="40" rows="3"><carlos:encode value='<%= reaction %>' context="html"/></textarea>
+                                        <label for="reactionDescription" class="label">Reaction: </label>
+                                        <textarea name="reactionDescription" id="reactionDescription" placeholder="Leave blank if the reaction is unknown" cols="40" rows="3"><carlos:encode value='<%= reaction %>' context="html"/></textarea>
                                         <input type="hidden" name="ID" value="<carlos:encode value='<%= drugrefId %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="name" id="name" value="<carlos:encode value='<%= name %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="allergyToArchive" id="allergyToArchive" value="<carlos:encode value='<%= allergyToArchive %>' context="htmlAttribute"/>"/>
@@ -351,7 +352,7 @@
 
                                 <tr>
                                     <td>
-                                        <input type="submit" name="submit" value="Add Allergy" class="ControlPushButton" onclick="return doSubmit()"/>
+                                        <input type="submit" name="submit" value="<carlos:encode value='<%= editing ? "Save Changes" : "Add Allergy" %>' context="htmlAttribute"/>" class="ControlPushButton" onclick="return doSubmit()"/>
                                         <input type=button class="ControlPushButton" id="cancelAddReactionButton"
                                                onclick="window.location='<%= request.getContextPath() %>/rx/showAllergy?demographicNo=<%=bean.getDemographicNo() %>'"
                                                value="Cancel"/>
