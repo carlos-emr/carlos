@@ -669,10 +669,7 @@ public class RxPrescriptionData {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         List<Prescription> result = new ArrayList<>();
         var chart = dao.findByDemographicId(demographicNo);
-        var drugs = UniqueMedicationList.select(chart);
-        if (currentOnly) {
-            drugs = drugs.stream().filter(UniqueMedicationList::isActive).toList();
-        }
+        var drugs = currentOnly ? UniqueMedicationList.currentForDisplay(chart) : UniqueMedicationList.select(chart);
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> chart);
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
@@ -2111,7 +2108,8 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
-            return (RxPrescriptionData.getFullOutLine(getSpecial() + "\n" + extra));
+            String description = StringUtils.defaultIfBlank(getSpecial(), getPrescribingName());
+            return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }
 
         public String getDosageDisplay() {

@@ -369,6 +369,19 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreferAvailableActiveDirectionsAndFallBackToProductName_whenRenewalTextIsMissing() {
+        Drug older = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setEndDate(null);
+        renewal.setSpecial(null);
+        assertThat(uniqueIds(older, renewal)).containsExactly(2);
+        RxInformation consultation = new RxInformation();
+        assertThat(consultation.getCurrentMedication("1001")).contains("1 tab once daily").doesNotContain("null");
+        older.setArchived(true);
+        assertThat(consultation.getCurrentMedication("1001")).contains("Synthetic X").doesNotContain("null", "1 tab");
+    }
+
+    @Test
     void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
         Drug planned = drug(1, "Synthetic future");
         planned.setEndDate(null);

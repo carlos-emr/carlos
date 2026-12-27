@@ -81,6 +81,15 @@ public final class UniqueMedicationList {
      * @return the selected rows, newest (highest id) first
      */
     public static List<Drug> select(List<Drug> drugs) {
+        return select(drugs, false);
+    }
+
+    /** Current text views prefer an active copy with directions over an otherwise identical blank renewal. */
+    public static List<Drug> currentForDisplay(List<Drug> drugs) {
+        return select(drugs, true);
+    }
+
+    private static List<Drug> select(List<Drug> drugs, boolean currentOnly) {
         List<Drug> newestFirst = new ArrayList<>(drugs);
         newestFirst.sort(new Drug.ComparatorIdDesc());
 
@@ -91,13 +100,14 @@ public final class UniqueMedicationList {
             }
             // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
             // but must not become a "Current Medications" line through the legacy fallback.
-            if (drug.getCdsCurrentness() != null && !isActive(drug)) {
+            if ((currentOnly || drug.getCdsCurrentness() != null) && !isActive(drug)) {
                 continue;
             }
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
             Object key = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
             Drug current = chosen.get(key);
-            if (current == null || (!isActive(current) && isActive(drug))) {
+            if (current == null || (!isActive(current) && isActive(drug))
+                    || (currentOnly && StringUtils.isBlank(current.getSpecial()) && StringUtils.isNotBlank(drug.getSpecial()))) {
                 chosen.put(key, drug);
             }
         }
