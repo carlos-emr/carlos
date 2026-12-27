@@ -66,11 +66,11 @@ test('the combined profile renders external prescriptions only once so each Hide
 test('Active and Expired partition the profile even after a long-term course end date', () => {
     assert.match(list, /"active".equals\(status\) && !activeInProfile\(drug\)/);
     assert.match(list, /"inactive".equals\(status\) && activeInProfile\(drug\)/);
-    assert.match(list, /if \(!activeInProfile\(drug\)\) \{\s*sb.append\("expiredDrug /);
+    assert.match(list, /if \(!drug.isArchived\(\) && drug.getCdsCurrentness\(\) == null && !activeInProfile\(drug\)\) \{\s*sb.append\("expiredDrug /);
     const expression = list.match(/boolean activeInProfile\(Drug drug\) \{\s*return ([^;]+);/)[1];
     for (const [longTerm, current, active] of [[false, false, false], [false, true, true],
         [true, false, true], [true, true, true]]) {
-        const drug = {isLongTerm: () => longTerm, isCurrent: () => current};
+        const drug = {isLongTerm: () => longTerm, isCurrent: () => current, isArchived: () => false, getCdsCurrentness: () => null};
         assert.equal(vm.runInNewContext(expression, {drug}), active);
     }
 });
@@ -85,4 +85,17 @@ test('profile sort keeps unknown expiry last and sorts prescriptions as text', (
     assert.deepEqual(sorted(days, true, false), ['0', '2', '10', '—']);
     assert.deepEqual(sorted(days, true, true), ['10', '2', '0', '—']);
     assert.deepEqual(sorted(['URSODIOL 10', 'furosemide 20'], false, false), ['furosemide 20', 'URSODIOL 10']);
+});
+
+test('long-term flags cannot make suspended, new, unknown or archived medications current', () => {
+    const expression = list.match(/boolean activeInProfile\(Drug drug\) \{\s*return ([^;]+);/)[1];
+    assert.match(list, /if \(activeInProfile\(drug\)\) \{\s*sb.append\("currentDrug /);
+    assert.match(list, /"SUSPENDED".equals\(importedStatus\).*WriteScript.msgRxStatus.Suspended/);
+    for (const status of ['SUSPENDED', 'NEW', 'UNKNOWN', 'CURRENT', null]) {
+        for (const archived of [true, false]) {
+            const drug = {isLongTerm: () => true, isCurrent: () => status === 'CURRENT',
+                isArchived: () => archived, getCdsCurrentness: () => status};
+            assert.equal(vm.runInNewContext(expression, {drug}), !archived && (!status || status === 'CURRENT'));
+        }
+    }
 });

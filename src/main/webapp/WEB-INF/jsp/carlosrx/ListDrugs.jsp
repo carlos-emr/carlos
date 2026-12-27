@@ -262,6 +262,15 @@
             </td>
             <% String xComment = prescriptDrug.getComment(); %>
             <td class="rx-medication"><a id="prescrip_${profileDrugId}" class="<%= SafeEncode.forHtmlAttribute(styleColor) %>"<% if (!noteRow) { %> href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %> title="<%= SafeEncode.forHtmlAttribute(xComment) %>"><strong><carlos:encode value='<%= headline %>'/></strong><span><carlos:encode value='<%= instructions %>'/></span></a>
+                <% String importedStatus = prescriptDrug.getCdsCurrentness();
+                   if (importedStatus != null && !prescriptDrug.isArchived()) { %>
+                    <strong class="rx-import-status">
+                        <% if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
+                        <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
+                        <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
+                        <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
+                    </strong>
+                <% } %>
                 <% if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().isBlank()) { %>
                     <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value='<%= prescriptDrug.getOutsideProviderName() %>'/></span>
                 <% } %>
@@ -390,19 +399,20 @@
     }
 
 
-    // Long-term medications remain active beyond the scheduled course end.
+    // A native long-term course can outlast its end date. Imported status takes precedence.
     private static boolean activeInProfile(Drug drug) {
-        return drug.isLongTerm() || drug.isCurrent();
+        return !drug.isArchived() && (drug.isCurrent()
+                || (drug.getCdsCurrentness() == null && drug.isLongTerm()));
     }
 
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();
 
-        if (!drug.isLongTerm() && (drug.isCurrent() && drug.getEndDate() != null && (drug.getEndDate().getTime() - referenceTime <= durationToSoon))) {
+        if (!drug.isArchived() && !drug.isLongTerm() && (drug.isCurrent() && drug.getEndDate() != null && (drug.getEndDate().getTime() - referenceTime <= durationToSoon))) {
             sb.append("expireInReference ");
         }
 
-        if ((drug.isCurrent() && !drug.isArchived()) || drug.isLongTerm()) {
+        if (activeInProfile(drug)) {
             sb.append("currentDrug ");
         }
 
@@ -410,7 +420,7 @@
             sb.append("archivedDrug ");
         }
 
-        if (!activeInProfile(drug)) {
+        if (!drug.isArchived() && drug.getCdsCurrentness() == null && !activeInProfile(drug)) {
             sb.append("expiredDrug ");
         }
 
