@@ -49,8 +49,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public abstract class AbstractServiceImpl {
 
     protected HttpServletRequest getHttpServletRequest() {
-        HttpServletRequest request = RestRequestContext.current();
-        return (request);
+        return RestRequestContext.current();
+    }
+
+    private static HttpServletRequest requireRequest(HttpServletRequest request) {
+        if (request == null) throw new IllegalStateException("No REST request is being processed.");
+        return request;
     }
 
     /**
@@ -69,12 +73,8 @@ public abstract class AbstractServiceImpl {
      * @throws IllegalStateException when called outside the handling of a REST request
      */
     protected List<String> getRequestHeader(String name) {
-        HttpServletRequest message = RestRequestContext.current();
-        if (message == null) {
-            // Never read as "no such header": a caller may be asking whether a guard was requested.
-            throw new IllegalStateException("No REST request is being processed.");
-        }
-        return RestRequestContext.headers(message, name);
+        // A missing request must remain distinct from an absent header.
+        return RestRequestContext.headers(requireRequest(RestRequestContext.current()), name);
     }
 
     /**
@@ -83,7 +83,7 @@ public abstract class AbstractServiceImpl {
      * @return
      */
     protected Locale getLocale() {
-        return getHttpServletRequest().getLocale();
+        return requireRequest(getHttpServletRequest()).getLocale();
     }
 
     /**
@@ -113,7 +113,7 @@ public abstract class AbstractServiceImpl {
      */
     protected LoggedInInfo getLoggedInInfo() {
 
-        HttpServletRequest request = RestRequestContext.current();
+        HttpServletRequest request = requireRequest(RestRequestContext.current());
 
         // The request first: only server code puts a principal there, and on /ws/services it is the
         // provider OAuthInterceptor just authenticated from the signed access token. That caller has

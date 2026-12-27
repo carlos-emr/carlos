@@ -72,13 +72,17 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public abstract class AbstractServiceImpl {
 
     protected HttpServletRequest getHttpServletRequest() {
-        HttpServletRequest request = RestRequestContext.current();
-        return (request);
+        return RestRequestContext.current();
+    }
+
+    private HttpServletRequest requireRequest() {
+        HttpServletRequest request = getHttpServletRequest();
+        if (request == null) throw new IllegalStateException("No OAuth request is being processed.");
+        return request;
     }
 
     protected String getOAuthProviderNo() {
-        HttpServletRequest request = getHttpServletRequest();
-        return (String) request.getAttribute("oauth.provider.no");
+        return (String) requireRequest().getAttribute("oauth.provider.no");
     }
 
     protected Provider getCurrentProvider() {
@@ -89,8 +93,7 @@ public abstract class AbstractServiceImpl {
     protected LoggedInInfo getLoggedInInfo() {
 
         /* The OAuthInterceptor already put its loggedInInfo into the request. */
-        HttpServletRequest request = getHttpServletRequest();
-        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromRequest(request);
+        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromRequest(requireRequest());
         if (info == null) {
             throw new IllegalStateException("Authentication info is not available.");
 
