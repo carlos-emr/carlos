@@ -443,6 +443,16 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepDistinctTapersWhenTheParsedFirstStepMatches() {
+        Drug first = drug(1, "Synthetic taper");
+        Drug second = drug(2, "Synthetic taper");
+        first.setSpecial("Synthetic taper\nTake 1 tab daily for 5 days then half a tab daily");
+        second.setSpecial("Synthetic taper\nTake 1 tab daily for 5 days then half a tab twice daily");
+        assertThat(uniqueIds(first, second)).containsExactly(2, 1);
+        assertThat(new RxInformation().getCurrentMedication("1001")).contains("half a tab daily", "half a tab twice daily");
+    }
+
+    @Test
     void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
         Drug planned = drug(1, "Synthetic future");
         planned.setEndDate(null);

@@ -211,14 +211,16 @@ public final class UniqueMedicationList {
         /**
          * The written instructions, when they are the only record of the regimen. Parsed
          * instructions also hold free-text duration and the prescriber's wording, which change
-         * between renewals of one regimen, so they count only when nothing was parsed. The
+         * between renewals of one regimen, so they count only when nothing was parsed or the course has multiple steps. The
          * quantity line is dispensing detail and is dropped either way.
          */
         private static String freeTextRegimen(Drug drug) {
-            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())) {
+            String special = StringUtils.defaultString(drug.getSpecial());
+            // Parsed fields describe only the first step of a taper.
+            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())
+                    && !RxUtil.hasMultipleDosingSteps(special)) {
                 return null;
             }
-            String special = StringUtils.defaultString(drug.getSpecial());
             String instructions = Arrays.stream(special.split("\\R"))
                     .map(String::trim)
                     .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
