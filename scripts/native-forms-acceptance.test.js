@@ -49,6 +49,17 @@ const row = {ID: '7', formEdited: '2026-12-22 03:00:00', chestYes: '1', chestNo:
 const record = changes => ({id: 7, table: 'formFake', columns, row: {...row, ...changes}, children: []});
 const only = findings => findings.map(f => `${f.check} ${f.control || f.column} ${f.kind}`);
 
+test('Rourke checks the stored gestation date under its database name in both editions', () => {
+    const date = {key: 'c_startOfGestation', name: 'c_startOfGestation', type: 'text', dateFormat: '%d/%m/%Y'};
+    for (const workflow of select('F53,F54')) {
+        const saved = {aliases: workflow.columns, columns: {start_of_gestation: 'date'}, row: {start_of_gestation: '2026-10-15'}};
+        const answers = {c_startOfGestation: '15/10/2026'};
+        assert.deepEqual(checks.checkStored([date], answers, saved), [], workflow.id);
+        saved.row.start_of_gestation = null;
+        assert.deepEqual(only(checks.checkStored([date], answers, saved)), ['stored c_startOfGestation lost'], workflow.id);
+    }
+});
+
 test('a record that holds every answer of the page has no finding', () => {
     assert.deepEqual(checks.checkStored(controls, shown, record()), []);
 });
