@@ -137,7 +137,9 @@
                             </td></tr>
                             <% if (RxRequestedPatientAccess.resolveAuthorised(request, "_allergy", "r") != null) {
                                 java.util.StringJoiner allergies = new java.util.StringJoiner("; ");
-                                for (Allergy allergy : patient.getActiveAllergies()) {
+                                for (Allergy allergy : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.summary(
+                                        io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                                        bean.getDemographicNo(), patient.getActiveAllergies())) {
                                     String reaction = allergy.getReaction();
                                     allergies.add(allergy.getDescription() + (reaction == null || reaction.isBlank() ? "" : " (" + reaction + ")"));
                                 }

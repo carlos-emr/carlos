@@ -235,8 +235,20 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient, never()).addAllergy(any(), any());
         verify(allergies, never()).findActiveAllergies(456);
         assertThat(CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, new Allergy[0])).containsExactly(drug);
+        var nkda = new Allergy();
+        nkda.setId(1);
+        nkda.setTypeCode(0);
+        nkda.setDescription("NKDA");
+        Allergy[] visible = {nkda};
+        assertThat(CarlosRxAllergyWrite.summary(mockLoggedInInfo, 123, visible)).containsExactly(drug);
+        when(allergies.findAllergies(789)).thenReturn(java.util.List.of(drug));
+        assertThat(CarlosRxAllergyWrite.history(mockLoggedInInfo, 123, visible)).containsExactly(nkda, drug);
+        when(allergies.findActiveAllergies(789)).thenReturn(java.util.List.of());
+        assertThat(CarlosRxAllergyWrite.summary(mockLoggedInInfo, 123, visible)).containsExactly(nkda);
         when(merges.findHead(123)).thenReturn(null);
-        assertThat(CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, new Allergy[0])).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

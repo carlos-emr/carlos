@@ -62,7 +62,7 @@ public final class CarlosRxAllergyWrite {
                     || !primary.equals(merges.findHead(owner))) {
                 return false;
             }
-            Allergy[] active = includeLinkedCharts(caller, owner, primary, merges, patient.getActiveAllergies());
+            Allergy[] active = includeLinkedCharts(caller, owner, primary, merges, patient.getActiveAllergies(), false);
             Allergy[] remaining = Arrays.stream(active)
                     .filter(entry -> replacing == null || !replacing.equals(entry.getId()))
                     .toArray(Allergy[]::new);
@@ -74,12 +74,26 @@ public final class CarlosRxAllergyWrite {
     public static Allergy[] forReview(LoggedInInfo caller, int owner, Allergy[] visible) {
         var merges = SpringUtils.getBean(DemographicMergeResolver.class);
         Integer primary = merges.findHead(owner);
-        // An invalid merge cannot supply review links. The write check refuses such a graph.
-        return primary == null ? visible : includeLinkedCharts(caller, owner, primary, merges, visible);
+        return includeLinkedCharts(caller, owner, primary, merges, visible, false);
     }
 
-    private static Allergy[] includeLinkedCharts(LoggedInInfo caller, int owner, int primary,
-                                                  DemographicMergeResolver merges, Allergy[] visible) {
+    /** Keep archived entries available for owner review, separate from active warnings. */
+    public static Allergy[] history(LoggedInInfo caller, int owner, Allergy[] visible) {
+        var merges = SpringUtils.getBean(DemographicMergeResolver.class);
+        return includeLinkedCharts(caller, owner, merges.findHead(owner), merges, visible, true);
+    }
+
+    /** An inconsistent NKDA must not appear as reassurance on the profile or printout. */
+    public static Allergy[] summary(LoggedInInfo caller, int owner, Allergy[] visible) {
+        Allergy[] active = forReview(caller, owner, visible);
+        if (!CarlosRxAllergyStatus.from(active).hasDrugAllergy()) return active;
+        return Arrays.stream(active).filter(entry -> !CarlosRxAllergyStatus.isNkda(entry)).toArray(Allergy[]::new);
+    }
+
+    private static Allergy[] includeLinkedCharts(LoggedInInfo caller, int owner, Integer primary,
+                                                  DemographicMergeResolver merges, Allergy[] visible,
+                                                  boolean includeArchived) {
+        if (primary == null) throw new IllegalStateException("Cannot resolve merged allergy records");
         // The normal allergy query already includes the owner's immediate children, but
         // does not recurse. Read each remaining chart's own rows once, never its duplicates.
         var additional = new LinkedHashSet<Integer>();
@@ -91,7 +105,8 @@ public final class CarlosRxAllergyWrite {
         for (int chart : additional) {
             RxRequestedPatientAccess.requirePatient(SpringUtils.getBean(SecurityInfoManager.class),
                     caller, chart, "_allergy", "r");
-            SpringUtils.getBean(AllergyDao.class).findActiveAllergies(chart).stream()
+            var dao = SpringUtils.getBean(AllergyDao.class);
+            (includeArchived ? dao.findAllergies(chart) : dao.findActiveAllergies(chart)).stream()
                     .filter(entry -> entry.getDemographicNo() == chart).forEach(entries::add);
         }
         return entries.toArray(Allergy[]::new);

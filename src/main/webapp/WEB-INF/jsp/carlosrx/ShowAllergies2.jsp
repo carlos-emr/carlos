@@ -502,7 +502,8 @@
 <%= WebUtils.popErrorAndInfoMessagesAsHtml(session) %>
 <%
     int demoNo = bean.getDemographicNo();
-    Allergy[] records = patient.getAllergies(allergyLoggedInInfo);
+    Allergy[] records = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.history(
+            allergyLoggedInInfo, demoNo, patient.getAllergies(allergyLoggedInInfo));
 %>
 <%@ include file="allergyRecords.jspf" %>
 </body>

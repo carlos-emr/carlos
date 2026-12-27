@@ -139,8 +139,7 @@
             <%
                 // The merged list governs NKDA. Only this chart's own rows can be amended here.
                 int ownerNo = patient.getDemographicNo();
-                Allergy[] reviewEntries = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
-                        LoggedInInfo.getLoggedInInfoFromSession(request), ownerNo, allergies);
+                Allergy[] reviewEntries = allergies;
                 CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(reviewEntries);
                 CarlosRxAllergyStatus localStatus = CarlosRxAllergyStatus.from(java.util.Arrays.stream(allergies)
                         .filter(entry -> entry.getDemographicNo() == ownerNo).toArray(Allergy[]::new));

@@ -56,8 +56,10 @@
     }
 
     Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
-                    rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies();
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
+                    RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
+                            rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
     String alle = "";
     if (allergies.length > 0) {
         alle = "Red";

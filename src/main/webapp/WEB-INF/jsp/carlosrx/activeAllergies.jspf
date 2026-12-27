@@ -9,6 +9,10 @@
 <% if (allergies.length == 0) { %>
     <p class="PropSheetMenuItemLevel1"><fmt:message key="carlosrx.none"/></p>
 <% } %>
+<% var sidebarStatus = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(allergies);
+   if (sidebarStatus.hasDrugAllergy() && sidebarStatus.nkdaCount() > 0) { %>
+    <p class="rx-severe"><fmt:message key="carlosrx.nkdaConflict"/></p>
+<% } %>
 <% for (Allergy entry : allergies) { %>
     <p class="PropSheetMenuItemLevel1 rx-allergy<%= "3".equals(entry.getSeverityOfReaction()) ? " rx-severe" : "" %>">
         <strong><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>

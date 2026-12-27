@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -253,7 +254,9 @@ public final class RxShowAllergy2Action extends ActionSupport {
                 }
                 // Another prescribing tab can replace the shared RxSessionBean. The
                 // request must identify the patient whose page initiated this check.
-                allergies = RxPatientData.getPatient(loggedInInfo, Integer.parseInt(demographicNo)).getActiveAllergies();
+                int owner = Integer.parseInt(demographicNo);
+                allergies = CarlosRxAllergyWrite.forReview(loggedInInfo, owner,
+                        RxPatientData.getPatient(loggedInInfo, owner).getActiveAllergies());
                 List<Allergy> missing = new ArrayList<>();
                 Allergy[] matches = new RxDrugData().getAllergyWarnings(request.getParameter("atcCode"), allergies, missing,
                         request.getParameter("din"));

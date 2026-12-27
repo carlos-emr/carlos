@@ -69,8 +69,10 @@
     }
 
     Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
-                    rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies();
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
+                    RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
+                            rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
     boolean rxSidebarMayStage = rxSidebarMayReadRx && RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "w") != null;
 %>
 <aside class="PropSheetMenu rx-sidebar">

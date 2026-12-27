@@ -16,6 +16,8 @@ import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -95,6 +97,10 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(AllergyDao.class, mockAllergyDao);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(2)).thenReturn(2);
+        registerMock(DemographicMergeResolver.class, merges);
+        registerMock(DemographicDao.class, mock(DemographicDao.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         registerMock(SystemPreferencesDao.class, mockSystemPreferencesDao);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("r"), isNull()))
