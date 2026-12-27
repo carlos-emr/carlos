@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 152,
-    "lines": 96.05263157894737,
-    "instructions": 96.10194902548726,
-    "branches": 87.5,
-    "sourceBlob": "fa4eac7f62f74aa101fca0e88979f1fe97622136"
+    "executableLines": 153,
+    "lines": 96.07843137254902,
+    "instructions": 96.9298245614035,
+    "branches": 94.28571428571429,
+    "sourceBlob": "1a41dd68d73d5870b5b88337651ff1194f44a28f"
   },
-  "evidenceSha256": "8469caf1c1106733d80d606915e2dc4194297a6b725ddc6ab9be4b01ea7aefb5"
+  "evidenceSha256": "3429ff0aa12d7ebe2c421adb7072aff2dd8c1437b84b5a7630af7ec91246a6e7"
 }
