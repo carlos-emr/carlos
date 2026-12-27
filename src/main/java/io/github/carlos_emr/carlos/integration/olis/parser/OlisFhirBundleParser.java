@@ -1131,19 +1131,26 @@ public class OlisFhirBundleParser {
             if (id == null || !id.hasValue()) {
                 continue;
             }
-            String typeCode = extractIdentifierType(id);
-            String sys = id.hasSystem() ? id.getSystem().toLowerCase(Locale.ROOT) : "";
+            // FHIR permits a local coding before the standard coding, or after it.
+            Set<String> types = new HashSet<>();
+            if (id.hasType()) {
+                for (Coding coding : id.getType().getCoding()) {
+                    if (coding != null && coding.hasCode() && !coding.getCode().isBlank()) {
+                        types.add(coding.getCode().trim().toUpperCase(Locale.ROOT));
+                    }
+                }
+            }
+            String sys = id.hasSystem() ? id.getSystem().trim().toLowerCase(Locale.ROOT) : "";
             Matcher province = HEALTH_NUMBER_SYSTEM.matcher(sys);
             boolean stated = province.find();
             String issuer = stated ? province.group(1).toUpperCase(Locale.ROOT) : "";
-            // A registered provincial system may omit the type or use the health card codes
-            // also used by HL7. An explicit MR is still a hospital record number.
-            boolean provincialCard = (typeCode.isEmpty() || "HC".equals(typeCode) || "OHIP".equals(typeCode))
-                    && stated && CdsHealthCardAuthority.CANADIAN.contains(issuer)
+            // A registered provincial system identifies the issuer even if the type is local
+            // or omitted. An explicit hospital record number is never a health card.
+            boolean medicalRecord = types.contains("MR") || types.contains("MRN");
+            boolean provincialCard = !types.contains("JHN") && stated && CdsHealthCardAuthority.CANADIAN.contains(issuer)
                     && sys.equals("https://fhir.infoway-inforoute.ca/namingsystem" + province.group());
-            boolean legacySystem = !"MR".equals(typeCode)
-                    && (sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip"));
-            if (provincialCard || "JHN".equals(typeCode) || legacySystem) {
+            boolean legacySystem = sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip");
+            if (!medicalRecord && (provincialCard || types.contains("JHN") || legacySystem)) {
                 String hinVersion = "";
                 // The published place is the value of the identifier (ext-id-health-card-version-code), so it wins.
                 List<Extension> extensions = new ArrayList<>(id.getExtension());
@@ -1156,7 +1163,7 @@ public class OlisFhirBundleParser {
                     }
                 }
                 cards.add(id.getValue(), issuer, hinVersion, provincialCard);
-            } else if ("MR".equals(typeCode) || sys.contains("mrn")) {
+            } else if (medicalRecord || sys.contains("mrn")) {
                 mrn = id.getValue().trim();
                 mrnAuth = id.hasSystem() ? id.getSystem().trim() : "";
             }

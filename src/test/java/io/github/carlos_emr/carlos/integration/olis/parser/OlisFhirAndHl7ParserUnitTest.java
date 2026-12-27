@@ -970,7 +970,8 @@ class OlisFhirAndHl7ParserUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"'', ca-bc-patient-healthcare-id, BC", "HC, ca-bc-patient-healthcare-id, BC", "OHIP, ca-on-patient-hcn, ON"})
+    @CsvSource({"'', ca-bc-patient-healthcare-id, BC", "HC, ca-bc-patient-healthcare-id, BC",
+            "PHN, ca-bc-patient-healthcare-id, BC", "OHIP, ca-on-patient-hcn, ON"})
     void shouldReadTheIssuingProvince_whenTheRegisteredSystemNamesAHealthCard(String type, String system, String province) {
         String coding = type.isEmpty() ? "" : "\"type\": {\"coding\": [{\"code\": \"" + type + "\"}]}, ";
         String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(
@@ -996,6 +997,28 @@ class OlisFhirAndHl7ParserUnitTest {
 
             assertThat(patient.hin()).isEqualTo("9999999999");
             assertThat(patient.hinProvince()).isEqualTo("BC");
+        }
+    }
+
+    @Test
+    void shouldReadAllTypeCodings_whenTheLaboratoryAlsoSuppliesALocalCode() {
+        String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
+        String local = "{\"system\":\"https://lab.example/types\",\"code\":\"PHN\"}";
+        String jhn = "{\"code\":\"JHN\"}";
+        for (String types : List.of(local + "," + jhn, jhn + "," + local)) {
+            String bc = "{\"system\":\"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\","
+                    + "\"type\":{\"coding\":[" + types + "]}, \"value\":\"9999999999\"}";
+            for (String ids : List.of(bare + "," + bc, bc + "," + bare)) {
+                String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(bare, ids);
+                var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
+                assertThat(patient.hin()).isEqualTo("9999999999");
+                assertThat(patient.hinProvince()).isEqualTo("BC");
+            }
+            String medicalRecord = bc.replace(jhn, "{\"code\":\"MR\"}");
+            var record = new OlisFhirBundleParser().parseJson(FAKE_CONTAINED_CULTURE_JSON.replace(bare, medicalRecord))
+                    .reports().getFirst().patient();
+            assertThat(record.hin()).isEmpty();
+            assertThat(record.mrn()).isEqualTo("9999999999");
         }
     }
 
@@ -1031,9 +1054,10 @@ class OlisFhirAndHl7ParserUnitTest {
         }
     }
 
-    @Test
-    void shouldLeaveTheHealthNumberEmpty_whenTheIdentifierExplicitlyNamesAMedicalRecord() {
-        String bundle = FAKE_CONTAINED_CULTURE_JSON.replace("\"JHN\"", "\"MR\"")
+    @ParameterizedTest
+    @ValueSource(strings = {"MR", "MRN"})
+    void shouldLeaveTheHealthNumberEmpty_whenTheIdentifierExplicitlyNamesAMedicalRecord(String type) {
+        String bundle = FAKE_CONTAINED_CULTURE_JSON.replace("\"JHN\"", "\"" + type + "\"")
                 .replace("\"value\": \"9999999999\"",
                         "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\", "
                                 + "\"value\": \"9999999999\"");
