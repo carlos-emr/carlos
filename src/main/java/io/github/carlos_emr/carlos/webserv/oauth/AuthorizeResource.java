@@ -33,7 +33,6 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -74,12 +73,12 @@ public class AuthorizeResource {
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
 
-    @Autowired private OscarOAuthDataProvider provider;
-    private ProviderDao providerDao;
-    private SecurityDao securityDao;
+    private final OscarOAuthDataProvider provider;
+    private final ProviderDao providerDao;
+    private final SecurityDao securityDao;
 
-    @Autowired
-    void setAccountDaos(ProviderDao providerDao, SecurityDao securityDao) {
+    public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao) {
+        this.provider = provider;
         this.providerDao = providerDao;
         this.securityDao = securityDao;
     }

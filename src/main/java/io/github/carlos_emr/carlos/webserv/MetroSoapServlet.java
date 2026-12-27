@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPException;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.context.support.WebApplicationContextUtils;
@@ -78,17 +79,28 @@ public final class MetroSoapServlet extends HttpServlet {
     /** The operations reported by Metro after publishing the actual service endpoint interfaces. */
     public Set<String> operations() { return publisher.operations(); }
 
-    @Override protected void doGet(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
+    @Override protected void doGet(HttpServletRequest request, HttpServletResponse response) {
         dispatch(request, response, true);
     }
 
-    @Override protected void doPost(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
+    @Override protected void doPost(HttpServletRequest request, HttpServletResponse response) {
         dispatch(request, response, false);
     }
 
-    private void dispatch(HttpServletRequest request, HttpServletResponse response, boolean metadata)
+    private void dispatch(HttpServletRequest request, HttpServletResponse response, boolean metadata) {
+        try {
+            processRequest(request, response, metadata);
+        } catch (ServletException | IOException failure) {
+            // Keep transport details and request data out of container error pages and logs.
+            MiscUtils.getLogger().error("SOAP transport failure ({})", failure.getClass().getSimpleName());
+            if (!response.isCommitted()) {
+                response.resetBuffer();
+                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
+        }
+    }
+
+    private void processRequest(HttpServletRequest request, HttpServletResponse response, boolean metadata)
             throws ServletException, IOException {
         var input = new SoapRequestContext(request, response);
         try {

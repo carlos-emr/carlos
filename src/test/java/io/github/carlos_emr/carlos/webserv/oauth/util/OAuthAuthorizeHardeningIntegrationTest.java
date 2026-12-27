@@ -216,10 +216,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
         OscarRequestTokenService initiateResource = new OscarRequestTokenService(provider, paramParser);
         ReflectionTestUtils.setField(initiateResource, "verifier", verifier);
 
-        AuthorizeResource authorizeResource = new AuthorizeResource();
-        ReflectionTestUtils.setField(authorizeResource, "provider", provider);
-        ReflectionTestUtils.setField(authorizeResource, "providerDao", providerDao);
-        ReflectionTestUtils.setField(authorizeResource, "securityDao", securityDao);
+        AuthorizeResource authorizeResource = new AuthorizeResource(provider, providerDao, securityDao);
 
         AccessTokenResource tokenResource = new AccessTokenResource(provider, paramParser, verifier);
 

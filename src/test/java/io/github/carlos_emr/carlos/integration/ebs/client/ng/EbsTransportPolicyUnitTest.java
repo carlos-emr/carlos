@@ -26,6 +26,15 @@ class EbsTransportPolicyUnitTest {
     @TempDir Path directory;
 
     @Test
+    void shouldReplayFromThePrivateSpillDirectory_whenNoDirectoryIsConfigured() throws Exception {
+        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", 1));
+        byte[] bytes = {1, 2, 3};
+        try (var replay = cache.read(new ByteArrayInputStream(bytes), bytes.length)) {
+            assertThat(replay.readAllBytes()).isEqualTo(bytes);
+        }
+    }
+
+    @Test
     void shouldRefuseUnknownContracts_beforeLoadingClientSettings() {
         var builder = new EdtClientBuilder();
         assertThatThrownBy(() -> builder.build(Runnable.class))

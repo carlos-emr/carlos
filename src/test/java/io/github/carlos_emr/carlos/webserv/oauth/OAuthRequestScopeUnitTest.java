@@ -29,6 +29,8 @@ class OAuthRequestScopeUnitTest {
             assertThat(service.getOAuthProviderNo()).isEqualTo("101");
         });
         assertThat(service.getHttpServletRequest()).isNull();
+        assertThatThrownBy(service::getOAuthProviderNo).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(service::getLoggedInInfo).isInstanceOf(IllegalStateException.class);
         assertThat(RestRequestContext.response()).isNull();
     }
 }

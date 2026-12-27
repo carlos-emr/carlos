@@ -2,6 +2,9 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
@@ -49,10 +52,14 @@ final class MetroServer implements AutoCloseable {
 
         var definitions = new DefaultListableBeanFactory();
         new XmlBeanDefinitionReader(definitions).loadBeanDefinitions("classpath:applicationContextREST.xml");
+        definitions.registerSingleton("oscarOAuthDataProvider", mock(OscarOAuthDataProvider.class));
+        definitions.registerSingleton("providerDao", mock(ProviderDao.class));
+        definitions.registerSingleton("securityDao", mock(SecurityDao.class));
         // Keep the actual filter chains, exception mappers and message body providers.
         for (var name : List.of("jaxrServer", "restServices", "oauthEndpoints")) {
             var server = definitions.getBeanDefinition(name);
-            Object resource = name.equals("oauthEndpoints") ? new AuthorizeResource() : new StatusService();
+            Object resource = name.equals("oauthEndpoints")
+                    ? definitions.getBean("oauthAuthorizeResource", AuthorizeResource.class) : new StatusService();
             server.getConstructorArgumentValues().getIndexedArgumentValues().get(0).setValue(List.of(resource));
             var application = definitions.getBean(name, RestApplication.class);
             spring.getBeanFactory().registerSingleton(name, application);

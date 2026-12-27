@@ -52,10 +52,10 @@
         <constructor-arg ref="OAuth1ParamParser"/>
     </bean>
 
-    <!-- Step 2: JAX-RS resources (use autowire so provider gets injected) -->
+    <!-- Step 2: OAuth consent resource and its account verification dependencies -->
     <bean id="oauthAuthorizeResource"
           class="io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource"
-          autowire="byType"/>
+          autowire="constructor"/>
 
     <!-- Step 3: Access token resource (JAX-RS) -->
     <bean id="oauthAccessTokenEndpoint"

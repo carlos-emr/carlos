@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -32,9 +33,12 @@ final class SoapRequestBody implements AutoCloseable {
             FileChannel channel = FileChannel.open(file, StandardOpenOption.READ, StandardOpenOption.WRITE,
                     StandardOpenOption.DELETE_ON_CLOSE);
             try {
-                var output = Channels.newOutputStream(channel);
-                output.write(prefix);
-                bounded.transferTo(output);
+                // Keep the channel open for both readers. Closing a stream adapter would unlink it.
+                writeFully(channel, ByteBuffer.wrap(prefix));
+                byte[] buffer = new byte[16384];
+                for (int count; (count = bounded.read(buffer)) != -1;) {
+                    writeFully(channel, ByteBuffer.wrap(buffer, 0, count));
+                }
                 return new SoapRequestBody(null, channel);
             } catch (Throwable failure) {
                 channel.close();
@@ -44,6 +48,10 @@ final class SoapRequestBody implements AutoCloseable {
             Files.deleteIfExists(file);
             throw failure;
         }
+    }
+
+    private static void writeFully(FileChannel target, ByteBuffer bytes) throws IOException {
+        while (bytes.hasRemaining()) target.write(bytes);
     }
 
     InputStream open() throws IOException {

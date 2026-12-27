@@ -15,6 +15,7 @@ import com.sun.xml.ws.api.server.Container;
 import com.sun.xml.ws.transport.http.client.HttpClientTransport;
 import com.sun.xml.ws.transport.http.client.HttpTransportPipe;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.webserv.SoapAttachmentSpillDirectory;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
 
@@ -166,8 +167,8 @@ public class MetroHttpsTransport extends Container {
                     long size = prefix.length;
                     if (size > limit) throw new LimitExceeded();
                     if (size > bufferSize) {
-                        spill = directory == null ? Files.createTempFile("ebs-", ".tmp")
-                                : Files.createTempFile(directory, "ebs-", ".tmp");
+                        Path parent = directory == null ? SoapAttachmentSpillDirectory.resolveOrCreate().toPath() : directory;
+                        spill = Files.createTempFile(parent, "ebs-", ".tmp");
                         try (var file = Files.newOutputStream(spill)) {
                             file.write(prefix);
                             byte[] buffer = new byte[16384];

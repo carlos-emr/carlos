@@ -83,6 +83,15 @@ class AbstractServiceImplLoggedInInfoEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldRequireRequestScope_forLocaleAndAuthentication() {
+        var service = new WhoAmIService();
+        assertThatThrownBy(service::getLocale).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(service::getLoggedInInfo).isInstanceOf(IllegalStateException.class);
+        RestRequestContext.bind(mockServletRequest, null).run(() ->
+                assertThat(service.getLocale()).isEqualTo(mockServletRequest.getLocale()));
+    }
+
+    @Test
     @DisplayName("should use the request principal when an OAuth call has no session")
     void shouldUseRequestPrincipal_whenOAuthCallHasNoSession() {
         LoggedInInfo.setLoggedInInfoIntoRequest(mockServletRequest, principal("999998"));

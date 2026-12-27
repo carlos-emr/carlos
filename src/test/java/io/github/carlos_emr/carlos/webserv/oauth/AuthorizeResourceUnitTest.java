@@ -919,11 +919,9 @@ class AuthorizeResourceUnitTest {
                                               OscarOAuthDataProvider provider,
                                               ProviderDao providerDao,
                                               SecurityDao securityDao) {
-        AuthorizeResource resource = new AuthorizeResource();
+        AuthorizeResource resource = new AuthorizeResource(provider, providerDao, securityDao);
         ReflectionTestUtils.setField(resource, "request", request);
         ReflectionTestUtils.setField(resource, "response", response);
-        ReflectionTestUtils.setField(resource, "provider", provider);
-        resource.setAccountDaos(providerDao, securityDao);
         return resource;
     }
 

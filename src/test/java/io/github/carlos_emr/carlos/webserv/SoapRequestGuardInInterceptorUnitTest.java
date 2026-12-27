@@ -164,8 +164,28 @@ class SoapRequestGuardInInterceptorUnitTest {
                 rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
     }
 
+    @Test
+    void shouldDiscardPartialResponse_whenReadingTheRequestFails() throws Exception {
+        request.setServletPath("/ws/LoginService");
+        org.mockito.Mockito.doThrow(new IOException("sensitive transport detail")).when(request).getInputStream();
+        response.getOutputStream().write(42);
+        new MetroSoapServlet().doPost(request, response);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveCommittedResponseIntact_whenReadingTheRequestFails() throws Exception {
+        request.setServletPath("/ws/LoginService");
+        org.mockito.Mockito.doThrow(new IOException("disconnected")).when(request).getInputStream();
+        response.setCommitted(true);
+        new MetroSoapServlet().doPost(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = {20, SoapRequestBody.MEMORY_LIMIT, SoapRequestBody.MEMORY_LIMIT + 1})
+    @ValueSource(ints = {20, SoapRequestBody.MEMORY_LIMIT, SoapRequestBody.MEMORY_LIMIT + 1,
+            SoapRequestBody.MEMORY_LIMIT + 32770})
     void shouldReplayTheOriginalBytesAndReleaseTheSpillOnClose(int size, @TempDir Path directory) throws Exception {
         byte[] data = new byte[size];
         data[0] = 3;
