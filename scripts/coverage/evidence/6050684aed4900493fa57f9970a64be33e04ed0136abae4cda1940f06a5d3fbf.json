@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e33170fb9654bcb97a68fa77397903854f7d648b",
+  "comparisonSha256": "f3335a0f4d860ade51983b17d6f921321409e11567e1be8d1e6172ae897078e1",
+  "baselineCommit": "fff9484e1ee4ad8945860b90dc3f2353e3298d09",
+  "baselineSourceTree": "e33170fb9654bcb97a68fa77397903854f7d648b",
+  "baselineReportSha256": "78b9eca51da0e77f52ab287a6417ccd098a4a0a1203488d79dfdddd89bc6e130",
+  "baselineLane": "Focused local JDK 25.0.3 Maven Surefire run of 102 selected classes covering SOAP, REST, OAuth, Ontario, and related integrations. 1,643 tests passed without skips. Repeated CompatibilityJaxbProviderUnitTest after adding the unsupported output charset case, with 24 of 24 passing. Measurements combine both runs. Production and test changes compiled with javac -g -parameters --release 25 against the built application. JaCoCo 0.8.16 XML for the updated production sources. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 77,
+      "lines": 92.20779220779221,
+      "instructions": 90.65817409766454,
+      "branches": 83.33333333333333,
+      "sourceBlob": "a54319f796177f523338f915b0ea18b5bda78772"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 71,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2b6ef4775a993701b6882c9ffbf4af0793030e46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "executableLines": 175,
+      "lines": 98.85714285714286,
+      "instructions": 98.60664523043944,
+      "branches": 95.54140127388536,
+      "sourceBlob": "ea10c05a7c0ed6730f8025308ccd284b55ea22df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "executableLines": 127,
+      "lines": 94.48818897637796,
+      "instructions": 93.09262166405024,
+      "branches": 72.09302325581395,
+      "sourceBlob": "65c20d2384352a2308f5f23900c6cc9013d28976"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 147,
+      "lines": 94.5578231292517,
+      "instructions": 94.91279069767442,
+      "branches": 85.0,
+      "sourceBlob": "60ebd519df5d960c1af894c25304f88d95c53eaa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestRequestContext.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 93.84615384615384,
+      "branches": 83.33333333333333,
+      "sourceBlob": "1367dfef55f718ec8dea74ed686b08081ef831bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestServlet.java": {
+      "executableLines": 58,
+      "lines": 96.55172413793103,
+      "instructions": 92.99610894941634,
+      "branches": 66.66666666666667,
+      "sourceBlob": "6b0ba729d96e21386c3a9beb54da550e7aff924e"
+    }
+  }
+}

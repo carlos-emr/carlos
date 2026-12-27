@@ -37,10 +37,6 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.Produces;
 
-import org.apache.cxf.jaxrs.impl.HttpHeadersImpl;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -53,18 +49,21 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public abstract class AbstractServiceImpl {
 
     protected HttpServletRequest getHttpServletRequest() {
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        return (request);
+        return RestRequestContext.current();
+    }
+
+    private static HttpServletRequest requireRequest(HttpServletRequest request) {
+        if (request == null) throw new IllegalStateException("No REST request is being processed.");
+        return request;
     }
 
     /**
      * Gets the values of one HTTP header of the request being served.
      *
-     * <p>Read from CXF's current message, like {@link #getHttpServletRequest()}. Do not give a
+     * <p>Read from the servlet request scope, like {@link #getHttpServletRequest()}. Do not give a
      * resource a {@code @Context} field for this, or for any other per-request value. The published
      * resources are singletons behind a Spring CGLIB proxy (the REST audit advice applies to every
-     * one of them). CXF injects a {@code @Context} field into the object it was given, which is the
+     * one of them). Jersey injects a {@code @Context} field into the object it was given, which is the
      * proxy; the resource method runs on the proxy's target, where the field is still {@code null}.
      * A {@code @Context} method parameter is passed through the proxy and is not affected.</p>
      *
@@ -74,13 +73,8 @@ public abstract class AbstractServiceImpl {
      * @throws IllegalStateException when called outside the handling of a REST request
      */
     protected List<String> getRequestHeader(String name) {
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        if (message == null) {
-            // Never read as "no such header": a caller may be asking whether a guard was requested.
-            throw new IllegalStateException("No REST request is being processed.");
-        }
-        // What CXF's own injected HttpHeaders delegates to for this message.
-        return new HttpHeadersImpl(message).getRequestHeader(name);
+        // A missing request must remain distinct from an absent header.
+        return RestRequestContext.headers(requireRequest(RestRequestContext.current()), name);
     }
 
     /**
@@ -89,7 +83,7 @@ public abstract class AbstractServiceImpl {
      * @return
      */
     protected Locale getLocale() {
-        return getHttpServletRequest().getLocale();
+        return requireRequest(getHttpServletRequest()).getLocale();
     }
 
     /**
@@ -119,8 +113,7 @@ public abstract class AbstractServiceImpl {
      */
     protected LoggedInInfo getLoggedInInfo() {
 
-        Message message = PhaseInterceptorChain.getCurrentMessage();
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
+        HttpServletRequest request = requireRequest(RestRequestContext.current());
 
         // The request first: only server code puts a principal there, and on /ws/services it is the
         // provider OAuthInterceptor just authenticated from the signed access token. That caller has

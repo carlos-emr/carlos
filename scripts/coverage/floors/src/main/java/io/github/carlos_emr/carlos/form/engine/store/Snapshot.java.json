@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/Snapshot.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 98,
     "lines": 100.0,
     "instructions": 99.1421568627451,
     "branches": 92.85714285714286,
-    "missedLines": [],
-    "missedBranchLines": [
-      116,
-      131,
-      158,
-      168
-    ],
-    "executableLines": 97,
-    "sourceBlob": "0d6b8029d838b3f4d2a2424e76b7123b3a5b871d"
+    "sourceBlob": "cf242f72090e7fa241392278644ebc687bdab39b"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
 }

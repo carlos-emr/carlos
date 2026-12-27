@@ -62,6 +62,20 @@ public class EdtClientBuilderConfig {
 	public EdtClientBuilderConfig() {
 		setAuditId(UUID.randomUUID().toString());
 	}
+
+	/** Freeze the current session settings for a single port, including its audit ID. */
+	EdtClientBuilderConfig(EdtClientBuilderConfig source) {
+		userNameTokenUser = source.getUserNameTokenUser();
+		userNameTokenPassword = source.getUserNameTokenPassword();
+		keystoreUser = source.getKeystoreUser();
+		keystorePassword = source.getKeystorePassword();
+		serviceUrl = source.getServiceUrl();
+		conformanceKey = source.getConformanceKey();
+		auditId = source.getAuditId();
+		serviceId = source.getServiceId();
+		loggingRequired = source.isLoggingRequired();
+		mtomEnabled = source.isMtomEnabled();
+	}
 	
 	/**
 	 * Returns the username for the WS-Security UsernameToken.

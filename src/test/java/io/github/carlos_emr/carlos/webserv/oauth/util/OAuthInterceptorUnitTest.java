@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
@@ -18,12 +20,6 @@ import io.github.carlos_emr.carlos.webserv.oauth.Client;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.io.DelegatingInputStream;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +32,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,10 +39,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins the CXF status-code propagation for OAuth 1.0a authentication failures
- * (issue #2954). Without {@code Fault.setStatusCode(...)} CXF defaults an
- * in-interceptor fault to HTTP 500, so bad credentials would appear to API callers
- * as a server error instead of a clean 400/401.
+ * Pins the HTTP status carried by each OAuth authentication refusal (issue #2954).
  */
 @DisplayName("OAuthInterceptor auth-failure status codes")
 @Tag("unit")
@@ -60,12 +52,12 @@ class OAuthInterceptorUnitTest {
     @DisplayName("should raise fault with HTTP 400 when consumer key is missing")
     void shouldRaiseFault_withHttp400WhenConsumerKeyMissing() {
         OAuthInterceptor interceptor = new OAuthInterceptor();
-        Message message = messageWith(oauthRequestWithoutCredentials());
+        var request = oauthRequestWithoutCredentials();
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(400);
+        assertThat(fault.getHttpCode()).isEqualTo(400);
     }
 
     @Test
@@ -80,17 +72,11 @@ class OAuthInterceptorUnitTest {
         MockHttpServletRequest request = oauthRequestWithoutCredentials();
         request.addParameter("oauth_consumer_key", "nope");
         request.addParameter("oauth_token", "some-token");
-        Message message = messageWith(request);
         var response = new MockHttpServletResponse();
-        message.put(AbstractHTTPDestination.HTTP_RESPONSE, response);
-        message.setContent(DelegatingInputStream.class,
-                new DelegatingInputStream(java.io.InputStream.nullInputStream()));
-
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, response), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(fault.getHttpCode()).isEqualTo(401);
         assertThat(response.getHeader("Connection")).isEqualTo("close");
     }
 
@@ -111,12 +97,11 @@ class OAuthInterceptorUnitTest {
         MockHttpServletRequest request = oauthRequestWithoutCredentials();
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
-        Message message = messageWith(request);
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getHttpCode()).isEqualTo(401);
     }
 
     @Test
@@ -134,13 +119,12 @@ class OAuthInterceptorUnitTest {
         MockHttpServletRequest request = oauthRequestWithoutCredentials();
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
-        Message message = messageWith(request);
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(fault.getCause()).hasMessage("invalid_signature");
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("invalid_signature");
         verify(dataProvider, never()).findUnexpiredAccessToken(any(), any());
     }
 
@@ -158,12 +142,11 @@ class OAuthInterceptorUnitTest {
         MockHttpServletRequest request = oauthRequestWithoutCredentials();
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
-        Message message = messageWith(request);
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(500);
+        assertThat(fault.getHttpCode()).isEqualTo(500);
     }
 
     @Test
@@ -175,33 +158,32 @@ class OAuthInterceptorUnitTest {
         // closed rather than let an anonymous caller reach the handler (#2798).
         MockHttpServletRequest request =
                 new MockHttpServletRequest("POST", "/ws/services/notes/getGroupNoteExt/94");
-        Message message = messageWith(request);
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getHttpCode()).isEqualTo(401);
     }
 
     @Test
     @DisplayName("should raise fault with HTTP 401 when no HTTP request is present")
     void shouldRaiseFault_withHttp401WhenRequestIsNull() {
         OAuthInterceptor interceptor = new OAuthInterceptor();
-        // No HttpServletRequest on the message (e.g. a non-HTTP transport): the
-        // request cannot be authenticated, so it must fail closed rather than NPE.
-        Message message = new MessageImpl();
+        // Without an HTTP request the filter cannot authenticate the caller.
+        MockHttpServletRequest request = null;
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getHttpCode()).isEqualTo(401);
     }
 
     @Test
-    @DisplayName("should run in the READ phase, before CXF selects a resource or reads the body")
-    void shouldRunInReadPhase_beforeResourceSelection() {
-        // At PRE_INVOKE an anonymous caller's body had already been read and its resource matched.
-        assertThat(new OAuthInterceptor().getPhase()).isEqualTo(Phase.READ);
+    @DisplayName("should enforce OAuth before resource selection")
+    void shouldAuthenticateBeforeDispatch() throws Exception {
+        assertThat(RestConfiguration.classes("restServices", "filters"))
+                .containsExactly(io.github.carlos_emr.carlos.webserv.rest.util.JsonDateProfileInInterceptor.class.getName(),
+                        OAuthInterceptor.class.getName());
     }
 
     @Test
@@ -239,11 +221,11 @@ class OAuthInterceptorUnitTest {
         request.addParameter("oauth_consumer_key", "caller-consumer");
         request.addParameter("oauth_token", "owners-token");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(fault.getCause()).hasMessage("unknown_provider");
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("unknown_provider");
         verifyNoInteractions(providerDao);
         assertThat(request.getAttributeNames().hasMoreElements()).isFalse();
     }
@@ -269,11 +251,11 @@ class OAuthInterceptorUnitTest {
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(fault.getCause()).hasMessage("unknown_provider");
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("unknown_provider");
         assertThat(request.getAttributeNames().hasMoreElements()).isFalse();
     }
 
@@ -300,11 +282,11 @@ class OAuthInterceptorUnitTest {
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(fault.getCause()).hasMessage("unknown_provider");
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("unknown_provider");
         assertThat(request.getAttributeNames().hasMoreElements()).isFalse();
     }
 
@@ -331,10 +313,10 @@ class OAuthInterceptorUnitTest {
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(500);
+        assertThat(fault.getHttpCode()).isEqualTo(500);
     }
 
     @Test
@@ -358,11 +340,11 @@ class OAuthInterceptorUnitTest {
         request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
         request.addParameter("oauth_token", "some-token");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(fault.getCause()).hasMessage("unknown_provider");
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("unknown_provider");
     }
 
     private static OAuthInterceptor interceptor(OscarOAuthDataProvider dataProvider, OAuth1SignatureVerifier verifier,
@@ -397,9 +379,4 @@ class OAuthInterceptorUnitTest {
         return request;
     }
 
-    private static Message messageWith(MockHttpServletRequest request) {
-        Message message = new MessageImpl();
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
-        return message;
-    }
 }

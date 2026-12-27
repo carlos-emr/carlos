@@ -58,8 +58,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 // Authorize and materialize each response against one snapshot of the document and its links.
 @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
-@org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
-@org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
 public class DocumentWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String EDOC_OBJECT = "_edoc";
@@ -81,8 +79,7 @@ public class DocumentWs extends AbstractWs {
             return (DocumentTransfer.toTransfer(document, ctlDocument));
         } catch (java.io.IOException e) {
             logger.error("Document content read failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
-            throw new org.apache.cxf.binding.soap.SoapFault("Document content could not be read",
-                    org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Document content could not be read");
         }
     }
 
@@ -132,8 +129,7 @@ public class DocumentWs extends AbstractWs {
         try {
             return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents);
         } catch (RuntimeException failure) {
-            throw new org.apache.cxf.binding.soap.SoapFault("Document access could not be verified",
-                    failure, org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Document access could not be verified", failure);
         }
     }
 }

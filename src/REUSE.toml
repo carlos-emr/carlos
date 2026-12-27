@@ -617,6 +617,26 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Synthetic client settings, replay expectations and request digests created for CARLOS.
+[[annotations]]
+path = [
+  "test/resources/ebs/fixture-client.properties",
+  "test/resources/wsdl/http/cases.tsv",
+  "test/resources/wsdl/http/compatibility.tsv",
+  "test/resources/wsdl/http/requests.sha256",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Recorded SOAP response bodies reflect the inherited service interfaces and DTOs.
+[[annotations]]
+path = "test/resources/wsdl/http/bodies.json"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Published SOAP WSDL contracts derived from McMaster GPL-3.0-or-later @WebService classes and DTOs.
 # Kept unmodified as published wire contracts.
 [[annotations]]

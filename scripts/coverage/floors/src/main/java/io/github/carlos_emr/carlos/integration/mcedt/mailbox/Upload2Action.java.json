@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 314,
     "lines": 89.23076923076923,
     "instructions": 88.70056497175142,
     "branches": 100.0,
-    "sourceBlob": "7738b81498890693669a82597e669b9e58f4c56b"
+    "executableLines": 67,
+    "sourceBlob": "d73587c2f56a0d5c0680ebf4f9e057ebb2a01eb6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

@@ -1,8 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility.xml;
 
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 
 /** Explicit, request-scoped exceptions to the published XML contract. Never guesses from a value. */
 public enum XmlWireProfile {
@@ -13,7 +11,7 @@ public enum XmlWireProfile {
     GLASSFISH_LEGACY("glassfish-legacy");
 
     public static final String HEADER = "X-Carlos-XML-Profile";
-    private static final String EXCHANGE_KEY = XmlWireProfile.class.getName();
+    public static final ScopedValue<XmlWireProfile> SCOPE = ScopedValue.newInstance();
     private final String wireName;
 
     XmlWireProfile(String wireName) {
@@ -36,18 +34,12 @@ public enum XmlWireProfile {
         throw new IllegalArgumentException("Unsupported XML compatibility profile");
     }
 
-    public static void select(Message message, XmlWireProfile profile) {
-        message.getExchange().put(EXCHANGE_KEY, java.util.Objects.requireNonNull(profile));
+    public static ScopedValue.Carrier bind(XmlWireProfile profile) {
+        return ScopedValue.where(SCOPE, java.util.Objects.requireNonNull(profile));
     }
 
-    public static XmlWireProfile selected(Message message) {
-        if (message == null || message.getExchange() == null) return PUBLISHED;
-        Object selected = message.getExchange().get(EXCHANGE_KEY);
-        return selected instanceof XmlWireProfile profile ? profile : PUBLISHED;
-    }
-
-    /** CXF owns the message lifecycle, including async output; no application ThreadLocal can leak. */
+    /** Both servlet transports bind their profile for exactly one synchronous dispatch. */
     public static XmlWireProfile current() {
-        return selected(PhaseInterceptorChain.getCurrentMessage());
+        return SCOPE.orElse(PUBLISHED);
     }
 }

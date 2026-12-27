@@ -21,22 +21,25 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import java.io.InputStream;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.Produces;
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import jakarta.ws.rs.Path;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,13 +56,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class OAuthScopesServiceMapUnitTest {
 
-    private static final String JAXRS_NS = "http://cxf.apache.org/jaxrs";
-    private static final String BEANS_NS = "http://www.springframework.org/schema/beans";
 
     @Test
     @DisplayName("should map or explicitly exempt the root of every published service")
     void shouldHaveScopeDecision_forEveryPublishedService() throws Exception {
-        List<String> classes = publishedServiceClasses();
+        List<String> classes = RestConfiguration.classes("restServices", "resources");
         assertThat(classes).as("restServices service beans").hasSizeGreaterThan(30);
 
         List<String> undecided = new ArrayList<>();
@@ -81,47 +82,46 @@ class OAuthScopesServiceMapUnitTest {
     @Test
     @DisplayName("should strip exactly the extension mappings the /services server declares")
     void shouldMatchExtensionMappings_ofServicesServer() throws Exception {
-        // CXF strips a mapped extension before routing; if the server gained a mapping the resolver does
-        // not know, "/demographics/1.csv" would route to /demographics/1 but resolve to a different domain.
-        Element server = servicesServer();
-        Element mappings = (Element) server.getElementsByTagNameNS(JAXRS_NS, "extensionMappings").item(0);
-        assertThat(mappings).as("extensionMappings on the /services server").isNotNull();
-        NodeList entries = mappings.getElementsByTagNameNS(BEANS_NS, "entry");
-        List<String> declared = new ArrayList<>();
-        for (int i = 0; i < entries.getLength(); i++) {
-            declared.add("." + ((Element) entries.item(i)).getAttribute("key"));
-        }
+        var declared = RestApplication.MEDIA_TYPES.keySet().stream().map(extension -> "." + extension).toList();
         assertThat(declared).containsExactlyInAnyOrderElementsOf(OAuthScopes.EXTENSION_MAPPING_SUFFIXES);
     }
 
-    private static List<String> publishedServiceClasses() throws Exception {
-        Element serviceBeans = (Element) servicesServer().getElementsByTagNameNS(JAXRS_NS, "serviceBeans").item(0);
-        NodeList beans = serviceBeans.getElementsByTagNameNS(BEANS_NS, "bean");
-        List<String> classes = new ArrayList<>();
-        for (int j = 0; j < beans.getLength(); j++) {
-            classes.add(((Element) beans.item(j)).getAttribute("class"));
+    @Path("/route")
+    public static final class Probe {
+        @GET @Path("/{value}")
+        @Produces({"text/plain", "application/json", "application/xml"})
+        public String read(@PathParam("value") String value, @QueryParam("key") String key) {
+            return value + ":" + key;
         }
-        return classes;
     }
 
-    private static Element servicesServer() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        Document doc;
-        try (InputStream in = OAuthScopesServiceMapUnitTest.class.getResourceAsStream("/applicationContextREST.xml")) {
-            assertThat(in).as("applicationContextREST.xml on the classpath").isNotNull();
-            doc = builder.parse(in);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "/route/item.json, item, application/json",
+            "/route/item.xml, item, application/xml",
+            "/route/item.JSON, item.JSON, text/plain",
+            "/route/item.xml.other, item.xml.other, text/plain",
+            "/route/item.json.xml, item.json, application/xml",
+            "/route/item.xml;v=1, item.xml, text/plain",
+            "/route;v=1/item.json, item.json, text/plain",
+            "/route/.json, .json, text/plain"
+    })
+    void shouldRouteExactlyOnePublishedSuffix_andKeepTheQuery(String path, String value, String media) throws Exception {
+        var servlet = new RestServlet(new RestApplication(List.of(new Probe()), List.of(), List.of()));
+        servlet.init(new MockServletConfig("restServices"));
+        try {
+            var request = new MockHttpServletRequest("GET", "/ws/services" + path);
+            request.setServletPath("/ws/services");
+            request.setPathInfo(path);
+            request.setQueryString("key=abc");
+            request.addHeader("Accept", "text/plain");
+            var response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).startsWith(media);
+            assertThat(response.getContentAsString()).isEqualTo(value + ":abc");
+        } finally {
+            servlet.destroy();
         }
-        NodeList servers = doc.getElementsByTagNameNS(JAXRS_NS, "server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element server = (Element) servers.item(i);
-            if ("/services".equals(server.getAttribute("address"))) {
-                return server;
-            }
-        }
-        throw new AssertionError("no jaxrs:server with address /services in applicationContextREST.xml");
     }
 }

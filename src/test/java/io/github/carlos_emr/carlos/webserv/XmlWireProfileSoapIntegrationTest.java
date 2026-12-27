@@ -1,15 +1,23 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
-import io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
 import jakarta.jws.WebMethod;
 import jakarta.jws.WebService;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxws.JaxWsServerFactoryBean;
+import com.sun.xml.ws.api.BindingID;
+import com.sun.xml.ws.api.message.Messages;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.server.Container;
+import com.sun.xml.ws.api.server.WSEndpoint;
+import jakarta.xml.soap.MessageFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,9 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("xml")
 class XmlWireProfileSoapIntegrationTest {
-    private static final String ADDRESS = "local://xml-profile-soap";
-    private static Bus bus;
-    private static Server server;
+    private static WSEndpoint<EchoService> endpoint;
 
     @WebService(targetNamespace = "urn:test:xmlprofiles")
     public static class EchoService {
@@ -47,23 +53,15 @@ class XmlWireProfileSoapIntegrationTest {
 
     @BeforeAll
     static void start() {
-        bus = BusFactory.newInstance().createBus();
-        bus.setProperty("jaxb-reader-validation-event-handler", new StrictXmlValidationHandler());
-        bus.getInInterceptors().add(new XmlProfileInInterceptor());
-        bus.getOutInterceptors().add(new XmlProfileOutInterceptor());
-        bus.getOutInterceptors().add(new LegacyDrugOrderOutInterceptor());
-        bus.getOutFaultInterceptors().add(new XmlProfileOutInterceptor());
-        var factory = new JaxWsServerFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(ADDRESS);
-        factory.setServiceBean(new EchoService());
-        server = factory.create();
+        var binding = BindingID.SOAP11_HTTP.createBinding();
+        binding.setHandlerChain(List.of(new MetroSoapHandler.PrescriptionOrder()));
+        endpoint = WSEndpoint.create(EchoService.class, false, null, null, null, Container.NONE,
+                binding, null, List.of(), null, true);
     }
 
     @AfterAll
     static void stop() {
-        if (server != null) server.destroy();
-        if (bus != null) bus.shutdown(true);
+        if (endpoint != null) endpoint.dispose();
     }
 
     private record Result(int status, String body, String profile) {}
@@ -74,45 +72,28 @@ class XmlWireProfileSoapIntegrationTest {
     }
 
     private static Result invoke(String profile, String body) throws Exception {
-        Bus previous = BusFactory.getThreadDefaultBus(false);
-        jakarta.xml.ws.Dispatch<javax.xml.transform.Source> dispatch;
-        try {
-            BusFactory.setThreadDefaultBus(bus);
-            var service = jakarta.xml.ws.Service.create(new javax.xml.namespace.QName("urn:test:xmlprofiles", "Echo"));
-            var port = new javax.xml.namespace.QName("urn:test:xmlprofiles", "Port");
-            service.addPort(port, jakarta.xml.ws.soap.SOAPBinding.SOAP11HTTP_BINDING, ADDRESS);
-            dispatch = service.createDispatch(port, javax.xml.transform.Source.class, jakarta.xml.ws.Service.Mode.MESSAGE);
-        } finally {
-            BusFactory.setThreadDefaultBus(previous);
-        }
-        try {
-            if (profile != null) dispatch.getRequestContext().put(org.apache.cxf.message.Message.PROTOCOL_HEADERS,
-                    java.util.Map.of(XmlWireProfile.HEADER, java.util.List.of(profile)));
-            String input = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body>"
-                    + body + "</soap:Body></soap:Envelope>";
-            javax.xml.transform.Source output;
-            int status;
-            try {
-                output = dispatch.invoke(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(input)));
-                status = 200; // The SOAP local transport has no HTTP status on a successful dispatch.
-            } catch (jakarta.xml.ws.soap.SOAPFaultException fault) {
-                output = new javax.xml.transform.dom.DOMSource(fault.getFault());
-                Object responseCode = dispatch.getResponseContext().get(jakarta.xml.ws.handler.MessageContext.HTTP_RESPONSE_CODE);
-                status = responseCode instanceof Number number ? number.intValue() : 500;
-            }
-            var writer = new java.io.StringWriter();
-            var transformer = javax.xml.transform.TransformerFactory.newDefaultInstance().newTransformer();
-            transformer.transform(output, new javax.xml.transform.stream.StreamResult(writer));
-            @SuppressWarnings("unchecked")
-            var headers = (java.util.Map<String, java.util.List<String>>) dispatch.getResponseContext()
-                    .get(jakarta.xml.ws.handler.MessageContext.HTTP_RESPONSE_HEADERS);
-            String selected = headers == null ? null : headers.entrySet().stream()
-                    .filter(entry -> XmlWireProfile.HEADER.equalsIgnoreCase(entry.getKey()))
-                    .map(entry -> entry.getValue().getFirst()).findFirst().orElse(null);
-            return new Result(status, writer.toString(), selected);
-        } finally {
-            ((AutoCloseable) dispatch).close();
-        }
+        var request = new MockHttpServletRequest("POST", "/ws/ScheduleService");
+        var response = new MockHttpServletResponse();
+        if (profile != null) request.addHeader(XmlWireProfile.HEADER, profile);
+        var context = new SoapRequestContext(request, response);
+        context.selectProfile();
+        String input = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body>"
+                + body + "</soap:Body></soap:Envelope>";
+        return SoapRequestContext.bind(context).call(() -> {
+            var soap = MessageFactory.newInstance().createMessage(null,
+                    new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
+            var packet = new Packet(Messages.create(soap));
+            var reply = endpoint.createPipeHead().process(packet, null, null).getMessage();
+            MetroSoapServlet.responseHeaders(context);
+            var output = new ByteArrayOutputStream();
+            var writer = javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output, "UTF-8");
+            // Only this synthetic endpoint returns the REST AppointmentExtTo type over SOAP.
+            if (context.profile() == XmlWireProfile.MOXY_LEGACY) writer = MoxyAppointmentOrderWriter.wrap(writer);
+            reply.writeTo(writer);
+            writer.flush();
+            return new Result(reply.isFault() ? 500 : 200, output.toString(StandardCharsets.UTF_8),
+                    response.getHeader(XmlWireProfile.HEADER));
+        });
     }
 
     @Test
@@ -155,24 +136,33 @@ class XmlWireProfileSoapIntegrationTest {
 
     @Test
     void shouldRejectNumericTextUnderTheLiteralContract_withoutSilentlyReturningNull() throws Exception {
-        Result response = call(null, "65");
-        assertThat(response.status).isGreaterThanOrEqualTo(400);
-        assertThat(response.body).contains("Fault");
+        // Character codes are output-only in the published SOAP operations. For this synthetic
+        // input, exercise the strict reader directly at the SOAP argument boundary.
+        var message = MessageFactory.newInstance().createMessage();
+        var argument = message.getSOAPBody().addBodyElement(new javax.xml.namespace.QName("urn:test:xmlprofiles", "echo", "p"))
+                .addChildElement("arg0");
+        argument.addChildElement("code").addTextNode("65");
+        var reader = jakarta.xml.bind.JAXBContext.newInstance(ScheduleTemplateCodeTransfer.class).createUnmarshaller();
+        reader.setEventHandler(new io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.unmarshal(argument, ScheduleTemplateCodeTransfer.class))
+                .isInstanceOf(jakarta.xml.bind.UnmarshalException.class);
     }
 
     @Test
     void shouldRejectUnknownSoapProfiles_beforeBindingTheBody() throws Exception {
-        Result response = call("unknown-client-name", "65");
-        // SOAP client faults may use HTTP 400 or the SOAP 1.1 default 500. The fault is the contract.
-        assertThat(response.status).isBetween(400, 599);
-        assertThat(response.body).contains("Fault", "Client").doesNotContain("unknown-client-name");
+        var request = new MockHttpServletRequest("POST", "/ws/ScheduleService");
+        request.addHeader(XmlWireProfile.HEADER, "unknown-client-name");
+        var response = new MockHttpServletResponse();
+        new MetroSoapServlet().doPost(request, response);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("Fault", "Client").doesNotContain("unknown-client-name");
     }
     @Test
     void shouldFaultUnrepresentablePublishedOutput_andRetainExplicitNumericCodeUnits() throws Exception {
         String operation = "<p:illegalCode xmlns:p=\"urn:test:xmlprofiles\"/>";
-        Result published = invoke(null, operation);
-        assertThat(published.status).isGreaterThanOrEqualTo(400);
-        assertThat(published.body).contains("Fault");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> invoke(null, operation))
+                .isInstanceOf(jakarta.xml.ws.WebServiceException.class)
+                .hasRootCauseInstanceOf(io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException.class);
         Result numeric = invoke("glassfish-numeric-characters", operation);
         assertThat(numeric.status).isEqualTo(200);
         assertThat(numeric.body).contains("<code>1</code>");

@@ -263,7 +263,16 @@ public final class WarWireCompatibilityProbe {
     }
 
     private static String json(ClassLoader loader, String resource, String id, Object value) throws Exception {
-        var factory = mapperFactory(loader, resource, id);
+        // Session mapping moved to the REST context. The release reference keeps it in spring_ws.
+        String location = resource;
+        if ("jacksonObjectMapper".equals(id)) {
+            var beans = configuration(loader, "applicationContextREST.xml")
+                    .getElementsByTagNameNS("http://www.springframework.org/schema/beans", "bean");
+            for (int i = 0; i < beans.getLength(); i++) {
+                if (id.equals(((Element) beans.item(i)).getAttribute("id"))) location = "applicationContextREST.xml";
+            }
+        }
+        var factory = mapperFactory(loader, location, id);
         try {
             var mapper = factory.getClass().getMethod("getBean", String.class).invoke(factory, id);
             if ("applicationContextREST.xml".equals(resource)) {
@@ -276,15 +285,24 @@ public final class WarWireCompatibilityProbe {
 
     private static String soapLeak(ClassLoader loader) throws Exception {
         String canary = "FAKE_MAIN_RELEASE_SOAP_CANARY";
-        var messageType = loader.loadClass("org.apache.cxf.message.Message");
-        var message = loader.loadClass("org.apache.cxf.message.MessageImpl").getConstructor().newInstance();
-        messageType.getMethod("setContent", Class.class, Object.class).invoke(message, java.io.InputStream.class,
-                new ByteArrayInputStream(("<synthetic>" + canary + "</synthetic>").getBytes(StandardCharsets.UTF_8)));
+        var body = new ByteArrayInputStream(("<synthetic>" + canary + "</synthetic>").getBytes(StandardCharsets.UTF_8));
         var captured = new ByteArrayOutputStream(); var original = System.out;
         try (var output = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
             System.setOut(output);
-            var interceptorType = loader.loadClass(PREFIX + "integration.ebs.client.ng.DownloadInInterceptor");
-            interceptorType.getMethod("handleMessage", messageType).invoke(interceptorType.getConstructor().newInstance(), message);
+            try {
+                var diagnostics = loader.loadClass(PREFIX + "integration.ebs.client.ng.EbsDiagnostics");
+                var record = diagnostics.getMethod("record", boolean.class, Map.class);
+                var values = Map.of("synthetic-body", body, "synthetic-private-map-value", canary);
+                record.invoke(null, true, values);
+                record.invoke(null, false, values);
+            } catch (ClassNotFoundException oldRelease) {
+                // Only the pre-migration reference WAR provides these classes.
+                var messageType = loader.loadClass("org.apache.cxf.message.Message");
+                var message = loader.loadClass("org.apache.cxf.message.MessageImpl").getConstructor().newInstance();
+                messageType.getMethod("setContent", Class.class, Object.class).invoke(message, java.io.InputStream.class, body);
+                var interceptorType = loader.loadClass(PREFIX + "integration.ebs.client.ng.DownloadInInterceptor");
+                interceptorType.getMethod("handleMessage", messageType).invoke(interceptorType.getConstructor().newInstance(), message);
+            }
         } finally { System.setOut(original); }
         return Boolean.toString(captured.toString(StandardCharsets.UTF_8).contains(canary));
     }
