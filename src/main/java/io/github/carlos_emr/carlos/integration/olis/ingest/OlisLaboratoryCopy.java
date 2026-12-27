@@ -55,6 +55,11 @@ public final class OlisLaboratoryCopy {
         if (StringUtils.length(day) < 10 || !day.equals(StringUtils.left(olisCollected, 10))) {
             return false;
         }
+        return includesReportNumber(olisNumber, accession);
+    }
+
+    /** OLIS can add a prefix or suffix to the number supplied by the issuing laboratory. */
+    public static boolean includesReportNumber(String olisNumber, String accession) {
         String olis = lettersAndDigits(olisNumber);
         for (String number : StringUtils.split(StringUtils.defaultString(accession), ", ")) {
             for (String own : List.of(number, StringUtils.substringBefore(number, "-"))) {

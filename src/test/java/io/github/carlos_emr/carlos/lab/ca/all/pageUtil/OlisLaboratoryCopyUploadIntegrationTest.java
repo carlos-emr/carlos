@@ -58,11 +58,15 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     }
 
     private int fromOlis(String result) {
+        return fromOlis(result, "20250305120000", "FK00771-00001", "FK00771-00001");
+    }
+
+    private int fromOlis(String result, String issued, String accession, String group) {
         String firstObservation = result.lines().findFirst().orElseThrow();
-        return stored("OLIS_HL7", "FK00771-00001", chart, String.join("\r",
-                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20250305120000||ORU^R01|FAKE-1|P|2.5.1",
+        return stored("OLIS_HL7", accession, chart, String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|" + issued + "||ORU^R01|FAKE-1|P|2.5.1",
                 "PID|1||9999999997^^^ON^JHN||FAKE-LAST^FAKE-FIRST||19800102|F",
-                "ORC|RE||FAKE-FILL|FK00771-00001",
+                "ORC|RE||FAKE-FILL|" + group,
                 "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + firstObservation.split("\\|", -1)[11],
                 result));
     }
@@ -129,8 +133,12 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     }
 
     private List<String> inbox() {
+        return inbox(olisCopy);
+    }
+
+    private List<String> inbox(int report) {
         return tx.execute(status -> em.createQuery("select concat(p.providerNo, ':', p.status) from ProviderLabRoutingModel p"
-                + " where p.labNo = :lab order by p.providerNo", String.class).setParameter("lab", olisCopy).getResultList());
+                + " where p.labNo = :lab order by p.providerNo", String.class).setParameter("lab", report).getResultList());
     }
 
     private List<String> readings() {
@@ -262,6 +270,44 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
 
         assertThat(storedMessages()).isEmpty();
         assertThat(inbox()).containsExactly("977003:N", "999998:A");
+    }
+
+    @Test
+    void shouldStoreTheDirectReport_whenItsNumberMatchesTwoDifferentOrders() throws Exception {
+        int other = fromOlis(FROM_OLIS, "20250306120000", "FK00771-00002", "FK00771-00002");
+        try {
+            assertThat(upload("CML", REPORT)).isEqualTo("COMPLETED");
+            assertThat(storedMessages()).hasSize(1);
+            assertThat(inbox()).containsExactly("999998:A");
+            assertThat(inbox(other)).containsExactly("999998:A");
+        } finally {
+            remove(other);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, FK00771-00001", "false, FK00771-00001", "true, ACC-X", "false, ACC-X"})
+    void shouldCompareWithTheCorrection_whenTheOriginalFromOlisWasStoredLast(boolean matchesCorrection, String accession)
+            throws Exception {
+        remove(olisCopy);
+        String corrected = "|7.70|mmol/L|3.6-6.0|H|||C";
+        olisCopy = fromOlis(FROM_OLIS.replace("|5.4|mmol/L|3.6 - 6.0|N|||F", corrected),
+                "20250306120000", accession, "FK00771-00001");
+        int original = fromOlis(FROM_OLIS);
+        try {
+            String lab = matchesCorrection ? REPORT.replace("|5.40|mmol/L|3.6-6.0|N|||F", corrected) : REPORT;
+            assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
+
+            assertThat(storedMessages()).hasSize(matchesCorrection ? 0 : 1);
+            assertThat(inbox(original)).containsExactly("999998:A");
+            if (matchesCorrection) {
+                assertThat(inbox()).containsExactly("977003:N", "999998:A");
+            } else {
+                assertThat(inbox()).containsExactly("999998:A");
+            }
+        } finally {
+            remove(original);
+        }
     }
 
     /** Only the laboratory's next version replaces its earlier one, so it is stored even when OLIS had it before. */

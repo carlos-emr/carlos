@@ -40,7 +40,6 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.upload;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
@@ -58,6 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopy;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -266,26 +266,34 @@ public final class MessageUploader {
         // A report that was filed before a merge of charts is still linked to the old one.
         var merges = new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class));
         Set<Integer> charts = merges.chartsOf(demographicNo);
-        List<Integer> newestFirst = charts.stream()
+        String day = StringUtils.left(collected, 10);
+        if (StringUtils.length(day) != 10) return null;
+        List<Integer> sameDay = charts.stream()
                 .flatMap(chart -> hl7TextInfoDao.findByDemographicId(chart).stream())
                 .map(row -> (Hl7TextInfo) row[0])
-                // The accession of a report from OLIS is its report number (ORC-4).
-                .filter(info -> OlisLaboratoryCopy.isSameReport(
-                        info.getAccessionNumber(), info.getObrDate(), accession, collected))
-                .map(Hl7TextInfo::getLabNumber).sorted(Comparator.reverseOrder()).toList();
-        for (Integer labNo : newestFirst) {
-            Hl7TextMessage stored = hl7TextMessageDao.find(labNo);
-            if (stored == null || !"OLIS_HL7".equals(stored.getType())) continue;
-            try {
-                MessageHandler olis = Factory.getHandler("OLIS_HL7",
-                        new String(Base64.getMimeDecoder().decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8));
-                return olis != null && OlisLaboratoryCopy.saysNothingNew(report, olis)
-                        && !hasEarlierVersion(accession, charts) ? labNo : null;
-            } catch (IllegalArgumentException unreadable) {
-                return null; // A stored text that cannot be read never keeps a report out.
+                .filter(info -> day.equals(StringUtils.left(info.getObrDate(), 10)))
+                .map(Hl7TextInfo::getLabNumber).distinct().toList();
+        if (sameDay.isEmpty()) return null;
+        Map<Integer, OlisHl7DisplayHandler> copies = new HashMap<>();
+        Map<Integer, OlisNormalizedReport> reports = new HashMap<>();
+        for (Hl7TextMessage stored : hl7TextMessageDao.findByIds(sameDay)) {
+            if (!OlisHl7DisplayHandler.MSG_TYPE.equals(stored.getType())) continue;
+            if (!(Factory.getHandler(stored) instanceof OlisHl7DisplayHandler olis)) return null;
+            // The indexed accession can change between releases. ORC-4 is the report number.
+            OlisNormalizedReport copy = olis.getNormalizedReport();
+            if (OlisLaboratoryCopy.includesReportNumber(copy.placerGroupNumber(), accession)) {
+                copies.put(stored.getId(), olis);
+                reports.put(stored.getId(), copy);
             }
         }
-        return null;
+        if (copies.isEmpty()) return null;
+        // A partial number can match several orders. None can safely stand in for the direct report.
+        List<Integer> versions = reports.values().iterator().next().matchingOrderVersions(reports);
+        if (versions.size() != copies.size()) return null;
+        int current = OlisNormalizedReport.orderedOlisVersions(versions,
+                id -> Hl7textResultsData.parseObservationDate(copies.get(id).getMsgDate())).getLast();
+        return OlisLaboratoryCopy.saysNothingNew(report, copies.get(current))
+                && !hasEarlierVersion(accession, charts) ? current : null;
     }
 
     /** Whether a laboratory has sent a report with this number before, for this patient or for one not matched yet. */
