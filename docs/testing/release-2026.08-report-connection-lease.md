@@ -20,8 +20,12 @@ after observing a 25-second query. All three connections must remain active
 and the report must finish within its own deadline. A second case holds an
 uncommitted transaction in a one-connection pool. After another borrower times
 out, the original owner must still be able to commit on the same session.
-The suite also checks that request cleanup respects a cursor transferred to
-asynchronous cleanup, and that invalidated connections leave the pool.
+The MariaDB gate requires all nine cases. They also check that request cleanup
+respects a cursor transferred to asynchronous cleanup, invalidated connections
+leave the pool, and retained CDS binary reads stop working once a lease closes.
+The shutdown case changes auto-commit, stops the pool while the lease is active,
+and then closes the lease. MariaDB aborts the physical session on shutdown, so
+the borrower must be able to finish cleanup without resetting a detached entry.
 
 ## Historical DBCP measurements for #6088
 

@@ -145,13 +145,23 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
     public static final class WebappDriver extends org.h2.Driver {}
 
     @Test
+    void shouldOmitConnectionDetails_whenFormattingTheFactory() {
+        var options = new Properties();
+        options.setProperty("password", "fixture-password");
+        var factory = new CarlosDriverConnectionFactory(new WebappDriver(), "jdbc:h2:mem:private", options);
+        assertThat(factory.toString()).contains(WebappDriver.class.getName())
+                .doesNotContain("fixture-password", "password", "private");
+    }
+
+    @Test
     void shouldInstantiateNamedDriver_whenDriverManagerHasNotRegisteredIt() throws Exception {
         Thread caller = Thread.currentThread();
         ClassLoader original = caller.getContextClassLoader();
         try (var source = new CarlosDataSource()) {
             source.setDriverClassName(WebappDriver.class.getName());
             source.setUrl("jdbc:h2:mem:named_driver");
-            for (ClassLoader loader : new ClassLoader[]{original, null}) {
+            for (ClassLoader loader : new ClassLoader[]{original, new ClassLoader(original) {},
+                    null, ClassLoader.getPlatformClassLoader()}) {
                 caller.setContextClassLoader(loader);
                 var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
                 assertThat(factory.driver()).isInstanceOf(WebappDriver.class);

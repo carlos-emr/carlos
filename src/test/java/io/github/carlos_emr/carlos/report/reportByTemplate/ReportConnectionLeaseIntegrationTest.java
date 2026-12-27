@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.nio.file.Files;
@@ -282,6 +283,45 @@ class ReportConnectionLeaseIntegrationTest {
             detached.close();
             assertEquals(0, pool.getNumActive());
             assertFalse(CarlosDataSource.isConnectionTracked(detached));
+        }
+    }
+
+    @Test
+    void shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool() throws Exception {
+        try (var pool = pool(Map.of())) {
+            pool.enableCdsMetadataGuard();
+            try (var lease = pool.getConnection()) {
+                var capability = lease.unwrap(CdsBinaryReads.Capability.class);
+                assertFalse(capability instanceof Connection);
+                if (mariaDb) {
+                    try (var statement = CdsBinaryReads.prepare(lease, "SELECT 1");
+                            var rows = statement.executeQuery()) {
+                        assertSame(lease, statement.getConnection());
+                        assertTrue(rows.next());
+                        lease.close();
+                        assertEquals("08003", assertThrows(SQLException.class, statement::executeQuery).getSQLState());
+                        assertEquals("08003", assertThrows(SQLException.class, rows::next).getSQLState());
+                    }
+                }
+                lease.close();
+                try (var next = pool.getConnection()) {
+                    assertEquals("08003", assertThrows(SQLException.class,
+                            () -> capability.prepareCdsBinaryRead("SELECT 1")).getSQLState());
+                    executeLeaseProbe(next);
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldCloseAnOutstandingLease_whenThePoolHasShutDown() throws Exception {
+        try (var pool = pool(Map.of())) {
+            var lease = pool.getConnection();
+            lease.setAutoCommit(false);
+            pool.close();
+            lease.close();
+            assertTrue(lease.isClosed());
+            assertFalse(CarlosDataSource.isConnectionTracked(lease));
         }
     }
 

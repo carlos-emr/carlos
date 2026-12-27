@@ -84,6 +84,7 @@ public final class CarlosHikariPoolBridge {
     static final class ReturnPolicy implements SQLExceptionOverride {
         // Set when constructing the pool, before the first connection is published.
         private boolean defaultAutoCommit;
+        private HikariDataSource pool;
         private final ScopedValue<Boolean> returning = ScopedValue.newInstance();
         private final ScopedValue<WarmCheckout> warmCheckout = ScopedValue.newInstance();
 
@@ -142,7 +143,15 @@ public final class CarlosHikariPoolBridge {
                         // handle can also change auto-commit behind Hikari's cache.
                         // Read the physical state, then reset through the proxy so
                         // rollback happens before any switch back to auto-commit.
-                        boolean actual = connection.unwrap(Connection.class).getAutoCommit();
+                        Connection physical = connection.unwrap(Connection.class);
+                        if (physical.isClosed() && tryEvict(pool, connection)) {
+                            return null;
+                        }
+                        if (pool.isClosed()) {
+                            closeAfterShutdown(connection, physical);
+                            return null;
+                        }
+                        boolean actual = physical.getAutoCommit();
                         if (!actual) connection.rollback();
                         if (actual != defaultAutoCommit) connection.setAutoCommit(defaultAutoCommit);
                     }
@@ -158,6 +167,25 @@ public final class CarlosHikariPoolBridge {
                     throw runtime;
                 }
                 throw failure;
+            }
+        }
+
+        private static void closeAfterShutdown(Connection proxy, Connection physical) throws SQLException {
+            // Shutdown detaches the pool entry. Some drivers ignore abort, so also
+            // close the physical handle. The proxy still owns statements and its leak task.
+            try (physical) {
+                proxy.close();
+            } catch (RuntimeException failure) {
+                // Hikari 7.0.2 can attempt to reset a dirty, already detached entry.
+                // Its finally block retires the proxy. Only accept that specific failure
+                // when both handles closed and no other cleanup failed.
+                StackTraceElement[] trace = failure.getStackTrace();
+                if (!(failure instanceof NullPointerException) || trace.length == 0
+                        || !"com.zaxxer.hikari.pool.PoolBase".equals(trace[0].getClassName())
+                        || !"resetConnectionState".equals(trace[0].getMethodName())
+                        || failure.getSuppressed().length != 0 || !proxy.isClosed() || !physical.isClosed()) {
+                    throw failure;
+                }
             }
         }
 
@@ -488,7 +516,8 @@ public final class CarlosHikariPoolBridge {
         config.setExceptionOverride(returnPolicy);
 
         try {
-            return new HikariDataSource(config);
+            returnPolicy.pool = new HikariDataSource(config);
+            return returnPolicy.pool;
         } catch (HikariPool.PoolInitializationException initFailure) {
             Throwable cause = initFailure.getCause();
             if (cause instanceof SQLException sqlException) {

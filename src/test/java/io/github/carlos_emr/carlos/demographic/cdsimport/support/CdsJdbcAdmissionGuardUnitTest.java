@@ -238,6 +238,31 @@ class CdsJdbcAdmissionGuardUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
+    void shouldRetireImplicitWriter_whenCommitOrAutoCommitResetThrows(boolean commit) throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        var lease = mock(Connection.class);
+        var failure = new IllegalStateException("driver failure");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        if (commit) {
+            doThrow(failure).when(raw).commit();
+            doThrow(failure).when(raw).rollback();
+        } else {
+            doThrow(failure).when(raw).setAutoCommit(true);
+        }
+        var cleanup = new AssertionError("abort failed");
+        doThrow(cleanup).when(lease).abort(any());
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        try (var update = guarded.prepareStatement(sql)) {
+            assertThatThrownBy(update::executeUpdate).isSameAs(failure).hasSuppressedException(cleanup);
+        }
+        verify(lease).abort(any());
+        if (commit) verify(raw, never()).setAutoCommit(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     void shouldAbortTheOwner_whenSqlModeRestoreFailsAfterCommit(boolean pooled) throws Exception {
         var raw = metadataDriver("", "utf8mb4");
         var lease = mock(Connection.class);
@@ -262,6 +287,66 @@ class CdsJdbcAdmissionGuardUnitTest {
         order.verify(mode).setString(1, "");
         verify(lease, pooled ? times(1) : never()).abort(any());
         verify(raw, pooled ? never() : times(1)).abort(any());
+    }
+
+    @Test
+    void shouldDiscardWithoutEnablingAutoCommit_whenAnImplicitRollbackFails() throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        var lease = mock(Connection.class);
+        var statement = mock(java.sql.PreparedStatement.class);
+        var failure = new SQLException("write failed");
+        var cleanup = new IllegalStateException("rollback failed");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        when(statement.executeUpdate()).thenThrow(failure);
+        doThrow(cleanup).when(raw).rollback();
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(statement);
+        var guarded = CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        try (var update = guarded.prepareStatement(sql)) {
+            assertThatThrownBy(update::executeUpdate).isSameAs(failure).hasSuppressedException(cleanup);
+        }
+        verify(lease).abort(any());
+        verify(raw, never()).setAutoCommit(true);
+    }
+
+    @Test
+    void shouldNeverSendRestorationSql_whenAbortFails() throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var mode = mock(java.sql.PreparedStatement.class);
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+        }
+        var failure = new SQLException("abort failed");
+        doThrow(failure).when(raw).abort(any());
+        assertThatThrownBy(() -> guarded.abort(Runnable::run)).isSameAs(failure);
+        guarded.close();
+        verify(mode).executeUpdate();
+        verify(mode, never()).setString(1, "");
+        verify(raw, never()).rollback();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDiscardTheLease_whenAnUncheckedFailureInterruptsRestoration(boolean fatal) throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var lease = mock(Connection.class);
+        var mode = mock(java.sql.PreparedStatement.class);
+        Throwable failure = fatal ? new AssertionError("driver") : new CdsImportException("CDS_STALL");
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        when(mode.executeUpdate()).thenReturn(0).thenThrow(failure);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+            assertThatThrownBy(guarded::commit).isSameAs(failure);
+        }
+        verify(lease).abort(any());
+        verify(mode, times(2)).executeUpdate();
     }
 
     @ParameterizedTest

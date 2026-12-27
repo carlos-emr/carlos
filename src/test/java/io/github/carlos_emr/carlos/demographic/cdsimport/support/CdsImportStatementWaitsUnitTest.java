@@ -80,6 +80,29 @@ class CdsImportStatementWaitsUnitTest {
         assertThat(CdsImportStatementWaits.expired(new SQLTimeoutException("connection", "08006"))).isFalse();
         assertThat(CdsImportStatementWaits.expired(new SQLException("lost", "08S01", driver))).isFalse();
         assertThat(CdsImportStatementWaits.expired(driver)).isTrue();
+        assertThat(CdsImportStatementWaits.expired(null)).isFalse();
+        for (Throwable lost : new Throwable[] {
+                new java.sql.SQLNonTransientConnectionException("closed"),
+                new java.sql.SQLRecoverableException("lost"),
+                new java.io.IOException("socket closed"),
+                new org.springframework.transaction.TransactionTimedOutException("transaction expired"),
+                new org.springframework.transaction.CannotCreateTransactionException("checkout", driver),
+                new org.springframework.dao.DataAccessResourceFailureException("checkout", driver),
+                new org.hibernate.exception.JDBCConnectionException("validation", driver)
+        }) {
+            assertThat(CdsImportStatementWaits.expired(new SQLTimeoutException("read", "70100", lost))).isFalse();
+        }
+    }
+
+    @Test
+    void shouldCheckTheWholeDriverChain_whenTimeoutAndDisconnectAreChained() {
+        var timeout = new SQLException("statement", "70100", 1969);
+        var root = new SQLException("outer");
+        root.setNextException(timeout);
+        timeout.initCause(root);
+        assertThat(CdsImportStatementWaits.expired(root)).isTrue();
+        timeout.setNextException(new SQLException("dropped", "08000"));
+        assertThat(CdsImportStatementWaits.expired(root)).isFalse();
     }
 
     @Test
@@ -196,6 +219,20 @@ class CdsImportStatementWaitsUnitTest {
         assertThat(rows).containsExactly("run");
         assertThat(waits).containsExactly(30, 60);
         assertThat(CdsImportStatementWaits.hintMillis(60)).isEqualTo(60_000);
+    }
+
+    @Test
+    void shouldRetryOnlyAStatementDeadline_whenTransactionStatusIsUnavailable() {
+        var em = mock(EntityManager.class);
+        var session = mock(Session.class);
+        when(em.unwrap(Session.class)).thenReturn(null, session).thenThrow(new IllegalStateException("detached"));
+        var attempts = new AtomicInteger();
+        CdsImportStatementWaits.query(em, seconds -> {
+            if (attempts.incrementAndGet() <= 3)
+                throw new QueryTimeoutException("synthetic", new SQLTimeoutException(), null);
+            return null;
+        });
+        assertThat(attempts).hasValue(4);
     }
 
     @Test

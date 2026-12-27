@@ -64,6 +64,29 @@ class CdsExportStatementWaitReadSupportUnitTest {
         assertThat(CdsExportStatementWaitReadSupport.expired(new SQLTimeoutException("connection", "08006"))).isFalse();
         assertThat(CdsExportStatementWaitReadSupport.expired(new SQLException("lost", "08S01", driver))).isFalse();
         assertThat(CdsExportStatementWaitReadSupport.expired(driver)).isTrue();
+        assertThat(CdsExportStatementWaitReadSupport.expired(null)).isFalse();
+        for (Throwable lost : new Throwable[] {
+                new java.sql.SQLNonTransientConnectionException("closed"),
+                new java.sql.SQLRecoverableException("lost"),
+                new java.io.IOException("socket closed"),
+                new org.springframework.transaction.TransactionTimedOutException("transaction expired"),
+                new org.springframework.transaction.CannotCreateTransactionException("checkout", driver),
+                new org.springframework.dao.DataAccessResourceFailureException("checkout", driver),
+                new org.hibernate.exception.JDBCConnectionException("validation", driver)
+        }) {
+            assertThat(CdsExportStatementWaitReadSupport.expired(new SQLTimeoutException("read", "70100", lost))).isFalse();
+        }
+    }
+
+    @Test
+    void shouldCheckTheWholeDriverChain_whenTimeoutAndDisconnectAreChained() {
+        var timeout = new SQLException("statement", "70100", 1969);
+        var root = new SQLException("outer");
+        root.setNextException(timeout);
+        timeout.initCause(root);
+        assertThat(CdsExportStatementWaitReadSupport.expired(root)).isTrue();
+        timeout.setNextException(new SQLException("dropped", "08000"));
+        assertThat(CdsExportStatementWaitReadSupport.expired(root)).isFalse();
     }
 
     @Test

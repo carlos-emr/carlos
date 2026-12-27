@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 try:
     import defusedxml.ElementTree as ET
 except ImportError:
@@ -56,6 +57,8 @@ def main():
                                  str(repository / 'target/test-classes'), args.classpath_file.read_text().strip()])
     package = 'src/main/java/io/github/carlos_emr/carlos/'
     sources = [package + path for path in [
+        'demographic/cds/jdbc/CdsStatementTimeouts.java',
+        'demographic/cdsimport/support/CdsImportStatementWaits.java',
         'demographic/cdsimport/support/CdsJdbcAdmissionState.java',
         'demographic/cdsimport/support/CdsJdbcAdmissionGuard.java',
         'demographic/cdsimport/support/CdsJdbcAdmissionInitializer.java',
@@ -70,7 +73,14 @@ def main():
         'report/data/QueryByExampleSqlValidator.java']]
     sources.append('src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/'
                    'CdsImportMaintenanceMariaDbIntegrationTest.java')
-    with (output / 'compile.log').open('w') as log:
+    with (output / 'compile.log').open('w') as log, tempfile.TemporaryDirectory(dir=output) as generated:
+        generation = subprocess.run(['java', 'scripts/build/GenerateJdbcRows.java', generated],
+                                    cwd=repository, stdout=log, stderr=subprocess.STDOUT)
+        forwarders = sorted(Path(generated).rglob('Forwarding*.java'))
+        if generation.returncode or not forwarders:
+            print('JDBC source generation failed. See ' + str(output / 'compile.log'))
+            return generation.returncode or 1
+        sources.extend(str(source) for source in forwarders)
         compiled = subprocess.run(['javac', '-cp', classpath, '-d', str(classes)] + sources,
                                   cwd=repository, stdout=log, stderr=subprocess.STDOUT)
     if compiled.returncode:

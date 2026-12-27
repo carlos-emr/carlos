@@ -95,8 +95,12 @@ final class CarlosConnectionCheckout {
         // Startup and previous validation attempts share the same budget. A driver
         // may have ignored interruption while the caller was leaving.
         long remaining = deadline - System.nanoTime();
-        if (remaining <= 0L || Thread.currentThread().isInterrupted()) {
+        if (remaining <= 0L) {
             throw expired(null);
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new SQLException("Interrupted during JDBC checkout", SQL_STATE_CONNECTION_FAILURE,
+                    new InterruptedException());
         }
         if (source instanceof HikariDataSource hikari) {
             long wait = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remaining));
@@ -140,18 +144,31 @@ final class CarlosConnectionCheckout {
             Connection candidate = borrowFrom(owner, source, deadline);
             boolean valid = false;
             try {
-                if (candidate.isValid(validationSeconds)) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) {
+                    throw expired(null);
+                }
+                int seconds = (int) Math.min(validationSeconds, Math.ceilDiv(remaining, TimeUnit.SECONDS.toNanos(1)));
+                if (candidate.isValid(seconds)) {
                     valid = true;
                     return candidate;
                 }
                 failure = new SQLException("JDBC connection failed checkout validation", SQL_STATE_CONNECTION_FAILURE);
+            } catch (java.sql.SQLTimeoutException timeout) {
+                failure = new SQLTransientConnectionException(
+                        "JDBC checkout validation timed out", SQL_STATE_CONNECTION_FAILURE, timeout);
             } catch (SQLException invalid) {
                 failure = invalid;
             } catch (RuntimeException invalid) {
                 failure = new SQLException("JDBC checkout validation failed", SQL_STATE_CONNECTION_FAILURE, invalid);
             } finally {
                 if (!valid) {
-                    owner.evictOrClose(candidate, failure);
+                    boolean interrupted = Thread.interrupted();
+                    try {
+                        owner.evictOrClose(candidate, failure);
+                    } finally {
+                        if (interrupted) Thread.currentThread().interrupt();
+                    }
                 }
             }
             if (owner.isClosed() || Thread.currentThread().isInterrupted()) {

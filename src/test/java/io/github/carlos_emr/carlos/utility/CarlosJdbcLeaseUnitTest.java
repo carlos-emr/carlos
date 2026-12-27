@@ -150,6 +150,12 @@ class CarlosJdbcLeaseUnitTest extends CarlosUnitTestBase {
             }
             first.close();
             try (var next = pool.getConnection()) {
+                assertThatThrownBy(first::beginRequest).isInstanceOf(SQLException.class);
+                assertThatThrownBy(first::endRequest).isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> first.setShardingKey(null)).isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> first.setShardingKey(null, null)).isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> first.setShardingKeyIfValid(null, 1)).isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> first.setShardingKeyIfValid(null, null, 1)).isInstanceOf(SQLException.class);
                 assertThat(metadata.getConnection()).isSameAs(first);
                 assertThat(metadata.getConnection().isClosed()).isTrue();
                 assertThatThrownBy(() -> metadata.getTables(null, null, "%", null))

@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.utility;
 
 import com.zaxxer.hikari.HikariDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import java.io.PrintWriter;
 import java.lang.reflect.Proxy;
 import java.net.URLDecoder;
@@ -279,7 +280,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (maxTotal < 1) {
             // DBCP accepted a negative limit for an unlimited pool. Use the packaged
             // finite default for older property files outside Debian's upgrade path.
-            if (pool != null) {
+            if (pool != null || initializing || closed) {
                 throw new IllegalArgumentException("Maximum pool size must be positive");
             }
             maxTotal = CarlosHikariPoolBridge.DEFAULT_MAX_POOL_SIZE;
@@ -644,13 +645,25 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         // A named driver in WEB-INF/lib may have no service descriptor, or Tomcat
         // may already have discovered drivers before this webapp was deployed.
         try {
-            ClassLoader loader = Thread.currentThread().getContextClassLoader();
-            Class<?> type = Class.forName(driverClassName, false,
-                    loader == null ? CarlosDataSource.class.getClassLoader() : loader);
-            return requireMatchingDriver(type.asSubclass(Driver.class).getConstructor().newInstance());
+            return requireMatchingDriver(loadConfiguredDriver().getConstructor().newInstance());
         } catch (ReflectiveOperationException | ClassCastException | LinkageError failure) {
             throw new SQLException("Cannot load the configured JDBC driver", "08001", failure);
         }
+    }
+
+    private Class<? extends Driver> loadConfiguredDriver() throws ClassNotFoundException {
+        // Only operator configuration names a driver. Load without initialization and
+        // check the JDBC type before invoking any configured class's constructor.
+        ClassLoader context = Thread.currentThread().getContextClassLoader();
+        ClassLoader webapp = CarlosDataSource.class.getClassLoader();
+        if (context != null && context != webapp) {
+            try {
+                return context.loadClass(driverClassName).asSubclass(Driver.class);
+            } catch (ClassNotFoundException missing) {
+                // A parent context loader cannot see drivers packaged in WEB-INF/lib.
+            }
+        }
+        return webapp.loadClass(driverClassName).asSubclass(Driver.class);
     }
 
     private Driver requireMatchingDriver(Driver configured) throws SQLException {
@@ -929,7 +942,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             }
         }
         try {
-            returnPolicy.close(candidate);
+            if (CarlosHikariPoolBridge.isHikariProxy(candidate)) {
+                // There is no live pool to reset or recycle into after shutdown.
+                if (!candidate.isClosed()) candidate.unwrap(Connection.class).close();
+            } else {
+                candidate.close();
+            }
         } catch (SQLException | RuntimeException closeFailure) {
             recordCleanupFailure(primaryFailure, closeFailure);
         }
@@ -1089,6 +1107,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         // Concurrent closes wait for a retryable failure. Abort never waits for a reset
         // and cannot evict a connection while Hikari is returning it to the pool.
         private final Object closeLock = new Object();
+        // A close racing abort/eviction must not block on the driver. On failure
+        // the claim holder retries that close before reporting the original error.
+        private boolean closeRequested;
         private final AtomicBoolean claimed = new AtomicBoolean();
         // Access only while holding the claim. A failed discard can leave advisory
         // locks on the session, so even request cleanup must retry eviction.
@@ -1355,7 +1376,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             } catch (RuntimeException | Error failure) {
                 // Preserve the caller's ability to abort when invalidation failed.
                 discardOnly = true;
-                releaseForRecovery();
+                releaseForRecovery(failure);
                 throw failure;
             }
             untrackAfterClose();
@@ -1364,18 +1385,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         private void closeQuarantined(Connection target) throws SQLException {
             HikariDataSource pool = ownerPool.hikariDataSource.get();
             try {
-                if (pool == null || pool.isClosed()) {
-                    if (!target.isClosed()) {
-                        target.abort(Runnable::run);
-                    }
-                } else {
-                    CarlosHikariPoolBridge.evict(pool, pooledConnection);
+                if (!CarlosHikariPoolBridge.tryEvict(pool, pooledConnection) && !target.isClosed()) {
+                    target.abort(Runnable::run);
                 }
             } catch (SQLException | RuntimeException | Error failure) {
                 if (isDelegateClosedAfterFailure(target, failure)) {
                     untrackAfterClose();
                 } else {
-                    releaseForRecovery();
+                    releaseForRecovery(failure);
                 }
                 throw failure;
             }
@@ -1386,6 +1403,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         public void close() throws SQLException {
             synchronized (closeLock) {
                 if (!claimed.compareAndSet(false, true)) {
+                    closeRequested = true;
                     return;
                 }
                 if (discardOnly) {
@@ -1403,7 +1421,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {
                         untrackAfterClose();
                     } else {
-                        releaseForRecovery();
+                        releaseForRecovery(failure);
                     }
                     throw failure;
                 }
@@ -1422,7 +1440,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 if (CarlosHikariPoolBridge.tryEvict(pool, pooledConnection)) {
                     return true;
                 }
-            } catch (RuntimeException evictionFailure) {
+            } catch (RuntimeException | Error evictionFailure) {
                 discardOnly = true;
                 if (failure != evictionFailure) {
                     failure.addSuppressed(evictionFailure);
@@ -1434,7 +1452,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 try {
                     pooledConnection.abort(Runnable::run);
                     return true;
-                } catch (SQLException | RuntimeException abortFailure) {
+                } catch (SQLException | RuntimeException | Error abortFailure) {
                     discardOnly = true;
                     if (failure != abortFailure) {
                         failure.addSuppressed(abortFailure);
@@ -1447,13 +1465,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         private boolean isDelegateClosedAfterFailure(Connection target, Throwable failure) {
             try {
                 return target.isClosed();
-            } catch (SQLException | RuntimeException statusFailure) {
-                failure.addSuppressed(statusFailure);
+            } catch (SQLException | RuntimeException | Error statusFailure) {
+                if (failure != statusFailure) failure.addSuppressed(statusFailure);
                 return false;
             }
         }
 
-        private void releaseForRecovery() {
+        private void releaseForRecovery(Throwable failure) {
             if (isPoolWrapper(this)) {
                 synchronized (DIAGNOSTICS_LOCK) {
                     if (acquisitionTraces.containsKey(this)) {
@@ -1461,7 +1479,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     }
                 }
             }
-            claimed.set(false);
+            synchronized (closeLock) {
+                claimed.set(false);
+                if (closeRequested) {
+                    closeRequested = false;
+                    try {
+                        close();
+                    } catch (SQLException | RuntimeException | Error retryFailure) {
+                        if (failure != retryFailure) failure.addSuppressed(retryFailure);
+                    }
+                }
+            }
         }
 
         private void untrackAfterClose() {
@@ -1721,6 +1749,11 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (iface.isInstance(this)) {
                 return iface.cast(this);
             }
+            if (iface == CdsBinaryReads.Capability.class) {
+                var capability = delegate.unwrap(CdsBinaryReads.Capability.class);
+                return iface.cast((CdsBinaryReads.Capability) sql ->
+                        ownedPreparedStatement(requireActive(capability).prepareCdsBinaryRead(sql)));
+            }
             return delegate.unwrap(iface);
         }
 
@@ -1749,7 +1782,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 if (isDelegateClosedAfterFailure(target, failure) || discardAfterFailure(failure)) {
                     untrackAfterClose();
                 } else {
-                    releaseForRecovery();
+                    releaseForRecovery(failure);
                 }
                 throw failure;
             }
@@ -1764,6 +1797,37 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         @Override
         public void setSchema(String schema) throws SQLException {
             delegate.setSchema(schema);
+        }
+
+        @Override
+        public void beginRequest() throws SQLException {
+            delegate.beginRequest();
+        }
+
+        @Override
+        public void endRequest() throws SQLException {
+            delegate.endRequest();
+        }
+
+        @Override
+        public void setShardingKey(java.sql.ShardingKey key) throws SQLException {
+            delegate.setShardingKey(key);
+        }
+
+        @Override
+        public void setShardingKey(java.sql.ShardingKey key, java.sql.ShardingKey superKey) throws SQLException {
+            delegate.setShardingKey(key, superKey);
+        }
+
+        @Override
+        public boolean setShardingKeyIfValid(java.sql.ShardingKey key, int timeout) throws SQLException {
+            return delegate.setShardingKeyIfValid(key, timeout);
+        }
+
+        @Override
+        public boolean setShardingKeyIfValid(java.sql.ShardingKey key, java.sql.ShardingKey superKey, int timeout)
+                throws SQLException {
+            return delegate.setShardingKeyIfValid(key, superKey, timeout);
         }
     }
 }

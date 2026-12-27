@@ -37,6 +37,12 @@ public record CarlosDriverConnectionFactory(
     }
 
     @Override
+    public String toString() {
+        // Both the URL and the connection properties can contain credentials.
+        return "CarlosDriverConnectionFactory[driver=" + driver.getClass().getName() + "]";
+    }
+
+    @Override
     public Properties properties() {
         return copyProperties(properties);
     }

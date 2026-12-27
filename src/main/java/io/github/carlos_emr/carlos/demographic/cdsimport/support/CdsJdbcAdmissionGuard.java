@@ -334,6 +334,10 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                 if (name.equals("close")) {
                     if (implicit || originalSqlMode != null) raw.rollback();
                     restoreImportSession(false, true); // Before the pool can return this physical connection.
+                } else if (name.equals("abort")) {
+                    // Even a failed abort leaves the session unsafe for further SQL.
+                    originalSqlMode = null;
+                    sqlModeChanged = false;
                 }
                 Object result = call(raw, method, args);
                 if (fullBoundary)
@@ -344,19 +348,15 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         || name.equals("setAutoCommit") && Boolean.TRUE.equals(args[0])) {
                     boolean restore = implicit && !closing && !name.equals("setAutoCommit");
                     reset();
-                    if (name.equals("abort")) {
-                        originalSqlMode = null;
-                        sqlModeChanged = false;
-                    }
                     if (restore) raw.setAutoCommit(true);
                 }
                 return result;
             } catch (Throwable failure) {
-                if (fullBoundary || closing) {
+                if (fullBoundary || name.equals("close")) {
                     try {
                         restoreImportSession(fullBoundary && !name.equals("rollback"), closing);
-                    } catch (SQLException cleanup) {
-                        failure.addSuppressed(cleanup);
+                    } catch (SQLException | RuntimeException | Error cleanup) {
+                        if (failure != cleanup) failure.addSuppressed(cleanup);
                     }
                 }
                 if (closing) reset();
@@ -524,24 +524,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                 }
                                 return result;
                             } catch (Throwable failure) {
-                                if (implicit) {
-                                    try {
-                                        raw.rollback();
-                                    } catch (SQLException cleanup) {
-                                        failure.addSuppressed(cleanup);
-                                    }
-                                    try {
-                                        restoreImportSession(false);
-                                    } catch (SQLException cleanup) {
-                                        failure.addSuppressed(cleanup);
-                                    }
-                                    reset();
-                                    try {
-                                        raw.setAutoCommit(true);
-                                    } catch (SQLException cleanup) {
-                                        failure.addSuppressed(cleanup);
-                                    }
-                                }
+                                abortImplicit(failure);
                                 throw failure;
                             }
                         });
@@ -620,20 +603,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                 gateHeld = true;
                 readLeaseOnly = ownerRead && !activeImport;
             }
-        } catch (SQLException failure) {
-            if (implicit) {
-                try {
-                    raw.rollback();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
-                reset();
-                try {
-                    raw.setAutoCommit(true);
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
-            }
+        } catch (SQLException | RuntimeException | Error failure) {
+            abortImplicit(failure);
             throw failure;
         }
     }
@@ -700,19 +671,26 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         if (!implicit) return;
         try {
             raw.rollback();
-        } catch (SQLException cleanup) {
-            failure.addSuppressed(cleanup);
-        }
-        try {
             restoreImportSession(false);
-        } catch (SQLException cleanup) {
-            failure.addSuppressed(cleanup);
-        }
-        reset();
-        try {
             raw.setAutoCommit(true);
-        } catch (SQLException cleanup) {
-            failure.addSuppressed(cleanup);
+        } catch (SQLException | RuntimeException | Error cleanup) {
+            if (failure != cleanup) failure.addSuppressed(cleanup);
+            // In particular, never enable auto-commit after a failed rollback.
+            if (implicit) discardSession(failure, false);
+        } finally {
+            reset();
+        }
+    }
+
+    private void discardSession(Throwable failure, boolean closing) {
+        originalSqlMode = null;
+        sqlModeChanged = false;
+        reset();
+        // During close the lease holds its retirement claim and will evict on failure.
+        try {
+            (lease == null || closing ? raw : lease).abort(Runnable::run);
+        } catch (SQLException | RuntimeException | Error cleanup) {
+            if (failure != cleanup) failure.addSuppressed(cleanup);
         }
     }
 
@@ -748,15 +726,10 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         if (!changed) return;
         try {
             setSqlMode(previous);
-        } catch (SQLException failure) {
-            // A connection with uncertain session state must never be reused by an ordinary writer.
-            // During close() or abort(), the owning lease already holds its retirement claim, so
-            // abort the underlying pooled connection directly while the caller completes eviction.
-            try {
-                (lease == null || closing ? raw : lease).abort(Runnable::run);
-            } catch (Throwable cleanup) {
-                failure.addSuppressed(cleanup);
-            }
+        } catch (SQLException | RuntimeException | Error failure) {
+            discardSession(failure, closing);
+            if (failure instanceof Error error) throw error;
+            if (failure instanceof RuntimeException runtime) throw runtime;
             throw new SQLException(
                     commitMayHaveCompleted
                             ? "Import session restoration failed; commit acknowledgement requires"
@@ -771,29 +744,31 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         if (implicit && openResults == 0) {
             try {
                 raw.commit();
-                restoreImportSession(true);
-            } catch (SQLException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 try {
                     raw.rollback();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
+                } catch (SQLException | RuntimeException | Error cleanup) {
+                    if (failure != cleanup) failure.addSuppressed(cleanup);
                 }
-                try {
-                    restoreImportSession(false);
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
+                originalSqlMode = null;
+                sqlModeChanged = false;
                 try {
                     if (lease == null) raw.close();
                     else lease.abort(Runnable::run);
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
+                } catch (SQLException | RuntimeException | Error cleanup) {
+                    if (failure != cleanup) failure.addSuppressed(cleanup);
                 }
                 reset();
                 throw failure;
             }
+            restoreImportSession(true);
             reset();
-            raw.setAutoCommit(true);
+            try {
+                raw.setAutoCommit(true);
+            } catch (SQLException | RuntimeException | Error failure) {
+                discardSession(failure, false);
+                throw failure;
+            }
         }
     }
 

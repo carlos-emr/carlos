@@ -130,6 +130,11 @@ REQUIRED_CASES = {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
+        "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",
+        "shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool",
+        "shouldCloseAnOutstandingLease_whenThePoolHasShutDown",
+        "shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState",
+        "shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection",
         "shouldHonorConfiguredLeakDetection_andCheckoutValidation",
     },
     "BillingOnOutputFilenamesIntegrationTest": {
