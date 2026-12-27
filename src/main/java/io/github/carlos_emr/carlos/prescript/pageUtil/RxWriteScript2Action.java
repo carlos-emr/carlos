@@ -2173,7 +2173,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         return "refresh";
     }
 
-    /** A pre-upgrade save may have committed before its reply was lost. Never dispatch or change the stash. */
+    /** A pre-upgrade save may have committed before its reply was lost. Never dispatch the submitted edits. */
     private String reconcileRetiredSave(LoggedInInfo info) throws IOException {
         int patient = RxSessionBeanResolver.requestedDemographicNo(request);
         String token = submittedReceiptToken();
@@ -2185,6 +2185,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (receipt == null) return reportLegacyRecovery("SearchDrug.js.saveRefused");
         if (!"SAVED".equals(receipt.outcome())) return reportLegacyRecovery("oscarRx.pendingSubmission");
         boolean exact = receipts.storedContent(provider, patient, receipt, submittedContentToken(token, true));
+        // A lost commit acknowledgement can leave the saved cards marked unresolved.
+        // Only this provider's confirmed receipt can retire its own pending cards.
+        RxSessionBean workspace = RxSessionBeanResolver.resolve(request);
+        if (workspace != null && workspace.getDemographicNo() == patient && provider.equals(workspace.getProviderNo())) {
+            workspace.retirePendingCards(token);
+        }
         return reportLegacyRecovery(exact ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
     }
 

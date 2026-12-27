@@ -611,6 +611,12 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("action", "updateAndPrint");
         request.setParameter("draftRevision_1", revision);
+        var pending = draft(1, "Unacknowledged");
+        pending.setPendingSubmission(token);
+        var other = draft(2, "Another submission");
+        other.setPendingSubmission("other-token");
+        bean.getStashList().add(pending);
+        bean.getStashList().add(other);
         var receipt = new RxSubmissionReceiptService.Receipt(17, outcome);
         when(receipts.find("999998", DEMOGRAPHIC_NO, token)).thenReturn(receipt);
         when(receipts.storedContent(eq("999998"), eq(DEMOGRAPHIC_NO), eq(receipt), anyString())).thenReturn(exact);
@@ -618,7 +624,14 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains(message);
-        verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
+        if ("SAVED".equals(outcome)) {
+            assertThat(bean.getStash()).containsExactly(stagedCard, other);
+            verify(stagedCard, org.mockito.Mockito.only()).getPendingSubmission();
+        } else {
+            assertThat(bean.getStash()).containsExactly(stagedCard, pending, other);
+            verifyNoInteractions(stagedCard);
+        }
+        verifyNoInteractions(mockRxManager, mockSignatureStampService);
     }
 
     @ParameterizedTest
