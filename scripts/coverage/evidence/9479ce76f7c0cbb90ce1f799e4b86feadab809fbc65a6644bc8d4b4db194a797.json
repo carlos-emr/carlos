@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "19c98584949b9222449e2a5265545ba0443e8db9",
+  "comparisonSha256": "650408069fb710837bb1a9fbe40943cad82b12d6d7239c4b05d782e8d6d886d3",
+  "baselineCommit": "7518439e550b83dac8c274df21f59d0cfb470e75",
+  "baselineSourceTree": "19c98584949b9222449e2a5265545ba0443e8db9",
+  "baselineReportSha256": "65931dd0285e835503c54f75b0e48c67beb805b026b88cdfc61a8bea9c09ef87",
+  "baselineLane": "JDK 25 focused Maven JDBC pool, lease, webapp cleanup and JSP policy suites, 218 tests passed, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 729,
+      "lines": 91.22085048010975,
+      "instructions": 90.84507042253522,
+      "branches": 82.41206030150754,
+      "sourceBlob": "8b3ab9039305b92586dbef610cd50b8d019be785"
+    }
+  }
+}
