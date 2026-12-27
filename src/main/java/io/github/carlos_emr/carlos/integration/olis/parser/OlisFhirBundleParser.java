@@ -1138,13 +1138,14 @@ public class OlisFhirBundleParser {
             Matcher province = HEALTH_NUMBER_SYSTEM.matcher(sys);
             boolean stated = province.find();
             String issuer = stated ? province.group(1).toUpperCase(Locale.ROOT) : "";
-            // Identifier.type is optional. Without it, accept the registered Canadian system,
-            // never a hospital identifier with a similar name or an explicit MR type.
-            boolean systemOnly = typeCode.isEmpty() && stated && CdsHealthCardAuthority.CANADIAN.contains(issuer)
+            // A registered provincial system may omit the type or use the health card codes
+            // also used by HL7. An explicit MR is still a hospital record number.
+            boolean provincialCard = (typeCode.isEmpty() || "HC".equals(typeCode) || "OHIP".equals(typeCode))
+                    && stated && CdsHealthCardAuthority.CANADIAN.contains(issuer)
                     && sys.equals("https://fhir.infoway-inforoute.ca/namingsystem" + province.group());
             boolean legacySystem = !"MR".equals(typeCode)
                     && (sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip"));
-            if (systemOnly || "JHN".equals(typeCode) || legacySystem) {
+            if (provincialCard || "JHN".equals(typeCode) || legacySystem) {
                 String raw = PatientSnapshot.canonicalHin(id.getValue());
                 // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
                 boolean hasVersion = raw.matches("\\d{10}[A-Za-z]{2}");
@@ -1152,13 +1153,13 @@ public class OlisFhirBundleParser {
                 // A bare JHN can repeat a number that also has its own provincial system.
                 // Never transfer the issuer or version between different numbers.
                 if (!number.equals(hin)) {
-                    if (systemOnly && !hin.isEmpty()) {
+                    if (provincialCard && !hin.isEmpty()) {
                         continue;
                     }
                     hin = number;
                     hinVersion = "";
                     hinProvince = issuer;
-                } else if (!issuer.isEmpty() && (!systemOnly || hinProvince.isEmpty())) {
+                } else if (!issuer.isEmpty() && (!provincialCard || hinProvince.isEmpty())) {
                     hinProvince = issuer;
                 }
                 if (hasVersion) {

@@ -165,11 +165,12 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
         assertThat(resolver.openElements(reported)).containsExactly(OlisPatientIdentity.Element.HEALTH_NUMBER);
     }
 
-    @Test
-    void shouldUseOnlyTheHistoryOfThisCard_whenAReportIsCheckedAfterAMerge() {
-        int old = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+    @ParameterizedTest
+    @CsvSource({"ON, 9999999974", "ON, 9999999974AB", "CA-ON, 9999-999-974 a"})
+    void shouldUseOnlyTheHistoryOfThisCard_whenAReportIsCheckedAfterAMerge(String issuer, String previousNumber) {
+        int old = chart("FAKE-ALPHA", previousNumber, "F");
         int current = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
-        demographics.getDemographicById(old).setHcType("ON");
+        demographics.getDemographicById(old).setHcType(issuer);
         demographics.getDemographicById(current).setHcType("OT");
         merge(old, current);
         var reported = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
@@ -178,10 +179,14 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
         assertThat(resolver.hasConflictingCard(current, reported)).isTrue();
         assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
         assertThat(resolver.openElements(reported)).containsExactly(OlisPatientIdentity.Element.HEALTH_NUMBER);
+        var ontario = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "ON");
+        assertThat(resolver.resolve(ontario)).isEqualTo(new Match(current, "999998"));
         demographics.getDemographicById(old).setHin("");
         assertThat(resolver.hasConflictingCard(current, reported)).isTrue();
         assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
-        demographics.getDemographicById(old).setHin("9999999982");
+        demographics.getDemographicById(old).setHcType("NL");
+        demographics.getDemographicById(old).setHin(HEALTH_NUMBER + "12");
         assertThat(resolver.hasConflictingCard(current, reported)).isFalse();
         assertThat(resolver.resolve(reported)).isEqualTo(new Match(current, "999998"));
     }

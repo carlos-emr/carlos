@@ -115,7 +115,7 @@ public class OlisPatientResolver {
             // evidence for this number only when it names the same card or omits the number.
             int related = record.getDemographicNo();
             if (related != chart && related != remaining) {
-                String historical = OlisPatientIdentity.healthNumber(record.getHin());
+                String historical = OlisPatientIdentity.chartHealthNumber(record);
                 if (!historical.isEmpty() && !historical.equals(OlisPatientIdentity.healthNumber(patient.hin()))) {
                     return false;
                 }

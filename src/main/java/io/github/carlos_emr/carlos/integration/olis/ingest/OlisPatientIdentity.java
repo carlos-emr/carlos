@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.integration.olis.ingest;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -74,7 +75,7 @@ public final class OlisPatientIdentity {
         if (chart == null || reported == null) {
             unstated.addAll(EnumSet.allOf(Element.class));
         } else {
-            Boolean sameNumber = isSame(healthNumber(chart.getHin()), healthNumber(reported.hin()));
+            Boolean sameNumber = isSame(chartHealthNumber(chart), healthNumber(reported.hin()));
             // A chart can retain its card type even when the number is only on an older, merged chart.
             // Older charts can omit the issuer or say "OT".
             if (!isNoConflict(issuer(chart.getHcType()), issuer(reported.hinProvince()))) {
@@ -202,6 +203,15 @@ public final class OlisPatientIdentity {
      */
     public static String healthNumber(String raw) {
         return PatientSnapshot.canonicalHin(raw);
+    }
+
+    /** An Ontario chart can store a version with the number. Keep all characters for other issuers. */
+    static String chartHealthNumber(Demographic chart) {
+        if ("ON".equals(issuer(chart.getHcType()))) {
+            String number = OntarioHealthCards.digits(chart.getHin());
+            if (number != null) return number;
+        }
+        return healthNumber(chart.getHin());
     }
 
     /** Laboratories write names without accents, apostrophes and hyphens, or with other ones than the chart. */

@@ -962,16 +962,18 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(chart.getNormalizedReport().patient().hinProvince()).isEqualTo(province);
     }
 
-    @Test
-    void shouldReadTheIssuingProvince_whenTheIdentifierHasASystemButNoType() {
+    @ParameterizedTest
+    @CsvSource({"'', ca-bc-patient-healthcare-id, BC", "HC, ca-bc-patient-healthcare-id, BC", "OHIP, ca-on-patient-hcn, ON"})
+    void shouldReadTheIssuingProvince_whenTheRegisteredSystemNamesAHealthCard(String type, String system, String province) {
+        String coding = type.isEmpty() ? "" : "\"type\": {\"coding\": [{\"code\": \"" + type + "\"}]}, ";
         String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(
                 "\"type\": {\"coding\": [{\"code\": \"JHN\"}]}",
-                "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\"");
+                coding + "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/" + system + "\"");
 
         var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
 
         assertThat(patient.hin()).isEqualTo("9999999999");
-        assertThat(patient.hinProvince()).isEqualTo("BC");
+        assertThat(patient.hinProvince()).isEqualTo(province);
     }
 
     @Test
