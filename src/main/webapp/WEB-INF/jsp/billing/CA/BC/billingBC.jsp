@@ -628,7 +628,9 @@
         // Units belong to the previous code. A blank quantity bills one unit for a newly selected service or tray.
         function setFavouriteCode(myform, row, code) {
             var field = myform["xml_other" + row];
+            // The search popup can replace a code without firing input. Remember the code as well as its source.
             delete field.dataset.favouriteTray;
+            field.dataset.favouriteCode = code;
             field.value = code;
             myform["xml_other" + row + "_unit"].value = "";
         }
@@ -680,23 +682,25 @@
         }
 
         // A separately ticked tray can be in a later row than the same fee added by a service.
-        // If the box shared the automatic fee, leave it in place while the service needs it.
+        // If the box shared a manual or automatic fee, keep the last one while the service needs it.
         function favouriteRowToRemove(myform, svcCode) {
             var automaticRow = 0;
+            var manualRow = 0;
+            var matches = 0;
             var neededByService = false;
             for (var row = 1; row <= 3; row++) {
                 var field = myform["xml_other" + row];
                 var entered = field.value.trim();
                 if (entered === svcCode) {
-                    if (field.dataset.favouriteTray !== svcCode) {
-                        return row;
-                    }
-                    automaticRow = row;
+                    matches++;
+                    if (field.dataset.favouriteTray === svcCode) automaticRow = row;
+                    else if (field.dataset.favouriteCode === svcCode) return row;
+                    else if (!manualRow) manualRow = row;
                 } else if (getAssocCode(entered, trayAssocCodes) === svcCode) {
                     neededByService = true;
                 }
             }
-            return neededByService ? 0 : automaticRow;
+            return neededByService && matches === 1 ? 0 : manualRow || automaticRow;
         }
 
         // A typed or prefilled fee can cover the service too. Only remove a fee we inserted
@@ -2137,7 +2141,7 @@
 							</span>
                                             <input type="text" class="form-control" name="xml_other1"
                                                        value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other1()) %>"
-                                                       oninput="delete this.dataset.favouriteTray"
+                                                       oninput="delete this.dataset.favouriteTray; delete this.dataset.favouriteCode"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2165,7 +2169,7 @@
 							</span>
                                             <input type="text" class="form-control" name="xml_other2"
                                                        value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other2()) %>"
-                                                       oninput="delete this.dataset.favouriteTray"
+                                                       oninput="delete this.dataset.favouriteTray; delete this.dataset.favouriteCode"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2192,7 +2196,7 @@
 								3
 							</span>
                                             <input type="text" class="form-control" name="xml_other3"
-                                                       oninput="delete this.dataset.favouriteTray"
+                                                       oninput="delete this.dataset.favouriteTray; delete this.dataset.favouriteCode"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"

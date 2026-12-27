@@ -439,6 +439,43 @@ test('shouldKeepAFormerAutomaticTray_whenItsCodeWasReenteredByHand', () => {
   assert.equal(form.xml_other2_unit.value, '3');
 });
 
+test('shouldKeepAManualTrayInUse_whenItsFavouriteIsTickedAndUntickedAfterTheService', () => {
+  for (const row of [1, 2, 3]) {
+    const { form, context, alerts, click, edit, billed } = billForm(['00044', '00100']);
+    context.trayAssocCodes = [['00100', '00044']];
+    if (row === 2) form.xml_other2.value = '00044'; // prefilled
+    else edit(row, row === 3 ? ' 00044 ' : '00044');
+    const units = form['xml_other' + row + '_unit'];
+    units.value = '2';
+    const before = billed();
+    for (let i = 0; i < 2; i++) {
+      click(1, true);
+      const shared = billed();
+      assert.deepEqual(shared.filter(Boolean).map(code => code.trim()).sort(), ['00044', '00100']);
+      click(0, true);
+      click(0, false);
+      assert.deepEqual(billed(), shared);
+      assert.equal(units.value, '2');
+      click(1, false);
+      assert.deepEqual(billed(), before);
+      assert.equal(units.value, '2');
+    }
+    assert.deepEqual(alerts, []);
+  }
+});
+
+test('shouldRemoveAnIndependentlyTickedTray_whenTheBillWasTooFullForAnAutomaticOne', () => {
+  const { context, alerts, click, billed } = billForm(['00044', '00100', '00200']);
+  context.trayAssocCodes = [['00100', '00044']];
+  click(0, true);
+  click(2, true);
+  click(1, true);
+  assert.equal(alerts.length, 1);
+  click(0, false);
+  click(1, false);
+  assert.deepEqual(billed(), ['', '00200', '']);
+});
+
 test('shouldRecogniseTheExistingFee_whenTheTypedTrayHasSurroundingSpaces', () => {
   const { form, context, click, edit, billed } = billForm(['00044', '00100']);
   context.trayAssocCodes = [['00100', '00044']];
@@ -455,19 +492,22 @@ test('shouldRecogniseTheExistingFee_whenTheTypedTrayHasSurroundingSpaces', () =>
 });
 
 test('shouldKeepTheReplacementFee_whenAnotherFavouriteUsesTheEditedTrayRow', () => {
-  const { form, context, alerts, click, edit, billed } = billForm();
-  context.trayAssocCodes = [['00100', '00044'], ['00300', '00045']];
-  click(0, true);
-  edit(2, '00045');
-  form.xml_other2_unit.value = '2';
-  click(2, true);
-  assert.deepEqual(billed(), ['00100', '00045', '00300']);
-  assert.deepEqual(alerts, []);
+  for (const byHand of [true, false]) {
+    const { form, context, alerts, click, edit, billed } = billForm();
+    context.trayAssocCodes = [['00100', '00044'], ['00300', '00045']];
+    click(0, true);
+    if (byHand) edit(2, '00045');
+    else form.xml_other2.value = '00045'; // The code search popup sets value without an input event.
+    form.xml_other2_unit.value = '2';
+    click(2, true);
+    assert.deepEqual(billed(), ['00100', '00045', '00300']);
+    assert.deepEqual(alerts, []);
 
-  click(0, false);
-  click(2, false);
-  assert.deepEqual(billed(), ['', '00045', '']);
-  assert.equal(form.xml_other2_unit.value, '2');
+    click(0, false);
+    click(2, false);
+    assert.deepEqual(billed(), ['', '00045', '']);
+    assert.equal(form.xml_other2_unit.value, '2');
+  }
 });
 
 test('shouldRemoveOnlyTheAutomaticTray_whenAnotherRowHasTheSameFee', () => {
