@@ -4,11 +4,14 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.ws.handler.MessageContext;
 import jakarta.xml.ws.handler.soap.SOAPMessageContext;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import javax.xml.namespace.QName;
@@ -16,10 +19,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.mock.web.MockFilterConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,6 +57,28 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldRejectInvalidRequestsBeforeDispatch() throws Exception {
         new MetroIngressChecks().verify();
+    }
+
+    @Test
+    void shouldDelegateFailedBodyReadsToTheApplicationErrorFilter() throws Exception {
+        var guard = mock(SoapRequestGuardInInterceptor.class);
+        when(guard.open(any())).thenThrow(new IOException("synthetic read diagnostic"));
+        var servlet = new MetroSoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(), guard);
+        var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        var response = new MockHttpServletResponse();
+        var filter = new ResponseSanitizationFilter();
+        var settings = mock(CarlosProperties.class);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            filter.init(new MockFilterConfig());
+            filter.doFilter(request, response, servlet::service);
+        }
+        verify(guard).open(any());
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsString()).isNotBlank().doesNotContain("synthetic read diagnostic", "IOException");
     }
 
     @Test
