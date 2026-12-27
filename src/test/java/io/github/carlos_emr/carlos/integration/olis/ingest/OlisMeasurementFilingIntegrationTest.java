@@ -417,6 +417,27 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 () -> assertThat(archived()).isEqualTo(1));
     }
 
+    @ParameterizedTest
+    @CsvSource({"ON, BC", "BC, ON"})
+    void shouldRememberTheFirstKnownIssuer_whenTheOriginalReportOmittedIt(String first, String other) {
+        setCardWithoutIssuer();
+        String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int unknown = importWithCardSystem("", original).labNumber();
+        var identified = importWithCardSystem(first, original);
+        var repeated = importWithCardSystem(first, original);
+        assertThat(onChart()).containsExactly("9.1");
+        var correction = importWithCardSystem(other, fromLaboratory("4004",
+                copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected"))));
+
+        assertAll(
+                () -> assertThat(identified.labNumber()).isNotEqualTo(unknown),
+                () -> assertThat(repeated.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED),
+                () -> assertThat(repeated.labNumber()).isEqualTo(identified.labNumber()),
+                () -> assertThat(correction.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(olderWhenReviewed(correction.labNumber())).isEmpty(),
+                () -> assertThat(onChart()).containsExactly("6.8", "9.1"));
+    }
+
     private void setTwoCardsWithoutIssuers() {
         setCardWithoutIssuer();
         tx.executeWithoutResult(status -> {

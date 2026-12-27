@@ -933,6 +933,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             try {
                 List<OlisNormalizedReport> storedReports = hl7Parser.parse(decode(stored)).reports();
                 for (OlisNormalizedReport storedReport : storedReports) {
+                    // The first copy naming a card issuer adds patient identity evidence. Keep it as
+                    // a version so a later correction from another province cannot claim this order.
+                    String issuer = readBack.patient().hinProvince();
+                    if (!issuer.isEmpty() && !issuer.equals(storedReport.patient().hinProvince())) {
+                        continue;
+                    }
                     if (incomingFingerprints.contains(storedReport.contentFingerprint())) {
                         return existing.getLabNumber();
                     }

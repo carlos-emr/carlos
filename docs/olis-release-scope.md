@@ -45,7 +45,8 @@ step is stricter: it needs `ON` as the card type.
 ### A report that arrives twice
 
 A copy of a stored report is not stored again. It goes to the inbox of whoever asked for it, once, and the audit log
-records it with the fields of OLIS06.03.
+records it with the fields of OLIS06.03. If the stored report omitted the health card issuer, CARLOS keeps the first
+copy that names it as a new version. This keeps a correction from a different province from replacing that result.
 
 The same holds for a report that a laboratory also sends over its own connection, whichever comes first (OLIS04.04).
 The two are the same report when they belong to one patient, have the same collection date and report number, and agree
