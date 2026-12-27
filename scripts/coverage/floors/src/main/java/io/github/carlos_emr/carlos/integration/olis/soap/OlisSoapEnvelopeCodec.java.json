@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 152,
-    "lines": 90.78947368421052,
-    "instructions": 88.1398252184769,
-    "branches": 60.0,
-    "sourceBlob": "4658f3b00c89be57b5f9acc6102bf20c06d73fdc"
+    "lines": 91.50326797385621,
+    "instructions": 89.32038834951456,
+    "branches": 60.65573770491803,
+    "sourceBlob": "567c264e8ce9ef20360b5e2890a1954d9033ecc2"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "0b682d0b7dbcb612fc8a7b6d9c7d529bd13e10581055b49827e1df00d305211b"
 }

@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 74,
     "lines": 100.0,
     "instructions": 99.73118279569893,
     "branches": 87.5,
-    "sourceBlob": "69706f7eeef7134ff9ecf623b4e8af18699d33fd"
+    "sourceBlob": "ec9b6cec82f993e90e5e6ad574b823a35a54b71a"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "0b682d0b7dbcb612fc8a7b6d9c7d529bd13e10581055b49827e1df00d305211b"
 }

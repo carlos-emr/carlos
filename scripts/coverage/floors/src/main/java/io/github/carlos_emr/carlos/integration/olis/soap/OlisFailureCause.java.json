@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisFailureCause.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 70,
     "lines": 97.14285714285714,
     "instructions": 97.24517906336088,
     "branches": 88.33333333333333,
-    "sourceBlob": "69c253eb15a27953f1c4f3218e9db16731a40287"
+    "sourceBlob": "e87e4e076cf308460dd63154f5c0545eb3fe4b32"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "0b682d0b7dbcb612fc8a7b6d9c7d529bd13e10581055b49827e1df00d305211b"
 }

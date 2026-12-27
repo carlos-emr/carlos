@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSchemaValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 139,
     "lines": 94.82758620689656,
     "instructions": 94.81981981981981,
     "branches": 77.67857142857143,
-    "sourceBlob": "7d25bd1adf48534413d22b420c551e66c112a0cd"
+    "sourceBlob": "c000be0d5c89d2e143f0e1852c8f959650b08141"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "0b682d0b7dbcb612fc8a7b6d9c7d529bd13e10581055b49827e1df00d305211b"
 }
