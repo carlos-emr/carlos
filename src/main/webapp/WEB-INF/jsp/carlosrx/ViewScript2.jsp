@@ -355,6 +355,7 @@
         <fmt:message key="ViewScript.js.signatureSent"     var="msg_signatureSent"/>
         <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
+        <fmt:message key="admin.configureFax.unsavedChangesPrompt" var="msg_leaveUnsaved"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
 
         <script type="text/javascript">
@@ -407,7 +408,8 @@
                 // Flush a focused editor even when dismissal did not move focus first.
                 const editor = document.getElementById('additionalNotes');
                 if (editor && document.activeElement === editor) editor.blur();
-                return !notesSaving;
+                if (notesSaving) return false;
+                return notesAreConfirmed() || window.confirm('${carlos:forJavaScript(msg_leaveUnsaved)}');
             }
 
             function bindFaxModalCancellation() {
@@ -488,10 +490,13 @@
                     return false;
                 }
                 if (method === "oscarRxFax") {
+                    const cancelledNotice = document.getElementById('faxCancelledBeforeSend');
+                    if (cancelledNotice) cancelledNotice.hidden = true;
                     var faxPostStarted = false;
                     var cancelled = false;
                     var cancelDeferred = function () {
                         cancelled = true;
+                        if (cancelledNotice) cancelledNotice.hidden = false;
                         resetFailedFaxSubmission(previousUnloadHandler);
                     };
                     pendingFaxCancellation = cancelDeferred;
@@ -1577,7 +1582,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
         <header class="rx-title" id="standaloneTitle" hidden>
             <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
             <% } else { %><fmt:message key="ViewScript.section1Title"/><% } %>
-            <button type="button" onclick="window.close()"><fmt:message key="global.btnClose"/></button>
+            <button type="button" onclick="if (canLeavePreview()) window.close()"><fmt:message key="global.btnClose"/></button>
         </header>
         <main class="rx-workspace" id="bodyView">
             <section class="rx-stage">
@@ -1625,6 +1630,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 <output id="printNotice" hidden><fmt:message key="carlosrx.print.dialogOpened"/></output>
                 <p id="paperOverflow" role="alert" hidden><fmt:message key="carlosrx.print.paperOverflow"/></p>
                 <output id="rxPreviewLoading" <%= previewAvailable ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
+                <p id="faxCancelledBeforeSend" role="alert" hidden><fmt:message key="ViewScript.faxCancelledBeforeSend"/></p>
                 <p id="faxPreviewChanged" role="alert" hidden><fmt:message key="ViewScript.msgFaxPreviewChanged"/></p>
                 <% if (props.isRxFaxEnabled()) { %>
                 <button type="button" id="faxButton" class="fax" disabled data-confirm="<fmt:message key="carlosrx.print.faxAgain"/>">
@@ -1709,7 +1715,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                         <textarea id="additionalNotes" rows="2" oninput="setComment()" onchange="addNotes()"><carlos:encode value='<%= comment %>' context="html"/></textarea>
                         <p id="notesSavingNotice" role="status" hidden><fmt:message key="web.record.details.saving"/></p>
                         <p id="additionalNotesSaveError" role="alert" hidden><fmt:message key="oscarRx.notesUnconfirmed"/>
-                            <button type="button" onclick="location.reload()"><fmt:message key="oscarRx.reloadCurrentForm"/></button>
+                            <button type="button" onclick="if (canLeavePreview()) location.reload()"><fmt:message key="oscarRx.reloadCurrentForm"/></button>
                         </p>
                     </div>
                 <% } %>

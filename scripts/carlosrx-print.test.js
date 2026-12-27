@@ -345,6 +345,7 @@ function faxWaitingForNotes(append = false) {
     controls.preview.contentWindow = state.frames.preview;
     controls.preview.removeEventListener = () => {};
     controls.faxRefusal = { hidden: true };
+    controls.faxCancelledBeforeSend = {hidden: true};
     form.elements.previewCommentHash = { value: '' };
     form.elements.previewSignatureId = { value: '' };
     form.querySelector = () => ({});
@@ -495,7 +496,10 @@ test('the preview can cancel a deferred fax but stays open through submission an
             hide({preventDefault() { prevented = true; }});
             return prevented;
         }
-        if (deferred) assert.equal(blocked(), true, 'the note is still being saved');
+        if (deferred) {
+            assert.equal(blocked(), true, 'the note is still being saved');
+            assert.equal(controls.faxCancelledBeforeSend.hidden, false);
+        }
         confirmSave();
         await new Promise(resolve => setImmediate(resolve));
         if (deferred) {
@@ -718,4 +722,22 @@ test('moving a pharmacy in either direction promotes the lower row in a single r
         assert.deepEqual(requests, [{pharmId: 'B', demographicNo: '33', preferredOrder: '1'}]);
         assert.equal(reloads, 1);
     }
+});
+
+test('unconfirmed preview notes require explicit discard after a failed save', async () => {
+    const {state, controls} = workspace();
+    controls.additionalNotes = {defaultValue: '', value: 'Unsaved'};
+    state.cancelPendingFax = () => {};
+    state.faxPastePending = false;
+    state.fetch = async () => ({ok: false, status: 409});
+    vm.runInContext(fromView('canLeavePreview'), state);
+    state.addNotes();
+    await assert.rejects(state.pendingNotesSave);
+    assert.equal(state.notesConflict, true);
+    assert.equal(state.canLeavePreview(), false);
+    assert.equal(controls.additionalNotes.value, 'Unsaved');
+    state.window.confirm = () => true;
+    assert.equal(state.canLeavePreview(), true);
+    assert.match(view, /onclick="if \(canLeavePreview\(\)\) window.close\(\)"/);
+    assert.match(view, /onclick="if \(canLeavePreview\(\)\) location.reload\(\)"/);
 });
