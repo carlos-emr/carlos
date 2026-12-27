@@ -140,7 +140,8 @@ jobs:
             test "${#wars[@]}" -eq 1
             python3 -B scripts/ci/wsdl/test_providers.py
             /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:build-classpath -DincludeScope=test -Dmdep.outputFile=target/wsdl-test.cp
-            python3 -B scripts/ci/wsdl/providers.py target/wsdl-test.cp "${wars[0]%.war}/WEB-INF"
+            set -o pipefail
+            python3 -B scripts/ci/wsdl/providers.py target/wsdl-test.cp "${wars[0]%.war}/WEB-INF" | tee target/wsdl-providers.txt
           '
 
       - name: Verify native XML objects and unchanged published clients
@@ -178,17 +179,20 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           # The first parent of the pull request merge commit is the base branch.
-          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json scripts/ci/wsdl \
+          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json scripts/ci/wsdl scripts/ci/check_service_war.py \
             .github/workflows/maven-project.yml archive/config/MCEDT-WSDL-SNAPSHOT \
             src/main/resources/{spring_ws.xml,applicationContext.xml,applicationContextREST.xml,applicationContextOlis.xml,wsdl} \
             src/test/resources/wsdl src/main/webapp/WEB-INF/web.xml src/main/java/ca/ontario/health \
             src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java \
+            src/main/java/io/github/carlos_emr/carlos/{commn/web/OscarSpringContextLoader,utility/ContextStartupListener,utility/AuthenticationOutWSS4JInterceptor}.java \
+            src/main/java/io/github/carlos_emr/carlos/integration/{MetroHttpsTransport,olis/service/OlisQueryGateway}.java \
             src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/ebs,integration/mcedt,integration/mchcv,integration/olis/soap}; then
             echo "SOAP runtime and contract inputs unchanged"
             exit 0
           fi
           echo "requested=true" >> "$GITHUB_OUTPUT"
-          docker exec carlos-tomcat-dev bash -euc '
+          docker exec carlos-tomcat-dev bash -ec '
+            set -u
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
             mvn -B -ntp -Dtest=OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,OlisSoapTransportIntegrationTest,WsdlModelContractUnitTest,PublishedWsdlContractUnitTest -Dtest.forkCount=1 -Dhapi.home="$PWD/target" surefire:test
             bash scripts/ci/wsdl/metro/run.sh
@@ -210,7 +214,7 @@ jobs:
         with:
           name: soap-contract-comparison
           path: |
-            target/metro/comparison.*/libraries.txt
+            target/wsdl-providers.txt
             target/metro/comparison.*/*/cases.tsv
             target/metro/comparison.*/*/comparison.tsv
             target/metro/comparison.*/*/compatibility.tsv
