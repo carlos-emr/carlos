@@ -2,13 +2,23 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Reject prebuilt CARLOS WARs that still apply DBCP abandoned-lease settings."""
+import base64
+import hashlib
+import json
+from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
+ROOT = Path(__file__).resolve().parents[1]
 CLASSES = 'WEB-INF/classes/'
 UTILITY = 'io/github/carlos_emr/carlos/utility/'
 BEAN = '{http://www.springframework.org/schema/beans}bean'
+
+
+def bindings(source):
+    # Include both sides of each binding. A new setter can still read a retired DBCP key.
+    return sorted((item.get('name', ''), item.get('value', '')) for item in source.findall('{*}property'))
 
 
 def check(path):
@@ -21,13 +31,9 @@ def check(path):
         if (len(sources) != 1 or sources[0].get('class') != UTILITY.replace('/', '.') + 'CarlosDataSource'
                 or sources[0].get('destroy-method') != 'close'):
             raise ValueError('spring_jpa.xml must bind dataSource to CarlosDataSource with close on shutdown')
-        properties = {item.get('name', '') for item in sources[0].findall('{*}property')}
-        required = {'minIdle', 'maxLifetimeMillis', 'keepaliveTimeMillis', 'leakDetectionThresholdMillis'}
-        legacy = {'maxIdle', 'validationQuery', 'maxOpenPreparedStatements', 'poolPreparedStatements'}
-        if properties & legacy or any('abandoned' in name.lower() for name in properties):
-            raise ValueError('Legacy JDBC property on CarlosDataSource')
-        if required - properties:
-            raise ValueError('Missing JDBC property: ' + ', '.join(sorted(required - properties)))
+        expected = ET.parse(ROOT / 'src/main/resources/spring_jpa.xml').find(BEAN + "[@id='dataSource']")
+        if expected is None or bindings(sources[0]) != bindings(expected):
+            raise ValueError('JDBC property bindings differ from the packaged Spring configuration')
         for name in ('CarlosDataSource', 'CarlosConnectionFactory', 'CarlosDriverConnectionFactory',
                      'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ForwardingConnection',
                      'ForwardingStatement', 'ForwardingPreparedStatement', 'ForwardingCallableStatement',
@@ -42,9 +48,14 @@ def check(path):
         hikari = [name for name in jars if name.startswith('HikariCP-')]
         if len(hikari) != 1:
             raise ValueError('WAR must ship exactly one HikariCP jar')
-        with war.open('WEB-INF/lib/' + hikari[0]) as member, zipfile.ZipFile(member) as jar:
-            if 'com/zaxxer/hikari/HikariDataSource.class' not in jar.namelist():
-                raise ValueError('Missing HikariDataSource in ' + hikari[0])
+        # HikariDataSource also exists in versions without the return-policy API.
+        lock = json.loads((ROOT / 'dependencies-lock.json').read_text(encoding='utf-8'))
+        expected_hashes = [dep['integrity'] for dep in lock['dependencies']
+                           if dep['groupId'] == 'com.zaxxer' and dep['artifactId'] == 'HikariCP']
+        with war.open('WEB-INF/lib/' + hikari[0]) as member:
+            digest = hashlib.file_digest(member, 'sha512').digest()
+        if expected_hashes != ['sha512:' + base64.b64encode(digest).decode('ascii')]:
+            raise ValueError('WAR must contain the locked HikariCP jar')
 
 
 if __name__ == '__main__':
