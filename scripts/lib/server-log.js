@@ -36,6 +36,12 @@ const EVENT_START = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) +([A-Z]+) +(\S
 // Hibernate itself at ERROR, so it appears even when the application catches the exception.
 const SESSION_ASSERTION = /HHH000099|hibernate\.AssertionFailure|org\.hibernate\.AssertionFailure|has a null identifier/;
 
+// A line that names the database's own exception type.
+const DATABASE_REFUSAL = /^(?:Caused by: )?java\.sql\.SQL\w*Exception(?::|$)/m;
+
+/** The upload a log line belongs to: its reference, or '' for an upload that has none, such as the signed feed's. */
+const uploadOf = (event) => /\) - (\[lab-upload [a-f0-9-]{36}\] )?/.exec(event.text)?.[1] || '';
+
 /**
  * Splits console-log text into events, each carrying the lines that follow its first line.
  *
@@ -61,8 +67,11 @@ function splitLogEvents(text) {
 /**
  * Judges the log of a lab upload whose database write was rejected.
  *
- * <p>A reader needs the database's own message at ERROR. Before #4436 the upload's cleanup ran in the
- * rolled-back session, so Hibernate logged HHH000099 instead and the real cause appeared only as a WARN.</p>
+ * <p>A reader needs an ERROR that names the database's refusal by its type and place. Before #4436 the upload's
+ * cleanup ran in the rolled-back session, so Hibernate logged HHH000099 instead and the real cause appeared only
+ * as a WARN. The database's own message must not stand at ERROR: a database quotes the value it refuses, and that
+ * value is part of a patient's report. It is looked for in Hibernate's warning for the same upload, which shows
+ * that the refusal at ERROR is the one the check provoked.</p>
  *
  * @param {string} text log text recorded while the upload ran
  * @param {string} databaseMessage the rejection's message, such as a trigger's MESSAGE_TEXT
@@ -80,10 +89,17 @@ function storageFailureLogProblems(text, databaseMessage) {
   if (assertion) {
     problems.push(`a Hibernate session assertion (HHH000099) was logged while the upload ran (${assertion.level} ${assertion.logger})`);
   }
-  // Relies on the handler logging the exception with its message chain. Should that logging be reduced
-  // to LogSafe.exceptionTrace (type names only), match the SQLException type here instead of the text.
-  if (!events.some((event) => event.level === 'ERROR' && event.text.includes(databaseMessage))) {
-    problems.push(`no ERROR event carries the database's own message "${databaseMessage}"`);
+  const errors = events.filter((event) => event.level === 'ERROR');
+  if (errors.some((event) => event.text.includes(databaseMessage))) {
+    problems.push(`an ERROR event quotes the database's own message "${databaseMessage}"`);
+  }
+  const refusals = errors.filter((event) => DATABASE_REFUSAL.test(event.text));
+  const warned = events.filter((event) => event.level === 'WARN' && event.logger.endsWith('.SqlExceptionHelper')
+    && event.text.includes(databaseMessage)).map(uploadOf);
+  if (refusals.length === 0) {
+    problems.push('no ERROR event names the database\'s refusal (a java.sql exception type)');
+  } else if (!refusals.some((event) => warned.includes(uploadOf(event)))) {
+    problems.push(`no refusal at ERROR belongs to the upload in which the database reported "${databaseMessage}"`);
   }
   return problems;
 }

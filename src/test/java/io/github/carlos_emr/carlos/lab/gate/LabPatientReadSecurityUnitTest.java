@@ -19,6 +19,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -26,6 +27,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -176,5 +178,26 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         assertThat(all).isPositive();assertThat(first).isBetween(all,firstParser-1);
         int selected=jsp.indexOf("resolvedLabIds = display.labIds();");int second=jsp.indexOf("LabPatientAccess.requireLabs(",selected);int secondParser=jsp.indexOf("handler = Factory.getHandler(segmentID);",selected);
         assertThat(selected).isPositive();assertThat(second).isBetween(selected,secondParser-1);
+    }
+
+    /** The patient of a printed lab is the one it is filed under, never the one the request names. */
+    @ParameterizedTest
+    @CsvSource(value = {"456, 456", "0, NULL"}, nullValues = "NULL")
+    void shouldLogTheRoutedPatient_whenALabIsPrinted(int routed, String logged) throws Exception {
+        owner(77, "HL7", routed);
+        request.setParameter("demographicNo", "123");
+        MessageHandler handler = mock(MessageHandler.class);
+        when(handler.getPatientName()).thenReturn("FAKE Patient");
+        when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("LAB")));
+        factory.when(() -> Factory.getHandler("77")).thenReturn(handler);
+
+        try (MockedConstruction<LabPDFCreator> pdf = mockConstruction(LabPDFCreator.class)) {
+            new PrintLabs2Action().execute();
+            assertThat(pdf.constructed()).hasSize(1);
+        }
+
+        audit.verify(() -> LogAction.addLog("test-provider", LogConst.READ, LogConst.CON_HL7_LAB, "77",
+                request.getRemoteAddr(), logged));
+        audit.verifyNoMoreInteractions();
     }
 }

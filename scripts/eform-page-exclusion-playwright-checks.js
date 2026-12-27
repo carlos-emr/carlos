@@ -4,7 +4,7 @@
  *
  * This software is published under the GNU Affero General Public License, version 3 or any later version.
  *
- * Browser check for the non-page exclusion pass in COMPUTE_PAGE_GEOMETRY_JS.
+ * Browser check for the non-page exclusion pass and the signature check in COMPUTE_PAGE_GEOMETRY_JS.
  *
  * WHY THIS EXISTS AS A BROWSER CHECK: every excludedCount assertion in
  * EFormBrowserPdfServiceUnitTest feeds readPageGeometry a hand-built Map, so the DOM traversal
@@ -103,7 +103,25 @@ const CLEAN_FORM = `
   </form>
 </body>`;
 
+const SIGNATURE_URL = 'https://renderer.invalid/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=';
+const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+/** A Rich Text Letter carries its signatures as plain images in the text, with no signature area. */
+const letterWithImages = (...addresses) => `
+<body>
+  <p>Dear FAKE colleague,</p>
+  ${addresses.map((address) => `<p><img src="${address}"></p>`).join('')}
+</body>`;
+
 const failures = [];
+function checkSignature(label, actual, expected) {
+    if (actual === expected) {
+        console.log(`  PASS  ${label} (signatureBroken=${actual})`);
+    } else {
+        failures.push(`${label}: expected signatureBroken=${expected}, got ${actual}`);
+        console.log(`  FAIL  ${label}: expected ${expected}, got ${actual}`);
+    }
+}
 function check(label, actual, expected) {
     if (actual === expected) {
         console.log(`  PASS  ${label} (excludedCount=${actual})`);
@@ -162,6 +180,64 @@ h.runCheck({name:'eform-page-exclusion',async run({cancellation}) {
 
     const clean = await run(CLEAN_FORM);
     check('form with no interstitial stays at zero', clean.excludedCount, 0);
+
+    // Content that the composer had to take out of a letter is missing from its PDF, as if excluded.
+    const letterWithRemoved = (count) => `<body><p>Dear FAKE colleague,</p>`
+        + `<div id="carlos-letter-content-removed" style="display:none" data-count="${count}"></div></body>`;
+    check('content removed from a letter is counted', (await run(letterWithRemoved(2))).excludedCount, 2);
+    check('removed content without a readable count', (await run(letterWithRemoved(''))).excludedCount, 1);
+
+    // A signature that did not load is a missing signature, wherever the form carries it: in the
+    // signature area or as an image in the text of a letter. Another missing picture is not one.
+    await page.route('https://renderer.invalid/**', (route) => (
+        /=1?7$/.test(route.request().url())
+            ? route.fulfill({ contentType: 'image/png', body: PNG })
+            : route.fulfill({ status: 403, body: '' })));
+    const padForm = (id) => `<body><div id="signatureDisplay"><img src="${SIGNATURE_URL}${id}"></div></body>`;
+    checkSignature('pad signature that loads', (await run(padForm(7))).signatureBroken, false);
+    checkSignature('pad signature that fails', (await run(padForm(6))).signatureBroken, true);
+    // A signature that loads into an area without height or width is on no page of the PDF.
+    const sizedPadForm = (style, area = '') => `<body><div id="signatureDisplay" style="${area}">`
+        + `<img src="${SIGNATURE_URL}7" style="${style}"></div></body>`;
+    checkSignature('pad signature with a size', (await run(sizedPadForm('width:210px;height:64px'))).signatureBroken, false);
+    checkSignature('pad signature without height', (await run(sizedPadForm('width:210px;height:0px'))).signatureBroken, true);
+    checkSignature('pad signature without width', (await run(sizedPadForm('width:0px;height:64px'))).signatureBroken, true);
+    checkSignature('pad signature in a hidden area', (await run(sizedPadForm('', 'display:none'))).signatureBroken, true);
+    checkSignature('hidden picture that is no signature', (await run('<body><div id="signatureDisplay">'
+        + '<img src="https://renderer.invalid/carlos/logo=7" style="display:none"></div></body>')).signatureBroken, false);
+    checkSignature('pad signature that is invisible',
+        (await run(sizedPadForm('', 'visibility:hidden'))).signatureBroken, true);
+    checkSignature('pad signature that is transparent', (await run(sizedPadForm('', 'opacity:0'))).signatureBroken, true);
+    // The same rule for a signature in the text of a letter. A copy for the screen only is no loss
+    // when the same signature is printed elsewhere.
+    const signature = (id, style) => `<p style="${style}"><img src="${SIGNATURE_URL}${id}"></p>`;
+    checkSignature('letter signature in a hidden area',
+        (await run(`<body>${signature(7, 'display:none')}</body>`)).signatureBroken, true);
+    checkSignature('letter signature that is invisible',
+        (await run(`<body>${signature(7, 'visibility:hidden')}</body>`)).signatureBroken, true);
+    checkSignature('hidden copy of a printed letter signature',
+        (await run(`<body>${signature(7, 'display:none')}${signature(7, '')}</body>`)).signatureBroken, false);
+    checkSignature('hidden pad signature printed elsewhere', (await run(
+        `<body><div id="signatureDisplay" style="display:none"><img src="${SIGNATURE_URL}7"></div>${signature(7, '')}</body>`))
+        .signatureBroken, false);
+    checkSignature('hidden signature beside another one that prints',
+        (await run(`<body>${signature(17, 'display:none')}${signature(7, '')}</body>`)).signatureBroken, true);
+    await page.emulateMedia({ media: 'print' });
+    checkSignature('letter signature that only the print style hides', (await run(
+        `<head><style>@media print { .screen { display: none } }</style></head><body><div class="screen">${
+            signature(7, '')}</div></body>`)).signatureBroken, true);
+    await page.emulateMedia({ media: null });
+    checkSignature('letter signature that loads',
+        (await run(letterWithImages(`${SIGNATURE_URL}7`))).signatureBroken, false);
+    checkSignature('letter signature that fails',
+        (await run(letterWithImages(`${SIGNATURE_URL}6`))).signatureBroken, true);
+    checkSignature('second letter signature that fails',
+        (await run(letterWithImages(`${SIGNATURE_URL}7`, `${SIGNATURE_URL}6`))).signatureBroken, true);
+    checkSignature('letter signature of an old server that cannot be reached',
+        (await run(letterWithImages('https://renderer.invalid/oscar/imageRenderingServlet'
+            + '?source=signature_stored&amp;digitalSignatureId=6&amp;r=1'))).signatureBroken, true);
+    checkSignature('letter with another picture that fails',
+        (await run(letterWithImages('https://renderer.invalid/carlos/logo.png'))).signatureBroken, false);
 
     // The page divs themselves must never be hidden — hiding them would blank the whole document.
     cancellation.throwIfCancelled();

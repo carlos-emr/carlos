@@ -41,9 +41,11 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -61,6 +63,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.logging.log4j.core.LogEvent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -555,6 +558,45 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
+    }
+
+    /** The message of a failed rendering can hold patient data, such as the description that staff typed. */
+    @Test
+    void shouldLogWhereTheRenderingFailed_withoutTheTextOfTheFailure() throws Exception {
+        request.setParameter("method", "renderHrmPDF");
+        request.setParameter("hrmId", "4711");
+        request.setParameter("demographicNo", "123");
+        HRMDocumentToDemographic filed = new HRMDocumentToDemographic();
+        filed.setDemographicNo(123);
+        when(mockHrmDocumentToDemographicDao.findByHrmDocumentId(4711)).thenReturn(List.of(filed));
+        when(mockDocumentAttachmentManager.renderDocument(mockLoggedInInfo, DocumentType.HRM, 4711)).thenThrow(
+                new PDFGenerationException("FAKE Jane", new IllegalStateException("FAKE diagnosis")));
+
+        try (LogCapture log = LogCapture.forLogger(DocumentPreview2Action.class)) {
+            action.execute();
+
+            assertThat(log.messages()).singleElement().asString().doesNotContain("FAKE")
+                    .contains("4711", "PDFGenerationException", "IllegalStateException", getClass().getName());
+            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
+        }
+    }
+
+    @Test
+    void shouldKeepTheMessageForTheAdministrator_whenAnEformCannotBeRendered() throws Exception {
+        request.setParameter("method", "renderEFormPDF");
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", "123");
+        when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
+        when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null)).thenThrow(
+                new PDFGenerationException("The configured browser is missing", new IllegalStateException("FAKE Jane")));
+
+        try (LogCapture log = LogCapture.forLogger(DocumentPreview2Action.class)) {
+            action.execute();
+
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("The configured browser is missing", "IllegalStateException").doesNotContain("FAKE");
+            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
+        }
     }
 
     @Test

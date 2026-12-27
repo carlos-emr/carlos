@@ -31,7 +31,10 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.AccompanyingObservation;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.ParsedAddress;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLink;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentFormat;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
@@ -48,10 +51,12 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmUnmatchedProviders;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AccompanyingObservationRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.BinaryPreviewKind;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CategoryChoiceRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.ChartCorrection;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CommentRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.RelatedReportRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.SubClassRow;
@@ -63,13 +68,16 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -166,6 +174,10 @@ public class HrmReportDisplayViewModelAssembler {
                 : "";
 
         List<HRMDocumentToProvider> providerLinks = safeList(hrmDocumentToProviderDao.findByHrmDocumentId(reportId));
+        // Reports from OSCAR 19 keep the name after staff assigned them; only the unclaimed route says it is open.
+        String unknownRecipients = providerLinks.stream().anyMatch(link -> link != null
+                && HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(link.getProviderNo()))
+                ? String.join("; ", HrmUnmatchedProviders.names(document)) : "";
         boolean currentProviderSignedOff = false;
         List<AssignedProviderRow> assignedProviders = new ArrayList<>();
         for (HRMDocumentToProvider link : providerLinks) {
@@ -232,7 +244,10 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
-        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, reportId);
+        HrmVersionService versionSvc = hrmVersionService != null
+                ? hrmVersionService
+                : new HrmVersionService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager);
+        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, hrmReport, reportId, versionSvc);
 
         List<CommentRow> comments = new ArrayList<>();
         if (hrmDocumentCommentDao != null) {
@@ -249,9 +264,6 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
-        HrmVersionService versionSvc = hrmVersionService != null
-                ? hrmVersionService
-                : new HrmVersionService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager);
         HrmVersionService.History history = versionSvc.history(
                 loggedInInfo, document, hrmReport, displayReq.duplicateLabIds(), effectiveLocale);
         List<VersionHistoryRow> historyRows = new ArrayList<>();
@@ -268,7 +280,7 @@ public class HrmReportDisplayViewModelAssembler {
                 displayReq.inboxInline(),
                 displayReq.inWindow(),
                 reportId,
-                resolveReportDateDisplay(document, hrmReport),
+                reportDate(document, hrmReport),
                 formatDate(document.getTimeReceived()),
                 reportClass,
                 reportSubClass,
@@ -289,7 +301,10 @@ public class HrmReportDisplayViewModelAssembler {
                 linkedDemographicName,
                 currentProviderSignedOff,
                 relatedSummary.notLatestVersion(),
+                hrmReport.getReportCount(),
                 previewKind,
+                !hrmReport.isBinary()
+                        || HrmAttachmentFormat.isPrintable(hrmReport.getFileExtension(), hrmReport.getBinaryContent()),
                 nonNull(hrmReport.getFileExtension()),
                 nonNull(document.getReportHash()),
                 reportTextContent,
@@ -299,6 +314,8 @@ public class HrmReportDisplayViewModelAssembler {
                 assignedCategoryId,
                 assignedCategoryName,
                 nonNull(document.getUnmatchedProviders()),
+                unknownRecipients,
+                relatedSummary.chartCorrection(),
                 nonNull(displayReq.inboxProviderNo()),
                 nonNull(displayReq.inboxStatus()),
                 LocalDate.now().toString(),
@@ -313,7 +330,7 @@ public class HrmReportDisplayViewModelAssembler {
     }
 
     /**
-     * Classifies a report's binary extension token cleanly using {@link Locale#ROOT}.
+     * Tells how the page shows a report's attachment.
      *
      * @param binary       boolean whether the report carries binary media
      * @param rawExtension String {@code <FileExtensionAndVersion>} token (e.g. {@code ".pdf"}, {@code "PDF 1.4"}, {@code "PDF/A"}, {@code ".jpg"})
@@ -323,23 +340,11 @@ public class HrmReportDisplayViewModelAssembler {
         if (!binary) {
             return BinaryPreviewKind.NONE;
         }
-        String normalized = rawExtension == null ? "" : rawExtension.trim().toLowerCase(Locale.ROOT);
-        while (normalized.startsWith(".")) {
-            normalized = normalized.substring(1).trim();
-        }
-        if (normalized.equals("pdf")
-                || normalized.startsWith("pdf ")
-                || normalized.startsWith("pdf/")
-                || normalized.startsWith("pdf-")) {
-            return BinaryPreviewKind.PDF;
-        }
-        if (normalized.equals("gif") || normalized.startsWith("gif ")
-                || normalized.equals("jpg") || normalized.startsWith("jpg ")
-                || normalized.equals("jpeg") || normalized.startsWith("jpeg ")
-                || normalized.equals("png") || normalized.startsWith("png ")) {
-            return BinaryPreviewKind.IMAGE;
-        }
-        return BinaryPreviewKind.DOWNLOAD_ONLY;
+        return switch (HrmAttachmentFormat.of(rawExtension)) {
+            case PDF -> BinaryPreviewKind.PDF;
+            case GIF, JPEG, PNG -> BinaryPreviewKind.IMAGE;
+            case TIFF, HTML, RTF, OTHER -> BinaryPreviewKind.DOWNLOAD_ONLY;
+        };
     }
 
     private HRMCategory resolveCategory(
@@ -380,10 +385,13 @@ public class HrmReportDisplayViewModelAssembler {
         return null;
     }
 
-    private record RelatedSummary(List<RelatedReportRow> rows, boolean notLatestVersion) {
+    private record RelatedSummary(
+            List<RelatedReportRow> rows, boolean notLatestVersion, ChartCorrection chartCorrection) {
     }
 
-    private RelatedSummary resolveRelatedReports(LoggedInInfo loggedInInfo, HRMDocument current, int currentId) {
+    private RelatedSummary resolveRelatedReports(
+            LoggedInInfo loggedInInfo, HRMDocument current, HRMReport currentReport, int currentId,
+            HrmVersionService versionSvc) {
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
                 HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
 
@@ -401,6 +409,8 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
+        Set<Integer> charts = charts(hrmDocumentToDemographicDao.findByHrmDocumentId(currentId));
+        ChartCorrection correction = null;
         List<HRMDocument> visible = new ArrayList<>();
         for (HRMDocument candidate : candidates.values()) {
             Integer candId = candidate.getId();
@@ -412,44 +422,48 @@ public class HrmReportDisplayViewModelAssembler {
                 continue;
             }
             List<HRMDocumentToDemographic> links = safeList(hrmDocumentToDemographicDao.findByHrmDocumentId(candId));
-            if (accessFilter.test(links)) {
+            boolean readable = accessFilter.test(links);
+            if (readable) {
                 visible.add(candidate);
             }
+            if ((correction == null || !correction.moved()) && Collections.disjoint(charts, charts(links))
+                    && charts.stream().anyMatch(chart -> hrmDocumentToDemographicDao.wasTakenOutOfChart(candId, chart))) {
+                correction = chartCorrection(charts(links), readable);
+            }
         }
 
-        boolean notLatest = false;
-        Date currentDate = current.getReportDate();
-        for (HRMDocument doc : visible) {
-            if (doc.getId() == null || doc.getId().intValue() == currentId) {
-                continue;
-            }
-            Date otherDate = doc.getReportDate();
-            if (otherDate != null && (currentDate == null || otherDate.after(currentDate))) {
-                notLatest = true;
-                break;
-            }
-            if (otherDate != null && otherDate.equals(currentDate) && doc.getId().intValue() > currentId) {
-                notLatest = true;
-                break;
-            }
-            if (otherDate == null && currentDate == null && doc.getId().intValue() > currentId) {
-                notLatest = true;
-                break;
-            }
+        if (visible.size() < 2) {
+            return new RelatedSummary(List.of(), false, correction);
         }
+        List<HRMDocument> newestFirst = versionSvc.newestFirst(visible);
+        boolean notLatest = newestFirst.getFirst().getId().intValue() != currentId;
 
         List<RelatedReportRow> rows = new ArrayList<>();
-        if (visible.size() > 1) {
-            for (HRMDocument doc : visible) {
-                int id = doc.getId().intValue();
-                rows.add(new RelatedReportRow(
-                        id,
-                        id == currentId,
-                        formatDate(doc.getReportDate()),
-                        nonNull(doc.getDescription())));
-            }
+        for (HRMDocument doc : newestFirst) {
+            int id = doc.getId().intValue();
+            rows.add(new RelatedReportRow(
+                    id,
+                    id == currentId,
+                    reportDate(doc, id == currentId ? currentReport
+                            : HRMReportParser.parseReport(loggedInInfo, doc.getReportFile())),
+                    nonNull(doc.getDescription())));
         }
-        return new RelatedSummary(rows, notLatest);
+        return new RelatedSummary(rows, notLatest, correction);
+    }
+
+    private ChartCorrection chartCorrection(Set<Integer> chartsNow, boolean readable) {
+        if (chartsNow.size() != 1 || !readable) {
+            return new ChartCorrection(!chartsNow.isEmpty(), "", "");
+        }
+        Integer chart = chartsNow.iterator().next();
+        return new ChartCorrection(true, chart.toString(), resolveDemographicName(chart));
+    }
+
+    private static Set<Integer> charts(List<HRMDocumentToDemographic> links) {
+        return safeList(links).stream()
+                .map(HRMDocumentToDemographic::getDemographicNo)
+                .filter(chart -> chart != null && chart > 0)
+                .collect(Collectors.toSet());
     }
 
     private String resolveDemographicName(Integer demographicNo) {
@@ -487,11 +501,8 @@ public class HrmReportDisplayViewModelAssembler {
         return providerNo;
     }
 
-    private static String resolveReportDateDisplay(HRMDocument document, HRMReport hrmReport) {
-        if (document.getReportDate() != null) {
-            return formatDate(document.getReportDate());
-        }
-        return formatCalendar(hrmReport.getFirstReportEventTime());
+    private static String reportDate(HRMDocument document, HRMReport report) {
+        return HrmReportDate.text(document, report, new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT));
     }
 
     private static String formatDate(Date date) {

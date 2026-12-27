@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "26f579ab458777eb4e48f109d8dab6e8793cda5d",
+  "comparisonSha256": "7b55f398492accc122787edabc67ff559256a7b9ed93fc87337645123758a5d9",
+  "baselineCommit": "052550f7b4e23b79a83f1b8f3c5f34ed8ec543ae",
+  "baselineSourceTree": "26f579ab458777eb4e48f109d8dab6e8793cda5d",
+  "baselineReportSha256": "0d2131e066e1c225cd5627a43f5bd2b2099bf94315dea7c065e5e22cec16fd69",
+  "baselineLane": "Focused local JaCoCo run at 052550f7b4e2 (JDK 25): the 111 cases of the nine consultation test classes recorded for ConsultationRequestDaoImpl, 0 failures, 0 skips; the interface has no executable lines.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "27f2654997231330fa23f94983bc65cd627c66a4"
+    }
+  }
+}

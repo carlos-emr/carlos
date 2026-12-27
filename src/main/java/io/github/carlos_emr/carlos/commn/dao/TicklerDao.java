@@ -84,10 +84,11 @@ public interface TicklerDao extends AbstractDao<Tickler> {
     /**
      * Loads the tickler row under a pessimistic write lock, so that two requests changing the
      * same tickler's attachments run one after the other inside their transactions. Callers
-     * must hold an active transaction.
+     * must hold an active transaction. An instance the persistence context already holds is read
+     * again and loses unsaved changes, as with {@link #findForUpdate(Integer)}.
      *
      * @param ticklerNo Integer tickler identifier
-     * @return Tickler the locked row, or {@code null} when there is no such tickler
+     * @return Tickler the locked row as currently committed, or {@code null} when there is no such tickler
      */
     public Tickler lockForAttachmentSync(Integer ticklerNo);
 

@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
@@ -56,9 +57,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
@@ -161,24 +162,18 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
 
             // Preserve the order of universal, diagnosis and program links, including duplicates.
             flowsheets.removeIf(name -> !canReadFlowsheet(loggedInInfo, name, patient));
-            Set<String> disabled = flowsheetDao.findDisabledNames(flowsheets);
+            flowsheets.removeAll(flowsheetDao.findDisabledNames(flowsheets));
             for (String flowsheetName : flowsheets) {
-                if (disabled.contains(flowsheetName)) {
-                    continue;
+                Dao.addItem(flowsheetItem(bean, request, flowsheetName, config.getDisplayName(flowsheetName)));
+            }
+
+            // After them the flowsheets made for this patient or this provider only. The configuration leaves out
+            // those that are switched off and the one that already opens under a link above.
+            for (MeasurementFlowSheet scoped : config.getScopedFlowsheets(loggedInInfo.getLoggedInProviderNo(),
+                    Integer.valueOf(bean.demographicNo), new HashSet<>(flowsheets))) {
+                if (scoped.isTriggeredBy(dxCodes) && canReadFlowsheet(loggedInInfo, scoped.getName(), patient)) {
+                    Dao.addItem(flowsheetItem(bean, request, scoped.getName(), scoped.getDisplayName()));
                 }
-                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                String dispname = config.getDisplayName(flowsheetName);
-                winName = flowsheetName + bean.demographicNo;
-                hash = Math.abs(winName.hashCode());
-                url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath()
-                        + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no="
-                        + Encode.forUriComponent(bean.demographicNo) + "&template="
-                        + Encode.forUriComponent(flowsheetName) + "');return false;";
-                item.setLinkTitle(dispname);
-                dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                item.setTitle(SafeEncode.forHtmlContent(dispname));
-                item.setURL(url);
-                Dao.addItem(item);
             }
 
             MeasurementGroupStyleDao groupDao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
@@ -285,6 +280,20 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
         } else tmp = str;
 
         return tmp;
+    }
+
+    private static NavBarDisplayDAO.Item flowsheetItem(EctSessionBean bean, HttpServletRequest request,
+                                                       String flowsheetName, String title) {
+        NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+        int hash = Math.abs((flowsheetName + bean.demographicNo).hashCode());
+        item.setLinkTitle(title);
+        item.setTitle(SafeEncode.forHtmlContent(
+                StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));
+        item.setURL("popupPage(700,1000,'" + hash + "','" + request.getContextPath()
+                + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no="
+                + Encode.forUriComponent(bean.demographicNo) + "&template="
+                + Encode.forUriComponent(flowsheetName) + "');return false;");
+        return item;
     }
 
     private boolean canReadFlowsheet(LoggedInInfo loggedInInfo, String flowsheetName, String patient) {

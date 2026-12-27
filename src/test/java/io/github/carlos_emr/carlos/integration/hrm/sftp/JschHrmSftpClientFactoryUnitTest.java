@@ -27,7 +27,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -50,13 +49,16 @@ class JschHrmSftpClientFactoryUnitTest {
     }
 
     @Test
-    void shouldKeepDirectoryAndLimit_whenAnOlderClientUsesTheDefaultListingMethod() throws HrmSftpException {
+    void shouldSkipRetainedFilesBeforeApplyingTheLimit_whenAnOlderClientUsesTheDefaultListingMethod()
+            throws HrmSftpException {
         var legacy = mock(HrmSftpClient.class, CALLS_REAL_METHODS);
+        var retained = new HrmRemoteFile("retained.enc", 24, 999);
         var entry = new HrmRemoteFile("synthetic.enc", 25, 1000);
-        when(legacy.listFiles("/synthetic", 3)).thenReturn(List.of(entry));
+        var later = new HrmRemoteFile("later.enc", 26, 1001);
+        when(legacy.listFiles("/synthetic", Integer.MAX_VALUE)).thenReturn(List.of(retained, entry, later));
 
-        assertThat(legacy.listFiles("/synthetic", 3, Set.of("a".repeat(64)))).containsExactly(entry);
-        verify(legacy).listFiles("/synthetic", 3);
+        assertThat(legacy.listFiles("/synthetic", 1, retained::equals)).containsExactly(entry);
+        verify(legacy).listFiles("/synthetic", Integer.MAX_VALUE);
     }
 
     private static void assertDisconnected(HrmSftpClient client) {

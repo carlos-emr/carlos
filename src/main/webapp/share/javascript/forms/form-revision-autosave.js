@@ -114,6 +114,12 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         };
     }
 
+    // Print waits for a timed receipt. Compare the same controls as the receipt,
+    // including deliberate choice changes and excluding unconfirmed display hints.
+    hasUnsavedEntries() {
+        return this.saving || this.hasEdits();
+    }
+
     reportBlocked() {
         if (this.actionPending()) return true;
         return (this.demographicsRefreshed || this.hasEdits()) && !window.confirm(this.formElement.dataset.savedReport);
@@ -181,6 +187,15 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             }
             return true;
         }
+        if (this.captureRevision && request.status === 422) {
+            // Validation rejected this revision before persistence. Let the user correct it.
+            this.pauseUntilEdit();
+            this.saving = false;
+            this.changed = true;
+            this.announce(this.formElement.dataset.failedSave);
+            this.requestFinished(false);
+            return true;
+        }
         if (this.captureRevision && request.status === 503) {
             const notice = SavedFormRevision.failure(request);
             if (notice) {
@@ -210,8 +225,9 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             const detail = this.changed ? '. New changes are still unsaved.' : '';
             this.setMessageDivs(`Autosaved at ${this.lastSavedTime}${detail}${reloadWarning}`);
         } catch {
-            this.timedFailure();
+            return this.timedFailure();
         }
+        this.requestFinished(true);
     }
 
     // The timed query uses formname. A visit redisplayed after Save instead
@@ -243,6 +259,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         this.changed = true;
         this.saving = false;
         this.announce(this.saveBlocked);
+        this.requestFinished(false);
     }
 
     // Manual requests use the existing form action and the CSRF-aware CARLOS transport.

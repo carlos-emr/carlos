@@ -29,17 +29,16 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.io.IOException;
+import java.util.ResourceBundle;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -49,9 +48,6 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 public class EctConAddDepartment2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
-
-
-    private static final Logger logger = MiscUtils.getLogger();
 
     private DepartmentDao DepartmentDao = SpringUtils.getBean(DepartmentDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -71,29 +67,31 @@ public class EctConAddDepartment2Action extends ActionSupport {
             return NONE;
         }
 
-        Department Department = null;
-
         int whichType = this.getWhichType();
-        if (whichType == 1) //create
-        {
-            Department = new Department();
-            populateFields(Department);
-            DepartmentDao.persist(Department);
-
-        } else if (whichType == 2) // update
-        {
-            request.setAttribute("upd", true);
-
-            Integer id = Integer.parseInt(this.getId());
-            Department = DepartmentDao.find(id);
-            populateFields(Department);
-            DepartmentDao.merge(Department);
-
-        } else {
-            logger.error("missed a case, whichType=" + whichType);
+        if (whichType != 1 && whichType != 2) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
+        boolean editing = whichType == 2;
+        if (editing) request.setAttribute("upd", true);
+        Department Department = editing ? DepartmentDao.find(Integer.valueOf(getId())) : new Department();
+        if (Department == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        // The lists show the name as the link to edit an entry, so one without a name cannot be opened again.
+        if (getName() == null || getName().isBlank()) {
+            addActionError(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
+            return SUCCESS;
+        }
+        populateFields(Department);
+        if (editing) DepartmentDao.merge(Department);
+        else DepartmentDao.persist(Department);
 
         this.resetForm();
+        // An emptied form that still names this entry would store its empty boxes on the next Update.
+        if (editing) return "edited";
 
         String added = "" + Department.getName();
         request.setAttribute("Added", added);

@@ -354,6 +354,30 @@ public class ProviderLabRoutingJpaDao
      */
     @Override
     @SuppressWarnings("unchecked")
+    @NativeSql({"providerLabRouting", "mdsMSH", "mdsPID", "mdsPV1", "mdsZFR", "mdsOBR", "mdsZRG"})
+    public List<Object[]> findMdsResultResultDataByLabNo(Integer labNo) {
+        Query query = entityManager.createNativeQuery(
+                "SELECT plr.lab_no, MAX(msh.messageConID), MAX(plr.status), MAX(pid.patientName), "
+                        + "MAX(pid.healthNumber), MAX(pid.sex), MAX(zfr.abnormalFlag), MAX(msh.dateTime), "
+                        + "MAX(obr.quantityTiming), MAX(pv1.refDoctor), MIN(zfr.reportFormStatus), "
+                        + "MAX(zrg.reportGroupDesc) "
+                        + "FROM providerLabRouting plr "
+                        + "LEFT JOIN mdsMSH msh ON msh.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsPID pid ON pid.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsPV1 pv1 ON pv1.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsZFR zfr ON zfr.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsOBR obr ON obr.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsZRG zrg ON zrg.segmentID = plr.lab_no "
+                        + "WHERE plr.lab_type = 'MDS' AND plr.lab_no = :labNo GROUP BY plr.lab_no");
+        query.setParameter("labNo", labNo);
+        return query.getResultList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @SuppressWarnings("unchecked")
     @NativeSql({
         "patientLabRouting", "providerLabRouting", "mdsMSH", "mdsPID", "mdsPV1", "mdsZFR", "mdsOBR", "mdsZRG"
     })

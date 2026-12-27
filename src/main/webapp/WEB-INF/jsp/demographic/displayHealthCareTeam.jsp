@@ -61,7 +61,8 @@
         if (!StringUtils.isBlank(demographicNoString)) {
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
-            demographicContacts = Contact2Action.getDemographicContacts(demographic);
+            // Family and other personal contacts are kept in Manage Contacts, not in the team.
+            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = specialtyDao.findAll();
         }

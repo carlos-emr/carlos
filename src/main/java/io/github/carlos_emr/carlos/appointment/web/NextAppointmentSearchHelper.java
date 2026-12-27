@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.appointment.web;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -49,6 +52,8 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleShiftLoader;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -160,6 +165,10 @@ public class NextAppointmentSearchHelper {
             logger.warn("no schedule found for providers " + providerNo + " on day " + day);
             return results;
         }
+        // A day marked as not worked keeps its template, but the schedule offers nothing on it.
+        if (!ScheduleShiftLoader.available(sd)) {
+            return results;
+        }
         //we have a schedule..lets check what template to use
         String templateName = sd.getHour();
         ScheduleTemplate template = null;
@@ -226,6 +235,9 @@ public class NextAppointmentSearchHelper {
                         templateCodeCache.put(slot, scheduleTemplateCodeDao.getByCode(slot));
                     }
                     ScheduleTemplateCode stc = templateCodeCache.get(slot);
+                    if (stc != null && !bookableOn(stc, ScheduleWallClock.localDate(day))) {
+                        continue;
+                    }
                     if (stc != null && stc.getDuration() != null && !stc.getDuration().isEmpty()) {
                         try {
                             duration = Integer.parseInt(stc.getDuration());
@@ -258,28 +270,46 @@ public class NextAppointmentSearchHelper {
     }
 
     /**
+     * Whether a slot's code can be booked on a day, by the rule the schedule applies when a slot is
+     * clicked: a same-day code on the day itself, a same-week code less than a week ahead. A code
+     * that only asks for a confirmation stays bookable, as it is there.
+     */
+    private static boolean bookableOn(ScheduleTemplateCode code, LocalDate day) {
+        LocalDate now = LocalDate.now();
+        return switch (code.getConfirm() == null ? "" : code.getConfirm()) {
+            case "Day" -> day.equals(now);
+            case "Wk" -> day.isBefore(now.plusDays(7));
+            default -> true;
+        };
+    }
+
+    /**
      * Checks whether a time slot is available by comparing against existing appointments.
      *
      * @param date          the proposed appointment start date/time
      * @param duration      the appointment duration in minutes
-     * @param appointments  pre-loaded list of existing appointments for this provider/day
+     * @param appointments  pre-loaded list of existing appointments for this provider/day, with the
+     *                      visits of the day before that run past midnight
      * @return true if the slot is available (no overlapping appointments)
      */
     private static boolean checkAvailability(Date date, int duration, List<Appointment> appointments) {
         Calendar cal = Calendar.getInstance();
         cal.setTime(date);
-        Date startTime = cal.getTime();
+        LocalDateTime startTime = wallClock(cal);
         cal.add(Calendar.MINUTE, (duration - 1));
-        Date endTime = cal.getTime();
+        LocalDateTime endTime = wallClock(cal);
 
         for (Appointment a : appointments) {
-            Date apptStartDate = fixDate(date, a.getStartTime());
-            Date apptEndDate = fixDate(date, a.getEndTime());
-
-            if (endTime.before(apptStartDate)) {
+            ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(startTime.toLocalDate(),
+                    ScheduleWallClock.localDate(a.getAppointmentDate()),
+                    ScheduleWallClock.localTime(a.getStartTime()), ScheduleWallClock.localTime(a.getEndTime())).orElse(null);
+            if (taken == null) { // none of it is on this day
                 continue;
             }
-            if (startTime.after(apptEndDate)) {
+            if (endTime.isBefore(taken.start())) {
+                continue;
+            }
+            if (!startTime.isBefore(taken.end())) {
                 continue;
             }
             return false;
@@ -288,15 +318,7 @@ public class NextAppointmentSearchHelper {
         return true;
     }
 
-    private static Date fixDate(Date day, Date time) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(day);
-        Calendar acal = Calendar.getInstance();
-        acal.setTime(time);
-        cal.set(Calendar.HOUR_OF_DAY, acal.get(Calendar.HOUR_OF_DAY));
-        cal.set(Calendar.MINUTE, acal.get(Calendar.MINUTE));
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        return cal.getTime();
+    private static LocalDateTime wallClock(Calendar cal) {
+        return LocalDateTime.ofInstant(cal.toInstant(), ZoneId.systemDefault());
     }
 }

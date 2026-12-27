@@ -22,8 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
@@ -32,7 +33,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -42,11 +43,10 @@ import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code POST /ereferral/revokeRequest}: POST-only clinician mutator revoking an eReferral or
- * eConsult and executing mandatory atomic PHI erasure ({@code _con w} or {@code _ereferral w}).
+ * eConsult and executing mandatory atomic PHI erasure ({@code _con w}).
  *
  * @since 2026-12-21
  */
@@ -54,11 +54,11 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    private transient CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralRevocationService revocationService;
-    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
 
@@ -71,13 +71,6 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.revocationService = Objects.requireNonNull(revocationService, "revocationService");
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-    }
-
-    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
     }
 
     @StrutsParameter
@@ -116,34 +109,40 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
-                || !SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
-                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic/_con)");
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager,
+                        loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic)");
         }
-        if (entity.isRevoked()) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+        if (!SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
 
-        var receipt = revocationService.revokeAndErasePhi(
-                serviceRequestId, providerNo, null, UUID.randomUUID().toString(), true);
+        if (entity.isRevoked()) {
+            redirect(request, response, "/ereferral/viewDetail?serviceRequestId="
+                    + SafeEncode.forUriComponent(serviceRequestId));
+            return NONE;
+        }
+        EReferralRevocationService.RevocationReceipt receipt = revocationService.revokeAndErasePhi(
+                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
+
+        // The details page says that the partner does not know, so that the clinician can tell them.
         if (!receipt.found()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-
-        redirectToWorkqueue(request, response);
+        redirect(request, response, receipt.partnerNotTold()
+                ? "/ereferral/viewDetail?serviceRequestId=" + SafeEncode.forUriComponent(serviceRequestId)
+                : "/ereferral/viewWorkqueue");
         return NONE;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "Same-application context-relative redirect to fixed workqueue route validated by RedirectValidationUtils")
-    private static void redirectToWorkqueue(HttpServletRequest request, HttpServletResponse response)
+            justification = "Same-application context-relative redirect to a fixed route, with the checked referral id as its only value, validated by RedirectValidationUtils")
+    private static void redirect(HttpServletRequest request, HttpServletResponse response, String route)
             throws IOException {
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        String target = ctx + "/ereferral/viewWorkqueue";
+        String target = ctx + route;
         if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
@@ -152,11 +151,8 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
         response.setHeader("Location", target);
     }
 
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 }

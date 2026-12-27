@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/Episode2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 87,
-    "lines": 83.91,
-    "instructions": 80.91,
-    "branches": 73.4,
-    "sourceBlob": "606622ac690f751e6db03873f97c10ac02522e20"
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a25a77c8f4a6d5116435fc3c32a38be1e434279a"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

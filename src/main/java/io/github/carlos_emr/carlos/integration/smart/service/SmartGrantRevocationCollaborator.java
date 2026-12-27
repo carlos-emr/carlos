@@ -319,6 +319,7 @@ public class SmartGrantRevocationCollaborator {
             return action.getAsInt();
         }
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         for (int attempt = 1; ; attempt++) {
             try {

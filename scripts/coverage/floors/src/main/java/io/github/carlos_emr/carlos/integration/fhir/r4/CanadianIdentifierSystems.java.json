@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/CanadianIdentifierSystems.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
-    "lines": 64.28571428571429,
-    "instructions": 84.04907975460122,
-    "branches": 59.375,
-    "sourceBlob": "3e5f9cfcf8f978b54e888aeeb0fe889688d58a79"
+    "lines": 66.66666666666667,
+    "instructions": 84.61538461538461,
+    "branches": 61.76470588235294,
+    "sourceBlob": "460cb31e0a91f44b1b0fe2114ea2a1fe789f63aa"
   },
-  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

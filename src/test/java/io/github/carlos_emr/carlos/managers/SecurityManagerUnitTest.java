@@ -23,11 +23,15 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -343,18 +347,71 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should return false when policy is 0 (disabled)")
         void shouldReturnFalse_whenPolicyDisabled() {
-            CarlosProperties mockProperties = mock(CarlosProperties.class);
-            when(mockProperties.getProperty("password.pastPasswordsToNotUse", "0")).thenReturn("0");
             Security sec = createValidSecurity(1, "111", "user1", "currentHash");
             when(mockSecurityDao.getByProviderNo("111")).thenReturn(sec);
 
-            try (MockedStatic<CarlosProperties> carlosPropertiesMock = mockStatic(CarlosProperties.class)) {
-                carlosPropertiesMock.when(CarlosProperties::getInstance).thenReturn(mockProperties);
-
+            try (MockedStatic<CarlosProperties> properties = configuredHistory("0")) {
                 boolean result = manager.checkPasswordAgainstPrevious("newPassword", "111");
 
                 assertThat(result).isFalse();
             }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " ", "no", "-1", "5 passwords", "2147483648"})
+        @DisplayName("should let a password change through and name the setting when it holds no usable number")
+        void shouldSkipTheHistoryAndWarn_whenTheSettingIsNoUsableNumber(String configured) {
+            when(mockSecurityDao.getByProviderNo("111"))
+                    .thenReturn(createValidSecurity(1, "111", "user1", "currentHash"));
+
+            try (MockedStatic<CarlosProperties> properties = configuredHistory(configured);
+                    LogCapture logs = LogCapture.forLogger(PasswordPolicy.class)) {
+                assertThat(manager.checkPasswordAgainstPrevious("newPassword", "111")).isFalse();
+
+                assertThat(logs.messages()).singleElement().asString()
+                        .contains("password.pastPasswordsToNotUse");
+            }
+            verifyNoInteractions(mockSecurityArchiveDao);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0 ", " 0", "0\t"})
+        @DisplayName("should read a padded 0 as switched off")
+        void shouldSkipTheHistory_whenTheSettingIsAPaddedZero(String configured) {
+            when(mockSecurityDao.getByProviderNo("111"))
+                    .thenReturn(createValidSecurity(1, "111", "user1", "currentHash"));
+
+            try (MockedStatic<CarlosProperties> properties = configuredHistory(configured);
+                    LogCapture logs = LogCapture.forLogger(PasswordPolicy.class)) {
+                assertThat(manager.checkPasswordAgainstPrevious("newPassword", "111")).isFalse();
+
+                assertThat(logs.messages()).isEmpty();
+            }
+            verifyNoInteractions(mockSecurityArchiveDao);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"5", "5 ", " 5\t"})
+        @DisplayName("should refuse an earlier password when the number is padded")
+        void shouldFindTheEarlierPassword_whenTheSettingIsPadded(String configured) {
+            when(mockSecurityDao.getByProviderNo("111"))
+                    .thenReturn(createValidSecurity(1, "111", "user1", manager.encodePassword("FAKE-current-1")));
+            when(mockSecurityArchiveDao.findPreviousPasswordsByProviderNo("111", 5))
+                    .thenReturn(List.of(manager.encodePassword("FAKE-earlier-1")));
+
+            try (MockedStatic<CarlosProperties> properties = configuredHistory(configured)) {
+                assertThat(manager.checkPasswordAgainstPrevious("FAKE-earlier-1", "111")).isTrue();
+                assertThat(manager.checkPasswordAgainstPrevious("FAKE-another-1", "111")).isFalse();
+            }
+        }
+
+        /** The clinic's settings file with this text after {@code password.pastPasswordsToNotUse=}. */
+        private MockedStatic<CarlosProperties> configuredHistory(String configured) {
+            CarlosProperties clinic = mock(CarlosProperties.class);
+            when(clinic.getProperty("password.pastPasswordsToNotUse")).thenReturn(configured);
+            MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(clinic);
+            return properties;
         }
     }
 

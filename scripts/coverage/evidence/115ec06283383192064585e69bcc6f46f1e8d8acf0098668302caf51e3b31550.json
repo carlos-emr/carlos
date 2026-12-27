@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3e232efaf83db9a33870422e57b59e398e42b42a",
+  "comparisonSha256": "359db261c600a2115986ce2e133cb835eff1e6ab66f81b180f346e389f05d37f",
+  "baselineCommit": "ce0ebe923a2d454a5f29fc24478f5c7aae251dff",
+  "baselineSourceTree": "3e232efaf83db9a33870422e57b59e398e42b42a",
+  "baselineReportSha256": "ecb1cccb732c28e9c794ed8dc507e5d151473e7439449dce476dc258d46e949a",
+  "baselineLane": "Local JaCoCo run at ce0ebe923a (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS identity, search, ingestion, lab copies, conversion and parsing and a rerun of the complete resolver class with missing identity cases. Merged both passing JaCoCo sessions using ExecFileLoader before mvn jacoco:report. Focused run for #7555 across 9 test classes. Counts and hashes retain only the latest full report per class (1 superseded reports). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 535,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.OlisPostMergeReviewFixesUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7ConverterUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest"
+  ],
+  "baselineTestReportsSha256": "77d9a9e42d59dfaee7560e5642eb38927a138253729ee97739369f6ccce13731",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientIdentity.java": {
+      "lines": 100.0,
+      "instructions": 98.53862212943632,
+      "branches": 87.25490196078431,
+      "sourceBlob": "271a0a982977f28d173e56d0b960b73efa6b6a69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ccf147a2622c59ff9d8a9724e5650fafdd2afa1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirBundleParser.java": {
+      "lines": 89.24387646432375,
+      "instructions": 89.51864971869139,
+      "branches": 72.22222222222223,
+      "sourceBlob": "105a7ee94e69d0d1bca2a62137f959308473b0c7"
+    }
+  }
+}

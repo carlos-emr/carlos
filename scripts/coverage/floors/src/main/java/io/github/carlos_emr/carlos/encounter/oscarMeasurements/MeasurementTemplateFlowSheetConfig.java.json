@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 597,
-    "lines": 59.79,
-    "instructions": 59.69,
-    "branches": 53.19,
-    "sourceBlob": "efca8f16e33fc561b73b78e43da1188006496291"
+    "executableLines": 179,
+    "lines": 93.29608938547486,
+    "instructions": 95.29964747356051,
+    "branches": 88.88888888888889,
+    "sourceBlob": "0534cde1da3ca3316b176b80bacef8a3eac52039"
   },
-  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

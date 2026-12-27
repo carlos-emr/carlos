@@ -56,6 +56,9 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 public class ViewBillingPreferences2Action
         extends ActionSupport {
+    /** The "Neither" choice of the default referral type. */
+    private static final int REFERRAL_NEITHER = 3;
+
     HttpServletRequest servletRequest = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -86,11 +89,11 @@ public class ViewBillingPreferences2Action
         this.setInvoicePayeeDisplayClinicInfo(propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_display_clinic, this.getProviderNo()).isEmpty() || propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.invoice_payee_display_clinic, this.getProviderNo()));
 
         BillingPreference pref = dao.getUserBillingPreference(this.getProviderNo());
-        //If the user doesn't have a BillingPreference record create one
+        // Only Save stores a record: the bill form takes its default referral type from it. Until then the page shows
+        // what applies without one, which is no referral type.
         if (pref == null) {
             pref = new BillingPreference();
-            pref.setProviderNo(this.getProviderNo());
-            dao.saveUserPreferences(pref);
+            pref.setReferral(REFERRAL_NEITHER);
         }
         BillingFormData billform = new BillingFormData();
         ArrayList billingFormList = new ArrayList<>();

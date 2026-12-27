@@ -34,6 +34,8 @@
 
 
 
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -211,6 +213,8 @@
                     function (data) {
                         <c:set var="__enc_7"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                         location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor?id=<carlos:encode value='${__enc_7}' context="javaScript"/>';
+                    }).fail(function () {
+                        document.getElementById('save-error').hidden = false;
                     });
             }
 
@@ -262,6 +266,7 @@
     <body>
     <h2>Flowsheet Item Editor</h2>
     <br/>
+    <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.itemSaveError"/></p>
     <form name="theForm" id="theForm">
         <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
@@ -294,6 +299,7 @@
                     <select id="validations" name="validations">
                         <option value="">Select Below</option>
                     </select>
+                    <br/><small><fmt:message key="flowsheet.validationNote"/></small>
                 </td>
             </tr>
             <tr>

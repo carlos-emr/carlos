@@ -24,13 +24,19 @@ public class SpecialistContactEditPersister {
 
     @Transactional
     public ProfessionalSpecialist update(LoggedInInfo info, ProfessionalContact contact, String expectedVersion) {
-        return update(info, contact, expectedVersion, null);
+        return update(info, contact, expectedVersion, null, null);
     }
 
-    /** Compare posted controls under the same row lock as the editor's optimistic version check. */
+    /**
+     * Compare posted controls under the same row lock as the editor's optimistic version check.
+     *
+     * @param shownRole the role the editor showed as the specialty of a member of one patient's team, or null
+     *                  when the specialist was edited outside a team. The directory serves every patient, so its
+     *                  specialty follows the edit only when it was the value shown; another one was never on screen.
+     */
     @Transactional
     public ProfessionalSpecialist update(LoggedInInfo info, ProfessionalContact contact, String expectedVersion,
-                                         jakarta.servlet.http.HttpServletRequest request) {
+                                         jakarta.servlet.http.HttpServletRequest request, String shownRole) {
         if (!security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -49,7 +55,11 @@ public class SpecialistContactEditPersister {
         } else {
             var phones = DemographicContactCreator.specialistPhones(request, current);
             var checked = phones.requireValid();
-            phones.save(checked, () -> DemographicContactCreator.copySpecialistDetails(info, contact, current), current::getId);
+            String specialty = current.getSpecialtyType();
+            phones.save(checked, () -> {
+                DemographicContactCreator.copySpecialistDetails(info, contact, current);
+                if (shownRole != null && !shownRole.equals(specialty)) current.setSpecialtyType(specialty);
+            }, current::getId);
         }
         updated.setLastUpdated(new Date());
         entityManager.flush();

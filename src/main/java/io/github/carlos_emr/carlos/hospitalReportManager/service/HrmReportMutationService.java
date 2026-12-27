@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -40,9 +41,12 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentCommen
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome.AssignedProviderSummary;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.text.SimpleDateFormat;
@@ -50,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.function.Function;
 import org.apache.logging.log4j.Logger;
@@ -60,10 +65,10 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Executes all 11 inline Hospital Report Manager (HRM) viewer mutations inside explicit
+ * Executes all 12 inline Hospital Report Manager (HRM) viewer mutations inside explicit
  * {@link TransactionDefinition#ISOLATION_READ_COMMITTED} transactions after acquiring a
  * {@link HRMDocumentDao#findForUpdate(int)} lock and verifying {@link HRMReportAccess}
- * inside the lock.
+ * inside the lock. Each change writes its audit row in the same transaction ({@link HrmReportAudit}).
  *
  * @since 2026-12-19
  */
@@ -84,11 +89,13 @@ public class HrmReportMutationService {
     private final HRMDocumentCommentDao hrmDocumentCommentDao;
     private final HRMCategoryDao hrmCategoryDao;
     private final HrmReportSubClassAssignmentRepository subClassAssignmentRepository;
+    private final HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository;
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final HrmProviderRoutingService hrmProviderRoutingService;
     private final MrpRoutingService mrpRoutingService;
     private final PlatformTransactionManager transactionManager;
+    private final HrmReportAudit audit;
 
     /**
      * Constructs the mutation service with injected repositories, services, and transaction manager.
@@ -102,6 +109,7 @@ public class HrmReportMutationService {
             HRMDocumentCommentDao hrmDocumentCommentDao,
             HRMCategoryDao hrmCategoryDao,
             HrmReportSubClassAssignmentRepository subClassAssignmentRepository,
+            HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository,
             DemographicDao demographicDao,
             ProviderDao providerDao,
             HrmProviderRoutingService hrmProviderRoutingService,
@@ -114,11 +122,13 @@ public class HrmReportMutationService {
         this.hrmDocumentCommentDao = hrmDocumentCommentDao;
         this.hrmCategoryDao = hrmCategoryDao;
         this.subClassAssignmentRepository = subClassAssignmentRepository;
+        this.facilitySubClassRuleRepository = facilitySubClassRuleRepository;
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.hrmProviderRoutingService = hrmProviderRoutingService;
         this.mrpRoutingService = mrpRoutingService;
         this.transactionManager = transactionManager;
+        this.audit = new HrmReportAudit(hrmDocumentToDemographicDao, hrmDocumentToProviderDao, hrmDocumentDao);
     }
 
     /**
@@ -140,15 +150,13 @@ public class HrmReportMutationService {
             return HrmReportMutationOutcome.failSignOff(403, MSG_ACCESS_DENIED);
         }
         return runLocked(actor, reportId.intValue(), true, locked -> {
-            Date now = new Date();
-            int cleared = hrmProviderRoutingService.setSignedOff(
-                    reportId.intValue(), providerNo, signedOff.intValue(), now);
-            Integer parentId = locked.getParentReport();
-            if (signedOff.intValue() == 1 && parentId != null && parentId.intValue() > 0
-                    && parentId.intValue() != reportId.intValue()) {
-                cleared += hrmProviderRoutingService.setSignedOff(
-                        parentId.intValue(), providerNo, 1, now);
-            }
+            // A sign-off belongs to the version the provider reviewed. The Inbox leaves out the versions
+            // it replaces, so they are not signed here: that would record a review nobody made.
+            boolean signing = signedOff.intValue() == 1;
+            int cleared = audit.recordRouting(actor, signing ? LogConst.REVIEWED : LogConst.UPDATE, reportId.intValue(),
+                    signing ? "signed off" : "sign-off withdrawn",
+                    () -> hrmProviderRoutingService.setSignedOff(
+                            reportId.intValue(), providerNo, signedOff.intValue(), new Date()));
             return HrmReportMutationOutcome.okSignOff(cleared);
         });
     }
@@ -166,10 +174,32 @@ public class HrmReportMutationService {
         if (providerDao == null || providerDao.getProvider(providerNo) == null) {
             return HrmReportMutationOutcome.fail(400, "Provider not found");
         }
+        String actorProviderNo = actor != null ? actor.getLoggedInProviderNo() : null;
         return runLocked(actor, reportId.intValue(), false, locked -> {
-            hrmProviderRoutingService.assignProvider(reportId.intValue(), providerNo);
-            return HrmReportMutationOutcome.okProvidersUpdated(loadAssignedProviderSummaries(reportId.intValue()));
+            audit.recordRouting(actor, LogConst.UPDATE, reportId.intValue(), "provider " + providerNo + " assigned",
+                    () -> hrmProviderRoutingService.assignProvider(reportId.intValue(), providerNo, actorProviderNo));
+            return providersUpdated(locked, reportId.intValue());
         });
+    }
+
+    /**
+     * Takes the report off the unclaimed list when no provider needs the copy of a recipient CARLOS does not know.
+     */
+    public HrmReportMutationOutcome dismissUnknownRecipients(LoggedInInfo actor, String rawReportId) {
+        Integer reportId = parsePositiveInt(rawReportId);
+        if (reportId == null) {
+            return HrmReportMutationOutcome.fail(400, MSG_INVALID_REPORT);
+        }
+        return runLocked(actor, reportId.intValue(), false, locked ->
+                audit.recordRouting(actor, LogConst.UPDATE, reportId.intValue(), "unknown recipients dismissed",
+                        () -> hrmProviderRoutingService.dismissUnknownRecipients(reportId.intValue())
+                                ? providersUpdated(locked, reportId.intValue())
+                                : HrmReportMutationOutcome.fail(400, "Assign the report to a provider first")));
+    }
+
+    private HrmReportMutationOutcome providersUpdated(HRMDocument locked, int reportId) {
+        return HrmReportMutationOutcome.okProvidersUpdated(
+                loadAssignedProviderSummaries(reportId), !HrmUnmatchedProviders.names(locked).isEmpty());
     }
 
     /**
@@ -192,18 +222,24 @@ public class HrmReportMutationService {
                     || !Integer.valueOf(reportId).equals(verifiedMapping.getHrmDocumentId())) {
                 return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
             }
-            hrmDocumentToProviderDao.deleteByRoutingId(mappingId);
-            List<HRMDocumentToProvider> remaining = hrmDocumentToProviderDao.findByHrmDocumentId(reportId);
-            if (remaining == null || remaining.isEmpty()) {
-                HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
-                unclaimed.setHrmDocumentId(reportId);
-                unclaimed.setProviderNo(HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO);
-                unclaimed.setSignedOff(0);
-                unclaimed.setViewed(0);
-                hrmDocumentToProviderDao.persist(unclaimed);
-            }
-            return HrmReportMutationOutcome.okProvidersUpdated(loadAssignedProviderSummaries(reportId));
+            return audit.recordRouting(actor, LogConst.UPDATE, reportId,
+                    "provider " + verifiedMapping.getProviderNo() + " removed",
+                    () -> removeRoute(locked, reportId, mappingId));
         });
+    }
+
+    private HrmReportMutationOutcome removeRoute(HRMDocument locked, int reportId, Integer mappingId) {
+        hrmDocumentToProviderDao.deleteByRoutingId(mappingId);
+        List<HRMDocumentToProvider> remaining = hrmDocumentToProviderDao.findByHrmDocumentId(reportId);
+        if (remaining == null || remaining.isEmpty()) {
+            HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
+            unclaimed.setHrmDocumentId(reportId);
+            unclaimed.setProviderNo(HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO);
+            unclaimed.setSignedOff(0);
+            unclaimed.setViewed(0);
+            hrmDocumentToProviderDao.persist(unclaimed);
+        }
+        return providersUpdated(locked, reportId);
     }
 
     /**
@@ -228,15 +264,17 @@ public class HrmReportMutationService {
             if (!HRMReportAccess.mayReadPatient(securityInfoManager, actor, patientId.intValue())) {
                 return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
             }
-            hrmDocumentToDemographicDao.deleteByHrmDocumentId(reportId);
-            HRMDocumentToDemographic link = new HRMDocumentToDemographic();
-            link.setHrmDocumentId(reportId);
-            link.setDemographicNo(patientId);
-            link.setTimeAssigned(new Date());
-            hrmDocumentToDemographicDao.merge(link);
-            boolean mrpRouted = mrpRoutingService != null
-                    && mrpRoutingService.routeMatchedHrmToMrp(
-                            reportId.intValue(), patientId, actorProviderNo);
+            boolean mrpRouted = audit.recordFiling(actor, reportId.intValue(), patientId, () -> {
+                hrmDocumentToDemographicDao.deleteByHrmDocumentId(reportId);
+                HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+                link.setHrmDocumentId(reportId);
+                link.setDemographicNo(patientId);
+                link.setTimeAssigned(new Date());
+                hrmDocumentToDemographicDao.merge(link);
+                return mrpRoutingService != null
+                        && mrpRoutingService.routeMatchedHrmToMrp(
+                                reportId.intValue(), patientId, actorProviderNo);
+            });
             List<AssignedProviderSummary> providers = loadAssignedProviderSummaries(reportId.intValue());
             return HrmReportMutationOutcome.okDemographicAssigned(mrpRouted, providers);
         });
@@ -252,10 +290,11 @@ public class HrmReportMutationService {
         }
         String actorProviderNo = actor != null ? actor.getLoggedInProviderNo() : null;
         return runLocked(actor, reportId.intValue(), false, locked -> {
-            hrmDocumentToDemographicDao.deleteByHrmDocumentId(reportId);
-            if (mrpRoutingService != null) {
-                mrpRoutingService.routeMatchedHrmToMrp(reportId.intValue(), null, actorProviderNo);
-            }
+            audit.recordFiling(actor, reportId.intValue(), null, () -> {
+                hrmDocumentToDemographicDao.deleteByHrmDocumentId(reportId);
+                return mrpRoutingService != null
+                        && mrpRoutingService.routeMatchedHrmToMrp(reportId.intValue(), null, actorProviderNo);
+            });
             List<AssignedProviderSummary> providers = loadAssignedProviderSummaries(reportId.intValue());
             return HrmReportMutationOutcome.okDemographicRemoved(providers);
         });
@@ -279,6 +318,14 @@ public class HrmReportMutationService {
             if (target == null || !Integer.valueOf(reportId).equals(target.getHrmDocumentId())) {
                 return HrmReportMutationOutcome.fail(400, "Subclass assignment not found");
             }
+            List<HRMDocumentSubClass> previous = subClassAssignmentRepository.findActiveByDocumentId(reportId);
+            String detail = "active subclass before: " + previous.stream().map(HRMDocumentSubClass::getId).toList()
+                    + "; after: " + subClassId;
+            // The category stored on arrival came from the first sub-class. A category that a person chose stays.
+            Integer category = locked.getHrmCategoryId();
+            boolean mapped = category != null
+                    && previous.stream().anyMatch(former -> category.equals(mappedCategoryId(locked, former)));
+            Integer newCategory = mapped ? mappedCategoryId(locked, target) : category;
             subClassAssignmentRepository.deactivateAllForDocument(reportId);
             try {
                 subClassAssignmentRepository.refresh(target);
@@ -287,14 +334,31 @@ public class HrmReportMutationService {
             }
             target.setActive(true);
             subClassAssignmentRepository.merge(target);
+            if (!Objects.equals(category, newCategory)) {
+                locked.setHrmCategoryId(newCategory);
+                hrmDocumentDao.merge(locked);
+                detail += "; category before: " + category + "; after: " + (newCategory == null ? "none" : newCategory);
+            }
+            audit.recordUpdate(actor, reportId.intValue(), detail);
             return HrmReportMutationOutcome.ok();
         });
     }
 
+    /** The clinic's category for a sub-class of the report, or {@code null} when none is mapped. */
+    private Integer mappedCategoryId(HRMDocument report, HRMDocumentSubClass subClass) {
+        if (facilitySubClassRuleRepository == null) {
+            return null;
+        }
+        HrmFacilitySubClassRule rule = facilitySubClassRuleRepository.findApplicable(
+                report.getClassName(), subClass.getSubClass(), report.getSourceFacility(), subClass.getSubClassMnemonic());
+        return rule == null || rule.getHrmCategory() == null ? null : rule.getHrmCategory().getId();
+    }
+
     /**
      * Detaches a report from its parent/sibling group, safely handling zero and self-parent
-     * links and promoting a remaining child when detaching a root. Locks root and all child
-     * reports in ascending ID order and verifies read authorization on every affected report.
+     * links and promoting a remaining child when detaching a root. The report is marked, since
+     * lists would otherwise still group the two by the report number they share. Locks root and
+     * all child reports in ascending ID order and verifies read authorization on every affected report.
      */
     public HrmReportMutationOutcome makeIndependent(LoggedInInfo actor, String rawReportId) {
         Integer reportId = parsePositiveInt(rawReportId);
@@ -333,10 +397,12 @@ public class HrmReportMutationService {
                     status.setRollbackOnly();
                     return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
                 }
+                locked.setIndependent(true);
                 Integer parent = locked.getParentReport();
                 if (parent != null && parent.intValue() > 0 && parent.intValue() != id) {
                     locked.setParentReport(null);
                     hrmDocumentDao.merge(locked);
+                    audit.recordUpdate(actor, id, "made independent; original report before: " + parent);
                     return HrmReportMutationOutcome.ok();
                 }
                 List<HRMDocument> postLockChildren = hrmDocumentDao.findChildrenOfParent(reportId);
@@ -363,26 +429,28 @@ public class HrmReportMutationService {
                         remainingChildren.add(lockedChild);
                     }
                 }
-                if (parent != null) {
-                    locked.setParentReport(null);
-                    hrmDocumentDao.merge(locked);
-                }
+                locked.setParentReport(null);
+                hrmDocumentDao.merge(locked);
+                audit.recordUpdate(actor, id, "made independent; original report before: none");
                 if (!remainingChildren.isEmpty()) {
                     HRMDocument newRoot = remainingChildren.get(0);
                     newRoot.setParentReport(null);
                     hrmDocumentDao.merge(newRoot);
                     Integer newRootId = newRoot.getId();
+                    audit.recordUpdate(actor, newRootId, "original report before: " + id + "; after: none");
                     for (int i = 1; i < remainingChildren.size(); i++) {
                         HRMDocument sibling = remainingChildren.get(i);
                         sibling.setParentReport(newRootId);
                         hrmDocumentDao.merge(sibling);
+                        audit.recordUpdate(actor, sibling.getId(),
+                                "original report before: " + id + "; after: " + newRootId);
                     }
                 }
                 return HrmReportMutationOutcome.ok();
             });
             return outcome != null ? outcome : HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);
         } catch (RuntimeException failure) {
-            logger.error("HRM report mutation failed", failure);
+            logger.error("HRM report mutation failed: {}", LogSafe.exceptionTrace(failure));
             return HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);
         }
     }
@@ -404,8 +472,10 @@ public class HrmReportMutationService {
             return HrmReportMutationOutcome.fail(400, tooLong);
         }
         return runLocked(actor, reportId.intValue(), false, locked -> {
+            String previous = locked.getDescription() == null ? "" : locked.getDescription();
             locked.setDescription(description);
             hrmDocumentDao.merge(locked);
+            audit.recordUpdate(actor, reportId.intValue(), "description before: " + previous + "; after: " + description);
             return HrmReportMutationOutcome.ok();
         });
     }
@@ -431,6 +501,7 @@ public class HrmReportMutationService {
             comment.setCommentTime(new Date());
             comment.setDeleted(Boolean.FALSE);
             hrmDocumentCommentDao.persist(comment);
+            audit.recordUpdate(actor, reportId.intValue(), "comment " + comment.getId() + " added");
             return HrmReportMutationOutcome.ok();
         });
     }
@@ -455,6 +526,7 @@ public class HrmReportMutationService {
             }
             verified.setDeleted(Boolean.TRUE);
             hrmDocumentCommentDao.merge(verified);
+            audit.recordUpdate(actor, reportId, "comment " + commentId + " deleted");
             return HrmReportMutationOutcome.ok();
         });
     }
@@ -474,8 +546,11 @@ public class HrmReportMutationService {
             if (category == null) {
                 return HrmReportMutationOutcome.fail(400, "HRM category not found");
             }
+            Integer previous = locked.getHrmCategoryId();
             locked.setHrmCategoryId(categoryId);
             hrmDocumentDao.merge(locked);
+            audit.recordUpdate(actor, reportId.intValue(),
+                    "category before: " + (previous == null ? "none" : previous) + "; after: " + categoryId);
             return HrmReportMutationOutcome.ok();
         });
     }
@@ -516,7 +591,7 @@ public class HrmReportMutationService {
             }
             return outcome;
         } catch (RuntimeException failure) {
-            logger.error("HRM report mutation failed", failure);
+            logger.error("HRM report mutation failed: {}", LogSafe.exceptionTrace(failure));
             return signOffShape
                     ? HrmReportMutationOutcome.failSignOff(500, MSG_MUTATION_FAILED)
                     : HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);

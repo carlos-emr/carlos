@@ -28,4 +28,17 @@ class TeleplanCorrectionFormWCBPhoneUnitTest {
             assertThat(data[11]).isEqualTo("5550100");
         }
     }
+
+    @Test
+    void shouldGiveTheHealthNumberAlone_whenTheCardHasNoVersion() {
+        var patient = new Demographic(42, "Synthetic", "Worker");
+        patient.setHin("9000000001");
+        patient.setVer(null);
+        var form = new TeleplanCorrectionFormWCB();
+        form.setDemographicNumber("42");
+        try (var construction = mockConstruction(DemographicData.class, (data, _) ->
+                when(data.getDemographic(null, "42")).thenReturn(patient))) {
+            assertThat(form.getWcb(null, "1.00")[12]).isEqualTo("9000000001");
+        }
+    }
 }

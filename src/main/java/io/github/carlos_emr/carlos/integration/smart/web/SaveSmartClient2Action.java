@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import java.util.Map;
+import java.util.HashMap;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
@@ -155,6 +158,8 @@ public class SaveSmartClient2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+        } catch (SmartClientEntryException refused) {
+            return showAgain(request, response, loggedInInfo, refused);
         } catch (SmartProtocolException invalid) {
             response.sendError(invalid.getHttpStatus());
             return NONE;
@@ -179,5 +184,23 @@ public class SaveSmartClient2Action extends ActionSupport {
         }
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
+    }
+
+    private static final String INVALID = "invalid";
+
+    private String showAgain(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
+        ViewSmartClients2Action.fillPage(request, adminService, loggedInInfo, true);
+        Map<String, String> entries = new HashMap<>();
+        entries.put("clientId", clientId);
+        entries.put("displayName", displayName);
+        entries.put("authMethod", authMethod);
+        entries.put("jwksUri", jwksUri);
+        entries.put("redirectUris", redirectUris);
+        entries.put("allowedScopes", allowedScopes);
+        request.setAttribute("smartClientEntries", entries);
+        request.setAttribute("smartClientErrors", Map.of(refused.getField(), refused.getMessageKey()));
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return INVALID;
     }
 }

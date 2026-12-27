@@ -32,6 +32,8 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HexFormat;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.web.util.WebUtils;
@@ -48,9 +50,17 @@ public final class ChartProgramContext {
     private static final String PREFIX = ChartProgramContext.class.getName() + ".";
     private static final String SIGNING_KEY = PREFIX + "signingKey";
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
-    private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
+    private static final HexFormat HEX = HexFormat.of();
     private static final String REQUEST_CONTEXT = PREFIX + "requestContext";
+    /**
+     * patient_program_nonce_signature, in digits, a to f and underscores only. The web firewall reads
+     * every chart address: random letters or a dot now and then spell a file name or a command on its
+     * lists (".nsr", "mSDB"), and that chart then answers 403. No rule can match these characters.
+     */
+    private static final Pattern TOKEN =
+            Pattern.compile("[1-9][0-9]{0,9}_[0-9]{0,10}_[0-9a-f]{32}_[0-9a-f]{64}");
+    /** The Base64url form of a chart left open across an upgrade; it is still read, never issued. */
+    private static final Pattern FORMER_TOKEN = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}");
     private ChartProgramContext() { }
 
     /**
@@ -134,8 +144,7 @@ public final class ChartProgramContext {
         // the issued token, and neither the nonce nor the token is a program ID.
         byte[] nonce = new byte[16];
         RANDOM.nextBytes(nonce);
-        byte[] payload = (patient + ":" + (chosen == null ? "" : chosen) + ":" + ENCODER.encodeToString(nonce))
-                .getBytes(StandardCharsets.US_ASCII);
+        String payload = patient + "_" + (chosen == null ? "" : chosen) + "_" + HEX.formatHex(nonce);
         String current;
         synchronized (WebUtils.getSessionMutex(session)) {
             Object existing = session.getAttribute(SIGNING_KEY);
@@ -146,7 +155,7 @@ public final class ChartProgramContext {
                 RANDOM.nextBytes(key);
                 session.setAttribute(SIGNING_KEY, key);
             }
-            current = ENCODER.encodeToString(payload) + "." + ENCODER.encodeToString(sign(payload, key));
+            current = payload + "_" + HEX.formatHex(sign(payload.getBytes(StandardCharsets.US_ASCII), key));
             if (chosen == null) session.removeAttribute(PREFIX + patient);
             else BoundedSessionAttributes.put(session, "chartPrograms", PREFIX + patient, chosen);
         }
@@ -268,7 +277,8 @@ public final class ChartProgramContext {
         if (values != null) {
             if (values.length == 0) throw new SecurityException("Missing chart context");
             for (String value : values) {
-                if (value == null || value.length() > 128 || !value.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}")
+                if (value == null || value.length() > 128
+                        || !(TOKEN.matcher(value).matches() || FORMER_TOKEN.matcher(value).matches())
                         || (current != null && !current.equals(value))) {
                     throw new SecurityException("Invalid chart context");
                 }
@@ -298,16 +308,20 @@ public final class ChartProgramContext {
         Object existing = session.getAttribute(SIGNING_KEY);
         if (!(existing instanceof byte[] key)) throw new SecurityException("Unknown chart context");
         try {
-            String[] parts = token.split("\\.", -1);
-            if (parts.length != 2) throw new SecurityException("Invalid chart context");
-            byte[] payload = DECODER.decode(parts[0]);
-            byte[] supplied = DECODER.decode(parts[1]);
+            boolean former = !TOKEN.matcher(token).matches();
+            int signature = token.lastIndexOf(former ? '.' : '_') + 1;
+            String signed = token.substring(0, signature - 1);
+            byte[] payload = former ? Base64.getUrlDecoder().decode(signed) : signed.getBytes(StandardCharsets.US_ASCII);
+            byte[] supplied = former ? Base64.getUrlDecoder().decode(token.substring(signature))
+                    : HEX.parseHex(token.substring(signature));
             if (!MessageDigest.isEqual(sign(payload, key), supplied)) {
                 throw new SecurityException("Invalid chart context");
             }
-            String[] fields = new String(payload, StandardCharsets.US_ASCII).split(":", -1);
-            // Accept existing two-field tokens from an open chart across an upgrade.
-            if ((fields.length != 2 && (fields.length != 3 || !fields[2].matches("[A-Za-z0-9_-]{22}")))
+            String[] fields = new String(payload, StandardCharsets.US_ASCII).split(former ? ":" : "_", -1);
+            // Patient, program and nonce. A former token may have no nonce, or one of 22 characters; the
+            // pattern has checked the nonce of the others.
+            if (fields.length < 2 || fields.length > 3
+                    || (former && fields.length == 3 && !fields[2].matches("[A-Za-z0-9_-]{22}"))
                     || !fields[0].matches("[1-9][0-9]{0,9}")
                     || Integer.parseInt(fields[0]) <= 0
                     || (!fields[1].isEmpty() && !validProgram(fields[1]))) {

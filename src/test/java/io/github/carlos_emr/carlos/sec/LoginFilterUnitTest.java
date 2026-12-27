@@ -623,6 +623,47 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(previous);
         }
 
+        @Test
+        @DisplayName("the schedule page a user signs in to starts the timer, for it may be all that is ever asked for")
+        void shouldStartTimer_forTheFirstSchedulePage() throws Exception {
+            assertThat(filteredTimer(authenticatedRequest())).isTrue();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"GET,,false", "GET,?0,false", "GET,?1,true", "POST,,true"})
+        @DisplayName("a click on another day, a status click or a change of group in the old schedule is the user's own, its refresh is not")
+        void shouldMoveTimer_onlyForWhatTheUserAsksTheSchedulePage(String method, String startedByUser, boolean moves)
+                throws Exception {
+            var request = authenticatedRequest();
+            request.setMethod(method);
+            // Browsers send it with a navigation that a person started, and leave it out of a page's own refresh.
+            if (startedByUser != null) {
+                request.addHeader("Sec-Fetch-User", startedByUser);
+            }
+            var previous = new Date(System.currentTimeMillis() - 30_000);
+            request.getSession(false).setAttribute("last_request_time", previous);
+
+            assertThat(filteredTimer(request)).isTrue();
+
+            assertThat(((Date) request.getSession(false).getAttribute("last_request_time")).after(previous))
+                    .isEqualTo(moves);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/schedule/workspace/poll", "/css/topnav.css", "/provider/ViewSchedulePageJs"})
+        @DisplayName("a poll or a file of a page is never the user's own, whatever the browser says of it")
+        void shouldLeaveTimer_forOtherIgnoredAddresses(String path) throws Exception {
+            var request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            request.addHeader("Sec-Fetch-User", "?1");
+            var previous = new Date(System.currentTimeMillis() - 30_000);
+            request.getSession(false).setAttribute("last_request_time", previous);
+
+            assertThat(filteredTimer(request)).isTrue();
+
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(previous);
+        }
+
         /** Runs an authenticated request through the filter, and tells whether its session has a timer after it. */
         private boolean filteredTimer(MockHttpServletRequest request) throws Exception {
             var chain = new MockFilterChain();
@@ -862,6 +903,34 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        @DisplayName("should tell the heartbeat of a session past the limit that the sign-in is over")
+        void shouldAnswerNoLongerValid_whenSessionPastLimitSendsHeartbeat() throws Exception {
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + "/status/SessionHeartbeat");
+            request.setParameter("autoRefresh", "true");
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 61 * 60_000L);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+            }
+
+            assertThat(response.getRedirectedUrl()).as("a script follows a redirect without noticing").isNull();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).startsWith("application/json");
+            assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false,\"idle\":true}");
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(chain.getRequest()).isNull();
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(lastRequestDate);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"/logoutPage", "/logout", "/index", "/loginfailed"})
         @DisplayName("should let a session past the limit reach the sign-out and sign-in pages, without restarting its timer")
@@ -949,6 +1018,32 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/events", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/move", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/pollEvil", CONTEXT_PATH)).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/css/topnav.css", "/js/any/page.js", "/js/any/page.js.map", "/images/oscar_logo_small.png",
+                "/images/BILLED.GIF", "/images/x.jpg", "/images/x.jpeg", "/images/x.svg", "/favicon.ico", "/images/x.webp",
+                "/webfonts/fa-solid-900.woff2", "/webfonts/x.woff", "/webfonts/x.ttf", "/webfonts/x.eot",
+                "/css/topnav.css;jsessionid=abc", "/csrfguard", "/provider/ViewSchedulePageJs"})
+        @DisplayName("should exempt the files a page is drawn with from the inactivity timer")
+        void shouldExemptPageFiles_fromInactivityTimer(String path) {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/css", "/tickler/gif", "/tickler/ticklerMain;x=.css", "/a.css/ticklerMain",
+                "/documentManager/letter.pdf", "/report/list.html", "/share/page.json", "/csrfguardEvil"})
+        @DisplayName("should count what only looks like a file of a page as user activity")
+        void shouldNotExemptOtherAddresses_fromInactivityTimer(String path) {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should still ask for a sign-in before a file that is not public is served")
+        void shouldRedirectAnonymousRequest_forAFileOffTheTimer() throws ServletException, IOException {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request("GET", CONTEXT_PATH + "/css/topnav.css"), response, new MockFilterChain());
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
         }
 
         @Test

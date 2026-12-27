@@ -50,7 +50,8 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>Enforces the strict gate order: loopback IP-literal check ({@code 403}) &rarr; non-forwarded
  * authentication presence ({@code 401}, without allocating a session) &rarr;
- * {@link PathValidationUtils#validatePathComponent} filename validation ({@code 400}) &rarr;
+ * {@link PathValidationUtils#validatePathComponent} filename validation, for each part of a name with
+ * folders ({@code 400}) &rarr;
  * resource privilege or render-grant check ({@code 403}) &rarr; existence and non-zero-byte check
  * ({@code 404}) &rarr; allowlisted MIME typing with {@code nosniff} and {@code sandbox} CSP on
  * HTML/SVG assets.</p>
@@ -111,8 +112,10 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             // Step 3: Filename validation with direct sanitization assignment (400)
             final String validatedFileName;
             try {
-                validatedFileName = PathValidationUtils.validatePathComponent(
-                        request.getParameter("imagefile"), "imagefile");
+                String requestedName = request.getParameter("imagefile");
+                validatedFileName = EFormAssetResolver.isInSubfolder(requestedName)
+                        ? EFormAssetResolver.validateName(requestedName)
+                        : PathValidationUtils.validatePathComponent(requestedName, "imagefile");
             } catch (FileValidationException | IllegalArgumentException _) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
                         response, HttpServletResponse.SC_BAD_REQUEST, "Invalid imagefile parameter");
@@ -123,6 +126,11 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             if (!isAuthorizedForAsset(loggedInInfo, grant, validatedFileName)) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
                         response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
+
+            if (EFormAssetResolver.isInSubfolder(validatedFileName)) {
+                serveFromSubfolder(validatedFileName, response);
                 return;
             }
 
@@ -143,19 +151,10 @@ public final class EFormRenderAssetServlet extends HttpServlet {
                         response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported asset type");
                 return;
             }
-            String contentType = resolvedType.get();
-
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            if (RequestNegotiation.isHtmlContentType(contentType)
-                    || SVG_CONTENT_TYPE.equalsIgnoreCase(contentType)) {
-                response.setHeader("Content-Security-Policy", "sandbox");
-            }
-            response.setContentType(contentType);
-            response.setHeader(
-                    "Content-Disposition",
-                    "inline; filename=\"" + sanitizeDispositionFilename(validatedFileName) + "\"");
+            setAssetHeaders(response, resolvedType.get(), validatedFileName);
 
             // Step 6: Direct file-open sink alongside PathValidationUtils validation
+            // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- assetFile is the file that DisplayImage2Action.getImageFile confined to the image folder, from a validated single name
             try (InputStream stream = Files.newInputStream(assetFile.toPath())) {
                 stream.transferTo(response.getOutputStream());
             }
@@ -176,6 +175,43 @@ public final class EFormRenderAssetServlet extends HttpServlet {
                     HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Unable to serve eForm asset");
         }
+    }
+
+    /** Step 5 and 6 for a file in a folder of its own: exactly the named one, under the same rules. */
+    private static void serveFromSubfolder(String relativeName, HttpServletResponse response) throws IOException {
+        Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
+        if (contentType.isEmpty()) {
+            EFormRenderLoopbackSupport.sendErrorQuietly(
+                    response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported asset type");
+            return;
+        }
+        Optional<EFormAssetResolver.OpenAsset> found = EFormAssetResolver.openInSubfolder(relativeName);
+        if (found.isEmpty()) {
+            EFormRenderLoopbackSupport.sendErrorQuietly(
+                    response, HttpServletResponse.SC_NOT_FOUND, "Asset not found");
+            return;
+        }
+        try (EFormAssetResolver.OpenAsset asset = found.get()) {
+            if (asset.size() == 0L) {
+                EFormRenderLoopbackSupport.sendErrorQuietly(
+                        response, HttpServletResponse.SC_NOT_FOUND, "Asset not found");
+                return;
+            }
+            setAssetHeaders(response, contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
+            asset.content().transferTo(response.getOutputStream());
+        }
+    }
+
+    private static void setAssetHeaders(HttpServletResponse response, String contentType, String fileName) {
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (RequestNegotiation.isHtmlContentType(contentType)
+                || SVG_CONTENT_TYPE.equalsIgnoreCase(contentType)) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+        }
+        response.setContentType(contentType);
+        response.setHeader(
+                "Content-Disposition",
+                "inline; filename=\"" + sanitizeDispositionFilename(fileName) + "\"");
     }
 
     private static boolean isAuthorizedForAsset(

@@ -435,6 +435,11 @@ public class Fax2Action extends ActionSupport {
             throw e;
         }
 
+        String noteRefusal = Boolean.parseBoolean(coverpage) ? FaxCoverForm.noteRefusal(request, comments) : null;
+        if (noteRefusal != null) {
+            return correctFaxCover(loggedInInfo, entries, noteRefusal);
+        }
+
         TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase(java.util.Locale.ROOT));
 
         // prepareFax already revalidates the eForm's demographic binding immediately before it

@@ -4,6 +4,7 @@
 // Exercise the shipped pad and jQuery in Chromium: a rejected/redirected upload must
 // never become a saved-signature event in a prescription, consultation or eForm.
 const assert = require('node:assert/strict');
+const { placed, browserOnly } = require('./fixtures/eform/signature-position-cases.json');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -45,7 +46,8 @@ assert.doesNotMatch(control, /<%|<fmt:|<c:|\$\{/, 'Unrendered server expression 
       } else if (url.pathname === '/control') {
         await route.fulfill({ contentType: 'text/html', body: `<!doctype html>
           <script src="/library/jquery/jquery-3.7.1.min.js"></script><script src="/control.js"></script>
-          <input type="hidden" name="efmdemographic_no" value="42"><input id="signatureValue"><div id="signatureDisplay"></div>
+          <input type="hidden" name="efmdemographic_no" value="42">
+          <input id="signatureValue" value="${(url.searchParams.get('saved') || '').replaceAll('&', '&amp;')}"><div id="signatureDisplay"></div>
           <div id="signatureInput"></div><div id="letter"></div>
           <script>
             if (${url.searchParams.get('mode') === 'rtl'}) {
@@ -54,9 +56,11 @@ assert.doesNotMatch(control, /<%|<fmt:|<c:|\$\{/, 'Unrendered server expression 
                 demographicNo: '84', signatureInput: '#signatureInput',
                 refreshImage: function(event) { jQuery('#letter').append(jQuery('<img>').attr('src', event.storedImageUrl)); }
               });
-            } else { signatureControl.initialize(); }
+            } else { window.control = signatureControl.initialize(${url.searchParams.get('options') || ''}); }
           </script>` });
       } else if (url.pathname === '/imageRenderingServlet') {
+        // The server's answer when the signature was not imported, or belongs to another patient.
+        if (url.searchParams.get('digitalSignatureId') === '404') return route.fulfill({ status: 404, body: '' });
         await route.fulfill({ contentType: 'image/png', body: Buffer.from(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6nAAAAABJRU5ErkJggg==', 'base64') });
       } else if (url.pathname === '/fixture' || url.pathname === '/signature_pad/tabletSignature') {
@@ -236,8 +240,63 @@ assert.doesNotMatch(control, /<%|<fmt:|<c:|\$\{/, 'Unrendered server expression 
       assert.equal(uploads[0].get('demographicNo'), mode === 'rtl' ? '84' : '42');
       if (mode === 'eform') assert.match(await page.locator('#signatureValue').inputValue(), /digitalSignatureId=73/);
     }
+
+    // A saved signature that the server does not deliver is reported in words, not as a broken picture.
+    const saved = id => '/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=' + id;
+    await page.goto('http://signature.test/control?mode=eform&saved=' + encodeURIComponent(saved(73)));
+    await page.locator('#signatureDisplay img').evaluate(img => img.decode());
+    assert.equal(await page.locator('#signatureDisplay').innerText(), '');
+    await page.goto('http://signature.test/control?mode=eform&saved=' + encodeURIComponent(saved(404)));
+    await page.locator('#signatureDisplay span').waitFor();
+    assert.equal(await page.locator('#signatureDisplay').innerText(), 'Saved signature cannot be shown.');
+    assert.equal(await page.locator('#signatureDisplay img').count(), 0);
+    assert.match(await page.locator('#signatureValue').inputValue(), /digitalSignatureId=404/);
+
+    // Every offset that the browser itself takes places the signature, and text that it refuses does not.
+    for (const { name, options, position } of [...placed, ...browserOnly]) {
+      await page.goto('http://signature.test/control?mode=eform&options=' + encodeURIComponent(`{eform: true, ${options}}`));
+      assert.deepEqual(await page.locator('#signatureDisplay').evaluate(display =>
+        Object.fromEntries([...display.style].map(property => [property, display.style.getPropertyValue(property)]))),
+      Object.keys(position).length ? { position: 'absolute', ...position } : {}, name);
+    }
+
+    // Forms read the two flags as plain values, on the library and on what initialize returns, and a form
+    // that brings its own handler is told of every pad event and keeps the signature itself.
+    for (const ownHandler of [false, true]) {
+      const options = ownHandler ? '{eform: true, signatureHandler: event => (window.told ??= []).push(event)}' : '{eform: true}';
+      await page.goto('http://signature.test/control?mode=eform&options=' + encodeURIComponent(options));
+      const flags = () => page.evaluate(() => [signatureControl, control]
+        .map(object => [object.isSignatureDirty, object.isSignatureSaved]));
+      assert.deepEqual(await flags(), [[false, false], [false, false]]);
+      const frame = page.frameLocator('#signatureFrame');
+      const stroke = async () => {
+        const box = await frame.locator('#canvas').boundingBox();
+        await page.mouse.move(box.x + 10, box.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 150, box.y + 60, { steps: 12 });
+        await page.mouse.up();
+        await frame.locator('#save').waitFor({ state: 'visible' });
+      };
+      await stroke();
+      assert.deepEqual(await flags(), [[true, false], [true, false]]);
+      result = { status: 200, body: '<input type="hidden" name="signatureId" value="73"/>' };
+      await frame.locator('#save').click();
+      await frame.locator('#save').waitFor({ state: 'hidden' });
+      assert.deepEqual(await flags(), [[false, true], [false, true]]);
+      const told = await page.evaluate(() => (window.told || []).map(event => [event.isDirty, event.isSave, event.storedImageUrl]));
+      assert.equal(await page.locator('#signatureDisplay img').count(), ownHandler ? 0 : 1);
+      if (ownHandler) {
+        assert.deepEqual(told[0].slice(0, 2), [true, false]);
+        assert.deepEqual(told.at(-1).slice(0, 2), [false, true]);
+        assert.match(told.at(-1)[2], /digitalSignatureId=73(?:&|$)/);
+        assert.equal(await page.locator('#signatureValue').inputValue(), '');
+      }
+      await frame.locator('#clear').click();
+      await stroke();
+      assert.deepEqual(await flags(), [[true, false], [true, false]]);
+    }
     assert.deepEqual(errors, []);
-    console.log('PASS: rejected uploads, login HTML, invalid IDs, retained drawings, retries, a pad locked while its save is pending, temporary captures and RTL/eForm patient-bound saves');
+    console.log('PASS: rejected uploads, login HTML, invalid IDs, retained drawings, retries, a pad locked while its save is pending, temporary captures, RTL/eForm patient-bound saves and a note for a saved signature that does not load');
   } finally {
     await browser.close();
   }

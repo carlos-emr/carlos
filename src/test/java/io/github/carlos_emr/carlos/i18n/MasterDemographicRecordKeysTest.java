@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -117,6 +118,32 @@ class MasterDemographicRecordKeysTest {
                                     + "these render as ???key??? for users with a %s browser",
                             locale, locale)
                     .isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should format each consent status with its date in every locale")
+    void shouldFormatConsentStatusWithDate_inEveryLocale() throws IOException {
+        for (String locale : LOCALES) {
+            Properties bundle = loadBundle(locale);
+            for (String key : new String[]{"demographic.demographiceditdemographic.consentStatusConsented",
+                    "demographic.demographiceditdemographic.consentStatusOptedOut"}) {
+                assertThat(bundle).as(locale).containsKey(key);
+                assertThat(new MessageFormat(bundle.getProperty(key)).format(new Object[]{"2026-10-05"}))
+                        .as("%s in %s", key, locale)
+                        .endsWith(": 2026-10-05")
+                        .doesNotContain("{");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should offer the refusal of a consent by the same words on the add and edit forms")
+    void shouldNameTheRefusalOfConsent_inPolishAndPortuguese() throws IOException {
+        for (String page : new String[]{"demographicaddrecordhtm", "demographiceditdemographic"}) {
+            assertThat(loadBundle("pl").getProperty("demographic." + page + ".optOut")).isEqualTo("Odmowa zgody");
+            assertThat(loadBundle("pt_BR").getProperty("demographic." + page + ".optOut")).isEqualTo("Recusar");
+            assertThat(loadBundle("pt_BR").getProperty("demographic." + page + ".optIn")).isEqualTo("Aceitar");
         }
     }
 

@@ -76,6 +76,7 @@
     <fmt:message key="email.compose.btn.cancel" var="emailComposeCancel"/>
     <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
     <fmt:message key="email.compose.btn.close" var="emailComposeClose"/>
+    <fmt:message key="email.compose.msg.unconfirmedCopyConfirm" var="emailComposeUnconfirmedCopyConfirm"/>
     <fmt:message key="email.compose.msg.subjectRequired" var="emailComposeSubjectRequired"/>
     <fmt:message key="email.compose.msg.bodyRequired" var="emailComposeBodyRequired"/>
     <fmt:message key="email.compose.msg.passwordRequired" var="emailComposePasswordRequired"/>
@@ -277,6 +278,28 @@
                     Email was not sent. Patient addresses are temporarily unavailable. Please retry.
                 </div>
             </c:if>
+            <c:if test="${ not empty failedEmailLog }">
+                <%-- Nothing was delivered. The form below still holds everything that was entered. --%>
+                <div class="alert alert-danger" role="alert" id="emailNotSentMessage">
+                    <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(failedEmailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotSent"/>
+                        <fmt:message key="email.compose.msg.reviewErrorAndTryAgain"/></p>
+                    <b><fmt:message key="email.compose.msg.errorMessage"/></b><br>
+                    ${carlos:forHtml(failedEmailLog.errorMessage)}
+                </div>
+            </c:if>
+            <c:if test="${ requestScope.emailConsentRefused or emailConsentStatus eq 'Explicit Opt-Out' }">
+                <%-- EmailManager reads the consent again at every send, so the form stays usable: once the
+                     consent in the chart is changed, the email can go from here. --%>
+                <div class="alert alert-danger" role="alert" id="emailConsentRefusedMessage">
+                    <c:if test="${ requestScope.emailConsentRefused }"><b><fmt:message key="email.compose.msg.consentRefusedNotSent"/></b></c:if>
+                    <fmt:message key="email.compose.msg.consentRefused"/>
+                </div>
+            </c:if>
+            <c:if test="${ isUnconfirmedEmailCopy }">
+                <div class="alert alert-warning" role="alert" id="unconfirmedCopyMessage">
+                    <fmt:message key="email.compose.msg.unconfirmedCopy"/>
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSend2Action rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders
@@ -313,6 +336,7 @@
                 <input type="hidden" name="openEFormAfterEmail" value="${openEFormAfterEmail}"/>
                 <input type="hidden" name="deleteEFormAfterEmail" value="${deleteEFormAfterEmail}"/>
                 <input type="hidden" name="transactionType" id="transactionType" value="${transactionType}"/>
+                <input type="hidden" name="unconfirmedEmailCopy" id="unconfirmedEmailCopy" value="${ isUnconfirmedEmailCopy eq true }"/>
                 <%-- This window's own attachments: the send takes exactly the entry staged under this key,
                      bound to this patient, so another window's compose cannot change them (#4425). --%>
                 <input type="hidden" name="emailAttachmentKey" id="emailAttachmentKey"
@@ -354,7 +378,14 @@
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span class="fa-solid fa-triangle-exclamation"></span> ${carlos:forHtml(emailConsentName)}: <b>${carlos:forHtml(emailConsentStatus)}</b>
+                                <span class="fa-solid fa-triangle-exclamation"></span> ${carlos:forHtml(emailConsentName)}:
+                                <b><c:choose>
+                                    <c:when test="${emailConsentStatus eq 'Explicit Opt-In'}"><fmt:message key="email.compose.consent.explicitOptIn"/></c:when>
+                                    <c:when test="${emailConsentStatus eq 'Implied Opt-In'}"><fmt:message key="email.compose.consent.impliedOptIn"/></c:when>
+                                    <c:when test="${emailConsentStatus eq 'Explicit Opt-Out'}"><fmt:message key="email.compose.consent.explicitOptOut"/></c:when>
+                                    <c:when test="${emailConsentStatus eq 'Unknown'}"><fmt:message key="email.compose.consent.unknown"/></c:when>
+                                    <c:otherwise>${carlos:forHtml(emailConsentStatus)}</c:otherwise>
+                                </c:choose></b>
                                 <input type="hidden" name="emailConsentStatus" value="${carlos:forHtmlAttribute(emailConsentStatus)}"/>
                             </div>
                         </div>
@@ -526,6 +557,10 @@
                                            value="${carlos:forHtmlAttribute(not empty param.passwordEmail ? param.passwordEmail : emailPDFPassword)}"
                                            autocomplete="off"/>
                                     <div class="error-message" id="emailPDFPasswordError"></div>
+                                    <c:if test="${emailPasswordProposed}">
+                                        <div class="form-text" id="emailPDFPasswordProposed"><fmt:message key="email.compose.text.passwordProposed"/></div>
+                                        <input type="hidden" name="emailPasswordProposed" value="true"/>
+                                    </c:if>
                                 </div>
                             </div>
                             <div class="row mt-3 mb-3 align-items-center">
@@ -673,7 +708,7 @@
                                 <span class="btn-label"><i class="fa-solid fa-location-arrow"></i></span>
                                 ${emailComposeSend}
                             </button>
-                            <button formnovalidate="formnovalidate" id="btnCancel"
+                            <button type="button" id="btnCancel"
                                     class="btn btn-danger btn-md float-end" value="${emailComposeCancel}" name="close"
                                     onclick="cancelEmail()">
                                 <span class="btn-label"><i class="fa-solid fa-xmark"></i></span>
@@ -692,14 +727,22 @@
 				<div class="alert alert-success" role="alert" id="successMessage">
 					<p><fmt:message key="email.compose.msg.sentTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.successfullySent"/></p>
                     </div>
+                    <c:choose>
+                        <c:when test="${emailLog.chartNoteMissing}">
+                            <div class="alert alert-warning" role="alert" id="chartNoteMissingMessage">
+                                <fmt:message key="email.compose.msg.chartNoteMissing"/>
+                            </div>
+                        </c:when>
+                        <c:otherwise>
 				<p class="mt-1" id="windowCloseMessage">${emailComposeWindowClosing}</p>
+                        </c:otherwise>
+                    </c:choose>
                 </c:when>
+                <%-- Only an unconfirmed send gets here; a failed one shows the form again. --%>
                 <c:otherwise>
-                    <div class="alert alert-danger" role="alert">
-                        <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotSent"/>
-                            <fmt:message key="email.compose.msg.reviewErrorAndTryAgain"/><br><br>
-                            <b><fmt:message key="email.compose.msg.errorMessage"/></b> <br>
-                            ${carlos:forHtml(emailLog.errorMessage)}</p>
+                    <div class="alert alert-warning" role="alert" id="deliveryUnconfirmedMessage">
+                        <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotConfirmed"/></p>
+                        ${carlos:forHtml(emailLog.errorMessage)}
                     </div>
                 </c:otherwise>
             </c:choose>
@@ -727,12 +770,15 @@
             // Open EForm again on sent
             openEFormAfterSend();
 
+		<%-- The sender has to read and act on a missing chart note, so that window stays open. --%>
+		<c:if test="${not emailLog.chartNoteMissing}">
 		if (document.getElementById('isEmailSuccessful').value === 'true') {
 			// Close the window after 3 seconds
 			setTimeout(() => {
 				window.close();
 			}, 3000);
 		}
+		</c:if>
             return;
         }
 
@@ -774,6 +820,7 @@
         }
     });
 
+    const emailComposeUnconfirmedCopyConfirmMsg = "<carlos:encode value='${emailComposeUnconfirmedCopyConfirm}' context="javaScript"/>";
     const emailComposeSubjectRequiredMsg = "<carlos:encode value='${emailComposeSubjectRequired}' context="javaScript"/>";
     const emailComposeBodyRequiredMsg = "<carlos:encode value='${emailComposeBodyRequired}' context="javaScript"/>";
     const emailComposePasswordRequiredMsg = "<carlos:encode value='${emailComposePasswordRequired}' context="javaScript"/>";
@@ -799,6 +846,9 @@
 
     function validateEmailForm() {
         if (!validateForm()) {
+            return false;
+        }
+        if (document.getElementById('unconfirmedEmailCopy').value === 'true' && !confirm(emailComposeUnconfirmedCopyConfirmMsg)) {
             return false;
         }
         ShowSpin(true);
@@ -1068,6 +1118,10 @@
     function showErrorAndClose() {
         const errorMessage = document.getElementById('emailErrorMessage').value.replace(/\\n/g, '\n');
         alert(errorMessage);
+        // The page can also say that the chart note is missing, which has to be read first.
+        if (document.getElementById('chartNoteMissingMessage')) {
+            return;
+        }
         window.close();
     }
 

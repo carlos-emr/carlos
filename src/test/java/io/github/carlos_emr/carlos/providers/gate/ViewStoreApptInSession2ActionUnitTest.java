@@ -72,6 +72,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final int PATIENT_A = 101;
     private static final int PATIENT_B = 202;
+    private static final String PAGE = "0123456789abcdef0123456789abcdef";
 
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
@@ -121,6 +122,44 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
                 .extracting(Appointment::getId).isEqualTo(11);
         assertThat(EncounterPatientContext.currentAppointment(request, Integer.toString(PATIENT_B), appointmentDao))
                 .extracting(Appointment::getId).isEqualTo(22);
+    }
+
+    @Test
+    @DisplayName("a late workspace click cannot replace a newer visit for the same patient on the same page")
+    void shouldKeepLatestVisit_whenWorkspaceStoresArriveOutOfOrder() throws Exception {
+        when(appointmentDao.find(33)).thenReturn(appointment(33, PATIENT_A));
+        assertThat(workspaceStore("33", PAGE, "3")).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+        assertThat(workspaceStore("22", PAGE, "2")).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+        assertThat(workspaceStore("11", PAGE, "1")).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(EncounterPatientContext.currentAppointment(request, Integer.toString(PATIENT_A), appointmentDao))
+                .extracting(Appointment::getId).isEqualTo(33);
+        assertThat(EncounterPatientContext.currentAppointment(request, Integer.toString(PATIENT_B), appointmentDao))
+                .extracting(Appointment::getId).isEqualTo(22);
+
+        assertThat(workspaceStore("33", PAGE, "1")).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+        assertThat(workspaceStore("11", "f".repeat(32), "1")).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+        assertThat(EncounterPatientContext.currentAppointment(request, Integer.toString(PATIENT_A), appointmentDao))
+                .extracting(Appointment::getId).isEqualTo(11);
+    }
+
+    @Test
+    @DisplayName("a workspace cannot open an unknown or unassigned visit")
+    void shouldReturnConflict_whenWorkspaceVisitHasNoPatient() throws Exception {
+        when(appointmentDao.find(33)).thenReturn(appointment(33, 0));
+        assertThat(workspaceStore("33", PAGE, "1")).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(workspaceStore("44", PAGE, "2")).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
+    }
+
+    @Test
+    @DisplayName("reject incomplete or malformed workspace ordering parameters")
+    void shouldReturnBadRequest_whenWorkspaceOrderInvalid() throws Exception {
+        assertThat(workspaceStore("11", null, "1")).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(workspaceStore("11", PAGE, null)).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(workspaceStore("11", "bad", "1")).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(workspaceStore("11", PAGE, "0")).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(workspaceStore("11", PAGE, "9999999999")).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(appointmentDao);
     }
 
     @Test
@@ -200,6 +239,14 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest(method, "/carlos/provider/ViewStoreApptInSession");
         request.setSession(session);
         response = new MockHttpServletResponse();
+    }
+
+    private int workspaceStore(String appointmentNo, String page, String sequence) throws Exception {
+        newRequest("POST");
+        if (page != null) request.setParameter("visitPage", page);
+        if (sequence != null) request.setParameter("visitSequence", sequence);
+        store(appointmentNo);
+        return response.getStatus();
     }
 
     private String store(String appointmentNo) throws Exception {

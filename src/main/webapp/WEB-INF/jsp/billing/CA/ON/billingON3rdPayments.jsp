@@ -77,6 +77,9 @@
             if (elem.value == null || elem.value == '') {
                 alert('Payment Date is required');
                 validInput = false;
+            } else if (!elem.reportValidity()) {
+                // The calendar has marked the date as unreadable. It stops a form submission, not this request.
+                validInput = false;
             }
 
             if (validInput) {
@@ -112,6 +115,9 @@
             elem = document.getElementById('paymentDate');
             if (elem.value == null || elem.value == '') {
                 alert('Payment Date is required');
+                validInput = false;
+            } else if (!elem.reportValidity()) {
+                // The calendar has marked the date as unreadable. It stops a form submission, not this request.
                 validInput = false;
             }
             if (validInput) {

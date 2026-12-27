@@ -7,7 +7,7 @@ const h = require('./playwright-harness');
 const ui = require('./playwright-ui');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const { watchChartPrintDownload } = require('./chart-print-download');
-const { directory, requirePoppler, ownedPdfDocuments, seedOwnedPdfDocuments,
+const { directory, requirePoppler, ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments,
   removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved, sha, pdfText } = require('./stored-pdf-documents');
 const q = h.sqlString;
 
@@ -32,8 +32,9 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
   const docMarker = `${marker}-NB`;
   const docs = ownedPdfDocuments(store, docMarker, [{ key: 'delete' }, { key: 'refile' }]);
   const [deletedDoc, refiledDoc] = docs;
-  const refiled = path.join(incoming, '1', 'Refile', `R${refiledDoc.filename.substring(14)}`);
-  const plannedFiles = [...docs.map(doc => doc.file), refiled];
+  const refileDir = path.join(incoming, '1', 'Refile');
+  // The refile copy is named after the document number, which is known only after the seeding.
+  const plannedFiles = docs.map(doc => doc.file);
   const ownedFiles = new Map();
   const owned = { sql, marker: docMarker, patient, docs, files: [] };
   const claimFile = (file, identity) => {
@@ -66,8 +67,10 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
   });
   // Check every collision before registering file/document cleanup. A failed wx
   // later is also safe: only a successfully opened new inode can be claimed.
-  h.assert(plannedFiles.every(file => !fs.lstatSync(file, { throwIfNoEntry: false })),
-    'A Browse Notes fixture file already exists');
+  h.assert(plannedFiles.every(file => !fs.lstatSync(file, { throwIfNoEntry: false }))
+    && !(fs.existsSync(refileDir) && fs.readdirSync(refileDir).some(name =>
+      name.endsWith(`_${refiledDoc.filename.substring(14)}`))),
+  'A Browse Notes fixture file already exists');
   h.assert(sql.value(`SELECT COUNT(*) FROM document WHERE docdesc LIKE ${q(`${docMarker}%`)}
     OR docfilename IN (${docs.map(doc => q(doc.filename)).join(',')})`) === '0',
   'A Browse Notes document marker or stored name already exists');
@@ -119,6 +122,8 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
   // Reserve identities above dangling document/routing references and retain
   // the shared seeder's route proof, while claiming each new inode before SQL.
   seedOwnedPdfDocuments({ sql, store, patient, provider, docs, onFileCreated: claimFile });
+  const refiled = path.join(refileDir, refiledPdfName(refiledDoc));
+  plannedFiles.push(refiled);
   noteId = h.insertId(sql, `INSERT INTO casemgmt_note
     (update_date,observation_date,demographic_no,provider_no,note,signed,signing_provider_no,
      include_issue_innote,encounter_type,program_no,reporter_caisi_role,reporter_program_team,

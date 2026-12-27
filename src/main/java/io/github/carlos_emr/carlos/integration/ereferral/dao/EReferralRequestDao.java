@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
@@ -33,6 +34,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,6 +44,24 @@ import java.util.Optional;
  * @since 2026-12-21
  */
 public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
+
+    /**
+     * The performer answered that the patient needs to be seen, or a clinician here turned the consult into a referral.
+     * Both normally happen to a consult whose Task is completed. It counts until the performer reports again, or the
+     * one who asked completes the referral. A referral completed before is still open: nobody has seen the answer. The
+     * order of Tasks goes by the performer's clock, and that of messages from both sides by their arrival here.
+     */
+    private static final String STILL_TO_BE_SEEN =
+            "(EXISTS (SELECT c.id FROM EReferralCommunication c WHERE c.ereferralRequestId = r.id"
+                    + " AND c.senderRole = :answerRole AND c.messageText = 'true'"
+                    + " AND (r.taskAppliedAt IS NULL OR COALESCE(c.answerVisibleThrough, c.sentAt) >= r.taskAppliedAt)"
+                    + " AND (LOWER(r.status) <> 'completed' OR r.contentAppliedAt IS NULL"
+                    + " OR c.lastUpdateDate >= r.contentAppliedAt))"
+                    + " OR EXISTS (SELECT m.id FROM EReferralMessageLog m WHERE m.serviceRequestRef = r.fhirServiceRequestId"
+                    + " AND m.direction = :outbound AND m.messageHeaderId LIKE :conversion"
+                    + " AND (r.taskAppliedAt IS NULL OR m.createdAt >= r.taskAppliedAt)"
+                    + " AND (LOWER(r.status) <> 'completed' OR r.contentAppliedAt IS NULL"
+                    + " OR m.createdAt >= r.contentAppliedAt)))";
 
     public EReferralRequestDao() {
         super(EReferralRequest.class);
@@ -123,43 +143,64 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return query.getResultList();
     }
 
-    public List<EReferralRequest> findRecent(int maxResults) {
+    /**
+     * Reads work queue rows from the most recently changed to the oldest, either the open referrals
+     * or the closed (completed, cancelled or revoked) ones. A referral with a correction that waits for a clinician is
+     * open until the decision, and a completed one whose patient still has to be seen until the performer reports
+     * again or the one who asked completes it, unless it is revoked. The id settles the order of rows changed at the
+     * same time, so the place of the last row read is enough to continue after it.
+     *
+     * @param demographicNo Integer optional patient filter
+     * @param closed        boolean whether to read the closed referrals instead of the open ones
+     * @param changedBefore LocalDateTime last change of the row to continue after, or {@code null} to start
+     * @param afterId       Long id of the row to continue after, or {@code null} to start
+     * @param maxResults    int maximum rows to return
+     * @return List the next rows, fewer than {@code maxResults} only when there are no more
+     */
+    public List<EReferralRequest> findForWorkqueue(
+            Integer demographicNo, boolean closed, LocalDateTime changedBefore, Long afterId, int maxResults) {
+        boolean continued = changedBefore != null && afterId != null;
         TypedQuery<EReferralRequest> query = entityManager.createQuery(
-                "SELECT r FROM EReferralRequest r ORDER BY r.lastUpdateDate DESC",
+                "SELECT r FROM EReferralRequest r WHERE "
+                        + (closed ? "" : "NOT ")
+                        + "(r.revoked = TRUE OR (r.pendingCorrectionAt IS NULL"
+                        + " AND (LOWER(r.status) = 'revoked' OR ((LOWER(r.status) = 'completed'"
+                        + " OR COALESCE(LOWER(r.taskStatus), '') IN ('cancelled', 'completed'))"
+                        + " AND NOT " + STILL_TO_BE_SEEN + "))))"
+                        + (demographicNo != null ? " AND r.demographicNo = :demoNo" : "")
+                        + (continued ? " AND (r.lastUpdateDate < :changed"
+                                + " OR (r.lastUpdateDate = :changed AND r.id < :afterId))" : "")
+                        + " ORDER BY r.lastUpdateDate DESC, r.id DESC",
                 EReferralRequest.class);
-        query.setMaxResults(Math.max(1, Math.min(maxResults, 200)));
+        query.setParameter("answerRole", EReferralCommunicationDao.ROLE_NEEDS_TO_BE_SEEN);
+        query.setParameter("outbound", EReferralMessageLog.DIRECTION_OUTBOUND);
+        query.setParameter("conversion", EReferralMessageLog.CONVERSION_HEADER_PREFIX + "%");
+        if (demographicNo != null) {
+            query.setParameter("demoNo", demographicNo);
+        }
+        if (continued) {
+            query.setParameter("changed", changedBefore);
+            query.setParameter("afterId", afterId);
+        }
+        query.setMaxResults(maxResults);
         return query.getResultList();
     }
 
     /**
-     * Searches non-revoked {@link EReferralRequest} rows with all FHIR search predicates applied in
-     * SQL before offset/limit pagination, so older records past 100 rows remain searchable and
-     * reachable across pages.
+     * Searches the referrals that are not revoked, the newest first. All criteria are applied before the page is
+     * cut, so older referrals stay reachable.
      *
-     * @param demographicNo Integer optional patient demographic number filter
-     * @param status        String optional lower-case ServiceRequest status filter
-     * @param taskStatus    String optional lower-case Task status filter
-     * @param workflowKind  String optional lower-case workflow kind filter
-     * @param identifier    String optional placer value. Only patient-bound lookups also accept the logical ID.
-     * @param offset        int zero-based result offset
-     * @param maxResults    int maximum rows to return ({@code <= 0} returns all matching rows)
-     * @return List matching non-revoked {@link EReferralRequest} rows
+     * @param wanted     EReferralRequestCriteria what the referrals must match
+     * @param offset     int zero-based result offset
+     * @param maxResults int maximum rows to return ({@code <= 0} returns all matching rows)
+     * @return List matching {@link EReferralRequest} rows
      */
-    public List<EReferralRequest> searchActive(
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier,
-            int offset,
-            int maxResults) {
+    public List<EReferralRequest> searchActive(EReferralRequestCriteria wanted, int offset, int maxResults) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<EReferralRequest> cq = cb.createQuery(EReferralRequest.class);
         Root<EReferralRequest> root = cq.from(EReferralRequest.class);
-        List<Predicate> predicates = buildActivePredicates(
-                cb, root, demographicNo, status, taskStatus, workflowKind, identifier);
         cq.select(root)
-                .where(predicates.toArray(new Predicate[0]))
+                .where(buildActivePredicates(cb, root, wanted))
                 .orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
         TypedQuery<EReferralRequest> query = entityManager.createQuery(cq);
         if (offset > 0) {
@@ -172,68 +213,63 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
     }
 
     /**
-     * Counts non-revoked {@link EReferralRequest} rows matching the given FHIR search predicates.
+     * Counts the referrals that {@link #searchActive} finds without a page limit.
      *
-     * @param demographicNo Integer optional patient demographic number filter
-     * @param status        String optional lower-case ServiceRequest status filter
-     * @param taskStatus    String optional lower-case Task status filter
-     * @param workflowKind  String optional lower-case workflow kind filter
-     * @param identifier    String optional placer value. Only patient-bound lookups also accept the logical ID.
-     * @return long total matching non-revoked rows
+     * @param wanted EReferralRequestCriteria what the referrals must match
+     * @return long total matching rows
      */
-    public long countActive(
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier) {
+    public long countActive(EReferralRequestCriteria wanted) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Long> cq = cb.createQuery(Long.class);
         Root<EReferralRequest> root = cq.from(EReferralRequest.class);
-        List<Predicate> predicates = buildActivePredicates(
-                cb, root, demographicNo, status, taskStatus, workflowKind, identifier);
-        cq.select(cb.count(root)).where(predicates.toArray(new Predicate[0]));
+        cq.select(cb.count(root)).where(buildActivePredicates(cb, root, wanted));
         Long count = entityManager.createQuery(cq).getSingleResult();
         return count != null ? count : 0L;
     }
 
-    private static List<Predicate> buildActivePredicates(
-            CriteriaBuilder cb,
-            Root<EReferralRequest> root,
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier) {
-        List<Predicate> predicates = new java.util.ArrayList<>();
+    private static Predicate[] buildActivePredicates(
+            CriteriaBuilder cb, Root<EReferralRequest> root, EReferralRequestCriteria wanted) {
+        List<Predicate> predicates = new ArrayList<>();
         predicates.add(cb.isFalse(root.get("revoked")));
-        if (demographicNo != null) {
-            predicates.add(cb.equal(root.get("demographicNo"), demographicNo));
+        if (wanted.demographicNo() != null) {
+            predicates.add(cb.equal(root.get("demographicNo"), wanted.demographicNo()));
         }
-        if (status != null) {
-            // Match the R4 projection before counting or paging. The revoked flag above
-            // always excludes erased orders, including from a search for closed requests.
-            var stored = cb.lower(cb.trim(root.<String>get("status")));
-            predicates.add(switch (status) {
-                case "on-hold" -> stored.in("on-hold", "data-correction-pending");
-                case "revoked" -> stored.in("revoked", "rejected");
-                case "data-correction-pending", "rejected" -> cb.disjunction();
-                default -> cb.equal(stored, status);
-            });
+        if (wanted.status() != null) {
+            predicates.add(cb.or(cb.isNotNull(root.get("pendingCorrectionAt")),
+                    holds(cb, root.get("status"), wanted.status())));
         }
-        if (taskStatus != null) {
-            predicates.add(cb.equal(cb.lower(root.get("taskStatus")), taskStatus));
+        if (wanted.statusWhileChangeWaits() != null) {
+            predicates.add(cb.or(cb.isNull(root.get("pendingCorrectionAt")),
+                    holds(cb, root.get("status"), wanted.statusWhileChangeWaits())));
         }
-        if (workflowKind != null) {
-            predicates.add(cb.equal(cb.lower(root.get("workflowKind")), workflowKind));
+        if (wanted.taskStatus() != null) {
+            predicates.add(holds(cb, root.get("taskStatus"), wanted.taskStatus()));
         }
-        if (identifier != null) {
-            // A logical ID on one chart may equal a placer value on another chart.
-            var placer = exactIdentifier(cb, root.get("placerIdentifier"), identifier);
-            predicates.add(demographicNo == null ? placer
-                    : cb.or(placer, exactIdentifier(cb, root.get("fhirServiceRequestId"), identifier)));
+        if (wanted.workflowKinds() != null) {
+            predicates.add(root.get("workflowKind").in(wanted.workflowKinds()));
         }
-        return predicates;
+        if (wanted.identifiers() != null) {
+            // Apply the same exact comparisons to the count and the page. A logical
+            // id is only meaningful here when the query is already bound to a patient.
+            List<Predicate> matches = new ArrayList<>();
+            for (String value : wanted.identifiers()) {
+                matches.add(exactIdentifier(cb, root.get("placerIdentifier"), value));
+                if (wanted.demographicNo() != null) {
+                    matches.add(exactIdentifier(cb, root.get("fhirServiceRequestId"), value));
+                }
+            }
+            predicates.add(cb.or(matches.toArray(Predicate[]::new)));
+        }
+        return predicates.toArray(new Predicate[0]);
+    }
+
+    private static Predicate holds(
+            CriteriaBuilder cb, Expression<String> column, EReferralRequestCriteria.StoredWords wanted) {
+        Expression<String> word = cb.lower(cb.trim(cb.coalesce(column, "")));
+        Predicate blank = cb.equal(word, "");
+        Predicate listed = wanted.words().isEmpty() ? cb.disjunction() : word.in(wanted.words());
+        Predicate accepted = cb.and(cb.not(blank), wanted.others() ? cb.not(listed) : listed);
+        return wanted.blank() ? cb.or(blank, accepted) : accepted;
     }
 
     private static Predicate exactIdentifier(CriteriaBuilder cb, Expression<String> column, String value) {
@@ -243,6 +279,12 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 cb.equal(column.cast(byte[].class), value.getBytes(StandardCharsets.UTF_8)));
     }
 
+    /**
+     * Turns an eConsult into an eReferral. Its status does not matter: the wish to see the patient normally follows
+     * the completed consult.
+     *
+     * @return int 1 when converted, 0 when the row is missing, revoked or not an eConsult
+     */
     public int convertToReferralIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
         if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
             return 0;
@@ -253,7 +295,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                                 + "r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
                                 + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE "
                                 + "AND r.workflowKind = :econsult "
-                                + "AND r.status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error')")
+                                + "AND LOWER(r.status) NOT IN ('rejected', 'revoked', 'entered-in-error')")
                 .setParameter("kind", EReferralRequest.WORKFLOW_EREFERRAL)
                 .setParameter("econsult", EReferralRequest.WORKFLOW_ECONSULT)
                 .setParameter("actor", actorUser)
@@ -285,10 +327,10 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         }
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
-                                + "SET r.payloadJson = NULL, r.reconciliationHcn = NULL, "
+                                + "SET r.payloadJson = NULL, r.reconciliationHcn = NULL, r.appointmentsJson = NULL, "
+                                + "r.pendingCorrectionJson = NULL, r.pendingCorrectionAt = NULL, "
                                 + "r.revoked = TRUE, r.revokedAt = :revokedAt, "
-                                + "r.status = :status, r.taskStatus = :taskStatus, r.statusAfterCorrection = NULL, "
-                                + "r.inPersonVisitRequired = FALSE, "
+                                + "r.status = :status, r.taskStatus = :taskStatus, "
                                 + "r.lastUpdateUser = :actor, r.lastUpdateDate = :revokedAt "
                                 + "WHERE r.id = :id AND r.revoked = FALSE")
                 .setParameter("revokedAt", revokedAt)

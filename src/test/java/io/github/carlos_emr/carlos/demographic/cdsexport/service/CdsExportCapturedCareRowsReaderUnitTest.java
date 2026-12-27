@@ -28,8 +28,10 @@ import static org.assertj.core.api.Assertions.*;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportMappingReviewException;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Issue #6200 (CARE-5): a chart with more measurements than one export window holds is read in
@@ -38,6 +40,7 @@ import org.junit.jupiter.api.*;
  */
 @Tag("unit")
 @Tag("cds-export")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportCapturedCareRowsReaderUnitTest {
     private static final CdsExportCapturedCareRowsReader.Limits DEFAULT =
             new CdsExportCapturedCareRowsReader.Limits(8192, 64L << 20);

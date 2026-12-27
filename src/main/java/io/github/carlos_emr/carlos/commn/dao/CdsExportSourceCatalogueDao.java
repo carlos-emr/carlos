@@ -155,6 +155,7 @@ public class CdsExportSourceCatalogueDao {
                             .add((String) row[1]);
             }
         }
+        var installed = new HashMap<String, CdsExportTableSchemaDto>();
         for (var entry : profile.tables().entrySet()) {
             String table = entry.getKey();
             String key = tableKey(table, caseMode);
@@ -175,14 +176,38 @@ public class CdsExportSourceCatalogueDao {
             var fields = columns.get(key);
             if (fields == null) review();
             fields.sort(Comparator.comparing(CdsExportTableSchemaDto.Column::name));
-            var actual = new CdsExportTableSchemaDto(
-                    table, engines.get(key), fields, primary.getOrDefault(key, List.of()));
-            if (!entry.getValue().equals(CdsExportO19ArchiveReadSupport.nativeSchema(actual))) {
-                var reason = CdsExportReviewException.Reason.CLINIC_SOURCE_UNREVIEWED;
-                sourceNotice(reason, List.of(table));
-                throw new CdsExportReviewException(reason);
-            }
+            installed.put(
+                    table,
+                    new CdsExportTableSchemaDto(
+                            table, engines.get(key), fields, primary.getOrDefault(key, List.of())));
         }
+        requireReviewed(profile.tables(), installed);
+    }
+
+    /**
+     * Refuses the database when an installed table differs from its pinned structure, naming every
+     * such table and every column the pinned structure does not have, so that an operator does not
+     * meet them one export at a time.
+     */
+    static void requireReviewed(
+            Map<String, CdsExportTableSchemaDto> pinned,
+            Map<String, CdsExportTableSchemaDto> installed) {
+        var tables = new ArrayList<String>();
+        var columns = new ArrayList<String>();
+        for (var table : new TreeMap<>(pinned).entrySet()) {
+            var actual = CdsExportO19ArchiveReadSupport.nativeSchema(installed.get(table.getKey()));
+            if (table.getValue().equals(actual)) continue;
+            tables.add(table.getKey());
+            var reviewed = new HashSet<String>();
+            for (var column : table.getValue().columns()) reviewed.add(column.name());
+            for (var column : actual.columns())
+                if (!reviewed.contains(column.name()))
+                    columns.add(table.getKey() + '.' + column.name());
+        }
+        if (tables.isEmpty()) return;
+        var reason = CdsExportReviewException.Reason.CLINIC_SOURCE_UNREVIEWED;
+        sourceNotice(reason, tables, columns);
+        throw new CdsExportReviewException(reason);
     }
 
     /** The base tables of one complete schema read, keyed as the configured case mode compares. */
@@ -555,22 +580,39 @@ public class CdsExportSourceCatalogueDao {
     }
 
     /**
-     * Names the blocking tables on the safe technical channel, which the CLI prints to stderr
-     * and the web application writes to its log (census D5: nothing named the table). Only table
-     * names from the pinned catalogue or information_schema are written; never values or rows.
+     * Names what blocks the export on the safe technical channel, which the CLI prints to stderr
+     * and the web application writes to its log (census D5: nothing named the table): tables, and
+     * unreviewed columns as {@code table.column}. Only names from the pinned catalogue or
+     * information_schema are written; never values or rows.
      */
-    private static void sourceNotice(CdsExportReviewException.Reason reason, List<String> tables) {
-        var names = new ArrayList<String>();
-        for (String table : tables) {
-            if (names.size() == 20) break;
-            if (table != null && table.matches("[A-Za-z0-9_$]{1,64}")) names.add('"' + table + '"');
-        }
+    private static void sourceNotice(
+            CdsExportReviewException.Reason reason, List<String> tables, List<String> columns) {
+        var tableNames = names(tables);
+        var columnNames = names(columns);
         // The named safe technical channel, as CdsExportExecutionService writes it.
         org.apache.logging.log4j.LogManager.getLogger("carlos.cds.safeTechnical")
                 .error(
-                        "CDS_EXPORT_SOURCE: {\"code\":\"{}\",\"tables\":[{}],\"more\":{}}",
+                        "CDS_EXPORT_SOURCE: {\"code\":\"{}\",\"tables\":[{}],\"more\":{},"
+                                + "\"columns\":[{}],\"moreColumns\":{}}",
                         reason.code(),
-                        String.join(",", names),
-                        Math.max(0, tables.size() - names.size()));
+                        String.join(",", tableNames),
+                        tables.size() - tableNames.size(),
+                        String.join(",", columnNames),
+                        columns.size() - columnNames.size());
+    }
+
+    private static void sourceNotice(CdsExportReviewException.Reason reason, List<String> tables) {
+        sourceNotice(reason, tables, List.of());
+    }
+
+    /** The first twenty plain ASCII identifiers, quoted; the notice counts the others. */
+    private static List<String> names(List<String> identifiers) {
+        var names = new ArrayList<String>();
+        for (String name : identifiers) {
+            if (names.size() == 20) break;
+            if (name != null && name.matches("[A-Za-z0-9_$]{1,64}(\\.[A-Za-z0-9_$]{1,64})?"))
+                names.add('"' + name + '"');
+        }
+        return names;
     }
 }

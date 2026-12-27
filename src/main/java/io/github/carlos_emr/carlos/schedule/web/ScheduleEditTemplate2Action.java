@@ -30,14 +30,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Gate action for the schedule template editor (scheduleedittemplate.jsp).
  * Enforces schedule admin write privilege. Previously this JSP had zero authentication.
  * <p>
- * Write operations (dboperation=Save or Delete) are POST-only; GET requests for the
- * initial display (popup open) and step-size changes are allowed.
+ * Every operation but the read-only Edit is POST-only; GET requests for the initial display
+ * (popup open) and step-size changes, which name no operation, are allowed.
  *
  * @since 2026-04-05
  */
@@ -69,8 +68,6 @@ public final class ScheduleEditTemplate2Action extends ActionSupport {
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -81,10 +78,13 @@ public final class ScheduleEditTemplate2Action extends ActionSupport {
         }
 
         String op = request.getParameter("dboperation");
-        op = (op == null) ? "" : op.trim();
-        boolean isMutation = "Save".equalsIgnoreCase(op) || "Delete".equalsIgnoreCase(op);
-        if (isMutation && !"POST".equalsIgnoreCase(request.getMethod())) {
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        // Opening the page and its Edit only read. Any other value may write, so it is refused by what it
+        // is not: a list of the writing words is wrong as soon as the page names one of them differently.
+        boolean reads = op == null || op.isBlank() || "Edit".equals(op);
+        if (!reads && !"POST".equals(request.getMethod())) {
+            HttpServletResponse response = ServletActionContext.getResponse();
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 

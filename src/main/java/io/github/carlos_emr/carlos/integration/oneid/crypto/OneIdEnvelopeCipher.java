@@ -33,6 +33,8 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -209,23 +211,29 @@ public final class OneIdEnvelopeCipher {
 
         byte[] raw = decodeEnvelopeBytes(envelope);
         int keyId = validateHeaderAndExtractKeyId(raw);
-        SecretKey key = keyring.key(keyId).orElseThrow(() -> new OneIdEnvelopeException(
-                OneIdEnvelopeException.Reason.KEY_UNAVAILABLE,
-                "ONE ID envelope references unknown key id " + keyId));
+        List<SecretKey> keys = keyring.keysToRead(keyId);
+        if (keys.isEmpty()) {
+            throw new OneIdEnvelopeException(
+                    OneIdEnvelopeException.Reason.KEY_UNAVAILABLE,
+                    "ONE ID envelope references unknown key id " + keyId);
+        }
 
         byte[] header = Arrays.copyOfRange(raw, 0, HEADER_BYTES);
         byte[] expectedCtx = context.encodeCanonical();
         byte[] aad = buildAssociatedData(header, expectedCtx);
 
-        byte[] innerPayload;
+        byte[] innerPayload = null;
         try {
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    key,
-                    new GCMParameterSpec(TAG_BYTES * 8, raw, NONCE_OFFSET, NONCE_BYTES));
-            cipher.updateAAD(aad);
-            innerPayload = cipher.doFinal(raw, HEADER_BYTES, raw.length - HEADER_BYTES);
+            for (Iterator<SecretKey> candidates = keys.iterator(); innerPayload == null; ) {
+                SecretKey key = candidates.next();
+                try {
+                    innerPayload = decrypt(key, raw, aad);
+                } catch (AEADBadTagException e) {
+                    if (!candidates.hasNext()) {
+                        throw e;
+                    }
+                }
+            }
         } catch (AEADBadTagException e) {
             throw new OneIdEnvelopeException(
                     OneIdEnvelopeException.Reason.AUTHENTICATION_FAILED,
@@ -260,6 +268,16 @@ public final class OneIdEnvelopeCipher {
         } finally {
             Arrays.fill(innerPayload, (byte) 0);
         }
+    }
+
+    private static byte[] decrypt(SecretKey key, byte[] raw, byte[] aad) throws GeneralSecurityException {
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(
+                Cipher.DECRYPT_MODE,
+                key,
+                new GCMParameterSpec(TAG_BYTES * 8, raw, NONCE_OFFSET, NONCE_BYTES));
+        cipher.updateAAD(aad);
+        return cipher.doFinal(raw, HEADER_BYTES, raw.length - HEADER_BYTES);
     }
 
     /**

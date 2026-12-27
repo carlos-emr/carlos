@@ -54,13 +54,16 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdTokenCleanupQueue;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdRevocationClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
@@ -71,6 +74,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -81,21 +85,28 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -367,11 +378,12 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         when(eDao.findBySecurityNoForUpdate(202)).thenReturn(Optional.of(epoch));
 
         // Reassigning provider_no severs ONLY this deployment's link, sets supportRef on history, bumps epoch to 4.
-        lifecycle.onSecurityUpdated(202, "999998", "777777", false, "admin1", "127.0.0.1");
+        lifecycle.onSecurityUpdated(202, "999998", "777777", false, 907, "admin1", "127.0.0.1");
         ArgumentCaptor<OneIdAccountLinkHistory> histCaptor = ArgumentCaptor.forClass(OneIdAccountLinkHistory.class);
         verify(hDao).persist(histCaptor.capture());
         assertThat(histCaptor.getValue().getSupportRef()).isNotBlank();
         assertThat(histCaptor.getValue().getReasonNote()).isNull();
+        assertThat(histCaptor.getValue().getActorSecurityNo()).isEqualTo(907);
         verify(lDao).deleteByDeploymentAndSecurityNo(deployBytes, 202);
         verify(lDao, never()).deleteBySecurityNo(any());
         verify(grantDao).revokeByDeploymentAndSecurityNo(deployBytes, 202, NOW);
@@ -388,6 +400,66 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should name the affected account as subject and the administrator as actor in the audit")
+    void shouldNameTheAccountAndTheAdministrator_inTheAudit() {
+        OneIdAccountLinkDao links = mock(OneIdAccountLinkDao.class);
+        OneIdAccountLinkHistoryDao history = mock(OneIdAccountLinkHistoryDao.class);
+        OneIdFeatureAvailability ontario = mock(OneIdFeatureAvailability.class);
+        when(ontario.isOntarioBillingRegion()).thenReturn(true);
+        OneIdLifecycleInvalidationService lifecycle = new OneIdLifecycleInvalidationService(
+                ontario, profileLoader, mock(OneIdProfileConfigDao.class), links, history,
+                mock(OneIdSecurityEpochDao.class), grantDao, cleanupQueueDao, denyLatch, auditService,
+                securityDao, mock(ProviderDao.class), CLOCK);
+        byte[] deployment = OneIdExactBytes.toUtf8Bytes(DEPLOY_ID);
+
+        lifecycle.onAccountGrantsRevoked(202, "ADMIN_EDIT", 907, "900907", "192.0.2.7", null);
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LIFECYCLE_INVALIDATION"), eq("SUCCESS"),
+                eq("ADMIN_EDIT"), eq(202), eq(907), isNull(), eq("192.0.2.7"), isNull(), contains("900907"));
+
+        // An account whose login is gone is unlinked by the maintenance run.
+        OneIdAccountLink orphan = new OneIdAccountLink();
+        orphan.setDeploymentId(deployment);
+        orphan.setSecurityNo(203);
+        orphan.setExpectedProviderNo("900203");
+        when(links.findAllByDeploymentId(deployment)).thenReturn(List.of(orphan));
+        when(links.findByDeploymentAndSecurityNo(deployment, 203)).thenReturn(Optional.of(orphan));
+        lifecycle.disableAndReconcileLinks(907, "ADMIN_RECOVERY", "192.0.2.7");
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LIFECYCLE_INVALIDATION"), eq("SUCCESS"),
+                eq("BULK_RECONCILE_MISMATCH"), eq(203), eq(907), isNull(), eq("192.0.2.7"), isNull(), any());
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DISABLE_AND_RECONCILE"), eq("SUCCESS"),
+                eq("ADMIN_RECOVERY"), isNull(), eq(907), isNull(), eq("192.0.2.7"), isNull(), any());
+        ArgumentCaptor<OneIdAccountLinkHistory> kept = ArgumentCaptor.forClass(OneIdAccountLinkHistory.class);
+        verify(history).persist(kept.capture());
+        assertThat(kept.getValue().getActorSecurityNo()).isEqualTo(907);
+    }
+
+    @Test
+    @DisplayName("should leave an audit row naming the account when the password for removing the link is wrong")
+    void shouldLeaveAnAuditRow_whenThePasswordForUnlinkingIsWrong() {
+        Security login = new Security();
+        login.setSecurityNo(202);
+        login.setPassword(UUID.randomUUID().toString());
+        when(securityDao.find(202)).thenReturn(login);
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInSecurity(login);
+        MockHttpServletRequest unlink = new MockHttpServletRequest("POST", "/carlos/oneId/unlink");
+        LoggedInInfo.setLoggedInInfoIntoSession(unlink.getSession(true), user);
+
+        try {
+            OneIdLogoutService.UnlinkOutcome outcome = logoutService.unlinkSelf(
+                    unlink, new MockHttpServletResponse(), "FAKE-guess", null, "192.0.2.8");
+
+            assertThat(outcome.success()).isFalse();
+            assertThat(outcome.supportRef()).isEqualTo("ONEID-REF-E1");
+            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_UNLINK_PROOF_FAILED"), eq("DENIED"),
+                    eq("INVALID_LOCAL_PASSWORD"), eq(202), eq(202), isNull(), eq("192.0.2.8"), isNull(), any());
+            verify(linkService, never()).unlinkAccount(any());
+        } finally {
+            io.github.carlos_emr.carlos.login.LoginList.getLoginListInstance().remove("192.0.2.8");
+        }
+    }
+
+    @Test
     @DisplayName("should hold a draft to the gateway checks at activation while the gateway is on, and to the identity checks alone while it is off")
     void shouldApplyGatewayChecksAtActivation_whenGatewayIsOn() {
         byte[] key = new byte[32];
@@ -396,7 +468,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,
@@ -474,15 +546,15 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse activation with the gateway on when the draft's gateway secret is missing")
-    void shouldRefuseActivation_whenGatewayIsOnAndTheGatewaySecretIsMissing() {
+    @DisplayName("should switch the gateway on and activate without a gateway client secret, which Ontario Health no longer issues")
+    void shouldActivateWithTheGatewayOn_whenNoGatewaySecretIsStored() {
         byte[] key = new byte[32];
         for (int i = 0; i < 32; i++) key[i] = (byte) (i + 9);
         OneIdEnvelopeCipher cipher = new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, key)));
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,
@@ -515,20 +587,19 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         existing.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
         existing.setProfileGeneration(1L);
         existing.setConfigVersion(2L);
-        existing.setGatewayEnabled(true);
         existing.setActiveProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
         existing.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
         // The secrets hold a signing password but no gateway client secret.
         existing.setEncryptedSecretsJson(realLoader.encryptSecrets(DEPLOY_ID,
                 new OneIdProfileRuntimeLoader.ProfileSecrets("sign-pw", null, null, null, null, null, null)));
+        when(cfgDao.findByDeploymentId(any())).thenReturn(Optional.of(existing));
         when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(existing));
 
-        OneIdProfileConfigService.ConfigActionOutcome refused =
-                configService.activateDraft(false, 1, "admin", "127.0.0.1");
-
-        assertThat(refused.success()).isFalse();
-        assertThat(refused.errors()).anyMatch(e -> e.contains("gatewayClientSecret"));
-        verify(grantDao, never()).revokeAllNonRevokedByDeployment(any(), any());
+        assertThat(configService.updateModeSwitches(true, true, true, 1, "admin", "127.0.0.1").errors()).isEmpty();
+        assertThat(existing.isGatewayEnabled()).isTrue();
+        assertThat(configService.validateDraft(true, 1, "127.0.0.1").errors()).isEmpty();
+        assertThat(configService.activateDraft(false, 1, "admin", "127.0.0.1").errors()).isEmpty();
+        assertThat(existing.getProfileGeneration()).isEqualTo(2L);
     }
 
     @Test
@@ -540,7 +611,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,
@@ -563,6 +634,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         existing.setConfigVersion(5L);
         existing.setEncryptedSecretsJson(realLoader.encryptSecrets(DEPLOY_ID,
                 new OneIdProfileRuntimeLoader.ProfileSecrets("orig-sign-pw", null, null, null, null, null, "orig-gtwy-secret")));
+        when(cfgDao.findByDeploymentId(any())).thenReturn(Optional.of(existing));
         when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(existing));
 
         // Build an otherwise completely valid profile so provisionalFields rejection is tested in isolation.
@@ -630,6 +702,119 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         verify(cleanupQueueDao).transitionHeldToPendingByDeployment(eq(OneIdExactBytes.toUtf8Bytes(DEPLOY_ID)), eq(NOW));
     }
 
+    /** A configuration service over one stored draft, with the published metadata read through {@code discovery}. */
+    private OneIdProfileConfigService configServiceOver(OneIdProfileConfig stored, OneIdDiscoveryClient discovery) {
+        OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOY_ID,
+                Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
+                Path.of("/tmp/oneid-keystores"),
+                null,
+                null,
+                "https://emr.example/carlos",
+                true);
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        when(cfgDao.findByDeploymentId(any())).thenReturn(Optional.of(stored));
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(stored));
+        OneIdSchemaReadinessVerifier schemaVerifier = mock(OneIdSchemaReadinessVerifier.class);
+        when(schemaVerifier.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
+        OneIdProfileConfigService configService = new OneIdProfileConfigService(
+                cfgDao, grantDao, cleanupQueueDao, mock(OneIdAccountLinkDao.class),
+                new OneIdProfileRuntimeLoader(cfgDao, trustRoots, mock(OneIdFeatureAvailability.class), null, null),
+                new OneIdRegistrationProfileValidator(), schemaVerifier,
+                keystoreAccess, auditService, (p, a, c, cid, ip, d) -> { }, CLOCK);
+        configService.setDiscoveryClient(discovery);
+        return configService;
+    }
+
+    private static OneIdRegistrationProfile confirmedPstDraft() {
+        OneIdRegistrationProfile draft = OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST);
+        draft.setClientId("carlos-pst-client");
+        draft.setCallbackUri("https://emr.example/carlos/oneId/callback");
+        draft.setPostLogoutRedirectUri("https://emr.example/carlos/oneId/logoutReturn");
+        draft.setSigningKeystorePath("/tmp/oneid-keystores/sign.p12");
+        draft.setActiveSigningKeyAlias("sign-2026");
+        draft.setProvisionalFields(Set.of());
+        return draft;
+    }
+
+    private static OneIdProfileConfig storedDraft(OneIdRegistrationProfile draft) {
+        OneIdProfileConfig stored = new OneIdProfileConfig();
+        stored.setDeploymentIdFromString(DEPLOY_ID);
+        stored.setProfileStatus(OneIdProfileStatus.DRAFT.name());
+        stored.setConfigVersion(1L);
+        stored.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+        return stored;
+    }
+
+    @Test
+    @DisplayName("should compare the draft's issuer with the published one when a draft is validated, and never take it over")
+    void shouldCompareTheIssuer_whenADraftIsValidated() {
+        OneIdDiscoveryClient discovery = mock(OneIdDiscoveryClient.class);
+        OneIdRegistrationProfile draft = confirmedPstDraft();
+
+        // The published issuer is another one.
+        OneIdProfileConfig stored = storedDraft(draft);
+        String before = stored.getDraftProfileJson();
+        OneIdDiscoveryClient.IssuerMismatchException mismatch = mock(OneIdDiscoveryClient.IssuerMismatchException.class);
+        when(discovery.fetchAndValidate(any(), any())).thenThrow(mismatch);
+        OneIdProfileConfigService.ConfigActionOutcome refused =
+                configServiceOver(stored, discovery).validateDraft(false, 1, "127.0.0.1");
+        assertThat(refused.success()).isFalse();
+        assertThat(refused.errors()).containsExactly("oneid.admin.settings.error.issuerMismatch");
+        assertThat(stored.getProfileStatus()).isEqualTo(OneIdProfileStatus.DRAFT.name());
+        assertThat(stored.getDraftProfileJson()).isEqualTo(before);
+
+        // The published settings cannot be read: that is said, and is not called a mismatch.
+        org.mockito.Mockito.reset(discovery);
+        when(discovery.fetchAndValidate(any(), any())).thenThrow(new IllegalStateException("HTTP 503"));
+        OneIdProfileConfigService.ConfigActionOutcome unchecked =
+                configServiceOver(stored, discovery).validateDraft(false, 1, "127.0.0.1");
+        assertThat(unchecked.success()).isFalse();
+        assertThat(unchecked.errors()).containsExactly("oneid.admin.settings.error.issuerUnchecked");
+
+        // The published issuer is the draft's.
+        org.mockito.Mockito.reset(discovery);
+        OneIdProfileConfigService.ConfigActionOutcome valid =
+                configServiceOver(stored, discovery).validateDraft(false, 1, "127.0.0.1");
+        assertThat(valid.success()).isTrue();
+        verify(discovery).fetchAndValidate(any(), any());
+        assertThat(stored.getProfileStatus()).isEqualTo(OneIdProfileStatus.VALIDATED.name());
+
+        // A draft that has other faults is not worth a call to the broker.
+        org.mockito.Mockito.reset(discovery);
+        draft.setClientId(null);
+        assertThat(configServiceOver(storedDraft(draft), discovery).validateDraft(false, 1, "127.0.0.1").success())
+                .isFalse();
+        verify(discovery, never()).fetchAndValidate(any(), any());
+    }
+
+    @Test
+    @DisplayName("should not activate a stored draft with a bare host as issuer until the corrected issuer is confirmed")
+    void shouldAskForTheCorrectedIssuer_whenAStoredDraftHoldsTheBareHost() {
+        OneIdRegistrationProfile draft = confirmedPstDraft();
+        draft.setIssuer("https://login.pst.oneidfederation.ehealthontario.ca");
+        OneIdProfileConfig stored = storedDraft(draft);
+        OneIdProfileConfigService configService = configServiceOver(stored, mock(OneIdDiscoveryClient.class));
+
+        for (OneIdProfileConfigService.ConfigActionOutcome outcome : List.of(
+                configService.validateDraft(false, 1, "127.0.0.1"),
+                configService.activateDraft(true, 1, "admin", "127.0.0.1"))) {
+            assertThat(outcome.success()).isFalse();
+            assertThat(outcome.errors()).singleElement().asString().contains("provisional").contains("issuer");
+        }
+        assertThat(stored.getActiveProfileJson()).isNull();
+
+        // Saved from the page with the confirmation, the published issuer goes into force.
+        OneIdRegistrationProfile confirmed =
+                OneIdProfileRuntimeLoader.parseDraftProfileJson(stored.getDraftProfileJson());
+        confirmed.setProvisionalFields(Set.of());
+        stored.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(confirmed));
+        assertThat(configService.activateDraft(true, 1, "admin", "127.0.0.1").success()).isTrue();
+        assertThat(OneIdProfileRuntimeLoader.parseProfileJson(stored.getActiveProfileJson()).getIssuer())
+                .isEqualTo("https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc");
+    }
+
     @Test
     @DisplayName("should skip outbox delivery without exhausting notices when mail sender is unconfigured")
     void shouldSkipOutboxDeliveryWithoutExhaustion_whenMailSenderUnconfigured() {
@@ -649,6 +834,72 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         assertThat(summary.skipped()).isFalse();
         assertThat(summary.notificationsDelivered()).isZero();
         verify(outbox, never()).processDueDeliveries(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("should queue the tokens of ended grants before revoking what is due, and go on when that fails")
+    void shouldQueueTokensOfEndedGrants_beforeRevokingDueTokens() {
+        OneIdFeatureAvailability avail = mock(OneIdFeatureAvailability.class);
+        when(avail.isOntarioBillingRegion()).thenReturn(true);
+        OneIdCleanupScheduler scheduler = new OneIdCleanupScheduler(
+                avail, profileLoader, mock(OneIdAuthAttemptDao.class), mock(OneIdConsumedTokenJtiDao.class),
+                grantDao, cleanupQueueDao, cleanupService, mock(OneIdNotificationOutboxService.class), keystoreAccess,
+                denyLatch, auditService, cdsMaintenanceService, CLOCK);
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(
+                config, OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST))));
+        when(profileLoader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+
+        assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
+        InOrder order = inOrder(cleanupQueueDao, cleanupService);
+        order.verify(cleanupQueueDao).transitionHeldToPendingByEndedGrant(eq(NOW), anyInt());
+        order.verify(cleanupService).processDueRevocations(any(), anyInt(), any());
+
+        when(cleanupQueueDao.transitionHeldToPendingByEndedGrant(any(), anyInt()))
+                .thenThrow(new IllegalStateException("synthetic failure"));
+        assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
+        verify(cleanupService, times(2)).processDueRevocations(any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("should run the clean-up again after a run that ended in a Java error, and say so in the log")
+    void shouldKeepTheScheduleAlive_afterAJavaError() {
+        OneIdFeatureAvailability avail = mock(OneIdFeatureAvailability.class);
+        when(avail.isOntarioBillingRegion()).thenThrow(new NoClassDefFoundError("FAKE missing class"));
+        OneIdCleanupScheduler scheduler = new OneIdCleanupScheduler(
+                avail, profileLoader, mock(OneIdAuthAttemptDao.class), mock(OneIdConsumedTokenJtiDao.class),
+                grantDao, cleanupQueueDao, cleanupService, mock(OneIdNotificationOutboxService.class), keystoreAccess,
+                denyLatch, auditService, cdsMaintenanceService, CLOCK);
+
+        // An executor never runs a periodic task again once it has thrown anything.
+        try (LogCapture log = LogCapture.forLogger(OneIdCleanupScheduler.class)) {
+            assertThatCode(() -> ReflectionTestUtils.invokeMethod(scheduler, "invokeScheduledCycleSafely"))
+                    .doesNotThrowAnyException();
+            assertThat(log.messages()).singleElement().asString().contains("NoClassDefFoundError");
+        }
+    }
+
+    @Test
+    @DisplayName("should erase tokens a day after their end, and revoke what is due when that fails")
+    void shouldEraseTokens_aDayAfterTheirEnd() {
+        OneIdFeatureAvailability avail = mock(OneIdFeatureAvailability.class);
+        when(avail.isOntarioBillingRegion()).thenReturn(true);
+        OneIdCleanupScheduler scheduler = new OneIdCleanupScheduler(
+                avail, profileLoader, mock(OneIdAuthAttemptDao.class), mock(OneIdConsumedTokenJtiDao.class),
+                grantDao, cleanupQueueDao, cleanupService, mock(OneIdNotificationOutboxService.class), keystoreAccess,
+                denyLatch, auditService, cdsMaintenanceService, CLOCK);
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(
+                config, OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST))));
+        when(profileLoader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+        when(cleanupQueueDao.eraseTokensRetainedBefore(any(), any(), anyInt()))
+                .thenThrow(new IllegalStateException("synthetic failure"));
+
+        assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
+
+        verify(cleanupQueueDao).eraseTokensRetainedBefore(eq(NOW.minus(Duration.ofHours(24))), eq(NOW), anyInt());
+        verify(cleanupQueueDao).transitionHeldToPendingByEndedGrant(eq(NOW), anyInt());
+        verify(cleanupService).processDueRevocations(any(), anyInt(), any());
     }
 
     @Test
@@ -719,13 +970,18 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .contains("limit_req zone=carlos_oneid_browser");
 
         String beforeCrs = Files.readString(Path.of("debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"), StandardCharsets.UTF_8);
-        assertThat(beforeCrs)
-                .contains("id:1091")
-                .contains("id:1092")
-                .contains("id:1093")
-                .contains("id:1094")
-                .contains("ctl:auditLogParts=-ABCEFI")
-                .doesNotContain("ctl:auditLogParts=-B-F");
+        // Check the ONE ID and logout rules independently of other routes' audit settings.
+        String activeRules = String.join("\n", beforeCrs.lines().filter(line -> !line.stripLeading().startsWith("#")).toList());
+        var rules = List.of(activeRules.split("\\R\\h*\\R"));
+        for (int id : List.of(1091, 1092, 1093, 1094)) {
+            var matches = rules.stream().filter(rule -> rule.contains("\"id:" + id + ",")).toList();
+            assertThat(matches).as("ModSecurity rule %s", id).hasSize(1);
+            String rule = matches.getFirst();
+            assertThat(rule).doesNotContain("ctl:auditLogParts=");
+            if (id == 1091 || id == 1094) {
+                assertThat(rule).contains("ctl:auditEngine=Off");
+            }
+        }
 
         String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
         assertThat(webXml)
@@ -733,5 +989,217 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .contains("<param-value>/oneId/.*|/fhir/r4/.*</param-value>")
                 .contains("<filter-name>OneIdProtocolBoundaryFilter</filter-name>")
                 .contains("<filter-name>OneIdGrantEnforcementFilter</filter-name>");
+    }
+
+    @Test
+    @DisplayName("should fetch discovery outside the row lock and reject concurrent draft edits in validateDraft")
+    void shouldFetchDiscoveryOutsideRowLock_andRejectConcurrentDraftEdit() {
+        OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOY_ID,
+                Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
+                Path.of("/tmp/oneid-keystores"), null, null, "https://emr.example/carlos", true);
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        OneIdDiscoveryClient discovery = mock(OneIdDiscoveryClient.class);
+        OneIdSchemaReadinessVerifier schemaVerifier = mock(OneIdSchemaReadinessVerifier.class);
+        when(schemaVerifier.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
+        OneIdProfileConfigService configService = new OneIdProfileConfigService(
+                cfgDao, grantDao, cleanupQueueDao, mock(OneIdAccountLinkDao.class),
+                new OneIdProfileRuntimeLoader(cfgDao, trustRoots, mock(OneIdFeatureAvailability.class), null, null),
+                new OneIdRegistrationProfileValidator(), schemaVerifier,
+                keystoreAccess, auditService, (p, a, c, cid, ip, d) -> { }, CLOCK);
+        configService.setDiscoveryClient(discovery);
+
+        OneIdProfileConfig unlocked = storedDraft(confirmedPstDraft());
+        OneIdProfileConfig lockedSame = storedDraft(confirmedPstDraft());
+        when(cfgDao.findByDeploymentId(any())).thenReturn(Optional.of(unlocked));
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(lockedSame));
+
+        assertThat(configService.validateDraft(false, 1, "127.0.0.1").success()).isTrue();
+        InOrder order = inOrder(cfgDao, discovery);
+        order.verify(cfgDao).findByDeploymentId(any());
+        order.verify(discovery).fetchAndValidate(any(), any());
+        order.verify(cfgDao).findByDeploymentIdForUpdate(any());
+
+        // Concurrent edit bumps configVersion while discovery ran -> validation must refuse to overwrite.
+        OneIdProfileConfig lockedChanged = storedDraft(confirmedPstDraft());
+        lockedChanged.setConfigVersion(2L);
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(lockedChanged));
+
+        OneIdProfileConfigService.ConfigActionOutcome stale = configService.validateDraft(false, 1, "127.0.0.1");
+        assertThat(stale.success()).isFalse();
+        assertThat(lockedChanged.getProfileStatus()).isEqualTo(OneIdProfileStatus.DRAFT.name());
+    }
+
+    @Test
+    @DisplayName("should revoke only the disabled flow mode's grants when toggling one mode switch off")
+    void shouldRevokeOnlyDisabledModeGrants_whenTogglingSingleModeSwitchOff() {
+        OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOY_ID,
+                Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
+                Path.of("/tmp/oneid-keystores"), null, null, "https://emr.example/carlos", true);
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        OneIdSchemaReadinessVerifier schemaVerifier = mock(OneIdSchemaReadinessVerifier.class);
+        when(schemaVerifier.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
+        OneIdProfileConfigService configService = new OneIdProfileConfigService(
+                cfgDao, grantDao, cleanupQueueDao, mock(OneIdAccountLinkDao.class),
+                new OneIdProfileRuntimeLoader(cfgDao, trustRoots, mock(OneIdFeatureAvailability.class), null, null),
+                new OneIdRegistrationProfileValidator(), schemaVerifier,
+                keystoreAccess, auditService, (p, a, c, cid, ip, d) -> { }, CLOCK);
+        var smartRevoker = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartProvider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(smartProvider.getIfAvailable()).thenReturn(smartRevoker);
+        configService.setSmartGrantRevocation(smartProvider);
+
+        OneIdProfileConfig active = storedDraft(confirmedPstDraft());
+        active.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
+        active.setActiveProfileJson(active.getDraftProfileJson());
+        active.setDirectLoginEnabled(true);
+        active.setStepUpEnabled(true);
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(active));
+
+        Object previousRegion = io.github.carlos_emr.CarlosProperties.getInstance().put("billregion", "ON");
+        try {
+            // Disabling ONLY step-up must revoke ONLY STEP_UP_SUPPLEMENT grants and keep direct login & SMART alive.
+            assertThat(configService.updateModeSwitches(true, false, false, 1, "admin", "127.0.0.1").success()).isTrue();
+            verify(grantDao).revokeAllNonRevokedByDeploymentAndFlowMode(
+                    eq(active.getDeploymentId()), eq(OneIdStepUpService.FLOW_MODE_STEP_UP), eq(NOW));
+            verify(cleanupQueueDao).transitionHeldToPendingByDeploymentAndFlowMode(
+                    eq(active.getDeploymentId()), eq(OneIdStepUpService.FLOW_MODE_STEP_UP), eq(NOW));
+            verify(grantDao, never()).revokeAllNonRevokedByDeployment(any(), any());
+            verify(smartRevoker, never()).revokeAllOneIdBacked(any());
+
+            // Disabling ONLY direct login revokes ONLY DIRECT_LOGIN grants and revokes ONE ID-backed SMART grants.
+            org.mockito.Mockito.clearInvocations(grantDao, cleanupQueueDao, smartRevoker);
+            active.setDirectLoginEnabled(true);
+            active.setStepUpEnabled(true);
+            assertThat(configService.updateModeSwitches(false, true, false, 1, "admin", "127.0.0.1").success()).isTrue();
+            verify(grantDao).revokeAllNonRevokedByDeploymentAndFlowMode(
+                    eq(active.getDeploymentId()), eq(OneIdDirectLoginService.FLOW_MODE_DIRECT), eq(NOW));
+            verify(cleanupQueueDao).transitionHeldToPendingByDeploymentAndFlowMode(
+                    eq(active.getDeploymentId()), eq(OneIdDirectLoginService.FLOW_MODE_DIRECT), eq(NOW));
+            verify(grantDao, never()).revokeAllNonRevokedByDeployment(any(), any());
+            verify(smartRevoker).revokeAllOneIdBacked("ONEID_MODE_DISABLED");
+        } finally {
+            if (previousRegion == null) {
+                io.github.carlos_emr.CarlosProperties.getInstance().remove("billregion");
+            } else {
+                io.github.carlos_emr.CarlosProperties.getInstance().put("billregion", previousRegion);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should lock out unlinkSelf after repeated wrong local passwords")
+    void shouldLockOutUnlinkSelf_afterRepeatedWrongLocalPasswords() {
+        OneIdRateLimiter limiter = new OneIdRateLimiter();
+        logoutService.setRateLimiter(limiter);
+        Security login = new Security();
+        login.setSecurityNo(209);
+        login.setUserName("fakeuser209");
+        login.setPassword(UUID.randomUUID().toString());
+        when(securityDao.find(209)).thenReturn(login);
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInSecurity(login);
+        MockHttpServletRequest unlink = new MockHttpServletRequest("POST", "/carlos/oneId/unlink");
+        LoggedInInfo.setLoggedInInfoIntoSession(unlink.getSession(true), user);
+
+        try {
+            // Test per-account OneIdRateLimiter lockout (without native IP threshold pre-empting it).
+            for (int i = 1; i < OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES; i++) {
+                OneIdLogoutService.UnlinkOutcome wrong = logoutService.unlinkSelf(
+                        unlink, new MockHttpServletResponse(), "FAKE-bad-" + i, null, null);
+                assertThat(wrong.success()).isFalse();
+                assertThat(wrong.reasonCode()).isEqualTo("INVALID_LOCAL_PASSWORD");
+            }
+            OneIdLogoutService.UnlinkOutcome locked = logoutService.unlinkSelf(
+                    unlink, new MockHttpServletResponse(), "FAKE-bad-final", null, null);
+            assertThat(locked.success()).isFalse();
+            assertThat(locked.reasonCode()).isEqualTo(OneIdLocalProofReservation.LOCKED_OUT);
+            // Subsequent attempt with an IP is also refused immediately while account is locked.
+            OneIdLogoutService.UnlinkOutcome blockedAfterLock = logoutService.unlinkSelf(
+                    unlink, new MockHttpServletResponse(), "FAKE-bad-after", null, "198.51.100.77");
+            assertThat(blockedAfterLock.success()).isFalse();
+            assertThat(blockedAfterLock.reasonCode()).isEqualTo(OneIdLocalProofReservation.LOCKED_OUT);
+            verify(linkService, never()).unlinkAccount(any());
+        } finally {
+            io.github.carlos_emr.carlos.login.LoginList.getLoginListInstance().remove("198.51.100.77");
+        }
+    }
+
+    @Test
+    @DisplayName("should validate backchannel logout outside transaction and revoke only sid when both sid and sub exist")
+    void shouldValidateOutsideTxAndRevokeOnlySid_whenBothSidAndSubPresentInBackchannelLogout() {
+        org.springframework.transaction.PlatformTransactionManager txManager =
+                mock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.springframework.transaction.TransactionStatus txStatus =
+                mock(org.springframework.transaction.TransactionStatus.class);
+        when(txManager.getTransaction(any())).thenReturn(txStatus);
+        logoutService.setTransactionManager(txManager);
+
+        OneIdProfileConfig cfg = new OneIdProfileConfig();
+        cfg.setDeploymentIdFromString(DEPLOY_ID);
+        cfg.setProfileGeneration(1L);
+        OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST);
+        profile.setInboundBackchannelLogoutEnabled(true);
+        when(profileLoader.loadActiveProfile())
+                .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
+        when(profileLoader.decryptSecrets(cfg)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+
+        byte[] sid = OneIdExactBytes.toUtf8Bytes("broker-sid-only");
+        byte[] sub = OneIdExactBytes.toUtf8Bytes("broker-sub-both");
+        byte[] iss = OneIdExactBytes.toUtf8Bytes(profile.getIssuer());
+        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq("jwt-both"), any(), any()))
+                .thenReturn(new OneIdVerifiedLogoutToken(iss, sub, sid, "jti-both", NOW, NOW.plusSeconds(300)));
+
+        OneIdBrowserGrant active = new OneIdBrowserGrant();
+        active.setId(401L);
+        active.setGrantHandleSha256("b".repeat(64));
+        active.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+        when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of(active));
+
+        assertThat(logoutService.handleBackchannelLogout("jwt-both", "127.0.0.1").httpStatus()).isEqualTo(200);
+
+        InOrder order = inOrder(tokenValidator, txManager, grantDao);
+        order.verify(tokenValidator).validateLogoutToken(eq(profile), eq(1L), eq("jwt-both"), any(), any());
+        order.verify(txManager).getTransaction(any());
+        order.verify(grantDao).findActiveByBrokerSid(cfg.getDeploymentId(), sid);
+        verify(grantDao, never()).findActiveByIdentity(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should bind UTC LocalDateTime parameters when recording a consumed token JTI")
+    void shouldBindUtcLocalDateTime_whenRecordingConsumedTokenJti() {
+        java.util.TimeZone previous = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
+            jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
+            jakarta.persistence.Query nativeQuery = mock(jakarta.persistence.Query.class);
+            when(em.createNativeQuery(any(String.class))).thenReturn(nativeQuery);
+            when(nativeQuery.setParameter(any(String.class), any())).thenReturn(nativeQuery);
+            when(nativeQuery.executeUpdate()).thenReturn(1);
+
+            io.github.carlos_emr.carlos.integration.oneid.dao.OneIdConsumedTokenJtiDaoImpl dao =
+                    new io.github.carlos_emr.carlos.integration.oneid.dao.OneIdConsumedTokenJtiDaoImpl();
+            ReflectionTestUtils.setField(dao, "entityManager", em);
+
+            Instant consumedAt = Instant.parse("2026-12-05T15:30:00Z");
+            Instant expiresAt = Instant.parse("2026-12-05T16:30:00Z");
+            boolean inserted = dao.tryRecordConsumed(
+                    OneIdExactBytes.toUtf8Bytes("https://issuer.example.test"),
+                    "ID_TOKEN",
+                    OneIdExactBytes.toUtf8Bytes("jti-utc-check"),
+                    consumedAt,
+                    expiresAt);
+
+            assertThat(inserted).isTrue();
+            verify(nativeQuery).setParameter("consumedAt", java.time.LocalDateTime.of(2026, 12, 5, 15, 30, 0));
+            verify(nativeQuery).setParameter("expiresAt", java.time.LocalDateTime.of(2026, 12, 5, 16, 30, 0));
+        } finally {
+            java.util.TimeZone.setDefault(previous);
+        }
     }
 }

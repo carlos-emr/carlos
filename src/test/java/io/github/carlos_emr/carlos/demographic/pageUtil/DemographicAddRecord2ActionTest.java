@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +44,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -67,6 +70,8 @@ class DemographicAddRecord2ActionTest extends CarlosWebTestBase {
     private DemographicCustDao mockDemographicCustDao;
     @Mock
     private WaitingListDao mockWaitingListDao;
+    @Mock
+    private WaitingListAvailabilityService mockWaitingListAvailability;
 
     private AutoCloseable mockCloseable;
     private DemographicAddRecord2Action action;
@@ -76,6 +81,8 @@ class DemographicAddRecord2ActionTest extends CarlosWebTestBase {
         mockCloseable = MockitoAnnotations.openMocks(this);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
+        replaceSpringUtilsBean(WaitingListDao.class, mockWaitingListDao);
+        replaceSpringUtilsBean(WaitingListAvailabilityService.class, mockWaitingListAvailability);
 
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
         setSessionAttribute("user", TEST_PROVIDER);
@@ -95,10 +102,6 @@ class DemographicAddRecord2ActionTest extends CarlosWebTestBase {
         java.lang.reflect.Field custDaoField = DemographicAddRecord2Action.class.getDeclaredField("demographicCustDao");
         custDaoField.setAccessible(true);
         custDaoField.set(action, mockDemographicCustDao);
-
-        java.lang.reflect.Field waitingListDaoField = DemographicAddRecord2Action.class.getDeclaredField("waitingListDao");
-        waitingListDaoField.setAccessible(true);
-        waitingListDaoField.set(action, mockWaitingListDao);
     }
 
     private void postValidNewPatient() {
@@ -157,6 +160,7 @@ class DemographicAddRecord2ActionTest extends CarlosWebTestBase {
         postValidNewPatient();
         addRequestParameter("list_id", "12");
         addRequestParameter("waiting_list_note", "😀".repeat(256));
+        when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(true);
 
         assertThat(executeAction(action)).isEqualTo("validationError");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -171,6 +175,7 @@ class DemographicAddRecord2ActionTest extends CarlosWebTestBase {
     @CsvSource({"12,255", "0,256", "'',256"})
     void shouldNotReportTheNote_whenItFitsOrNoListIsChosen(String listId, int noteLength) throws Exception {
         postValidNewPatient();
+        lenient().when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(true);
         addRequestParameter("cust3", "😀".repeat(io.github.carlos_emr.carlos.commn.model.DemographicCust.ALERT_MAX_LENGTH));
         addRequestParameter("list_id", listId);
         addRequestParameter("waiting_list_note", "A".repeat(noteLength));
@@ -180,6 +185,55 @@ class DemographicAddRecord2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(action)).isEqualTo("validationError");
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of("Year of birth exceeds maximum length of 4 characters."));
+        verify(mockDemographicDao, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    @DisplayName("should return 409 conflict when chosen waiting list is not selectable")
+    void shouldReturnConflict_whenChosenWaitingListIsNotSelectable() throws Exception {
+        postValidNewPatient();
+        addRequestParameter("list_id", "12");
+        when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(false);
+
+        assertThat(executeAction(action)).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockDemographicDao, never()).save(any(Demographic.class));
+        verifyNoInteractions(mockDemographicCustDao, mockWaitingListDao);
+    }
+
+    @Test
+    @DisplayName("should refuse invalid waiting-list referral date before saving patient")
+    void shouldRejectInvalidWaitingListReferralDate_beforeAnyWrite() throws Exception {
+        postValidNewPatient();
+        addRequestParameter("list_id", "12");
+        addRequestParameter("waiting_list_referral_date", "2026-02-31");
+        when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(true);
+
+        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockRequest.getAttribute("invalidWaitingListDate")).isEqualTo(Boolean.TRUE);
+        verify(mockDemographicDao, never()).save(any(Demographic.class));
+        verifyNoInteractions(mockDemographicCustDao, mockWaitingListDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "date_joined,Date Joined",
+            "end_date,End Date",
+            "eff_date,Effective Date",
+            "roster_date,Roster Date",
+            "hc_renew_date,HC Renew Date"
+    })
+    void shouldRejectImpossibleThreeBoxDate_beforeAnyWrite(String prefix, String label) throws Exception {
+        postValidNewPatient();
+        addRequestParameter(prefix + "_year", "2026");
+        addRequestParameter(prefix + "_month", "02");
+        addRequestParameter(prefix + "_date", "31");
+
+        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
+                .isEqualTo(List.of(label + " is not a valid calendar date."));
         verify(mockDemographicDao, never()).save(any(Demographic.class));
     }
 

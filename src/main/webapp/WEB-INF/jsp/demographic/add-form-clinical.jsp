@@ -29,11 +29,11 @@
 
 --%>
 <%-- Modifications by CARLOS Contributors, 2026. --%>
-<%-- add-form-clinical.jsp: Care team, roster, consent, programs, submit (from demographicaddarecordhtm.jsp lines 1878-2490) --%>
+<%-- add-form-clinical.jsp: Care team, roster, consent, submit (from demographicaddarecordhtm.jsp lines 1878-2490) --%>
 <%--
   Purpose: Clinical section of the demographic registration form included by add.jsp.
   Features: Care-team selection, roster status and dates, patient status, consent,
-  program and waiting-list controls, and registration submission. Optional roster,
+  waiting-list controls, and registration submission. Optional roster,
   joined and end dates start blank; add.jsp synchronizes their hidden date parts.
   Inputs: DemographicAdd2Action request attributes supply configuration, provincial
   defaults, provider lists and lookup services. The authenticated session supplies
@@ -57,9 +57,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
 <%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -101,7 +99,6 @@
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
     EFormDao eformDao = (EFormDao) request.getAttribute("eformDao");
-    ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
     ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao");
@@ -625,20 +622,6 @@
                                 </c:forEach>
                             </oscar:oscarPropertiesCheck>
                         </oscar:oscarPropertiesCheck>
-                        <%
-                        // CAISI program has been deprecated, just a stub to leave here
-                        String _pvid = loggedInInfo.getLoggedInProviderNo();
-                        Program[] bedP = new Program[0];
-                        Program oscarProgram = programDao.getProgramByName("OSCAR");
-                        String programId = "";
-                        if (oscarProgram != null) {
-                          programId = String.valueOf(oscarProgram.getId());
-                        }
-                        %>                
-                        <input type="hidden" name="rps" value="<%= SafeEncode.forHtmlAttribute(programId) %>" >
-                        <input type="hidden" name="sp" value="<%= SafeEncode.forHtmlAttribute(programId) %>" >
-
-
                         <h2 class="record-heading"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h2>
                         <div class="row mb-2">
                             <div class="col-12">

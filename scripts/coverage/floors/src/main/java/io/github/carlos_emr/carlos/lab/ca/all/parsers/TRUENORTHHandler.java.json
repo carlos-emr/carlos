@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/TRUENORTHHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 324,
-    "lines": 17.9,
-    "instructions": 19.74,
-    "branches": 7.76,
-    "sourceBlob": "a23712c3adcde42fb2d42a08ada0dc5337d8d478"
+    "executableLines": 9,
+    "lines": 88.88888888888889,
+    "instructions": 90.0,
+    "branches": 100.0,
+    "sourceBlob": "4e71c35e48695099a12165e16785393060e6f3d0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

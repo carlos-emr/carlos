@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentPatientLink.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 57,
-    "lines": 89.47,
+    "executableLines": 31,
+    "lines": 90.3225806451613,
     "instructions": 92.74,
-    "branches": 81.82,
-    "sourceBlob": "1bf0b4766826e328b4c07c6bb803cf141d319a2a"
+    "branches": 82.5,
+    "sourceBlob": "8b073eb481cf3130f99b365b768e83fb45c70146"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

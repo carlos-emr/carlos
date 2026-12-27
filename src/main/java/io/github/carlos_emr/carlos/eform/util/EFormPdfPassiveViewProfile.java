@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
@@ -51,14 +52,20 @@ final class EFormPdfPassiveViewProfile {
     private static final String APCACHE_SCRIPT_NAME = "apcache.js";
     private static final String APCACHE_SERVLET_PATH = "/EFormApCacheForPdfGenerationServlet";
 
-    private static final String[] STRIPPED_SCRIPT_PREFIXES = {
-        "editcontrol",
-        "eform_floating_toolbar",
-        "faxcontrol",
-        "imagecontrol",
-        "printcontrol",
-        "signaturecontrol"
-    };
+    /**
+     * The interactive library scripts, by exact file name in lower case. A clinic's own script may
+     * begin with the same word, and what it fills in belongs in the PDF. The signature control is
+     * served with and without its extension.
+     */
+    private static final Set<String> STRIPPED_SCRIPTS = Set.of(
+            "editcontrol.js",
+            "editcontrol2.js",
+            "eform_floating_toolbar.js",
+            "faxcontrol.js",
+            "imagecontrol.js",
+            "printcontrol.js",
+            "signaturecontrol",
+            "signaturecontrol.jsp");
 
     /**
      * Matches standalone {@code insertEditControl()} invocations without consuming a trailing
@@ -166,7 +173,7 @@ final class EFormPdfPassiveViewProfile {
                 }
                 continue;
             }
-            if (isInteractiveScript(scriptName)) {
+            if (STRIPPED_SCRIPTS.contains(scriptName)) {
                 toRemove.add(script);
             }
         }
@@ -176,7 +183,14 @@ final class EFormPdfPassiveViewProfile {
         return apCacheScript;
     }
 
+    /** The name of the script file, without the folder that an eForm may keep it in. */
     static String extractScriptNameLowercase(String rawSrc) {
+        String name = extractFileName(rawSrc);
+        return name == null ? null : EFormAssetResolver.fileNameOf(name).toLowerCase(Locale.ROOT);
+    }
+
+    /** The file an address loads: its {@code imagefile} value, or else the last part of its path. */
+    static String extractFileName(String rawSrc) {
         if (rawSrc == null || rawSrc.isBlank()) {
             return null;
         }
@@ -198,7 +212,7 @@ final class EFormPdfPassiveViewProfile {
             int lastSlash = Math.max(stripped.lastIndexOf('/'), stripped.lastIndexOf('\\'));
             candidate = lastSlash >= 0 ? stripped.substring(lastSlash + 1) : stripped;
         }
-        return candidate.trim().toLowerCase(Locale.ROOT);
+        return candidate.trim();
     }
 
     private static String extractImageFileParam(String src) {
@@ -245,15 +259,6 @@ final class EFormPdfPassiveViewProfile {
             result = result.substring(encodedIdx + "$%7boscar_image_path%7d".length());
         }
         return result;
-    }
-
-    private static boolean isInteractiveScript(String lowerScriptName) {
-        for (String prefix : STRIPPED_SCRIPT_PREFIXES) {
-            if (lowerScriptName.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static void stripInlineInsertEditControlCalls(Document document) {

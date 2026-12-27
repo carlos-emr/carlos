@@ -30,6 +30,7 @@
 'use strict';
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
+const { forgeChartContext } = require('./lib/chart-context-token');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { csrfTokenPresent } = require('./lib/playwright-ui');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
@@ -157,8 +158,7 @@ async function workflow(s) {
   const stableB = readPatientState(sql, B);
   await s.step('invalid contexts and non-POST autosaves refuse without changing either patient', async () => {
     const csrf = await csrfTokenPresent(chartA);
-    const forged = token.slice(0, token.indexOf('.') + 1) + (token.split('.')[1][0] === 'A' ? 'B' : 'A')
-      + token.split('.')[1].slice(1);
+    const forged = forgeChartContext(token);
     const cases = [
       ['forged', baseFields.map(([name, value]) => [name, name === 'chartContext' ? forged : value]), 403],
       ['another patient', baseFields.map(([name, value]) => [name, name === 'demographicNo' ? B : value]), 403],

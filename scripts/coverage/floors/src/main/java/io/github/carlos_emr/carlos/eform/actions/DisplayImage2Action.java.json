@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 149,
-    "lines": 83.22,
-    "instructions": 80.29,
-    "branches": 63.1,
-    "sourceBlob": "93c081d4163ec5c4891a269427fdbcc833030305"
+    "executableLines": 40,
+    "lines": 90.0,
+    "instructions": 90.9090909090909,
+    "branches": 75.0,
+    "sourceBlob": "9ec57b3d2f946433277ce88bfac2bfa062ba747c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

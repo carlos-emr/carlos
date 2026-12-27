@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartIdTokenIssuer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
-    "lines": 75.67567567567568,
-    "instructions": 71.69811320754717,
-    "branches": 50.0,
-    "sourceBlob": "f388a5c8d0f6c5de8627a0c16347f2a4bb299cef"
+    "lines": 84.44444444444444,
+    "instructions": 84.18367346938776,
+    "branches": 91.66666666666667,
+    "sourceBlob": "fdfc456bc049479995fecaf6c7284f67f6d24c73"
   },
-  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

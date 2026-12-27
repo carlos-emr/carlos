@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
@@ -34,8 +37,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.CloseableThreadContext;
@@ -53,6 +58,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -62,6 +70,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -79,11 +88,15 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo info;
     private SecurityInfoManager security;
     private RecordingTransactionManager transactions;
+    private Hl7TextMessageDao firstReports;
+    private String result;
+    private List<String> errors;
 
     @BeforeEach
     void setUpAction() {
         request = new MockHttpServletRequest();
         request.getSession().setAttribute("user", "999998");
+        request.addPreferredLocale(Locale.ENGLISH);
         request.setParameter("type", "HL7");
         request.setRemoteAddr("192.0.2.10");
         response = new MockHttpServletResponse();
@@ -267,6 +280,146 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "en | CML                    | First uploaded as CML on 2026-03-10 08:05.",
+            "fr | CML                    | Premier téléchargement sous le type CML le 2026-03-10 08:05.",
+            "es | CML                    | Cargado por primera vez como CML el 2026-03-10 08:05.",
+            "pl | CML                    | Po raz pierwszy przesłano jako CML dnia 2026-03-10 08:05.",
+            "pt-BR | CML                 | Enviado pela primeira vez como CML em 2026-03-10 08:05.",
+            // Stored for "Other" and for every listed type without a reader of its own: the choice is not known.
+            "en | InsideLabUpload2Action | First uploaded on 2026-03-10 08:05.",
+            "en |                        | First uploaded on 2026-03-10 08:05."})
+    void shouldNameTypeAndDateOfTheFirstUpload_whenTheFileIsADuplicate(String language, String storedType, String note,
+            @TempDir Path documentDir) throws Exception {
+        registerFirstUpload(storedType);
+        request.addPreferredLocale(Locale.forLanguageTag(language));
+
+        assertThat(notesAfterDuplicateUpload(documentDir)).isEqualTo(Map.of("duplicate.hl7", note));
+    }
+
+    @Test
+    void shouldStillReportTheDuplicate_whenItsFirstUploadCannotBeRead(@TempDir Path documentDir) throws Exception {
+        registerFirstUpload("CML");
+        when(firstReports.findByFileUploadCheckId(anyInt())).thenThrow(new IllegalStateException("synthetic failure"));
+
+        assertThat(notesAfterDuplicateUpload(documentDir)).isEqualTo(Map.of());
+    }
+
+    @Test
+    void shouldShowTheNoteAsPlainText_onTheUploadPage() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp"));
+        assertThat(page).contains("\"${carlos:forJavaScript(firstUploadNotes[file.key])}\"")
+                .contains("noteText.textContent = note;");
+    }
+
+    @Test
+    void shouldExplainAFileThatWasNotApplied_onTheUploadPage() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp"));
+        assertThat(page.substring(page.indexOf("case \"NOT_APPLIED\":")).lines().limit(5))
+                .anyMatch(line -> line.contains("uploadText.textContent = \"${carlos:forJavaScript(notAppliedText)}\";"))
+                .anyMatch(line -> line.contains("note = \"${carlos:forJavaScript(notAppliedNote)}\";"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PHS,PHS", "phs,PHS", "' Pdfdoc ',PDFDOC", "iha,IHA",
+            // Listed types may be typed too, also those the general reader reads.
+            "spire,Spire", "excellerison,ExcellerisON", "Excelleris,EXCELLERIS"})
+    void shouldReadTheFileAsTheTypedType_whenOtherIsChosen(String typed, String expected, @TempDir Path documentDir)
+            throws Exception {
+        request.setParameter("type", "OTHER");
+        request.setParameter("otherType", typed);
+
+        assertThat(uploadAndCollectReaders(documentDir)).containsExactly(expected);
+        assertThat(((Map<?, ?>) request.getAttribute("filesStatusMap")).get("source.hl7")).hasToString("COMPLETED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NOSUCHLAB", "CML2", " ", "<b>CML</b>"})
+    void shouldRefuseTheUploadBeforeSaving_whenTheTypedTypeIsUnknown(String typed, @TempDir Path documentDir)
+            throws Exception {
+        request.setParameter("type", "OTHER");
+        request.setParameter("otherType", typed);
+
+        assertThat(uploadAndCollectReaders(documentDir)).as("no reader is asked").isEmpty();
+        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(errors).containsExactly("CARLOS does not know the lab type you typed, so no file was uploaded. "
+                + "Select the type from the list, or check its spelling.");
+        assertThat(request.getAttribute("filesStatusMap")).isNull();
+        assertThat(transactions.begun).isZero();
+        assertNoSavedCopy(documentDir);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"EXCELLERIS,", "SIOUX,NOSUCHLAB", "CML,''"})
+    void shouldNotCheckTheOtherBox_whenAListedTypeIsChosen(String listed, String leftInTheBox, @TempDir Path documentDir)
+            throws Exception {
+        request.setParameter("type", listed);
+        if (leftInTheBox != null) {
+            request.setParameter("otherType", leftInTheBox);
+        }
+
+        assertThat(uploadAndCollectReaders(documentDir)).containsExactly(listed);
+        assertThat(errors).isEmpty();
+    }
+
+    /** Uploads one file and returns the types a reader was asked for. */
+    private List<String> uploadAndCollectReaders(Path documentDir) throws Exception {
+        Path source = Files.writeString(root.resolve("source.hl7"), "MSH|inside-lab fixture");
+        MessageHandler handler = mock(MessageHandler.class);
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        List<String> readers = new ArrayList<>();
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
+             MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class, CALLS_REAL_METHODS)) {
+            stubSavedUpload(paths, configuration, source, documentDir);
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+                    .thenReturn(1);
+            handlers.when(() -> HandlerClassFactory.getHandler(any())).thenAnswer(invocation -> {
+                readers.add(invocation.getArgument(0));
+                return handler;
+            });
+            result = execute(source);
+        }
+        return readers;
+    }
+
+    /** The file was uploaded twice before; the older upload is the one that keeps later copies out. */
+    private void registerFirstUpload(String storedType) throws Exception {
+        FileUploadCheckDao uploads = mock(FileUploadCheckDao.class);
+        when(uploads.findByMd5Sum(anyString())).thenReturn(List.of(
+                recordedUpload(12, "2026-04-01 09:00"), recordedUpload(11, "2026-03-10 08:05")));
+        registerMock(FileUploadCheckDao.class, uploads);
+        firstReports = mock(Hl7TextMessageDao.class);
+        if (storedType != null) {
+            Hl7TextMessage report = new Hl7TextMessage();
+            report.setType(storedType);
+            when(firstReports.findByFileUploadCheckId(11)).thenReturn(List.of(report, new Hl7TextMessage()));
+        }
+        registerMock(Hl7TextMessageDao.class, firstReports);
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.FileUploadCheck recordedUpload(int id, String date)
+            throws Exception {
+        var recorded = new io.github.carlos_emr.carlos.commn.model.FileUploadCheck();
+        recorded.setId(id);
+        recorded.setDateTime(new SimpleDateFormat("yyyy-MM-dd HH:mm").parse(date));
+        return recorded;
+    }
+
+    private Object notesAfterDuplicateUpload(Path documentDir) throws Exception {
+        Path source = Files.writeString(root.resolve("duplicate.hl7"), "MSH|duplicate fixture");
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            stubSavedUpload(paths, configuration, source, documentDir);
+            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(((Map<?, ?>) request.getAttribute("filesStatusMap")).get("duplicate.hl7")).hasToString("EXISTS");
+        return request.getAttribute("firstUploadNotes");
+    }
+
     private static void assertNoSavedCopy(Path documentDir) throws java.io.IOException {
         try (var children = Files.list(documentDir)) {
             assertThat(children.toList()).isEmpty();
@@ -292,7 +445,9 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
                 action.setImportFilesFileName(List.of(source.getFileName().toString()));
                 action.setImportFilesContentType(List.of("text/plain"));
             }
-            return action.execute();
+            String outcome = action.execute();
+            errors = List.copyOf(action.getActionErrors());
+            return outcome;
         }
     }
 }

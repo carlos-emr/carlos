@@ -252,7 +252,7 @@ async function workflow(s) {
     await submitIn(admin, frame, frame.locator('input[name="search"]').first());
     const row = frame.locator('tr').filter({ hasText: fixture.providerNo }).first();
     await row.locator('select[name="roleNew"]').selectOption(role);
-    await submitIn(admin, frame, row.locator('input[name="submit"][value="Add"]'));
+    await submitIn(admin, frame, row.locator('button[name="submit"][value="Add"]'));
     h.assert(sql.value(`SELECT GROUP_CONCAT(role_name ORDER BY role_name) FROM secUserRole WHERE provider_no=${throwaway}`) === `doctor,${role}`,
       'The throwaway does not hold exactly doctor and the owned role');
   });
@@ -304,7 +304,7 @@ async function workflow(s) {
     await submitIn(admin, frame, frame.locator('input[name="search"]').first());
     const row = frame.locator('tr').filter({ has: frame.locator(`input[name="roleOld"][value="${role}"]`) });
     h.assert(await row.count() === 1, 'The owned role assignment is not listed once');
-    await submitIn(admin, frame, row.locator('input[name="submit"][value="Delete"]'));
+    await submitIn(admin, frame, row.locator('button[name="submit"][value="Delete"]'));
     h.assert(sql.value(`SELECT GROUP_CONCAT(role_name) FROM secUserRole WHERE provider_no=${throwaway}`) === 'doctor',
       'The owned role was not unassigned (or doctor went with it)');
   });

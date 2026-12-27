@@ -46,6 +46,9 @@ class PatientEndYearStatementServiceUnitTest extends io.github.carlos_emr.carlos
         demographic.setDemographicNo(123);
         demographic.setFirstName("Jane");
         demographic.setLastName("Fixture");
+        demographic.setAddress("1 FAKE Street");
+        demographic.setCity("Hamilton");
+        demographic.setProvince("CA-ON");
         var item = new io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.ItemRow(101, "A001A", "10.1");
         var row = new io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.InvoiceRow(101,
                 java.sql.Date.valueOf("2025-01-01"), new BigDecimal("30.00"), new BigDecimal("-5.00"), List.of(item));
@@ -55,6 +58,7 @@ class PatientEndYearStatementServiceUnitTest extends io.github.carlos_emr.carlos
         assertThat(result.invoices().getFirst().services().getFirst().fee()).isEqualTo("10.10");
         assertThat(result.summary().getInvoiced()).isEqualTo("30.00");
         assertThat(result.summary().getPaid()).isEqualTo("-5.00");
+        assertThat(result.summary().getAddress()).isEqualTo("1 FAKE Street Hamilton ON");
         verify(dao).statement(123, null, null);
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class,

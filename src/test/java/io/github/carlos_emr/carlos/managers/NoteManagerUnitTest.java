@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.enumerator.CppCode;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,6 +40,8 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -132,6 +135,7 @@ public class NoteManagerUnitTest extends CarlosUnitTestBase {
         registerMock(ProgramProviderDAO.class, mockProgramProviderDAO);
         registerMock(ProgramAccessDAO.class, mockProgramAccessDAO);
         registerMock(RoleProgramAccessDAO.class, mockRoleProgramAccessDAO);
+        registerMock(PartialDateDao.class, Mockito.mock(PartialDateDao.class));
 
         // Create LoggedInInfo mock manually
         mockLoggedInInfo = Mockito.mock(LoggedInInfo.class);
@@ -577,6 +581,27 @@ public class NoteManagerUnitTest extends CarlosUnitTestBase {
             assertThat(result.getNoteExt().getNoteId()).isEqualTo(TEST_NOTE_ID);
             assertThat(result.getNoteExt().getTreatment()).isNull();
             assertThat(result.getNoteExt().getAgeAtOnset()).isNull();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"2020-03-15, '', 2020-03-15", "2021-06-01, YYYY-MM, 2021-06", "2020-01-01, YYYY, 2020"})
+        @DisplayName("should map each date extension with the precision it was entered with")
+        void shouldMapDateExtensions_withTheirPrecision(String stored, String precision, String expected) {
+            CaseManagementNote cmNote = createTestNote(TEST_NOTE_ID);
+            List<CaseManagementNoteExt> dates = new ArrayList<>();
+            for (String key : List.of(CaseManagementNoteExt.STARTDATE, CaseManagementNoteExt.RESOLUTIONDATE,
+                    CaseManagementNoteExt.PROCEDUREDATE)) {
+                CaseManagementNoteExt ext = createTestNoteExt(TEST_NOTE_ID, key, precision);
+                ext.setDateValue(stored);
+                dates.add(ext);
+            }
+            when(mockCaseManagementManager.getExtByNote(TEST_NOTE_ID)).thenReturn(dates);
+
+            NoteTo1 result = noteManager.convertNote(mockLoggedInInfo, cmNote);
+
+            assertThat(result.getNoteExt().getStartDate()).isEqualTo(expected);
+            assertThat(result.getNoteExt().getResolutionDate()).isEqualTo(expected);
+            assertThat(result.getNoteExt().getProcedureDate()).isEqualTo(expected);
         }
 
         @Test

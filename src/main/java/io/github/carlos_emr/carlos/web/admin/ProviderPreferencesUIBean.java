@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -154,9 +155,17 @@ public final class ProviderPreferencesUIBean {
             }
         }
 
+        // Only the full Preferences form shows what is stored: a blank box there forgets the value, while a schedule
+        // switch or a single-setting page posts blanks it does not mean.
+        boolean fullForm = ProviderPropertyAction.isFullPreferenceForm(request);
+
         // default billing dxCode
         temp = StringUtils.trimToNull(request.getParameter("dxCode"));
-        if (temp != null) providerPreference.setDefaultDxCode(temp);
+        if (!ProviderPreference.defaultDxCodeFits(temp)) {
+            validationErrors.add(LocaleUtils.getMessage(request, "provider.providerupdatepreference.error.dxCodeTooLong"));
+        } else if (temp != null || (fullForm && request.getParameter("dxCode") != null)) {
+            providerPreference.setDefaultDxCode(temp);
+        }
 
         String startHourStr = StringUtils.trimToNull(request.getParameter("start_hour"));
         String endHourStr = StringUtils.trimToNull(request.getParameter("end_hour"));
@@ -205,7 +214,10 @@ public final class ProviderPreferencesUIBean {
         }
 
         temp = StringUtils.trimToNull(request.getParameter("mygroup_no"));
-        if (temp != null) providerPreference.setMyGroupNo(temp);
+        if (temp != null || (fullForm && request.getParameter("mygroup_no") != null)) {
+            // Null, not blank, for "no group": the day sheet falls back to its default schedule only for null.
+            providerPreference.setMyGroupNo(temp);
+        }
 
         temp = StringUtils.trimToNull(request.getParameter("default_servicetype"));
         if (temp != null) providerPreference.setDefaultServiceType(temp);
@@ -219,7 +231,6 @@ public final class ProviderPreferencesUIBean {
 
         // An unchecked box and an empty list are absent from a post, so only the full form may write
         // them; a schedule switch that omits them would otherwise turn them off (issue #6911).
-        boolean fullForm = ProviderPropertyAction.isFullPreferenceForm(request);
         if (fullForm) {
             providerPreference.setPrintQrCodeOnPrescriptions(WebUtils.isChecked(request, "prescriptionQrCodes"));
         }
@@ -346,8 +357,15 @@ public final class ProviderPreferencesUIBean {
         return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.allowed(url);
     }
 
+    /** Whether the name and the address can be stored whole. */
+    public static boolean quickLinkFits(String name, String url) {
+        return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.fits(name, url);
+    }
+
     public static void addQuickLink(String providerNo, String name, String url) {
-        if (!allowedQuickLink(url)) throw new IllegalArgumentException("Invalid appointment quick link");
+        if (!allowedQuickLink(url) || !quickLinkFits(name, url)) {
+            throw new IllegalArgumentException("Invalid appointment quick link");
+        }
         ProviderPreference providerPreference = getProviderPreference(providerNo);
 
         Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();

@@ -6,6 +6,8 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearch2Action;
 import io.github.carlos_emr.carlos.dxresearch.pageUtil.dxResearchUpdate2Action;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -87,5 +89,30 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         assertEquals(404, response.getStatus());
         verifyNoInteractions(dates);
         verify(dao, never()).merge(any());
+    }
+
+    /** The patient's Audit Information page selects log rows by patient number. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"A", "C", "D"})
+    void shouldLogThePatient_whenADiagnosisIsChanged(String status) throws Exception {
+        createAndRegisterMock(PartialDateDao.class);
+        var dao = createAndRegisterMock(DxresearchDAO.class);
+        var row = new Dxresearch();
+        row.setDxresearchNo(11);
+        row.setDemographicNo(42);
+        row.setStatus('A');
+        when(dao.find(Integer.valueOf(11))).thenReturn(row);
+        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        when(actor.getLoggedInProviderNo()).thenReturn("900");
+        request.setParameter("status", status);
+        request.setParameter("startdate", "");
+
+        assertEquals("none", new dxResearchUpdate2Action().execute());
+
+        verify(dao).merge(row);
+        logActionMock.verify(() -> LogAction.addLog("900", LogConst.UPDATE, "DX", "11", request.getRemoteAddr(), "42"));
+        logActionMock.verifyNoMoreInteractions();
     }
 }

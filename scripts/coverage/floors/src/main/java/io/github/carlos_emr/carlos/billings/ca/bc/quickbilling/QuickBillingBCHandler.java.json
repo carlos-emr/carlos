@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/quickbilling/QuickBillingBCHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 236,
-    "lines": 87.71,
-    "instructions": 87.38,
-    "branches": 62.5,
-    "sourceBlob": "d14df02fb151250e1f53adec67c13dda7a40c607"
+    "executableLines": 23,
+    "lines": 95.65217391304348,
+    "instructions": 91.15044247787611,
+    "branches": 83.33333333333333,
+    "sourceBlob": "f75508d41af7b98c0c0e4d14f47b16772ef11c07"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

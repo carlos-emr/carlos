@@ -57,9 +57,13 @@ public class LogConst {
     public static final String VERIFY = "verify";
     public static final String REFUSED = "refused";
     public static final String UNLINK = "unlink";
+    public static final String REASSIGN_PATIENT = "reassign patient";
     public static final String SENT = "sent";
     public static final String EXPORT = "export";
-    /** A CDS import wrote a unit of the patient's chart (see cds_import_event for its outcome). */
+    /**
+     * A CDS import wrote a unit of the patient's chart (see cds_import_event for its outcome), or a
+     * user imported an OLIS report ({@link #CON_OLIS}).
+     */
     public static final String IMPORT = "import";
     /**
      * A CDS import of the patient's chart was abandoned before it completed and its hold was
@@ -99,6 +103,17 @@ public class LogConst {
     public static final String CON_DRUGREASON = "drugReason";
     /** Ontario's Digital Health Drug Repository: a DHDR page, search or printout for a patient. */
     public static final String CON_DHDR = "dhdr";
+    /** Ontario Laboratories Information System: a report printed or imported, or an OLIS log page read. */
+    public static final String CON_OLIS = "olis";
+    /**
+     * An eReferral or eConsult opened, printed or answered, or refused; contentId is its FHIR id. Also a page read of the
+     * audit of eReferral, eConsult and SMART applications.
+     */
+    public static final String CON_EREFERRAL = "ereferral";
+    /** One changed eReferral setting; contentId is its name, the data its old and new value. */
+    public static final String CON_EREFERRAL_SETTINGS = "ereferral settings";
+    /** Access of SMART applications ended by an administrator; contentId says whose, the data how many grants. */
+    public static final String CON_SMART_GRANTS = "smart grants";
     public static final String CON_ALLERGY = "allergy";
     public static final String CON_PREVENTION = "prevention";
     public static final String CON_MEASUREMENT = "measurement";

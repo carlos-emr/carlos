@@ -74,18 +74,18 @@ var pendingEncounterMessage = encounter.message;
  * The parameters the Full/Quick chart reload sends: this chart's own request parameters (the
  * chart-param meta tags), as the chart was opened.
  *
- * A chart opened on one note (the Rx paste flow sends noteId with forceNote=true) keeps that
+ * A chart opened on one note (the Rx paste flow sends noteId with openingNote=true) keeps that
  * note in its parameters. Once the clinician selects another note, only the editor's form
  * follows; sending the opening note again would reopen it in place of the one they are on. So
- * when the editor holds a different note, the reload asks for that note instead, or, for a new
- * note (id 0), for no particular note at all.
+ * when the editor holds a different note, the reload asks for exactly that note instead
+ * (forceNote=true), or, for a new note (id 0), for no particular note at all.
  */
 function assembleMainChartParams(displayFullChart) {
     var params = "method=edit&ajaxview=ajaxView&fullChart=" + displayFullChart;
     var selected = selectedNoteInsteadOfOpening();
     document.querySelectorAll('meta[name="chart-param"]').forEach(function (param) {
         var key = param.dataset.key;
-        if (selected !== null && (key === 'noteId' || key === 'forceNote')) return;
+        if (selected !== null && ['noteId', 'openingNote', 'forceNote'].includes(key)) return;
         params += "&" + encodeURIComponent(key) + "=" + encodeURIComponent(param.content);
     });
     if (selected) params += "&noteId=" + encodeURIComponent(selected) + "&forceNote=true";

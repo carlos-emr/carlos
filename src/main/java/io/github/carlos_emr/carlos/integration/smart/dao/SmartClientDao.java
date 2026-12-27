@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,7 +43,7 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
     }
 
     /**
-     * Finds a registered SMART client by exact {@code client_id}.
+     * Finds a registered SMART client by exact {@code client_id}, which is case-sensitive (RFC 6749).
      *
      * @param clientId String OAuth2 client identifier
      * @return Optional&lt;SmartClient&gt; matching client if present
@@ -69,8 +70,36 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
         if (lockMode != null) {
             query.setLockMode(lockMode);
         }
-        List<SmartClient> rows = query.getResultList();
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+        // The column's collation ignores case, so the row can hold an id in other letters.
+        return query.getResultList().stream().filter(client -> clientId.equals(client.getClientId())).findFirst();
+    }
+
+    /**
+     * Switches an application on or off.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param enabled  boolean whether the application may connect
+     * @param actor    String provider number of the administrator
+     * @param now      Instant time of the change
+     * @return boolean false when there is no such application
+     */
+    public boolean setEnabled(String clientId, boolean enabled, String actor, Instant now) {
+        Optional<SmartClient> match = findByClientId(clientId);
+        if (match.isEmpty()) {
+            return false;
+        }
+        SmartClient client = match.get();
+        int updated = entityManager.createQuery("UPDATE SmartClient c SET c.enabled = :enabled, c.lastUpdateUser = :actor, "
+                        + "c.lastUpdateDate = :now WHERE c.id = :id")
+                .setParameter("enabled", enabled)
+                .setParameter("actor", actor)
+                .setParameter("now", now)
+                .setParameter("id", client.getId())
+                .executeUpdate();
+        if (updated > 0) {
+            entityManager.detach(client);
+        }
+        return updated > 0;
     }
 
     /**

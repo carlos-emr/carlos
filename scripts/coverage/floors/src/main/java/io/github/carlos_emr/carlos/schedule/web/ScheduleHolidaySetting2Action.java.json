@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleHolidaySetting2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "84bd89ac6e62fde46d7038c636335279154afbb2"
+    "sourceBlob": "f48ee81b1922de7886b0d3ed8ade1e5ecce479b9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

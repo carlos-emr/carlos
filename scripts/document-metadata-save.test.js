@@ -35,6 +35,7 @@ function fixture(host = 'inbox') {
         };
         add('documentId', id); add('method', host === 'multipage' ? 'documentUpdate' : 'documentUpdateAjax');
         add('demog', '77', 'hidden', 'demofind' + id);
+        add('demofindName', 'FAKE-Patient, Pat', 'hidden', 'demofindName' + id);
         add('observationDate', '2026-01-20', 'text'); add('documentDescription', 'Original draft', 'text');
         add('saved', 'true', 'hidden', 'saved' + id);
         add('save', 'Save', 'submit', 'save' + id);
@@ -42,6 +43,7 @@ function fixture(host = 'inbox') {
         form.querySelector = () => null;
         form.querySelectorAll = () => form.elements.filter(el => ['button', 'submit', 'reset'].includes(el.type));
         node('SPAN', 'saveSucessMsg_' + id).style.display = '';
+        node('SPAN', 'assignedPId_' + id).textContent = 'Not assigned';
         node('INPUT', 'autocompletedemo' + id).value = 'Selected patient';
         node('BUTTON', 'msgBtn_' + id);
         node('DIV', 'labdoc_' + id);
@@ -66,7 +68,7 @@ function fixture(host = 'inbox') {
         [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
         forEach(callback) { this.entries.forEach(([key, value]) => callback(value, key)); }
     }
-    const messages = Object.fromEntries(['pending', 'rejected', 'uncertain', 'saved', 'queueRejected', 'queueUncertain', 'descriptionTooLong'].map(key => [key, 'Localized ' + key]));
+    const messages = Object.fromEntries(['pending', 'rejected', 'uncertain', 'saved', 'queueRejected', 'queueUncertain', 'descriptionTooLong', 'observationDateInvalid'].map(key => [key, 'Localized ' + key]));
     const context = {URLSearchParams, FormData: FormDataStub, console, contextpath: '/carlos', _in_window: host === 'popup',
         alert(message) { calls.push(['alert', message]); }, confirm() { return true; },
         jQuery(selector) { const item = nodes.get(selector.slice(1)); return {length: item ? 1 : 0, val: () => item && item.value}; },
@@ -91,11 +93,11 @@ function fixture(host = 'inbox') {
         vm.runInContext(source.slice(start, end), context, {filename: file});
     }
     if (host === 'queue') {
-        fragment('oscarMDS/documentsInQueues.jsp', '        function updateDocument(eleId, isNext)', '        function updateStatus(');
+        fragment('oscarMDS/documentsInQueues.jsp', '        function redrawDocument(num)', '        function updateStatus(');
         fragment('oscarMDS/documentsInQueues.jsp', '        function removeLink(', '        function handleDocSave(');
         fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPatientPreview');
     } else if (host === 'multipage') {
-        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                        function checkObservationDate');
+        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                    </script>');
         fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateStatus = function', '                                        function sendMRP');
     } else if (host === 'popup') {
         fragment('documentManager/showDocument.jsp', '        window.removeLink = function', '\n    }\n');
@@ -164,6 +166,19 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
         assert.equal(new URLSearchParams(f.requests[0].options.body).get('documentDescription'), ' ' + EMOJI.repeat(255) + ' ');
     });
 }
+for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
+    test(host + ': an observation date that does not exist in its month is refused before transport', () => {
+        const f = fixture(host);
+        for (const typed of ['2026-02-30', '2026-06-31', '2025/02/29']) {
+            f.form.elements.observationDate.value = typed; f.calls.length = 0;
+            assert.equal(f.save(), false); assert.equal(f.requests.length, 0, typed);
+            assert.deepEqual(f.calls, [['alert', 'Invalid value for day: ' + typed.slice(-2)]]);
+        }
+        f.form.elements.observationDate.value = '2024/02/29'; f.calls.length = 0;
+        f.save(); assert.equal(f.requests.length, 1); assert.deepEqual(f.calls, []);
+        assert.equal(new URLSearchParams(f.requests[0].options.body).get('observationDate'), '2024-02-29');
+    });
+}
 test('a no-break space at the edge counts, as ManageDocument2Action counts it after Java trim()', () => {
     // Java's trim() removes only U+0000..U+0020; JavaScript's trim() would also drop U+00A0 and
     // let through a description the server then refuses.
@@ -177,9 +192,16 @@ test('a server refusal of an over-long description shows the description message
     assert.equal(f.status(), f.messages.descriptionTooLong); assert.equal(f.nodes.get('save42').disabled, false);
     f.save(); assert.equal(f.requests.length, 2);
 });
-test('the shared include publishes the localized description message and the column length', () => {
+test('a server refusal of the observation date shows the date message and allows a corrected save', async () => {
+    const f = fixture(); f.save();
+    await f.answer(0, {status: 400, body: {...refused, observationDateInvalid: true, error: 'Server text'}}); unchanged(f);
+    assert.equal(f.status(), f.messages.observationDateInvalid); assert.equal(f.nodes.get('save42').disabled, false);
+    f.save(); assert.equal(f.requests.length, 2);
+});
+test('the shared include publishes the localized refusal messages and the column length', () => {
     const include = read('documentManager/documentMutationScripts.jspf');
     assert.match(include, /descriptionTooLong:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.descriptionTooLong"\)\)/);
+    assert.match(include, /observationDateInvalid:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.observationDateInvalid"\)\)/);
     assert.match(include, /CarlosDocumentDescriptionMaxLength = <%= io\.github\.carlos_emr\.carlos\.commn\.model\.Document\.DESCRIPTION_MAX_LENGTH %>/);
 });
 for (const [name, response] of [
@@ -203,6 +225,12 @@ test('network loss and double clicks never dispatch a second mutation', async ()
 test('confirmed metadata-only provider response has no invented patient navigation', async () => {
     const f = fixture(); f.save(); await f.answer(0, {body: {...committed, patientId: null}});
     assert.equal(f.nodes.get('saved42').value, 'true'); assert.equal(f.calls.length, 0);
+});
+test('queue: the heading names the patient once the document is filed, because Pending Docs does not load the viewer again', async () => {
+    const f = fixture('queue'), heading = f.nodes.get('assignedPId_42');
+    f.save(); await f.answer(0, {status: 403, body: refused}); assert.equal(heading.textContent, 'Not assigned');
+    f.save(); await f.answer(1, {body: {...committed, patientId: null}}); assert.equal(heading.textContent, 'Not assigned');
+    f.save(); await f.answer(2); assert.equal(heading.textContent, 'FAKE-Patient, Pat');
 });
 for (const change of ['patient', 'description', 'token', 'replaced form', 'pagehide']) {
     test('late acceptance cannot update a changed ' + change, async () => {
@@ -288,6 +316,48 @@ for (const change of ['network', 'HTML', 'patient', 'token', 'pagehide']) {
         assert.equal(f.status(), f.messages.queueUncertain); f.save(true); f.unlink(); assert.equal(f.requests.length, 2);
     });
 }
+test('queue: a document moved to another patient is drawn again, so that no button opens the former chart', async () => {
+    const f = fixture('queue');
+    f.form.elements.filedPatient = {name: 'filedPatient', value: '55'}; f.form.elements.push(f.form.elements.filedPatient);
+    Object.assign(f.context, {nowChildId: 'docs', providerNo: '999998', searchProviderNo: '101', queueID: 3,
+        getAckStatusFromDocLabId: () => 'N', showDocLab: (...args) => f.calls.push(['showDocLab', ...args])});
+    const holder = f.context.document.createElement('DIV'); holder.id = 'docPlaceholder_42'; f.nodes.set(holder.id, holder);
+    holder.appendChild(f.nodes.get('labdoc_42'));
+
+    f.save(); await f.answer(0);
+
+    assert.equal(f.status(), f.messages.saved);
+    assert.equal(holder.textContent, '', 'the viewer of the former patient is gone before the new one arrives');
+    assert.deepEqual(f.calls.filter(call => call[0] === 'showDocLab'), [['showDocLab', 'docs', '42', '999998', '101', 'N', '', 3]]);
+    assert.deepEqual(f.calls.filter(call => /DocToPatient|DocLabNav/.test(call[0])),
+        [['addDocToPatient', '42', '77', '55'], ['updatePatientDocLabNav', '42', '77', '55']], 'the list counts it for the new patient');
+});
+
+for (const [what, filed] of [['filed for the first time', '0'], ['saved for the same patient', '77']]) {
+    test('queue: a document ' + what + ' keeps its viewer', async () => {
+        const f = fixture('queue');
+        f.form.elements.filedPatient = {name: 'filedPatient', value: filed}; f.form.elements.push(f.form.elements.filedPatient);
+        f.context.showDocLab = () => assert.fail('the viewer already belongs to this patient');
+        f.save(); await f.answer(0);
+        assert.equal(f.status(), f.messages.saved);
+        assert.equal(f.nodes.get('labdoc_42').isConnected, true);
+    });
+}
+
+test('queue: the list moves a document once, and only from the patient it was listed under', () => {
+    const source = read('oscarMDS/documentsInQueues.jsp'), context = vm.createContext({added: []});
+    const from = source.indexOf('        function addDocToPatient('), to = source.indexOf('        function updatePatientDocLabNav(', from);
+    assert(from >= 0 && to > from);
+    vm.runInContext('function addIdToPatient(id, patient) { added.push([id, patient]); }' + source.slice(from, to), context);
+    context.patientDocs = {'-1': ['41'], 55: ['42']};
+    assert.equal(context.addDocToPatient('42', 77, '55'), true);
+    assert.equal(context.addDocToPatient('42', 77, '55'), false, 'saved again');
+    assert.equal(context.addDocToPatient('41', 77), true, 'filed for the first time');
+    delete context.patientDocs['-1'];
+    assert.equal(context.addDocToPatient('40', 77), false, 'a queue without an unassigned document has no such list');
+    assert.equal(JSON.stringify(context.added), '[["42",77],["41",77]]');
+});
+
 test('all actual hosts load the shared helper once through the guarded include', () => {
     assert(read('documentManager/documentMutationScripts.jspf').includes('/js/documentMetadataSave.js'));
     for (const file of ['documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp', 'oscarMDS/Index.jsp', 'oscarMDS/documentsInQueues.jsp']) {

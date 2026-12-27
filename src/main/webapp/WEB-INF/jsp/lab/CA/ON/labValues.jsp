@@ -271,7 +271,7 @@
                         <tr class="<%=lineClass%>">
                             <td><carlos:encode value='<%= String.valueOf(h.get("testName")) %>' context="html"/>
                             </td>
-                            <td><carlos:encode value='<%= String.valueOf(h.get("result")) %>' context="html"/>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("result")) %>' context="htmlWithBreakMarkers"/>
                             </td>
                             <td><carlos:encode value='<%= String.valueOf(h.get("abn")) %>' context="html"/>
                             </td>

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartScopeParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 94,
-    "lines": 74.47,
-    "instructions": 82.36,
-    "branches": 62.04,
-    "sourceBlob": "ed8eb871c5026590fe71ce8c21b840637e6a438f"
+    "executableLines": 92,
+    "lines": 77.17391304347827,
+    "instructions": 84.90259740259741,
+    "branches": 66.0377358490566,
+    "sourceBlob": "60e65404e2963bdf0ff3ef536e21cb5670f102c9"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

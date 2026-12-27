@@ -139,6 +139,9 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         CaseManagementTmpSave tmpSave;
         if (editor == null) {
             tmpSave = caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo);
+            // Text typed for an older version of a note cannot be saved there any more. The chart keeps it
+            // for copying, so the prescription goes where it goes when there is no draft.
+            if (caseManagementMgr.getNewerRevision(tmpSave) != null) tmpSave = null;
         } else {
             Integer selected;
             synchronized (editor) {

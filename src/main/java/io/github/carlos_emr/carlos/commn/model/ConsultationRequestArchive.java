@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.io.Serializable;
 import java.util.Date;
 
@@ -153,7 +155,7 @@ public class ConsultationRequestArchive extends AbstractModel<Integer> implement
     }
 
     public void setAppointmentTime(Date appointmentTime) {
-        this.appointmentTime = appointmentTime;
+        this.appointmentTime = TimeOfDay.of(appointmentTime);
     }
 
     public String getReasonForReferral() {

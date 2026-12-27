@@ -73,7 +73,7 @@ class InboxPageValuesRegressionTest {
         List<String> links = reportLinks(jsp);
 
         assertThat(links).isNotEmpty();
-        assertThat(jsp).contains("<c:url var=\"rowUrl\" value=\"/encounter/ViewRequest\">");
+        assertThat(jsp).contains("<c:url var=\"rowUrl\" value=\"/lab/CA/ALL/ViewLabDisplay\">");
         for (String link : links) {
             assertThat(link).as(link.strip())
                     .doesNotContain("href=\"javascript:")

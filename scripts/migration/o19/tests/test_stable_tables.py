@@ -219,6 +219,12 @@ class TestStableTableImport(unittest.TestCase):
     def test_live_rows_and_source_only_values_survive_the_copy(self):
         src = self.staging()
         source = o19etl.introspect_columns(self.query, src)
+        # Snapshot every field before staging can change it, including the original ID,
+        # SQL NULLs and the timestamp that MariaDB can update on a write.
+        columns = list(source["formRourke2017"])
+        self.assertEqual(len(columns), 161)
+        projection = ", ".join(f"HEX(CAST(`{name}` AS BINARY))" for name in columns)
+        original = self.query(f"SELECT {projection} FROM {src}.formRourke2017 ORDER BY ID")
         for province, env, routing in (("on", "CARLOS_TEST_O19_REFERENCE_DB", "normal"),
                                        ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB", "lowercase"),
                                        ("on", "CARLOS_TEST_O19_REFERENCE_DB", "absent")):
@@ -314,6 +320,8 @@ class TestStableTableImport(unittest.TestCase):
                                  [["3", "8"]])
                 self.check_ocean_queue(dst)
                 self.check_rourke_answers(dst, archive)
+                self.assertCountEqual(o19etl.introspect_columns(self.query, dst)["formRourke2017"], columns)
+                self.assertEqual(self.query(f"SELECT {projection} FROM {dst}.formRourke2017 ORDER BY ID"), original)
 
     def check_ocean_queue(self, dst):
         # Ocean takes the oldest unexpired active batch for the patient.

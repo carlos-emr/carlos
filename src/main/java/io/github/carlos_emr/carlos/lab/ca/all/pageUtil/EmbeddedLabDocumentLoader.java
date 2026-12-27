@@ -418,7 +418,7 @@ public final class EmbeddedLabDocumentLoader {
     }
 
     /** Whether the bytes start with the PDF signature {@code %PDF-}. */
-    static boolean isPdf(byte[] bytes) {
+    public static boolean isPdf(byte[] bytes) {
         if (bytes == null || bytes.length < PDF_SIGNATURE.length) {
             return false;
         }

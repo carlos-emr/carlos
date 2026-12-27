@@ -2167,9 +2167,9 @@
                                                dbType="tinyint(1)"/></td>
                                     <td><span class="small8">Substance use</span></td>
                                     <td><input type="checkbox" name="pg1_subUseNo"
-                                        <%= props.getProperty("pg1_subUseNo", "") %>
+                                        <%= props.getProperty("pg1_subUseNo", "") %>>
                                         <span class="small8">no</span><input type="checkbox"
-                                                                             name="pg1_subUseYes" <%= props.getProperty("pg1_subUseYes", "") %><span
+                                                                             name="pg1_subUseYes" <%= props.getProperty("pg1_subUseYes", "") %>><span
                                                 class="small8">yes</span>
                                     </td>
                                     <td></td>
@@ -2185,35 +2185,35 @@
                                 <tr>
                                     <td></td>
                                     <td colspan="3">
-                                        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                                             <tr>
                                                 <td><input type="checkbox"
-                                                           name="pg1_heroin" <%= props.getProperty("pg1_heroin", "") %><span
+                                                           name="pg1_heroin" <%= props.getProperty("pg1_heroin", "") %>><span
                                                         class="small8">Heroin</span></td>
                                                 <td><input type="checkbox"
-                                                           name="pg1_cocaine" <%= props.getProperty("pg1_cocaine", "") %><span
+                                                           name="pg1_cocaine" <%= props.getProperty("pg1_cocaine", "") %>><span
                                                         class="small8">Cocaine</span></td>
                                                 <td><input type="checkbox"
-                                                           name="pg1_marijuana" <%= props.getProperty("pg1_marijuana", "") %><span
+                                                           name="pg1_marijuana" <%= props.getProperty("pg1_marijuana", "") %>><span
                                                         class="small8">Marijuana</span></td>
                                             </tr>
                                             <tr>
                                                 <td><input type="checkbox"
-                                                           name="pg1_methadone" <%= props.getProperty("pg1_methadone", "") %><span
+                                                           name="pg1_methadone" <%= props.getProperty("pg1_methadone", "") %>><span
                                                         class="small8">Methadone</span></td>
                                                 <td><input type="checkbox"
-                                                           name="pg1_solvents" <%= props.getProperty("pg1_solvents", "") %><span
+                                                           name="pg1_solvents" <%= props.getProperty("pg1_solvents", "") %>><span
                                                         class="small8">Solvents</span></td>
                                                 <td><input type="checkbox"
-                                                           name="pg1_subUseOther" <%= props.getProperty("pg1_subUseOther", "") %><span
+                                                           name="pg1_subUseOther" <%= props.getProperty("pg1_subUseOther", "") %>><span
                                                         class="small8">Other</span></td>
                                             </tr>
                                             <tr>
                                                 <td><input type="checkbox"
-                                                           name="pg1_prescription" <%= props.getProperty("pg1_prescription", "") %><span
+                                                           name="pg1_prescription" <%= props.getProperty("pg1_prescription", "") %>><span
                                                         class="small8">Prescription</span></td>
                                                 <td><input type="checkbox"
-                                                           name="pg1_subUseUnknown" <%= props.getProperty("pg1_subUseUnknown", "") %><span
+                                                           name="pg1_subUseUnknown" <%= props.getProperty("pg1_subUseUnknown", "") %>><span
                                                         class="small8">Unknown</span></td>
                                                 <td></td>
                                             </tr>
@@ -2224,7 +2224,7 @@
                                 </tr>
                                 <tr>
                                     <td colspan="3">
-                                        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                                             <tr>
                                                 <td colspan="3"></td>
                                                 <td><span class="small8">dd/mm/yyyy</span><img src="<%= request.getContextPath() %>/images/cal.gif"
@@ -2326,17 +2326,17 @@
         </tr>
         </table>
 
-        <table width="100%" border="1" cellspacing="0" cellpadding="0">
+        <table role="presentation" width="100%" border="1" cellspacing="0" cellpadding="0">
             <tr>
                 <td width="50%" valign="top">
 
-                    <table class="shrinkMe" width="100%" border="0" cellspacing="0" cellpadding="0">
+                    <table role="presentation" class="shrinkMe" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td colspan="3"><b>9. Examination</b></td>
                         </tr>
                         <tr>
                             <td colspan="3">
-                                <table width="100%" border="0" cellpadding="0" cellspacing="0">
+                                <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                                     <tr>
                                         <td>dd/mm/yyyy <img src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_examination_cal"></td>
                                         <td width="10%">BP</td>
@@ -2424,7 +2424,7 @@
                 </td>
                 <td valign="top">
 
-                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td colspan="2"><b>10. <span class="small9">First Trimester Topics Discussed</span></b></td>
                             <td colspan="2" align="right"><span class="small8">Plans to breastfeed</span></td>
@@ -2522,7 +2522,7 @@
                 </td>
             </tr>
         </table>
-        <table class="Head" class="hidePrint">
+        <table role="presentation" class="Head" class="hidePrint">
             <tr>
                 <td align="left">
                     <%
@@ -2574,7 +2574,7 @@
             <tr>
                 <td>
 
-                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td valign="top">
 

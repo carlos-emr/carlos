@@ -166,6 +166,8 @@
    * @param {string} [csrfHeaderName]
    * @param {string} [csrfTokenValue]
    * @param {string|number} [requestId]
+   * @param {string} [waitingBatches] for a new referral, what to do about attachments Ocean has not
+   *   fetched yet: "ask" is answered with 409 when there are any, "remove" takes them out first
    * @returns {Promise<Response>}
    */
   function postEReferAttachments(
@@ -175,7 +177,8 @@
     documentsTokenList,
     csrfHeaderName,
     csrfTokenValue,
-    requestId
+    requestId,
+    waitingBatches
   ) {
     const base = typeof contextPath === 'string' ? contextPath.replace(/\/$/, '') : '';
     const body = new URLSearchParams();
@@ -184,6 +187,9 @@
     body.set('documents', String(documentsTokenList || ''));
     if (requestId !== undefined && requestId !== null && String(requestId).trim() !== '') {
       body.set('requestId', String(requestId).trim());
+    }
+    if (waitingBatches) {
+      body.set('waitingBatches', waitingBatches);
     }
 
     const headers = {

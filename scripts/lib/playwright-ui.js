@@ -748,9 +748,6 @@ const NAVIGATION = {
   consultations: {
     from: 'schedule', click: '#con', opens: 'popup', validated: false,
   },
-  econsult: {
-    from: 'schedule', click: '#econ', opens: 'popup', validated: false,
-  },
   administration: {
     from: 'schedule', click: '#admin-panel', opens: 'popup', validated: false,
   },

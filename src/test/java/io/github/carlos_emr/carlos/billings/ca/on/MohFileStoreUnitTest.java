@@ -27,12 +27,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
@@ -75,6 +78,33 @@ class MohFileStoreUnitTest {
         try (var files = Files.list(directory)) {
             assertThat(files).containsExactly(directory.resolve("X1234.001"));
         }
+    }
+
+    @Test
+    void shouldKeepTheMinistrysName_whenTheInboxHoldsNoOtherFileOfThatName() throws Exception {
+        String name = "LU_A_FAKE_REPORT_NAME_OF_MORE_THAN_30_CHARACTERS.001";
+
+        assertThat(download("report", name)).isEqualTo(name);
+        assertThat(download("report", name)).isEqualTo(name);
+        assertThat(tempDir.resolve(name)).hasContent("report");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PL999999.001,PL999999.001-2,PL999999.001-3", "LUOU1234.XML,LUOU1234-2.XML,LUOU1234-3.XML",
+            "reports.zip,reports-2.zip,reports-3.zip"})
+    void shouldNumberADownload_whenItsNameIsTaken(String name, String second, String third) throws Exception {
+        assertThat(download("last year", name)).isEqualTo(name);
+        assertThat(download("this year", name)).isEqualTo(second);
+        assertThat(download("next year", name)).isEqualTo(third);
+        assertThat(download("this year", name)).isEqualTo(second);
+
+        assertThat(tempDir.resolve(name)).hasContent("last year");
+        assertThat(tempDir.resolve(second)).hasContent("this year");
+        assertThat(tempDir.resolve(third)).hasContent("next year");
+    }
+
+    private String download(String content, String name) throws IOException {
+        return MohFileStore.storeDownload(content.getBytes(StandardCharsets.UTF_8), name, tempDir.toFile());
     }
 
     @Test
@@ -175,6 +205,21 @@ class MohFileStoreUnitTest {
         assertThat(numbered).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-12").startsWith("PA");
         assertThat(MohFileStore.numberedName("X1234.001", 1)).isEqualTo("X1234.001");
         assertThat(MohFileStore.numberedName(thirtyCharacters + "yz", 1)).isEqualTo(thirtyCharacters);
+
+        String longXml = "LU_" + "A".repeat(35) + ".XML";
+        String numberedXml = MohFileStore.numberedName(longXml, 12);
+        assertThat(numberedXml).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-12.XML").startsWith("LU_");
+
+        String longZip = "BATCH_" + "B".repeat(35) + ".zip";
+        String numberedZip = MohFileStore.numberedName(longZip, 2);
+        assertThat(numberedZip).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-2.zip").startsWith("BATCH_");
+    }
+
+    @Test
+    void shouldRejectNullDownloadContent_withoutCreatingAnEmptyFile() {
+        assertThatThrownBy(() -> MohFileStore.storeDownload(null, "X1234.001", tempDir.toFile()))
+                .isInstanceOf(NullPointerException.class);
+        assertThat(tempDir.resolve("X1234.001")).doesNotExist();
     }
 
     @Test

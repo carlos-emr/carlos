@@ -137,9 +137,35 @@ public class CdsImportExecutionService {
         return executeCoordinated(runId, true);
     }
 
+    /**
+     * Carries out the release that a cancel asked for, in a one-shot process that has no
+     * dispatcher. Nothing else of the run is touched, so the operator who started it need not
+     * still be authorized. A worker that has the coordinator carries the same request out.
+     */
+    public void releaseCancelled(String runId) {
+        try (var coordinator = coordinators.acquire()) {
+            releaseCancelled(runId, coordinator);
+        } catch (CdsImportException busy) {
+            if (!"IMPORT_COORDINATOR_BUSY".equals(busy.getCode())) throw busy;
+        }
+    }
+
+    /**
+     * A failed attempt has closed its own maintenance owner by now, and CARLOS stays closed. Only
+     * an explicit cancel of a run that wrote nothing opens it again, also when the cancel arrived
+     * while a worker ran the import or delivered its reports.
+     */
+    private boolean releaseCancelled(
+            String runId, CdsImportCoordinatorService.Owner coordinator) {
+        if (!ledger.cancelledReleaseRequested(runId)) return false;
+        deliver(runId, releaseMaintenance(runId), coordinator);
+        return true;
+    }
+
     private CdsImportJobDto executeCoordinated(String runId, boolean reportOnly) {
         try (var coordinator = coordinators.acquire()) {
-            return executeOwned(runId, reportOnly, coordinator);
+            CdsImportJobDto job = executeOwned(runId, reportOnly, coordinator);
+            return releaseCancelled(runId, coordinator) ? ledger.status(runId) : job;
         } catch (CdsImportException busy) {
             if (Set.of("IMPORT_COORDINATOR_BUSY", "IMPORT_BUSY", "MAINTENANCE_OWNER_BUSY")
                     .contains(busy.getCode())) return ledger.status(runId);
@@ -156,6 +182,9 @@ public class CdsImportExecutionService {
             long epoch = ledger.status(runId).ownerEpoch();
             ledger.workerStopped(runId, epoch);
             deliver(runId, epoch);
+            // The dead worker can no longer honour a cancel it was given. This queues the release for
+            // the next worker; it must follow the delivery, which takes the run out of the queue.
+            ledger.cancelledReleaseRequested(runId);
             if (attempted != null && runId.equals(attempted.run()))
                 fatalResume.compareAndSet(attempted, null);
         }
@@ -208,18 +237,7 @@ public class CdsImportExecutionService {
                 boolean retryRelease =
                         releasePending
                                 && (resume || ledger.maintenanceReleaseRetryRequested(runId));
-                if (retryRelease) {
-                    epoch = ledger.claimReporting(runId);
-                    CdsImportMaintenanceService.ReleaseStatus released =
-                            maintenance.reconcileCompletedRelease(safety);
-                    if (released == CdsImportMaintenanceService.ReleaseStatus.RELEASED)
-                        ledger.maintenanceReleaseReconciled(runId, epoch);
-                    else if (released
-                            == CdsImportMaintenanceService.ReleaseStatus.REQUIRES_RECONCILIATION)
-                        ledger.maintenanceReleaseFailed(runId, epoch, null);
-                    else ledger.maintenanceReleaseDeferred(runId, epoch, released.name());
-                    ledger.maintenanceReleaseRetryAttempted(runId, epoch);
-                }
+                if (retryRelease) epoch = releaseMaintenance(runId);
                 boolean deliverReports = retryRelease;
                 if (!deliverReports) {
                     var reportState = ledger.summary(runId);
@@ -505,6 +523,20 @@ public class CdsImportExecutionService {
         // A fatal Error is deliberately not caught; the supervisor later reconciles durable state.
         deliver(runId, epoch, coordinator);
         return ledger.status(runId);
+    }
+
+    /** One release attempt under a new verified owner; its outcome is recorded with the run. */
+    private long releaseMaintenance(String runId) {
+        long epoch = ledger.claimReporting(runId);
+        CdsImportMaintenanceService.ReleaseStatus released =
+                maintenance.reconcileCompletedRelease(safety);
+        if (released == CdsImportMaintenanceService.ReleaseStatus.RELEASED)
+            ledger.maintenanceReleaseReconciled(runId, epoch);
+        else if (released == CdsImportMaintenanceService.ReleaseStatus.REQUIRES_RECONCILIATION)
+            ledger.maintenanceReleaseFailed(runId, epoch, null);
+        else ledger.maintenanceReleaseDeferred(runId, epoch, released.name());
+        ledger.maintenanceReleaseRetryAttempted(runId, epoch);
+        return epoch;
     }
 
     private void settleRelease(String runId, long epoch, CdsImportMaintenanceService.Owner owner) {

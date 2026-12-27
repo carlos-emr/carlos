@@ -95,7 +95,7 @@ class DhdrTransactionLogPersisterUnitTest {
         DhdrBundlePage page = new DhdrBundlePage(true, "bundle-1", List.of("doc-1", "doc-2"),
                 List.of("MedicationDispense/a", "MedicationDispense/b"), List.of(),
                 List.of(new DhdrOutcomeIssue(DhdrOutcomeIssue.Kind.OTHER, "warning", "processing", "W1",
-                        "FAKE note about 9999999999")), null);
+                        "FAKE note about 9999999999")), null, 0);
 
         DhdrTransactionLogPersister.Receipt receipt = persister.record(
                 record(DhdrSearchOutcome.NO_RECORDS, exchange, page, null, "DHDR EHR Service"));

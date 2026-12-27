@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalNorm
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsFieldParser;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSnapshotService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsXmlParser;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -53,11 +54,13 @@ import javax.crypto.spec.SecretKeySpec;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Required independent recipient-tool test; absence of OpenSSL is a failure, never a skip. */
 @Tag("integration")
 @Tag("cds-export")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportDeliveryInteropIntegrationTest {
     @TempDir Path root;
 

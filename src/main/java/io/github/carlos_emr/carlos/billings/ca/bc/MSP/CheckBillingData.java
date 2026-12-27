@@ -292,6 +292,18 @@ public class CheckBillingData {
         return ret;
     }
 
+    /**
+     * P102 is the only number that names the patient when another insurer is billed. Pay patient and WorkSafeBC
+     * claims are left out: their number is the PHN, and the writer refuses them without a valid one.
+     */
+    private static String checkOinRegistration(String insurer, String registration) {
+        if (insurer == null || insurer.isBlank() || insurer.matches("PP|WC")
+                || TeleplanClaimFields.holdsNumber(registration)) {
+            return "";
+        }
+        return "C02:P102 OIN Registration Num Wrong! ";
+    }
+
     public String checkOinBirthDate(String m) {
         String ret = "C02:P104 OIN Birth Date Wrong! ";
         if (m != null
@@ -387,7 +399,7 @@ public class CheckBillingData {
 
         ret += checkOinInsCode(rs2.getString("oin_insurer_code")); //P100 2
 
-        // backwardSpace(rs2.getString("oin_registration_no"), 12)//P102 12 // +
+        ret += checkOinRegistration(rs2.getString("oin_insurer_code"), rs2.getString("oin_registration_no")); //P102 12 +
         ret += checkOinBirthDate(rs2.getString("oin_birthdate")); //P104 8 +
         /*
          * backwardSpace(rs2.getString("oin_first_name"), 12) //P106 12 +
@@ -450,8 +462,13 @@ public class CheckBillingData {
          */
 
         ret.append(checkSrvLocation(bm.getServiceLocation())); //P40 1 +
-        ret.append(checkReferral(bm.getReferralFlag1(), bm.getReferralNo1(), "Referral 1")); //P41 1 + P42 5 +
-        ret.append(checkReferral(bm.getReferralFlag2(), bm.getReferralNo2(), "Referral 2")); //P44 1 + P46 5 +
+        // The record carries zeros for a referral without a practitioner, whatever type the claim was stored with.
+        if (TeleplanClaimFields.hasReferral(bm.getReferralNo1())) {
+            ret.append(checkReferral(bm.getReferralFlag1(), bm.getReferralNo1(), "Referral 1")); //P41 1 + P42 5 +
+        }
+        if (TeleplanClaimFields.hasReferral(bm.getReferralNo2())) {
+            ret.append(checkReferral(bm.getReferralFlag2(), bm.getReferralNo2(), "Referral 2")); //P44 1 + P46 5 +
+        }
         /*
          * forwardZero(rs2.getString("time_call"), 4) //P47 4 + zero(4) //P48 4 // +
          * zero(4) //P50 4 +
@@ -476,7 +493,7 @@ public class CheckBillingData {
 
         ret.append(checkOinInsCode(bm.getOinInsurerCode())); //P100 2
 
-        // backwardSpace(rs2.getString("oin_registration_no"), 12)//P102 12 // +
+        ret.append(checkOinRegistration(bm.getOinInsurerCode(), bm.getOinRegistrationNo())); //P102 12 +
         ret.append(checkOinBirthDate(bm.getOinBirthdate())); //P104 8 +
         /*
          * backwardSpace(rs2.getString("oin_first_name"), 12) //P106 12 +

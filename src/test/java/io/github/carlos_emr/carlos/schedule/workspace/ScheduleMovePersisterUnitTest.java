@@ -96,7 +96,7 @@ class ScheduleMovePersisterUnitTest {
     }
 
     private static ScheduleMoveValidator.Move move(Set<String> acknowledged) {
-        return new ScheduleMoveValidator.Move(42, "1766300000000", SELF, null, OTHER, STORED, acknowledged);
+        return new ScheduleMoveValidator.Move(42, "1766300000000", SELF, null, OTHER, STORED, acknowledged, Set.of());
     }
 
     private void templateRule(String confirm) {
@@ -153,7 +153,7 @@ class ScheduleMovePersisterUnitTest {
         current.setProviderNo(OTHER);
 
         persister.store(info, new ScheduleMoveValidator.Move(42, "1766300000000", OTHER, null, OTHER, STORED,
-                Set.of()));
+                Set.of(), Set.of()));
 
         verify(scheduleDateDao).lockProviderForScheduleChange(OTHER);
         verify(scheduleDateDao, never()).lockProviderForScheduleChange(SELF);
@@ -165,7 +165,7 @@ class ScheduleMovePersisterUnitTest {
         current.setProviderNo(null);
 
         ScheduleMovePersister.Outcome outcome = persister.store(info,
-                new ScheduleMoveValidator.Move(42, "1766300000000", null, null, OTHER, STORED, Set.of()));
+                new ScheduleMoveValidator.Move(42, "1766300000000", null, null, OTHER, STORED, Set.of(), Set.of()));
 
         assertThat(outcome.moved()).isSameAs(saved);
         verify(scheduleDateDao).lockProviderForScheduleChange(OTHER);
@@ -263,7 +263,7 @@ class ScheduleMovePersisterUnitTest {
         day.add(appointment(7, OTHER, DAY.minusDays(1), LocalTime.of(23, 0), LocalTime.of(0, 29), "t"));
 
         ScheduleMovePersister.Outcome outcome = persister.store(info,
-                new ScheduleMoveValidator.Move(42, "1766300000000", SELF, null, OTHER, early, Set.of()));
+                new ScheduleMoveValidator.Move(42, "1766300000000", SELF, null, OTHER, early, Set.of(), Set.of()));
 
         assertThat(outcome.confirm()).containsExactly("overlap");
         verifyNoInteractions(scheduleManager);
@@ -325,6 +325,45 @@ class ScheduleMovePersisterUnitTest {
 
         assertThat(asked).isEqualTo(new ScheduleMovePersister.Outcome(null, List.of("confirmBooking"), false, null));
         assertThat(stored.moved()).isSameAs(saved);
+    }
+
+    /** A move of the visit at FAKE Clinic, in a clinic of two sites. */
+    private ScheduleMoveValidator.Move multisiteMove(String providerNo, LocalDate date, Set<String> acknowledged) {
+        current.setLocation("FAKE Clinic");
+        return new ScheduleMoveValidator.Move(42, "1766300000000", SELF, "FAKE Clinic", providerNo,
+                new ScheduleWallClock.Stored(date, LocalTime.of(10, 30), LocalTime.of(10, 59)), acknowledged,
+                Set.of("FAKE Clinic", "FAKE Annex"));
+    }
+
+    @Test
+    @DisplayName("a day put at another site since the page asked is asked about before the overlap, nothing stored")
+    void shouldAskAgain_whenTheDayIsNowAtAnotherSite() {
+        when(templateComposer.siteInForce(OTHER, DAY)).thenReturn("FAKE Annex");
+        day.add(appointment(7, OTHER, DAY, LocalTime.of(10, 45), LocalTime.of(11, 14), "t"));
+
+        ScheduleMovePersister.Outcome asked = persister.store(info, multisiteMove(OTHER, DAY, Set.of("overlap")));
+
+        assertThat(asked).isEqualTo(new ScheduleMovePersister.Outcome(null, List.of("otherSite", "overlap"), false,
+                null));
+        verifyNoInteractions(scheduleManager);
+    }
+
+    @Test
+    @DisplayName("a move to a day at another site is stored once confirmed, and one at the visit's site without asking")
+    void shouldStore_whenTheOtherSiteIsConfirmed() {
+        when(templateComposer.siteInForce(OTHER, DAY)).thenReturn("FAKE Annex");
+        when(templateComposer.siteInForce(OTHER, DAY.plusDays(1))).thenReturn("FAKE Clinic");
+
+        assertThat(persister.store(info, multisiteMove(OTHER, DAY, Set.of("otherSite"))).moved()).isSameAs(saved);
+        assertThat(persister.store(info, multisiteMove(OTHER, DAY.plusDays(1), Set.of())).moved()).isSameAs(saved);
+    }
+
+    @Test
+    @DisplayName("another time of the same provider's same day is no move between sites")
+    void shouldNotAskAboutTheSite_whenOnlyTheTimeChanges() {
+        when(templateComposer.siteInForce(SELF, DAY)).thenReturn("FAKE Annex");
+
+        assertThat(persister.store(info, multisiteMove(SELF, DAY, Set.of())).moved()).isSameAs(saved);
     }
 
     @Test

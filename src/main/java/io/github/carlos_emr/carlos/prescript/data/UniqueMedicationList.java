@@ -33,10 +33,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -114,13 +112,24 @@ public final class UniqueMedicationList {
     /** An explicit import keeps separate products and sites even if their rendered directions overlap. */
     public static List<String> currentImportLines(List<Drug> drugs) {
         record Line(Object regimen, String directions) {}
-        Set<Line> lines = new LinkedHashSet<>();
+        Map<Line, Drug> lines = new LinkedHashMap<>();
         for (Drug drug : drugs) {
             if (!isActive(drug)) continue;
-            String text = MedicationDisplay.importLine(drug);
-            if (!text.isBlank()) lines.add(new Line(regimenKey(drug), text));
+            String text = MedicationDisplay.text(drug);
+            if (text.isBlank()) continue;
+            // A renewal can change the quantity without changing the directions. Keep the newest
+            // written line, including its dispensing details, for each distinct set of directions.
+            Line key = new Line(regimenKey(drug), directionsWithoutQuantity(text));
+            lines.merge(key, drug, (first, next) -> first.getId() >= next.getId() ? first : next);
         }
-        return lines.stream().map(Line::directions).toList();
+        return lines.values().stream().map(MedicationDisplay::importLine).toList();
+    }
+
+    private static String directionsWithoutQuantity(String special) {
+        return Arrays.stream(special.split("\\R"))
+                .map(String::trim)
+                .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
+                .collect(Collectors.joining("\n"));
     }
 
     /** Text for chart views, including legacy records without written instructions. */
@@ -181,10 +190,7 @@ public final class UniqueMedicationList {
                 special = RxUtil.renewalDirections(drug);
                 if (!RxUtil.hasMultipleDosingSteps(special)) return null;
             }
-            String instructions = Arrays.stream(special.split("\\R"))
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
-                    .collect(Collectors.joining("\n"));
+            String instructions = directionsWithoutQuantity(special);
             return instructions.isEmpty() ? null : instructions;
         }
 

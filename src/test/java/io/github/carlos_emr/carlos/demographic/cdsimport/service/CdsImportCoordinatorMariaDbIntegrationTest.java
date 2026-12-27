@@ -692,8 +692,9 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
                 assertBindingResourcesRetired(factory, probe);
             }
             long entryLegacyAfter = questions();
-            assertThat(statistics.getPrepareStatementCount()).isEqualTo(60);
-            assertThat(statistics.getEntityLoadCount()).isEqualTo(24);
+            // The summary also reads the maintenance row, to say whether CARLOS is closed now.
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(72);
+            assertThat(statistics.getEntityLoadCount()).isEqualTo(36);
             assertThat(statistics.getTransactionCount()).isEqualTo(24);
             assertThat(entryLegacyAfter - entryLegacyBefore - (entryAfter - entryBefore))
                     .as(
@@ -1100,6 +1101,9 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
                         factory.setManagedTypes(
                                 PersistenceManagedTypes.of(
                                         CdsImportRun.class.getName(),
+                                        io.github.carlos_emr.carlos.commn.model.CdsImportAdmission
+                                                .class
+                                                .getName(),
                                         io.github.carlos_emr.carlos.commn.model.CdsImportPatient
                                                 .class
                                                 .getName(),

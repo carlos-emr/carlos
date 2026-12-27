@@ -28,6 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -83,7 +84,7 @@
     String firstName = patient.getFirstName();
     String address = patient.getAddress();
     String city = patient.getCity();
-    String province = patient.getProvince();
+    String province = ISO36612.forAddress(patient.getProvince());
     String postal = patient.getPostal();
 
     String userfirstname = (String) session.getAttribute("userfirstname");

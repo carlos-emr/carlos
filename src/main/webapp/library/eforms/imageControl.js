@@ -42,6 +42,14 @@
         return "";
     }
 
+    // A document of its own, outside the page: nothing in it runs, and none of its pictures load.
+    function parseOutsidePage(htmlValue) {
+        var inertDoc = document.implementation.createHTMLDocument("");
+        var container = inertDoc.createElement("div");
+        container.innerHTML = htmlValue; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method -- detached inert document without browsing context; callers sanitize with DOMPurify
+        return $(container);
+    }
+
     $.fn.convertImageNodes = function (basePath) {
         var resolvedBase = resolveBasePath(basePath);
         return this.each(function () {
@@ -64,17 +72,17 @@
         if (typeof htmlValue !== "string") {
             return "";
         }
-        var $wrapper = $("<div></div>").html(htmlValue);
-        $wrapper.find("img").convertImageNodes(basePath);
-        return $wrapper.html();
+        var $body = parseOutsidePage(htmlValue);
+        $body.find("img").convertImageNodes(basePath);
+        return $body.html();
     };
 
     $.fn.restoreImagePaths = function (htmlValue) {
         if (typeof htmlValue !== "string") {
             return "";
         }
-        var $wrapper = $("<div></div>").html(htmlValue);
-        $wrapper.find("img[template]").each(function () {
+        var $body = parseOutsidePage(htmlValue);
+        $body.find("img[template]").each(function () {
             var $img = $(this);
             var templateSrc = $img.attr("template");
             if (typeof templateSrc === "string" && templateSrc.length > 0) {
@@ -82,6 +90,6 @@
                 $img.removeAttr("template");
             }
         });
-        return $wrapper.html();
+        return $body.html();
     };
 })(jQuery);

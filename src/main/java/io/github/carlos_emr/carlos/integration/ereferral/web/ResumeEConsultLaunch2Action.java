@@ -27,7 +27,7 @@ import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
- * {@code GET /econsult/resume}: completes OntarioMD OTNhub Contextual Launch following ONE ID
+ * {@code GET /econsult/resume}: returns the window to its OntarioMD OTNhub Contextual Launch after ONE ID
  * step-up re-authentication ({@code OneIdReturnDestination.ECONSULT_RESUME}).
  *
  * <p>Follows CARLOS {@code Resume*} GET action naming conventions and delegates directly to

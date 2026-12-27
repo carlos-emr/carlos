@@ -39,6 +39,7 @@
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/struts-tags" prefix="s" %>
 
 <%@ page import="java.math.BigInteger,java.util.*,io.github.carlos_emr.carlos.integration.mcedt.mailbox.DetailDataCustom,io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
@@ -151,6 +152,7 @@
                     </div>
 
                 </form>
+                <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
                 <%
                     if (resourceList != null) {
                 %>
@@ -185,7 +187,10 @@
                 <%
                 } else {
                 %>
-                <h3>No new documents to download.</h3>
+                <%-- After an error the ministry may still have new documents. --%>
+                <s:if test="!hasActionErrors()">
+                    <h3>No new documents to download.</h3>
+                </s:if>
                 <%
                     }
                 %>

@@ -12,17 +12,18 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
-import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
-
 import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -40,8 +41,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <p>Enforces {@code _appointment r} and POST-only (GET returns 405). Read privilege is correct:
  * the action changes only this login's session state, for an appointment the caller can already
  * see on the day sheet; POST is required so a forged GET cannot change that state. It answers
- * 204 with no body; a malformed appointment number is a 400, and an unknown appointment or one
- * booked without a patient is accepted and ignored.</p>
+ * 204 with no body. Malformed parameters receive 400. The legacy sheet ignores an unknown or
+ * unassigned appointment. The workspace sends a page identifier and click sequence and receives
+ * 409 if its appointment is unavailable or a newer click already selected another visit.</p>
  *
  * @since 2026-04-13
  */
@@ -86,15 +88,36 @@ public final class ViewStoreApptInSession2Action extends BaseProviderViewGate2Ac
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Appointment appointment = appointmentDao.find(Integer.parseInt(appointmentNo));
-        if (appointment != null && appointment.getDemographicNo() > 0) {
-            // The key's patient and the stored number both come from the appointment row: the
-            // request only names an appointment, as digits checked above.
-            String key = ChartSessionKeys.currentAppointment(Integer.toString(appointment.getDemographicNo()));
-            String storedAppointmentNo = Integer.toString(appointment.getId());
-            BoundedSessionAttributes.put(request.getSession(), "appointments", key, storedAppointmentNo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key and value come from the appointment row
+        String page = request.getParameter("visitPage");
+        String sequence = request.getParameter("visitSequence");
+        if ((page != null || sequence != null) && (page == null || !page.matches("[0-9a-f]{32}")
+                || sequence == null || !sequence.matches("[1-9][0-9]{0,8}"))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
-        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+        Appointment appointment = appointmentDao.find(Integer.parseInt(appointmentNo));
+        boolean accepted = appointment != null && appointment.getDemographicNo() > 0
+                ? store(request.getSession(), appointment, page, sequence) : page == null;
+        response.setStatus(accepted ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_CONFLICT);
         return NONE;
+    }
+
+    /** A timed-out POST may finish after the next click. Compare and write under the same session lock. */
+    private static boolean store(HttpSession session, Appointment appointment, String page, String sequence) {
+        String key = ChartSessionKeys.currentAppointment(Integer.toString(appointment.getDemographicNo()));
+        String storedAppointmentNo = Integer.toString(appointment.getId());
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (page != null) {
+                String orderKey = key + ".visitOrder." + page;
+                int order = Integer.parseInt(sequence);
+                if (session.getAttribute(orderKey) instanceof Integer last && last >= order) {
+                    // Two windows for this same visit can still open in either order.
+                    return storedAppointmentNo.equals(session.getAttribute(key));
+                }
+                BoundedSessionAttributes.put(session, "appointmentOrder", orderKey, order);
+            }
+            BoundedSessionAttributes.put(session, "appointments", key, storedAppointmentNo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key and value come from the appointment row
+            return true;
+        }
     }
 }

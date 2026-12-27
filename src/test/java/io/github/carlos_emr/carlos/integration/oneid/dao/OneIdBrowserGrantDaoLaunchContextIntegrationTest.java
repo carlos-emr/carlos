@@ -32,7 +32,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.ToIntFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,6 +87,64 @@ class OneIdBrowserGrantDaoLaunchContextIntegrationTest extends CarlosTestBase {
     @DisplayName("should clear the launch context when the user's grants of one deployment are revoked")
     void shouldClearLaunchContext_whenRevokedByDeploymentAndSecurityNo() {
         assertCleared("ACTIVE", id -> grantDao.revokeByDeploymentAndSecurityNo(DEPLOYMENT, SECURITY_NO, NOW));
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should revoke the user's other grants with their launch contexts, and leave the kept one alone")
+    void shouldKeepOneGrant_whenTheUsersOthersAreRevoked() {
+        OneIdBrowserGrant kept = OneIdBrowserGrantFixture.newGrant("ACTIVE", 1, NOW);
+        OneIdBrowserGrant other = OneIdBrowserGrantFixture.newGrant("ACTIVE", 2, NOW);
+        OneIdBrowserGrant colleagues = OneIdBrowserGrantFixture.newGrant("ACTIVE", 3, NOW);
+        colleagues.setSecurityNo(SECURITY_NO + 1);
+        for (OneIdBrowserGrant grant : List.of(kept, other, colleagues)) {
+            grantDao.persist(grant);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        int changed = grantDao.revokeOthersByDeploymentAndSecurityNo(
+                DEPLOYMENT, SECURITY_NO, kept.getGrantHandleSha256(), NOW);
+        entityManager.clear();
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(grantDao.find(other.getId()).getStatus()).isEqualTo("REVOKED");
+        assertThat(grantDao.find(other.getId()).getEncryptedAccessToken()).isNull();
+        assertThat(grantDao.find(other.getId()).getEncryptedLaunchContext()).isNull();
+        for (OneIdBrowserGrant grant : List.of(kept, colleagues)) {
+            assertThat(grantDao.find(grant.getId()).getStatus()).isEqualTo("ACTIVE");
+            assertThat(grantDao.find(grant.getId()).getEncryptedAccessToken())
+                    .isEqualTo(OneIdBrowserGrantFixture.SEALED_TOKEN);
+        }
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should move a grant to a new account generation only while it is active and the user's own")
+    void shouldMoveTheGrant_onlyWhileItIsActiveAndTheUsersOwn() {
+        OneIdBrowserGrant active = OneIdBrowserGrantFixture.newGrant("ACTIVE", 1, NOW);
+        OneIdBrowserGrant revoked = OneIdBrowserGrantFixture.newGrant("REVOKED", 2, NOW);
+        grantDao.persist(active);
+        grantDao.persist(revoked);
+        entityManager.flush();
+        entityManager.clear();
+        String handle = active.getGrantHandleSha256();
+        byte[] otherDeployment = "synthetic-deployment-2".getBytes(StandardCharsets.UTF_8);
+
+        assertThat(grantDao.moveActiveGrantToAccountGeneration(
+                DEPLOYMENT, SECURITY_NO, revoked.getGrantHandleSha256(), 1L, 2L, NOW)).as("ended").isZero();
+        assertThat(grantDao.moveActiveGrantToAccountGeneration(
+                DEPLOYMENT, SECURITY_NO + 1, handle, 1L, 2L, NOW)).as("another login").isZero();
+        assertThat(grantDao.moveActiveGrantToAccountGeneration(
+                otherDeployment, SECURITY_NO, handle, 1L, 2L, NOW)).as("another deployment").isZero();
+        assertThat(grantDao.moveActiveGrantToAccountGeneration(
+                DEPLOYMENT, SECURITY_NO, handle, 2L, 3L, NOW)).as("another generation").isZero();
+        assertThat(grantDao.moveActiveGrantToAccountGeneration(
+                DEPLOYMENT, SECURITY_NO, handle, 1L, 2L, NOW)).isEqualTo(1);
+        entityManager.clear();
+
+        assertThat(grantDao.find(active.getId()).getAccountGeneration()).isEqualTo(2L);
+        assertThat(grantDao.find(revoked.getId()).getAccountGeneration()).isEqualTo(1L);
     }
 
     @Test

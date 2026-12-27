@@ -11,6 +11,8 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import static org.assertj.core.api.Assertions.*;
 
@@ -60,6 +62,36 @@ class LabRoutingLookupDaoIntegrationTest extends CarlosTestBase {
         assertThat(lookup.findHl7Patients("Fixture", "A", "F", "2000-01-02", "", true)).isEmpty();
         assertThat(lookup.findHl7Patients("Fixture", "Alpha", "UNKNOWN", "2000-01-02", "", true)).isEmpty();
         assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", "UNKNOWN", "", true)).isEmpty();
+    }
+
+    /** HL7 lets a laboratory send the year alone, or the year and the month. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2000", "2000-01", "200001", "20000102", "2000-01-02", " 2000 "})
+    void shouldCompareTheBirthDatePartsSent_withAHealthNumber(String dob) {
+        assertThat(lookup.findHl7Patients("Different", "Name", "F", dob, "5548000000", true))
+                .containsExactly(new LabRoutingLookupDao.Patient(1900554801, "554801"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2001", "2000-02", "200002", "2000-01-03", "20000103"})
+    void shouldMatchNobody_whenABirthDatePartDiffers(String dob) {
+        assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", dob, "5548000000", true)).isEmpty();
+        assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", dob, "", true)).isEmpty();
+    }
+
+    /** Name, sex and birth year alone could file the report in another patient's chart. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2000", "2000-01", "200001"})
+    void shouldMatchNobody_whenThePartialBirthDateComesWithoutAHealthNumber(String dob) {
+        assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", dob, "", true)).isEmpty();
+        assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", dob, "UNKNOWN", false)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-", "--", "not known", "%-%-%", "2000-xx-02", "____", "00", "2000-01-02 10:00", "02/01/2000"})
+    void shouldMatchNobody_whenTheBirthDateCannotBeRead(String dob) {
+        assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", dob, "5548000000", true)).isEmpty();
+        assertThat(lookup.findHl7Patients("Fixture", "Alpha", "F", dob, "", true)).isEmpty();
     }
 
     @Test
