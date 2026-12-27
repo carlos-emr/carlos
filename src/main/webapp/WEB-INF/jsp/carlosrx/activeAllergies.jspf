@@ -6,7 +6,10 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Included only inside the patient-specific allergy read check. --%>
-<% if (allergies.length == 0) { %>
+<% if (!rxSidebarComplete) { %>
+    <p class="PropSheetMenuItemLevel1" role="alert"><strong><fmt:message key="WriteScript.allergyCheck.failed"/></strong></p>
+<% } %>
+<% if (rxSidebarComplete && allergies.length == 0) { %>
     <p class="PropSheetMenuItemLevel1"><fmt:message key="carlosrx.none"/></p>
 <% } %>
 <% var sidebarStatus = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(allergies);

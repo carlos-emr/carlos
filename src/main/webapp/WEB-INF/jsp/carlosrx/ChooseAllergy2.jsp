@@ -212,7 +212,7 @@
                                                onclick="javascript:addCustomAllergy();" value="Custom Allergy"/>
                                         <input type=button class="ControlPushButton"
                                                onclick="javascript:addCustomNKDA();" value="NKDA"
-                                               <%= CarlosRxAllergyStatus.from(allergies).canRecordNkda(null) ? "" : "disabled" %>/>
+                                               <%= rxSidebarComplete && CarlosRxAllergyStatus.from(allergies).canRecordNkda(null) ? "" : "disabled" %>/>
                                         <input type=button class="ControlPushButton"
                                                onclick="javascript:addPenicillinAllergy();" value="Penicillin"/>
                                         <input type=button class="ControlPushButton"

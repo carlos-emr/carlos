@@ -68,11 +68,13 @@
         return;
     }
 
-    Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+    var rxSidebarReview = rxSidebarAllergyBean == null ? null
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forSidebar(
                     LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
                     RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
+    boolean rxSidebarComplete = rxSidebarReview != null && rxSidebarReview.complete();
+    Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries();
     boolean rxSidebarMayStage = rxSidebarMayReadRx && RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "w") != null;
 %>
 <aside class="PropSheetMenu rx-sidebar">
@@ -80,7 +82,7 @@
     <security:oscarSec roleName="<%=roleName$%>" objectName="_allergy" rights="r" reverse="<%=false%>">
         <section class="rx-allergies">
             <h2 class="PropSheetLevel1CurrentItem">
-                <fmt:message key="oscarRx.sideLinks.msgAllergies"/> (<%=allergies.length%>)
+                <fmt:message key="oscarRx.sideLinks.msgAllergies"/><% if (rxSidebarComplete) { %> (<%=allergies.length%>)<% } %>
                 <a id="cmdAllergies" href="<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<%=bean2.getDemographicNo()%>"><fmt:message key="carlosrx.open"/></a>
             </h2>
             <%@ include file="activeAllergies.jspf" %>

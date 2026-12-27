@@ -78,6 +78,19 @@ public final class CarlosRxAllergyWrite {
         return includeLinkedCharts(caller, owner, primary, merges, visible, false);
     }
 
+    /** Only the informational sidebar can show a partial list. Checks and edits need the full review. */
+    public record Sidebar(Allergy[] entries, boolean complete) {}
+
+    public static Sidebar forSidebar(LoggedInInfo caller, int owner, Allergy[] visible) {
+        try {
+            return new Sidebar(forReview(caller, owner, visible), true);
+        } catch (SecurityException | IllegalStateException unavailable) {
+            // A linked chart is inaccessible or the merge cannot be resolved. Keep the known
+            // reactions visible, but never assert NKDA from an incomplete list.
+            return new Sidebar(withoutNkda(visible), false);
+        }
+    }
+
     /** Keep archived entries available for owner review, separate from active warnings. */
     public static Allergy[] history(LoggedInInfo caller, int owner, Allergy[] visible) {
         var merges = SpringUtils.getBean(DemographicMergeResolver.class);
@@ -91,7 +104,10 @@ public final class CarlosRxAllergyWrite {
 
     /** Filter only the displayed summary. Amendment forms need the complete review list. */
     public static Allergy[] summary(Allergy[] active) {
-        if (!CarlosRxAllergyStatus.from(active).hasDrugAllergy()) return active;
+        return CarlosRxAllergyStatus.from(active).hasDrugAllergy() ? withoutNkda(active) : active;
+    }
+
+    private static Allergy[] withoutNkda(Allergy[] active) {
         return Arrays.stream(active).filter(entry -> !CarlosRxAllergyStatus.isNkda(entry)).toArray(Allergy[]::new);
     }
 

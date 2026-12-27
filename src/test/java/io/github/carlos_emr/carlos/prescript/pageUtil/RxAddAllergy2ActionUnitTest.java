@@ -211,6 +211,39 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWarnAndRetainKnownReactions_whenALinkedChartCannotBeRead() {
+        var patients = openCarlosRx();
+        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123);
+        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456", "789")));
+        registerMock(DemographicMergeResolver.class, merges);
+        var dao = mock(AllergyDao.class);
+        registerMock(AllergyDao.class, dao);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 789)).thenReturn(false);
+        var nkda = new Allergy();
+        nkda.setId(42);
+        nkda.setTypeCode(0);
+        nkda.setDescription("NKDA");
+        var reaction = new Allergy();
+        reaction.setTypeCode(14);
+        Allergy[] visible = {nkda, reaction};
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, visible);
+
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.entries()).containsExactly(reaction);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(SecurityException.class);
+        verify(dao, never()).findActiveAllergies(789);
+        when(merges.findHead(123)).thenReturn(null);
+        var unresolved = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, new Allergy[]{nkda});
+        assertThat(unresolved.complete()).isFalse();
+        assertThat(unresolved.entries()).isEmpty();
+    }
+
+    @Test
     void shouldIncludeNestedChartInReviewAndRefuseConflictingNkdaUnderPrimaryLock() throws Exception {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
@@ -241,6 +274,9 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         nkda.setDescription("NKDA");
         Allergy[] visible = {nkda};
         assertThat(CarlosRxAllergyWrite.summary(mockLoggedInInfo, 123, visible)).containsExactly(drug);
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, visible);
+        assertThat(sidebar.complete()).isTrue();
+        assertThat(sidebar.entries()).containsExactly(nkda, drug);
         when(allergies.findAllergies(789)).thenReturn(java.util.List.of(drug));
         assertThat(CarlosRxAllergyWrite.history(mockLoggedInInfo, 123, visible)).containsExactly(nkda, drug);
         when(allergies.findActiveAllergies(789)).thenReturn(java.util.List.of());

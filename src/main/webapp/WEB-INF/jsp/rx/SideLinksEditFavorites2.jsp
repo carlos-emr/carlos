@@ -68,11 +68,13 @@
         return;
     }
 
-    Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+    var rxSidebarReview = rxSidebarAllergyBean == null ? null
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forSidebar(
                     LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
                     RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
+    boolean rxSidebarComplete = rxSidebarReview != null && rxSidebarReview.complete();
+    Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries();
     String alle = "";
     if (allergies.length > 0) {
         alle = "Red";

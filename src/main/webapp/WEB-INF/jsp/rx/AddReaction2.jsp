@@ -137,6 +137,11 @@
         <tr>
             <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
             <%
+                if (!rxSidebarComplete) {
+                    // Never build an amendment form with only a subset of the active records.
+                    %><td id="addAllergyDialogue" role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></td><%
+                    return;
+                }
                 // The merged list governs NKDA. Only this chart's own rows can be amended here.
                 int ownerNo = patient.getDemographicNo();
                 Allergy[] reviewEntries = allergies;

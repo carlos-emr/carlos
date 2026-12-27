@@ -337,7 +337,7 @@ class RxPatientLinkJspRegressionUnitTest {
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             String jsp = read(name);
             assertThat(jsp).as(name).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-            assertThat(jsp).contains("CarlosRxAllergyWrite.forReview(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
+            assertThat(jsp).contains("CarlosRxAllergyWrite.forSidebar(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
             String[] favoriteText = name.equals("rx/SideLinksEditFavorites2.jsp")
                     ? new String[] {"favorite.name() != null && favorite.name().length() > 13 ? favorite.name().substring(0, 10) + \"...\" : favorite.name()"}
                     : new String[] {"favorites[j].getFavoriteName()", "favorites[j].getFavoriteName().substring(0, 10) + \"...\""};
@@ -354,6 +354,21 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldWarnWithoutOfferingAnAmendment_whenLinkedAllergiesCannotBeReviewed() throws IOException {
+        for (String module : new String[]{"rx", "carlosrx"}) {
+            assertThat(read(module + "/activeAllergies.jspf")).contains("if (!rxSidebarComplete)",
+                    "WriteScript.allergyCheck.failed", "if (rxSidebarComplete && ");
+            String form = read(module + "/AddReaction2.jsp");
+            assertThat(form).containsSubsequence("if (!rxSidebarComplete)", "return;", "Allergy[] reviewEntries");
+            for (String name : new String[]{"SideLinksEditFavorites2.jsp", "SideLinksNoEditFavorites.jsp",
+                    "SideLinksNoEditFavorites2.jsp"}) {
+                assertThat(read(module + "/" + name)).contains("CarlosRxAllergyWrite.forSidebar(",
+                        "rxSidebarReview.complete()", "rxSidebarReview.entries()");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("should allow shared Rx sidebars with either permission and authorize clinical sections independently")
     void shouldCheckSeparatePermissions_whenRenderingPrescriptionAndAllergySidebars() throws IOException {
         for (String name : new String[] {"rx/SideLinksEditFavorites2.jsp", "rx/SideLinksNoEditFavorites.jsp",
@@ -363,13 +378,14 @@ class RxPatientLinkJspRegressionUnitTest {
                     .contains("RxSessionBean bean2 = RxRequestedPatientAccess.resolveAuthorised(request, \"_rx\", \"r\")")
                     .contains("RxSessionBean rxSidebarAllergyBean = RxRequestedPatientAccess.resolveAuthorised(request, \"_allergy\", \"r\")")
                     .contains("if (bean2 == null) bean2 = rxSidebarAllergyBean;")
-                    .contains("Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]")
+                    .contains("var rxSidebarReview = rxSidebarAllergyBean == null ? null")
+                    .contains("Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries()")
                     .contains("<% if (rxSidebarAllergyBean != null) { %>")
                     .contains("rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies()");
             // Missing or unauthorized patient still stops the fragment before any data access.
             assertThat(jsp.indexOf("if (bean2 == null) {"))
                     .isGreaterThan(jsp.indexOf("if (bean2 == null) bean2 = rxSidebarAllergyBean;"))
-                    .isLessThan(jsp.indexOf("Allergy[] allergies"));
+                    .isLessThan(jsp.indexOf("var rxSidebarReview"));
         }
         assertThat(read("rx/SideLinksEditFavorites2.jsp"))
                 .contains("<% if (rxSidebarMayReadRx) { %>")
