@@ -192,6 +192,8 @@ jobs:
       - name: Install complete packages and reset the initial account
         if: ${{ !inputs.beta10_upgrade }}
         run: bash scripts/deb-docker-validation.sh up
+      - name: Check the installed Tomcat SOAP contracts
+        run: docker exec "$CONTAINER" python3 -B /root/carlos/scripts/ci/wsdl/installed.py
       - name: Verify the live CARLOS renderer and firewall versions
         run: |
           docker exec "$CONTAINER" bash -euc '

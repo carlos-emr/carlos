@@ -10,7 +10,7 @@ import javax.xml.namespace.QName;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Selected only in the isolated JVM through the existing JSR 110 factory property. */
+/** Discovered via the trial JAR’s JSR 110 service descriptor. */
 public final class EasyWsdlFactory extends WSDLFactory {
     static final Set<QName> loaded = ConcurrentHashMap.newKeySet();
     static final Set<QName> written = ConcurrentHashMap.newKeySet();

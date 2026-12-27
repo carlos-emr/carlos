@@ -42,7 +42,15 @@ public final class ProviderLinkage {
     private final Set<String> references = new HashSet<>();
     private final Set<Method> forwarded = new HashSet<>();
 
+    /**
+     * Check the selected API against the CXF and WSS4J jars on this JVM's classpath.
+     * @param args --control requires the IBM provider and --trial requires its absence
+     * @throws Exception if a classpath entry or referenced API member cannot be resolved
+     */
     public static void main(String[] args) throws Exception {
+        if (args.length != 1 || !Set.of("--trial", "--control").contains(args[0])) {
+            throw new IllegalArgumentException("Expected --control or --trial");
+        }
         var check = new ProviderLinkage();
         // The launcher has expanded the WAR wildcard. Include test and provided
         // dependencies as well, so neither can silently supply a second API.

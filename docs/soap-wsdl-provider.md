@@ -17,7 +17,7 @@ python3 -B scripts/ci/wsdl/test_providers.py
 The [runner](../scripts/ci/wsdl/run.sh) packages the application and runs the selected Maven tests, including the unchanged `PublishedWsdlContractUnitTest`. It extracts the WAR's classes and libraries to a temporary directory. The same tests then run in two separate JVMs.
 
 1. The control uses the WAR's provider. Test classes, test and provided dependencies and a JUnit launcher complete the test harness.
-2. The trial removes the entire wsdl4j JAR from the temporary library directory. By default it uses only the original `javax/wsdl` class files from that JAR in a separate directory. To test another API, set `WSDL_API_JAR` to the absolute path of an approved API JAR. The trial selects [EasyWsdlFactory](../scripts/ci/wsdl/EasyWsdlFactory.java) through the JSR 110 system property. It checks for IBM classes and verifies that CXF reads and writes all 13 published contracts through the selected factory.
+2. The trial removes the entire wsdl4j JAR from the temporary library directory. By default it uses only the original `javax/wsdl` class files from that JAR in a separate directory. To test another API, set `WSDL_API_JAR` to the absolute path of an approved API JAR. The runner packages [EasyWsdlFactory](../scripts/ci/wsdl/EasyWsdlFactory.java) and the adapter in a temporary JAR with a `META-INF/services/javax.wsdl.factory.WSDLFactory` descriptor. The trial verifies discovery without a system property override and checks for IBM classes. It runs the wire test first and checks all 13 reads and writes before the model tests can populate either set.
 
 The [standalone POM](../scripts/ci/wsdl/pom.xml) resolves EasyWSDL independently. The trial adds EasyWSDL, EasyCommons and the BasicJAXB runtime classes. It checks that the three BasicJAXB explorer icons and legacy XMLUnit are absent. Shared libraries such as JAXB come from CARLOS. The runner deletes its temporary files on exit. It never modifies the WAR or publishes an extracted dependency.
 
@@ -40,11 +40,25 @@ The embedded Tomcat server listens on an ephemeral IPv4 loopback port. It starts
 
 Review normalized WSDLs in `target/soap-wire/` on a mismatch. Compare against a separate run of the reference commit before updating any recorded digest or response. The trial never regenerates fixtures.
 
+## Release checks
+
+The Maven build job reports the locked wsdl4j version and the classes supplied by the test classpath and exploded WAR. To check a local build after `mvn package war:exploded`, run the following from the repository root with one WAR in `target`.
+
+```sh
+mvn dependency:build-classpath -DincludeScope=test -Dmdep.outputFile=target/wsdl-test.cp
+war=(target/*.war)
+python3 -B scripts/ci/wsdl/providers.py target/wsdl-test.cp "${war[0]%.war}/WEB-INF"
+```
+
+The current release reports the known legacy dependency. Adding `--require-replacement` fails the check while the lock lists wsdl4j in any scope or either classpath contains IBM classes, lacks the API or has more than one API owner.
+
+The [installed package check](../scripts/ci/wsdl/installed.py) requests all 13 WSDLs on Tomcat's loopback connector in each disposable Ontario and BC installation. It checks the address and compares the normalized response bytes to the same frozen digests as the embedded test. It invokes no clinical operations. A separate negative test gives the Spring LoginService endpoint an invalid contract and requires context startup to fail.
+
 ## Supported profile
 
 The [reader](../scripts/ci/wsdl/EasyWsdlReader.java) accepts resolved streams, locator inputs and WSDL 1.1 DOM documents. Direct loads are limited to published contracts and the two archived Ministry files. The reader disables EasyWSDL import fetching. Only the archived WSDLs may refer to local sibling schemas. It uses the extension registry for schemas and preserves the Ministry SOAP headers and policy XML. It rejects the tested WSDL imports, detached schema imports, invalid headers, SOAP 1.2 input extensions, unknown extensions, malformed XML and unresolved message references with `WSDLException`. The SOAP 1.2 proxy check covers linkage only.
 
-The [writer](../scripts/ci/wsdl/EasyWsdlWriter.java) builds EasyWSDL's WSDL 1.1 JAXB types from the live model. The XML comparison preserves element order and explicit attributes, resolves QName references and ignores indentation, comments and prefix spelling. Raw serialization changes the published layout. [PublishedLayout](../scripts/ci/wsdl/PublishedLayout.java) checks the live model against the source before retaining its formatting and reproducing CXF's inline schema indentation. A changed SOAP address is carried through. An unexpected operation change fails. The trial also round-trips byte and character streams.
+The [writer](../scripts/ci/wsdl/EasyWsdlWriter.java) builds EasyWSDL's WSDL 1.1 JAXB types from the live model. The XML comparison preserves element order and explicit attributes, resolves QName references and ignores indentation, comments and prefix spelling. Raw serialization changes the published layout. [PublishedLayout](../scripts/ci/wsdl/PublishedLayout.java) checks the live model against the source before retaining its formatting and reproducing CXF's inline schema indentation. A changed SOAP address is carried through. An unexpected operation change fails. Explicit parameter ordering, `wsdl:required` on SOAP extensions and namespace or encoding attributes on SOAP faults are outside the supported profile. The writer rejects them with `WSDLException` even when the layout would hide a change. The trial also round-trips byte and character streams.
 
 For the Ministry snapshots only, the input comparison allows the model's message and port maps to reorder entries. The frozen writer digests independently pin the output order. Generated and Ministry documents use no layout template.
 

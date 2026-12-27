@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.RuntimeBeanReference;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
@@ -58,6 +59,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
@@ -233,6 +235,36 @@ class PublishedSoapWireIntegrationTest {
         Properties expected = fixture("responses");
         assertThat(observations.keySet()).containsExactlyInAnyOrderElementsOf(expected.stringPropertyNames());
         observations.forEach((key, value) -> assertThat(value).as(key).isEqualTo(expected.getProperty(key)));
+    }
+
+    @Test
+    void shouldFailSpringStartup_whenAnEndpointHasAnInvalidContract(@TempDir Path directory) throws Exception {
+        var invalid = Files.writeString(directory.resolve("Invalid.wsdl"), "<unexpected/>");
+        var source = new DefaultListableBeanFactory();
+        new XmlBeanDefinitionReader(source).loadBeanDefinitions("classpath:spring_ws.xml");
+        try (var broken = new GenericApplicationContext()) {
+            var bus = services.getBean(Bus.DEFAULT_BUS_ID, Bus.class);
+            broken.getBeanFactory().registerSingleton(Bus.DEFAULT_BUS_ID, bus);
+            broken.getBeanFactory().registerSingleton("loginWs", mock(LoginWs.class));
+            for (String name : List.of("soapEndpointSwitchInInterceptor", "soapRequestGuardInInterceptor")) {
+                broken.registerBeanDefinition(name, source.getBeanDefinition(name));
+            }
+            for (String name : source.getBeanDefinitionNames()) {
+                var endpoint = source.getBeanDefinition(name);
+                var properties = endpoint.getPropertyValues();
+                if (!"/LoginService".equals(properties.get("address"))) continue;
+                // Use a fresh address to rule out a collision with the live LoginService.
+                properties.add("address", "/BrokenLoginService");
+                properties.add("bus", bus);
+                properties.add("implementorClass", LoginWs.class);
+                properties.add("wsdlLocation", invalid.toUri().toString());
+                broken.registerBeanDefinition("brokenEndpoint", endpoint);
+            }
+            assertThat(broken.containsBeanDefinition("brokenEndpoint")).isTrue();
+            assertThatThrownBy(broken::refresh).isInstanceOf(BeanCreationException.class)
+                    .hasMessageContaining("brokenEndpoint").hasStackTraceContaining("WSDLException");
+            assertThat(broken.isActive()).isFalse();
+        }
     }
 
     private void checkRestAccess() throws Exception {

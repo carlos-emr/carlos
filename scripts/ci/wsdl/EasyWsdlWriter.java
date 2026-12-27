@@ -35,6 +35,7 @@ import javax.wsdl.PortType;
 import javax.wsdl.Service;
 import javax.wsdl.WSDLException;
 import javax.wsdl.extensions.ElementExtensible;
+import javax.wsdl.extensions.ExtensibilityElement;
 import javax.wsdl.extensions.UnknownExtensibilityElement;
 import javax.wsdl.extensions.schema.Schema;
 import javax.wsdl.extensions.soap.SOAPAddress;
@@ -59,7 +60,7 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
         Document model = document(definition);
         if (!(definition instanceof ContractModel.Contract contract) || contract.template == null) return model;
         Document result = PublishedLayout.render(contract.template, model);
-        EasyWsdlFactory.written.add(definition.getQName());
+        if (definition.getQName() != null) EasyWsdlFactory.written.add(definition.getQName());
         return result;
     }
 
@@ -146,11 +147,14 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
         return result;
     }
 
-    private static TPortType portType(PortType source) {
+    private static TPortType portType(PortType source) throws WSDLException {
         var result = new TPortType();
         result.setName(source.getQName().getLocalPart());
         for (Object value : source.getOperations()) {
             var operation = (Operation) value;
+            if (operation.getParameterOrdering() != null) {
+                throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported operation parameterOrder");
+            }
             var op = new TOperation();
             op.setName(operation.getName());
             var input = new TParam();
@@ -218,6 +222,10 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
 
     private static void soap(ElementExtensible source, TExtensibleDocumented destination) throws WSDLException {
         for (Object element : source.getExtensibilityElements()) {
+            // Never let layout preservation mask live attributes omitted by the JAXB mapping.
+            if (element instanceof ExtensibilityElement extension && extension.getRequired() != null) {
+                throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported wsdl:required");
+            }
             destination.getAny().add(switch (element) {
                 case SOAPBinding binding -> {
                     var result = SOAP.createTBinding();
@@ -232,6 +240,9 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
                     yield SOAP.createOperation(result);
                 }
                 case SOAPFault fault -> {
+                    if (fault.getNamespaceURI() != null || fault.getEncodingStyles() != null) {
+                        throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported SOAP fault attributes");
+                    }
                     var result = SOAP.createTFault();
                     result.setName(fault.getName());
                     result.setUse(UseChoice.fromValue(fault.getUse()));

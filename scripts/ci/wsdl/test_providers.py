@@ -1,10 +1,13 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 import tempfile
 from pathlib import Path
 import unittest
 from zipfile import BadZipFile, ZipFile
 
-from providers import inventory, replacement_ready
+from providers import check_release, inventory, replacement_ready
 
 
 class ProviderInventoryTest(unittest.TestCase):
@@ -34,6 +37,36 @@ class ProviderInventoryTest(unittest.TestCase):
         for prefix in ("", "META-INF/versions/25/"):
             hidden = self.jar("other.jar", prefix + "com/ibm/wsdl/ServiceImpl.class")
             self.assertFalse(replacement_ready(inventory([self.api, hidden])))
+
+    def test_release_gate_checks_lock_test_and_war_independently(self):
+        web = self.root / "WEB-INF"
+        (web / "classes").mkdir(parents=True)
+        (web / "lib").mkdir()
+        (web / "lib/api.jar").write_bytes(self.api.read_bytes())
+        for folder in ("classes", "test-classes"):
+            (self.root / "target" / folder).mkdir(parents=True)
+        cp = self.root / "test.cp"
+        cp.write_text(str(self.api))
+        lock = self.root / "dependencies-lock.json"
+        lock.write_text(json.dumps({"dependencies": [{
+            "groupId": "wsdl4j", "artifactId": "wsdl4j", "version": "1.6.3", "scope": "test",
+        }]}))
+        with redirect_stdout(StringIO()) as output:
+            check_release(cp, web, lock, False, self.root / "target")
+            self.assertIn("Lock contains wsdl4j 1.6.3 (test)", output.getvalue())
+            with self.assertRaisesRegex(SystemExit, "replacement incomplete"):
+                check_release(cp, web, lock, True, self.root / "target")
+            lock.write_text('{"dependencies":[]}')
+            check_release(cp, web, lock, True, self.root / "target")
+            duplicate = self.root / "target/test-classes/javax/wsdl/Part.class"
+            duplicate.parent.mkdir(parents=True)
+            duplicate.touch()
+            with self.assertRaisesRegex(SystemExit, "replacement incomplete"):
+                check_release(cp, web, lock, True, self.root / "target")
+            duplicate.unlink()
+            self.jar("WEB-INF/lib/extra.jar", "com/ibm/wsdl/DefinitionImpl.class")
+            with self.assertRaisesRegex(SystemExit, "replacement incomplete"):
+                check_release(cp, web, lock, True, self.root / "target")
 
     def test_corrupt_jar_is_an_error(self):
         self.api.write_bytes(b"invalid")

@@ -54,8 +54,17 @@ mkdir "$stage/basic"
 jar --extract --file "$basic" --dir "$stage/basic" org/jvnet/basicjaxb
 easy=$(tr ':' '\n' < "$stage/easy.cp" | grep -E '/(easywsdl-|easycommons-)[^/]*[.]jar$' | paste -sd ':' -)
 easy="$easy:$stage/basic"
-javac -proc:none -cp "$cp:$easy" -d "$stage/classes" scripts/ci/wsdl/*.java
 pkg=io.github.carlos_emr.carlos.webserv
+# Keep the provider separate from the JUnit launcher and linkage checks. Resolve
+# it via the standard factory service file only on the trial classpath.
+adapter="$stage/adapter"
+mkdir -p "$adapter/META-INF/services"
+printf '%s\n' "$pkg.EasyWsdlFactory" > "$adapter/META-INF/services/javax.wsdl.factory.WSDLFactory"
+javac -proc:none -cp "$cp:$easy" -d "$adapter" \
+    scripts/ci/wsdl/{ContractModel,EasyWsdlFactory,EasyWsdlReader,EasyWsdlWriter,PublishedLayout,SoapExtensions}.java
+jar --create --file "$stage/adapter.jar" -C "$adapter" .
+javac -proc:none -cp "$cp:$easy:$stage/adapter.jar" -d "$stage/classes" \
+    scripts/ci/wsdl/{EasyWsdlProbe,ProviderLinkage}.java
 jvm=(-Djava.io.tmpdir="$stage" -Dhapi.home="$stage" -XX:+EnableDynamicAgentLoading -Djdk.attach.allowAttachSelf=true
      -Djava.awt.headless=true -Duser.language=en -Duser.country=CA -Xmx2048m
      --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED)
@@ -78,7 +87,6 @@ else
     jar --extract --file "$stage/reference.jar" --dir "$api" javax/wsdl
     echo 'Using the existing javax.wsdl API from the control for this local trial only'
 fi
-trial="$cp:$api:$easy"
-jvm+=("-Djavax.wsdl.factory.WSDLFactory=$pkg.EasyWsdlFactory")
+trial="$cp:$api:$easy:$stage/adapter.jar"
 java "${jvm[@]}" -cp "$trial" "$pkg.ProviderLinkage" --trial
 java "${jvm[@]}" -cp "$trial" "$pkg.EasyWsdlProbe" --trial "${classes[@]}"

@@ -129,6 +129,17 @@ jobs:
             mvn -B -ntp $pinned clean -DskipTests=true -T 1C package war:exploded
           '
 
+      - name: Report WSDL providers in the WAR and test classpath
+        run: |
+          docker exec carlos-tomcat-dev bash -euc '
+            shopt -s nullglob
+            wars=(target/*.war)
+            test "${#wars[@]}" -eq 1
+            python3 -B scripts/ci/wsdl/test_providers.py
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:build-classpath -DincludeScope=test -Dmdep.outputFile=target/wsdl-test.cp
+            python3 -B scripts/ci/wsdl/providers.py target/wsdl-test.cp "${wars[0]%.war}/WEB-INF"
+          '
+
       - name: Verify native XML objects and unchanged published clients
         run: |
           sudo chown -R "$(id -u):$(id -g)" target
