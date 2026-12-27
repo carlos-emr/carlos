@@ -348,6 +348,30 @@ class EbsEnvelopeUnitTest {
     }
 
     @Test
+    @DisplayName("should strip only the real start parameter before handing the type to Jakarta")
+    void shouldKeepQuotedParameters_whenIgnoringGatewayStart() throws Exception {
+        String before = "multipart/related; boundary=\"b;start=inside\"; type=\"application/xop+xml\"";
+        String after = "; start-info=\"text/xml; note=\\\"x;y\\\"\"";
+        var parsed = EbsEnvelope.parseContentType(before + "; StArT = soap-root@carlos" + after + "; start=\"<r>\"");
+
+        assertThat(parsed.withoutStart()).isEqualTo(before + after);
+        var mime = new jakarta.activation.MimeType(parsed.withoutStart());
+        assertThat(mime.getParameter("boundary")).isEqualTo("b;start=inside");
+        assertThat(mime.getParameter("start-info")).isEqualTo("text/xml; note=\"x;y\"");
+        assertThat(mime.getParameter("start")).isNull();
+    }
+
+    @Test
+    @DisplayName("should leave unrelated invalid parameters for Jakarta to reject")
+    void shouldRetainInvalidType_whenIgnoringGatewayStart() throws Exception {
+        var parsed = EbsEnvelope.parseContentType("multipart/related; start=root@carlos; type=a@b; boundary=b1");
+
+        assertThat(parsed.withoutStart()).isEqualTo("multipart/related; type=a@b; boundary=b1");
+        assertThatThrownBy(() -> new jakarta.activation.MimeType(parsed.withoutStart()))
+                .isInstanceOf(jakarta.activation.MimeTypeParseException.class);
+    }
+
+    @Test
     @DisplayName("should not split Content-Type parameters on quoted separators")
     void shouldParseQuotedParameters_withEmbeddedSeparators() throws Exception {
         Map<String, String> params = EbsEnvelope.parseContentTypeParameters(

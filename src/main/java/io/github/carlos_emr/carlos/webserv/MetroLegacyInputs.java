@@ -6,6 +6,8 @@ import io.github.carlos_emr.carlos.utility.xml.OptionalDateXmlAdapter;
 import org.w3c.dom.Element;
 
 import javax.xml.XMLConstants;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -22,6 +24,7 @@ final class MetroLegacyInputs {
     static Element forValidation(Element input) {
         return switch (input.getLocalName()) {
             case "login", "login2" -> login(validationCopy(input));
+            case "uploadGammaDynacare" -> gammaDynacare(input);
             case "getAppointment", "getAppointment2" -> appointment(validationCopy(input));
             case "addMeasurement", "addAppointment", "updateAppointment" -> dates(validationCopy(input));
             default -> null;
@@ -57,6 +60,18 @@ final class MetroLegacyInputs {
                 field.removeAttributeNS(XSI, "nil");
             }
         }
+        return copy;
+    }
+
+    // The Postman example puts the provider before the contents. Retry only that sequence.
+    private static Element gammaDynacare(Element input) {
+        var names = new ArrayList<String>(3);
+        for (var node = input.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element field) names.add(field.getNodeName());
+        }
+        if (!names.equals(List.of("file_name", "oscar_provider_no", "contents"))) return null;
+        var copy = validationCopy(input);
+        copy.insertBefore(child(copy, "contents"), child(copy, "oscar_provider_no"));
         return copy;
     }
 

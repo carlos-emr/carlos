@@ -79,6 +79,7 @@ final class CompatibilityProbe {
         login("ws-action", "LoginService", UTF_8, ACTION, 200);
         login("wrong-action", "LoginService", UTF_8, "\"login\"", 500);
         legacyArguments();
+        labUploadArguments();
         for (var profile : XmlWireProfile.values()) {
             dates(profile.wireName());
         }
@@ -127,6 +128,25 @@ final class CompatibilityProbe {
             // The legacy boolean converter recognizes only lowercase 'true' and '1' as true.
             assertThat(received).isEqualTo(List.of(42, !"True".equals(flag)));
         }
+    }
+
+    private void labUploadArguments() throws Exception {
+        String operation = "LabUploadService.uploadGammaDynacare";
+        String file = "<file_name>sample.txt</file_name>";
+        String provider = "<oscar_provider_no>42</oscar_provider_no>";
+        String contents = "<contents><![CDATA[synthetic <&>]]></contents>";
+        var expected = List.of("sample.txt", "synthetic <&>", "42");
+        post("lab-wsdl", "uncaptured", operation, file + contents + provider, "published", 200);
+        assertThat(received).isEqualTo(expected);
+        // docs/postman-soap-collection.json puts the provider before the lab contents.
+        String documented = file + "\n" + provider + "\n" + contents;
+        post("lab-postman", "uncaptured", operation, documented, "published", 200);
+        assertThat(received).isEqualTo(expected);
+        post("lab-duplicate", "uncaptured", operation, documented + contents, "published", 500);
+        post("lab-unexpected", "uncaptured", operation, documented + "<extra/>", "published", 500);
+        post("lab-nested", "uncaptured", operation, file + provider + "<contents><bad/></contents>", "published", 500);
+        post("lab-other-order", "uncaptured", operation, provider + file + contents, "published", 500);
+        post("lab-other-operation", "uncaptured", "LabUploadService.uploadCDL", documented, "published", 500);
     }
 
     private void typedReversedLogin() throws Exception {

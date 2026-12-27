@@ -155,9 +155,9 @@ final class MetroEbsClientBuilder {
                 MimeHeaders headers = new MimeHeaders();
                 // The Ontario root is always the first MIME part, even with a stale start parameter.
                 if (type.regionMatches(true, 0, "multipart/", 0, 10)) {
-                    var mime = new jakarta.activation.MimeType(type);
-                    mime.removeParameter("start");
-                    type = mime.toString();
+                    // Discard start before Jakarta rejects an unquoted gateway ID such as root@example.
+                    String firstPartType = EbsEnvelope.parseContentType(type).withoutStart();
+                    type = new jakarta.activation.MimeType(firstPartType).toString();
                 }
                 headers.addHeader("Content-Type", type);
                 var raw = MessageFactory.newInstance().createMessage(headers, replay);

@@ -273,13 +273,23 @@ final class EbsEnvelope extends WSHandler {
      *                     {@code boundary="b1}), rather than accepting a truncated value
      */
     static Map<String, String> parseContentTypeParameters(String contentType) throws IOException {
+        return parseContentType(contentType).parameters();
+    }
+
+    record ContentType(Map<String, String> parameters, String withoutStart) { }
+
+    /** Preserve every other parameter verbatim for Jakarta's MIME validation. */
+    static ContentType parseContentType(String contentType) throws IOException {
         Map<String, String> params = new HashMap<>();
+        StringBuilder withoutStart = new StringBuilder();
+        int keepFrom = 0;
         int n = contentType.length();
         int i = contentType.indexOf(';');
         if (i < 0) {
-            return params;
+            return new ContentType(params, contentType);
         }
         while (i < n) {
+            int separator = i;
             while (i < n && (contentType.charAt(i) == ';' || Character.isWhitespace(contentType.charAt(i)))) {
                 i++;
             }
@@ -326,8 +336,12 @@ final class EbsEnvelope extends WSHandler {
             if (!name.isEmpty()) {
                 params.putIfAbsent(name, value.toString().trim());
             }
+            if ("start".equals(name)) {
+                withoutStart.append(contentType, keepFrom, separator);
+                keepFrom = i;
+            }
         }
-        return params;
+        return new ContentType(params, withoutStart.append(contentType, keepFrom, n).toString());
     }
 
     /** ASCII-only lower-casing for protocol tokens (locale-independent, no Unicode folding). */

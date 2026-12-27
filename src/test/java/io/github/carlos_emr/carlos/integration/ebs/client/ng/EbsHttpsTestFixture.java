@@ -118,7 +118,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     }
 
     enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
-        STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT,
+        STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
@@ -390,8 +390,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             wire.write(bytes);
         }
         write(wire, "\r\n--" + boundary + "--\r\n");
+        String start = responseMode == Mode.UNQUOTED_START ? "soap-root@carlos" : "\"<root>\"";
         return new Wire(wire.toByteArray(), "multipart/related; boundary=\"" + boundary
-                + "\"; type=\"application/xop+xml\"; start=\"<root>\"; start-info=\"text/xml\"", encrypted);
+                + "\"; type=\"application/xop+xml\"; start=" + start + "; start-info=\"text/xml\"", encrypted);
     }
 
     private static boolean isSoapFault(Mode mode) {

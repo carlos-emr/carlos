@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -68,9 +69,9 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExc
 import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
 
 /**
- * CXF local-transport endpoint tests for {@link RxWebService} using CXF local transport.
+ * Jersey servlet endpoint tests for {@link RxWebService}.
  *
- * <p>These tests verify path routing, JSON serialization, and HTTP status codes
+ * <p>These tests verify path routing, JSON and XML serialization, and HTTP status codes
  * for the prescription REST endpoints. All dependencies are mocked.</p>
  *
  * @since 2026-03-31
@@ -442,6 +443,65 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         org.mockito.Mockito.verifyNoInteractions(mockRxManager, mockDrugConverter);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<drugs><drug><drugId>21</drugId></drug><drug><drugId>34</drugId></drug></drugs>",
+            """
+            <collectionWrapper xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+                <drug xsi:nil="false"><drugId>21</drugId></drug>
+                <!-- second item -->
+                <drug xsi:nil="0"><drugId>34</drugId></drug>
+            </collectionWrapper>
+            """
+    })
+    void shouldPrescribeBothDrugsInOrder_whenPostingWrappedXml(String xml) throws Exception {
+        var first = new Drug();
+        first.setId(21);
+        var second = new Drug();
+        second.setId(34);
+        when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(first, second);
+        var drugs = List.of(first, second);
+        when(mockRxManager.prescribe(any(), eq(drugs), eq(100))).thenReturn(new RxManager.PrescriptionDrugs(null, drugs));
+
+        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML).post(xml)) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).at("/success").asBoolean()).isTrue();
+        }
+        var transfer = org.mockito.ArgumentCaptor.forClass(DrugTo1.class);
+        org.mockito.Mockito.verify(mockDrugConverter, org.mockito.Mockito.times(2)).getAsDomainObject(any(), transfer.capture());
+        assertThat(transfer.getAllValues()).extracting(DrugTo1::getDrugId).containsExactly(21, 34);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<drugs><drug/><favorite/></drugs>",
+            "<drugs><drug/></drugs><other/>",
+            "<drugs><drug/>unexpected text</drugs>",
+            "<drugs><drug/><![CDATA[wrong]]><drug/></drugs>",
+            "<drugs xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'><drug/><drug xsi:nil='true'/></drugs>",
+            "<drugs xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'><drug/><drug xsi:nil='1'/></drugs>"
+    })
+    void shouldRejectInvalidXmlBatch_beforeConvertingOrWritingAnyDrug(String xml) {
+        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML).post(xml)) {
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).path("code").asText()).isEqualTo("VALIDATION_ERROR");
+        }
+        verifyNoInteractions(mockDrugConverter, mockRxManager);
+    }
+
+    @Test
+    void shouldEnforceXmlDepthLimit_insideLaterPrescriptionItems() {
+        String xml = "<drugs><drug/><drug>" + "<a>".repeat(101) + "</a>".repeat(101) + "</drug></drugs>";
+        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML).post(xml)) {
+            assertThat(response.getStatus()).isEqualTo(413);
+            assertThat(responseJson(response).path("code").asText()).isEqualTo("PAYLOAD_TOO_LARGE");
+        }
+        verifyNoInteractions(mockDrugConverter, mockRxManager);
     }
 
     @Test

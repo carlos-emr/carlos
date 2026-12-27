@@ -129,6 +129,19 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldDownloadEncryptedAttachment_withUnquotedMimeStart() throws Exception {
+        EDTDelegate client = client(EDTDelegate.class);
+        peer.mode = EbsHttpsTestFixture.Mode.UNQUOTED_START;
+
+        var result = client.download(RESOURCE_IDS);
+
+        peer.assertHealthy();
+        assertThat(peer.sentEncryptedAttachment).isTrue();
+        assertThat(result.getData().getFirst().getContent()).containsExactly(EbsHttpsTestFixture.PAYLOAD);
+        assertReplaysReleased();
+    }
+
+    @Test
     void shouldReleaseResponseCaches_withMultipleEncryptedFiles() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = EbsHttpsTestFixture.Mode.MULTIPLE_DOWNLOAD_FILES;

@@ -30,13 +30,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamReader;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
 
@@ -114,14 +117,19 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
 
     @Override
     public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-        return type.isAnnotationPresent(XmlRootElement.class);
+        return readType(type, genericType).isAnnotationPresent(XmlRootElement.class);
+    }
+
+    private static Class<?> readType(Class<?> type, Type genericType) {
+        return type == List.class ? itemType(type, genericType) : type;
     }
 
     @Override
     public Object readFrom(Class<Object> type, Type genericType, Annotation[] annotations, MediaType mediaType,
                            MultivaluedMap<String, String> headers, InputStream stream) {
         try {
-            Unmarshaller reader = getJAXBContext(type).createUnmarshaller();
+            Class<?> elementType = readType(type, genericType);
+            Unmarshaller reader = getJAXBContext(elementType).createUnmarshaller();
             var original = reader.getEventHandler();
             reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
             var factory = BoundedXmlInputFactory.create();
@@ -131,8 +139,8 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
                 while (xml.hasNext() && !xml.isStartElement()) {
                     if (xml.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
                 }
-                Object entity = reader.unmarshal(xml);
-                if (!type.isInstance(entity)) throw new JAXBException("Unexpected document type");
+                Object entity = elementType == type ? readElement(reader, xml, elementType)
+                        : readList(reader, xml, elementType);
                 while (xml.hasNext()) xml.next();
                 return entity;
             } finally {
@@ -141,6 +149,36 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         } catch (JAXBException | XMLStreamException failure) {
             throw buildXmlFailure(failure, true);
         }
+    }
+
+    private static Object readElement(Unmarshaller reader, XMLStreamReader xml, Class<?> type) throws JAXBException {
+        Object item = reader.unmarshal(xml);
+        if (!type.isInstance(item)) throw new JAXBException("Unexpected document type");
+        return item;
+    }
+
+    /** Legacy clients choose the wrapper name. The declared item type still applies to every child. */
+    private static List<?> readList(Unmarshaller reader, XMLStreamReader xml, Class<?> elementType)
+            throws XMLStreamException, JAXBException {
+        var items = new ArrayList<>();
+        xml.nextTag();
+        while (!xml.isEndElement()) {
+            // JAXB leaves the cursor immediately after the child, possibly on the next start tag.
+            if (xml.isStartElement()) {
+                // Untyped JAXB unmarshalling otherwise turns a nil child into an empty DTO.
+                String nil = xml.getAttributeValue(XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI, "nil");
+                if (nil != null && !Set.of("false", "0").contains(nil.strip())) {
+                    throw new JAXBException("Expected a non-null list item");
+                }
+                items.add(readElement(reader, xml, elementType));
+            } else {
+                if ((xml.isCharacters() || xml.getEventType() == XMLStreamConstants.CDATA) && !xml.isWhiteSpace()) {
+                    throw new XMLStreamException("Unexpected text");
+                }
+                xml.nextTag();
+            }
+        }
+        return items;
     }
 
     @Override
