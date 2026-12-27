@@ -4,13 +4,24 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import jakarta.xml.soap.MessageFactory;
+import jakarta.xml.ws.handler.MessageContext;
+import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.web.MockServletConfig;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Deploy the production servlets. The WAR gate additionally compares every HTTP body to the release. */
 @Tag("integration")
@@ -42,5 +53,22 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldPreserveProfileConversionsAndPagingHeaders() throws Exception {
         MetroProfileChecks.verify();
+    }
+
+    @Test
+    void shouldLeaveInlineDocumentResponsesOnTheStreamingWriter() throws Exception {
+        try (var wsdl = getClass().getResourceAsStream("/wsdl/published/DocumentService.wsdl")) {
+            var parser = XmlUtils.createSecureDocumentBuilderFactory();
+            parser.setNamespaceAware(true);
+            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), null);
+            for (var profile : List.of(XmlWireProfile.GLASSFISH_LEGACY, XmlWireProfile.MOXY_LEGACY)) {
+                var context = mock(SOAPMessageContext.class);
+                when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
+                when(context.getMessage()).thenReturn(MessageFactory.newInstance().createMessage());
+                XmlWireProfile.bind(profile).run(() -> assertThat(handler.handleMessage(context)).isTrue());
+                // getMessage() alone makes Metro materialize the whole page, including inline files.
+                verify(context, never()).getMessage();
+            }
+        }
     }
 }

@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Base64;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -54,12 +55,12 @@ final class CompatibilityProbe {
     private Path output;
     private String base;
     private volatile boolean populate;
-    private volatile Object characterResult;
+    private volatile Object responseOverride;
     private volatile List<?> received;
 
     Object reply(String name, List<?> args) {
         received = args;
-        if (characterResult != null) return characterResult;
+        if (responseOverride != null) return responseOverride;
         return populate ? populated(name) : null;
     }
 
@@ -87,6 +88,7 @@ final class CompatibilityProbe {
         legacyArguments();
         labUploadArguments();
         characterResponses();
+        inlineDocumentResponses();
         for (var profile : XmlWireProfile.values()) {
             dates(profile.wireName());
         }
@@ -121,7 +123,7 @@ final class CompatibilityProbe {
     }
 
     private void characterResponse(String operation, Object result, String field) throws Exception {
-        characterResult = result;
+        responseOverride = result;
         try {
             var factory = MessageFactory.newInstance();
             for (var profile : XmlWireProfile.values()) {
@@ -139,7 +141,29 @@ final class CompatibilityProbe {
                 }
             }
         } finally {
-            characterResult = null;
+            responseOverride = null;
+        }
+    }
+
+    private void inlineDocumentResponses() throws Exception {
+        var document = new DocumentTransfer();
+        document.setStatus('A');
+        document.setFileContents(new byte[] {0, 1, 2, -1});
+        String operation = "DocumentService.getDocumentsByDemographicIdAfter";
+        responseOverride = new DocumentTransfer[] {document};
+        try {
+            var factory = MessageFactory.newInstance();
+            for (var profile : List.of(XmlWireProfile.GLASSFISH_LEGACY, XmlWireProfile.MOXY_LEGACY)) {
+                var bytes = exchange("inline-" + profile.wireName(), "uncaptured",
+                        request(operation, "", profile.wireName()), 200, operation);
+                var body = factory.createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+                var encoded = body.getElementsByTagName("fileContents").item(0).getTextContent();
+                assertThat(Base64.getMimeDecoder().decode(encoded)).isEqualTo(document.getFileContents());
+                assertThat(body.getElementsByTagName("status").item(0).getTextContent())
+                        .isEqualTo(profile.numericCharacters() ? "65" : "A");
+            }
+        } finally {
+            responseOverride = null;
         }
     }
 

@@ -112,7 +112,9 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         try {
             if (Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) {
                 var profile = XmlWireProfile.current();
-                if (profile == XmlWireProfile.GLASSFISH_LEGACY || profile == XmlWireProfile.MOXY_LEGACY) {
+                // Only PrescriptionWs publishes DrugTransfer. MOXy appointment ordering is REST-only.
+                // Leave other replies on Metro's streaming writer, especially inline document pages.
+                if (profile == XmlWireProfile.GLASSFISH_LEGACY && "PrescriptionWs".equals(portName)) {
                     var body = context.getMessage().getSOAPBody();
                     var payload = firstElement(body);
                     if (payload != null) reorder(payload, profile);
