@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3e022257ecb51136808cc2f9734d19d2de647ad8",
+  "comparisonSha256": "af89631e4b9a7b605f41996259aacb29c67450217edbe2d0263d59aa621267e6",
+  "baselineCommit": "725d6fd8e76a13b2f1b9fc7ad6f875e47d258035",
+  "baselineSourceTree": "3e022257ecb51136808cc2f9734d19d2de647ad8",
+  "baselineReportSha256": "bacbb5405b3ee8e381cbf65790e6df79266385e6a5696533deb5663f6b2606f8",
+  "baselineLane": "JDK 25 merged allergy write and review tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8567747848f2e1d19530403b374f4ac3e93c4385"
+    }
+  }
+}
