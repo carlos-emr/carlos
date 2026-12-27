@@ -575,6 +575,27 @@ class SmartAuthorizationServerUnitTest {
     }
 
     @Test
+    void shouldRefuseDisplacedConsent_whenLaunchIndexEvictsBeforeHandleCache() throws Exception {
+        var staff = fakeClinician(42, "999998");
+        var launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-evict");
+        String challenge = s256Challenge("FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789");
+        var index = (com.github.benmanes.caffeine.cache.Cache<?, ?>)
+                org.springframework.test.util.ReflectionTestUtils.getField(authService, "activeHandleByLaunchId");
+        var staged = new ArrayList<SmartAuthorizationService.PendingConsent>();
+        for (int i = 0; i < 3; i++) {
+            index.invalidateAll();
+            staged.add(authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                    "launch patient/Patient.rs", "state-" + i, BASE_FHIR_URL, launch.launchToken(),
+                    challenge, "S256", BASE_FHIR_URL, "corr-evict-" + i));
+        }
+        assertThat(authService.getPendingConsent(staged.getFirst().handle())).isEmpty();
+        assertThatThrownBy(() -> authService.decideConsent(staged.get(1).handle(), staff, true, "corr-stale"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+        assertThat(authService.getPendingConsent(staged.getLast().handle())).contains(staged.getLast());
+        assertThat(authService.abandonPendingConsent(staged.getLast().handle())).contains(staged.getLast());
+    }
+
+    @Test
     void shouldKeepOnlyOnePendingConsent_whenRequestsStageTheSameLaunchConcurrently() throws Exception {
         var staff = fakeClinician(42, "999998");
         var launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-launch");

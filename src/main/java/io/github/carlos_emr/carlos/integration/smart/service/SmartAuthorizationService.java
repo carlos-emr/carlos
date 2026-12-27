@@ -674,7 +674,11 @@ public class SmartAuthorizationService {
             return Optional.empty();
         }
         PendingConsent staged = pendingConsents.getIfPresent(handle);
-        if (staged == null || !clock.instant().isBefore(staged.expiresAt())) {
+        // The bounded caches can evict different entries. Never render a displaced handle,
+        // even when the launch index discarded its mapping before the next staging request.
+        if (staged == null || !clock.instant().isBefore(staged.expiresAt())
+                || (staged.launchContextId() != null
+                        && !handle.equals(activeHandleByLaunchId.getIfPresent(staged.launchContextId())))) {
             pendingConsents.invalidate(handle);
             if (staged != null && staged.launchContextId() != null) {
                 activeHandleByLaunchId.asMap().remove(staged.launchContextId(), handle);
@@ -695,8 +699,9 @@ public class SmartAuthorizationService {
             return Optional.empty();
         }
         PendingConsent staged = pendingConsents.asMap().remove(handle);
-        if (staged != null && staged.launchContextId() != null) {
-            activeHandleByLaunchId.asMap().remove(staged.launchContextId(), handle);
+        if (staged != null && staged.launchContextId() != null
+                && !activeHandleByLaunchId.asMap().remove(staged.launchContextId(), handle)) {
+            return Optional.empty();
         }
         return Optional.ofNullable(staged);
     }
@@ -713,13 +718,10 @@ public class SmartAuthorizationService {
             LoggedInInfo staff,
             boolean approved,
             String correlationId) {
-        PendingConsent staged = pendingConsents.asMap().remove(handle);
+        PendingConsent staged = abandonPendingConsent(handle).orElse(null);
         Instant now = clock.instant();
         if (staged == null || !now.isBefore(staged.expiresAt())) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Consent request expired or not found");
-        }
-        if (staged.launchContextId() != null) {
-            activeHandleByLaunchId.asMap().remove(staged.launchContextId(), handle);
         }
         if (staff == null || staff.getLoggedInSecurity() == null || staff.getLoggedInProviderNo() == null) {
             throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Authenticated clinician required");
