@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/service/ReportProviderRoleService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 65,
+    "executableLines": 70,
     "lines": 100.0,
-    "instructions": 96.88581314878893,
-    "branches": 84.0,
-    "sourceBlob": "95eaa974af388b47c55eaba27d2770f547bcf6be"
+    "instructions": 97.0,
+    "branches": 85.18518518518519,
+    "sourceBlob": "9cc7cfd425e1bcec9882f778b22d62be8370ee25"
   },
-  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ValidatedHttpEndpoint.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 118,
+    "executableLines": 127,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f5fb97f62ff978ce7fc9b14a02da3d79dd9f5d45"
+    "sourceBlob": "534571b0e9e3b8df8982b40420e858c5e42bb9a7"
   },
-  "evidenceSha256": "727eb3d634e84bb6f0e78a803d695b8c8c72ca25f3c2290738337c9156d9e09a"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }

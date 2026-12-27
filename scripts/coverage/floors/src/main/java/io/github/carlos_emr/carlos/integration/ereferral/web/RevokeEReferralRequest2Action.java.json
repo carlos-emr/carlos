@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/RevokeEReferralRequest2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 56,
-    "lines": 62.5,
-    "instructions": 68.66359447004608,
-    "branches": 53.333333333333336,
-    "sourceBlob": "815566e44e1cdde8d4f0507ae310196998399f87"
+    "executableLines": 59,
+    "lines": 67.79661016949153,
+    "instructions": 75.11111111111111,
+    "branches": 56.25,
+    "sourceBlob": "c7a2ba205243d4f6deb0186fd94ae48915217dcd"
   },
-  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }

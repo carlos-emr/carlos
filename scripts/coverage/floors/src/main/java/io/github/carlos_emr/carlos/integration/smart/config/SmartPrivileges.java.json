@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/config/SmartPrivileges.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
+    "executableLines": 59,
     "lines": 100.0,
-    "instructions": 95.68345323741008,
-    "branches": 71.69811320754717,
-    "sourceBlob": "bb347e36253209e8275646f8fb163e436716d2d0"
+    "instructions": 96.3855421686747,
+    "branches": 73.84615384615384,
+    "sourceBlob": "93b0284cac16ca491b002c29a4b7670236e0cb15"
   },
-  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }
