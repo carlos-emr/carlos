@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b913980f131fec9ccaa1acf71f5495a874505e2c",
+  "comparisonSha256": "0c1e581d1553efb8018f03127b48b99fcb341b572ba805d561ee6bdd20832001",
+  "baselineCommit": "e89ac623a01a81c19e489318f9b58d7222aa3fb1",
+  "baselineSourceTree": "b913980f131fec9ccaa1acf71f5495a874505e2c",
+  "baselineReportSha256": "565915b97812d96f3235309cf6ebbe8dc45fd20f8bcfe2f05bab1995b79da7df",
+  "baselineLane": "Rx discontinuation, audit and patient authorization",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "executableLines": 204,
+      "lines": 97.54901960784314,
+      "instructions": 98.52607709750566,
+      "branches": 96.7032967032967,
+      "sourceBlob": "5f8d0a63db65722f2e743c73c98eaf7ded846e05"
+    }
+  }
+}
