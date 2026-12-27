@@ -239,7 +239,7 @@
                    java.util.Date recordedEnd = UniqueMedicationList.recordedEnd(drug, partial); %>
                 <tr>
                     <td class="label">Rx Date:</td>
-                    <td><% if (drug.getRxDate() != null && (partial || !drug.getStartDateUnknown())) { %>
+                    <td><% if (UniqueMedicationList.recordedStart(drug, partial) != null) { %>
                         <carlos:encode value='<%= partialDateDao.getDatePartial(drug.getRxDate(), precision) %>' context="html"/>
                     <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
                 </tr>
@@ -251,7 +251,7 @@
                 </tr>
                 <tr>
                     <td class="label">Written Date:</td>
-                    <td><% if (drug.getWrittenDate() != null) { %>
+                    <td><% if (UniqueMedicationList.recordedDate(drug.getWrittenDate()) != null) { %>
                         <carlos:encode value='<%= partialDateDao.getDatePartial(drug.getWrittenDate(), PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_WRITTENDATE) %>' context="html"/>
                     <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
                 </tr>

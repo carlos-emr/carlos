@@ -161,8 +161,8 @@
                                    if (!idFilter.isEmpty() && !idFilter.contains(drug.getId())) continue;
                                    any = true;
                                    String precision = partialDates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
-                                   boolean partial = PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
-                                   boolean unknownStart = drug.getRxDate() == null || (drug.getStartDateUnknown() && !partial);
+                                   boolean partial = UniqueMedicationList.partialDate(precision);
+                                   boolean unknownStart = UniqueMedicationList.recordedStart(drug, partial) == null;
                                    boolean active = UniqueMedicationList.isActive(drug);
                                    String importedStatus = drug.getCdsCurrentness();
                                    java.util.Date statusDate = UniqueMedicationList.profileStatusDate(drug, partial);

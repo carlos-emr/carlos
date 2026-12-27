@@ -155,25 +155,45 @@ public final class UniqueMedicationList {
         return PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
     }
 
+    /** Older records use the year one in place of a missing date. */
+    public static Date recordedDate(Date date) {
+        return date == null || DateUtils.toCalendar(date).get(Calendar.YEAR) <= 1 ? null : date;
+    }
+
+    /** A partial date is displayable at its recorded precision. Its padded day is not an exact start. */
+    public static Date recordedStart(Drug drug, boolean partialStart) {
+        return drug.getStartDateUnknown() && !partialStart ? null : recordedDate(drug.getRxDate());
+    }
+
     /**
      * Native courses can have an end calculated from a padded or unknown start. Only show an
      * exact day when it has a reliable basis. Discontinuations carry an independent date.
      */
     public static Date recordedEnd(Drug drug, boolean partialStart) {
-        Date scheduled = drug.scheduledEndDate();
-        if (drug.getCdsCurrentness() == null && (partialStart || drug.getStartDateUnknown())
-                && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug)) scheduled = null;
+        Date scheduled = recordedDate(drug.scheduledEndDate());
+        if (scheduled != null && drug.getCdsCurrentness() == null) {
+            Date start = drug.getRxDate();
+            // Saving without a duration can copy the start into the end column. This value
+            // cannot establish expiry or override a subsequent independent discontinuation.
+            boolean copiedStart = start != null && DateUtils.isSameDay(start, scheduled)
+                    && !RxPrescriptionData.Prescription.hasRecordedDuration(drug.getDuration());
+            boolean uncertainStart = partialStart || drug.getStartDateUnknown()
+                    || (start != null && recordedDate(start) == null);
+            if (copiedStart || (uncertainStart && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug))) {
+                scheduled = null;
+            }
+        }
         if (!drug.isDiscontinued()) return scheduled;
         // Re-prescribing an expired course archives it today. Preserve the gap between courses.
-        Date stopped = drug.getArchivedDate();
+        Date stopped = recordedDate(drug.getArchivedDate());
         if (stopped == null || scheduled == null) return stopped;
         return scheduled.before(stopped) ? scheduled : stopped;
     }
 
     /** A profile reports when a row was archived, even when its scheduled end was in the future. */
     public static Date profileStatusDate(Drug drug, boolean partialStart) {
-        if (drug.isArchived()) return drug.getArchivedDate();
-        if (drug.getCdsCurrentness() != null || drug.getRxDate() == null) return null;
+        if (drug.isArchived()) return recordedDate(drug.getArchivedDate());
+        if (drug.getCdsCurrentness() != null || recordedDate(drug.getRxDate()) == null) return null;
         return recordedEnd(drug, partialStart);
     }
 

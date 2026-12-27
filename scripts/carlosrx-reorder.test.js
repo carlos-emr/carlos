@@ -212,15 +212,12 @@ test('Hide from CPP reloads the Long Term row version even without a concurrent 
 test('profile dates retain the known year or month without exposing an unknown storage anchor', () => {
     assert.match(list, /partialDateDao.getFormat\(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE\)/);
     assert.match(list, /partialDateDao.getDatePartial\(prescriptDrug.getRxDate\(\), precision\)/);
-    const partial = list.match(/boolean partial = ([^;]+);/)[1];
-    const unknown = list.match(/boolean startDateUnknown = ([^;]+);/)[1];
-    const PartialDate = {YEARONLY: {equals: x => x === 'year'}, YEARMONTH: {equals: x => x === 'month'}};
-    for (const precision of ['year', 'month', null]) {
-        const state = {partial: vm.runInNewContext(partial, {PartialDate, precision}),
-            prescriptDrug: {getStartDateUnknown: () => true, getRxDate: () => '2020-01-01'}};
-        assert.equal(vm.runInNewContext(unknown, state), precision === null);
-        state.prescriptDrug.getRxDate = () => null;
-        assert.equal(vm.runInNewContext(unknown, state), true);
+    // The Java tests exercise missing dates, precision markers, unknown starts and stored placeholders.
+    for (const editor of ['rx', 'carlosrx']) {
+        const page = read(`WEB-INF/jsp/${editor}/ListDrugs.jsp`);
+        assert.match(page, /boolean partial = UniqueMedicationList\.partialDate\(precision\)/);
+        assert.match(page, /boolean startDateUnknown = UniqueMedicationList\.recordedStart\(prescriptDrug, partial\) == null/);
+        assert.match(page, /if\s*\(startDateUnknown\)[^]*?WriteScript\.msgUnknown/);
     }
 });
 

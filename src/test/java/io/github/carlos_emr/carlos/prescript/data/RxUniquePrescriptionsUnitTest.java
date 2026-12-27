@@ -367,9 +367,80 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PartialDateDao.class);
 
         var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
-        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(row.scheduledEndDate()).isEqualTo(row.getRxDate());
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.START);
         assertThat(course.first()).isEqualTo(TODAY.minusDays(60));
         assertThat(course.last()).isEqualTo(course.first());
+
+        row.setArchived(true);
+        row.setArchivedReason(Drug.ALLERGY);
+        row.setArchivedDate(daysFromToday(-21));
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
+        var stopped = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(stopped.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
+        assertThat(stopped.last()).isEqualTo(TODAY.minusDays(21));
+    }
+
+    @Test
+    void shouldUseTheIndependentStopInsteadOfALegacyMissingDate() {
+        Drug row = drug(1, "Historic");
+        var placeholder = Date.valueOf("0001-01-01");
+        row.setEndDate(placeholder);
+        row.setWrittenDate(placeholder);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        row.setArchived(true);
+        row.setArchivedReason(Drug.ALLERGY);
+        row.setArchivedDate(daysFromToday(-14));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(row));
+        createAndRegisterMock(PartialDateDao.class);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
+        assertThat(course.last()).isEqualTo(TODAY.minusDays(14));
+
+        row.setRxDate(placeholder);
+        row.setArchivedDate(placeholder);
+        assertThat(UniqueMedicationList.recordedStart(row, false)).isNull();
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        assertThat(MedicationTimeline.load(1001, null).omissions()).containsExactly(
+                new MedicationTimeline.Omission("Historic", MedicationTimeline.Reason.NO_DATE));
+    }
+
+    @Test
+    void shouldDisplayOnlyTheAvailablePrecisionForAnUnknownStart() {
+        Drug row = drug(1, "Partial");
+        row.setStartDateUnknown(true);
+        for (String precision : List.of(PartialDate.YEARONLY, PartialDate.YEARMONTH)) {
+            assertThat(UniqueMedicationList.recordedStart(row, UniqueMedicationList.partialDate(precision)))
+                    .isEqualTo(row.getRxDate());
+        }
+        assertThat(UniqueMedicationList.recordedStart(row, UniqueMedicationList.partialDate(null))).isNull();
+        row.setRxDate(null);
+        assertThat(UniqueMedicationList.recordedStart(row, true)).isNull();
+    }
+
+    @Test
+    void shouldRetainDispensingRestrictionsAlongsideTimelineDirectionsAndImportedFallbacks() {
+        Drug nativeDrug = drug(1, "Product");
+        nativeDrug.setNoSubs(true);
+        nativeDrug.setRefillQuantity(10);
+        nativeDrug.setRefillDuration(7);
+        Drug imported = drug(2, "Imported");
+        imported.setSpecial(null);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRefillDuration(14);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(nativeDrug, imported));
+        createAndRegisterMock(PartialDateDao.class);
+
+        var products = MedicationTimeline.load(1001, null).products();
+        String directions = products.get("#1").getFirst().directions();
+        assertThat(directions).contains(nativeDrug.getSpecial(), "SUBSTITUTION NOT ALLOWED", "Refill: Qty:10 Duration:7 Days");
+        assertThat(RxPrescriptionData.getFullOutLine(directions)).isEqualTo(data.toPrescription(nativeDrug, 1001).getFullOutLine());
+        assertThat(products.get("#2").getFirst().directions())
+                .contains("Imported", "Refill: Qty:Unknown Duration:14 Days").doesNotContain("SUBSTITUTION NOT ALLOWED");
     }
 
     @Test
@@ -385,6 +456,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         uncertain.setRxDate(null);
         uncertain.setEndDate(null);
         Drug singleDate = drug(5, "One date");
+        singleDate.setCdsCurrentness("HISTORICAL");
         singleDate.setEndDate(singleDate.getRxDate());
         singleDate.setRegionalIdentifier("#1");
         Drug sentinel = drug(6, "Missing date");

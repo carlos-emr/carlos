@@ -177,7 +177,7 @@ test('a selected profile includes archived doses by default and preserves the se
 
 test('printed drug profiles retain unknown and partial start dates from the chart', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /unknownStart = drug\.getRxDate\(\) == null \|\| \(drug\.getStartDateUnknown\(\) && !partial\)/);
+    assert.match(profile, /unknownStart = UniqueMedicationList\.recordedStart\(drug, partial\) == null/);
     assert.match(profile, /if \(unknownStart\).*?WriteScript\.msgUnknown/);
     assert.match(profile, /getDatePartial\(drug\.getRxDate\(\), precision\)/);
     assert.doesNotMatch(profile, /fmt:formatDate[^>]*drug\.getRxDate/);
@@ -528,12 +528,8 @@ test('the preview can cancel a deferred fax but stays open through submission an
 
 test('imported profiles distinguish suspended treatment and partial dates from unknown starts', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    const unknown = profile.match(/boolean unknownStart = ([^;]+);/)[1];
-    const drug = {getRxDate: () => '2025-07-01', getStartDateUnknown: () => true,
-        isArchived: () => false, getEndDate: () => '2027-01-01'};
-    assert.match(profile, /PartialDate\.YEARONLY\.equals\(precision\) \|\| PartialDate\.YEARMONTH\.equals\(precision\)/);
-    assert.equal(vm.runInNewContext(unknown, {drug, partial: true}), false);
-    assert.equal(vm.runInNewContext(unknown, {drug, partial: false}), true);
+    assert.match(profile, /boolean partial = UniqueMedicationList\.partialDate\(precision\)/);
+    assert.match(profile, /boolean unknownStart = UniqueMedicationList\.recordedStart\(drug, partial\) == null/);
     assert.match(profile, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus\.Suspended/);
 });
 

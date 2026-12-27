@@ -1624,6 +1624,10 @@ public class RxPrescriptionData {
 
         /** Blank and numeric zero both mark an unspecified course on a prescription favorite. */
         public boolean hasRecordedDuration() {
+            return hasRecordedDuration(duration);
+        }
+
+        static boolean hasRecordedDuration(String duration) {
             return StringUtils.isNotBlank(duration) && !"0".equals(DoseText.ofNumericText(duration));
         }
 
@@ -2139,22 +2143,22 @@ public class RxPrescriptionData {
         private transient String chartDescription;
 
         public String getFullOutLine() {
-            String extra = "";
-
-            if (getNosubs()) {
-                extra += "SUBSTITUTION NOT ALLOWED";
-            }
-            if ((getRefillQuantity() != null && getRefillQuantity() > 0) || (getRefillDuration() != null && getRefillDuration() > 0)) {
-                if (cdsCurrentness != null) {
-                    extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() == null ? "Unknown" : getRefillQuantity())
-                            + " Duration:" + (getRefillDuration() == null ? "Unknown" : getRefillDuration() + " Days");
-                } else {
-                    extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
-                }
-            }
             String description = chartDescription == null ? getSpecial() : chartDescription;
+            return RxPrescriptionData.getFullOutLine(withDispensingRestrictions(description, getNosubs(),
+                    getRefillQuantity(), getRefillDuration(), cdsCurrentness != null));
+        }
+
+        /** Include separately stored dispensing instructions in signed outlines and timeline descriptions. */
+        static String withDispensingRestrictions(String description, boolean noSubstitution,
+                                                  Integer quantity, Integer days, boolean imported) {
             if (StringUtils.isBlank(description)) return "";
-            return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
+            var text = new StringBuilder(description);
+            if (noSubstitution) text.append("\nSUBSTITUTION NOT ALLOWED");
+            if ((quantity != null && quantity > 0) || (days != null && days > 0)) {
+                text.append("\nRefill: Qty:").append(Objects.toString(quantity, imported ? "Unknown" : "0"))
+                        .append(" Duration:").append(days == null && imported ? "Unknown" : Objects.toString(days, "0") + " Days");
+            }
+            return text.toString();
         }
 
         public String getDosageDisplay() {

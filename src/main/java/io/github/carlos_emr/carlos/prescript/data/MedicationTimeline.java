@@ -71,17 +71,15 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
                 omissions.add(new Omission("", Reason.NO_NAME));
                 continue;
             }
-            LocalDate start = drug.getStartDateUnknown() || partialStarts.contains(drug.getId())
-                    ? null : date(drug.getRxDate());
-            LocalDate end = date(UniqueMedicationList.recordedEnd(drug,
-                    partialStarts.contains(drug.getId()) || (start == null && drug.getRxDate() != null)));
+            boolean partial = partialStarts.contains(drug.getId());
+            LocalDate start = partial ? null : date(UniqueMedicationList.recordedStart(drug, false));
+            LocalDate end = date(UniqueMedicationList.recordedEnd(drug, partial));
             Kind kind;
             if (start != null && end != null) {
                 if (end.isBefore(start)) {
                     omissions.add(new Omission(name, Reason.REVERSED_DATES));
                     continue;
                 }
-                // An unspecified duration (including PRN) can store the start as the end.
                 // One distinct date does not establish a one-day course.
                 kind = start.equals(end) ? Kind.SINGLE_DATE : Kind.INTERVAL;
             } else if (start != null) {
@@ -91,7 +89,7 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
                 kind = Kind.END;
                 start = end;
             } else {
-                LocalDate written = partialWritten.contains(drug.getId()) ? null : date(drug.getWrittenDate());
+                LocalDate written = partialWritten.contains(drug.getId()) ? null : date(UniqueMedicationList.recordedDate(drug.getWrittenDate()));
                 if (written == null) {
                     omissions.add(new Omission(name, Reason.NO_DATE));
                     continue;
@@ -104,8 +102,11 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             String key = drug.getRegionalIdentifier();
             if (!StringUtils.filled(key)) key = "#" + drug.getId();
             else if (key.startsWith("#")) key = "#" + key;
+            String directions = RxPrescriptionData.Prescription.withDispensingRestrictions(
+                    UniqueMedicationList.displayText(drug), drug.isNoSubs(), drug.getRefillQuantity(),
+                    drug.getRefillDuration(), drug.getCdsCurrentness() != null);
             products.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Course(drug.getId(), name,
-                    UniqueMedicationList.displayText(drug), start, end, kind, drug.isArchived(), drug.getCdsCurrentness()));
+                    directions, start, end, kind, drug.isArchived(), drug.getCdsCurrentness()));
         }
         var selected = new LinkedHashSet<>(products.keySet());
         if (requested != null) {
@@ -135,8 +136,7 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
 
     private static LocalDate date(Date stored) {
         if (stored == null) return null;
-        LocalDate day = Instant.ofEpochMilli(stored.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
-        return day.getYear() <= 1 ? null : day;
+        return Instant.ofEpochMilli(stored.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     /** Keep each image below the browser canvas height and request-line limits. */

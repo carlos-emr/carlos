@@ -140,13 +140,15 @@ public class StaticScriptBean {
             var dates = SpringUtils.getBean(PartialDateDao.class);
             String precision = dates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
             partial = UniqueMedicationList.partialDate(precision);
-            if (partial || !drug.getStartDateUnknown()) {
+            if (UniqueMedicationList.recordedStart(drug, partial) != null) {
                 drugDisplayData.startDate = dates.getDatePartial(RxUtil.DateToString(drug.getRxDate()), precision);
                 drugDisplayData.dateStartDate = drug.getRxDate();
             }
         }
-        drugDisplayData.endDate = RxUtil.DateToString(UniqueMedicationList.recordedEnd(drug, partial));
-        drugDisplayData.writtenDate = RxUtil.DateToString(drug.getWrittenDate());
+        var end = UniqueMedicationList.recordedEnd(drug, partial);
+        var written = UniqueMedicationList.recordedDate(drug.getWrittenDate());
+        drugDisplayData.endDate = RxUtil.DateToString(end);
+        drugDisplayData.writtenDate = RxUtil.DateToString(written);
 
         drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(drug))
                 .replace(';', ' ');
@@ -158,8 +160,8 @@ public class StaticScriptBean {
         drugDisplayData.cdsProjectionIncomplete = drug.getCdsProjectionIncomplete();
         if (drug.getCdsCurrentness() != null) {
             if (drugDisplayData.dateStartDate == null) drugDisplayData.startDate = "Unknown";
-            if (drug.getWrittenDate() == null) drugDisplayData.writtenDate = "Unknown";
-            if (drug.getEndDate() == null) drugDisplayData.endDate = "Unknown";
+            if (written == null) drugDisplayData.writtenDate = "Unknown";
+            if (end == null) drugDisplayData.endDate = "Unknown";
         }
 
         drugDisplayData.genericName = drug.getGenericName();

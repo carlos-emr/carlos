@@ -212,8 +212,8 @@
 
                 // Imported partial dates have a storage anchor but no exact calendar day.
                 String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE);
-                boolean partial = PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
-                boolean startDateUnknown = prescriptDrug.getRxDate() == null || (prescriptDrug.getStartDateUnknown() && !partial);
+                boolean partial = UniqueMedicationList.partialDate(precision);
+                boolean startDateUnknown = UniqueMedicationList.recordedStart(prescriptDrug, partial) == null;
                 boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null;
                 String styleColor = getClassColour(prescriptDrug, showExpiry, now, month);
                 // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
