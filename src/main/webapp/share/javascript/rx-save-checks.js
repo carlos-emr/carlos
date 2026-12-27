@@ -27,7 +27,9 @@
         function snapshot() {
             const fields = new URLSearchParams(new FormData(form));
             fields.delete('searchString');
-            return fields.toString();
+            // The pharmacy selector is outside the form. Its hidden ID is only set at submission.
+            const pharmacy = form.ownerDocument.getElementById('Calcs');
+            return JSON.stringify([fields.toString(), pharmacy?.value ?? '']);
         }
 
         function visibleInteractions() {
@@ -83,7 +85,8 @@
                 prior.set(table, displayed(table));
                 refreshAllergy(table.dataset.rxAllergy, table.dataset.atc, table.dataset.din);
             }
-            if (interaction && interaction.dataset.checkStatus === 'checked') {
+            // A previous outage, code limit or disabled setting may no longer apply.
+            if (interaction && !['idle', 'pending'].includes(interaction.dataset.checkStatus)) {
                 prior.set(interaction, displayed(interaction));
                 refreshInteractions();
             }
