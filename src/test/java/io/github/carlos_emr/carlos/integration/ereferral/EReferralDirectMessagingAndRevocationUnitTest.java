@@ -830,6 +830,47 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(order.getSubject().getIdentifier().getValue()).isEqualTo(CANARY_HIN);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepVerifiedCard_whenOnlyCorrectionQuestionnaireIdentifiesPatient(boolean legacy) {
+        addReferralForPatient("1001");
+        Bundle message = correction(new Reference("Patient/1001"), null);
+        QuestionnaireResponse qr = buildFakeQr("related");
+        qr.setSubject(new Reference().setIdentifier(new Identifier()
+                .setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("9991-112-222 AB")));
+        message.addEntry().setResource(qr);
+        String payload = EReferralMessageBundleBuilder.encode(message);
+        if (legacy) {
+            assertThat(reconciliationSubject(payload).getIdentifier().getValue()).isEqualTo(CANARY_HIN);
+            return;
+        }
+        submit(payload);
+        EReferralRequest request = requestStore.get("fake-sr");
+        assertThat(request.getReconciliationHcn()).isEqualTo(CANARY_HIN);
+        EReferralMessageLog notification = stageReconciliation(request);
+        updateServiceRequest(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        Reference subject = messagingService.verifiedReconciliationSubject(request,
+                configDao.findSingleton().orElseThrow(), notification.getMessageHeaderId());
+        assertThat(subject.getIdentifier().getValue()).isEqualTo(CANARY_HIN);
+    }
+
+    @Test
+    void shouldRejectCorrection_whenRelatedSubjectsDisagreeOnCard() {
+        addReferralForPatient("1001");
+        Bundle message = correction(new Reference("Patient/1001"), null);
+        for (String number : List.of(CANARY_HIN, "2223334444")) {
+            QuestionnaireResponse qr = buildFakeQr("related-" + message.getEntry().size());
+            qr.setSubject(new Reference().setIdentifier(new Identifier()
+                    .setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(number)));
+            message.addEntry().setResource(qr);
+        }
+        assertThatThrownBy(() -> submit(message)).isInstanceOfSatisfying(
+                EReferralMessageValidationException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(422));
+        EReferralRequest request = requestStore.get("fake-sr");
+        assertThat(request.awaitsCorrection()).isFalse();
+        assertThat(request.getReconciliationHcn()).isNull();
+    }
+
     @Test
     void shouldRejectBoundCard_whenChartChangesAfterReview() {
         EReferralRequest request = acceptCorrectionWithCard();

@@ -1389,11 +1389,11 @@ public class EReferralDirectMessagingService {
         if (patient.demographicNo() != null && !patient.demographicNo().equals(expectedDemographicNo)) {
             throw subjectMismatch();
         }
-        verifyRelatedSubjects(bundle, patient, expectedDemographicNo);
-        if (patient.hcn() != null && expectedDemographicNo != null && expectedDemographicNo > 0) {
-            verifyExplicitDemographicMatchesHcn(expectedDemographicNo, patient.hcn());
+        ReferralPatient resolved = verifyRelatedSubjects(bundle, patient, expectedDemographicNo);
+        if (resolved.hcn() != null && expectedDemographicNo != null && expectedDemographicNo > 0) {
+            verifyExplicitDemographicMatchesHcn(expectedDemographicNo, resolved.hcn());
         }
-        return patient;
+        return resolved;
     }
 
     private static Integer reconcilePatientReference(
@@ -1452,24 +1452,28 @@ public class EReferralDirectMessagingService {
         return hcn;
     }
 
-    // Resolve patient references before storing a message, changing status or rebinding a questionnaire.
-    private void verifyRelatedSubjects(Bundle bundle, ReferralPatient patient, Integer target) {
+    // All subjects must agree on one patient. A correction may supply the card only on a related
+    // subject. Carry it forward for chart verification and delivery, irrespective of entry order.
+    private static ReferralPatient verifyRelatedSubjects(Bundle bundle, ReferralPatient primary, Integer target) {
+        ReferralPatient patient = primary;
         for (var entry : bundle.getEntry()) {
             Resource resource = entry.getResource();
             if (resource instanceof QuestionnaireResponse qr && qr.hasSubject()) {
-                verifyPatientSubject(qr, entry.getFullUrl(), qr.getSubject(), patient, target);
+                patient = reconcileSubject(qr, entry.getFullUrl(), qr.getSubject(), patient, target);
             } else if (resource instanceof Communication comm && comm.hasSubject()) {
-                verifyPatientSubject(comm, entry.getFullUrl(), comm.getSubject(), patient, target);
+                patient = reconcileSubject(comm, entry.getFullUrl(), comm.getSubject(), patient, target);
             } else if (resource instanceof Task task && task.hasFor()) {
-                verifyPatientSubject(task, entry.getFullUrl(), task.getFor(), patient, target);
+                patient = reconcileSubject(task, entry.getFullUrl(), task.getFor(), patient, target);
             } else if (resource instanceof Appointment appointment) {
                 for (var participant : appointment.getParticipant()) {
                     if (participant.hasActor() && isPatientActor(participant.getActor(), appointment, patient)) {
-                        verifyPatientSubject(appointment, entry.getFullUrl(), participant.getActor(), patient, target);
+                        patient = reconcileSubject(
+                                appointment, entry.getFullUrl(), participant.getActor(), patient, target);
                     }
                 }
             }
         }
+        return patient;
     }
 
     private static boolean isPatientActor(Reference actor, Appointment appointment, ReferralPatient patient) {
@@ -1486,7 +1490,7 @@ public class EReferralDirectMessagingService {
                         .anyMatch(c -> c instanceof Patient && raw.equals("#" + extractResourceId(c))));
     }
 
-    private void verifyPatientSubject(
+    private static ReferralPatient reconcileSubject(
             DomainResource owner, String ownerUrl, Reference subject, ReferralPatient patient, Integer target) {
         String hcn = validateSubjectAndReconcileHcn(subject, patient.hcn());
         if (subject.hasReference() && subject.getReference().startsWith("#")) {
@@ -1503,9 +1507,8 @@ public class EReferralDirectMessagingService {
         } else {
             reconcilePatientReference(subject, ownerUrl, target, patient.references());
         }
-        if (patient.hcn() == null && hcn != null && target != null) {
-            verifyExplicitDemographicMatchesHcn(target, hcn);
-        }
+        return patient.hcn() == null && hcn != null
+                ? new ReferralPatient(patient.demographicNo(), hcn, patient.references()) : patient;
     }
 
     private static Integer parsePatientNumber(String id) {
