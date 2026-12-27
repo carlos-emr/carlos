@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.annotation.Annotation;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -76,10 +77,14 @@ class CompatibilityJaxbProviderUnitTest {
         public String value;
     }
 
-    @SuppressWarnings("unchecked")
     private Object readList(GenericType<?> list, MediaType media, byte[] xml) {
+        return readList(list, media, new ByteArrayInputStream(xml));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object readList(GenericType<?> list, MediaType media, InputStream xml) {
         return provider.readFrom((Class<Object>) list.getRawType(), list.getType(), NO_ANNOTATIONS,
-                media, new MultivaluedHashMap<>(), new ByteArrayInputStream(xml));
+                media, new MultivaluedHashMap<>(), xml);
     }
 
     @Test
@@ -134,15 +139,25 @@ class CompatibilityJaxbProviderUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"UTF-32", "utf32", "UTF_32"})
-    void shouldRespectBothByteOrderMarksForGenericUtf32(String charset) {
+    void shouldReadBothByteOrdersWithOrWithoutBomForGenericUtf32(String charset) {
         var media = MediaType.valueOf("application/xml;charset=" + charset);
-        String xml = "\uFEFF<?xml version='1.0' encoding='UTF-32'?>"
+        String xml = "<?xml version='1.0' encoding='UTF-32'?>"
                 + "<drugs><drug><brandName>Hôpital</brandName></drug></drugs>";
         for (var order : List.of(StandardCharsets.UTF_32BE, StandardCharsets.UTF_32LE)) {
-            var drugs = (List<?>) readList(DRUGS, media, xml.getBytes(order));
-            assertThat(drugs).as(order.name()).singleElement().isInstanceOfSatisfying(DrugTo1.class,
-                    item -> assertThat(item.getBrandName()).isEqualTo("Hôpital"));
+            for (String body : List.of("\uFEFF" + xml, xml)) {
+                var drugs = (List<?>) readList(DRUGS, media, body.getBytes(order));
+                assertThat(drugs).as(order.name()).singleElement().isInstanceOfSatisfying(DrugTo1.class,
+                        item -> assertThat(item.getBrandName()).isEqualTo("Hôpital"));
+            }
         }
+    }
+
+    @Test
+    void shouldReportARequestErrorWhenTheUtf32StreamFailsBeforeItsFirstByte() throws Exception {
+        var media = MediaType.valueOf("application/xml;charset=UTF-32");
+        var closed = InputStream.nullInputStream();
+        closed.close();
+        assertThatThrownBy(() -> readList(DRUGS, media, closed)).isInstanceOf(BadRequestException.class);
     }
 
     @Test

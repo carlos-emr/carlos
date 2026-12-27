@@ -26,8 +26,9 @@ import jakarta.ws.rs.ext.Providers;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.annotation.XmlRootElement;
+import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
@@ -165,9 +166,18 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         var factory = BoundedXmlInputFactory.create();
         if (charset == null) return factory.createXMLStreamReader(stream);
         // Woodstox assumes little-endian for an explicit generic UTF-32 charset.
-        // The JDK decoder honors either BOM and rejects malformed UTF-32 input.
+        // XML starts with a BOM, '<' or XML whitespace. In UTF-32 the first byte
+        // of each is zero only in big-endian order, even without a BOM.
         if (StandardCharsets.UTF_32.equals(Charset.forName(charset, null))) {
-            return factory.createXMLStreamReader(new InputStreamReader(stream, StandardCharsets.UTF_32.newDecoder()));
+            var input = new BufferedInputStream(stream);
+            try {
+                input.mark(1);
+                String order = input.read() == 0 ? "UTF-32BE" : "UTF-32LE";
+                input.reset();
+                return factory.createXMLStreamReader(input, order);
+            } catch (IOException failure) {
+                throw new XMLStreamException(failure);
+            }
         }
         return factory.createXMLStreamReader(stream, charset);
     }
