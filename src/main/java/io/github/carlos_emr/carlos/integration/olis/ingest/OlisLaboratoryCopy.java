@@ -10,9 +10,14 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 
@@ -64,85 +69,113 @@ public final class OlisLaboratoryCopy {
 
     /**
      * Whether the arrived report says nothing that the stored one does not say: the same results with the same values,
-     * units, ranges, flags, status and comments. Both feeds must agree on which test each result belongs to, even
+     * observation times, units, ranges, flags, status and comments. Both feeds must agree on which test each result belongs to, even
      * when the laboratory lists the tests in another order.
      *
      * @param arrived MessageHandler the report that would not be stored
      * @param stored MessageHandler the report that would stand for it
      */
     public static boolean saysNothingNew(MessageHandler arrived, MessageHandler stored) {
-        List<Result> news = results(arrived);
-        List<Result> known = results(stored);
-        if (news.isEmpty() || news.size() != known.size()
+        var news = results(arrived);
+        var known = results(stored);
+        if (news.isEmpty() || !news.keySet().equals(known.keySet())
                 || !comment(arrived.getNteForPID()).equals(comment(stored.getNteForPID()))) {
             return false;
         }
-        // Remove one occurrence at a time so that repeated readings count separately.
-        for (Result result : news) {
-            if (!known.remove(result)) {
-                return false;
-            }
-        }
-        return true;
+        return news.entrySet().stream().allMatch(entry -> sameReadings(entry.getValue(), known.get(entry.getKey())));
     }
 
-    private record Result(String analyte, Object value, String units, String range, String flag, boolean corrected,
+    private record Result(Object value, String units, String range, String flag, boolean corrected,
             List<String> orderNotes, List<String> resultNotes) {
+    }
+
+    private record Reading(Instant observedAt, boolean dateOnly, Result result) {
+    }
+
+    /** Some feeds give only the collection day. That can identify one reading, never a series. */
+    private static boolean sameReadings(List<Reading> left, List<Reading> right) {
+        if (left.size() != right.size()) {
+            return false;
+        }
+        if (left.size() == 1) {
+            Reading a = left.getFirst();
+            Reading b = right.getFirst();
+            if (a.dateOnly() || b.dateOnly()) {
+                ZoneId clinic = ZoneId.systemDefault();
+                return a.result().equals(b.result()) && a.observedAt().atZone(clinic).toLocalDate()
+                        .equals(b.observedAt().atZone(clinic).toLocalDate());
+            }
+            return a.equals(b);
+        }
+        // Two readings with the same time (e.g. a shared order time) cannot be paired reliably.
+        if (left.stream().anyMatch(Reading::dateOnly)
+                || left.stream().map(Reading::observedAt).distinct().count() != left.size()) {
+            return false;
+        }
+        Comparator<Reading> byTime = Comparator.comparing(Reading::observedAt);
+        left.sort(byTime);
+        right.sort(byTime);
+        return left.equals(right);
     }
 
     /** What the laboratory reported, or nothing when a part of it cannot be compared. */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of result status words; not a security decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of result status words; not a security decision")
-    private static List<Result> results(MessageHandler report) {
+    private static Map<String, List<Reading>> results(MessageHandler report) {
         boolean corrected = false;
         if (report instanceof OlisHl7DisplayHandler olis) {
             OlisNormalizedReport content = olis.getNormalizedReport();
             if (content == null || content.containsBlockedData() || !FINISHED.contains(content.reportStatus())) {
-                return List.of();
+                return Map.of();
             }
             corrected = content.reportStatus() != ReportStatus.FINAL;
         }
-        List<Result> results = new ArrayList<>();
+        Map<String, List<Reading>> results = new HashMap<>();
         boolean statesCorrection = false;
         for (int i = 0; i < report.getOBRCount(); i++) {
             List<String> orderNotes = new ArrayList<>();
             for (int k = 0; k < report.getOBRCommentCount(i); k++) {
                 orderNotes.add(comment(report.getOBRComment(i, k)));
             }
-            int before = results.size();
+            boolean hasResult = false;
             for (int j = 0; j < report.getOBXCount(i); j++) {
                 String status = StringUtils.trimToEmpty(
                         StringUtils.defaultIfBlank(report.getOBXResultStatus(i, j), report.getOrderStatus()));
                 if ("Z".equals(status) && report instanceof OlisHl7DisplayHandler) {
                     if (report.getOBXCommentCount(i, j) > 0) {
-                        return List.of();
+                        return Map.of();
                     }
                     continue; // The order said it, not the laboratory.
                 }
                 boolean isCorrection = Set.of("C", "CORRECTED").contains(status.toUpperCase(Locale.ROOT));
                 if (!isCorrection && !Set.of("F", "FINAL").contains(status.toUpperCase(Locale.ROOT))
                         || report.isOBXEmbeddedDocument(i, j)) {
-                    return List.of();
+                    return Map.of();
                 }
                 String name = analyte(report.getOBXName(i, j));
-                if (name.isEmpty()) {
-                    return List.of();
+                String time = StringUtils.trimToEmpty(report.getTimeStamp(i, j));
+                var observed = OlisObservationTime.read(time);
+                if (name.isEmpty() || time.length() < 10 || observed == null) {
+                    return Map.of();
                 }
                 List<String> resultNotes = new ArrayList<>();
                 for (int k = 0; k < report.getOBXCommentCount(i, j); k++) {
                     resultNotes.add(comment(report.getOBXComment(i, j, k)));
                 }
                 statesCorrection |= isCorrection;
-                results.add(new Result(name, value(report.getOBXResult(i, j)), plain(report.getOBXUnits(i, j)),
-                        plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection, orderNotes, resultNotes));
+                hasResult = true;
+                Result result = new Result(value(report.getOBXResult(i, j)), plain(report.getOBXUnits(i, j)),
+                        plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection, orderNotes, resultNotes);
+                results.computeIfAbsent(name, key -> new ArrayList<>())
+                        .add(new Reading(observed.toInstant(), time.length() == 10, result));
             }
-            if (before == results.size() && !orderNotes.isEmpty()) {
-                return List.of(); // No observation to compare these order comments against.
+            if (!hasResult && !orderNotes.isEmpty()) {
+                return Map.of(); // No observation to compare these order comments against.
             }
         }
         // A correction that is not of a result is of something that is not compared here.
-        return corrected && !statesCorrection ? List.of() : results;
+        return corrected && !statesCorrection ? Map.of() : results;
     }
 
     /** The flag as the laboratory wrote it, so that a critical result never passes for a high one. Normal can be unsaid. */

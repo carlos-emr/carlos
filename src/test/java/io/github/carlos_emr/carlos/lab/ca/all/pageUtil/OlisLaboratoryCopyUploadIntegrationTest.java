@@ -63,7 +63,7 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
                 "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20250305120000||ORU^R01|FAKE-1|P|2.5.1",
                 "PID|1||9999999997^^^ON^JHN||FAKE-LAST^FAKE-FIRST||19800102|F",
                 "ORC|RE||FAKE-FILL|FK00771-00001",
-                "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + firstObservation.substring(firstObservation.length() - 1),
+                "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + firstObservation.split("\\|", -1)[11],
                 result));
     }
 
@@ -141,6 +141,24 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     private List<String> skipped() {
         return tx.execute(status -> em.createQuery("select l.data from OscarLog l where l.content = 'Skip'"
                 + " and l.data like 'reason=%'", String.class).getResultList());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5, 9, 0", "9, 5, 1"})
+    void shouldMatchEachGlucoseReadingToItsTime_whenBothFeedsReportASeries(String first, String second, int newReports)
+            throws Exception {
+        remove(olisCopy);
+        String olis = "OBX|1|NM|7010^Glucose^LN|1|5|mmol/L||N|||F|||20250304080000\r"
+                + "OBX|2|NM|7010^Glucose^LN|2|9|mmol/L||N|||F|||20250304100000";
+        olisCopy = fromOlis(olis);
+        String lab = REPORT.substring(0, REPORT.indexOf("OBR|"))
+                + "OBR|1|FK00771||111F^FAKE|||20250304080000|||||||||077003^FAKE-ORDERER|||||||||F\r"
+                + "OBX|1|NM|7010^Glucose|1|" + first + "|mmol/L||N|||F\r"
+                + "OBR|2|FK00771||111F^FAKE|||20250304100000|||||||||077003^FAKE-ORDERER|||||||||F\r"
+                + "OBX|1|NM|7010^Glucose|2|" + second + "|mmol/L||N|||F";
+
+        assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
+        assertThat(storedMessages()).hasSize(newReports);
     }
 
     @Test
