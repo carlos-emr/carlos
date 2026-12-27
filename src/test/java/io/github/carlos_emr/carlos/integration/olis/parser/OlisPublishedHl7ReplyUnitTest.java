@@ -85,6 +85,18 @@ class OlisPublishedHl7ReplyUnitTest {
     }
 
     @Test
+    void shouldAcceptCompatibleRepeats_whenTheIssuerHasAnAliasOrTheVersionIsRepeated() {
+        var nl = patientOf("999999994112^^^NF^JHN~999999994112^^^NL^JHN");
+        assertThat(nl.hin()).isEqualTo("999999994112");
+        assertThat(nl.hinVersion()).isEmpty();
+
+        var on = patientOf("9999999941AB^^^ON^JHN^AB~---^^^BC^JHN");
+        assertThat(on.hin()).isEqualTo("9999999941");
+        assertThat(on.hinProvince()).isEqualTo("ON");
+        assertThat(on.hinVersion()).isEqualTo("AB");
+    }
+
+    @Test
     void shouldNeverAttachOneProvincesVersionToAnotherProvincesCard() {
         String on = "9999999941AB^^^ON^JHN";
         String bc = "9999999941^^^BC^JHN";
