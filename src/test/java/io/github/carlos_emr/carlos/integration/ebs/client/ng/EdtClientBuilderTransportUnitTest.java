@@ -144,6 +144,21 @@ class EdtClientBuilderTransportUnitTest {
         assertThat(temporaryDirectory).as("response attachment caches are released").isEmptyDirectory();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {"NORMAL", "SIGNED_ONLY"})
+    void shouldVerifyCompleteAttachmentSignature_includingMimeHeaders(EbsHttpsTestFixture.Mode mode) throws Exception {
+        EDTDelegate client = client(EDTDelegate.class);
+        peer.mode = mode;
+        peer.signAttachmentHeaders = true;
+
+        var result = client.download(RESOURCE_IDS);
+
+        peer.assertHealthy();
+        assertThat(peer.sentEncryptedAttachment).isEqualTo(mode == EbsHttpsTestFixture.Mode.NORMAL);
+        assertThat(result.getData().getFirst().getContent()).containsExactly(EbsHttpsTestFixture.PAYLOAD);
+        assertReplaysReleased();
+    }
+
     @Test
     void shouldDownloadEncryptedAttachment_withUnquotedMimeStart() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);

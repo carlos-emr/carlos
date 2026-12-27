@@ -262,7 +262,8 @@ final class MetroEbsClientBuilder {
                 var file = new Attachment();
                 file.setId(contentId(part.getContentId().replace("<", "").replace(">", "")));
                 file.setMimeType(part.getContentType());
-                file.addHeaders(Map.of("Content-ID", part.getContentId()));
+                // The SwA complete signature transform also covers MIME headers such as Content-Disposition.
+                part.getAllMimeHeaders().forEachRemaining(header -> file.addHeader(header.getName(), header.getValue()));
                 file.setSourceStream(streams.register(part.getRawContent()));
                 if (parts.size() >= MAX_ATTACHMENTS || parts.putIfAbsent(file.getId(), file) != null) {
                     throw new WebServiceException("Unexpected EBS attachment");
