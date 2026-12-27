@@ -39,7 +39,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.google.common.io.Closer;
+import com.sun.xml.ws.api.server.ContainerResolver;
+import com.sun.xml.ws.api.server.ThreadLocalContainerResolver;
 import com.sun.xml.ws.developer.JAXWSProperties;
+import com.sun.xml.ws.developer.WSBindingProvider;
 import java.io.Closeable;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -65,6 +68,7 @@ import ca.ontario.health.hcv.Requests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -114,6 +118,43 @@ class EdtClientBuilderTransportUnitTest {
         EbsOperationChecks.validation(client, peer);
         peer.assertHealthy();
         assertThat(peer.requests).hasSize(2);
+    }
+
+    @Test
+    void shouldReuseHcvMetadata_withIndependentEndpointsAndSigningKeys() throws Exception {
+        var previous = ContainerResolver.getDefault().getContainer();
+        var first = client(HCValidation.class);
+        var otherKeys = EbsHttpsTestFixture.createKeys(temporaryDirectory);
+        try (var other = new EbsHttpsTestFixture(otherKeys, false)) {
+            var builder = builder(other.address(), false);
+            builder.setClientKeystoreFilename(otherKeys.clientProperties().toUri().toString());
+            var second = configure(builder.build(HCValidation.class), otherKeys);
+            assertThat(ContainerResolver.getDefault().getContainer()).isSameAs(previous);
+            assertSharedContract(first, second);
+            EbsOperationChecks.validation(second, other);
+            EbsOperationChecks.validation(first, peer);
+            other.assertHealthy();
+            peer.assertHealthy();
+        }
+    }
+
+    private static void assertSharedContract(Object first, Object second) {
+        var a = ((WSBindingProvider) first).getPortInfo();
+        var b = ((WSBindingProvider) second).getPortInfo();
+        assertThat(b.getPort().getOwner()).isSameAs(a.getPort().getOwner());
+        assertThat(b.getOwner()).isNotSameAs(a.getOwner());
+        assertThat(b.getOwner().getContainer()).isNotSameAs(a.getOwner().getContainer());
+    }
+
+    @Test
+    void shouldKeepTheEbsTransport_whenMetroUsesACustomContainerResolver() throws Exception {
+        var custom = new ThreadLocalContainerResolver();
+        try (var resolvers = mockStatic(ContainerResolver.class, CALLS_REAL_METHODS)) {
+            resolvers.when(ContainerResolver::getInstance).thenReturn(custom);
+            var client = client(HCValidation.class);
+            assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+            peer.assertHealthy();
+        }
     }
 
     private void upload(EDTDelegate client) throws Exception {
@@ -509,6 +550,7 @@ class EdtClientBuilderTransportUnitTest {
         Path unrelated = Files.writeString(temporaryDirectory.resolve("unrelated.tmp"), "synthetic unrelated file");
         List<EDTDelegate> ports = new ArrayList<>();
         for (int i = 0; i < 4; i++) ports.add(client(EDTDelegate.class));
+        assertSharedContract(ports.getFirst(), ports.getLast());
         List<Callable<Boolean>> work = new ArrayList<>();
         for (EDTDelegate port : ports) work.add(() -> {
             for (int i = 0; i < 2; i++) {
@@ -568,10 +610,13 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     private <T> T client(Class<T> contract, String address, boolean mtom) throws Exception {
-        T port = builder(address, mtom).build(contract);
+        return configure(builder(address, mtom).build(contract), keys);
+    }
+
+    private <T> T configure(T port, EbsHttpsTestFixture.Keys identity) throws Exception {
         ports.register((Closeable) port);
         var tls = SSLContext.getInstance("TLS");
-        tls.init(null, keys.trust(), null);
+        tls.init(null, identity.trust(), null);
         var settings = context(port);
         assertThat(settings).containsEntry(JAXWSProperties.CONNECT_TIMEOUT, 100_000)
                 .containsEntry(JAXWSProperties.REQUEST_TIMEOUT, 240_000);

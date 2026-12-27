@@ -7,8 +7,11 @@ package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 import com.google.common.io.Closer;
 import com.sun.xml.ws.api.message.Messages;
 import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.model.wsdl.WSDLService;
 import com.sun.xml.ws.api.pipe.Codec;
 import com.sun.xml.ws.api.pipe.ContentType;
+import com.sun.xml.ws.api.server.ContainerResolver;
+import com.sun.xml.ws.client.WSServiceDelegate;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
@@ -65,6 +68,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.Set;
 import java.util.UUID;
@@ -77,6 +81,8 @@ final class MetroEbsClientBuilder {
     private static final String XOP = "http://www.w3.org/2004/08/xop/include";
     private static final String VERIFIED = MetroEbsClientBuilder.class.getName() + ".verified";
     private static final int MAX_ATTACHMENTS = 20;
+    // Only the two packaged WSDLs are shared. Metro evaluates their policies when parsing them.
+    private static final Map<QName, WSDLService> CONTRACTS = new ConcurrentHashMap<>();
     private final Security security;
     private final SSLSocketFactory tls;
 
@@ -101,8 +107,11 @@ final class MetroEbsClientBuilder {
                 return responseCache(request.invocationProperties);
             }
         };
-        Service service = transport.create(wsdl, serviceName);
-        T client = service.getPort(name, type, new MTOMFeature(security.mtom(), 0));
+        var mtom = new MTOMFeature(security.mtom(), 0);
+        // Custom resolvers need not use Metro's thread-local container. Pass it explicitly in that case.
+        T client = ContainerResolver.getInstance() == ContainerResolver.getDefault()
+                ? service(wsdl, serviceName, transport).getPort(name, type, mtom)
+                : transport.create(wsdl, serviceName).getPort(name, type, mtom);
         var port = (BindingProvider) client;
         var context = port.getRequestContext();
         context.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint.toString());
@@ -111,6 +120,21 @@ final class MetroEbsClientBuilder {
         context.put(JAXWSProperties.SSL_SOCKET_FACTORY, tls);
         port.getBinding().setHandlerChain(List.of(security));
         return client;
+    }
+
+    /** Metro's model constructor takes its container from the calling thread. Keep it local to this delegate. */
+    private static WSServiceDelegate service(URL wsdl, QName name, MetroHttpsTransport transport) {
+        var resolver = ContainerResolver.getDefault();
+        var model = CONTRACTS.computeIfAbsent(name,
+                key -> new WSServiceDelegate(wsdl, key, Service.class).getWsdlService());
+        var previous = resolver.enterContainer(transport);
+        try {
+            var service = new WSServiceDelegate(null, model, name, Service.class);
+            if (service.getContainer() != transport) throw new WebServiceException("Missing EBS HTTPS transport");
+            return service;
+        } finally {
+            resolver.exitContainer(previous);
+        }
     }
 
     static MetroHttpsTransport.ResponseCache responseCache(Map<String, Object> options) throws IOException {
