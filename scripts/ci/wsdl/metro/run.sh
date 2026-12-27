@@ -27,6 +27,9 @@ python3 -B scripts/ci/check_service_war.py "${wars[0]}"
 bash "$probe/clients/prepare.sh" "$stage" "$@"
 jar --extract --file "${wars[0]}" --dir "$stage" WEB-INF/classes WEB-INF/lib WEB-INF/web.xml
 web="$stage/WEB-INF"
+# Keep the exact packaged provider and dependency versions with the comparison reports.
+libraries=("$web"/lib/*.jar)
+printf '%s\n' "${libraries[@]##*/}" | LC_ALL=C sort > "$out/libraries.txt"
 trial="$stage/classes:$web/classes:$web/lib/*:$(cat "$stage/extras.cp")"
 pkg=io.github.carlos_emr.carlos.webserv
 # Load all application classes and Spring XML from the WAR. Only the synthetic peer
