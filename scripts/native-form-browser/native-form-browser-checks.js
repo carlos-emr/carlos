@@ -4294,6 +4294,12 @@ describe('drafts and timed saves', () => {
         assert.equal(await field(page, 'guide').inputValue(), '');
         assert.equal(await field(page, 'homeTown').isVisible(), false);
         assert.equal(backend.requests.length, 0);
+        await fill(page, {guide: 'FAKE new'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave')[0].keepDraft, true);
+        assert.equal(backend.bodies('nativeDraft').length, 0);
+        assert.equal(await restore.isVisible(), true);
     });
 
     it('keeps a reverted answer again after a lost draft response', async () => {

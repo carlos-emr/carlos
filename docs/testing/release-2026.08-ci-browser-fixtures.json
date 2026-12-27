@@ -284,7 +284,7 @@
         "scripts/native-form-browser/native-form-browser-checks.js"
       ],
       "source": "scripts/native-form-browser/native-form-browser-checks.js",
-      "sourceSha256": "d6ba2bc6947e79f7bd08929a51ae75702020074a3a68d5c2ed992879a632dc2a",
+      "sourceSha256": "e33d3b0f9842dd9c5d4166cb76496fa4aa4265231a1d474707233085432dae47",
       "timeoutSeconds": 600,
       "minimumAssertions": 500,
       "requiredCases": [
@@ -557,6 +557,8 @@
         "does not remove them when newer changes are thrown away",
         "says which newer saved answers an older draft would replace, and discards it only when asked",
         "says of a box whether it is ticked, and yes or no only of a question that offers these words",
+        "distinguishes automatic cleanup from explicitly discarding a partially restored draft",
+        "does not confirm newer edits when a private draft response arrives late",
         "is removed at the next time, so that nothing offers them again",
         "is removed when the clinician leaves before that with \u201cExit\u201d, also when it was one of an earlier window",
         "is removed when the clinician leaves before that with \u201cSave and exit\u201d, also when it was one of an earlier window",
