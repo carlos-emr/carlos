@@ -102,7 +102,7 @@ public class FormMentalHealthForm1 extends MentalHealthStatutoryForm {
     private String faxNumber;
     @Column(name = "onDate", columnDefinition = "varchar(10)")
     private String onDate;
-    @Column(name = "clientName", columnDefinition = "varchar(60)")
+    @Column(name = "clientName", columnDefinition = "varchar(102)")
     private String clientName;
     @Column(name = "clientAddress", columnDefinition = "varchar(250)")
     private String clientAddress;

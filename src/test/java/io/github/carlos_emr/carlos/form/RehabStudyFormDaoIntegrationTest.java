@@ -57,7 +57,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
@@ -286,7 +286,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
                     assertThat(shown).as("shown %s", t.name()).isEqualTo(StringUtils.trimToEmpty(posted));
                     if (posted == null) {
                         assertThat(raw).as("stored %s", t.name()).isNull();
-                    } else if (physicalType(type, t.name()).startsWith("varchar(")) {
+                    } else if (physicalType(type, t.name()).matches("varchar\\(.*|mediumtext")) {
                         // Text is stored as posted; only the page's display is trimmed.
                         assertThat(raw).as("stored %s", t.name()).isEqualTo(posted);
                     }
@@ -861,25 +861,20 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         Properties configuration = CarlosProperties.getInstance();
         String previousEnabled = configuration.getProperty("save_as_xml");
         String previousPath = configuration.getProperty("form_record_path");
-        BasicDataSource pool = (BasicDataSource) source;
-        int previousMax = pool.getMaxTotal();
-        java.time.Duration previousWait = pool.getMaxWaitDuration();
+        CarlosDataSource pool = (CarlosDataSource) source;
         List<java.sql.Connection> held = new java.util.ArrayList<>();
         int id;
         try (LogCapture logs = LogCapture.forLogger(RehabStudyFormService.class.getName() + "$1")) {
             configuration.setProperty("save_as_xml", "true");
             configuration.setProperty("form_record_path", archive.toString());
-            pool.setMaxWait(java.time.Duration.ofSeconds(2));
-            // Hold every idle connection, then allow the pool exactly one more.
-            int idle = pool.getNumIdle();
-            pool.setMaxTotal(pool.getNumActive() + idle + 1);
-            for (int i = 0; i < idle; i++) held.add(pool.getConnection());
+            // Reserve all but one slot without changing the running Spring datasource.
+            int reserve = pool.getMaxTotal() - pool.getNumActive() - 1;
+            for (int i = 0; i < reserve; i++) held.add(pool.getConnection());
+            assertThat(pool.getNumActive()).isEqualTo(pool.getMaxTotal() - 1);
             id = service.saveVersion(actor, type, PATIENT, 0, syntheticPost(type, PATIENT));
             assertThat(logs.events()).as("archive failures").isEmpty();
         } finally {
             for (java.sql.Connection connection : held) connection.close();
-            pool.setMaxTotal(previousMax);
-            pool.setMaxWait(previousWait);
             restore(configuration, "save_as_xml", previousEnabled);
             restore(configuration, "form_record_path", previousPath);
         }
@@ -926,6 +921,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
     private static String textPost(String physical, int index) {
         if (physical.startsWith("int(")) return index % 5 == 4 ? null : Integer.toString(index % 10);
         if (physical.equals("double")) return index % 3 == 2 ? null : index + ".5";
+        if (physical.equals("mediumtext")) return TEXT_POSTS[index % TEXT_POSTS.length];
         int width = Integer.parseInt(physical.substring(physical.indexOf('(') + 1, physical.indexOf(')')));
         String value = TEXT_POSTS[index % TEXT_POSTS.length];
         if (value == null || value.length() <= width) return value;
@@ -1011,8 +1007,8 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         var columns = document.getElementsByTagName("Row").item(0).getChildNodes();
         for (int index = 0; index < columns.getLength(); index++) {
             var column = columns.item(index);
-            if (column.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
-                result.put(column.getNodeName(), column.getTextContent());
+            if (column instanceof org.w3c.dom.Element field) {
+                result.put(field.getTagName(), "true".equals(field.getAttribute("sqlNull")) ? null : field.getTextContent());
             }
         }
         return result;

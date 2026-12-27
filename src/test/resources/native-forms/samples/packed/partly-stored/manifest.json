@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "specification": "1.0.0",
+  "id": "partly-stored",
+  "edition": "legacy",
+  "release": "1.0.0",
+  "title": "FAKE partly stored record",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-or-later",
+  "formStandard": {"type": "carlos-modular", "version": "1.0.0"},
+  "questionnaire": "assets/questionnaire.json",
+  "requires": {"operations": []},
+  "sha256": {
+    "LICENSE.md": "0d1d3fbc076a9c5d46178f4adf144394e53f4e15886a3b7fc557fa746bc42e9e",
+    "assets/behaviour.json": "dbd57db8519f842150507826037230563a17b05c2dc1d75eb842669e4687cbf6",
+    "assets/questionnaire.json": "eafce3b843025b5458822ecdaec553d59a456baafa2764b8885f83a52b4b878e",
+    "assets/registration.json": "bde0c0b9a1d8818367f9fc84526f5178afc3290268fdd2ecda82f144e0a5bd10",
+    "assets/storage.json": "775b69e6c44c111fe0c1736b1b2f529d5e573cd2cb505c764dafe2a0be2a830c"
+  }
+}

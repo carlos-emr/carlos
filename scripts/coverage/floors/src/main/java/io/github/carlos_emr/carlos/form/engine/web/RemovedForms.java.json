@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/RemovedForms.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.67441860465117,
+    "branches": 77.27272727272727,
+    "missedLines": [],
+    "missedBranchLines": [
+      88,
+      90,
+      129,
+      139,
+      153,
+      158,
+      159,
+      171,
+      172
+    ],
+    "executableLines": 60,
+    "sourceBlob": "8923372d9ca659ae9c9e21f0db6be25cdbdc6c9c"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

@@ -367,16 +367,16 @@
             </tr>
             <tr align="center">
                 <td class="column" rowspan="2"><a><fmt:message key="form.rourke.growth"/></a></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
-                <td><fmt:message key="form.rourke.weightShort"/></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small></td>
                 <td><fmt:message key="encounter.formRourke2.formHdCirc"/></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
                 <td><fmt:message key="encounter.formRourke2.formWt2"/></td>
                 <td><fmt:message key="encounter.formRourke2.formHdCirc"/></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
-                <td><fmt:message key="form.rourke.weightShort"/></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small></td>
                 <td><fmt:message key="encounter.formRourke2.formHdCirc"/></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
                 <td><fmt:message key="encounter.formRourke2.formWt3"/></td>
                 <td><fmt:message key="encounter.formRourke2.HdCirc47"/></td>
             </tr>
@@ -784,7 +784,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" name="p2_carbon12m"
                                     <carlos:encode value='<%= props.getProperty("p2_carbon12m", "") %>' context="htmlAttribute"/> /></td>
-                            <td><fmt:message key="form.rourke.carbonMonoxideSmoke"/>
+                            <td><fmt:message key="form.rourke.carbonMonoxideSmoke"/><br>
                                 &nbsp;&nbsp;<i><a href="<carlos:encode value='<%= resource %>' context="htmlAttribute"/>s_burns">Smoke
                                     detectors</a>*</i></td>
                         </tr>
@@ -813,7 +813,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" name="p2_teething12m"
                                     <carlos:encode value='<%= props.getProperty("p2_teething12m", "") %>' context="htmlAttribute"/> /></td>
-                            <td><fmt:message key="form.rourke.teething"/>/<b><a href="<carlos:encode value='<%= resource %>' context="htmlAttribute"/>o_dentalCare"><fmt:message key="form.rourke.dentalCare"/>
+                            <td><fmt:message key="form.rourke.teething"/>/<b><a href="<carlos:encode value='<%= resource %>' context="htmlAttribute"/>o_dentalCare">Dental
                                 care</a>*</b></td>
                         </tr>
                     </table>

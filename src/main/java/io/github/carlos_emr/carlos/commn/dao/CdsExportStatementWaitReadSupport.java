@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportDatabaseUnavailableException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.lang.reflect.InvocationTargetException;
@@ -84,18 +86,6 @@ public final class CdsExportStatementWaitReadSupport {
 
     /** MariaDB's own maximum for {@code max_statement_time}, in seconds. */
     static final int SERVER_MAXIMUM_SECONDS = 31_536_000;
-
-    /** MariaDB: the statement was ended by its own {@code max_statement_time}. */
-    private static final int ER_STATEMENT_TIMEOUT = 1969;
-
-    /**
-     * InnoDB, or the metadata lock: the statement waited its lock wait timeout for a lock and was
-     * undone alone; the transaction stays open.
-     */
-    private static final int ER_LOCK_WAIT_TIMEOUT = 1205;
-
-    /** InnoDB: the transaction was chosen to break a deadlock and was rolled back whole. */
-    private static final int ER_LOCK_DEADLOCK = 1213;
 
     private static final Set<String> READS =
             Set.of("getResultList", "getSingleResult", "getSingleResultOrNull");
@@ -420,9 +410,14 @@ public final class CdsExportStatementWaitReadSupport {
                 return transactions.execute(
                         status -> {
                             arm();
-                            T value = work.doInTransaction(status);
-                            settle(unit);
-                            return value;
+                            try {
+                                T value = work.doInTransaction(status);
+                                settle(unit);
+                                return value;
+                            } catch (RuntimeException failed) {
+                                unit.beforeRollback = failed;
+                                throw failed;
+                            }
                         });
             } catch (RuntimeException failed) {
                 if (unit.lost)
@@ -430,8 +425,11 @@ public final class CdsExportStatementWaitReadSupport {
                             .CdsExportDatabaseUnavailableException(failed);
                 // Settled: the failure is the commit's own, whose outcome only the caller can
                 // establish. Otherwise only a failure the server made is a reason to send again.
-                if (unit.settled || !(unit.expired || expired(failed) || contended(failed)))
-                    throw failed;
+                if (unit.settled) throw failed;
+                // JPA can replace the original failure with a rollback error on the lease
+                // we just aborted. Still reject a disconnect that preceded that abort.
+                var cause = unit.abortedBeforeCommit && unit.beforeRollback != null ? unit.beforeRollback : failed;
+                if (!CdsStatementTimeouts.retryableWrite(cause, unit.expired)) throw failed;
             } finally {
                 if (previous == null) UNIT.remove();
                 else UNIT.set(previous);
@@ -473,23 +471,6 @@ public final class CdsExportStatementWaitReadSupport {
         private Resend() {
             super("CDS_EXPORT_STATEMENT_WAIT_RESEND", null, false, false);
         }
-    }
-
-    /**
-     * Whether InnoDB ended the statement after a lock wait that ran out ({@code
-     * innodb_lock_wait_timeout}, or {@code lock_wait_timeout} for a metadata lock), which undoes
-     * the statement alone, or ended the whole transaction to break a deadlock. Neither commits
-     * anything of the sending.
-     */
-    static boolean contended(Throwable failure) {
-        var seen = new java.util.HashSet<Throwable>();
-        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
-            if (cause instanceof SQLException sql
-                    && (sql.getErrorCode() == ER_LOCK_WAIT_TIMEOUT
-                            || sql.getErrorCode() == ER_LOCK_DEADLOCK
-                            || "40001".equals(sql.getSQLState()))) return true;
-        }
-        return false;
     }
 
     /**
@@ -554,6 +535,10 @@ public final class CdsExportStatementWaitReadSupport {
         /** The connection was lost while this sending was armed on it. */
         private boolean lost;
 
+        /** We deliberately aborted the write because its deadline could not be restored. */
+        private boolean abortedBeforeCommit;
+        private RuntimeException beforeRollback;
+
         /** A write unit's work returned and every statement of it was answered: only the commit is left. */
         private boolean settled;
 
@@ -565,15 +550,7 @@ public final class CdsExportStatementWaitReadSupport {
 
     /** Whether the server ended the statement at its own deadline; the connection is intact. */
     static boolean expired(Throwable failure) {
-        var seen = new java.util.HashSet<Throwable>();
-        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
-            if (cause instanceof org.springframework.transaction.TransactionTimedOutException)
-                return false;
-            if (cause instanceof java.sql.SQLTimeoutException) return true;
-            if (cause instanceof SQLException sql && sql.getErrorCode() == ER_STATEMENT_TIMEOUT)
-                return true;
-        }
-        return false;
+        return CdsStatementTimeouts.expired(failure);
     }
 
     /**
@@ -644,6 +621,17 @@ public final class CdsExportStatementWaitReadSupport {
             resentAtArm = resent;
         }
 
+        private static boolean lost(Connection connection, Throwable failure) {
+            if (CdsExportDatabaseUnavailableException.lost(failure)) return true;
+            // A shared read can swallow the original connection failure. Once Hikari evicts
+            // that session, the deadline probes fail on a closed proxy without a SQLState.
+            try {
+                return connection.isClosed();
+            } catch (SQLException | RuntimeException unavailable) {
+                return true;
+            }
+        }
+
         /**
          * Finds whether the server ended a statement of the unit at its deadline that no read sent
          * again, and puts the connection's own deadline back. A connection that cannot be given
@@ -656,17 +644,15 @@ public final class CdsExportStatementWaitReadSupport {
                     unit.expired = true;
             } catch (SQLException | RuntimeException failed) {
                 // Unknown: reading again is always sound, unless the connection itself is gone.
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) unit.lost = true;
+                if (lost(connection, failed)) unit.lost = true;
                 else unit.expired = true;
             }
             try (var set = connection.prepareStatement(DEADLINE)) {
                 set.setDouble(1, deadline);
                 set.execute();
             } catch (SQLException | RuntimeException failed) {
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) unit.lost = true;
-                abort(connection);
+                if (lost(connection, failed)) unit.lost = true;
+                abort(connection, unit);
             }
         }
 
@@ -684,8 +670,7 @@ public final class CdsExportStatementWaitReadSupport {
                     var rows = count.executeQuery()) {
                 ended = !rows.next() || rows.getLong(1) - seenAtArm > resent - resentAtArm;
             } catch (SQLException | RuntimeException failed) {
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) {
+                if (lost(connection, failed)) {
                     settling.lost = true;
                     throw failed;
                 }
@@ -700,14 +685,25 @@ public final class CdsExportStatementWaitReadSupport {
                 set.setDouble(1, deadline);
                 set.execute();
             } catch (SQLException | RuntimeException failed) {
-                if (io.github.carlos_emr.carlos.demographic.cdsexport.support
-                        .CdsExportDatabaseUnavailableException.lost(failed)) settling.lost = true;
+                if (lost(connection, failed)) settling.lost = true;
                 else settling.expired = true;
                 unit = null;
-                abort(connection);
+                abort(connection, settling);
                 throw new Resend();
             }
             unit = null;
+        }
+
+        private void abort(Connection connection, Unit sending) {
+            try {
+                connection.abort(Runnable::run);
+                sending.abortedBeforeCommit = true;
+                // A retired lease has no timeout to restore. Touching it during rollback
+                // would turn this deliberate abort into a spurious connection loss.
+                raised = false;
+            } catch (SQLException | RuntimeException ignored) {
+                // Only a confirmed abort can explain a closed lease during rollback.
+            }
         }
 
         @Override
@@ -802,15 +798,6 @@ public final class CdsExportStatementWaitReadSupport {
         TransactionSynchronizationManager.bindResource(NETWORK, state);
         TransactionSynchronizationManager.registerSynchronization(state);
         return state;
-    }
-
-    /** A connection that must never return to its pool as it is: aborted, so the pool drops it. */
-    private static void abort(Connection connection) {
-        try {
-            connection.abort(Runnable::run);
-        } catch (SQLException | RuntimeException ignored) {
-            // Aborting is all that is left to do; a lost connection is not reused.
-        }
     }
 
     private static void raise(Connection connection, long needed, Network state) {

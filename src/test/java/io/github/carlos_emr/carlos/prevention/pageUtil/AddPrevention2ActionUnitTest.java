@@ -3,6 +3,8 @@
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuard;
@@ -12,8 +14,12 @@ import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.*;
@@ -24,7 +30,9 @@ import static org.mockito.Mockito.*;
 class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     private MockedStatic<PreventionData> data;
     private MockedStatic<PreventionDisplayConfig> display;
+    private DemographicDao demographic;
     private PreventionManager manager;
+    private WorkFlowDao workflows;
 
     @BeforeEach void setUpPrevention() {
         allowPrivilege("_prevention", "w");
@@ -37,7 +45,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("prevDate", "2026-09");
         mockRequest.setParameter("provider", "999998");
         mockRequest.setParameter("given", "given");
-        DemographicDao demographic = mock(DemographicDao.class);
+        demographic = mock(DemographicDao.class);
         when(demographic.clientExists(42)).thenReturn(true);
         replaceSpringUtilsBean(DemographicDao.class, demographic);
         manager = mock(PreventionManager.class);
@@ -47,6 +55,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
             data = mockStatic(PreventionData.class);
             display = mockStatic(PreventionDisplayConfig.class);
         }
+        data.when(() -> PreventionData.storedPreventionDemographicId(anyInt())).thenReturn(42);
         PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
         when(config.getPrevention("Flu")).thenReturn(new HashMap<>());
         display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
@@ -188,10 +197,133 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         when(PreventionDisplayConfig.getInstance().getPrevention(type)).thenReturn(null);
     }
 
+    /** The request of the RH form for an injection of pregnancy 5, by somebody who may change forms. */
+    private WorkFlow rhRequest() {
+        unconfigured("RH");
+        allowPrivilege("_form", "w");
+        mockRequest.setParameter("prevention", AddPrevention2Action.RH_INJECTION_TYPE);
+        mockRequest.setParameter("workflowId", "5");
+        WorkFlow pregnancy = new WorkFlow();
+        pregnancy.setWorkflowType("RH");
+        pregnancy.setDemographicNo("42");
+        pregnancy.setCurrentState("1");
+        workflows = mock(WorkFlowDao.class);
+        when(workflows.findForUpdate(5)).thenReturn(pregnancy);
+        replaceSpringUtilsBean(WorkFlowDao.class, workflows);
+        return pregnancy;
+    }
+
+    /** Record 100 is an injection of pregnancy 5. */
+    private void storedInjection() {
+        data.when(() -> PreventionData.storedPreventionType(100)).thenReturn("RH");
+        data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(Map.of("workflowId", "5"));
+        mockRequest.setParameter("id", "100");
+    }
+
+    private void assertNothingWritten() {
+        data.verify(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any()), never());
+        data.verify(() -> PreventionData.updatetPreventionData(any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any()), never());
+        data.verify(() -> PreventionData.deletePreventionData(any(), any()), never());
+        verifyNoInteractions(manager);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "Flu", "rh"})
+    void shouldRefuseToDeleteAnRhInjection_whenTheRequestNamesAnotherType(String posted) throws Exception {
+        rhRequest();
+        storedInjection();
+        mockRequest.setParameter("delete", "delete");
+        if (posted.isEmpty()) mockRequest.removeParameter("prevention");
+        else mockRequest.setParameter("prevention", posted);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertNothingWritten();
+    }
+
+    @Test void shouldRefuseToReplaceAnRhInjection_withAnotherType() throws Exception {
+        rhRequest();
+        storedInjection();
+        mockRequest.setParameter("prevention", "Flu");
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertNothingWritten();
+    }
+
+    @Test void shouldRefuseAnRhInjection_withoutTheRightToChangeForms() {
+        rhRequest();
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertNothingWritten();
+    }
+
+    static Stream<Arguments> pregnanciesThatAreNotOpen() {
+        return Stream.of("closed", "no state", "another workflow", "another patient", "unknown", "none", "bad")
+                .flatMap(fault -> Stream.of("add", "edit").map(request -> Arguments.of(request, fault)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("pregnanciesThatAreNotOpen")
+    void shouldRefuseAnRhInjection_whenItsPregnancyIsNotOpenInThisChart(String request, String fault) throws Exception {
+        WorkFlow pregnancy = rhRequest();
+        String named = "5";
+        switch (fault) {
+            case "closed" -> pregnancy.setCurrentState("C");
+            case "no state" -> pregnancy.setCurrentState(null);
+            case "another workflow" -> pregnancy.setWorkflowType("FAKE");
+            case "another patient" -> pregnancy.setDemographicNo("43");
+            case "unknown" -> named = "6";
+            case "none" -> named = "";
+            default -> named = "5 or 1";
+        }
+        if (!"add".equals(request)) storedInjection();
+        mockRequest.setParameter("workflowId", named);
+        Map<String, String> stored = Map.of("workflowId", named);
+        data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(stored);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertNothingWritten();
+    }
+
+    /** Nothing opens a closed pregnancy again, and no other page lists these injections. */
+    @ParameterizedTest
+    @ValueSource(strings = {"closed", "unknown", "none"})
+    void shouldDeleteAnInjectionRecordedByMistake_whenItsPregnancyIsNotOpen(String state) throws Exception {
+        rhRequest().setCurrentState("C");
+        storedInjection();
+        mockRequest.setParameter("delete", "delete");
+        Map<String, String> stored = "none".equals(state) ? Map.of() : Map.of("workflowId", "closed".equals(state) ? "5" : "6");
+        data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(stored);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        data.verify(() -> PreventionData.deletePreventionData("100", "42"));
+    }
+
+    @Test void shouldRefuseAnEditedInjection_thatNamesAnotherPregnancy() throws Exception {
+        rhRequest();
+        storedInjection();
+        data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(Map.of("workflowId", "6"));
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertNothingWritten();
+        verifyNoInteractions(workflows);
+    }
+
+    @Test void shouldLockTheStoredPregnancy_beforeAnInjectionIsDeleted() throws Exception {
+        rhRequest();
+        storedInjection();
+        mockRequest.removeParameter("workflowId");
+        mockRequest.setParameter("delete", "delete");
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        verify(workflows).findForUpdate(5);
+        data.verify(() -> PreventionData.deletePreventionData("100", "42"));
+    }
+
     @Test void shouldSaveRhInjection_whenTypeIsNotAPreventionsPageItem() throws Exception {
         // The RH form's injection editor posts type RH, which PreventionItems.xml does not list (#4992).
-        unconfigured("RH");
-        mockRequest.setParameter("prevention", AddPrevention2Action.RH_INJECTION_TYPE);
+        rhRequest();
         data.when(() -> PreventionData.insertPreventionData(any(), eq("42"), eq("2026-09"), any(), any(),
                 eq("RH"), any(), any(), any(), any(), any(), any())).thenReturn(101);
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
@@ -200,9 +332,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldDeleteRhInjection_fromTheRhFormPanel() throws Exception {
-        unconfigured("RH");
-        mockRequest.setParameter("prevention", AddPrevention2Action.RH_INJECTION_TYPE);
-        mockRequest.setParameter("id", "100");
+        rhRequest();
+        storedInjection();
         mockRequest.setParameter("delete", "delete");
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
         data.verify(() -> PreventionData.requirePreventionType(100, "RH"));
@@ -211,9 +342,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
 
     @Test void shouldDeleteTypedRhRecord_withoutCreationDateOrConfiguredType() throws Exception {
         // The forward merge must combine main's date-free delete with release's RH type guard.
-        unconfigured("RH");
-        mockRequest.setParameter("prevention", AddPrevention2Action.RH_INJECTION_TYPE);
-        mockRequest.setParameter("id", "100");
+        rhRequest();
+        storedInjection();
         mockRequest.setParameter("delete", "delete");
         mockRequest.removeParameter("prevDate");
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
@@ -241,8 +371,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
 
     @Test void shouldRejectRhDelete_whenRecordIsAnotherType() throws Exception {
         // The RH type is accepted without a Preventions-page item, so it must not reach another type's record.
-        unconfigured("RH");
-        mockRequest.setParameter("prevention", AddPrevention2Action.RH_INJECTION_TYPE);
+        rhRequest();
         mockRequest.setParameter("id", "100");
         mockRequest.setParameter("delete", "delete");
         data.when(() -> PreventionData.requirePreventionType(100, "RH"))
@@ -452,9 +581,93 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefusePreventionWrite_whenTheChartIsRestricted() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(new AddPrevention2Action()))
+        var action = new AddPrevention2Action();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldNotRevealStoredRhType_whenRecordBelongsToAnotherChart() throws Exception {
+        // Record 999 is an RH injection belonging to another patient; caller has no _form:w privilege.
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
+        mockRequest.setParameter("id", "999");
+        mockRequest.setParameter("prevention", "Flu");
+        data.when(() -> PreventionData.storedPreventionType(999)).thenReturn("RH");
+        data.when(() -> PreventionData.requirePreventionInChart(999, 42))
+                .thenThrow(new IllegalArgumentException("unrelated patient"));
+
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        data.verify(() -> PreventionData.storedPreventionType(999), never());
+        data.verify(() -> PreventionData.storedPreventionDemographicId(999), never());
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRequireFormWritePrivilege_whenDeletingStoredRhInjectionWithoutRhType() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
+        storedInjection();
+        mockRequest.setParameter("delete", "delete");
+        mockRequest.removeParameter("prevention");
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseEditingMergedChildPrevention_whenMergedChildChartIsBlocked() {
+        mockRequest.setParameter("id", "100");
+        data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseEditingMergedChildRhInjection_whenMergedChildFormPrivilegeIsDenied() {
+        rhRequest();
+        storedInjection();
+        data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), eq("43"))).thenReturn(false);
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseRhInjectionOnMergedChildPregnancy_whenMergedChildChartIsBlocked() {
+        WorkFlow pregnancy = rhRequest();
+        pregnancy.setDemographicNo("43");
+        when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRejectRhInjectionOnMergedChildPregnancy_whenWorkflowDemographicIsNonCanonical() throws Exception {
+        WorkFlow pregnancy = rhRequest();
+        pregnancy.setDemographicNo("043");
+        when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
+
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertNothingWritten();
     }
 }

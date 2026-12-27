@@ -1,22 +1,23 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.form.model.clinical.BigIntClinicalForm;
+import io.github.carlos_emr.carlos.form.ClinicalForms;
+import io.github.carlos_emr.carlos.form.FormStorageUnavailableException;
+import io.github.carlos_emr.carlos.form.LegacyFormColumns;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.clinical.ClinicalFormEntity;
-import io.github.carlos_emr.carlos.form.model.clinical.MentalHealthStatutoryForm;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Table;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import jakarta.persistence.Tuple;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
+import java.util.TreeSet;
 import javax.xml.parsers.ParserConfigurationException;
-import org.hibernate.Session;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,9 +27,8 @@ import org.w3c.dom.Document;
  * Patient-bound versions of the single-table clinical forms migrated to JPA (issue #5693).
  *
  * <p>Every method is typed by the clinical form entity class. No caller supplies SQL, a table or
- * a column name: the one native statement for optional XML interchange archiving names only the
- * entity's own {@code @Table} and its compile-time primary-key column name ({@code ID} or
- * {@code id}).</p>
+ * a column name. XML copies use the physical columns of a registered entity, including
+ * site-specific columns that are absent from the Java class.</p>
  *
  * @since 2026-12-26
  */
@@ -36,6 +36,8 @@ import org.w3c.dom.Document;
 public class ClinicalFormDao {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+    @Autowired
+    private OriginalFormTable originals;
 
     /**
      * Loads a single saved version owned by {@code patient}.
@@ -82,7 +84,23 @@ public class ClinicalFormDao {
      */
     @Transactional
     public void persist(ClinicalFormEntity form) {
+        String table = tableOf(form.getClass());
+        originals.requireWritable(table);
+        requireCompleteMapping(table, form);
         entityManager.persist(form);
+    }
+
+    /** A new version would silently replace an unmapped clinic answer with its database default. */
+    private void requireCompleteMapping(String table, ClinicalFormEntity form) {
+        var descriptor = ClinicalForms.all().stream().filter(type -> type.entity().equals(form.getClass()))
+                .findFirst().orElseThrow(FormStorageUnavailableException::new);
+        var mapped = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        mapped.addAll(List.of(form.idColumnName(), "demographic_no", "formCreated", "formEdited"));
+        if (form.hasProviderColumn()) mapped.add("provider_no");
+        descriptor.columns().forEach(column -> mapped.add(column.name()));
+        var physical = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        LegacyFormColumns.read(entityManager, table).forEach(column -> physical.add(column.name()));
+        if (!mapped.equals(physical)) throw new FormStorageUnavailableException();
     }
 
     /** Sends pending inserts to the database inside the caller's transaction. */
@@ -92,7 +110,7 @@ public class ClinicalFormDao {
     }
 
     /**
-     * Reads a committed version as the optional XML interchange copy, keeping its JDBC column
+     * Reads a committed version as the optional XML interchange copy, keeping its physical column
      * names and value encoding.
      *
      * <p>Called from the save's after-commit callback, where the save's EntityManager and
@@ -106,40 +124,25 @@ public class ClinicalFormDao {
      */
     @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public Document readArchive(Class<? extends ClinicalFormEntity> type, int patient, int id) {
-        String sql = archiveSql(tableOf(type), idColumnOf(type));
-        return entityManager.unwrap(Session.class).doReturningWork(connection -> archive(connection, sql, patient, id));
-    }
-
-    private static String idColumnOf(Class<? extends ClinicalFormEntity> type) {
-        return BigIntClinicalForm.class.isAssignableFrom(type)
-                || MentalHealthStatutoryForm.class.isAssignableFrom(type) ? "id" : "ID";
-    }
-
-    private static String archiveSql(String table, String idColumn) {
-        // Table and primary-key identifiers cannot be JDBC-bound. The table is the mapped entity's
-        // compile-time @Table value validated by tableOf, and idColumn is the compile-time constant
-        // "ID" or "id"; patient and version remain bind parameters.
-        // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
-        return "SELECT * FROM " + table + " WHERE demographic_no = ? AND " + idColumn + " = ?"; // NOSONAR javasecurity:S2077 -- entity @Table name and fixed id column; values are bound
-    }
-
-    // SQL_INJECTION_JDBC is a false positive here: archiveSql is the only caller's source of the
-    // text, its table identifier is the @Table name of an entity the persistence unit maps
-    // (validated against form[A-Za-z0-9]+ by tableOf), and its key column is the literal "ID" or
-    // "id". The patient and version are bound parameters.
-    @SuppressFBWarnings(value = "SQL_INJECTION_JDBC", justification = "the only SQL text is archiveSql's: the @Table name of a mapped clinical form entity validated by tableOf against form[A-Za-z0-9]+ and the fixed key column ID or id; patient and version are bound parameters")
-    private static Document archive(Connection connection, String sql, int patient, int id) throws SQLException {
-        try (PreparedStatement query = connection.prepareStatement(sql)) {
-            query.setInt(1, patient);
-            query.setInt(2, id);
-            // The text is archiveSql's: one tableOf-validated entity @Table name; values are bound.
-            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
-            try (ResultSet rows = query.executeQuery()) {
-                return JDBCUtil.toDocument(rows);
-            }
+        String table = tableOf(type);
+        var columns = LegacyFormColumns.read(entityManager, table);
+        var row = (Tuple) entityManager.createNativeQuery(archiveSql(table, columns), Tuple.class)
+                .setParameter(1, patient).setParameter(2, id).getSingleResult();
+        var values = new LinkedHashMap<String, String>();
+        for (var column : columns) {
+            values.put(column.name(), Objects.toString(row.get(column.name()), null));
+        }
+        try {
+            return JDBCUtil.formDocument(values);
         } catch (ParserConfigurationException e) {
             throw new IllegalStateException("Unable to create clinical form XML", e);
         }
+    }
+
+    private String archiveSql(String table, List<LegacyFormColumns.Column> columns) {
+        // The metamodel selects the table. Both supported databases resolve ID and id identically.
+        return "SELECT " + LegacyFormColumns.projection(entityManager, columns)
+                + " FROM " + LegacyFormColumns.quote(table) + " WHERE demographic_no = ? AND ID = ?";
     }
 
     /**

@@ -56,7 +56,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_SCHEMA", matches = "generated")
 class SmartReferralDaoMariaDbIntegrationTest {
     private static final String LEGACY = "db/migration/on/V1.0.59.90__smart_ereferral_econsult_foundation.sql";
-    private static final String COMMON = "db/migration/common/V1.0.59.96__smart_fhir_common_foundation.sql";
+    private static final String COMMON = "db/migration/common/V1.0.59.114__smart_fhir_common_foundation.sql";
 
     private static JdbcTemplate legacySchema(IsolatedJpaTestDatabase database) {
         var jdbc = new JdbcTemplate(database.dataSource());
