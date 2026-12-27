@@ -32,9 +32,11 @@
  * names a ticked code with no fee on the 4th and one whose fee ends on the 6th on the 7th, offers
  * Back to Edit alone, and once both are unticked Save stores the ticked code on each claim at that
  * day's fee. A code stored with a blank fee, and a private bill's unit count that is not a number, are
- * named by the review, which offers Back to Edit alone. Page 1 posts nothing for a future second
- * service date beside an admission date, a dx code that is not a number, or a referral number that is
- * not six digits, and posts once they are put right.
+ * named by the review, which offers Back to Edit alone. A percentage code ticked in the grid is named
+ * by the review in Cal.% mode Only Above, the mode page 1 opens in, which offers Back to Edit alone;
+ * in mode All, Save stores it at its percentage of every fee code on the bill. Page 1 posts nothing
+ * for a future second service date beside an admission date, a dx code that is not a number, or a
+ * referral number that is not six digits, and posts once they are put right.
  * Before #5055 the Master Record had no Hospital Billing link (#654 removed it), so this check failed
  * at its first step; the service-date calendar then threw on open ("Maximum call stack size
  * exceeded"), Save reopened page 1 instead of closing, and a translated Next posted its label, which
@@ -43,15 +45,16 @@
  * same change the service also stopped reading codes at the first blank row. Until the grid's codes
  * were priced by day, a ticked code was billed every day at the fee page 1 read today, even before its
  * first fee or after its fee ended, and the blank fee and the unit that is not a number failed the
- * review with an error page. As in OSCAR 19, page 1 read only rows 1 to 3 in capitals and checked only
- * the first date it came to, the admission date when there was one, so its later dates, dx and
- * referral checks were never reached.
- * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP), and five FAKE fee codes
+ * review with an error page. As in OSCAR 19, a ticked percentage code in mode Only Above was priced at
+ * 0.00 and saved worth nothing, and page 1 read only rows 1 to 3 in capitals and checked only the
+ * first date it came to, the admission date when there was one, so its later dates, dx and referral
+ * checks were never reached.
+ * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP), and six FAKE fee codes
  * (unused Q###Q codes described by the run's marker: one with three dated rates, one whose only rate
- * starts on 5 December, one at 0.00, one whose fee ends on 6 December, one with a blank fee), three
- * of them added to the grid of the billing form page 1 opens with. Every claim row written for that
- * patient, the codes' rates and their grid rows are removed and re-checked in cleanup. Implements
- * coverage-plan billing-shortcut.
+ * starts on 5 December, one at 0.00, one whose fee ends on 6 December, one with a blank fee, one a
+ * premium of 50%), four of them added to the grid of the billing form page 1 opens with. Every claim
+ * row written for that patient, the codes' rates and their grid rows are removed and re-checked in
+ * cleanup. Implements coverage-plan billing-shortcut.
  */
 
 const h = require('./lib/playwright-harness');
@@ -433,18 +436,22 @@ async function workflow(s) {
   // #7300's step adds one whose only rate starts on 5 December, so it has no fee on 4 December, and
   // one at 0.00, which is a fee and is billed.
   const fakeCodes = [];
-  const fakeCode = (rates, termination = '9999-12-31') => {
+  const fakeCode = (rates, termination = '9999-12-31', percentage = '') => {
     for (let tries = 0; tries < 20; tries++) {
       const code = `Q${require('node:crypto').randomInt(1000).toString().padStart(3, '0')}Q`;
       if (fakeCodes.includes(code)
-        || sql.value(`SELECT COUNT(*) FROM billingservice WHERE service_code=${q(code)}`) !== '0') continue;
+        || sql.value('SELECT COUNT(*) FROM billingservice WHERE service_code=?', [code]) !== '0'
+        || sql.value('SELECT COUNT(*) FROM billingperclimit WHERE service_code=?', [code]) !== '0') continue;
       fakeCodes.push(code);
-      sql.execute(rates.map(([from, value]) => `INSERT INTO billingservice (service_compositecode, service_code,
-        description, value, percentage, billingservice_date, specialty, region, anaesthesia, termination_date, sliFlag, gstFlag)
-        VALUES ('', ${q(code)}, ${q(marker)}, ${q(value)}, '', ${q(from)}, '', 'ON', '00', ${q(termination)}, 0, 0)`).join(';\n'));
+      // Bound values; a bound call takes one statement, so one INSERT for each rate.
+      for (const [from, value] of rates) {
+        sql.execute(`INSERT INTO billingservice (service_compositecode, service_code, description, value, percentage,
+          billingservice_date, specialty, region, anaesthesia, termination_date, sliFlag, gstFlag)
+          VALUES ('', ?, ?, ?, ?, ?, '', 'ON', '00', ?, 0, 0)`, [code, marker, value, percentage, from, termination]);
+      }
       return code;
     }
-    throw new Error('Every FAKE fee code tried is already in billingservice');
+    throw new Error('Every FAKE fee code tried is already in billingservice or billingperclimit');
   };
   s.cleanup(() => {
     if (!fakeCodes.length) return;
@@ -460,6 +467,8 @@ async function workflow(s) {
   const endedCode = fakeCode([['2010-01-01', '7.89']], '2026-12-06');
   // A code whose fee an administrator left blank, which the fee form stores as it is.
   const blankCode = fakeCode([['2010-01-01', '']]);
+  // A premium stored as the seeded ones are (E409A adds 50%): no fee, a percentage of the bill's fee codes.
+  const percentageCode = fakeCode([['2010-01-01', '.00']], '9999-12-31', '0.50');
   // Page 1's grid lists the active codes of the form its link names (billForm). The grid step adds
   // the FAKE codes to it, after any of that form's own codes, and removes them by their row ids.
   const gridRows = [];
@@ -854,6 +863,85 @@ async function workflow(s) {
       h.assert(JSON.stringify(await confirmationButtons(page)) === JSON.stringify(['Back to Edit']),
         'The Confirmation of a unit that is not a number offers a Save');
       h.assert(claims().length === 0, 'Next wrote a claim for a unit that is not a number');
+    } finally {
+      await zone.close();
+    }
+  });
+
+  // Cal.% mode "Only Above", the mode page 1 opens in, takes a percentage of the codes typed above a
+  // percentage code, so one ticked in the grid had nothing to take it of: it was priced at 0.00 and
+  // saved worth nothing, as in OSCAR 19. The review now names it and offers no Save; in mode "All" it
+  // is a percentage of every fee code on the bill.
+  await s.step('a percentage code ticked in page 1\'s grid is named by the review in Cal.% mode Only Above, and in mode All is saved as its percentage of every fee code', async () => {
+    removeClaims();
+    const billForm = new URL(await master.locator('#hospitalBillingLink').getAttribute('href'), master.url())
+      .searchParams.get('billForm') || '';
+    inGrid(billForm, percentageCode);
+    const { zone, page } = await openInZone(s, 'America/Toronto', 'hospital-billing-percentage');
+    try {
+      const day = '2026-12-04';
+      const tickBox = page.locator(`input[type="checkbox"][name="code_xml_${percentageCode}"]`);
+      const mode = page.locator('select[name="rulePerc"]');
+      h.assert(await tickBox.count() === 1, `Page 1's grid does not offer ${percentageCode} (billForm "${billForm}")`);
+      h.assert(await mode.inputValue() === 'onlyAboveCode', `Page 1 opens in Cal.% mode ${await mode.inputValue()}, not Only Above`);
+      await selectServiceDays(page, [day]);
+      const filled = await fillBill(page, { admission: ADMITTED, provider });
+      if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
+      await page.locator('input[name="serviceDate1"]').fill(feeCode);
+      await page.locator('input[name="serviceUnit1"]').fill('1');
+      await tickBox.check();
+      await next(page);
+      const body = await page.locator('body').innerText();
+      h.assert(body.includes(`percentage code ${percentageCode} is ticked in the code list, so Cal.% mode Only Above`)
+        && body.includes('Not priced in Cal.% mode Only Above'),
+      `The Confirmation does not name the ticked percentage code ${percentageCode}: ${body.match(/Error:[^\n]*/)}`);
+      h.assert(JSON.stringify(await confirmationButtons(page)) === JSON.stringify(['Back to Edit']),
+        'The Confirmation of a ticked percentage code it cannot price offers a Save');
+      h.assert(claims().length === 0, 'Next wrote a claim for a percentage code it cannot price');
+
+      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await h.assertNotErrorPage(page, 'shortcut page 1 after a review of a ticked percentage code');
+      h.assert(await tickBox.isChecked(), `Back to Edit lost the tick on ${percentageCode}`);
+      await mode.selectOption('allAboveCode');
+      await page.locator('input[name="xml_vdate"]').fill(ADMITTED);
+      await page.keyboard.press('Escape');
+      if (await page.locator('select[name="xml_provider"]').inputValue() !== physician) {
+        await page.locator('select[name="xml_provider"]').selectOption(physician);
+      }
+      await next(page);
+      const priced = await page.locator('body').innerText();
+      h.assert(!priced.includes('Error:'), `The review in Cal.% mode All still shows ${priced.match(/Error:[^\n]*/)}`);
+      const base = cents(rateOn(CODE, day)) + cents(rateOn(feeCode, day));
+      // The service rounds half up to the cent, as Math.round does for a positive amount.
+      const premium = Math.round(base * 0.5);
+      const shown = amount => (amount / 100).toFixed(2);
+      h.assert(priced.includes(`Percentage : ${shown(base)} x 0.50 = ${shown(premium)}`),
+        `The review in Cal.% mode All does not take 0.50 of ${shown(base)}: ${priced.match(/Percentage[^\n]*/)}`);
+      const charges = await reviewCharges(page);
+      h.assert(charges.claims === 1 && charges.total === base + premium,
+        `The review charges ${JSON.stringify(charges)}, not ${base + premium} cents`);
+
+      const closed = page.waitForEvent('close', { timeout: 20000 });
+      closed.catch(() => {});
+      h.relabelStrictPage(page, CLOSING_WINDOW);
+      const since = s.recorder.requestFailures.length;
+      await h.withExpectedDialogs(page, async () => {
+        await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+        await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '1',
+          'Save did not write the claim with the percentage code');
+      });
+      await closed;
+      h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
+      const [id] = claims();
+      const [billed, total] = sql.rows(`SELECT billing_date, total FROM billing_on_cheader1 WHERE id=${Number(id)}`)[0];
+      const byCode = entries => JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)));
+      const items = byCode(sql.rows(`SELECT service_code, fee, ser_num FROM billing_on_item WHERE ch1_id=${Number(id)}`)
+        .map(([code, itemFee, units]) => [code.trim(), cents(itemFee), Number(units)]));
+      const expected = byCode([[CODE, cents(rateOn(CODE, day)), 1], [feeCode, cents(rateOn(feeCode, day)), 1],
+        [percentageCode, premium, 1]]);
+      h.assert(billed === day && cents(total) === base + premium,
+        `The claim is dated ${billed} and totals ${total}, not ${day} and ${shown(base + premium)}`);
+      h.assert(items === expected, `The claim's items are ${items}, not ${expected} (code, cents, units)`);
     } finally {
       await zone.close();
     }
