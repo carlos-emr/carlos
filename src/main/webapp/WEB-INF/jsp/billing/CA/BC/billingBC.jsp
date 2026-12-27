@@ -657,7 +657,6 @@
                         box.checked = false;
                         return;
                     }
-                    addTrayCode(myform, svcCode);
                 } else {
                     // Still ticked in another group: the code stays on the bill.
                     for (var i = 0; i < boxes.length; i++) {
@@ -677,31 +676,14 @@
                     } else {
                         return;
                     }
-                    removeTrayCode(myform, svcCode);
                 }
+                updateTrayCode(myform, svcCode, box.checked);
             }
         }
 
-        // The tray code of a service just put on the bill goes into the first free field. It never
-        // replaces another code; with no field left the user is told that all three are in use.
-        function addTrayCode(myform, svcCode) {
-            var trayCode = getAssocCode(svcCode, trayAssocCodes);
-            if (trayCode == '') {
-                return;
-            }
-            var fields = [myform.xml_other1, myform.xml_other2, myform.xml_other3];
-            for (var i = 0; i < fields.length; i++) {
-                if (fields[i].value == "") {
-                    setFavouriteCode(myform, i + 1, trayCode);
-                    return;
-                }
-            }
-            alert("There are already three service codes entered");
-        }
-
-        // A tray fee is not billed without its service, so it leaves the bill with it. It stays when
-        // its own box is ticked, or when another service still on the bill has the same tray code.
-        function removeTrayCode(myform, svcCode) {
+        // Count the trays after the service changes. Clearing a service by hand can leave its tray
+        // on the bill. Reuse it unless another service or a separately ticked tray needs it.
+        function updateTrayCode(myform, svcCode, adding) {
             var trayCode = getAssocCode(svcCode, trayAssocCodes);
             if (trayCode == '') {
                 return;
@@ -724,7 +706,15 @@
                     break;
                 }
             }
-            if (spare > 0) {
+            if (adding && spare < 0) {
+                for (var row = 0; row < fields.length; row++) {
+                    if (fields[row].value == "") {
+                        setFavouriteCode(myform, row + 1, trayCode);
+                        return;
+                    }
+                }
+                alert("There are already three service codes entered");
+            } else if (!adding && spare > 0) {
                 setFavouriteCode(myform, last + 1, "");
             }
         }

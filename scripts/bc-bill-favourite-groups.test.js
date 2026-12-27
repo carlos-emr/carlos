@@ -305,3 +305,24 @@ test('shouldClearOnlyTheRemovedUnits_whenAServiceAndItsTrayLeaveTheBill', () => 
   assert.deepEqual(billed(), ['00100', '00300', '']);
   assert.equal(form.xml_other2_unit.value, '');
 });
+
+test('shouldReuseTheTrayFee_whenReplacingAServiceClearedByHand', () => {
+  for (const thirdCode of ['', '00200']) {
+    const { form, context, alerts, click, billed } = billForm();
+    context.trayAssocCodes = [['00100', '00044'], ['00300', '00044']];
+    click(0, true);
+    if (thirdCode) click(1, true);
+    // Clearing the text box unticks its favourite on blur but leaves the associated tray.
+    form.xml_other1.value = '';
+    context.checkSelectedCodes();
+    assert.deepEqual(billed(), ['', '00044', thirdCode]);
+
+    click(2, true);
+
+    // BillingBillingManager.getDups2 sums the units of repeated codes.
+    assert.deepEqual(billed(), ['00300', '00044', thirdCode]);
+    assert.deepEqual(alerts, []);
+    click(2, false);
+    assert.deepEqual(billed(), ['', '', thirdCode]);
+  }
+});
