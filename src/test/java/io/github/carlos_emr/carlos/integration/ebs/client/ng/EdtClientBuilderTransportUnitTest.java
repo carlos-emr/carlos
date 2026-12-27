@@ -49,6 +49,8 @@ import io.github.carlos_emr.carlos.integration.mchcv.OnlineHCValidator;
 import java.io.Closeable;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
+import jakarta.xml.soap.SOAPException;
+import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.soap.SOAPFaultException;
@@ -147,6 +149,25 @@ class EdtClientBuilderTransportUnitTest {
         assertThatThrownBy(() -> client.download(RESOURCE_IDS))
                 .isInstanceOf(SOAPFaultException.class)
                 .hasMessageContaining("EBS security processing failed");
+        peer.assertHealthy();
+        assertThat(peer.requests).isEmpty();
+        assertReplaysReleased();
+    }
+
+    @Test
+    void shouldFailLocally_whenTheProviderCannotCreateASigningFault() throws Exception {
+        var builder = builder(peer.address(), true);
+        builder.getConfig().setKeystoreUser("missing-fixture-alias");
+        var client = configure(builder.build(EDTDelegate.class), keys);
+        var failure = new SOAPException("synthetic provider failure");
+
+        try (var factories = mockStatic(SOAPFactory.class, CALLS_REAL_METHODS)) {
+            factories.when(SOAPFactory::newInstance).thenThrow(failure);
+            assertThatThrownBy(() -> client.download(RESOURCE_IDS))
+                    .isInstanceOf(WebServiceException.class)
+                    .hasMessage("EBS security processing failed")
+                    .hasCause(failure);
+        }
         peer.assertHealthy();
         assertThat(peer.requests).isEmpty();
         assertReplaysReleased();
