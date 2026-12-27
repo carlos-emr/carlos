@@ -33,6 +33,18 @@ public abstract class XmlWriterSupport implements XMLStreamWriter {
 
     /** Copy one subtree without adding a document declaration or closing the destination. */
     public static void copy(Element element, XMLStreamWriter out) throws XMLStreamException {
+        copy(element, out, ignored -> false);
+    }
+
+    @FunctionalInterface
+    public interface ElementWriter {
+        /** Return true if this writer has handled the entire element. */
+        boolean write(Element element) throws XMLStreamException;
+    }
+
+    /** Copy a subtree, allowing binary-aware writers to replace verified XOP includes. */
+    public static void copy(Element element, XMLStreamWriter out, ElementWriter custom) throws XMLStreamException {
+        if (custom.write(element)) return;
         start(out, element.getPrefix(), element.getLocalName(), element.getNamespaceURI());
         var attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
@@ -48,7 +60,7 @@ public abstract class XmlWriterSupport implements XMLStreamWriter {
         }
         for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
             switch (child.getNodeType()) {
-                case Node.ELEMENT_NODE -> copy((Element) child, out);
+                case Node.ELEMENT_NODE -> copy((Element) child, out, custom);
                 case Node.TEXT_NODE -> out.writeCharacters(child.getNodeValue());
                 case Node.CDATA_SECTION_NODE -> out.writeCData(child.getNodeValue());
                 case Node.COMMENT_NODE -> out.writeComment(child.getNodeValue());

@@ -5,12 +5,17 @@
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import com.google.common.io.Closer;
+import com.sun.xml.stream.buffer.MutableXMLStreamBuffer;
+import com.sun.xml.stream.buffer.stax.StreamWriterBufferCreator;
+import com.sun.xml.ws.api.message.Message;
 import com.sun.xml.ws.api.message.Messages;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.api.pipe.Codec;
 import com.sun.xml.ws.api.pipe.ContentType;
 import com.sun.xml.ws.developer.JAXWSProperties;
+import com.sun.xml.ws.message.saaj.SAAJMessage;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
+import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
 import jakarta.xml.soap.SOAPMessage;
@@ -35,6 +40,7 @@ import org.apache.wss4j.dom.message.WSSecHeader;
 import org.apache.wss4j.dom.message.WSSecSignature;
 import org.apache.wss4j.dom.message.WSSecTimestamp;
 import org.apache.wss4j.dom.message.WSSecUsernameToken;
+import org.jvnet.staxex.Base64Data;
 import org.w3c.dom.Element;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -43,6 +49,8 @@ import javax.security.auth.callback.UnsupportedCallbackException;
 import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.dom.DOMSource;
 
 import java.io.BufferedInputStream;
@@ -52,21 +60,22 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.channels.Channels;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** The generated Ontario ports share an endpoint-scoped transport and WSS4J policy. */
 final class MetroEbsClientBuilder {
@@ -167,7 +176,7 @@ final class MetroEbsClientBuilder {
                 }
                 headers.addHeader("Content-Type", type);
                 var raw = MessageFactory.newInstance().createMessage(headers, replay);
-                packet.setMessage(Messages.create(security.verify(raw, streams, expected)));
+                packet.setMessage(security.verify(raw, streams, expected));
                 packet.invocationProperties.put(VERIFIED, true);
             } catch (Exception e) {
                 // OnlineHCValidator translates an inbound security rejection like other SOAP faults.
@@ -182,18 +191,34 @@ final class MetroEbsClientBuilder {
         }
     }
 
+    static MutableXMLStreamBuffer binaryPayload(Element payload, Map<Element, Base64Data> binaries)
+            throws XMLStreamException {
+        var buffer = new MutableXMLStreamBuffer();
+        var writer = new StreamWriterBufferCreator(buffer);
+        XmlWriterSupport.copy(payload, writer, element -> {
+            var binary = binaries.get(element);
+            if (binary == null) return false;
+            writer.writePCDATA(binary);
+            return true;
+        });
+        return buffer;
+    }
+
     private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config) implements SOAPHandler<SOAPMessageContext> {
         @Override public Set<QName> getHeaders() {
             return Set.of(new QName(WSConstants.WSSE_NS, "Security"));
         }
         @Override public boolean handleMessage(SOAPMessageContext context) {
             try {
-                SOAPMessage message = context.getMessage();
                 boolean outbound = Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY));
-                if (outbound) sign(message);
-                else if (!Boolean.TRUE.equals(context.get(VERIFIED))) throw new WebServiceException("Unverified response");
+                if (outbound) {
+                    SOAPMessage message = context.getMessage();
+                    sign(message);
+                    context.setMessage(message);
+                } else if (!Boolean.TRUE.equals(context.get(VERIFIED))) {
+                    throw new WebServiceException("Unverified response");
+                }
                 if (config.isLoggingRequired()) EbsDiagnostics.record(outbound, context);
-                context.setMessage(message);
                 return true;
             } catch (WebServiceException failure) {
                 throw failure;
@@ -252,7 +277,7 @@ final class MetroEbsClientBuilder {
             message.saveChanges();
         }
 
-        private SOAPMessage verify(SOAPMessage message, Closer streams, int expected) throws Exception {
+        private Message verify(SOAPMessage message, Closer streams, int expected) throws Exception {
             var document = DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
             document.appendChild(document.importNode(message.getSOAPPart().getDocumentElement(), true));
             Map<String, Attachment> parts = new LinkedHashMap<>();
@@ -319,23 +344,43 @@ final class MetroEbsClientBuilder {
                     || !new EbsEnvelope().matches(results.getResults(), expected)) {
                 throw new WebServiceException("Incomplete EBS security");
             }
-            var result = MessageFactory.newInstance().createMessage();
+            var binaries = new IdentityHashMap<Element, Base64Data>();
+            var decoded = new IdentityHashMap<Attachment, Base64Data>();
             var includes = body.getElementsByTagNameNS(XOP, "Include");
-            while (includes.getLength() > 0) {
-                var include = (Element) includes.item(0);
+            for (int i = 0; i < includes.getLength(); i++) {
+                var include = (Element) includes.item(i);
                 String href = include.getAttribute("href");
                 if (!href.startsWith("cid:") || !signedAttachments.contains(contentId(href))) {
                     throw new WebServiceException("Unsigned EBS attachment");
                 }
                 var part = parts.get(contentId(href.substring(4)));
                 if (part == null) throw new WebServiceException("Missing EBS attachment");
-                // The generated JAXB return type is byte[]. Expand only the verified attachment.
-                var encoded = Base64.getEncoder().encodeToString(part.getSourceStream().readAllBytes());
-                include.getParentNode().setTextContent(encoded);
+                // JAXB requires byte[]. Keep the verified bytes binary through Metro's StAX
+                // reader instead of retaining a Base64 string and decoding it a second time.
+                var binary = decoded.get(part);
+                if (binary == null) {
+                    byte[] bytes = part.getSourceStream().readAllBytes();
+                    binary = new Base64Data();
+                    binary.set(bytes, bytes.length, part.getMimeType(), true);
+                    decoded.put(part, binary);
+                }
+                binaries.put(include, binary);
             }
+            var result = MessageFactory.newInstance().createMessage();
             result.getSOAPPart().setContent(new DOMSource(document));
             result.saveChanges();
-            return result;
+            if (binaries.isEmpty()) return Messages.create(result);
+            Element payload = (Element) body.getElementsByTagNameNS("*", "*").item(0);
+            var buffer = binaryPayload(payload, binaries);
+            // Leave the SAAJ envelope and headers available to Metro. The generated
+            // document/literal port reads the payload through this binary-aware reader.
+            return new SAAJMessage(result) {
+                @Override public XMLStreamReader readPayload() throws XMLStreamException {
+                    var reader = buffer.readAsXMLStreamReader();
+                    reader.nextTag();
+                    return reader;
+                }
+            };
         }
     }
 }

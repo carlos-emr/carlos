@@ -26,6 +26,24 @@ class EbsTransportPolicyUnitTest {
     @TempDir Path directory;
 
     @Test
+    void shouldKeepVerifiedContentBinary_untilTheGeneratedPortReadsIt() throws Exception {
+        var doc = javax.xml.parsers.DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
+        var payload = doc.createElementNS(null, "content");
+        var include = doc.createElementNS("http://www.w3.org/2004/08/xop/include", "xop:Include");
+        payload.appendChild(include);
+        byte[] bytes = new byte[1024 * 1024];
+        var data = new org.jvnet.staxex.Base64Data();
+        data.set(bytes, bytes.length, "application/octet-stream", true);
+        var buffer = MetroEbsClientBuilder.binaryPayload(payload, Map.of(include, data));
+        var reader = buffer.readAsXMLStreamReader();
+        reader.nextTag();
+        reader.next();
+        assertThat(reader.getPCDATA()).isInstanceOf(org.jvnet.staxex.Base64Data.class);
+        assertThat(((org.jvnet.staxex.Base64Data) reader.getPCDATA()).getExact()).isSameAs(bytes);
+        reader.close();
+    }
+
+    @Test
     void shouldExposeOnlyFixedEventsAndNumericStatus_whenDiagnosticsAreEnabled() {
         assertThat(new EdtClientBuilderConfig().isLoggingRequired()).isFalse();
         var body = mock(InputStream.class);
