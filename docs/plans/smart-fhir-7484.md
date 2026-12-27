@@ -21,6 +21,44 @@ For each result, obtain a query-free HTTPS key URL or inline public JWKS from th
 
 If an older response contains malformed JSON or names a patient that cannot be verified against its referral, FHIR returns `entered-in-error` without answers. Download and print return HTTP 409 for a conflicting patient, missing or malformed response, unsafe text, more than 500 items, nesting deeper than 16 levels below a top-level item, or a label or answer longer than 65,536 characters. No partial packet is issued. Have the clinic review the original response and correct or split it through the clinical workflow before generating the packet.
 
+### Review legacy Task cancellations
+
+The previous Ontario handler could mark a ServiceRequest `revoked` when the partner cancelled only its Task. The new handler treats that stored status as terminal and rejects replacement Tasks with HTTP 409. Before cutover, stop traffic and all writers, including retry workers. Keep them stopped through migration and the reviews below. Identify candidates using this read-only query.
+
+```sql
+SELECT id, workflow_kind, lastUpdateDate
+FROM ereferral_request
+WHERE BINARY status = 'revoked' AND BINARY task_status = 'cancelled'
+  AND revoked = 0 AND revoked_at IS NULL;
+```
+
+The query cannot establish that a referral is open. Have the clinic verify the order, cancellation and subsequent messages with the sender. Leave genuine revocations, closed orders and uncertain cases untouched. For each confirmed open order, record clinical approval and the current ServiceRequest status (`active` or `on-hold`). Never infer it from the cancelled Task.
+
+After migration, an authorized operator can restore one approved row in a dedicated MariaDB session. Set `@confirmed_id` to the internal row ID, `@reviewed_at` to its exact reviewed `lastUpdateDate` including milliseconds, `@confirmed_status` to the approved status and `@actor` to the operator's CARLOS provider number. The Task remains cancelled until a replacement arrives.
+
+```sql
+START TRANSACTION;
+SET @review_id = UUID();
+UPDATE ereferral_request
+SET status = @confirmed_status, lastUpdateUser = @actor, lastUpdateDate = UTC_TIMESTAMP(3)
+WHERE id = @confirmed_id AND lastUpdateDate = @reviewed_at
+  AND BINARY status = 'revoked' AND BINARY task_status = 'cancelled'
+  AND revoked = 0 AND revoked_at IS NULL
+  AND BINARY @confirmed_status IN ('active', 'on-hold')
+  AND CHAR_LENGTH(TRIM(@actor)) BETWEEN 1 AND 16;
+SET @changed = ROW_COUNT();
+INSERT INTO fhir_smart_audit_log
+    (created_at, provider_no, demographic_no, operation, outcome, correlation_id, lastUpdateUser)
+SELECT UTC_TIMESTAMP(3), @actor, demographic_no, 'EREFERRAL_TASK_CANCELLATION_RECONCILED',
+       'SUCCESS', @review_id, @actor
+FROM ereferral_request WHERE id = @confirmed_id AND @changed = 1;
+SELECT @changed AS referrals_updated, ROW_COUNT() AS audits_written, @review_id AS correlation_id;
+```
+
+Run `COMMIT` only if both counts are one and no error occurred. Record the correlation ID with the approval. Otherwise run `ROLLBACK` and review the case again. Complete the pending correction check separately. Run the in-person referral query below **after** these repairs so it includes restored referrals and their new timestamps. Once traffic resumes, ask the sender to retry any blocked replacement Task.
+
+A rejected Task closes the referral. FHIR shows the Task as `rejected`, the ServiceRequest as `revoked` (terminated before fulfillment) and the Appointment as `cancelled`. Rejection preserves the clinical record. Only the separate revocation workflow erases data and removes the order from searches.
+
 ### Check pending corrections
 
 Ontario's legacy database can match two referral IDs that differ in letter case. FHIR treats them as distinct. Before cutover, identify pending rows whose saved message lacks a matching ServiceRequest or a source message ID. This query returns only internal row numbers.
@@ -92,6 +130,8 @@ The clarification message form requires an enabled direct HTTPS partner endpoint
 The migration adds an indexed, invisible virtual column `demographic.fhir_hin` for FHIR identifier searches. Allow time to build its index on the full patient table. The stored HIN stays unchanged. Ontario referral matching verifies the issuer and ten-digit health number against the original record after the indexed lookup. The [Ontario validation manual](../billing/external/ohipvalid_manual_mn.md) distinguishes the lifetime health number from the card version. An optional two-letter version cannot resolve duplicate charts.
 
 Authorization codes and session-bound access tokens require the issuing node to retain a live session binding. Route consent, token exchange and API requests to that node. Logout or expiry invalidates the browser binding even if database cleanup fails. Cleanup targets only this session’s launch handles and non-offline grants. Other sessions on this or another node remain active. Restart, node changes or cache eviction require reauthorization. Issued offline refresh families remain subject to the normal account and grant checks.
+
+For ServiceRequest searches, CARLOS stores the placer identifier value without its system. Cross-chart searches accept one exact value and preserve punctuation and case. A system-qualified token without a patient filter or patient-bound grant returns HTTP 400. Within one patient, the existing lookup uses the value alone.
 
 DocumentReference searches can return an empty page with a next link when access checks filter out a full batch. Follow the opaque next link unchanged, including after a POST search. The cursor is tied to the grant and search, expires after five minutes and requires the same node. Restart the search if it expires. A missing Bundle.total means the full authorized count is unknown.
 

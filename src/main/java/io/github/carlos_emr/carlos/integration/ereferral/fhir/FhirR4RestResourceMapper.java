@@ -228,7 +228,9 @@ public final class FhirR4RestResourceMapper {
             case "draft" -> ServiceRequest.ServiceRequestStatus.DRAFT;
             case "unknown" -> ServiceRequest.ServiceRequestStatus.UNKNOWN;
             case "on-hold", "data-correction-pending" -> ServiceRequest.ServiceRequestStatus.ONHOLD;
-            case "revoked" -> ServiceRequest.ServiceRequestStatus.REVOKED;
+            // R4 uses revoked for an order terminated before fulfillment. A Task rejection
+            // closes this order without setting CARLOS's separate revocation/erasure flag.
+            case "rejected", "revoked" -> ServiceRequest.ServiceRequestStatus.REVOKED;
             case "completed" -> ServiceRequest.ServiceRequestStatus.COMPLETED;
             case "entered-in-error" -> ServiceRequest.ServiceRequestStatus.ENTEREDINERROR;
             default -> ServiceRequest.ServiceRequestStatus.ACTIVE;
@@ -244,7 +246,8 @@ public final class FhirR4RestResourceMapper {
             case "pending" -> Appointment.AppointmentStatus.PENDING;
             case "arrived" -> Appointment.AppointmentStatus.ARRIVED;
             case "fulfilled", "completed" -> Appointment.AppointmentStatus.FULFILLED;
-            case "cancelled", "revoked" -> Appointment.AppointmentStatus.CANCELLED;
+            case "cancelled", "rejected", "revoked" -> Appointment.AppointmentStatus.CANCELLED;
+            case "entered-in-error" -> Appointment.AppointmentStatus.ENTEREDINERROR;
             case "noshow" -> Appointment.AppointmentStatus.NOSHOW;
             default -> Appointment.AppointmentStatus.BOOKED;
         };

@@ -1247,6 +1247,30 @@ class FhirR4RestAndRetryUnitTest {
     }
 
     @Test
+    void shouldKeepExactPlacerValue_whenSearchingAcrossChartsWithLaunchContext() {
+        var requests = mock(EReferralRequestDao.class);
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_ereferral"), eq("r"), eq((String) null))).thenReturn(true);
+        var rest = new FhirR4RestService(referralPolicy(new SmartFeatureAvailability(() -> "ON")),
+                mock(DemographicDao.class), null, null, requests, null, null, security, null);
+        var user = new SmartAuthorizationService.SmartPrincipal(
+                "g-user", "smart-app", "999998", 1, 1001, null, null,
+                "user/ServiceRequest.rs", null, "NATIVE_MFA");
+        String base = "https://emr.example.test/carlos/fhir/r4";
+        Map<String, String> tokens = Map.of("RX/1", "RX/1", "Café 1/2", "Café 1/2",
+                "|order:3", "order:3", "RX\\|4\\,5", "RX|4,5");
+        tokens.forEach((token, value) -> {
+            rest.searchResources(user, "ServiceRequest", Map.of("identifier", token), base, "exact-referral");
+            verify(requests).searchActive(eq(null), eq(null), eq(null), eq(null), eq(value), eq(0), anyInt());
+        });
+        for (String token : List.of("urn:clinic|", "urn:clinic|RX/1", "|", "a|b|c", "a,b")) {
+            assertThatThrownBy(() -> rest.searchResources(user, "ServiceRequest",
+                    Map.of("identifier", token), base, "invalid-referral"))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+        }
+    }
+
+    @Test
     void shouldPreserveSearchFiltersInPaginationLinks_andApplyDaoPredicatesBeforeLimit() throws Exception {
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);

@@ -1153,6 +1153,34 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @Test
+    void shouldAcceptReplacementTaskOnlyAfterReview_whenLegacyTaskCancellationMarkedReferralRevoked() {
+        addReferralForPatient("1001");
+        EReferralRequest request = requestStore.get("fake-sr");
+        request.setStatus("revoked");
+        request.setTaskStatus("cancelled");
+        assertThat(request.isRevoked()).isFalse();
+        assertThat(request.getRevokedAt()).isNull();
+        String replacement = EReferralMessageBundleBuilder.encode(childMessage("Task", "Patient/1001"));
+
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                replacement, "fake-client", "999998", 1001, "corr-replacement"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error -> {
+                    assertThat(error.getHttpStatus()).isEqualTo(409);
+                    assertThat(error.getErrorCategory()).isEqualTo("SERVICE_REQUEST_TERMINAL");
+                });
+        assertThat(request.getStatus()).isEqualTo("revoked");
+        assertThat(request.getTaskStatus()).isEqualTo("cancelled");
+        assertThat(msgLogStore).doesNotContainKey("mh-child");
+
+        // The operator restores only the clinic-confirmed ServiceRequest status during cutover.
+        request.setStatus("active");
+        messagingService.processInboundMessage(replacement, "fake-client", "999998", 1001, "corr-replacement");
+        assertThat(msgLogStore).containsKey("mh-child");
+        assertThat(request.getStatus()).isEqualTo("active");
+        assertThat(request.getTaskStatus()).isEqualTo("accepted");
+    }
+
+    @Test
     void shouldAcceptAppointmentOnlyAfterReconciliation_whenLegacyConversionLooksCompleted() {
         EReferralRequest request = addEconsult();
         request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);

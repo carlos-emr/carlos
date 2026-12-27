@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.r4;
 
+import ca.uhn.fhir.rest.param.ParameterUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -485,7 +486,7 @@ public class FhirR4RestService {
                         boolean roles = "PractitionerRole".equals(resourceType);
                         int before = pendingAudits.size();
                         List<Provider> providers = searchProviders(
-                                principal, scopeCtx, safeParams, op, correlationId, roles, pendingAudits);
+                                principal, scopeCtx, safeParams, base, op, correlationId, roles, pendingAudits);
                         if (providers.isEmpty() && pendingAudits.size() > before) {
                             yield emptyDeniedPage();
                         }
@@ -1322,10 +1323,11 @@ public class FhirR4RestService {
         if (reqDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
-        String filterIdentifier = extractIdentifierValue(params.get(PARAM_IDENTIFIER));
+        String identifier = params.get(PARAM_IDENTIFIER);
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), filterIdentifier == null,
+                principal, scopeCtx, params.get(PARAM_PATIENT), identifier == null || identifier.isBlank(),
                 op, correlationId, pendingAudits);
+        String filterIdentifier = referralIdentifierValue(identifier, targetDemo != null);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
@@ -1851,21 +1853,23 @@ public class FhirR4RestService {
         queueAudit(pendingAudits, principal, demographicNo, op, OUTCOME_DENIED, correlationId, reason);
     }
 
-    /** A bare ID or relative reference is local. Absolute references must name this FHIR base. */
     private static List<EReferralRequest> findReferencedRequest(
             EReferralRequestDao requests, String reference, String fhirBaseUrl) {
+        String id = localReferenceId(reference, "ServiceRequest", fhirBaseUrl);
+        return id == null ? List.of() : requests.findByFhirServiceRequestId(id).map(List::of).orElse(List.of());
+    }
+
+    /** A bare ID or relative reference is local. Absolute references must name this FHIR base. */
+    private static String localReferenceId(String reference, String type, String fhirBaseUrl) {
         String id = reference.trim();
-        String relative = "ServiceRequest/";
+        String relative = type + "/";
         String absolute = fhirBaseUrl + "/" + relative;
         if (id.startsWith(absolute)) {
             id = id.substring(absolute.length());
         } else if (id.startsWith(relative)) {
             id = id.substring(relative.length());
         }
-        if (!id.matches(ID_REGEX)) {
-            return List.of();
-        }
-        return requests.findByFhirServiceRequestId(id).map(List::of).orElse(List.of());
+        return id.matches(ID_REGEX) ? id : null;
     }
 
     private List<Resource> searchQuestionnaires(Map<String, String> params) {
@@ -1911,6 +1915,7 @@ public class FhirR4RestService {
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params,
+            String fhirBaseUrl,
             String op,
             String correlationId,
             boolean roles,
@@ -1926,15 +1931,8 @@ public class FhirR4RestService {
         if (!params.containsKey(selector)) {
             return activeDirectory(principal, scopeCtx, op, correlationId, pendingAudits);
         }
-        String id = Objects.toString(params.get(selector), "").trim();
-        if (roles && id.contains("/")) {
-            int slash = id.lastIndexOf('/');
-            String prefix = id.substring(0, slash);
-            if (!"Practitioner".equals(prefix) && !prefix.endsWith("/Practitioner")) {
-                return List.of();
-            }
-            id = id.substring(slash + 1);
-        }
+        String raw = Objects.toString(params.get(selector), "");
+        String id = roles ? localReferenceId(raw, "Practitioner", fhirBaseUrl) : raw.trim();
         if (!isClinicalProviderId(id)) {
             return List.of();
         }
@@ -2324,15 +2322,24 @@ public class FhirR4RestService {
         auditService.recordBatch(pendingAudits);
     }
 
-    private static String extractIdentifierValue(String raw) {
+    /** Placer identifiers are opaque. Only a FHIR token delimiter and FHIR escapes have special meaning. */
+    private static String referralIdentifierValue(String raw, boolean patientBound) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        String trimmed = raw.trim();
-        int pipe = trimmed.indexOf('|');
-        String val = pipe >= 0 ? trimmed.substring(pipe + 1) : trimmed;
-        String digits = val.replaceAll("[^0-9A-Za-z._-]", "");
-        return digits.isEmpty() ? null : digits;
+        int pipe = ParameterUtil.nonEscapedIndexOf(raw, '|');
+        // Only the placer value is stored. Keep the legacy patient-bound lookup, but never
+        // use a qualifier we cannot check to select a referral across multiple charts.
+        if (pipe > 0 && !patientBound) {
+            throw new SmartProtocolException(400, "invalid_request",
+                    "System-qualified ServiceRequest identifiers require a patient filter");
+        }
+        String value = raw.substring(pipe + 1);
+        if (value.isBlank() || ParameterUtil.nonEscapedIndexOf(value, '|') >= 0
+                || ParameterUtil.nonEscapedIndexOf(raw, ',') >= 0) {
+            throw new SmartProtocolException(400, "invalid_request", "Expected one ServiceRequest identifier value");
+        }
+        return ParameterUtil.unescape(value);
     }
 
     private static String extractPatientHinValue(String raw) {

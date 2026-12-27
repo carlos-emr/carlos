@@ -294,6 +294,13 @@ class Pr7562SmartFhirRemediationUnitTest {
         Bundle srCross = rest.searchResources(userWithLaunch1001, "ServiceRequest", Map.of("identifier", "EXT-2002"), BASE_FHIR_URL, "c10");
         assertThat(srCross.getEntry()).hasSize(1);
 
+        // Neither punctuation loss nor an unverifiable issuer should match the other chart's order.
+        assertThat(rest.searchResources(userWithLaunch1001, "ServiceRequest", Map.of("identifier", "EXT-/2002"),
+                BASE_FHIR_URL, "punctuated-id").getEntry()).isEmpty();
+        assertThatThrownBy(() -> rest.searchResources(userWithLaunch1001, "ServiceRequest",
+                Map.of("identifier", "urn:clinic|EXT-2002"), BASE_FHIR_URL, "qualified-id"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+
         for (String type : List.of("Task", "Communication", "Appointment")) {
             String parameter = "Task".equals(type) ? "focus" : "based-on";
             String path = "/ServiceRequest/FAKE-sr-2002";

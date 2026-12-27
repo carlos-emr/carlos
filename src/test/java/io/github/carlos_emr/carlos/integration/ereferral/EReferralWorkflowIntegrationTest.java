@@ -60,10 +60,13 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
+import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.ServiceRequest;
+import org.hl7.fhir.r4.model.Task;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -71,6 +74,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.ImportResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
@@ -82,6 +86,42 @@ class EReferralWorkflowIntegrationTest {
     @EnableTransactionManagement(proxyTargetClass = true)
     @ImportResource("classpath:applicationContextEReferral.xml")
     static class WorkflowContext {
+    }
+
+    @Test
+    void shouldProjectRejectedTaskAsClosed_whenSearchingForItsOrderAndAppointment() throws Exception {
+        var ds = new DriverManagerDataSource(
+                "jdbc:h2:mem:rejected_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "");
+        var cfg = new Configuration().addAnnotatedClass(EReferralRequest.class)
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop");
+        cfg.getProperties().put("hibernate.connection.datasource", ds);
+        try (var keeper = ds.getConnection(); var factory = cfg.buildSessionFactory()) {
+            factory.inTransaction(session -> {
+                var requests = new EReferralRequestDao();
+                ReflectionTestUtils.setField(requests, "entityManager", session);
+                var request = new EReferralRequest();
+                request.setFhirServiceRequestId("FAKE-workflow");
+                request.setDemographicNo(1001);
+                request.setProviderNo("999998");
+                request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+                request.setStatus("rejected");
+                request.setTaskStatus("rejected");
+                request.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+                request.setLastUpdateDate(request.getCreatedAt());
+                session.persist(request);
+
+                assertThat(request.isRevoked()).isFalse();
+                assertThat(FhirR4RestResourceMapper.toFhirTask(request).getStatus()).isEqualTo(Task.TaskStatus.REJECTED);
+                assertThat(FhirR4RestResourceMapper.toFhirServiceRequest(request).getStatus())
+                        .isEqualTo(ServiceRequest.ServiceRequestStatus.REVOKED);
+                assertThat(FhirR4RestResourceMapper.toFhirAppointment(request).getStatus())
+                        .isEqualTo(Appointment.AppointmentStatus.CANCELLED);
+                assertStatusSearchMatchesRead(requests, request);
+                assertThat(requests.countActive(1001, "active", null, null, null)).isZero();
+                request.setRevoked(true);
+                assertThat(requests.countActive(1001, "revoked", null, null, null)).isZero();
+            });
+        }
     }
 
     @ParameterizedTest

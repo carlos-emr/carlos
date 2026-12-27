@@ -1321,8 +1321,15 @@ class SmartSecurityAuditRemediationUnitTest {
                 .getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("pr-999997");
         assertThat(rest.searchResources(chart, "Practitioner", Map.of("_id", "999996"), BASE_FHIR_URL, "other")
                 .getEntry()).isEmpty();
-        assertThat(rest.searchResources(chart, "PractitionerRole", Map.of("practitioner", "Practitioner/999998"),
-                BASE_FHIR_URL, "self").getTotal()).isEqualTo(1);
+        for (String reference : List.of("999998", "Practitioner/999998", BASE_FHIR_URL + "/Practitioner/999998")) {
+            assertThat(rest.searchResources(chart, "PractitionerRole", Map.of("practitioner", reference),
+                    BASE_FHIR_URL, "self").getTotal()).isEqualTo(1);
+        }
+        for (String reference : List.of("https://partner.example.test/fhir/r4/Practitioner/999998",
+                BASE_FHIR_URL + "/other/Practitioner/999998", "Patient/999998")) {
+            assertThat(rest.searchResources(chart, "PractitionerRole", Map.of("practitioner", reference),
+                    BASE_FHIR_URL, "other-practitioner", true).getEntry()).isEmpty();
+        }
         primary.setStatus("0");
         assertThat(rest.searchResources(chart, "Practitioner", Map.of(), BASE_FHIR_URL, "inactive").getTotal()).isOne();
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);

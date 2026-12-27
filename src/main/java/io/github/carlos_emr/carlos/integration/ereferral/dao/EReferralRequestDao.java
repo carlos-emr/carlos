@@ -222,12 +222,13 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             predicates.add(cb.equal(root.get("demographicNo"), demographicNo));
         }
         if (status != null) {
-            // A pending correction is projected as an on-hold ServiceRequest. Filter
-            // both storage values before either counting or applying the page offset.
+            // Match the R4 projection before counting or paging. The revoked flag above
+            // always excludes erased orders, including from a search for closed requests.
             var stored = cb.lower(cb.trim(root.<String>get("status")));
             predicates.add(switch (status) {
                 case "on-hold" -> stored.in("on-hold", "data-correction-pending");
-                case "data-correction-pending" -> cb.disjunction();
+                case "revoked" -> stored.in("revoked", "rejected");
+                case "data-correction-pending", "rejected" -> cb.disjunction();
                 default -> cb.equal(stored, status);
             });
         }
