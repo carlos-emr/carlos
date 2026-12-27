@@ -1,0 +1,120 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.prescript.data;
+
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.apache.commons.codec.digest.DigestUtils;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** The product picker, graph and explanation of missing courses share this patient-scoped selection. */
+public record MedicationTimeline(Map<String, List<Course>> products, Set<String> selected,
+                                 List<Omission> omissions, int notes) {
+    public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DAY }
+    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED }
+    public record Omission(String name, Reason reason) {}
+    public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
+                         boolean archived, String importedStatus) {}
+
+    /**
+     * A null request selects every plottable product. An empty request explicitly clears the graph.
+     * Keep the entire prescription history, including expired, discontinued and imported courses.
+     * Neither graph nor picker resolves a submitted identifier outside the patient's own chart.
+     */
+    public static MedicationTimeline load(int demographicNo, String[] requested) {
+        List<Drug> chart = SpringUtils.getBean(DrugDao.class).findByDemographicId(demographicNo);
+        var partialStarts = new HashSet<Integer>();
+        var partialWritten = new HashSet<Integer>();
+        for (PartialDate marker : SpringUtils.getBean(PartialDateDao.class).findMedicationDates(demographicNo)) {
+            Set<Integer> partial;
+            if (PartialDate.DRUGS_STARTDATE.equals(marker.getFieldName())) partial = partialStarts;
+            else if (PartialDate.DRUGS_WRITTENDATE.equals(marker.getFieldName())) partial = partialWritten;
+            else continue;
+            // Like PartialDateDao.getFormat, use the latest marker, including a cleared precision.
+            if (StringUtils.filled(marker.getFormat())) partial.add(marker.getTableId());
+            else partial.remove(marker.getTableId());
+        }
+
+        var products = new LinkedHashMap<String, List<Course>>();
+        var omissions = new ArrayList<Omission>();
+        int notes = 0;
+        for (Drug drug : chart.stream().sorted(new Drug.ComparatorIdDesc()).toList()) {
+            if (drug.isDeleted() || !Integer.valueOf(demographicNo).equals(drug.getDemographicId())) continue;
+            if (drug.isCustomNote()) {
+                notes++;
+                continue;
+            }
+            String name = UniqueMedicationList.productName(drug);
+            if (name.isBlank()) {
+                omissions.add(new Omission("", Reason.NO_NAME));
+                continue;
+            }
+            LocalDate start = drug.getStartDateUnknown() || partialStarts.contains(drug.getId())
+                    ? null : date(drug.getRxDate());
+            LocalDate end = date(drug.getEndDate());
+            Kind kind;
+            if (start != null && end != null) {
+                if (end.isBefore(start)) {
+                    omissions.add(new Omission(name, Reason.REVERSED_DATES));
+                    continue;
+                }
+                kind = start.equals(end) ? Kind.SINGLE_DAY : Kind.INTERVAL;
+            } else if (start != null) {
+                kind = Kind.START;
+                end = start;
+            } else if (end != null) {
+                kind = Kind.END;
+                start = end;
+            } else {
+                LocalDate written = partialWritten.contains(drug.getId()) ? null : date(drug.getWrittenDate());
+                if (written == null) {
+                    omissions.add(new Omission(name, Reason.NO_DATE));
+                    continue;
+                }
+                kind = Kind.WRITTEN;
+                start = end = written;
+            }
+
+            // A DIN groups renewals. Unidentified products must never be merged by name or a blank DIN.
+            String key = drug.getRegionalIdentifier();
+            if (!StringUtils.filled(key)) key = "#" + drug.getId();
+            else if (key.startsWith("#")) key = "#" + key;
+            products.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Course(drug.getId(), name,
+                    UniqueMedicationList.displayText(drug), start, end, kind, drug.isArchived(), drug.getCdsCurrentness()));
+        }
+        var selected = new LinkedHashSet<>(products.keySet());
+        if (requested != null) {
+            selected.retainAll(new HashSet<>(Arrays.asList(requested)));
+            products.forEach((key, courses) -> {
+                if (!selected.contains(key)) omissions.add(new Omission(courses.getFirst().name(), Reason.NOT_SELECTED));
+            });
+        }
+        return new MedicationTimeline(products, selected, omissions, notes);
+    }
+
+    private static LocalDate date(Date stored) {
+        if (stored == null) return null;
+        LocalDate day = Instant.ofEpochMilli(stored.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
+        return day.getYear() <= 1 ? null : day;
+    }
+
+    /** Detect a chart change between the page and the separately authorized PNG request. */
+    public String version() {
+        return DigestUtils.sha256Hex(products.toString() + selected + omissions + notes);
+    }
+}

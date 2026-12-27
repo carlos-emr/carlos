@@ -120,6 +120,18 @@ public class PartialDateDaoImpl extends AbstractDaoImpl<PartialDate> implements 
     }
 
     @Override
+    public java.util.List<PartialDate> findMedicationDates(int demographicNo) {
+        return entityManager.createQuery("""
+                select p from PartialDate p where p.tableName = :table
+                and p.tableId in (select d.id from Drug d where d.demographicId = :patient)
+                order by p.id
+                """, PartialDate.class)
+                .setParameter("table", PartialDate.DRUGS)
+                .setParameter("patient", demographicNo)
+                .getResultList();
+    }
+
+    @Override
     public PartialDate getPartialDate(Integer tableName, Integer tableId, Integer fieldName) {
 
         String sqlCommand = "select x from PartialDate x where x.tableName=?1 and x.tableId=?2 and x.fieldName=?3 order by x.id desc";

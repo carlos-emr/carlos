@@ -1,0 +1,40 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors.
+    SPDX-License-Identifier: AGPL-3.0-or-later
+--%>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline.Reason" %>
+<% if (!selected.isEmpty()) { %>
+    <p><fmt:message key="oscarRx.timeline.legend"/></p>
+<% } %>
+<% if (!timeline.omissions().isEmpty() || timeline.notes() > 0) { %>
+    <div class="rx-timeline-omissions" role="note" aria-labelledby="timelineOmissions"
+         style="margin: 0.75em 0; padding: 0.65em 1em; border-left: 4px solid #a06000; background: #fff8e8; color: #372a10">
+        <strong id="timelineOmissions"><fmt:message key="oscarRx.timeline.notGraphed"/></strong>
+        <ul style="margin: 0.35em 0 0; padding-left: 1.25em">
+            <% for (MedicationTimeline.Omission item : timeline.omissions()) { %>
+                <li>
+                    <% if (item.name().isBlank()) { %>
+                        <fmt:message key="WriteScript.msgUnknown"/>
+                    <% } else { %>
+                        <carlos:encode value='<%= item.name() %>' context="html"/>
+                    <% } %>
+                    &mdash;
+                    <% if (item.reason() == Reason.NOT_SELECTED) { %>
+                        <fmt:message key="oscarRx.timeline.notSelected"/>
+                    <% } else if (item.reason() == Reason.REVERSED_DATES) { %>
+                        <fmt:message key="oscarRx.timeline.reversedDates"/>
+                    <% } else if (item.reason() == Reason.NO_DATE) { %>
+                        <fmt:message key="oscarRx.timeline.noDate"/>
+                    <% } else { %>
+                        <fmt:message key="oscarRx.timeline.noName"/>
+                    <% } %>
+                </li>
+            <% } %>
+            <% if (timeline.notes() > 0) { %>
+                <li><fmt:message key="oscarRx.timeline.notes"><fmt:param value="<%=timeline.notes()%>"/></fmt:message></li>
+            <% } %>
+        </ul>
+    </div>
+<% } else if (products.isEmpty()) { %>
+    <p><fmt:message key="oscarRx.timeline.empty"/></p>
+<% } %>

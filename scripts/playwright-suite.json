@@ -16021,7 +16021,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned synthetic patient; Two catalogue drug rows with marker-derived 98/99 DINs and one custom drug row, inserted directly. Cleanup removes the patient's drugs and prescription rows.",
+      "fixtures": "Owned synthetic patient; Two catalogue drugs, one custom drug, a reversed interval and a note, inserted directly. Cleanup removes the patient's drugs and prescription rows.",
       "notes": "#5004: clearing every box on the medication timeline graphs nothing."
     },
     {

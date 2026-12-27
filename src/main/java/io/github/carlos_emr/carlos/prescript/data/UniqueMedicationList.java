@@ -135,14 +135,19 @@ public final class UniqueMedicationList {
     /** Text for chart views, including legacy records without written instructions. */
     public static String displayText(Drug drug) {
         if (io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) return drug.getSpecial();
-        String name = java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
-                drug.getRegionalIdentifier(), drug.getAtc())
-                .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
+        String name = productName(drug);
         String doseUnit = doseUnit(io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getCustomName()),
                 drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
         return recordedRegimen(name, drug.getDosage(), drug.getUnit(), doseUnit,
                 recordedDose(drug.getTakeMin(), drug.getTakeMax(), drug.getCdsDoseText(), doseUnit),
                 drug.getRoute(), drug.getFreqCode(), drug.isPrn());
+    }
+
+    /** Product identity without directions or note text for views that only identify a medication. */
+    static String productName(Drug drug) {
+        return java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
+                drug.getRegionalIdentifier(), drug.getAtc())
+                .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
     }
 
     /** A catalogue product's unit can describe the strength, even when its strength field is blank. */

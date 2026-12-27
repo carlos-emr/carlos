@@ -1,0 +1,35 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors.
+    SPDX-License-Identifier: AGPL-3.0-or-later
+--%>
+<ul>
+    <% for (Map.Entry<String, List<MedicationTimeline.Course>> product : products.entrySet()) { %>
+        <li>
+            <label>
+                <input type="checkbox" <% if (selected.contains(product.getKey())) { %>checked<% } %> name="drug"
+                       value="<carlos:encode value='<%= product.getKey() %>' context="htmlAttribute"/>"/>
+                <strong><carlos:encode value='<%= product.getValue().getFirst().name() %>' context="html"/></strong>
+            </label>
+            <% for (MedicationTimeline.Course course : product.getValue()) { %>
+                <div style="margin: 0.25em 0 0.5em 1.75em">
+                    <% if (course.kind() == MedicationTimeline.Kind.INTERVAL) { %>
+                        <carlos:encode value='<%= course.first().toString() %>' context="html"/>&nbsp;&ndash;&nbsp;<carlos:encode value='<%= course.last().toString() %>' context="html"/>
+                    <% } else { %>
+                        &#9679;
+                        <% if (course.kind() == MedicationTimeline.Kind.START) { %><fmt:message key="oscarRx.timeline.start"/>
+                        <% } else if (course.kind() == MedicationTimeline.Kind.END) { %><fmt:message key="oscarRx.timeline.end"/>
+                        <% } else if (course.kind() == MedicationTimeline.Kind.WRITTEN) { %><fmt:message key="oscarRx.timeline.written"/>
+                        <% } else { %><fmt:message key="oscarRx.timeline.single"/><% } %>
+                        <carlos:encode value='<%= course.first().toString() %>' context="html"/>
+                    <% } %>
+                    <% if (course.archived()) { %>
+                        &middot; <fmt:message key="carlosrx.print.archived"/>
+                    <% } else if (course.importedStatus() != null) { %>
+                        &middot; <carlos:encode value='<%= course.importedStatus() %>' context="html"/>
+                    <% } %>
+                    &middot; <carlos:encode value='<%= course.directions() %>' context="html"/>
+                </div>
+            <% } %>
+        </li>
+    <% } %>
+</ul>

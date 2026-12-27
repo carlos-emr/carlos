@@ -50,6 +50,9 @@ public interface PartialDateDao extends AbstractDao<PartialDate>, CdsExportPatie
             int patient, Long afterId, int limit);
     byte[] readCdsExportDiseaseRegistryChunk(int patient, long rowId, String column, long offset, int length);
 
+    /** Date precision for all prescriptions on one chart, ordered oldest marker first. */
+    java.util.List<PartialDate> findMedicationDates(int demographicNo);
+
     PartialDate getPartialDate(Integer tableName, Integer tableId, Integer fieldName);
 
     String getDatePartial(Date fieldDate, Integer tableName, Integer tableId, Integer fieldName);

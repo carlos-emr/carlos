@@ -69,6 +69,9 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private DrugReasonDao drugReasonDao;
 
+    @Autowired
+    private PartialDateDao partialDateDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -249,6 +252,22 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         assertThat(drugDao.findByParameter("BN", "Synthetic", DEMO_NO, "")).isEmpty();
     }
 
+
+    @Test
+    void shouldLoadOnlyThePatientsMedicationDateMarkersInUpdateOrder() {
+        Drug own = createDrug(DEMO_NO, "Product", "ATC1", false);
+        Drug other = createDrug(DEMO_NO_2, "Product", "ATC1", false);
+        drugDao.persist(own);
+        drugDao.persist(other);
+        partialDateDao.persist(new PartialDate(PartialDate.DRUGS, own.getId(), PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY));
+        partialDateDao.persist(new PartialDate(PartialDate.DRUGS, other.getId(), PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY));
+        partialDateDao.persist(new PartialDate(PartialDate.ALLERGIES, own.getId(), PartialDate.ALLERGIES_STARTDATE, PartialDate.YEARONLY));
+        partialDateDao.persist(new PartialDate(PartialDate.DRUGS, own.getId(), PartialDate.DRUGS_STARTDATE, null));
+        entityManager.flush();
+        assertThat(partialDateDao.findMedicationDates(DEMO_NO))
+                .filteredOn(date -> date.getTableId().equals(own.getId()) || date.getTableId().equals(other.getId()))
+                .extracting(PartialDate::getFormat).containsExactly(PartialDate.YEARONLY, null);
+    }
 
     private Drug createDrug(int demoNo, String brandName, String atc, boolean archived) {
         Drug drug = new Drug();

@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -641,8 +642,32 @@ public class MeasurementGraphAction22Action extends ActionSupport {
     }
 
     private MeasurementChart chartMeds(Integer demographicNo, String chartTitle, String[] drugs) {
+        String version = request.getParameter("timeline");
         return MeasurementChart.lines(chartTitle, "Days", "MEDS", new SeriesCollection())
-                .withMedications(getDrugDataSet(demographicNo, drugs));
+                .withMedications(version == null ? getDrugDataSet(demographicNo, drugs)
+                        : timelineData(demographicNo, drugs, version));
+    }
+
+    static List<Map<String, Object>> timelineData(int demographicNo, String[] drugs, String version) {
+        // The picker passes the exact checked set. No query values means the user cleared the graph.
+        var timeline = MedicationTimeline.load(demographicNo, drugs == null ? new String[0] : drugs);
+        if (!timeline.version().equals(version)) {
+            throw new IllegalArgumentException("The medication timeline changed. Reload the profile.");
+        }
+        var zone = java.time.ZoneId.systemDefault();
+        var values = new ArrayList<Map<String, Object>>();
+        int row = 0;
+        for (String key : timeline.selected()) {
+            var courses = timeline.products().get(key);
+            for (var course : courses) {
+                values.add(Map.of("row", Integer.toString(row), "name", courses.getFirst().name(),
+                        "start", course.first().atStartOfDay(zone).toInstant().toEpochMilli(),
+                        "end", course.last().atStartOfDay(zone).toInstant().toEpochMilli(),
+                        "point", course.kind() != MedicationTimeline.Kind.INTERVAL));
+            }
+            row++;
+        }
+        return values;
     }
 
     private Map<String, String> getMeasurementsExt(Integer measurementId) {

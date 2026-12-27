@@ -66,23 +66,24 @@
     Demographic demographic = dData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
 
 
-    Map<String, List<RxPrescriptionData.Prescription>> products =
-            new RxPrescriptionData().getTimelineProductsByPatient(Integer.parseInt(demographicNo));
-    Set<String> selected = new LinkedHashSet<>(products.keySet());
     // Only the first visit defaults to all products. Clearing every checkbox sends no drug values (#5004).
     boolean selectionSubmitted = "true".equals(request.getParameter("selectionSubmitted"));
+    String[] requested = null;
     if (selectionSubmitted || request.getParameterValues("drug") != null) {
-        String[] drugs = request.getParameterValues("drug");
-        selected.retainAll(drugs == null ? Collections.emptySet() : Arrays.asList(drugs));
+        requested = request.getParameterValues("drug");
+        if (requested == null) requested = new String[0];
     }
-    StringBuilder drugForGraph = new StringBuilder();
+    MedicationTimeline timeline = MedicationTimeline.load(Integer.parseInt(demographicNo), requested);
+    Map<String, List<MedicationTimeline.Course>> products = timeline.products();
+    Set<String> selected = timeline.selected();
+    StringBuilder drugForGraph = new StringBuilder("&amp;timeline=").append(timeline.version());
     for (String identifierForGraph : selected) {
-        drugForGraph.append("&drug=").append(SafeEncode.forUriComponent(identifierForGraph));
+        drugForGraph.append("&amp;drug=").append(SafeEncode.forUriComponent(identifierForGraph));
     }
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -153,32 +154,22 @@
             </script>
 
 
+            <%@ include file="/WEB-INF/jspf/rx-timeline-omissions.jspf" %>
             <fieldset>
-                <legend>Med List</legend>
+                <legend><fmt:message key="oscarrx.chartdrugprofile.medlist"/></legend>
                 <form action="<%= request.getContextPath() %>/carlosrx/ViewChartDrugProfile">
                     <input type="hidden" name="labType" value="<carlos:encode value='<%= labType %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="testName" value="<carlos:encode value='<%= testName %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="identifier" value="<carlos:encode value='<%= identifier %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="selectionSubmitted" value="true"/>
-                    <input type="submit" value="Add Meds to Graph"/>
-                    <ul>
-                        <% for (Map.Entry<String, List<RxPrescriptionData.Prescription>> product : products.entrySet()) { %>
-                        <li><label>
-                            <input type="checkbox" <%=selected.contains(product.getKey()) ? "checked" : ""%> name="drug"
-                                   value="<carlos:encode value='<%= product.getKey() %>' context="htmlAttribute"/>"/>
-                            <% for (RxPrescriptionData.Prescription drug : product.getValue()) { %>
-                                <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/><br/>
-                            <% } %>
-                        </label></li>
-                        <% } %>
-                    </ul>
-                    <input type="submit" value="Add Meds to Graph"/>
+                    <input type="submit" value="<fmt:message key="oscarrx.chartdrugprofile.btnaddmedtograph"/>"/>
+                    <%@ include file="/WEB-INF/jspf/rx-timeline-products.jspf" %>
+                    <input type="submit" value="<fmt:message key="oscarrx.chartdrugprofile.btnaddmedtograph"/>"/>
                 </form>
             </fieldset>
         </td>
     </tr>
 </table>
-<h5>Note: This tool does not chart custom drugs</h5>
 </body>
 </html>

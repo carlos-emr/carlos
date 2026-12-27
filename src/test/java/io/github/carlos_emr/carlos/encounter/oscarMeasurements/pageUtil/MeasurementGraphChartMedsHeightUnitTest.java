@@ -38,6 +38,11 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.eform.util.BrowserChartRenderer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
+import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -84,6 +89,33 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
         // The medication chart also needs the prescription read right (#6322).
         when(security.hasPrivilege(login, "_rx", "r", String.valueOf(PATIENT))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, PATIENT)).thenReturn(true);
+    }
+
+    @Test
+    void shouldDrawACustomMedicationPointAndRequireReloadIfTheReviewedCourseChanges() throws Exception {
+        var drugDao = createAndRegisterMock(DrugDao.class);
+        createAndRegisterMock(PartialDateDao.class);
+        Drug drug = new Drug();
+        drug.setId(12);
+        drug.setCustomName("Compound");
+        drug.setDemographicId(PATIENT);
+        drug.setRxDate(java.sql.Date.valueOf("2026-03-10"));
+        when(drugDao.findByDemographicId(PATIENT)).thenReturn(java.util.List.of(drug));
+        var timeline = MedicationTimeline.load(PATIENT, null);
+        request.setParameter("timeline", timeline.version());
+        request.setParameter("drug", "#12");
+        assertThat(renderedHeight()).isEqualTo(600);
+        var row = MeasurementGraphAction22Action.timelineData(PATIENT, new String[]{"#12"}, timeline.version()).getFirst();
+        assertThat(row).containsEntry("name", "Compound").containsEntry("point", true);
+        assertThat(row.get("start")).isEqualTo(row.get("end"));
+        drug.setEndDate(java.sql.Date.valueOf("2026-04-10"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MeasurementGraphAction22Action
+                .timelineData(PATIENT, new String[]{"#12"}, timeline.version())).isInstanceOf(IllegalArgumentException.class);
+        var revised = MedicationTimeline.load(PATIENT, null);
+        assertThat(MeasurementGraphAction22Action.timelineData(PATIENT, new String[]{"#12"}, revised.version())
+                .getFirst()).containsEntry("point", false);
+        var cleared = MedicationTimeline.load(PATIENT, new String[0]);
+        assertThat(MeasurementGraphAction22Action.timelineData(PATIENT, null, cleared.version())).isEmpty();
     }
 
     @ParameterizedTest(name = "{0} drugs: {1} px")

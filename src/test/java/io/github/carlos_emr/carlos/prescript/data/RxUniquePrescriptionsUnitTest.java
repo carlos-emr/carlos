@@ -24,7 +24,9 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -141,11 +143,96 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         identifiedNote.setRegionalIdentifier("99000007");
 
         assertThat(uniqueIds(note, imported, custom, archived, first, second, identifiedNote)).contains(1, 2);
-        var products = data.getTimelineProductsByPatient(1001);
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
 
-        assertThat(products).containsOnlyKeys("99000005");
-        assertThat(products.get("99000005")).extracting(RxPrescriptionData.Prescription::getDrugId)
+        assertThat(timeline.products()).containsOnlyKeys("99000005", "99000004", "99000003", "#2");
+        assertThat(timeline.selected()).containsExactlyElementsOf(timeline.products().keySet());
+        assertThat(timeline.products().get("99000005")).extracting(MedicationTimeline.Course::id)
                 .containsExactly(6, 5);
+        assertThat(timeline.notes()).isEqualTo(2);
+        assertThat(timeline.omissions()).isEmpty();
+    }
+
+    @Test
+    void shouldGraphEachDatedCustomProductSeparatelyAndDistinguishUncheckedRowsFromMissingDates() {
+        Drug first = drug(1, "Compound");
+        Drug second = drug(2, "Compound");
+        Drug suspended = drug(3, "Imported history");
+        suspended.setCdsCurrentness("SUSPENDED");
+        suspended.setRegionalIdentifier("99000003");
+        Drug deleted = drug(4, "Deleted");
+        deleted.setArchived(true);
+        deleted.setArchivedReason(Drug.DELETED);
+        Drug undated = drug(5, "Undated");
+        undated.setRxDate(null);
+        undated.setEndDate(null);
+        undated.setWrittenDate(null);
+        Drug other = drug(6, "Other chart");
+        other.setDemographicId(1002);
+        Drug invalid = drug(7, "Invalid");
+        invalid.setEndDate(daysFromToday(-90));
+        Drug unnamed = drug(8, "Unnamed");
+        unnamed.setBrandName(null);
+        unnamed.setCustomName(null);
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(first, second, suspended, deleted, undated, other, invalid, unnamed));
+
+        var filtered = MedicationTimeline.load(1001, new String[]{"#1", "#1", "99000003", "#6", "unknown"});
+        assertThat(filtered.products()).containsOnlyKeys("#1", "#2", "99000003");
+        assertThat(filtered.selected()).containsExactly("99000003", "#1");
+        assertThat(filtered.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Compound", MedicationTimeline.Reason.NOT_SELECTED),
+                new MedicationTimeline.Omission("Undated", MedicationTimeline.Reason.NO_DATE),
+                new MedicationTimeline.Omission("Invalid", MedicationTimeline.Reason.REVERSED_DATES),
+                new MedicationTimeline.Omission("", MedicationTimeline.Reason.NO_NAME));
+        assertThat(filtered.notes()).isZero();
+        var cleared = MedicationTimeline.load(1001, new String[0]);
+        assertThat(cleared.products().keySet()).isEqualTo(filtered.products().keySet());
+        assertThat(cleared.selected()).isEmpty();
+        assertThat(cleared.omissions()).hasSize(6);
+        assertThat(cleared.version()).isNotEqualTo(filtered.version());
+    }
+
+    @Test
+    void shouldOnlyPlotKnownDatesAndNeverExtendAnUnknownCourseToToday() {
+        Drug start = drug(1, "Open duration");
+        start.setEndDate(null);
+        Drug end = drug(2, "Unknown start");
+        end.setStartDateUnknown(true);
+        Drug written = drug(3, "Partial start");
+        written.setEndDate(null);
+        written.setWrittenDate(daysFromToday(-55));
+        Drug uncertain = drug(4, "Year only");
+        uncertain.setRxDate(null);
+        uncertain.setEndDate(null);
+        Drug singleDay = drug(5, "One day");
+        singleDay.setEndDate(singleDay.getRxDate());
+        singleDay.setRegionalIdentifier("#1");
+        Drug sentinel = drug(6, "Missing date");
+        sentinel.setRxDate(Date.valueOf("0001-01-01"));
+        sentinel.setWrittenDate(null);
+        sentinel.setEndDate(null);
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(1001)).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 3, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH),
+                new PartialDate(PartialDate.DRUGS, 4, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY),
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY),
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, null)));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDay, sentinel));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products().get("#1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(timeline.products().get("#2").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        var issued = timeline.products().get("#3").getFirst();
+        assertThat(issued.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(issued.first()).isEqualTo(TODAY.minusDays(55));
+        assertThat(timeline.products().get("##1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DAY);
+        assertThat(timeline.products().values()).allSatisfy(courses -> assertThat(courses)
+                .allSatisfy(course -> assertThat(course.first()).isEqualTo(course.last())));
+        assertThat(timeline.omissions()).extracting(MedicationTimeline.Omission::name)
+                .containsExactlyInAnyOrder("Year only", "Missing date");
     }
 
     @ParameterizedTest

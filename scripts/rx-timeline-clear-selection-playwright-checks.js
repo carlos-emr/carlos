@@ -6,11 +6,11 @@
 // (rx/ViewChartDrugProfile, chartDrugProfile.jsp) ▸ tick/untick products ▸ Add Meds to Graph.
 // An unticked checkbox submits nothing, and the page used to treat "no drug parameter" as a first
 // visit, so clearing every box graphed and re-ticked every product. Now:
-//   1. the first visit ticks and graphs both catalogue products, and lists no custom drug;
+//   1. the first visit graphs catalogue and custom products and explains any unplottable rows;
 //   2. a submitted selection of one product graphs and ticks only that one;
 //   3. clearing every box leaves an empty graph and no ticked product.
-// No clinical record changes. Fixtures: the owned FAKE- patient and three drug rows inserted directly
-// (two catalogue products with marker-derived DINs, one custom drug). Cleanup removes the patient's
+// No clinical record changes. Fixtures: the owned FAKE- patient and five drug rows inserted directly
+// (two products with DINs, one custom drug, a reversed interval and a note). Cleanup removes the patient's
 // drugs and prescription rows and asserts none remain.
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -34,6 +34,7 @@ async function readTimeline(page) {
     return img && img.complete && img.naturalWidth > 0;
   });
   return page.evaluate(() => ({
+    omitted: document.querySelector('.rx-timeline-omissions')?.textContent || '',
     checked: [...document.querySelectorAll('input[type="checkbox"][name="drug"]')].filter(box => box.checked).map(box => box.value).sort(),
     offered: [...document.querySelectorAll('input[type="checkbox"][name="drug"]')].map(box => box.value).sort(),
     graphed: new URL(document.querySelector('img[src*="method=ChartMeds"]').src).searchParams.getAll('drug').sort(),
@@ -57,26 +58,37 @@ async function workflow(s) {
   const dinB = `98${digits}`;
   insertDrug(sql, provider, patient, { brand: `${marker} PRODUCT A`, din: dinA });
   insertDrug(sql, provider, patient, { brand: `${marker} PRODUCT B`, din: dinB });
-  insertDrug(sql, provider, patient, { custom: `${marker} CUSTOM` });
+  const custom = insertDrug(sql, provider, patient, { custom: `${marker} CUSTOM` });
+  const reversed = insertDrug(sql, provider, patient, { brand: `${marker} REVERSED` });
+  const note = insertDrug(sql, provider, patient, { custom: `${marker} NOTE` });
+  sql.execute(`UPDATE drugs SET end_date=DATE_SUB(CURDATE(),INTERVAL 90 DAY) WHERE drugid=${reversed} AND demographic_no=${patient};
+    UPDATE drugs SET custom_note=1,customName=NULL,special='Private note text' WHERE drugid=${note} AND demographic_no=${patient}`);
   const records = () => sql.value(`SELECT GROUP_CONCAT(CONCAT(drugid,':',archived,':',lastUpdateDate) ORDER BY drugid)
     FROM drugs WHERE demographic_no=${patient}`);
   const before = records();
   const page = await s.context.newPage();
   await h.gotoApp(page, s.config.baseUrl, `/rx/ViewChartDrugProfile?demographic_no=${patient}`);
   await h.assertNotErrorPage(page, 'medication timeline');
-  const both = [dinA, dinB].sort();
+  const offered = [dinA, dinB, `#${custom}`].sort();
 
-  await s.step('the first visit graphs every catalogue product and offers no custom drug', async () => {
+  await s.step('the first visit graphs every dated product and explains missing entries', async () => {
     const shown = await readTimeline(page);
-    h.assert(JSON.stringify(shown.offered) === JSON.stringify(both), `The Med List offers ${JSON.stringify(shown.offered)}`);
-    h.assert(JSON.stringify(shown.checked) === JSON.stringify(both) && JSON.stringify(shown.graphed) === JSON.stringify(both),
+    h.assert(shown.omitted.includes(`${marker} REVERSED`) && shown.omitted.includes('End date precedes start date'),
+      'The reversed period is missing its explanation');
+    h.assert(shown.omitted.includes('Chart notes omitted (1)') && !shown.omitted.includes('Private note text'),
+      'Notes need a count without the note content');
+    h.assert(JSON.stringify(shown.offered) === JSON.stringify(offered), `The Med List offers ${JSON.stringify(shown.offered)}`);
+    h.assert(JSON.stringify(shown.checked) === JSON.stringify(offered) && JSON.stringify(shown.graphed) === JSON.stringify(offered),
       `The first visit ticks ${JSON.stringify(shown.checked)} and graphs ${JSON.stringify(shown.graphed)}`);
   });
 
   await s.step('reducing the selection to one product graphs only that product', async () => {
     await page.locator(`input[name="drug"][value="${dinB}"]`).uncheck();
+    await page.locator(`input[name="drug"][value="#${custom}"]`).uncheck();
     await submit(page);
     const shown = await readTimeline(page);
+    h.assert(shown.omitted.includes(`${marker} CUSTOM`) && shown.omitted.includes('Not selected'),
+      'A deliberately unchecked product must stay visible');
     h.assert(JSON.stringify(shown.checked) === JSON.stringify([dinA]) && JSON.stringify(shown.graphed) === JSON.stringify([dinA]),
       `One product ticks ${JSON.stringify(shown.checked)} and graphs ${JSON.stringify(shown.graphed)}`);
   });
@@ -87,7 +99,7 @@ async function workflow(s) {
     const shown = await readTimeline(page);
     h.assert(shown.checked.length === 0 && shown.graphed.length === 0,
       `Clearing every box ticks ${JSON.stringify(shown.checked)} and graphs ${JSON.stringify(shown.graphed)}`);
-    h.assert(JSON.stringify(shown.offered) === JSON.stringify(both), 'Clearing the selection changed which products are offered');
+    h.assert(JSON.stringify(shown.offered) === JSON.stringify(offered), 'Clearing the selection changed which products are offered');
     h.assert(records() === before, 'Using the timeline changed a medication record');
   });
 }
