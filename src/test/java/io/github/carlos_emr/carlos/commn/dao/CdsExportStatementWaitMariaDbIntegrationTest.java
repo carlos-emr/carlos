@@ -517,6 +517,15 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
 
     @Test
     void shouldRetryAfterDeliberateAbort_whenJpaRollsBackTheRetiredLease() {
+        verifyRetryAfterAbort(false);
+    }
+
+    @Test
+    void shouldRetryAfterDeliberateAbort_whenRestorationFailsDuringTimeoutRollback() {
+        verifyRetryAfterAbort(true);
+    }
+
+    private void verifyRetryAfterAbort(boolean timeout) {
         var refuseRestore = new java.util.concurrent.atomic.AtomicBoolean();
         open(60_000, pool -> new DelegatingDataSource(pool) {
             @Override
@@ -533,8 +542,13 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
         });
         var sendings = new int[1];
         CdsExportStatementWaitReadSupport.writing(writes(), status -> {
-            if (++sendings[0] == 1) refuseRestore.set(true);
-            return em.createNativeQuery("insert into journal values ('checkpoint')").executeUpdate();
+            int inserted = em.createNativeQuery("insert into journal values ('checkpoint')").executeUpdate();
+            if (++sendings[0] == 1) {
+                refuseRestore.set(true);
+                if (timeout) em.createNativeQuery("set statement max_statement_time=0.05 for select sleep(1)")
+                        .getSingleResult();
+            }
+            return inserted;
         });
         assertThat(sendings[0]).isEqualTo(2);
         assertThat(count("journal")).isEqualTo(1);

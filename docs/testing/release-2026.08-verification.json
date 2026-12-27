@@ -5001,6 +5001,11 @@
               "check": "java-cds-transfer-export"
             },
             {
+              "name": "shouldRetryAfterDeliberateAbort_whenRestorationFailsDuringTimeoutRollback",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldRetryAfterDeliberateAbort_whenJpaRollsBackTheRetiredLease",
               "container": "",
               "check": "java-cds-transfer-export"

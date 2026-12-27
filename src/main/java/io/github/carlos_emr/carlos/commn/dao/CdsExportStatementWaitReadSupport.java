@@ -410,9 +410,14 @@ public final class CdsExportStatementWaitReadSupport {
                 return transactions.execute(
                         status -> {
                             arm();
-                            T value = work.doInTransaction(status);
-                            settle(unit);
-                            return value;
+                            try {
+                                T value = work.doInTransaction(status);
+                                settle(unit);
+                                return value;
+                            } catch (RuntimeException failed) {
+                                unit.beforeRollback = failed;
+                                throw failed;
+                            }
                         });
             } catch (RuntimeException failed) {
                 if (unit.lost)
@@ -421,10 +426,10 @@ public final class CdsExportStatementWaitReadSupport {
                 // Settled: the failure is the commit's own, whose outcome only the caller can
                 // establish. Otherwise only a failure the server made is a reason to send again.
                 if (unit.settled) throw failed;
-                // JPA can replace Resend with a rollback failure on the lease we just aborted.
-                // Only our own pre-commit abort explains that closed connection.
-                if (!unit.abortedBeforeCommit && !CdsStatementTimeouts.retryableWrite(failed, unit.expired))
-                    throw failed;
+                // JPA can replace the original failure with a rollback error on the lease
+                // we just aborted. Still reject a disconnect that preceded that abort.
+                var cause = unit.abortedBeforeCommit && unit.beforeRollback != null ? unit.beforeRollback : failed;
+                if (!CdsStatementTimeouts.retryableWrite(cause, unit.expired)) throw failed;
             } finally {
                 if (previous == null) UNIT.remove();
                 else UNIT.set(previous);
@@ -532,6 +537,7 @@ public final class CdsExportStatementWaitReadSupport {
 
         /** We deliberately aborted the write because its deadline could not be restored. */
         private boolean abortedBeforeCommit;
+        private RuntimeException beforeRollback;
 
         /** A write unit's work returned and every statement of it was answered: only the commit is left. */
         private boolean settled;
@@ -646,7 +652,7 @@ public final class CdsExportStatementWaitReadSupport {
                 set.execute();
             } catch (SQLException | RuntimeException failed) {
                 if (lost(connection, failed)) unit.lost = true;
-                abort(connection);
+                unit.abortedBeforeCommit = abort(connection);
             }
         }
 
