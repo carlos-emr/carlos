@@ -551,13 +551,24 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         builder.inlineConsentOverride(licence, licenceType, risk, basis, request.getParameter("consentReason"));
     }
 
+    /** Only mark a match when the chart that would receive the import also permits it. */
+    private Set<PatientSnapshot> matchedPatients(List<OlisNormalizedReport> reports, Demographic chart) {
+        if (chart == null || reports.isEmpty()) return Set.of();
+        int open = chart.getDemographicNo();
+        int remaining = patientResolver.remainingChart(open);
+        Demographic destination = remaining == open ? chart : demographicDao.getDemographicById(remaining);
+        if (destination == null) return Set.of();
+        Predicate<PatientSnapshot> conflicts = patientResolver.conflictsWithCardHistory(open);
+        return reports.stream().map(OlisNormalizedReport::patient)
+                .filter(patient -> OlisPatientIdentity.compare(chart, patient).matched())
+                .filter(patient -> remaining == open
+                        || !OlisPatientIdentity.compare(destination, patient).namesAnotherPatient())
+                .filter(conflicts.negate()).collect(Collectors.toSet());
+    }
+
     private List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports, Demographic chart) {
         List<Map<String, Object>> out = new ArrayList<>(reports.size());
-        Predicate<PatientSnapshot> conflicts = chart == null
-                ? patient -> false : patientResolver.conflictsWithCardHistory(chart.getDemographicNo());
-        Set<PatientSnapshot> matched = reports.stream().map(OlisNormalizedReport::patient)
-                .filter(patient -> OlisPatientIdentity.compare(chart, patient).matched())
-                .filter(conflicts.negate()).collect(Collectors.toSet());
+        Set<PatientSnapshot> matched = matchedPatients(reports, chart);
         List<OlisNormalizedReport> ofThisPatient = reports.stream()
                 .filter(report -> matched.contains(report.patient())).toList();
         List<OlisNormalizedReport> fromLaboratory = ofThisPatient.isEmpty() ? List.of()

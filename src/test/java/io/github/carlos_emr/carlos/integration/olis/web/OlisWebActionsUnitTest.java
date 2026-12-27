@@ -1043,6 +1043,30 @@ class OlisWebActionsUnitTest {
         verifyNoInteractions(ingestion);
     }
 
+    @ParameterizedTest
+    @CsvSource({"F, 14, true", "F, 15, false", "M, 14, false", "MISSING, 14, false"})
+    void shouldCheckTheFilingChartBeforeMarkingAMatch_whenTheOpenChartWasMerged(
+            String sex, String day, boolean expected) throws Exception {
+        var link = new DemographicMerged();
+        link.setDemographicNo(1001);
+        link.setMergedTo(1002);
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of(link));
+        if (!"MISSING".equals(sex)) {
+            Demographic remaining = fakePatient();
+            remaining.setDemographicNo(1002);
+            remaining.setSex(sex);
+            remaining.setDateOfBirth(day);
+            when(demographicDao.getDemographicById(1002)).thenReturn(remaining);
+        }
+        when(ingestion.findReceivedFromLaboratory(any(), eq(1001))).thenAnswer(asked -> asked.getArgument(0));
+
+        JsonNode sent = reportSentFor(fakePatient(), "female");
+
+        assertThat(sent.at("/patient/matched").asBoolean(!expected)).isEqualTo(expected);
+        assertThat(sent.path("receivedFromLaboratory").asBoolean(!expected)).isEqualTo(expected);
+        if (!expected) verifyNoInteractions(ingestion);
+    }
+
     private void mergePreviousBcCard() {
         var link = new DemographicMerged();
         link.setDemographicNo(1002);
