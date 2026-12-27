@@ -40,6 +40,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import java.util.ArrayList;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -100,7 +101,7 @@ public class MDSHandler implements MessageHandler {
 
         } catch (Exception e) {
             MessageUploader.clean(fileId);
-            logger.error("Could not parse message", e);
+            logger.error("Could not parse message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
 

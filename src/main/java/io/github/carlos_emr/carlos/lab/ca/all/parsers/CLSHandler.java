@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
@@ -257,7 +258,7 @@ public class CLSHandler implements MessageHandler {
 
     public String getOBXResult(int i, int j) {
         try {
-            return (getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
         } catch (Exception e) {
             return ("");
         }
@@ -449,7 +450,7 @@ public class CLSHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             return ("");
         }
@@ -458,6 +459,10 @@ public class CLSHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
@@ -638,6 +643,7 @@ public class CLSHandler implements MessageHandler {
 
     protected String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

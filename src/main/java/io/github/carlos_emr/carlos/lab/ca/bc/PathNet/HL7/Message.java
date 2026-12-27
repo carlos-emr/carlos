@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.MSH;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PID;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 public class Message {
@@ -130,10 +131,10 @@ public class Message {
 
     /**
      * Routes the message to its ordering and copied-to providers, or to provider "0" (unclaimed)
-     * when the OBR is missing or names no known provider. Those are data conditions: the lab must
-     * still be stored so it reaches the unclaimed inbox. Nothing is caught, so a failed lookup or
-     * routing write propagates and the caller's transaction rolls the message back rather than
-     * committing it unrouted or routed to the fallback instead of its provider.
+     * when the OBR is missing or names no known provider whose inbox someone opens. Those are data
+     * conditions: the lab must still be stored so it reaches the unclaimed inbox. Nothing is caught,
+     * so a failed lookup or routing write propagates and the caller's transaction rolls the message
+     * back rather than committing it unrouted or routed to the fallback instead of its provider.
      */
     public void linkToProvider(int parent, int id) {
         List<String> providers = resolveProviders(id);
@@ -154,6 +155,8 @@ public class Message {
 
     // The ordering provider first, then each result-copies-to provider, resolved from the ministry
     // number in the first component. A blank or unknown number is skipped, not routed to "".
+    // As for other uploaded labs, a deactivated provider counts only when a forwarding rule leads
+    // from them to an active one: nobody opens the inbox of a retired account.
     private List<String> resolveProviders(int pidId) {
         List<String> providers = new ArrayList<>();
         List<Hl7Obr> obrs = SpringUtils.getBean(Hl7ObrDao.class).findByPid(pidId);
@@ -161,38 +164,41 @@ public class Message {
             return providers;
         }
         Hl7Obr obr = obrs.get(0);
-        addResolvedProvider(providers, obr.getOrderingProvider());
+        addResolvedProviders(providers, obr.getOrderingProvider());
         if (obr.getResultCopiesTo() != null) {
             for (String copiedTo : obr.getResultCopiesTo().split("~")) {
-                addResolvedProvider(providers, copiedTo);
+                addResolvedProviders(providers, copiedTo);
             }
         }
+        MrpRoutingService mrpRouting = SpringUtils.getBean(MrpRoutingService.class);
+        providers.removeIf(providerNo -> !mrpRouting.reachesActiveInbox(providerNo, "BCP"));
         return providers;
     }
 
-    private void addResolvedProvider(List<String> providers, String hl7Provider) {
+    private void addResolvedProviders(List<String> providers, String hl7Provider) {
         if (hl7Provider == null || hl7Provider.isBlank()) {
             return;
         }
         // "^DR SMITH" names no ministry number; the provider lookup rejects a blank one, which
-        // would roll the lab back instead of sending it to the unclaimed inbox.
+        // would roll the lab back instead of sending it to the unclaimed inbox. The lookup compares
+        // with LIKE, so a wildcard would name every provider.
         String ministryNo = hl7Provider.split("\\^", -1)[0].trim();
-        if (ministryNo.isEmpty()) {
+        if (ministryNo.isEmpty() || ministryNo.contains("%") || ministryNo.contains("_")) {
             return;
         }
-        String providerNo = getProviderNoFromBillingNo(ministryNo);
-        if (!providerNo.isEmpty() && !providers.contains(providerNo)) {
-            providers.add(providerNo);
+        for (String providerNo : getProviderNosFromBillingNo(ministryNo)) {
+            if (!providers.contains(providerNo)) {
+                providers.add(providerNo);
+            }
         }
     }
 
-    public String getProviderNoFromBillingNo(String providerMinistryNo) {
+    // One doctor can have two provider records, an old and a current one, with the same number.
+    private List<String> getProviderNosFromBillingNo(String providerMinistryNo) {
         ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
         List<Provider> providers = dao.getBillableProvidersByOHIPNo(providerMinistryNo);
-        if (providers.isEmpty()) {
-            return "";
-        }
-        return providers.get(0).getProviderNo();
+        // The lookup answers null when nobody has the number.
+        return providers == null ? List.of() : providers.stream().map(Provider::getProviderNo).toList();
     }
 
     ////

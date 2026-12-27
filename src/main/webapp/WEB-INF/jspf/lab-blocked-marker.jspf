@@ -1,0 +1,9 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+--%>
+<%--
+    The consent mark behind the value of a result that the patient has blocked, as the full lab viewer
+    (labDisplay.jsp) shows it. Statically included in every value cell of labDisplayAjax.jsp; reads the
+    page's handler and its loop counters j (request) and k (result).
+--%><% if (handler.isTestResultBlocked(j, k)) { %> <a href="#" onclick="return false;" title="Do Not Disclose Without Explicit Patient Consent">(BLOCKED)</a><% } %>
