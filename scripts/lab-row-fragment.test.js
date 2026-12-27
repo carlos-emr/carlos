@@ -113,7 +113,7 @@ test('the injected lab row uses delegated carlos-tooltip attributes and renders 
   const hdr = el.querySelector('.carlos-tooltip-header');
   const bdy = el.querySelector('.carlos-tooltip-body');
   assert.equal(hdr.textContent, '137 <i data-xp="1">q</i>');
-  assert.equal(hdr.children.length, 0);
+  assert.equal(hdr.children.filter(c => c.nodeType === 1).length, 0);
   assert.equal(bdy.textContent, `g/L 120 - 160O'Brien says "hi" & [ok]`);
   assert.equal(bdy.children[0].children.filter(c => c.tagName === 'BR').length, 1);
   assert.equal(bdy.children[0].children.filter(c => c.tagName === 'I').length, 0);

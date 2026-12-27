@@ -30,6 +30,7 @@ const test = require('node:test');
 const colourPicker = require('../src/main/webapp/share/javascript/carlos-colour-picker.js');
 const tooltip = require('../src/main/webapp/share/javascript/carlos-tooltip.js');
 const hoverLayer = require('../src/main/webapp/share/javascript/carlos-hover-layer.js');
+const { hasCssDeclaration } = require('./popup-opener-colour-picker-playwright-checks.js');
 
 const WEBAPP = path.join(__dirname, '../src/main/webapp');
 
@@ -175,6 +176,7 @@ function createTestDocument() {
             for (const fn of winListeners.get(type) || []) fn(event);
         },
     };
+    doc.defaultView = win;
     head.ownerDocument = doc;
     body.ownerDocument = doc;
     return { doc, win, makeElement };
@@ -335,4 +337,161 @@ test('CarlosHoverLayer replaces mouseover.js safely with entity decoding, px uni
 
     doc.dispatch('keydown', { key: 'Escape' });
     assert.equal(layer.hidden, true);
+});
+
+test('CarlosColourPicker commits fallback colour on picker close without input/change, while preserving cancel and plain blur', () => {
+    // 1. Plain focus/blur (tabbing past swatch) must preserve legacy named colour.
+    const env1 = createTestDocument();
+    const swatch1 = env1.doc.createElement('input');
+    swatch1.type = 'color';
+    const field1 = env1.doc.createElement('input');
+    field1.value = 'ivory';
+    const preview1 = env1.doc.createElement('div');
+    const seen1 = [];
+    colourPicker.bind({
+        swatch: swatch1,
+        field: field1,
+        preview: preview1,
+        fallbackSwatch: '#ffffff',
+        onChange: (val) => seen1.push(val),
+    });
+    swatch1.dispatch('focus');
+    swatch1.dispatch('blur');
+    assert.equal(field1.value, 'ivory', 'plain blur without activating picker must not overwrite ivory');
+    assert.deepEqual(seen1, []);
+
+    // 2. Activating picker and cancelling via cancel event or Escape preserves ivory.
+    swatch1.dispatch('click');
+    swatch1.dispatch('cancel');
+    swatch1.dispatch('blur');
+    assert.equal(field1.value, 'ivory', 'cancel event must preserve legacy named colour');
+    swatch1.dispatch('click');
+    swatch1.dispatch('keydown', { key: 'Escape' });
+    swatch1.dispatch('blur');
+    assert.equal(field1.value, 'ivory', 'Escape dismissal must preserve legacy named colour');
+    assert.deepEqual(seen1, []);
+
+    // 3. Activating picker and closing via blur with fallback colour selected commits #FFFFFF.
+    swatch1.dispatch('click');
+    swatch1.dispatch('blur');
+    assert.equal(field1.value, '#FFFFFF');
+    assert.equal(preview1.style.backgroundColor, '#FFFFFF');
+    assert.deepEqual(seen1, ['#FFFFFF']);
+
+    // 4. Activating picker and closing an OS modal dialog (window blur -> focus) commits #FFFFFF.
+    const env2 = createTestDocument();
+    const swatch2 = env2.doc.createElement('input');
+    swatch2.type = 'color';
+    const field2 = env2.doc.createElement('input');
+    field2.value = 'ivory';
+    const seen2 = [];
+    colourPicker.bind({
+        swatch: swatch2,
+        field: field2,
+        fallbackSwatch: '#ffffff',
+        onChange: (val) => seen2.push(val),
+    });
+    swatch2.dispatch('click');
+    env2.win.dispatch('blur');
+    env2.win.dispatch('focus');
+    assert.equal(field2.value, '#FFFFFF');
+    assert.deepEqual(seen2, ['#FFFFFF']);
+
+    // 5. Submitting the form after activating picker with fallback colour commits #FFFFFF before submit.
+    const env3 = createTestDocument();
+    const form3 = env3.doc.createElement('form');
+    const swatch3 = env3.doc.createElement('input');
+    swatch3.type = 'color';
+    swatch3.form = form3;
+    const field3 = env3.doc.createElement('input');
+    field3.value = '';
+    colourPicker.bind({ swatch: swatch3, field: field3, fallbackSwatch: '#ffffff' });
+    swatch3.dispatch('click');
+    form3.dispatch('submit');
+    assert.equal(field3.value, '#FFFFFF');
+
+    // 6. Picking a different colour clears pending fallback so subsequent blur does not double-fire onChange.
+    const env4 = createTestDocument();
+    const swatch4 = env4.doc.createElement('input');
+    swatch4.type = 'color';
+    const field4 = env4.doc.createElement('input');
+    field4.value = 'ivory';
+    const seen4 = [];
+    colourPicker.bind({
+        swatch: swatch4,
+        field: field4,
+        fallbackSwatch: '#ffffff',
+        onChange: (val) => seen4.push(val),
+    });
+    swatch4.dispatch('click');
+    swatch4.value = '#1248ab';
+    swatch4.dispatch('input');
+    swatch4.dispatch('blur');
+    assert.equal(field4.value, '#1248AB');
+    assert.deepEqual(seen4, ['#1248AB']);
+});
+
+test('CarlosTooltip keeps focus-triggered tooltips visible on pointer leave and renders multiline headers safely', () => {
+    const { doc, win } = createTestDocument();
+    tooltip.install(doc, win);
+
+    const triggerA = doc.createElement('button');
+    triggerA.setAttribute('data-carlos-tooltip-header', 'Final\n11Sep2026 <b>raw</b>');
+    triggerA.setAttribute('data-carlos-tooltip-body', 'Result A');
+    const triggerB = doc.createElement('button');
+    triggerB.setAttribute('data-carlos-tooltip-header', 'Trigger B');
+    const nonTrigger = doc.createElement('div');
+    doc.body.appendChild(triggerA);
+    doc.body.appendChild(triggerB);
+    doc.body.appendChild(nonTrigger);
+
+    // Focus triggerA -> multiline header rendered via text nodes + <br>, never HTML.
+    doc.dispatch('focusin', { target: triggerA });
+    const tip = tooltip.getTooltipElement();
+    assert.equal(tip.hidden, false);
+    const header = tip.querySelector('.carlos-tooltip-header');
+    assert.equal(header.children.length, 3);
+    assert.equal(header.children[0].textContent, 'Final');
+    assert.equal(header.children[1].tagName, 'BR');
+    assert.equal(header.children[2].textContent, '11Sep2026 <b>raw</b>');
+
+    // Pointer leaves triggerA for a non-trigger element -> tooltip stays visible because triggerA is focused.
+    doc.dispatch('mouseover', { target: triggerA, clientX: 50, clientY: 50 });
+    doc.dispatch('mouseout', { target: triggerA, relatedTarget: nonTrigger, clientX: 60, clientY: 60 });
+    assert.equal(tip.hidden, false);
+    assert.equal(triggerA.getAttribute('aria-describedby'), tooltip.TOOLTIP_ID);
+
+    // Moving mouse over a non-trigger element keeps focused tooltip visible.
+    doc.dispatch('mouseover', { target: nonTrigger, clientX: 100, clientY: 100 });
+    assert.equal(tip.hidden, false);
+
+    // Hovering triggerB switches to triggerB; leaving triggerB restores focused triggerA.
+    doc.dispatch('mouseover', { target: triggerB, clientX: 120, clientY: 120 });
+    assert.equal(header.textContent, 'Trigger B');
+    doc.dispatch('mouseout', { target: triggerB, relatedTarget: nonTrigger, clientX: 130, clientY: 130 });
+    assert.equal(tip.hidden, false);
+    assert.equal(triggerA.getAttribute('aria-describedby'), tooltip.TOOLTIP_ID);
+
+    // Blurring triggerA while pointer is hovered on triggerA keeps tooltip visible until pointer leaves.
+    doc.dispatch('mouseover', { target: triggerA, clientX: 55, clientY: 55 });
+    doc.dispatch('focusout', { target: triggerA, relatedTarget: nonTrigger });
+    assert.equal(tip.hidden, false);
+    doc.dispatch('mouseout', { target: triggerA, relatedTarget: nonTrigger, clientX: 65, clientY: 65 });
+    assert.equal(tip.hidden, true);
+
+    // Escape explicitly dismisses a focus-owned tooltip and subsequent pointer moves over non-triggers do not re-show it.
+    doc.dispatch('focusin', { target: triggerA });
+    assert.equal(tip.hidden, false);
+    doc.dispatch('keydown', { key: 'Escape' });
+    assert.equal(tip.hidden, true);
+    doc.dispatch('mouseover', { target: nonTrigger, clientX: 90, clientY: 90 });
+    assert.equal(tip.hidden, true);
+});
+
+test('hasCssDeclaration matches complete CSS property boundaries without matching background-color for color', () => {
+    assert.equal(hasCssDeclaration('background-color:#1248AB;', 'color', '#1248AB'), false);
+    assert.equal(hasCssDeclaration('color:#1248AB;', 'color', '#1248AB'), true);
+    assert.equal(hasCssDeclaration('font-weight:bold; color: #1248ab; background-color:#F0E8D0;', 'color', '#1248AB'), true);
+    assert.equal(hasCssDeclaration('color:#1248AB;background-color:#F0E8D0;', 'background-color', '#F0E8D0'), true);
+    assert.equal(hasCssDeclaration('color:#1248AB;', 'background-color', '#1248AB'), false);
 });

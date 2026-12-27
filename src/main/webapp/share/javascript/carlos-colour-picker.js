@@ -38,7 +38,7 @@
         if (typeof value !== 'string') {
             return null;
         }
-        var match = HEX_PATTERN.exec(value.trim());
+        var match = value.trim().match(HEX_PATTERN);
         if (!match) {
             return null;
         }
@@ -62,7 +62,7 @@
         if (typeof value !== 'string') {
             return null;
         }
-        var match = HEX_PATTERN.exec(value.trim());
+        var match = value.trim().match(HEX_PATTERN);
         if (!match) {
             return null;
         }
@@ -118,6 +118,10 @@
      *
      * Opening a form with an empty or legacy named colour preserves the backing
      * input value verbatim while showing fallbackSwatch on the native swatch.
+     * If the user activates the picker and closes it with the fallback colour
+     * still selected (where browsers such as Chromium may not dispatch input or
+     * change events), the fallback colour is committed to the backing field
+     * unless the picker was explicitly cancelled.
      *
      * @param {Object} options
      * @param {HTMLInputElement} options.swatch Native <input type="color"> element
@@ -138,8 +142,22 @@
         var fallbackSwatch = normalizeHex(options.fallbackSwatch) || '#ffffff';
         var fallbackPreview = options.fallbackPreview;
         var onChange = typeof options.onChange === 'function' ? options.onChange : null;
+        var pickerPendingFallback = false;
+        var windowBlurredDuringPick = false;
+
+        function fieldMatchesSwatch() {
+            var fieldHex = normalizeHex(field.value);
+            var swatchHex = normalizeHex(swatch.value);
+            return fieldHex !== null && fieldHex === swatchHex;
+        }
+
+        function cancelFallbackPick() {
+            pickerPendingFallback = false;
+            windowBlurredDuringPick = false;
+        }
 
         function syncFromField() {
+            cancelFallbackPick();
             var normalized = normalizeHex(field.value);
             swatch.value = normalized || fallbackSwatch;
             if (preview) {
@@ -148,6 +166,7 @@
         }
 
         function handleSwatchPick() {
+            cancelFallbackPick();
             var formatted = formatHex(swatch.value);
             if (!formatted) {
                 return;
@@ -161,6 +180,24 @@
             }
         }
 
+        function markFallbackPickPending() {
+            if (!fieldMatchesSwatch()) {
+                pickerPendingFallback = true;
+                windowBlurredDuringPick = false;
+            }
+        }
+
+        function commitFallbackPick() {
+            if (!pickerPendingFallback) {
+                return;
+            }
+            if (fieldMatchesSwatch()) {
+                cancelFallbackPick();
+                return;
+            }
+            handleSwatchPick();
+        }
+
         function handleFieldEdit() {
             syncFromField();
             if (onChange) {
@@ -170,6 +207,39 @@
 
         swatch.addEventListener('input', handleSwatchPick);
         swatch.addEventListener('change', handleSwatchPick);
+        swatch.addEventListener('click', markFallbackPickPending);
+        swatch.addEventListener('keydown', function (event) {
+            if (!event) {
+                return;
+            }
+            if (event.key === 'Escape') {
+                cancelFallbackPick();
+            } else if (event.key === ' ' || event.key === 'Enter') {
+                markFallbackPickPending();
+            }
+        });
+        swatch.addEventListener('cancel', cancelFallbackPick);
+        swatch.addEventListener('blur', commitFallbackPick);
+
+        if (swatch.form && typeof swatch.form.addEventListener === 'function') {
+            swatch.form.addEventListener('submit', commitFallbackPick);
+        }
+
+        var ownerWin = (swatch.ownerDocument && swatch.ownerDocument.defaultView)
+            || (typeof window !== 'undefined' ? window : null);
+        if (ownerWin && typeof ownerWin.addEventListener === 'function') {
+            ownerWin.addEventListener('blur', function () {
+                if (pickerPendingFallback) {
+                    windowBlurredDuringPick = true;
+                }
+            });
+            ownerWin.addEventListener('focus', function () {
+                if (pickerPendingFallback && windowBlurredDuringPick) {
+                    commitFallbackPick();
+                }
+            });
+        }
+
         if (field.type !== 'hidden') {
             field.addEventListener('input', handleFieldEdit);
             field.addEventListener('change', handleFieldEdit);

@@ -16,6 +16,19 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 const STYLE_ROUTE = '/admin/manageCSSStyles';
 
+function hasCssDeclaration(styleText, property, expectedValue) {
+  const targetProp = property.trim().toLowerCase();
+  const targetVal = expectedValue.trim().toLowerCase();
+  return String(styleText || '')
+    .split(';')
+    .some((decl) => {
+      const idx = decl.indexOf(':');
+      if (idx < 0) return false;
+      return decl.slice(0, idx).trim().toLowerCase() === targetProp
+        && decl.slice(idx + 1).trim().toLowerCase() === targetVal;
+    });
+}
+
 async function workflow(s) {
   let frame;
 
@@ -33,12 +46,12 @@ async function workflow(s) {
     await frame.locator('#colorSwatch').fill('#1248ab');
     h.assert(await frame.locator('#color').inputValue() === '#1248AB',
       'The Text Colour swatch did not write #1248AB into Text Colour');
-    h.assert((await frame.locator('#styleText').inputValue()).includes('color:#1248AB;'),
+    h.assert(hasCssDeclaration(await frame.locator('#styleText').inputValue(), 'color', '#1248AB'),
       'Style Text does not reflect the chosen Text Colour');
     await frame.locator('#backgroundColorSwatch').fill('#f0e8d0');
     h.assert(await frame.locator('#background-color').inputValue() === '#F0E8D0',
       'The Background Colour swatch did not write #F0E8D0 into Background Colour');
-    h.assert((await frame.locator('#styleText').inputValue()).includes('background-color:#F0E8D0;'),
+    h.assert(hasCssDeclaration(await frame.locator('#styleText').inputValue(), 'background-color', '#F0E8D0'),
       'Style Text does not reflect the chosen Background Colour');
     const retired = await s.context.request.get(h.appUrl(s.config.baseUrl, '/admin/picker.html'), { maxRedirects: 0 });
     h.assert(retired.status() === 404, `Retired /admin/picker.html answered HTTP ${retired.status()} instead of 404`);
@@ -46,4 +59,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('popup-opener-colour-picker', workflow, { openPatient: false });
-module.exports = { workflow };
+module.exports = { workflow, hasCssDeclaration };

@@ -164,8 +164,7 @@
         clearChildren(bodyEl);
 
         if (spec.header.trim() !== '') {
-            headerEl.textContent = spec.header;
-            headerEl.hidden = false;
+            headerEl.hidden = !appendLines(doc, headerEl, spec.header);
         } else {
             headerEl.hidden = true;
         }
@@ -299,10 +298,18 @@
             return;
         }
 
+        var hoveredTrigger = null;
+        var focusedTrigger = null;
+
         doc.addEventListener('mouseover', function (event) {
             var trigger = findTrigger(event.target);
+            hoveredTrigger = trigger;
             if (!trigger) {
-                if (activeTrigger) {
+                if (focusedTrigger) {
+                    if (activeTrigger !== focusedTrigger) {
+                        show(focusedTrigger, null, doc, win);
+                    }
+                } else if (activeTrigger) {
                     hide();
                 }
                 return;
@@ -311,55 +318,87 @@
         });
 
         doc.addEventListener('mousemove', function (event) {
-            if (activeTrigger && tooltipEl && !tooltipEl.hidden) {
+            if (hoveredTrigger && activeTrigger === hoveredTrigger && tooltipEl && !tooltipEl.hidden) {
                 positionAt(event.clientX, event.clientY, win);
             }
         });
 
         doc.addEventListener('mouseout', function (event) {
-            if (!activeTrigger) {
-                return;
-            }
             var related = event.relatedTarget;
-            if (related && typeof activeTrigger.contains === 'function' && activeTrigger.contains(related)) {
+            if (hoveredTrigger && related && typeof hoveredTrigger.contains === 'function' && hoveredTrigger.contains(related)) {
                 return;
             }
             var nextTrigger = findTrigger(related);
-            if (nextTrigger && nextTrigger !== activeTrigger) {
-                show(nextTrigger, { clientX: event.clientX, clientY: event.clientY }, doc, win);
+            hoveredTrigger = nextTrigger;
+            if (nextTrigger) {
+                if (nextTrigger !== activeTrigger) {
+                    show(nextTrigger, { clientX: event.clientX, clientY: event.clientY }, doc, win);
+                }
                 return;
             }
-            if (!nextTrigger) {
+            if (focusedTrigger) {
+                if (activeTrigger !== focusedTrigger) {
+                    show(focusedTrigger, null, doc, win);
+                } else if (typeof focusedTrigger.getBoundingClientRect === 'function') {
+                    var anchor = focusedTrigger.getBoundingClientRect();
+                    positionAt(anchor.left, anchor.bottom, win);
+                }
+                return;
+            }
+            if (activeTrigger) {
                 hide();
             }
         });
 
         doc.addEventListener('focusin', function (event) {
             var trigger = findTrigger(event.target);
+            focusedTrigger = trigger;
             if (trigger) {
                 show(trigger, null, doc, win);
+            } else if (!hoveredTrigger && activeTrigger) {
+                hide();
             }
         });
 
         doc.addEventListener('focusout', function (event) {
-            if (!activeTrigger) {
+            if (!focusedTrigger) {
                 return;
             }
             var related = event.relatedTarget;
-            if (related && typeof activeTrigger.contains === 'function' && activeTrigger.contains(related)) {
+            if (related && typeof focusedTrigger.contains === 'function' && focusedTrigger.contains(related)) {
                 return;
             }
-            hide();
+            var nextFocused = findTrigger(related);
+            focusedTrigger = nextFocused;
+            if (nextFocused) {
+                show(nextFocused, null, doc, win);
+                return;
+            }
+            if (hoveredTrigger) {
+                if (activeTrigger !== hoveredTrigger) {
+                    show(hoveredTrigger, null, doc, win);
+                }
+                return;
+            }
+            if (activeTrigger) {
+                hide();
+            }
         });
 
         doc.addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && activeTrigger) {
+                hoveredTrigger = null;
+                focusedTrigger = null;
                 hide();
             }
         });
 
         if (win && typeof win.addEventListener === 'function') {
-            win.addEventListener('scroll', hide, true);
+            win.addEventListener('scroll', function () {
+                hoveredTrigger = null;
+                focusedTrigger = null;
+                hide();
+            }, true);
         }
     }
 
