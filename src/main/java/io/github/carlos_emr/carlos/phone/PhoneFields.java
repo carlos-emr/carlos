@@ -408,7 +408,7 @@ public final class PhoneFields {
         notAPhone(list, "formPositionHazard", "ContainmentLevel3Area");
         notAPhone(list, "formreceptionassessment", "cbox_hostel");
         notAPhone(list, "formRourke", "p2_varicella12m");
-        notAPhone(list, "formRourke2009", "p4_retellsStoryNotDiscussed", "p4_retellsStoryOk",
+        notAPhone(list, "formRourke2009", "p4_retellsStoryNo", "p4_retellsStoryNotDiscussed", "p4_retellsStoryOk",
                 "p4_retellsStoryOkConcerns");
         notAPhone(list, "formRourke2020", "p5_1CommentsVaricella", "p5_1ExpDtVaricella", "p5_1GiveDtVaricella",
                 "p5_1InitialVaricella", "p5_1InjeVaricella", "p5_1LotNVaricella", "p5_2CommentsVaricella",
