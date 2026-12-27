@@ -553,25 +553,26 @@
       "priority": "P0",
       "area": "EBS transport and WS-Security qualification",
       "sources": [
+        "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java",
-        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptor.java",
-        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptor.java",
-        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpi.java",
-        "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/CidPrefixResourceResolver.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpiUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioEbsContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtWsSecurityWithoutJasyptUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/CxfHttpTransportUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DownloadInInterceptorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/MetroHttpTransportUnitTest.java",
         "scripts/ci/EbsPayloadPrivacyProbe.java",
         "scripts/ci/run-ebs-payload-privacy.py",
         "scripts/ci/test_ebs_payload_privacy.py",
         "scripts/ci/run-public-api-oracle.py",
         "scripts/ci/WarWireCompatibilityProbe.java"
       ],
-      "implementation": "Run the independent loopback HTTPS tests against the packaged classpath and qualify approved staging MCEDT/HCV deployment settings. The #5745 loopback regressions use a private directory and a low threshold to verify CXF-owned spill-cache cleanup alongside application replay cleanup.",
-      "cases": "Signed/encrypted SOAP/MTOM, exact bytes for distinct attachments, TLS 1.2/1.3, mTLS/hostname/trust failures, proxy/auth, stalled/progressing/truncated bodies, plain/multipart fault chains, thread-local cleanup and concurrent clients. Response completion and faults release CXF-owned spill files and preserve unrelated files. Ordinary crypto properties remain readable, ENC(...) has explicit refusal, and async/HTTP2/custom extensions are inventoried.",
-      "acceptance": "Supported Ministry flows work on deployed transport and resources stay bounded. Both CXF attachment caches and replay buffers are released. Packaged staging qualification remains required and depends on authorized access.",
+      "implementation": "Run the independent loopback HTTPS tests against the packaged classpath and qualify approved staging MCEDT/HCV deployment settings. The #5745 loopback regressions use a private directory and a low threshold to verify cleanup of Metro response replay files.",
+      "cases": "Signed/encrypted SOAP/MTOM, exact bytes for distinct attachments, TLS 1.2/1.3, mTLS/hostname/trust failures, proxy/auth, stalled/progressing/truncated bodies, plain/multipart fault chains, per-request cleanup and concurrent clients. Response completion and faults release owned spill files and preserve unrelated files. Ordinary crypto properties remain readable, ENC(...) has explicit refusal, and async/HTTP2/custom extensions are inventoried.",
+      "acceptance": "Supported Ministry flows work on deployed transport and resources stay bounded. Attachment streams and replay buffers are released. Packaged staging qualification remains required and depends on authorized access.",
       "requiredChecks": [
         "evidence-self-tests",
         "coverage-self-tests",
@@ -637,7 +638,7 @@
         "docs/testing/release-2026.08-main-release-browser-findings.json"
       ],
       "implementation": "Run existing differential vectors and add caller-level fixtures where removed libraries could alter data. Verify actual WAR contents, not only the POM, and qualify supported extensions against removed public APIs.",
-      "cases": "TOTP random keys/counter/locale boundaries; QR byte parity; Ant-compatible ISO parsing; null/blank/Unicode strings; encoding and collection/stream semantics; removed Velocity/raw JDBC APIs; all required CXF/JAXB modules; Drools, JavaMelody and Flyway; one OpenPDF; no banned Jasypt/Xerces/HTTP4/logging duplicates or missing runtime class.",
+      "cases": "TOTP random keys/counter/locale boundaries; QR byte parity; Ant-compatible ISO parsing; null/blank/Unicode strings; encoding and collection/stream semantics; removed Velocity/raw JDBC APIs; all required Metro, Jersey and JAXB modules; Drools, JavaMelody and Flyway; one OpenPDF; no banned Jasypt/Xerces/HTTP4/logging duplicates or missing runtime class.",
       "acceptance": "Supported callers retain intended behavior and every intentional removal has a concrete compatibility disposition; dependency locks, classpath and packaged bytes agree.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -6847,7 +6848,7 @@
         "all"
       ],
       "repetitions": 1,
-      "reason": "User-directed blocker: EBS Ministry staging qualification remains blocked pending authorized access. Owner: release maintainer. Required packaged TLS SOAP/MTOM/WS-Security and CXF-owned spill/cache/privacy cases remain outstanding.",
+      "reason": "User-directed blocker: EBS Ministry staging qualification remains blocked pending authorized access. Owner: release maintainer. Required packaged TLS SOAP/MTOM/WS-Security and Metro spill/cache/privacy cases remain outstanding.",
       "packaged": true
     },
     {
@@ -10943,9 +10944,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptor.java": {
-      "reason": "Owned replay and CXF attachment caches are released and the attachment thread-local is cleared on normal and fault chains. Cleanup reads no additional MIME parts.",
+      "reason": "The Metro client releases response streams and owned spill files on success and on faults while preserving unrelated files.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
       ],
       "checks": [
@@ -10956,7 +10957,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptor.java": {
-      "reason": "The signed HTTPS fixture verifies that each exchange releases WSS4J attachment readers and delivers the exact payloads for concurrent responses and downloads containing multiple attachments.",
+      "reason": "The synthetic HTTPS peer verifies signed and encrypted downloads and faults, including complete MIME attachment signatures.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
       ],
@@ -10968,9 +10969,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpi.java": {
-      "reason": "Real resolver regressions prove unread exact attachment bytes, literal-plus/percent-escaped Content-ID handling, fresh response/thread ownership for reused resolvers, and payload-free success/failure/URI diagnostics.",
+      "reason": "The per-message EBS resolver delivers the original bytes for multiple MIME parts and checks duplicate attachment identifiers.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpiUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -10980,9 +10982,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/CidPrefixResourceResolver.java": {
-      "reason": "The shared parameterized resolver regressions execute this MCEDT implementation independently for exact bytes, literal-plus/percent-escaped Content-IDs, fresh response/thread ownership and private fault diagnostics.",
+      "reason": "Metro resolves MCEDT attachment references per response without the retired global resolver.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpiUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -10992,9 +10995,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DownloadInInterceptor.java": {
-      "reason": "The bare configuration bean defaults diagnostics off; HCV/MCEDT callers enable them when their logging.skip flag is absent. Enabled inbound/outbound diagnostics and inherited fault callbacks omit SOAP, credentials, headers and attachment IDs without accessing or replacing transport streams; an independent logger canary proves disclosure detection and retains stream/attachment ownership observations.",
+      "reason": "Synthetic EBS diagnostics use fixed events and HTTP status only. The privacy probe checks logging and confirms that the message and attachment streams are preserved.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DownloadInInterceptorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
         "scripts/ci/EbsPayloadPrivacyProbe.java"
       ],
       "checks": [
@@ -15600,7 +15603,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoader.java": {
-      "reason": "Pins that the CXF logger property is set to Slf4jLogger before the Spring context refresh, overriding a stale Log4j2Logger value.",
+      "reason": "The Spring loader includes the REST context once and retains the order of active modules.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoaderUnitTest.java"
       ],
@@ -16471,7 +16474,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidator.java": {
-      "reason": "Pins the online health-card validator releasing every CXF client it creates, including after a SOAP fault (two validations, two distinct clients, all destroyed), while still returning the vendor batch result unchanged.",
+      "reason": "The online health-card validator releases each generated client on successful and failed calls.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidatorLifecycleUnitTest.java"
       ],
@@ -17093,7 +17096,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java": {
-      "reason": "Pins that contextInitialized leaves the CXF logger property chosen by the Spring context loader untouched.",
+      "reason": "The listener preserves clinical startup order, maintenance mode and recovery when initialization fails.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/ContextStartupListenerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoaderUnitTest.java"
