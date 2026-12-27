@@ -136,6 +136,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     final ConcurrentLinkedQueue<Request> requests = new ConcurrentLinkedQueue<>();
     final AtomicInteger activeRequests = new AtomicInteger();
     volatile Mode mode = Mode.NORMAL;
+    volatile String firstAttachmentId = ATTACHMENT_ID;
     volatile boolean signAttachmentHeaders;
     volatile boolean sentEncryptedAttachment;
     volatile String negotiatedProtocol;
@@ -331,7 +332,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 } else {
                     content = (Element) doc.getElementsByTagName("content").item(i);
                 }
-                String attachmentId = i == 0 ? ATTACHMENT_ID : ATTACHMENT_ID + "-" + (i + 1);
+                String attachmentId = i == 0 ? firstAttachmentId : ATTACHMENT_ID + "-" + (i + 1);
                 content.setTextContent("");
                 Element xop = doc.createElementNS("http://www.w3.org/2004/08/xop/include", "xop:Include");
                 xop.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:xop",

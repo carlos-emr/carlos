@@ -256,6 +256,22 @@ class EdtClientBuilderTransportUnitTest {
         assertReplaysReleased();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"synthetic%2Bdownload@fixture", "synthetic+download@fixture"})
+    void shouldResolveEncryptedAttachmentOnce_withEscapedOrLiteralPlus(String id) throws Exception {
+        EDTDelegate client = client(EDTDelegate.class);
+        peer.firstAttachmentId = id;
+
+        var result = client.download(RESOURCE_IDS);
+
+        assertThat(peer.sentEncryptedAttachment).isTrue();
+        assertThat(result.getData().getFirst().getContent()).containsExactly(EbsHttpsTestFixture.PAYLOAD);
+        peer.mode = EbsHttpsTestFixture.Mode.TAMPERED_ATTACHMENT;
+        assertThatThrownBy(() -> client.download(RESOURCE_IDS)).isInstanceOf(SOAPFaultException.class);
+        peer.assertHealthy();
+        assertReplaysReleased();
+    }
+
     @Test
     void shouldReleaseResponseCaches_withMultipleEncryptedFiles() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);

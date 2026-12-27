@@ -332,7 +332,8 @@ final class MetroEbsClientBuilder {
                         if (id == null || "Attachments".equals(id)) {
                             request.setAttachments(new ArrayList<>(parts.values()));
                         } else {
-                            var part = parts.get(contentId(id));
+                            // WSS4J already decoded the cid URI. Decoding again turns an escaped plus into a space.
+                            var part = parts.get(id);
                             request.setAttachments(part == null ? List.of() : List.of(part));
                         }
                     } else if (cb instanceof AttachmentResultCallback result) {
