@@ -1571,3 +1571,13 @@ still meet. No `origin/release/2026.08` floor is lowered, no waiver is added,
 and the 529 unreviewed zero floors are unchanged. This focused measurement does
 not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa.json)
+
+The dispensing and renewal follow-up for PR #7327 at `2a8b79a591b` updates
+nine Java source records. The focused Java 25 and JaCoCo 0.8.16 measurement
+combines 996 parser and corpus cases, 657 supporting parser cases, 21 text
+cases and 1,183 prescribing and JSP cases. All 2,857 passed without skips.
+The tests executed all 153 executable Java lines added or replaced since
+`e0a0bc2487e`. Some branches remain untested. The importer retained higher
+existing floors and added no waivers. Release qualification still requires
+the full coverage run.
+[Measured evidence](../../scripts/coverage/evidence/7a78c499e5913f469217e619c9d02e7751e085ed8784f463a62ee82d692e2576.json)

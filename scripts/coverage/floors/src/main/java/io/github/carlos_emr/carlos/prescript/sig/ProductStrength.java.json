@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductStrength.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 168,
+    "executableLines": 188,
     "lines": 100.0,
-    "instructions": 97.87985865724382,
-    "branches": 86.6412213740458,
-    "sourceBlob": "cd14db07f227abdba0823c5f1190cf9a8a8cba28"
+    "instructions": 98.23298429319372,
+    "branches": 88.0952380952381,
+    "sourceBlob": "3804755daaa91e87dcbb0e28b3f92a6dc851560f"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "7a78c499e5913f469217e619c9d02e7751e085ed8784f463a62ee82d692e2576"
 }
