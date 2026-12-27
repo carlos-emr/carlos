@@ -108,9 +108,9 @@ public class FormMentalHealth extends StandardClinicalForm {
 
     @Column(name = "c_lastVisited", columnDefinition = "varchar(15)")
     private String cLastVisited;
-    @Column(name = "c_pName", columnDefinition = "varchar(60)")
+    @Column(name = "c_pName", columnDefinition = "varchar(102)")
     private String cPName;
-    @Column(name = "c_address", columnDefinition = "varchar(80)")
+    @Column(name = "c_address", columnDefinition = "varchar(174)")
     private String cAddress;
     @Temporal(TemporalType.DATE)
     @Column(name = "c_birthDate", columnDefinition = "date")
@@ -122,7 +122,7 @@ public class FormMentalHealth extends StandardClinicalForm {
     @Temporal(TemporalType.DATE)
     @Column(name = "c_referralDate", columnDefinition = "date")
     private Date cReferralDate;
-    @Column(name = "c_referredBy", columnDefinition = "varchar(30)")
+    @Column(name = "c_referredBy", columnDefinition = "varchar(62)")
     private String cReferredBy;
     @Column(name = "r_rps1", columnDefinition = "char(2)")
     private String rRps1;

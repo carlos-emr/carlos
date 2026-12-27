@@ -604,768 +604,768 @@ public class FormBCClientChartChecklist extends StandardClinicalForm {
             new Text<FormBCClientChartChecklist>("c3rd53", form -> form.c3rd53, (form, value) -> form.c3rd53 = value),
             new Text<FormBCClientChartChecklist>("c3rd54", form -> form.c3rd54, (form, value) -> form.c3rd54 = value));
 
-    @Column(name = "patientName", columnDefinition = "varchar(70)")
+    @Column(name = "patientName", columnDefinition = "mediumtext")
     private String patientName;
-    @Column(name = "c_surname", columnDefinition = "varchar(30)")
+    @Column(name = "c_surname", columnDefinition = "mediumtext")
     private String cSurname;
-    @Column(name = "c_givenName", columnDefinition = "varchar(30)")
+    @Column(name = "c_givenName", columnDefinition = "mediumtext")
     private String cGivenName;
-    @Column(name = "c_address", columnDefinition = "varchar(100)")
+    @Column(name = "c_address", columnDefinition = "mediumtext")
     private String cAddress;
-    @Column(name = "c_clinicName", columnDefinition = "varchar(100)")
+    @Column(name = "c_clinicName", columnDefinition = "mediumtext")
     private String cClinicName;
-    @Column(name = "statusCon0", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon0", columnDefinition = "mediumtext")
     private String statusCon0;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon0", columnDefinition = "date")
     private Date dateCon0;
-    @Column(name = "statusCon1", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon1", columnDefinition = "mediumtext")
     private String statusCon1;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon1", columnDefinition = "date")
     private Date dateCon1;
-    @Column(name = "statusCon2", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon2", columnDefinition = "mediumtext")
     private String statusCon2;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon2", columnDefinition = "date")
     private Date dateCon2;
-    @Column(name = "statusCon3", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon3", columnDefinition = "mediumtext")
     private String statusCon3;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon3", columnDefinition = "date")
     private Date dateCon3;
-    @Column(name = "statusCon4", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon4", columnDefinition = "mediumtext")
     private String statusCon4;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon4", columnDefinition = "date")
     private Date dateCon4;
-    @Column(name = "statusCon5", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon5", columnDefinition = "mediumtext")
     private String statusCon5;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon5", columnDefinition = "date")
     private Date dateCon5;
-    @Column(name = "statusCon6", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon6", columnDefinition = "mediumtext")
     private String statusCon6;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon6", columnDefinition = "date")
     private Date dateCon6;
-    @Column(name = "statusCon7", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon7", columnDefinition = "mediumtext")
     private String statusCon7;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon7", columnDefinition = "date")
     private Date dateCon7;
-    @Column(name = "statusCon8", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon8", columnDefinition = "mediumtext")
     private String statusCon8;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon8", columnDefinition = "date")
     private Date dateCon8;
-    @Column(name = "statusCon9", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon9", columnDefinition = "mediumtext")
     private String statusCon9;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon9", columnDefinition = "date")
     private Date dateCon9;
-    @Column(name = "statusCon10", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon10", columnDefinition = "mediumtext")
     private String statusCon10;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon10", columnDefinition = "date")
     private Date dateCon10;
-    @Column(name = "statusCon11", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon11", columnDefinition = "mediumtext")
     private String statusCon11;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon11", columnDefinition = "date")
     private Date dateCon11;
-    @Column(name = "statusCon12", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon12", columnDefinition = "mediumtext")
     private String statusCon12;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon12", columnDefinition = "date")
     private Date dateCon12;
-    @Column(name = "statusCon13", columnDefinition = "varchar(70)")
+    @Column(name = "statusCon13", columnDefinition = "mediumtext")
     private String statusCon13;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateCon13", columnDefinition = "date")
     private Date dateCon13;
-    @Column(name = "statusConA0", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA0", columnDefinition = "mediumtext")
     private String statusConA0;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA0", columnDefinition = "date")
     private Date dateConA0;
-    @Column(name = "statusConA1", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA1", columnDefinition = "mediumtext")
     private String statusConA1;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA1", columnDefinition = "date")
     private Date dateConA1;
-    @Column(name = "statusConA2", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA2", columnDefinition = "mediumtext")
     private String statusConA2;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA2", columnDefinition = "date")
     private Date dateConA2;
-    @Column(name = "statusConA3", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA3", columnDefinition = "mediumtext")
     private String statusConA3;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA3", columnDefinition = "date")
     private Date dateConA3;
-    @Column(name = "statusConA4", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA4", columnDefinition = "mediumtext")
     private String statusConA4;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA4", columnDefinition = "date")
     private Date dateConA4;
-    @Column(name = "statusConA5", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA5", columnDefinition = "mediumtext")
     private String statusConA5;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA5", columnDefinition = "date")
     private Date dateConA5;
-    @Column(name = "statusConA6", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA6", columnDefinition = "mediumtext")
     private String statusConA6;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA6", columnDefinition = "date")
     private Date dateConA6;
-    @Column(name = "statusConA7", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA7", columnDefinition = "mediumtext")
     private String statusConA7;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA7", columnDefinition = "date")
     private Date dateConA7;
-    @Column(name = "statusConA8", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA8", columnDefinition = "mediumtext")
     private String statusConA8;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA8", columnDefinition = "date")
     private Date dateConA8;
-    @Column(name = "statusConA9", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA9", columnDefinition = "mediumtext")
     private String statusConA9;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA9", columnDefinition = "date")
     private Date dateConA9;
-    @Column(name = "statusConA10", columnDefinition = "varchar(70)")
+    @Column(name = "statusConA10", columnDefinition = "mediumtext")
     private String statusConA10;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateConA10", columnDefinition = "date")
     private Date dateConA10;
-    @Column(name = "status1st0", columnDefinition = "varchar(70)")
+    @Column(name = "status1st0", columnDefinition = "mediumtext")
     private String status1st0;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st0", columnDefinition = "date")
     private Date date1st0;
-    @Column(name = "status1st1", columnDefinition = "varchar(70)")
+    @Column(name = "status1st1", columnDefinition = "mediumtext")
     private String status1st1;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st1", columnDefinition = "date")
     private Date date1st1;
-    @Column(name = "status1st2", columnDefinition = "varchar(70)")
+    @Column(name = "status1st2", columnDefinition = "mediumtext")
     private String status1st2;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st2", columnDefinition = "date")
     private Date date1st2;
-    @Column(name = "status1st3", columnDefinition = "varchar(70)")
+    @Column(name = "status1st3", columnDefinition = "mediumtext")
     private String status1st3;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st3", columnDefinition = "date")
     private Date date1st3;
-    @Column(name = "status1st4", columnDefinition = "varchar(70)")
+    @Column(name = "status1st4", columnDefinition = "mediumtext")
     private String status1st4;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st4", columnDefinition = "date")
     private Date date1st4;
-    @Column(name = "status1st5", columnDefinition = "varchar(70)")
+    @Column(name = "status1st5", columnDefinition = "mediumtext")
     private String status1st5;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st5", columnDefinition = "date")
     private Date date1st5;
-    @Column(name = "status1st6", columnDefinition = "varchar(70)")
+    @Column(name = "status1st6", columnDefinition = "mediumtext")
     private String status1st6;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st6", columnDefinition = "date")
     private Date date1st6;
-    @Column(name = "status1st7", columnDefinition = "varchar(70)")
+    @Column(name = "status1st7", columnDefinition = "mediumtext")
     private String status1st7;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st7", columnDefinition = "date")
     private Date date1st7;
-    @Column(name = "status1st8", columnDefinition = "varchar(70)")
+    @Column(name = "status1st8", columnDefinition = "mediumtext")
     private String status1st8;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st8", columnDefinition = "date")
     private Date date1st8;
-    @Column(name = "status1st9", columnDefinition = "varchar(70)")
+    @Column(name = "status1st9", columnDefinition = "mediumtext")
     private String status1st9;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st9", columnDefinition = "date")
     private Date date1st9;
-    @Column(name = "status1st10", columnDefinition = "varchar(70)")
+    @Column(name = "status1st10", columnDefinition = "mediumtext")
     private String status1st10;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st10", columnDefinition = "date")
     private Date date1st10;
-    @Column(name = "status1st11", columnDefinition = "varchar(70)")
+    @Column(name = "status1st11", columnDefinition = "mediumtext")
     private String status1st11;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st11", columnDefinition = "date")
     private Date date1st11;
-    @Column(name = "status1st12", columnDefinition = "varchar(70)")
+    @Column(name = "status1st12", columnDefinition = "mediumtext")
     private String status1st12;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st12", columnDefinition = "date")
     private Date date1st12;
-    @Column(name = "status1st13", columnDefinition = "varchar(70)")
+    @Column(name = "status1st13", columnDefinition = "mediumtext")
     private String status1st13;
     @Temporal(TemporalType.DATE)
     @Column(name = "date1st13", columnDefinition = "date")
     private Date date1st13;
-    @Column(name = "status2nd0", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd0", columnDefinition = "mediumtext")
     private String status2nd0;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd0", columnDefinition = "date")
     private Date date2nd0;
-    @Column(name = "status2nd1", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd1", columnDefinition = "mediumtext")
     private String status2nd1;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd1", columnDefinition = "date")
     private Date date2nd1;
-    @Column(name = "status2nd2", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd2", columnDefinition = "mediumtext")
     private String status2nd2;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd2", columnDefinition = "date")
     private Date date2nd2;
-    @Column(name = "status2nd3", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd3", columnDefinition = "mediumtext")
     private String status2nd3;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd3", columnDefinition = "date")
     private Date date2nd3;
-    @Column(name = "status2nd4", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd4", columnDefinition = "mediumtext")
     private String status2nd4;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd4", columnDefinition = "date")
     private Date date2nd4;
-    @Column(name = "status2nd5", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd5", columnDefinition = "mediumtext")
     private String status2nd5;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd5", columnDefinition = "date")
     private Date date2nd5;
-    @Column(name = "status2nd6", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd6", columnDefinition = "mediumtext")
     private String status2nd6;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd6", columnDefinition = "date")
     private Date date2nd6;
-    @Column(name = "status2nd7", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd7", columnDefinition = "mediumtext")
     private String status2nd7;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd7", columnDefinition = "date")
     private Date date2nd7;
-    @Column(name = "status2nd8", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd8", columnDefinition = "mediumtext")
     private String status2nd8;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd8", columnDefinition = "date")
     private Date date2nd8;
-    @Column(name = "status2nd9", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd9", columnDefinition = "mediumtext")
     private String status2nd9;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd9", columnDefinition = "date")
     private Date date2nd9;
-    @Column(name = "status2nd10", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd10", columnDefinition = "mediumtext")
     private String status2nd10;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd10", columnDefinition = "date")
     private Date date2nd10;
-    @Column(name = "status2nd11", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd11", columnDefinition = "mediumtext")
     private String status2nd11;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd11", columnDefinition = "date")
     private Date date2nd11;
-    @Column(name = "status2nd12", columnDefinition = "varchar(70)")
+    @Column(name = "status2nd12", columnDefinition = "mediumtext")
     private String status2nd12;
     @Temporal(TemporalType.DATE)
     @Column(name = "date2nd12", columnDefinition = "date")
     private Date date2nd12;
-    @Column(name = "status3rd10", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd10", columnDefinition = "mediumtext")
     private String status3rd10;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd10", columnDefinition = "date")
     private Date date3rd10;
-    @Column(name = "status3rd11", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd11", columnDefinition = "mediumtext")
     private String status3rd11;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd11", columnDefinition = "date")
     private Date date3rd11;
-    @Column(name = "status3rd12", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd12", columnDefinition = "mediumtext")
     private String status3rd12;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd12", columnDefinition = "date")
     private Date date3rd12;
-    @Column(name = "status3rd13", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd13", columnDefinition = "mediumtext")
     private String status3rd13;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd13", columnDefinition = "date")
     private Date date3rd13;
-    @Column(name = "status3rd14", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd14", columnDefinition = "mediumtext")
     private String status3rd14;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd14", columnDefinition = "date")
     private Date date3rd14;
-    @Column(name = "status3rd15", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd15", columnDefinition = "mediumtext")
     private String status3rd15;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd15", columnDefinition = "date")
     private Date date3rd15;
-    @Column(name = "status3rd16", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd16", columnDefinition = "mediumtext")
     private String status3rd16;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd16", columnDefinition = "date")
     private Date date3rd16;
-    @Column(name = "status3rd17", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd17", columnDefinition = "mediumtext")
     private String status3rd17;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd17", columnDefinition = "date")
     private Date date3rd17;
-    @Column(name = "status3rd18", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd18", columnDefinition = "mediumtext")
     private String status3rd18;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd18", columnDefinition = "date")
     private Date date3rd18;
-    @Column(name = "status3rd19", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd19", columnDefinition = "mediumtext")
     private String status3rd19;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd19", columnDefinition = "date")
     private Date date3rd19;
-    @Column(name = "status3rd110", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd110", columnDefinition = "mediumtext")
     private String status3rd110;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd110", columnDefinition = "date")
     private Date date3rd110;
-    @Column(name = "status3rd111", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd111", columnDefinition = "mediumtext")
     private String status3rd111;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd111", columnDefinition = "date")
     private Date date3rd111;
-    @Column(name = "status3rd112", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd112", columnDefinition = "mediumtext")
     private String status3rd112;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd112", columnDefinition = "date")
     private Date date3rd112;
-    @Column(name = "status3rd113", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd113", columnDefinition = "mediumtext")
     private String status3rd113;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd113", columnDefinition = "date")
     private Date date3rd113;
-    @Column(name = "status3rd20", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd20", columnDefinition = "mediumtext")
     private String status3rd20;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd20", columnDefinition = "date")
     private Date date3rd20;
-    @Column(name = "status3rd21", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd21", columnDefinition = "mediumtext")
     private String status3rd21;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd21", columnDefinition = "date")
     private Date date3rd21;
-    @Column(name = "status3rd22", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd22", columnDefinition = "mediumtext")
     private String status3rd22;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd22", columnDefinition = "date")
     private Date date3rd22;
-    @Column(name = "status3rd23", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd23", columnDefinition = "mediumtext")
     private String status3rd23;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd23", columnDefinition = "date")
     private Date date3rd23;
-    @Column(name = "status3rd24", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd24", columnDefinition = "mediumtext")
     private String status3rd24;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd24", columnDefinition = "date")
     private Date date3rd24;
-    @Column(name = "status3rd25", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd25", columnDefinition = "mediumtext")
     private String status3rd25;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd25", columnDefinition = "date")
     private Date date3rd25;
-    @Column(name = "status3rd26", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd26", columnDefinition = "mediumtext")
     private String status3rd26;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd26", columnDefinition = "date")
     private Date date3rd26;
-    @Column(name = "status3rd27", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd27", columnDefinition = "mediumtext")
     private String status3rd27;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd27", columnDefinition = "date")
     private Date date3rd27;
-    @Column(name = "status3rd28", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd28", columnDefinition = "mediumtext")
     private String status3rd28;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd28", columnDefinition = "date")
     private Date date3rd28;
-    @Column(name = "status3rd29", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd29", columnDefinition = "mediumtext")
     private String status3rd29;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd29", columnDefinition = "date")
     private Date date3rd29;
-    @Column(name = "status3rd2a0", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd2a0", columnDefinition = "mediumtext")
     private String status3rd2a0;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd2a0", columnDefinition = "date")
     private Date date3rd2a0;
-    @Column(name = "status3rd2a1", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd2a1", columnDefinition = "mediumtext")
     private String status3rd2a1;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd2a1", columnDefinition = "date")
     private Date date3rd2a1;
-    @Column(name = "status3rd2a2", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd2a2", columnDefinition = "mediumtext")
     private String status3rd2a2;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd2a2", columnDefinition = "date")
     private Date date3rd2a2;
-    @Column(name = "status3rd2a3", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd2a3", columnDefinition = "mediumtext")
     private String status3rd2a3;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd2a3", columnDefinition = "date")
     private Date date3rd2a3;
-    @Column(name = "status3rd30", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd30", columnDefinition = "mediumtext")
     private String status3rd30;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd30", columnDefinition = "date")
     private Date date3rd30;
-    @Column(name = "status3rd31", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd31", columnDefinition = "mediumtext")
     private String status3rd31;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd31", columnDefinition = "date")
     private Date date3rd31;
-    @Column(name = "status3rd32", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd32", columnDefinition = "mediumtext")
     private String status3rd32;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd32", columnDefinition = "date")
     private Date date3rd32;
-    @Column(name = "status3rd33", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd33", columnDefinition = "mediumtext")
     private String status3rd33;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd33", columnDefinition = "date")
     private Date date3rd33;
-    @Column(name = "status3rd34", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd34", columnDefinition = "mediumtext")
     private String status3rd34;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd34", columnDefinition = "date")
     private Date date3rd34;
-    @Column(name = "status3rd35", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd35", columnDefinition = "mediumtext")
     private String status3rd35;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd35", columnDefinition = "date")
     private Date date3rd35;
-    @Column(name = "status3rd36", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd36", columnDefinition = "mediumtext")
     private String status3rd36;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd36", columnDefinition = "date")
     private Date date3rd36;
-    @Column(name = "status3rd37", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd37", columnDefinition = "mediumtext")
     private String status3rd37;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd37", columnDefinition = "date")
     private Date date3rd37;
-    @Column(name = "status3rd38", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd38", columnDefinition = "mediumtext")
     private String status3rd38;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd38", columnDefinition = "date")
     private Date date3rd38;
-    @Column(name = "status3rd39", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd39", columnDefinition = "mediumtext")
     private String status3rd39;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd39", columnDefinition = "date")
     private Date date3rd39;
-    @Column(name = "status3rd40", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd40", columnDefinition = "mediumtext")
     private String status3rd40;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd40", columnDefinition = "date")
     private Date date3rd40;
-    @Column(name = "status3rd41", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd41", columnDefinition = "mediumtext")
     private String status3rd41;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd41", columnDefinition = "date")
     private Date date3rd41;
-    @Column(name = "status3rd42", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd42", columnDefinition = "mediumtext")
     private String status3rd42;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd42", columnDefinition = "date")
     private Date date3rd42;
-    @Column(name = "status3rd50", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd50", columnDefinition = "mediumtext")
     private String status3rd50;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd50", columnDefinition = "date")
     private Date date3rd50;
-    @Column(name = "status3rd51", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd51", columnDefinition = "mediumtext")
     private String status3rd51;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd51", columnDefinition = "date")
     private Date date3rd51;
-    @Column(name = "status3rd52", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd52", columnDefinition = "mediumtext")
     private String status3rd52;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd52", columnDefinition = "date")
     private Date date3rd52;
-    @Column(name = "status3rd53", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd53", columnDefinition = "mediumtext")
     private String status3rd53;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd53", columnDefinition = "date")
     private Date date3rd53;
-    @Column(name = "status3rd54", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd54", columnDefinition = "mediumtext")
     private String status3rd54;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd54", columnDefinition = "date")
     private Date date3rd54;
-    @Column(name = "status3rd55", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd55", columnDefinition = "mediumtext")
     private String status3rd55;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd55", columnDefinition = "date")
     private Date date3rd55;
-    @Column(name = "status3rd56", columnDefinition = "varchar(70)")
+    @Column(name = "status3rd56", columnDefinition = "mediumtext")
     private String status3rd56;
     @Temporal(TemporalType.DATE)
     @Column(name = "date3rd56", columnDefinition = "date")
     private Date date3rd56;
-    @Column(name = "statusOther0", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther0", columnDefinition = "mediumtext")
     private String statusOther0;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther0", columnDefinition = "date")
     private Date dateOther0;
-    @Column(name = "statusOther1", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther1", columnDefinition = "mediumtext")
     private String statusOther1;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther1", columnDefinition = "date")
     private Date dateOther1;
-    @Column(name = "statusOther2", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther2", columnDefinition = "mediumtext")
     private String statusOther2;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther2", columnDefinition = "date")
     private Date dateOther2;
-    @Column(name = "statusOther3", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther3", columnDefinition = "mediumtext")
     private String statusOther3;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther3", columnDefinition = "date")
     private Date dateOther3;
-    @Column(name = "statusOther4", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther4", columnDefinition = "mediumtext")
     private String statusOther4;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther4", columnDefinition = "date")
     private Date dateOther4;
-    @Column(name = "statusOther5", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther5", columnDefinition = "mediumtext")
     private String statusOther5;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther5", columnDefinition = "date")
     private Date dateOther5;
-    @Column(name = "statusOther6", columnDefinition = "varchar(70)")
+    @Column(name = "statusOther6", columnDefinition = "mediumtext")
     private String statusOther6;
     @Temporal(TemporalType.DATE)
     @Column(name = "dateOther6", columnDefinition = "date")
     private Date dateOther6;
-    @Column(name = "descOther0", columnDefinition = "varchar(70)")
+    @Column(name = "descOther0", columnDefinition = "mediumtext")
     private String descOther0;
-    @Column(name = "descOther1", columnDefinition = "varchar(70)")
+    @Column(name = "descOther1", columnDefinition = "mediumtext")
     private String descOther1;
-    @Column(name = "descOther2", columnDefinition = "varchar(70)")
+    @Column(name = "descOther2", columnDefinition = "mediumtext")
     private String descOther2;
-    @Column(name = "descOther3", columnDefinition = "varchar(70)")
+    @Column(name = "descOther3", columnDefinition = "mediumtext")
     private String descOther3;
-    @Column(name = "descOther4", columnDefinition = "varchar(70)")
+    @Column(name = "descOther4", columnDefinition = "mediumtext")
     private String descOther4;
-    @Column(name = "descOther5", columnDefinition = "varchar(70)")
+    @Column(name = "descOther5", columnDefinition = "mediumtext")
     private String descOther5;
-    @Column(name = "descOther6", columnDefinition = "varchar(70)")
+    @Column(name = "descOther6", columnDefinition = "mediumtext")
     private String descOther6;
-    @Column(name = "descCon0", columnDefinition = "varchar(70)")
+    @Column(name = "descCon0", columnDefinition = "mediumtext")
     private String descCon0;
-    @Column(name = "descCon1", columnDefinition = "varchar(70)")
+    @Column(name = "descCon1", columnDefinition = "mediumtext")
     private String descCon1;
-    @Column(name = "descCon2", columnDefinition = "varchar(70)")
+    @Column(name = "descCon2", columnDefinition = "mediumtext")
     private String descCon2;
-    @Column(name = "desc1st0", columnDefinition = "varchar(70)")
+    @Column(name = "desc1st0", columnDefinition = "mediumtext")
     private String desc1st0;
-    @Column(name = "desc1st1", columnDefinition = "varchar(70)")
+    @Column(name = "desc1st1", columnDefinition = "mediumtext")
     private String desc1st1;
-    @Column(name = "desc2nd0", columnDefinition = "varchar(70)")
+    @Column(name = "desc2nd0", columnDefinition = "mediumtext")
     private String desc2nd0;
-    @Column(name = "desc2nd1", columnDefinition = "varchar(70)")
+    @Column(name = "desc2nd1", columnDefinition = "mediumtext")
     private String desc2nd1;
-    @Column(name = "desc3rd10", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd10", columnDefinition = "mediumtext")
     private String desc3rd10;
-    @Column(name = "desc3rd11", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd11", columnDefinition = "mediumtext")
     private String desc3rd11;
-    @Column(name = "desc3rd20", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd20", columnDefinition = "mediumtext")
     private String desc3rd20;
-    @Column(name = "desc3rd21", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd21", columnDefinition = "mediumtext")
     private String desc3rd21;
-    @Column(name = "desc3rd30", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd30", columnDefinition = "mediumtext")
     private String desc3rd30;
-    @Column(name = "desc3rd31", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd31", columnDefinition = "mediumtext")
     private String desc3rd31;
-    @Column(name = "desc3rd40", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd40", columnDefinition = "mediumtext")
     private String desc3rd40;
-    @Column(name = "desc3rd41", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd41", columnDefinition = "mediumtext")
     private String desc3rd41;
-    @Column(name = "desc3rd50", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd50", columnDefinition = "mediumtext")
     private String desc3rd50;
-    @Column(name = "desc3rd51", columnDefinition = "varchar(70)")
+    @Column(name = "desc3rd51", columnDefinition = "mediumtext")
     private String desc3rd51;
     @Column(name = "genderYes", columnDefinition = "tinyint(1)")
     private Byte genderYes;
     @Column(name = "genderNo", columnDefinition = "tinyint(1)")
     private Byte genderNo;
-    @Column(name = "cCon0", columnDefinition = "varchar(40)")
+    @Column(name = "cCon0", columnDefinition = "mediumtext")
     private String cCon0;
-    @Column(name = "cCon1", columnDefinition = "varchar(40)")
+    @Column(name = "cCon1", columnDefinition = "mediumtext")
     private String cCon1;
-    @Column(name = "cCon2", columnDefinition = "varchar(40)")
+    @Column(name = "cCon2", columnDefinition = "mediumtext")
     private String cCon2;
-    @Column(name = "cCon3", columnDefinition = "varchar(40)")
+    @Column(name = "cCon3", columnDefinition = "mediumtext")
     private String cCon3;
-    @Column(name = "cCon4", columnDefinition = "varchar(40)")
+    @Column(name = "cCon4", columnDefinition = "mediumtext")
     private String cCon4;
-    @Column(name = "cCon5", columnDefinition = "varchar(40)")
+    @Column(name = "cCon5", columnDefinition = "mediumtext")
     private String cCon5;
-    @Column(name = "cCon6", columnDefinition = "varchar(40)")
+    @Column(name = "cCon6", columnDefinition = "mediumtext")
     private String cCon6;
-    @Column(name = "cCon7", columnDefinition = "varchar(40)")
+    @Column(name = "cCon7", columnDefinition = "mediumtext")
     private String cCon7;
-    @Column(name = "cCon8", columnDefinition = "varchar(40)")
+    @Column(name = "cCon8", columnDefinition = "mediumtext")
     private String cCon8;
-    @Column(name = "cCon9", columnDefinition = "varchar(40)")
+    @Column(name = "cCon9", columnDefinition = "mediumtext")
     private String cCon9;
-    @Column(name = "cCon10", columnDefinition = "varchar(40)")
+    @Column(name = "cCon10", columnDefinition = "mediumtext")
     private String cCon10;
-    @Column(name = "cCon11", columnDefinition = "varchar(40)")
+    @Column(name = "cCon11", columnDefinition = "mediumtext")
     private String cCon11;
-    @Column(name = "cCon12", columnDefinition = "varchar(40)")
+    @Column(name = "cCon12", columnDefinition = "mediumtext")
     private String cCon12;
-    @Column(name = "cCon13", columnDefinition = "varchar(40)")
+    @Column(name = "cCon13", columnDefinition = "mediumtext")
     private String cCon13;
-    @Column(name = "cConA0", columnDefinition = "varchar(40)")
+    @Column(name = "cConA0", columnDefinition = "mediumtext")
     private String cConA0;
-    @Column(name = "cConA1", columnDefinition = "varchar(40)")
+    @Column(name = "cConA1", columnDefinition = "mediumtext")
     private String cConA1;
-    @Column(name = "cConA2", columnDefinition = "varchar(40)")
+    @Column(name = "cConA2", columnDefinition = "mediumtext")
     private String cConA2;
-    @Column(name = "cConA3", columnDefinition = "varchar(40)")
+    @Column(name = "cConA3", columnDefinition = "mediumtext")
     private String cConA3;
-    @Column(name = "cConA4", columnDefinition = "varchar(40)")
+    @Column(name = "cConA4", columnDefinition = "mediumtext")
     private String cConA4;
-    @Column(name = "cConA5", columnDefinition = "varchar(40)")
+    @Column(name = "cConA5", columnDefinition = "mediumtext")
     private String cConA5;
-    @Column(name = "cConA6", columnDefinition = "varchar(40)")
+    @Column(name = "cConA6", columnDefinition = "mediumtext")
     private String cConA6;
-    @Column(name = "cConA7", columnDefinition = "varchar(40)")
+    @Column(name = "cConA7", columnDefinition = "mediumtext")
     private String cConA7;
-    @Column(name = "c1st0", columnDefinition = "varchar(40)")
+    @Column(name = "c1st0", columnDefinition = "mediumtext")
     private String c1st0;
-    @Column(name = "c1st1", columnDefinition = "varchar(40)")
+    @Column(name = "c1st1", columnDefinition = "mediumtext")
     private String c1st1;
-    @Column(name = "c1st2", columnDefinition = "varchar(40)")
+    @Column(name = "c1st2", columnDefinition = "mediumtext")
     private String c1st2;
-    @Column(name = "c1st3", columnDefinition = "varchar(40)")
+    @Column(name = "c1st3", columnDefinition = "mediumtext")
     private String c1st3;
-    @Column(name = "c1st4", columnDefinition = "varchar(40)")
+    @Column(name = "c1st4", columnDefinition = "mediumtext")
     private String c1st4;
-    @Column(name = "c1st5", columnDefinition = "varchar(40)")
+    @Column(name = "c1st5", columnDefinition = "mediumtext")
     private String c1st5;
-    @Column(name = "c1st6", columnDefinition = "varchar(40)")
+    @Column(name = "c1st6", columnDefinition = "mediumtext")
     private String c1st6;
-    @Column(name = "c1st7", columnDefinition = "varchar(40)")
+    @Column(name = "c1st7", columnDefinition = "mediumtext")
     private String c1st7;
-    @Column(name = "c1st8", columnDefinition = "varchar(40)")
+    @Column(name = "c1st8", columnDefinition = "mediumtext")
     private String c1st8;
-    @Column(name = "c1st9", columnDefinition = "varchar(40)")
+    @Column(name = "c1st9", columnDefinition = "mediumtext")
     private String c1st9;
-    @Column(name = "c1st10", columnDefinition = "varchar(40)")
+    @Column(name = "c1st10", columnDefinition = "mediumtext")
     private String c1st10;
-    @Column(name = "c1st11", columnDefinition = "varchar(40)")
+    @Column(name = "c1st11", columnDefinition = "mediumtext")
     private String c1st11;
-    @Column(name = "c2nd0", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd0", columnDefinition = "mediumtext")
     private String c2nd0;
-    @Column(name = "c2nd1", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd1", columnDefinition = "mediumtext")
     private String c2nd1;
-    @Column(name = "c2nd2", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd2", columnDefinition = "mediumtext")
     private String c2nd2;
-    @Column(name = "c2nd3", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd3", columnDefinition = "mediumtext")
     private String c2nd3;
-    @Column(name = "c2nd4", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd4", columnDefinition = "mediumtext")
     private String c2nd4;
-    @Column(name = "c2nd5", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd5", columnDefinition = "mediumtext")
     private String c2nd5;
-    @Column(name = "c2nd6", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd6", columnDefinition = "mediumtext")
     private String c2nd6;
-    @Column(name = "c2nd7", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd7", columnDefinition = "mediumtext")
     private String c2nd7;
-    @Column(name = "c2nd8", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd8", columnDefinition = "mediumtext")
     private String c2nd8;
-    @Column(name = "c2nd9", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd9", columnDefinition = "mediumtext")
     private String c2nd9;
-    @Column(name = "c2nd10", columnDefinition = "varchar(40)")
+    @Column(name = "c2nd10", columnDefinition = "mediumtext")
     private String c2nd10;
-    @Column(name = "c3rd10", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd10", columnDefinition = "mediumtext")
     private String c3rd10;
-    @Column(name = "c3rd11", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd11", columnDefinition = "mediumtext")
     private String c3rd11;
-    @Column(name = "c3rd12", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd12", columnDefinition = "mediumtext")
     private String c3rd12;
-    @Column(name = "c3rd13", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd13", columnDefinition = "mediumtext")
     private String c3rd13;
-    @Column(name = "c3rd14", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd14", columnDefinition = "mediumtext")
     private String c3rd14;
-    @Column(name = "c3rd15", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd15", columnDefinition = "mediumtext")
     private String c3rd15;
-    @Column(name = "c3rd16", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd16", columnDefinition = "mediumtext")
     private String c3rd16;
-    @Column(name = "c3rd17", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd17", columnDefinition = "mediumtext")
     private String c3rd17;
-    @Column(name = "c3rd18", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd18", columnDefinition = "mediumtext")
     private String c3rd18;
-    @Column(name = "c3rd19", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd19", columnDefinition = "mediumtext")
     private String c3rd19;
-    @Column(name = "c3rd110", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd110", columnDefinition = "mediumtext")
     private String c3rd110;
-    @Column(name = "c3rd111", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd111", columnDefinition = "mediumtext")
     private String c3rd111;
-    @Column(name = "c3rd20", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd20", columnDefinition = "mediumtext")
     private String c3rd20;
-    @Column(name = "c3rd21", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd21", columnDefinition = "mediumtext")
     private String c3rd21;
-    @Column(name = "c3rd22", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd22", columnDefinition = "mediumtext")
     private String c3rd22;
-    @Column(name = "c3rd23", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd23", columnDefinition = "mediumtext")
     private String c3rd23;
-    @Column(name = "c3rd24", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd24", columnDefinition = "mediumtext")
     private String c3rd24;
-    @Column(name = "c3rd25", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd25", columnDefinition = "mediumtext")
     private String c3rd25;
-    @Column(name = "c3rd26", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd26", columnDefinition = "mediumtext")
     private String c3rd26;
-    @Column(name = "c3rd27", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd27", columnDefinition = "mediumtext")
     private String c3rd27;
-    @Column(name = "c3rd2a0", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd2a0", columnDefinition = "mediumtext")
     private String c3rd2a0;
-    @Column(name = "c3rd2a1", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd2a1", columnDefinition = "mediumtext")
     private String c3rd2a1;
-    @Column(name = "c3rd2a2", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd2a2", columnDefinition = "mediumtext")
     private String c3rd2a2;
-    @Column(name = "c3rd2a3", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd2a3", columnDefinition = "mediumtext")
     private String c3rd2a3;
-    @Column(name = "c3rd30", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd30", columnDefinition = "mediumtext")
     private String c3rd30;
-    @Column(name = "c3rd31", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd31", columnDefinition = "mediumtext")
     private String c3rd31;
-    @Column(name = "c3rd32", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd32", columnDefinition = "mediumtext")
     private String c3rd32;
-    @Column(name = "c3rd33", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd33", columnDefinition = "mediumtext")
     private String c3rd33;
-    @Column(name = "c3rd34", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd34", columnDefinition = "mediumtext")
     private String c3rd34;
-    @Column(name = "c3rd35", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd35", columnDefinition = "mediumtext")
     private String c3rd35;
-    @Column(name = "c3rd36", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd36", columnDefinition = "mediumtext")
     private String c3rd36;
-    @Column(name = "c3rd37", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd37", columnDefinition = "mediumtext")
     private String c3rd37;
-    @Column(name = "c3rd40", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd40", columnDefinition = "mediumtext")
     private String c3rd40;
-    @Column(name = "c3rd50", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd50", columnDefinition = "mediumtext")
     private String c3rd50;
-    @Column(name = "c3rd51", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd51", columnDefinition = "mediumtext")
     private String c3rd51;
-    @Column(name = "c3rd52", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd52", columnDefinition = "mediumtext")
     private String c3rd52;
-    @Column(name = "c3rd53", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd53", columnDefinition = "mediumtext")
     private String c3rd53;
-    @Column(name = "c3rd54", columnDefinition = "varchar(40)")
+    @Column(name = "c3rd54", columnDefinition = "mediumtext")
     private String c3rd54;
 
     /** The answer columns in physical order; the header is mapped by the superclass. */
