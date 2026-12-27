@@ -51,12 +51,12 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -1278,7 +1278,7 @@ public class EReferralDirectMessagingService {
 
     private record PatientReferences(String id, String fullUrl, String versionId, String resourceBase) {
         boolean isLocalUrl(String raw, String relative) {
-            return resourceBase != null && sameHttpsResource(
+            return resourceBase != null && SmartOriginValidator.sameHttpsResource(
                     resourceBase + (resourceBase.endsWith("/") ? "" : "/") + relative, raw);
         }
 
@@ -1288,32 +1288,7 @@ public class EReferralDirectMessagingService {
             }
             // Keep URNs and other non-HTTPS bundle identifiers literal.
             return fullUrl.regionMatches(true, 0, "https://", 0, 8)
-                    ? sameHttpsResource(fullUrl, raw) : fullUrl.equals(raw);
-        }
-
-        // Local and partner references may spell the same HTTPS origin differently.
-        // Compare raw FHIR paths exactly and leave the configured SMART issuer unchanged.
-        private static boolean sameHttpsResource(String expected, String raw) {
-            if (raw == null || !raw.regionMatches(true, 0, "https://", 0, 8)) {
-                return false;
-            }
-            try {
-                URI target = URI.create(expected);
-                URI candidate = URI.create(raw);
-                return isHttpsResource(target) && isHttpsResource(candidate)
-                        && target.getHost().equalsIgnoreCase(candidate.getHost())
-                        && (target.getPort() == -1 ? 443 : target.getPort())
-                                == (candidate.getPort() == -1 ? 443 : candidate.getPort())
-                        && target.getRawPath().equals(candidate.getRawPath());
-            } catch (IllegalArgumentException malformed) {
-                return false;
-            }
-        }
-
-        private static boolean isHttpsResource(URI uri) {
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
-                    && uri.getRawUserInfo() == null && uri.getRawQuery() == null && uri.getRawFragment() == null
-                    && !uri.getRawAuthority().endsWith(":") && uri.getPort() != 0 && uri.getPort() <= 65535;
+                    ? SmartOriginValidator.sameHttpsResource(fullUrl, raw) : fullUrl.equals(raw);
         }
 
         boolean hasPartnerUrl() {

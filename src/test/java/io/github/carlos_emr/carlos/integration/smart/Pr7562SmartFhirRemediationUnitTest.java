@@ -305,11 +305,13 @@ class Pr7562SmartFhirRemediationUnitTest {
         for (String type : List.of("Task", "Communication", "Appointment")) {
             String parameter = "Task".equals(type) ? "focus" : "based-on";
             String path = "/ServiceRequest/FAKE-sr-2002";
-            for (String reference : List.of("FAKE-sr-2002", BASE_FHIR_URL + path)) {
+            for (String reference : List.of("FAKE-sr-2002", BASE_FHIR_URL + path,
+                    "HTTPS://CLINIC.example.test:443/carlos/fhir/r4" + path)) {
                 assertThat(rest.searchResources(userWithLaunch1001, type, Map.of(parameter, reference),
                         BASE_FHIR_URL, "local-reference").getEntry()).as("%s local reference", type).hasSize(1);
             }
-            for (String prefix : List.of("https://remote.example.test/fhir/r4", BASE_FHIR_URL + "/other", "other")) {
+            for (String prefix : List.of("https://remote.example.test/fhir/r4", BASE_FHIR_URL + "/other", "other",
+                    "https://clinic.example.test:8443/carlos/fhir/r4", "https://clinic.example.test/Carlos/fhir/r4")) {
                 assertThat(rest.searchResources(userWithLaunch1001, type, Map.of(parameter, prefix + path),
                         BASE_FHIR_URL, "foreign-reference").getEntry()).as("%s nonlocal reference", type).isEmpty();
             }

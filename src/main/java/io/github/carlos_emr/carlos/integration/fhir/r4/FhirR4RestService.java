@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestion
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
@@ -1854,15 +1855,18 @@ public class FhirR4RestService {
 
     /** A bare ID or relative reference is local. Absolute references must name this FHIR base. */
     private static String localReferenceId(String reference, String type, String fhirBaseUrl) {
-        String id = reference.trim();
-        String relative = type + "/";
-        String absolute = fhirBaseUrl + "/" + relative;
-        if (id.startsWith(absolute)) {
-            id = id.substring(absolute.length());
-        } else if (id.startsWith(relative)) {
-            id = id.substring(relative.length());
+        String raw = reference.trim();
+        int slash = raw.lastIndexOf('/');
+        String id = raw.substring(slash + 1);
+        if (!id.matches(ID_REGEX)) {
+            return null;
         }
-        return id.matches(ID_REGEX) ? id : null;
+        String relative = type + "/" + id;
+        if (slash < 0 || raw.equals(relative)) {
+            return id;
+        }
+        String absolute = fhirBaseUrl + (fhirBaseUrl.endsWith("/") ? "" : "/") + relative;
+        return SmartOriginValidator.sameHttpsResource(absolute, raw) ? id : null;
     }
 
     private List<Resource> searchQuestionnaires(Map<String, String> params) {

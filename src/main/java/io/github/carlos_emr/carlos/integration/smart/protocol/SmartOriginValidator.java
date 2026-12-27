@@ -111,6 +111,37 @@ public class SmartOriginValidator {
     }
 
     /**
+     * Compares absolute HTTPS resource references without rewriting their case-sensitive paths.
+     * This compares identifiers only and does not authorize a network request.
+     *
+     * @param expected absolute reference for the expected resource
+     * @param raw candidate reference
+     * @return whether both references have the same HTTPS origin and exact raw path
+     */
+    public static boolean sameHttpsResource(String expected, String raw) {
+        if (expected == null || raw == null || !raw.regionMatches(true, 0, "https://", 0, 8)) {
+            return false;
+        }
+        try {
+            URI target = URI.create(expected);
+            URI candidate = URI.create(raw);
+            return isHttpsResource(target) && isHttpsResource(candidate)
+                    && target.getHost().equalsIgnoreCase(candidate.getHost())
+                    && (target.getPort() == -1 ? 443 : target.getPort())
+                            == (candidate.getPort() == -1 ? 443 : candidate.getPort())
+                    && target.getRawPath().equals(candidate.getRawPath());
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+    }
+
+    private static boolean isHttpsResource(URI uri) {
+        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+                && uri.getRawUserInfo() == null && uri.getRawQuery() == null && uri.getRawFragment() == null
+                && !uri.getRawAuthority().endsWith(":") && uri.getPort() != 0 && uri.getPort() <= 65535;
+    }
+
+    /**
      * Extracts canonical {@code https://<host>[:<port>]} origin from a validated URI.
      *
      * @param uri URI validated HTTPS URI
