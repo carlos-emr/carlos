@@ -306,6 +306,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     </div>
 
 	<!-- Allergy Alert Table-->
+    <div role="status" aria-live="polite" aria-atomic="true">
 
 	<table style="margin-top:5px; margin-bottom:5px; border-collapse: collapse; display: none; width:100%;" id="alleg_tbl_<%=rand%>">
 		<tr>
@@ -316,10 +317,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 	
 		<tr>
 			<td >    
-	    		<span id="alleg_<%=rand%>" style="font-size:11px;"></span>
+                <div id="alleg_<%=rand%>" style="font-size:1rem;overflow-wrap:anywhere"></div>
 			</td>
 		</tr>
 	</table>
+    </div>
 
     <%-- Splice in the Indication field --%>
     <%-- Modern flexbox layout for indication field - ensures consistent label width and field alignment --%>

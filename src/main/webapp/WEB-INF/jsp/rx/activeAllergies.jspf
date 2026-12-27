@@ -1,0 +1,15 @@
+<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later --%>
+<%@ page import="io.github.carlos_emr.carlos.medication.AllergyAlerts" %>
+<%-- Included only inside the patient-specific allergy read check. --%>
+<% if (allergies.length == 0) { %>
+    <p class="PropSheetMenuItemLevel1">None recorded</p>
+<% } %>
+<% for (Allergy entry : allergies) { %>
+    <p class="PropSheetMenuItemLevel1" style="overflow-wrap:anywhere;white-space:normal">
+        <strong style="display:block"><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>
+        <% if (!AllergyAlerts.isNoKnownDrugAllergies(entry)) { %>
+            <carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context="html"/>
+            &middot; <carlos:encode value='<%= entry.getReaction() == null || entry.getReaction().isBlank() ? "Reaction not recorded" : entry.getReaction() %>' context="html"/>
+        <% } %>
+    </p>
+<% } %>

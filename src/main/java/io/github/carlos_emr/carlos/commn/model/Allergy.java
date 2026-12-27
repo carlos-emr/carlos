@@ -387,7 +387,7 @@ public class Allergy extends AbstractModel<Integer> implements DemographicData {
         if ("1".equals(onsetCode)) return ("Immediate");
         if ("2".equals(onsetCode)) return ("Gradual");
         if ("3".equals(onsetCode)) return ("Slow");
-        else return ("Unknown " + onsetCode);
+        else return "Unknown";
     }
 
     public String getTypeDesc() {

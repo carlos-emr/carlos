@@ -39,3 +39,19 @@ test('shows pending and deliberately disabled checks distinctly', () => {
 test('ignores results after their prescription was removed', () => {
   assert.doesNotThrow(() => render({getElementById:()=>null},7,null));
 });
+
+for (const severity of ['Severe', 'Moderate', 'Mild', 'Unknown', 'No Reaction']) {
+  test('names ' + severity + ' and identifies a blank reaction', () => {
+    const f = fixture();
+    render(f.document, 7, {results:[{DESCRIPTION:'AMOXICILLIN', reaction:'  ', severity}], unchecked:[], checkComplete:true});
+    assert.equal(f.text(), 'Allergy: AMOXICILLIN Reaction: not recorded Severity: ' + severity);
+    assert.equal(f.cell.childNodes[0].style.fontWeight === 'bold', severity === 'Severe');
+  });
+}
+test('reports suppressed matches alongside unresolved allergies', () => {
+  const f = fixture();
+  render(f.document, 7, {results:[{DESCRIPTION:'A', reaction:'hives', severity:'Severe'}],
+    additionalMatches:2, unchecked:[{DESCRIPTION:'B', reaction:'', severity:'Mild'}], checkComplete:false});
+  assert.match(f.text(), /Additional matches: 2/);
+  assert.match(f.text(), /Not checked: B Reaction: not recorded Severity: Mild/);
+});
