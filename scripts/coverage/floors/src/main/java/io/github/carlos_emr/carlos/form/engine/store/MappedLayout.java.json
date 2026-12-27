@@ -3,48 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedLayout.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 245,
     "lines": 96.66666666666667,
     "instructions": 93.52485180118559,
     "branches": 81.89655172413794,
-    "missedLines": [
-      262,
-      264,
-      292,
-      305,
-      351,
-      383,
-      404,
-      459
-    ],
-    "missedBranchLines": [
-      182,
-      201,
-      261,
-      269,
-      270,
-      289,
-      302,
-      328,
-      334,
-      347,
-      348,
-      350,
-      364,
-      371,
-      381,
-      382,
-      385,
-      397,
-      403,
-      416,
-      418,
-      419,
-      420,
-      450,
-      458
-    ],
-    "executableLines": 240,
-    "sourceBlob": "b15952ca34634d3e7f7c71a536b96ada2db4e181"
+    "sourceBlob": "eec3806c27121bc23f15940fdd7c52fd1467a4a5"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "f003ea590b54cf9667bd04beb2ae24e0c189f526a6aa6e3e470e85bd1e971ea1"
 }
