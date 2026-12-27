@@ -7,7 +7,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.ReminderDates;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO.CdmPatientRow;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -42,9 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -65,10 +63,10 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     private static final String HEART_FAILURE_DUE = "SERVICE CODE 14051 - Never billed for this patient";
 
     @Autowired private TicklerManager ticklers;
-    @Autowired private BillingDao invoices;
+    @Autowired private BillingmasterDAO persistedBills;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
-    private final BillingmasterDAO bills = mock(BillingmasterDAO.class);
+    private BillingmasterDAO bills = mock(BillingmasterDAO.class);
     private final List<CdmPatientRow> registry = new ArrayList<>();
     private final LoggedInInfo system = new LoggedInInfo();
 
@@ -102,7 +100,6 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
             beans.when(() -> SpringUtils.getBean(BillingCdmServiceCodesDao.class)).thenReturn(codes);
             beans.when(() -> SpringUtils.getBean(DxresearchDAO.class)).thenReturn(diagnoses);
             beans.when(() -> SpringUtils.getBean(BillingmasterDAO.class)).thenReturn(bills);
-            beans.when(() -> SpringUtils.getBean(BillingDao.class)).thenReturn(invoices);
             beans.when(() -> SpringUtils.getBean(TicklerManager.class)).thenReturn(ticklers);
             new CDMReminderHlp().manageCDMTicklers(system, "-1", configuredCodes);
         }
@@ -111,29 +108,36 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     }
 
     private void bill(int patient, String serviceCode, LocalDate serviceDate) {
-        Billingmaster line = legacyBill(serviceDate == null ? null : serviceDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        when(bills.findByDemoNoCodeAndStatuses(eq(patient), eq(serviceCode), any())).thenReturn(List.of(line));
+        ReminderDates line = legacyBill(serviceDate == null ? null : serviceDate.format(DateTimeFormatter.BASIC_ISO_DATE));
+        when(bills.findReminderDates(patient, serviceCode)).thenReturn(List.of(line));
     }
 
     private static Date at(LocalDate day, int hour, int minute) {
         return Date.from(day.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant());
     }
 
-    private static Billingmaster legacyBill(String serviceDate) {
-        Billingmaster line = new Billingmaster();
-        line.setServiceDate(serviceDate);
-        return line;
+    private static ReminderDates legacyBill(String serviceDate) {
+        return new ReminderDates(serviceDate, null);
     }
 
-    private Billingmaster invoiceLine(String stored, int invoicePatient, LocalDate day) {
+    private void saveLine(String stored, int invoiceNo, String status) {
+        Billingmaster line = new Billingmaster();
+        line.setServiceDate(stored);
+        line.setBillingNo(invoiceNo);
+        line.setDemographicNo(DIABETIC);
+        line.setBillingCode("14050");
+        line.setBillingstatus(status);
+        entityManager.persist(line);
+    }
+
+    private int invoiceLine(String stored, int invoicePatient, LocalDate day) {
         Billing invoice = new Billing();
+        invoice.setProviderNo(DOCTOR);
         invoice.setDemographicNo(invoicePatient);
         invoice.setBillingDate(day == null ? null : java.sql.Date.valueOf(day));
         entityManager.persist(invoice);
-        Billingmaster line = legacyBill(stored);
-        line.setBillingNo(invoice.getId());
-        line.setDemographicNo(DIABETIC);
-        return line;
+        saveLine(stored, invoice.getId(), "A");
+        return invoice.getId();
     }
 
     /** Every reminder ever made for the two patients, oldest first. */
@@ -185,10 +189,10 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     @DisplayName("a malformed service date leaves the latest readable bill and the next patient in the poll")
     void shouldUseTheLatestReadableBill_whenOneDateIsMalformed() throws Exception {
         LocalDate lastBilled = LocalDate.now().minusDays(400);
-        Billingmaster last = legacyBill(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE));
-        Billingmaster older = legacyBill(lastBilled.minusDays(30).format(DateTimeFormatter.BASIC_ISO_DATE));
-        Billingmaster today = legacyBill(LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE));
-        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any()))
+        ReminderDates last = legacyBill(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE));
+        ReminderDates older = legacyBill(lastBilled.minusDays(30).format(DateTimeFormatter.BASIC_ISO_DATE));
+        ReminderDates today = legacyBill(LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE));
+        when(bills.findReminderDates(DIABETIC, "14050"))
                 .thenReturn(List.of(legacyBill("bad-date"), last, older))
                 .thenReturn(List.of(today, legacyBill(""), last));
 
@@ -208,9 +212,9 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         LocalDate today = LocalDate.now();
         LocalDate januaryFifth = today.withDayOfYear(5);
         LocalDate recent = januaryFifth.isAfter(today) ? januaryFifth.minusYears(1) : januaryFifth;
-        Billingmaster older = legacyBill(today.minusDays(400).format(DateTimeFormatter.BASIC_ISO_DATE));
-        Billingmaster adjusted = legacyBill(recent.format(DateTimeFormatter.ofPattern(format)));
-        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any()))
+        ReminderDates older = legacyBill(today.minusDays(400).format(DateTimeFormatter.BASIC_ISO_DATE));
+        ReminderDates adjusted = legacyBill(recent.format(DateTimeFormatter.ofPattern(format)));
+        when(bills.findReminderDates(DIABETIC, "14050"))
                 .thenReturn(List.of(older, adjusted));
 
         poll("250", "428");
@@ -224,15 +228,20 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         LocalDate lastBilled = LocalDate.now().minusDays(400);
         LocalDate january = LocalDate.now().withDayOfYear(15);
         String year = String.valueOf(january.getYear());
-        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any())).thenReturn(List.of(
-                legacyBill(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE)),
-                legacyBill(year + "/1/1"), invoiceLine(year + "/01/", DIABETIC, null),
-                invoiceLine(year + "/01/", DIABETIC, january.plusMonths(1)),
-                invoiceLine(year + "/1/0", DIABETIC, january),
-                invoiceLine(year + "/1/0", DIABETIC, january.plusMonths(1).withDayOfMonth(5)),
-                invoiceLine(year + "/1/0", CARDIAC, january.withDayOfMonth(5)),
-                invoiceLine(year + "/1/2", DIABETIC, january),
-                invoiceLine(year + "/1/1", CARDIAC, january)));
+        bills = persistedBills;
+        saveLine(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE), 0, "A");
+        saveLine(year + "/1/1", 0, "A");
+        for (String status : List.of("D", "R", "F")) {
+            saveLine(LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE), 0, status);
+        }
+        invoiceLine(year + "/01/", DIABETIC, null);
+        invoiceLine(year + "/01/", DIABETIC, january.plusMonths(1));
+        invoiceLine(year + "/1/0", DIABETIC, january);
+        invoiceLine(year + "/1/0", DIABETIC, january.plusMonths(1).withDayOfMonth(5));
+        invoiceLine(year + "/1/0", CARDIAC, january.withDayOfMonth(5));
+        invoiceLine(year + "/1/2", DIABETIC, january);
+        invoiceLine(year + "/1/1", CARDIAC, january);
+        entityManager.flush();
         entityManager.clear();
 
         poll("250", "428");
@@ -249,20 +258,49 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         LocalDate recent = january.isAfter(LocalDate.now()) ? january.minusYears(1) : january;
         LocalDate earlier = recent.minusYears(2);
         DateTimeFormatter typed = DateTimeFormatter.ofPattern(format);
-        Billingmaster older = legacyBill(earlier.minusDays(30).format(DateTimeFormatter.BASIC_ISO_DATE));
-        Billingmaster prior = invoiceLine(earlier.format(typed).substring(0, 8), DIABETIC, earlier);
-        Billingmaster adjusted = invoiceLine(recent.format(typed).substring(0, 8), DIABETIC, recent);
-        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any()))
-                .thenReturn(List.of(older, prior)).thenReturn(List.of(older, adjusted));
+        bills = persistedBills;
+        saveLine(earlier.minusDays(30).format(DateTimeFormatter.BASIC_ISO_DATE), 0, "A");
+        invoiceLine(earlier.format(typed).substring(0, 8), DIABETIC, earlier);
+        entityManager.flush();
         entityManager.clear();
 
         poll("250", "428");
         assertThat(reminders()).extracting(Tickler::getMessage)
                 .containsExactly(lastBilledOn(earlier), HEART_FAILURE_DUE);
 
+        invoiceLine(recent.format(typed).substring(0, 8), DIABETIC, recent);
+        entityManager.flush();
+        entityManager.clear();
         poll("250", "428");
         assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
                 tuple(lastBilledOn(earlier), Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    void shouldContinueToTheNextPatient_whenTheInvoiceHasAPartialZeroDate() throws Exception {
+        LocalDate earlier = LocalDate.now().minusDays(400);
+        String stored = "2026/02/";
+        if ("true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO"))) {
+            bills = persistedBills;
+            saveLine(earlier.format(DateTimeFormatter.BASIC_ISO_DATE), 0, "A");
+            int invoice = invoiceLine(stored, DIABETIC, null);
+            entityManager.flush();
+            entityManager.createNativeQuery("update billing set billing_date='2026-02-00' where billing_no=?1")
+                    .setParameter(1, invoice).executeUpdate();
+            entityManager.clear();
+            assertThat(bills.findReminderDates(DIABETIC, "14050"))
+                    .contains(new ReminderDates(stored, "2026-02-00"));
+        } else {
+            // H2 cannot store a partial-zero DATE. Supply the text returned by MariaDB.
+            when(bills.findReminderDates(DIABETIC, "14050")).thenReturn(List.of(
+                    legacyBill(earlier.format(DateTimeFormatter.BASIC_ISO_DATE)),
+                    new ReminderDates(stored, "2026-02-00")));
+        }
+
+        poll("250", "428");
+
+        assertThat(reminders()).extracting(Tickler::getMessage)
+                .containsExactly(lastBilledOn(earlier), HEART_FAILURE_DUE);
     }
 
     @Test
@@ -270,7 +308,7 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     void shouldLeaveRemindersAlone_whenNoBillHasAReadableDate() throws Exception {
         LocalDate lastBilled = LocalDate.now().minusDays(400);
         registry.add(new CdmPatientRow(String.valueOf(DIABETIC), DOCTOR, "428"));
-        when(bills.findByDemoNoCodeAndStatuses(eq(CARDIAC), eq("14051"), any()))
+        when(bills.findReminderDates(CARDIAC, "14051"))
                 .thenReturn(List.of(legacyBill("bad-date"), legacyBill("00000000"), legacyBill("20210230"),
                         legacyBill("2021/1/1")));
         bill(DIABETIC, "14050", lastBilled);

@@ -550,6 +550,27 @@ public class BillingmasterDAO {
         return query.getResultList();
     }
 
+    /** Raw service date and the same patient's invoice date for a CDM reminder. */
+    public record ReminderDates(String serviceDate, String invoiceDate) {}
+
+    /**
+     * Read dates as text. Legacy partial-zero dates can fail during JDBC date conversion, even
+     * in unrelated columns of either entity. Keep lines without a corresponding invoice.
+     */
+    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
+    public List<ReminderDates> findReminderDates(int demographicNo, String code) {
+        List<Object[]> rows = entityManager.createNativeQuery("""
+                select bm.service_date, cast(b.billing_date as char(10))
+                from billingmaster bm
+                left join billing b on b.billing_no = bm.billing_no and b.demographic_no = bm.demographic_no
+                where bm.demographic_no = ?1 and bm.billing_code = ?2
+                and bm.billingstatus not in ('D', 'R', 'F')
+                """).setParameter(1, demographicNo).setParameter(2, code).getResultList();
+        return rows.stream().map(row -> new ReminderDates(
+                io.github.carlos_emr.carlos.util.NativeQueryValues.asString(row[0]),
+                io.github.carlos_emr.carlos.util.NativeQueryValues.asString(row[1]))).toList();
+    }
+
     public List<Billingmaster> findByDemoNoCodeStatusesAndYear(Integer demoNo, Date date, String billingCode) {
         // serviceDate is stored as String in yyyyMMdd format; prefix LIKE is sargable on service_date
         java.util.Calendar cal = java.util.Calendar.getInstance();

@@ -31,17 +31,14 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceAgeRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceSexRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingCdmServiceCodes;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServiceAgeRules;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServiceSexRules;
@@ -54,6 +51,7 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingService;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.ReminderDates;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilMisc;
@@ -194,31 +192,28 @@ public class ServiceCodeValidationLogic {
 
     BillingHistory billingHistory(String demoNo, String code) {
         BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
-        List<Billingmaster> bills = dao.findByDemoNoCodeAndStatuses(
-                ConversionUtils.fromIntString(demoNo), code, List.of("D", "R", "F"));
+        List<ReminderDates> bills = dao.findReminderDates(ConversionUtils.fromIntString(demoNo), code);
         Date latest = bills.stream().map(ServiceCodeValidationLogic::reminderDate)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder()).orElse(null);
         return new BillingHistory(!bills.isEmpty(), latest);
     }
 
-    private static Date reminderDate(Billingmaster line) {
-        String stored = line.getServiceDate().trim();
+    private static Date reminderDate(ReminderDates line) {
+        String stored = Objects.toString(line.serviceDate(), "").trim();
         String compact = BcBillingDates.storedOrNull(stored);
         if (compact != null) {
             return BcBillingDates.dateOrNull(compact);
         }
         // Eight characters could hold 2026/01/, 2026/1/0 of 5 January, or 2026/1/1 of 15 January.
-        // Only those cuts need an invoice lookup. For two-digit years use the reports' century rule.
+        // Only those cuts need invoice evidence. For two-digit years use the reports' century rule.
         if (!CUT_SERVICE_DATE.matcher(stored).matches()) {
             return BcBillingDates.dateOrNull(BcBillingDates.reportDay(stored, null));
         }
-        Billing invoice = SpringUtils.getBean(BillingDao.class).find(line.getBillingNo());
-        if (invoice == null || invoice.getDemographicNo() != line.getDemographicNo()
-                || invoice.getBillingDate() == null) {
+        String day = line.invoiceDate();
+        if (day == null || !day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
             return null;
         }
-        String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(invoice.getBillingDate());
         // reportDay strips a leading zero from both days. A cut 0 can only start days 01 through 09.
         if (stored.endsWith("0") && day.charAt(8) != '0') {
             return null;
