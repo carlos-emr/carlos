@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,11 +85,15 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
 
     /** One round of the job, with the given setting of {@code CDM_ALERTS}. */
     private void poll(String... configuredCodes) throws Exception {
+        pollWithRegistry(List.copyOf(registry), configuredCodes);
+    }
+
+    private void pollWithRegistry(List<CdmPatientRow> patients, String... configuredCodes) throws Exception {
         BillingCdmServiceCodesDao codes = mock(BillingCdmServiceCodesDao.class);
         when(codes.findAll()).thenReturn(List.of(new BillingCdmServiceCodes("250", "14050"),
                 new BillingCdmServiceCodes("428", "14051")));
         DxresearchDAO diagnoses = mock(DxresearchDAO.class);
-        when(diagnoses.findActiveCdmPatients(anyList())).thenReturn(List.copyOf(registry));
+        when(diagnoses.findActiveCdmPatients(anyList())).thenReturn(patients);
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(BillingCdmServiceCodesDao.class)).thenReturn(codes);
             beans.when(() -> SpringUtils.getBean(DxresearchDAO.class)).thenReturn(diagnoses);
@@ -98,9 +105,8 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         entityManager.clear();
     }
 
-    private void bill(int patient, String serviceCode, Date serviceDate) {
-        Billingmaster line = mock(Billingmaster.class);
-        when(line.getServiceDateAsDate()).thenReturn(serviceDate);
+    private void bill(int patient, String serviceCode, LocalDate serviceDate) {
+        Billingmaster line = legacyBill(serviceDate == null ? null : serviceDate.format(DateTimeFormatter.BASIC_ISO_DATE));
         when(bills.findByDemoNoCodeAndStatuses(eq(patient), eq(serviceCode), any())).thenReturn(List.of(line));
     }
 
@@ -136,10 +142,22 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("a missing registry leaves the existing reminders open")
+    void shouldKeepReminders_whenRegistryLookupReturnsNull() throws Exception {
+        poll("250");
+        int made = reminders().getFirst().getId();
+
+        pollWithRegistry(null, "250");
+
+        assertThat(reminders()).extracting(Tickler::getId, Tickler::getStatus)
+                .containsExactly(tuple(made, Tickler.STATUS.A));
+    }
+
+    @Test
     @DisplayName("only the reminder of a service that was billed meanwhile is closed")
     void shouldCloseTheReminder_whenTheServiceWasBilled() throws Exception {
         poll("250", "428");
-        bill(DIABETIC, "14050", at(LocalDate.now(), 0, 0));
+        bill(DIABETIC, "14050", LocalDate.now());
 
         poll("250", "428");
 
@@ -167,19 +185,37 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
                 tuple(lastBilledOn(lastBilled), Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"uuuu/M/d", "uuuu-M-d", "uuuu.M.d", "uu/M/d", "uu-MM-dd", "uuMMdd"})
+    @DisplayName("a recent Adjust Bill date supersedes an earlier compact date")
+    void shouldUseTheRecentServiceDate_whenAnAdjustedBillKeptTheTypedDate(String format) throws Exception {
+        LocalDate today = LocalDate.now();
+        LocalDate januaryFifth = today.withDayOfYear(5);
+        LocalDate recent = januaryFifth.isAfter(today) ? januaryFifth.minusYears(1) : januaryFifth;
+        Billingmaster older = legacyBill(today.minusDays(400).format(DateTimeFormatter.BASIC_ISO_DATE));
+        Billingmaster adjusted = legacyBill(recent.format(DateTimeFormatter.ofPattern(format)));
+        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any()))
+                .thenReturn(List.of(older, adjusted));
+
+        poll("250", "428");
+
+        assertThat(reminders()).extracting(Tickler::getMessage).containsExactly(HEART_FAILURE_DUE);
+    }
+
     @Test
     @DisplayName("bills without a usable date neither close a reminder nor trigger a never-billed reminder")
     void shouldLeaveRemindersAlone_whenNoBillHasAReadableDate() throws Exception {
         LocalDate lastBilled = LocalDate.now().minusDays(400);
         registry.add(new CdmPatientRow(String.valueOf(DIABETIC), DOCTOR, "428"));
         when(bills.findByDemoNoCodeAndStatuses(eq(CARDIAC), eq("14051"), any()))
-                .thenReturn(List.of(legacyBill("bad-date")));
-        bill(DIABETIC, "14050", at(lastBilled, 0, 0));
+                .thenReturn(List.of(legacyBill("bad-date"), legacyBill("00000000"), legacyBill("20210230"),
+                        legacyBill("2021/1/1")));
+        bill(DIABETIC, "14050", lastBilled);
         poll("250", "428");
         int made = reminders().getFirst().getId();
 
         bill(DIABETIC, "14050", null);
-        bill(DIABETIC, "14051", at(LocalDate.now(), 0, 0));
+        bill(DIABETIC, "14051", LocalDate.now());
         poll("250", "428");
 
         assertThat(reminders().getFirst().getId()).isEqualTo(made);
@@ -193,7 +229,7 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     void shouldReplaceTheReminder_whenItsTextIsOutOfDate() throws Exception {
         poll("250");
         LocalDate lastBilled = LocalDate.now().minusDays(400);
-        bill(DIABETIC, "14050", at(lastBilled, 0, 0));
+        bill(DIABETIC, "14050", lastBilled);
 
         poll("250");
         poll("250");
@@ -210,9 +246,12 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     @DisplayName("the text names the day of the bill, not a day counted back from the time of the poll")
     void shouldNameTheDayOfTheBill_whateverTheTimeOfThePoll() throws Exception {
         LocalDate lastBilled = LocalDate.now().minusDays(400);
-        bill(DIABETIC, "14050", at(lastBilled, 23, 59));
-
-        poll("250");
+        bill(DIABETIC, "14050", lastBilled);
+        String compact = lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE);
+        try (MockedStatic<BcBillingDates> dates = mockStatic(BcBillingDates.class, CALLS_REAL_METHODS)) {
+            dates.when(() -> BcBillingDates.dateOrNull(compact)).thenReturn(at(lastBilled, 23, 59));
+            poll("250");
+        }
 
         assertThat(reminders()).extracting(Tickler::getMessage).containsExactly(lastBilledOn(lastBilled));
     }

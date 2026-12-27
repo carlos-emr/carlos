@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingService;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -189,9 +190,20 @@ public class ServiceCodeValidationLogic {
         BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
         List<Billingmaster> bills = dao.findByDemoNoCodeAndStatuses(
                 ConversionUtils.fromIntString(demoNo), code, List.of("D", "R", "F"));
-        Date latest = bills.stream().map(Billingmaster::getServiceDateAsDate).filter(Objects::nonNull)
+        Date latest = bills.stream().map(Billingmaster::getServiceDate).map(ServiceCodeValidationLogic::reminderDate)
+                .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder()).orElse(null);
         return new BillingHistory(!bills.isEmpty(), latest);
+    }
+
+    private static Date reminderDate(String stored) {
+        String compact = BcBillingDates.storedOrNull(stored);
+        // Adjust Bill also accepted two-digit years. Use the reports' century rule, but never restore
+        // a typed day rejected by storedOrNull: the eight-character column may have cut off a digit.
+        if (compact == null && BcBillingDates.typedOrNull(stored) == null) {
+            compact = BcBillingDates.reportDay(stored, null);
+        }
+        return BcBillingDates.dateOrNull(compact);
     }
 
     /**
