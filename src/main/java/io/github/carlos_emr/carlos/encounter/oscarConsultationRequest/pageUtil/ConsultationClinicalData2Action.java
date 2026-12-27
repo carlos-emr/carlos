@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
@@ -349,30 +350,26 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         return null;
     }
 
+    /** Use the same medication selection as the initial consultation form. */
+    static String currentMedicationText(List<Drug> medications) {
+        StringBuilder text = new StringBuilder();
+        for (Drug medication : UniqueMedicationList.select(medications)) {
+            if (!UniqueMedicationList.isActive(medication)) continue;
+            String prescription = medication.getSpecial();
+            if (prescription != null) {
+                text.append(WordUtils.capitalizeFully(prescription.replace('\n', ' ').replace('\r', ' '))).append('\n');
+            }
+        }
+        return text.toString();
+    }
+
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     private void medicationToJson(HttpServletResponse response, List<Drug> medications, String notetype) {
 
         ObjectNode json = objectMapper.createObjectNode();
         json.put("noteType", notetype);
-        StringBuilder stringBuilder = new StringBuilder();
-        String prescription = null;
-
-        for (Drug medication : medications) {
-
-            if (medication.isCurrent()) {
-
-                prescription = medication.getSpecial();
-
-                if (prescription != null) {
-                    prescription = prescription.replace("\n", " ").replace("\r", " ");
-                    stringBuilder.append(WordUtils.capitalizeFully(prescription) + "\n");
-                }
-
-            }
-        }
-
-        json.put("note", stringBuilder.toString());
+        json.put("note", currentMedicationText(medications));
 
         response.setContentType("application/json");
         try {
