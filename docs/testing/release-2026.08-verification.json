@@ -5948,6 +5948,10 @@
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
             },
             {
+              "name": "shouldRollBackDraftCleanup_whenAnotherWindowClaimsTheReplacementBase()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
               "name": "shouldRefuseOtherContent_forAUsedReceiptOrEditor()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
             },
@@ -6072,6 +6076,10 @@
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
             },
             {
+              "name": "shouldRollBackDraftCleanup_whenAnotherWindowClaimsTheReplacementBase()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
               "name": "shouldRefuseOtherContent_forAUsedReceiptOrEditor()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
             },
@@ -6193,6 +6201,10 @@
             },
             {
               "name": "shouldKeepTheDraftOfOneWindow_whenAnotherOneIsOpen()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBackDraftCleanup_whenAnotherWindowClaimsTheReplacementBase()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
             },
             {
