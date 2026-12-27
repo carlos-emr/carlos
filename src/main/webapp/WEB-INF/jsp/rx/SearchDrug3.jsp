@@ -1930,7 +1930,7 @@ function renderRxStage() {
         CarlosAjax.request(url, {
             method: 'post', parameters: data,
             onSuccess: clearStashDisplay,
-            onComplete: afterRxChecks.beginRemoval(),
+            failureTimeoutMs: 15000, onComplete: afterRxChecks.beginRemoval(),
             onFailure: reportRefusedRemoval
         });
     }
@@ -2002,7 +2002,7 @@ function renderRxStage() {
             if (!revision || revision.value !== draftRevision) return;
             card.remove();
             if (onRemoved) onRemoved();
-        }, onFailure: reportRefusedRemoval, onComplete: afterRxChecks.beginRemoval()});
+        }, onFailure: reportRefusedRemoval, failureTimeoutMs: 15000, onComplete: afterRxChecks.beginRemoval()});
     }
 
     function useFav2(favoriteId){
@@ -2085,7 +2085,7 @@ function renderRxStage() {
        onFailure: () => finish(null)
      });
      // A stalled transport must eventually settle as unavailable for manual review.
-     probe.ontimeout = () => finish(null);
+     probe.onabort = probe.ontimeout = () => finish(null);
      probe.timeout = 15000;
    }
    function checkIfInactive(id,dinNumber){
@@ -2788,7 +2788,7 @@ function removeReRxDrugId(drugId, onRemoved, onFailure, onComplete) {
         const data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
         const url = ctx + "/rx/WriteScript";
         CarlosAjax.request(url, {method: 'post', parameters: data,
-            onSuccess: onRemoved, onComplete, onFailure: onFailure || reportRefusedRemoval});
+            onSuccess: onRemoved, onComplete, failureTimeoutMs: 15000, onFailure: onFailure || reportRefusedRemoval});
     }
 }
 
