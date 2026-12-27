@@ -307,8 +307,10 @@ final class ScheduleMerger {
         } else if (known.isMoments() || stated.isMoments()) {
             // "daily, in the morning and evening" may be one dose a day or two; "BID TID" is a contradiction
             state.doubt(SigDoubt.TIMES_UNCLEAR);
-        } else if (known.fromOd() || stated.fromOd() || state.current().odSite) {
-            state.doubt(SigDoubt.RIGHT_EYE_OR_DAILY);
+        } else if (known.fromOd() || stated.fromOd() || state.current().odSite
+                || cursor.before() instanceof Schedule && known.isDailyRate() && stated.isDailyRate()) {
+            // OD has already been read as a site or a rate. Only the two frequencies still disagree.
+            state.doubt(SigDoubt.CONFLICTING_FREQUENCIES);
         } else {
             state.doubt(SigDoubt.SCHEDULES_DIFFER);
         }
@@ -353,7 +355,7 @@ final class ScheduleMerger {
         if (state.step().doses.stream().mapToInt(dose -> dose.schedule.times()).sum() != stated.times()) {
             boolean fromOd = stated.fromOd()
                     || state.step().doses.stream().anyMatch(dose -> dose.odSite || dose.schedule.fromOd());
-            state.doubt(fromOd ? SigDoubt.RIGHT_EYE_OR_DAILY : SigDoubt.SCHEDULES_DIFFER);
+            state.doubt(fromOd ? SigDoubt.CONFLICTING_FREQUENCIES : SigDoubt.SCHEDULES_DIFFER);
         }
         return true;
     }

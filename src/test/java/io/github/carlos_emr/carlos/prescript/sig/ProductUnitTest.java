@@ -487,6 +487,42 @@ class ProductUnitTest {
                 .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
     }
 
+    @ParameterizedTest(name = "{0} / {1} / {2} -> {3}")
+    @CsvSource(delimiter = '|', value = {
+        "OPHTHALMIC GEL-FORMING SOLUTION | ''        | ''           | Drops",
+        "SOLUTION                       | S01BA04   | ''           | Drops",
+        "SOLUTION                       | S02AA01   | ''           | Drops",
+        "SUSPENSION                     | S03CA04   | ''           | Drops",
+        "SOLUTION                       | A10AB01   | 5 mg/mL      | mL",
+        "SOLUTION                       | ORAL      | 10 units/mL  | ''",
+        "DROPS                          | NASAL     | ''           | Drops",
+        "DROPS                          | ORAL      | 400 IU       | ''",
+        "OTIC SPRAY                     | ''        | ''           | Sprays",
+        "OPHTHALMIC GEL                 | ''        | ''           | ''",
+        "OPHTHALMIC INSERT              | ''        | ''           | ''",
+        "TABLET                         | S01EC01   | 250 mg       | Tabs",
+        "CAPSULE                        | ''        | ''           | Caps",
+        "CAPSULE FOR INHALATION         | ''        | ''           | ''",
+        "PATCH                          | ''        | ''           | Patch",
+        "SUPPOSITORY                    | ''        | ''           | Supp",
+        "SOLUTION FOR INJECTION         | S01LA04   | 10 mg/mL     | ''",
+        "POWDER FOR SUSPENSION          | ''        | 25 mg/5 mL   | mL",
+        "POWDER                         | ''        | ''           | ''",
+        "TOPICAL SPRAY                  | ''        | ''           | ''",
+        "AEROSOL                        | ''        | ''           | Puffs",
+        "METERED POWDER                 | ''        | ''           | Puffs",
+        "OINTMENT                       | ''        | ''           | gm",
+        "VAGINAL GEL                    | ''        | ''           | ''",
+        "STRIP                          | ''        | ''           | ''",
+        "LANCET                         | ''        | ''           | ''",
+        "''                             | ''        | ''           | ''"
+    })
+    void shouldKeepRedrawUnitsConsistentWithTheProduct_whenApplyingRouteHints(
+            String form, String routeHint, String strength, String expected) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "", false, routeHint);
+        assertThat(SigDispense.administrationUnit(product)).isEqualTo(expected);
+    }
+
     @Test
     void shouldNormalizeUnitsRouteHintsAndNullContext_forProductClassification() {
         // ProductContext null-field coercion & ProductForm null/routeHint/ATC coverage.

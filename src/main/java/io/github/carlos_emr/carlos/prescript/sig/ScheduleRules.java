@@ -200,6 +200,11 @@ final class ScheduleRules {
             scan.doubt(SigDoubt.UNREAD_NUMBER, i);
             return schedule.next();
         }
+        if (schedule != null && scan.last() instanceof Schedule previous
+                && qualifiesRate(scan.tokens, i, previous, schedule)) {
+            scan.doubt(SigDoubt.SCHEDULES_DIFFER, i);
+            return schedule.next();
+        }
         if (schedule != null && (isVagueWeekly(scan, i) || isHoursAfterSupper(scan, i, schedule.phrase()))) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);
         }
@@ -211,6 +216,16 @@ final class ScheduleRules {
             scan.dropJoint();
         }
         return scan.dosing(schedule == null ? dosesADay(scan, i) : schedule);
+    }
+
+    /**
+     * In "q4h 4 times a day maximum" the count sets a limit. In "3 fois par jour tous les jours" the last
+     * words describe the days. Withhold an unresolved count without treating it as a second instruction.
+     */
+    private static boolean qualifiesRate(SigTokens tokens, int i, Schedule previous, PhraseMatch<Schedule> current) {
+        boolean everyDay = tokens.is(i, "every") && tokens.is(i + 1, "the") && tokens.is(i + 2, "days");
+        return (everyDay || tokens.is(current.next(), "maximum", "max")) && previous.isDailyRate()
+                && current.phrase().isDailyRate() && !previous.sameRate(current.phrase());
     }
 
     /** {@code BID with food every day}: the days of a schedule that says how often a day, with no other dose near. */

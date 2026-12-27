@@ -65,7 +65,9 @@ enum SigDoubt {
     PACKAGE_SIZE(NoQuantityReason.TWO_READINGS, SigClarification.SEPARATE_EYES, Effect.CLEAR_DOSE),
     /** Two doses are given on schedules that overlap: {@code 1 tab BID, 2 tabs daily}. */
     TWO_SCHEDULES(NoQuantityReason.TWO_READINGS, SigClarification.TAPER, Effect.CLEAR_FREQUENCY),
-    /** One dose has two schedules that do not agree: {@code BID TID}. */
+    /** Two incompatible frequencies for one dose, such as {@code OD BID} or {@code BID TID}. */
+    CONFLICTING_FREQUENCIES(NoQuantityReason.TWO_READINGS, Effect.CLEAR_FREQUENCY),
+    /** The schedules cannot be reconciled, e.g. a rate and a pattern of named days. */
     SCHEDULES_DIFFER(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY, Effect.CLEAR_FREQUENCY),
     /** The named times are not as many as the schedule: {@code TID at 8 am and 8 pm}. */
     TIMES_DIFFER(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY, Effect.CLEAR_FREQUENCY),

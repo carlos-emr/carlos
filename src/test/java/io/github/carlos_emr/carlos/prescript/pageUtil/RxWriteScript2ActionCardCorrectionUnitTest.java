@@ -588,19 +588,26 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1 drop OD x 7 days", "Take 1 tablet PO OD BID x 7 days",
-            "Take 1 tablet PO OD once daily BID x 7 days", "1 drop OD BID QID x 7 days",
-            "1 OS OD once daily x 7 days", "1 drop in the left eye PO OD once daily x 7 days"})
+    @ValueSource(strings = {"1 drop OD x 7 days", "1 OS OD once daily x 7 days",
+            "1 drop in the left eye PO OD once daily x 7 days"})
     void shouldRefuseUnclearOdDirections_beforeSavingAnyPrescription(String directions) throws Exception {
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        request.setParameter("drugName_1", "SYNTHETIC DRUG");
-        request.setParameter("instructions_1", directions);
-        action = spy(action);
+        assertDirectionsSaveRefused(directions, "7");
+        assertThat(response.getContentAsString()).contains("site and frequency");
+    }
 
-        assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "site and frequency");
-        verify(action, never()).persistStash(any(), any());
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TABLET               | Take 1 tablet PO OD BID x 7 days",
+            "TABLET               | Take 1 tablet PO OD once daily BID x 7 days",
+            "CAPSULE              | Take 1 cap BID TID x 7 days",
+            "ORAL DROPS           | 1 drop OD BID x 7 days",
+            "OPHTHALMIC SOLUTION  | 1 drop OD BID QID x 7 days"
+    })
+    void shouldRequireOneFrequency_withoutAskingAboutTheRightEye(String form, String directions) throws Exception {
+        card.setDrugForm(form);
+        assertDirectionsSaveRefused(directions, "14");
+        assertThat(response.getContentAsString()).contains("one supported administration frequency")
+                .doesNotContain("right eye", "site and frequency");
     }
 
     @ParameterizedTest
@@ -642,7 +649,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 2 drops - 2 in each eye BID x 7 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {
         // A quantity carried over from an earlier calculation must not override clarification.
-        assertOphthalmicSaveRefused(directions, "14");
+        assertDirectionsSaveRefused(directions, "14");
     }
 
     @ParameterizedTest
@@ -657,7 +664,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).contains(directions);
     }
 
-    private void assertOphthalmicSaveRefused(String directions, String quantity) throws Exception {
+    private void assertDirectionsSaveRefused(String directions, String quantity) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("instructions_1", directions);

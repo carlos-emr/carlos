@@ -501,7 +501,7 @@ dexamethasone 4 mg BID, taper over 2 weeks	TABLET	4 MG	DEXAMETHASONE	none	MAY_CH
 amitriptyline 10 mg hs, increase by 10 mg every week to 40 mg, 8 weeks total	TABLET	10 MG	AMITRIPTYLINE	none	UNREAD_TEXT: 8 weeks total	1	QHS				(1+2+3)*7+4*5*7		none (-, Q1Week, 8 W)	fields-emptied	
 Salofalk enema 1 PR qhs x 8 weeks, retain overnight	ENEMA	4 G / 60 ML	SALOFALK	56		1	qhs	8 W		1*1*56	same		none (-, qhs, 8 W)	name-is-no-dose	
 LTC bowel protocol: day 2 no BM give MOM 30 mL, day 3 bisacodyl supp 10 mg, day 4 Fleet enema	SUSPENSION	400 MG / 5 ML	MILK OF MAGNESIA	none	NO_DOSE			1 D			same		none (-, -, -)	fields-filled	
-pantoprazole 1 tab TID (twice a day) x 14 days	TABLET (DELAYED-RELEASE)	40 MG	PANTOPRAZOLE	none	TWO_READINGS	1		14 D			same		none (-, -, 14 D)	fields-filled	
+pantoprazole 1 tab TID (twice a day) x 14 days	TABLET (DELAYED-RELEASE)	40 MG	PANTOPRAZOLE	none	TWO_READINGS	1		14 D	FREQUENCY		same		none (-, -, 14 D)	fields-filled	
 Insuline glargine 10 unités SC HS x 30 jours	SOLUTION	100 UNIT / ML	LANTUS	none	DOSE_IN_UNITS		QHS	30 D			same		none (-, -, -)	fields-filled	
 PREDNISONE 5 MG: 4 CO DIE X 5 JRS, 3 CO DIE X 5 JRS, 2 CO DIE X 5 JRS, 1 CO DIE X 5 JRS PUIS ARRÊT	TABLET	5 MG	PREDNISONE	50		4	OD	20 D		(4+3+2+1)*5	same		none (-, -, -)	french	
 1 sachet dans un verre d'eau matin et soir x 2 semaines	POWDER	17 G	LAX-A-DAY	28		1	BID	2 W		1*2*14	same		none (1, -, -)	french	

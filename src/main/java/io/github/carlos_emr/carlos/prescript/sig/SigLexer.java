@@ -359,7 +359,8 @@ final class SigLexer {
         joined = joined == null ? slashed(tokens, i) : joined;
         joined = joined == null ? optionalPlural(tokens, i) : joined;
         if (joined == null && SHORT_WITH_DOT.contains(token.word()) && isAttachedDot(tokens, i + 1)
-                && !tokens.at(i + 2).attached() && !opensStep(tokens, i + 2)) {
+                && !tokens.at(i + 2).attached() && !opensStep(tokens, i + 2)
+                && !opensInstructionAfterUnit(tokens, i)) {
             joined = tokens.joined(i, i + 1, SigToken.Kind.WORD, token.word(), null);
         }
         if (joined == null && token.is("h") && isAttachedDot(tokens, i + 1) && tokens.isNumber(i - 1)
@@ -400,6 +401,13 @@ final class SigLexer {
                 && Character.isLowerCase(typed.charAt(1));
         boolean advice = tokens.in(i, SigVocabulary.ADVICE) && !tokens.in(i, SigVocabulary.METHODS);
         return tokens.isWord(i) && !tokens.at(i).attached() && (advice || capital && tokens.in(i, OPENS_A_SENTENCE));
+    }
+
+    /** Keep the full stop between a count and the next instruction, as in {@code Disp 7 tabs. Take with food}. */
+    private static boolean opensInstructionAfterUnit(SigTokens tokens, int unit) {
+        int next = unit + 2;
+        return tokens.is(unit, "tab", "tabs", "cap", "caps", "supp")
+                && (opensSentence(tokens, next) || tokens.is(next, "take", "drink", "for"));
     }
 
     /** {@code 2 tabs. Day 2}, {@code 1 tab. Week 2}: here the dot after the unit ends a sentence. */

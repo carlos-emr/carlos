@@ -463,7 +463,7 @@ final class ConditionParser {
         PhraseMatch<Schedule> days = schedules.single(next);
         boolean onDays = days != null && !days.phrase().weekdays().isEmpty();
         return ofDoses && (onDays || tokens.isEnd(next) || tokens.endsSentence(next)
-                || tokens.is(next, ",", ")", "with", "without", "if", "when", "unless", "for"));
+                || tokens.is(next, ",", "(", ")", "with", "without", "if", "when", "unless", "for"));
     }
 
     /**

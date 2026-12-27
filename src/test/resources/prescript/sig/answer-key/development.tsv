@@ -218,7 +218,7 @@ Take 1 tab AM/PM x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D)	t
 1 tab weekly x 4 weeks, wait 7 days between doses	TABLET			4		1	Q1Week	4 W		1*1*4	same		same		
 Take 1 tab at bedtime and 5 minutes later x 7 days	TABLET			none	MAY_CHANGE	1	QHS	7 D			(1+1)*7		none (1, -, 7 D)	fields-filled	
 1 drop in the eye(s) BID x 7 days	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D			1*2*7*2, unsure		14 (1, BID, 7 D)	place-not-clear	
-Take 1 tab BID, TID x 7 days	TABLET			none	TWO_READINGS	1		7 D			same, unsure		same		
+Take 1 tab BID, TID x 7 days	TABLET			none	TWO_READINGS	1		7 D	FREQUENCY		same, unsure		same		
 Take one metformin tablet BID x 30 days	TABLET		METFORMIN HCL	60		1	BID	30 D		1*2*30	same		same		
 1 tab BID x 7 days then 1 tab daily x 7 days (7 tabs)	TABLET			21		1	BID	14 D		1*2*7+1*1*7	same		same		
 Take 1 tab at bedtime and prn x 7 days	TABLET			none	MAY_CHANGE	1	QHS	7 D			same		none (1, -, 7 D)	fields-filled	
@@ -255,7 +255,7 @@ Take 1 tab in the morning, at bedtime x 7 days	TABLET			14		1	BID	7 D		(1+1)*7	s
 3 500 mg tid x 5 days	CAPSULE	500 mg		45		3	tid	5 D		3*3*5	same		same		
 1 dose BID x 7 days	SUPPOSITORY	100mg		none	NO_DOSE		BID	7 D			1*2*7, unsure		14 (1, BID, 7 D)	no-number-of-units	
 1 tab daily x 30 days. Dose was titrated from 30mg/day to 60mg/day	TABLET			30		1	OD	30 D		1*1*30	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	30 (1, OD, 30 D)		none
-1 tab OD BID x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D	OD		same		same		
+1 tab OD BID x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
 Take 1 tab at bedtime x 7 days. May repeat in 4 hours.	TABLET			14		1	BID	7 D		(1+1)*7	same		none (1, -, 7 D)	frequency-wording	
 1 tab BID x 7 days	INHALER			none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 Take 1 tab with breakfast/lunch/supper x 7 days	TABLET			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D)	times-of-the-day	
@@ -443,7 +443,7 @@ Take 1 tab TID for anxiety and nightly for sleep x 7 days	TABLET			28		1	QID	7 D
 Take 1 tab at 6 pm with supper x 7 days	TABLET			7		1	OD	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
 1 applicator BID x 7 days	PATCH	25mcg/hr		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 1 drop OD BID x 7 days. Do not use in the left eye.	DROPS			14		1	BID	7 D		1*2*7	same		same		
-1 tab daily BID x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D			same, unsure		same		
+1 tab daily BID x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D	FREQUENCY		same, unsure		same		
 1 BID x 7 days	POWDER			none	TWO_READINGS		BID	7 D			same, unsure		14 (1, BID, 7 D)	two-readings	
 Take 1 tab BID x 7 days xyzzy	TABLET			14		1	BID	7 D		1*2*7	none, unsure	Unknown words after a complete direction are a remark.	same		
 1 tab daily on day 1, 2 tabs daily on day 2	TABLET	500mg		3		1	OD	2 D		1*1+2*1	same		none (1, -, -)	steps	
@@ -819,7 +819,7 @@ Take 1 tab BID xyzzy x 7 days	TABLET			none	UNREAD_TEXT: xyzzy	1	BID	7 D			same	
 1 dose BID x 7 days	AEROSOL	100mcg/act		none	NO_DOSE		BID	7 D			1*2*7		14 (1, BID, 7 D)	no-number-of-units	
 Take 1 tab BID, may take at bedtime x 7 days	TABLET			14		1	BID	7 D		1*2*7	same, unsure		same		
 1 drop O.U. BID x7 days (28 drops total)	OPHTHALMIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		same		
-1 tab once daily BID x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D			same		same		
+1 tab once daily BID x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D	FREQUENCY		same		same		
 Take 1 tab before meals/at bedtime x 7 days	TABLET			28		1	QID	7 D		1*4*7	same, unsure		none (1, -, 7 D)	frequency-wording	
 Take 1 tab TID prn and HS x 7 days	TABLET			28		1	QID	7 D		1*3*7+1*1*7	same		21 (1, TID, 7 D)	frequency-wording	
 Take 1 tab BID and extra tab if needed x 7 days	TABLET			none	MAY_CHANGE	1	BID	7 D			1*3*7, unsure		14 (1, BID, 7 D)	word-not-understood	
@@ -969,7 +969,7 @@ Take 1 tab in the morning (8 am) x 7 days	TABLET			7		1	QAM	7 D		1*1*7	same		non
 1 tab BID x 7 days then 1 tab daily x 7 days. Maximum 1 tab daily	TABLET			none	OVER_MAXIMUM	1	BID	14 D			same		21 (1, BID, 14 D)	maximum-exceeded	
 Take 1 tab at 2 pm in the morning x 7 days	TABLET			none	TWO_READINGS	1		7 D			same, unsure		same		
 2 pumps BID x 7 days	CREAM	1%		28		2	BID	7 D		2*2*7	same		same		
-1 tab daily twice a day x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D			1*2*7, unsure		same		
+1 tab daily twice a day x 7 days	TABLET	500mg		none	TWO_READINGS	1		7 D	FREQUENCY		1*2*7, unsure		same		
 Take 1 tab BID. Mitte 28	TABLET			28		1	BID			28	same		none (1, BID, -)	written-count	
 Take 1 tab BID x 7 days. Take 1 extra tablet if needed	TABLET			none	MAY_CHANGE	1	BID	7 D			same, unsure		14 (1, BID, 7 D)	dose-may-change	
 Take 1 tab BID (both) x 7 days	TABLET			none	UNREAD_TEXT: both	1	BID	7 D			1*2*7, unsure		14 (1, BID, 7 D)	word-not-understood	

@@ -250,6 +250,23 @@ final class NoteParser {
         return names;
     }
 
+    /** In {@code if fever lasts more than 3 days call the clinic}, the condition governs a follow-up. */
+    boolean isFollowUpCondition(int i) {
+        if (!tokens.is(i + 2, "lasts", "persists", "continues") || !ComplaintWords.contains(tokens.at(i + 1).word())) {
+            return false;
+        }
+        int at = tokens.skip(i + 3, "for", "more", "longer", "than", "over");
+        if (tokens.isNumber(at)) {
+            if (!SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 1).word())
+                    && !tokens.in(at + 1, SigVocabulary.HOUR_WORDS)
+                    && !tokens.in(at + 1, SigVocabulary.SHORT_TIME_WORDS)) {
+                return false;
+            }
+            at += 2;
+        }
+        return tokens.in(tokens.skip(at, ","), LATER);
+    }
+
     /**
      * Whether a note that is a sentence of its own tells how long a complaint has lasted: {@code Rash x 2 weeks}.
      *

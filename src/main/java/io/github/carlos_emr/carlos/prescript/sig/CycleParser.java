@@ -492,7 +492,8 @@ final class CycleParser {
     private int nextDay(int i, int last, boolean several) {
         int range = tokens.in(i, SigVocabulary.RANGE) ? i + 1 : i;
         int at = tokens.skip(range, ",", "and", "&", "+", "day", "then", "repeat", "again", "on");
-        if (at == i || dayAt(at) <= last || dayAt(at) > MOST_DAYS_NUMBERED) {
+        if (at == i || dayAt(at) <= last || dayAt(at) > MOST_DAYS_NUMBERED
+                || SigVocabulary.isRefillCount(tokens, at)) {
             return -1;
         }
         PhraseMatch<Schedule> often = schedules.schedule(at + 1);

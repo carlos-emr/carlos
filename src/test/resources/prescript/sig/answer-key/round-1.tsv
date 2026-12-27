@@ -503,7 +503,7 @@ Diclofenac gel 2 g to each knee QID x 14 days	GEL	1.16 %	DICLOFENAC	224		2	QID	1
 D/C home w/ 3 day supply, 1 tab q8h	TABLET			none	UNREAD_TEXT: 3	1	q8h				1*3*3		none (-, -, 3 D)	fields-emptied	
 1 co HS x 2 sem, 1/2 co HS x 2 sem, puis 1/2 co un soir sur deux x 2 sem	TABLET	0.5 MG	CLONAZEPAM	25		1	QHS	42 D		1*1*14+0.5*1*14+0.5*1*7	same		none (1, -, -)	french	
 Take along with the 5 mg tab for a total of 7.5 mg: 1 tab daily x 30 days	TABLET	2.5 MG	OLANZAPINE	none	STRENGTH		OD	30 D			1*1*30		same		
-1 tab TID (q12h) x 10 days	TABLET	250 MG	METRONIDAZOLE	none	TWO_READINGS	1		10 D			same		same		
+1 tab TID (q12h) x 10 days	TABLET	250 MG	METRONIDAZOLE	none	TWO_READINGS	1		10 D	FREQUENCY		same		same		
 Levonorgestrel 1.5 mg, 1 tab stat, single dose	TABLET	1.5 MG	LEVONORGESTREL	1		1				1*1	same		none (-, -, -)	single-dose	
 Cefuroxime 500 mg BID, last dose Dec 29 PM	TABLET	500 MG	CEFUROXIME	none	NO_LENGTH	1	BID				same		none (-, BID, -)	fields-filled	
 For 84 days: 1 tab once daily, same time each day	TABLET	150 MG	ORILISSA	84		1	OD	84 D		1*1*84	same		none (-, OD, 84 D)	dose-wording	

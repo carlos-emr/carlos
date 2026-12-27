@@ -54,6 +54,8 @@ final class BesideDoseRules {
             "ekg", "monitoring", "testing");
     private static final Set<String> TEST_SUPPLY_WORDS = Set.of("strip", "strips", "lancet", "lancets");
 
+    static final Spec HYDRATION_SPEC = PhraseRuleTable.specWordsAnd("BesideDoseRules.hydration",
+            BesideDoseRules::hydration, PhraseRuleTable.PUNCTUATION_ONLY, "and", "drink");
     static final Spec OTHER_INTAKE_SPEC = PhraseRuleTable.specWordsAnd("BesideDoseRules.otherIntake",
             BesideDoseRules::otherIntake, PhraseRuleTable.PUNCTUATION_ONLY,
             "and", "or", "any", "all", "the", "your", "other");
@@ -181,6 +183,24 @@ final class BesideDoseRules {
     }
 
     /**
+     * The schedule in {@code drink 2 litres of water daily} belongs to the drink. Read the whole instruction
+     * before a meal list can consume the verb. A direction to {@code mix in water and drink daily} has no
+     * measured drink after the verb and keeps its schedule.
+     */
+    static int hydration(SigPhraseScan scan, int i) {
+        int verb = scan.tokens.is(i, ",", "and", "&") ? i + 1 : i;
+        if (!scan.tokens.is(verb, "drink")) {
+            return NOT_MINE;
+        }
+        int end = scan.asides.measureOfDrink(verb + 1);
+        if (end < 0) {
+            return NOT_MINE;
+        }
+        PhraseMatch<Schedule> often = scan.schedules.single(end);
+        return often == null ? end : often.next();
+    }
+
+    /**
      * {@code before breakfast and other medications}, {@code before the first food, drink or other medication of the
      * day}, {@code other meds 4 h after}: what else is taken, at another time.
      */
@@ -214,8 +234,14 @@ final class BesideDoseRules {
 
     /** {@code 1 strip to test blood glucose TID}: the schedule after it is the schedule of the strips. */
     static int testing(SigPhraseScan scan, int i) {
-        if (!scan.tokens.in(i, TESTING_WORDS) || !hasStripsAwaitingSchedule(scan, i)) {
+        int strip = scan.tokens.in(i, TESTING_WORDS) ? stripAwaitingSchedule(scan, i) : NOT_MINE;
+        if (strip < 0) {
             return NOT_MINE;
+        }
+        // "1 strip each time" refers back to the test already described. A new monitoring instruction
+        // after the comma cannot tell us when that earlier test is done.
+        if (scan.tokens.is(i - 1, ",") && scan.tokens.is(strip + 1, "each") && scan.tokens.is(strip + 2, "time")) {
+            return scan.note(i);
         }
         int next = i + 1;
         while (scan.tokens.at(next).kind() == SigToken.Kind.MEASUREMENT
@@ -226,16 +252,16 @@ final class BesideDoseRules {
         return next;
     }
 
-    private static boolean hasStripsAwaitingSchedule(SigPhraseScan scan, int i) {
+    private static int stripAwaitingSchedule(SigPhraseScan scan, int i) {
         if (!scan.has(Dose.class) || scan.has(Schedule.class)) {
-            return false;
+            return NOT_MINE;
         }
         for (int at = scan.tokens.clauseStart(i); at < i; at++) {
             if (isTestSupply(scan.tokens, at)) {
-                return true;
+                return at;
             }
         }
-        return false;
+        return NOT_MINE;
     }
 
     private static boolean isTestSupply(SigTokens tokens, int i) {

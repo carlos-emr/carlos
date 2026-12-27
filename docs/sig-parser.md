@@ -417,10 +417,12 @@ For eye directions a wrong eye or a wrong number of drops can do harm. If such d
 | 1 drop OU BID x 7 days for 2 weeks | eye drops | none | Write the dose, frequency and duration for every dosing step before calculating the quantity. |
 | 1 drop OU BID x 7 days (14 drops total) | eye drops | none | Check that the total drop count agrees with the dose and course duration. |
 
-For other products only two save-blocking conditions (`saveBlocker`) stop the save.
+For any product, if the same dose has conflicting frequencies, write one frequency for each step. In “1 tablet OD BID”, once daily and twice daily conflict. The card also checks for reversed dose ranges and conflicting dispensing counts.
 
 | Directions | Quantity | Question |
 | --- | --- | --- |
+| Take 1 tab OD BID x 7 days | none | Write one supported administration frequency for each dosing step. |
+| Take 1 tab BID TID x 7 days | none | Write one supported administration frequency for each dosing step. |
 | Take 2-1 tabs BID x 7 days | none | The entered maximum dose is below the minimum. Review the written range. |
 | Take 1 tab BID x 7 days. Dispense 20 tablets | none | Check the written dispensing quantity against the dose and course duration. |
 
@@ -646,7 +648,7 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 | Reason on the card | Doubts | Directions | Product | Quantity |
 | --- | --- | --- | --- | --- |
 | `UNREAD_TEXT` | `UNKNOWN_WORD`, `UNREAD_NUMBER`, `NOT_A_NUMBER`, `UNREAD_AMOUNT`, `UNREAD_SCHEDULING_WORD`, `UNREAD_STEP`, `UNFINISHED` | Take 1 tab BID xyzzy x 7 days | tablet | none |
-| `TWO_READINGS` | `REVERSED_RANGE`, `ALTERNATIVE_DOSE`, `ALTERNATIVE_SCHEDULE`, `TWO_DOSES`, `TWO_AMOUNTS`, `PACKAGE_SIZE`, `TWO_SCHEDULES`, `SCHEDULES_DIFFER`, `TIMES_DIFFER`, `TIMES_UNCLEAR`, `COUNT_OPEN`, `NUMBER_UNCLEAR`, `SAME_TIME_TWICE`, `SAME_DAY_TWICE`, `BIWEEKLY`, `SCHEDULE_WITHOUT_DOSE`, `OTHER_DAYS`, `RIGHT_EYE_OR_DAILY`, `UNIT_MISSING` | Take 1 tab or 5 mL BID x 7 days | tablet | none |
+| `TWO_READINGS` | `REVERSED_RANGE`, `ALTERNATIVE_DOSE`, `ALTERNATIVE_SCHEDULE`, `TWO_DOSES`, `TWO_AMOUNTS`, `PACKAGE_SIZE`, `TWO_SCHEDULES`, `CONFLICTING_FREQUENCIES`, `SCHEDULES_DIFFER`, `TIMES_DIFFER`, `TIMES_UNCLEAR`, `COUNT_OPEN`, `NUMBER_UNCLEAR`, `SAME_TIME_TWICE`, `SAME_DAY_TWICE`, `BIWEEKLY`, `SCHEDULE_WITHOUT_DOSE`, `OTHER_DAYS`, `RIGHT_EYE_OR_DAILY`, `UNIT_MISSING` | Take 1 tab or 5 mL BID x 7 days | tablet | none |
 | `MAY_CHANGE` | `CONDITIONAL_DOSE`, `DOSE_CHANGE`, `FREQUENCY_CHANGE`, `DOSE_LEFT_OUT`, `EXTRA_DOSE`, `EXTRA_DOSE_AT_A_TIME`, `MAY_REPEAT`, `LIMITED_USE`, `HOURLY_WHILE_AWAKE` | Take 1 tab BID x 7 days. May take an extra tablet if needed | tablet | none |
 | `LENGTH_UNCLEAR` | `LENGTHS_DIFFER`, `LENGTH_OPEN` | Take 1 tab daily x 7 days for 2 weeks | tablet | none |
 | `TOO_SHORT` | `COURSE_TOO_SHORT` | Take 1 tab every 2 weeks x 7 days | tablet | none |
@@ -670,7 +672,7 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 
 If a direction leaves several doubts, `SigAnswerComposer` shows the highest-severity one (unread text before a contradiction, a contradiction before an ambiguity, and an ambiguity before an open course; first seen within the same tier). If only the use is open (`MAY_REPEAT`, `LIMITED_USE` and the like) and a count for the pharmacy is written, the count is the quantity.
 
-A question (`saveBlocker`) stops the save only for eye directions, for a reversed range (`REVERSED_BOUNDS`) and for a written dispensing count that differs from the course (`DISPENSING`). Eye directions are those with eye wording (“eye”, “eyes”, “drop”, “drops”, “gtt”, “gtts”, “instill”, `OD`/`OS`/`OU`), an ophthalmic dosage form, or a catalog ophthalmic route/ATC hint (`S01*`). `QuestionResolver` decides this. Every other doubt shows its reason and lets the prescriber type the quantity.
+A question (`saveBlocker`) stops the save for unclear eye directions, conflicting frequencies for a single dose (`FREQUENCY`), a reversed dose range (`REVERSED_BOUNDS`) or a written dispensing count that differs from the course (`DISPENSING`). `SiteParser` checks whether the product and the wording allow an eye dose before treating `OD` as ambiguous. A generic drop with no other site can be an eye drop. An oral, nasal or ear drop uses `OD` for once daily. Once the site and frequency are clear, any further conflicting rate is a frequency question. `QuestionResolver` selects the question to show.
 
 ### Rules that decide an answer
 
@@ -711,6 +713,8 @@ A question (`saveBlocker`) stops the save only for eye directions, for a reverse
 | Prendre 1 ou 2 comprimés BID x 7 jours | tablet | 28 | 1 or 2 |
 | 1 drop OS OD x 7 days | eye drops | 7 | left eye, once daily |
 | 1 drop OD BID x 7 days | eye drops | 14 | right eye, as `BID` says how often |
+| 1 drop OD x 7 days | oral drops | 7 | once daily |
+| 1 drop OD x 7 days | ear drops | 7 | once daily |
 
 **Places.** “In the eyes”, “in both eyes”, “in each eye” and “to the affected eyes” are two, “in the affected eye” is one, and “eye(s)” is open. Without a place, one is counted. Ears and nostrils work the same way. The stored dose is the amount for one place; if an amount is shared between the eyes, it is the whole amount and the multiplier is 1.
 

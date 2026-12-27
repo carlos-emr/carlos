@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/BesideDoseRules.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 148,
-    "lines": 99.32432432432432,
-    "instructions": 96.10745614035088,
-    "branches": 92.01388888888889,
-    "sourceBlob": "d71c60411f4ae1c50d332caa3070f6e0e950633b"
+    "executableLines": 160,
+    "lines": 99.375,
+    "instructions": 96.35336414997433,
+    "branches": 92.05298013245033,
+    "sourceBlob": "0eccbf4307715802820c06ee304123c9981d7e1c"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
 }

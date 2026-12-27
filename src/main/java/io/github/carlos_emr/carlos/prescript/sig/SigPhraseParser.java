@@ -52,7 +52,7 @@ final class SigPhraseParser {
 
     /** What says something about a step of its own. A step without one of these was not read. */
     private static final Set<Class<? extends SigPhrase>> SAID_OF_A_STEP = Set.of(Dose.class, Schedule.class,
-            Course.class, SigPhrase.StepDown.class, SigPhrase.Stop.class, SigPhrase.Doubtful.class,
+            Course.class, SigPhrase.StepDown.class, SigPhrase.Doubtful.class,
             SigPhrase.Cycles.class, SigPhrase.Again.class, SigPhrase.DaysOff.class, SigPhrase.DoseCount.class);
 
     /** Phase 1: sentence/list boundaries, non-dosing remarks, structural separators, and pharmacy dispense clauses. */
@@ -62,8 +62,10 @@ final class SigPhraseParser {
             PharmacyRules.REGISTRATION_NUMBER_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             ChangeRules.ON_AND_OFF_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.LIST_IN_REMARK_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            BesideDoseRules.HYDRATION_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             BesideDoseRules.OTHER_INTAKE_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             BesideDoseRules.WITH_ANOTHER_PRODUCT_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            RemarkRules.COMPLAINT_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             RemarkRules.FACT_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             RemarkRules.STRENGTH_LABEL_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             RemarkRules.SICK_DAY_RULES_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
@@ -361,9 +363,7 @@ final class SigPhraseParser {
             i = next;
         }
         int last = tokens.size() - 1;
-        if (tokens.is(last, "then", "and", "or")) {
-            scan.doubt(tokens.is(last, "then") ? SigDoubt.UNREAD_STEP : SigDoubt.UNFINISHED, last);
-        }
+        borders.endSentence(last);
         if (tokens.text().contains("...") || tokens.text().indexOf('\u2026') >= 0) {
             scan.doubt(SigDoubt.UNFINISHED, Math.max(0, last));
         }
@@ -437,6 +437,7 @@ final class SigPhraseParser {
             int end = s + 1 < steps.size() ? steps.get(s + 1).phraseCount() : size;
             int start = scan.tokens.skip(mark.tokenIndex() + 1, ",", ":");
             boolean refers = scan.tokens.is(start, "as") && scan.tokens.is(start + 1, REFERS_TO_A_DOSE);
+            // "then stop" is advice, but a later "Stop if rash" cannot complete "then as discussed".
             boolean read = phrases.subList(mark.phraseCount(), end).stream()
                     .anyMatch(phrase -> SAID_OF_A_STEP.contains(phrase.getClass())
                             && !(refers && phrase instanceof Course));

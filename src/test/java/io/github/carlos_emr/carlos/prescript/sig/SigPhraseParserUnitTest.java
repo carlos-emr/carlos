@@ -443,4 +443,68 @@ class SigPhraseParserUnitTest {
         assertThat(HoldClauseDetector.isOneDayEventHold(adversarial, 0)).isFalse();
         assertThat(HoldClauseDetector.isEventHoldSentence(adversarial, 0, adversarial.size())).isFalse();
     }
+
+    @Test
+    void shouldDistinguishOneAdministrationFromARecurringTime() {
+        assertThat(readers("x 1 time only").courses.doses(0, false))
+                .isEqualTo(new PhraseMatch<>(new SigPhrase.DoseCount(1), 4));
+        assertThat(readers("x 1 time daily").courses.doses(0, false)).isNull();
+    }
+
+    @Test
+    void shouldCountUnitsInsidePackages_withoutCountingAProductStrengthOrSchedule() {
+        ExactAmount total = ExactAmount.of(60);
+        assertThat(readers("disp 2 boxes of 30 tablets").supplies.dispensed(0).phrase())
+                .isEqualTo(new SigPhrase.Dispensed(total, total, DoseUnit.TABLET, false));
+        assertThat(readers("disp 2 boxes of 30").supplies.dispensed(0).phrase())
+                .isEqualTo(new SigPhrase.Dispensed(total, total, DoseUnit.UNSTATED, false));
+        assertThat(readers("2 tubes of 30 g").supplies.amountInAll(0).phrase())
+                .isEqualTo(new SigPhrase.Dispensed(total, total, DoseUnit.GRAM, false));
+        assertThat(readers("disp 2 boxes of 30 mg").supplies.dispensed(0)).isNull();
+        assertThat(readers("disp 2 boxes of 30 tablets daily").supplies.dispensed(0)).isNull();
+    }
+
+    @Test
+    void shouldAssociateAMeasurementHeadingWithTheScheduleOnTheNextLine() {
+        assertThat(readers("Monitor BP\ntwice daily").notes.isMeasurementHeading(2)).isTrue();
+        assertThat(readers("Monitor BP\n1 tablet twice daily").notes.isMeasurementHeading(2)).isFalse();
+        assertThat(readers("Monitor BP daily\ntwice daily").notes.isMeasurementHeading(3)).isFalse();
+    }
+
+    @Test
+    void shouldKeepAdministrationAndFollowUpConditionsSeparate() {
+        assertThat(readers("if fever persists, call the clinic").notes.isFollowUpCondition(0)).isTrue();
+        assertThat(readers("if pain lasts 3 hours take 1 tablet").notes.isFollowUpCondition(0)).isFalse();
+        assertThat(readers("if pain lasts 3 doses call the clinic").notes.isFollowUpCondition(0)).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnExplicitDailyLimit_whenTheCourseAloneWouldAllowMore() {
+        ParsedSig result = SigParser.parse("1 tab BID x 30 days. Daily dose must not be more than 1 tablet",
+                ProductContext.ofForm("TABLET"));
+        assertThat(result.suggestedQuantityText()).isEmpty();
+        assertThat(result.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
+    @Test
+    void shouldRequireTheReplacementTimeToAgreeWithThePatchSchedule() {
+        ProductContext patch = ProductContext.ofForm("PATCH");
+        ParsedSig same = SigParser.parse("Apply 1 patch every day, change patch daily x 7 days", patch);
+        ParsedSig different = SigParser.parse("Apply 1 patch at bedtime, change in the morning x 7 days", patch);
+        assertThat(same.suggestedQuantityText()).isEqualTo("7");
+        assertThat(different.noQuantityReason()).isEqualTo(NoQuantityReason.TWO_READINGS);
+        assertThat(different.suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCountBothEyes_whenTheDirectionNamesThemBeforeTheComplaint() {
+        ParsedSig result = SigParser.parse("Instill 1 drop OU BID for dry eyes x 7 days",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+        assertThat(result.suggestedQuantityText()).isEqualTo("28");
+        assertThat(result.suggestionSites()).isEqualTo(2);
+    }
+
+    private static SigReaders readers(String text) {
+        return new SigReaders(SigLexer.tokenize(text), ProductForm.UNKNOWN);
+    }
 }

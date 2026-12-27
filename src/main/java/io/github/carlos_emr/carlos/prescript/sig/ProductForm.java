@@ -74,9 +74,6 @@ final class ProductForm {
         TEST_SUPPLY
     }
 
-    /** A direction without a product. */
-    static final ProductForm UNKNOWN = new ProductForm(List.of());
-
     /** The traits that say in what a dose is counted. {@code ORAL} stands for a liquid that is swallowed. */
     private static final Set<Trait> KINDS = Set.of(Trait.EYE, Trait.EAR, Trait.DROPS, Trait.PATCH, Trait.ORAL_SOLID,
             Trait.SUPPOSITORY, Trait.TOPICAL, Trait.LIQUID, Trait.POWDER, Trait.SPRAYED);
@@ -123,14 +120,24 @@ final class ProductForm {
             "patches", "supp", "suppository", "suppositories", "powder", "spray", "inhaler", "oral", "vaginal", "xr",
             "xl", "er", "sr", "cr", "ec");
 
-    private static final Set<String> NON_EYE_EAR_FORMS = Set.of("injection", "injectable", "infusion", "syringe",
-            "intravitreal", "implant", "nasal", "vaginal", "rectal", "sublingual", "buccal", "inhalation", "inhaler",
-            "puffer", "aerosol", "shampoo", "toothpaste", "mouthwash", "gargle", "enema", "douche");
+    private static final Set<String> NON_EYE_EAR_FORMS = Set.of("injectable", "infusion", "syringe",
+            "intravitreal", "implant", "inhaler", "puffer", "aerosol", "shampoo", "toothpaste", "mouthwash",
+            "gargle", "enema", "douche", "inhalant", "nebulization");
+    /** Forms without a counting trait that cannot supply a drop. */
+    private static final Set<String> NON_DROP_FORMS = Set.of("gum", "sachet", "pen", "autoinjector", "ring",
+            "ovule", "pessary");
     private static final Set<String> EYE_NAME_WORDS = Set.of("ophthalmic", "ophth", "eye");
     private static final Set<String> EAR_NAME_WORDS = Set.of("otic", "ear");
+    private static final Set<String> OTHER_ROUTES = Set.of("oral", "nasal", "intranasal", "sublingual",
+            "buccal", "inhalation", "injection", "rectal", "vaginal", "transdermal", "cutaneous", "dermal");
+
+    /** A direction without a product. */
+    static final ProductForm UNKNOWN = new ProductForm(List.of());
 
     private final Set<Trait> traits = EnumSet.noneOf(Trait.class);
     private final boolean unnamed;
+    private final boolean excludesDrops;
+    private final boolean excludesEyeAndEar;
     private final boolean insert;
     private final boolean tabletWord;
     private final boolean capsuleWord;
@@ -168,6 +175,10 @@ final class ProductForm {
         for (String word : words) {
             addTraitsOf(word);
         }
+        excludesDrops = injectionWord || inhalationWord || words.stream().anyMatch(NON_DROP_FORMS::contains);
+        excludesEyeAndEar = excludesDrops || is(Trait.ORAL) || is(Trait.ORAL_SOLID) || is(Trait.PATCH)
+                || is(Trait.SUPPOSITORY) || is(Trait.TEST_SUPPLY)
+                || words.stream().anyMatch(word -> NON_EYE_EAR_FORMS.contains(word) || OTHER_ROUTES.contains(word));
         boolean tablet = words.stream().anyMatch(word -> word.startsWith("tab"));
         if (tablet && words.stream().noneMatch(ProductForm::isUncut)) {
             traits.add(Trait.SPLITTABLE);
@@ -216,7 +227,7 @@ final class ProductForm {
      * The form of a product.
      *
      * @param product ProductContext the product
-     * @return ProductForm the form on record (enriched with unambiguous eye/ear hints from product names, catalog
+     * @return ProductForm the form on record (enriched with route hints from product names, catalog
      *         route, or WHO ATC {@code S01*}/{@code S02*}/{@code S03*} when the drug database splits form and route)
      *         or, for a drug that was typed in, the one in its name: {@code Amoxicillin suspension}. Only whole words
      *         count there: captopril is no capsule.
@@ -231,20 +242,22 @@ final class ProductForm {
                 return UNKNOWN;
             }
             ProductForm base = new ProductForm(formWords);
-            List<String> organHints = canEnrichEyeOrEar(base, formWords) ? eyeOrEarHints(product) : List.of();
-            if (organHints.isEmpty()) {
+            List<String> hints = base.canEnrichRoute() ? routeHints(product) : List.of();
+            if (hints.isEmpty()) {
                 return base;
             }
-            List<String> merged = new ArrayList<>(formWords.size() + organHints.size());
+            List<String> merged = new ArrayList<>(formWords.size() + hints.size());
             merged.addAll(formWords);
-            merged.addAll(organHints);
+            merged.addAll(hints);
             return new ProductForm(merged);
         }
         List<String> words = new ArrayList<>(wordsOf(SigText.lowerLetters(product.names())).stream()
-                .map(word -> SHORT_FORMS.getOrDefault(word, word)).filter(FORMS_IN_A_NAME::contains).toList());
+                .map(word -> SHORT_FORMS.getOrDefault(word, word))
+                .filter(word -> FORMS_IN_A_NAME.contains(word) || OTHER_ROUTES.contains(word)
+                        || NON_DROP_FORMS.contains(word)).toList());
         ProductForm fromNames = words.isEmpty() ? UNKNOWN : new ProductForm(words);
-        if (canEnrichEyeOrEar(fromNames, words)) {
-            List<String> routeHints = eyeOrEarHintsFromRoute(product.routeHint());
+        if (fromNames.canEnrichRoute()) {
+            List<String> routeHints = catalogHints(product.routeHint());
             if (!routeHints.isEmpty()) {
                 words.addAll(routeHints);
                 return new ProductForm(words);
@@ -253,39 +266,32 @@ final class ProductForm {
         return fromNames;
     }
 
-    private static boolean canEnrichEyeOrEar(ProductForm base, List<String> formWords) {
-        if (base.is(Trait.EYE) || base.is(Trait.EAR) || base.is(Trait.ORAL) || base.is(Trait.ORAL_SOLID)
-                || base.is(Trait.PATCH) || base.is(Trait.SUPPOSITORY) || base.is(Trait.TEST_SUPPLY)) {
-            return false;
-        }
-        return formWords.stream().noneMatch(NON_EYE_EAR_FORMS::contains);
+    private boolean canEnrichRoute() {
+        return !excludesEyeAndEar && !is(Trait.EYE) && !is(Trait.EAR);
     }
 
-    private static List<String> eyeOrEarHints(ProductContext product) {
-        boolean eye = false;
-        boolean ear = false;
+    /** Whether eye wording can apply to this product. An unknown form still needs clues in the direction. */
+    boolean canBeForEye() {
+        if (excludesEyeAndEar) {
+            return false;
+        }
+        // A combined eye/ear product (S03) is still usable in the eye.
+        return is(Trait.EYE) || !is(Trait.EAR) && !is(Trait.SPRAYED) && !is(Trait.POWDER)
+                && !insert && !topicalModifier && !lotionOrFoamWord && !is(Trait.EXTERNAL);
+    }
+
+    /** Whole route words in names can qualify a generic form, e.g. "oral drops" or "ophthalmic gel". */
+    private static List<String> routeHints(ProductContext product) {
+        List<String> hints = new ArrayList<>(catalogHints(product.routeHint()));
         for (String word : wordsOf(SigText.lowerLetters(product.names()))) {
-            eye |= EYE_NAME_WORDS.contains(word);
-            ear |= EAR_NAME_WORDS.contains(word);
-        }
-        for (String hint : eyeOrEarHintsFromRoute(product.routeHint())) {
-            eye |= hint.equals("ophthalmic");
-            ear |= hint.equals("otic");
-        }
-        if (!eye && !ear) {
-            return List.of();
-        }
-        List<String> hints = new ArrayList<>(2);
-        if (eye) {
-            hints.add("ophthalmic");
-        }
-        if (ear) {
-            hints.add("otic");
+            if (EYE_NAME_WORDS.contains(word) || EAR_NAME_WORDS.contains(word) || OTHER_ROUTES.contains(word)) {
+                hints.add(word);
+            }
         }
         return hints;
     }
 
-    private static List<String> eyeOrEarHintsFromRoute(String routeHint) {
+    private static List<String> catalogHints(String routeHint) {
         if (routeHint == null || routeHint.isBlank()) {
             return List.of();
         }
@@ -299,6 +305,9 @@ final class ProductForm {
                 start = i;
             } else if (!alnum && start >= 0) {
                 String token = lower.substring(start, i);
+                if (OTHER_ROUTES.contains(token)) {
+                    return List.of(token);
+                }
                 if (EYE_NAME_WORDS.contains(token) || token.startsWith("s01")) {
                     eye = true;
                 } else if (EAR_NAME_WORDS.contains(token) || token.startsWith("s02")) {
@@ -397,6 +406,9 @@ final class ProductForm {
      * @return boolean {@code false} for {@code 5 mL} of a tablet or {@code 1 tab} of a cream
      */
     boolean isTakenIn(DoseUnit unit) {
+        if (unit == DoseUnit.DROP && excludesDrops) {
+            return false;
+        }
         if ((unit == DoseUnit.DROP || unit == DoseUnit.VIAL)
                 && (is(Trait.EXTERNAL) && !is(Trait.LIQUID) || is(Trait.TEST_SUPPLY) || insert)) {
             return false;

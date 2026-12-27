@@ -398,7 +398,8 @@ final class PlaceRules {
     private static boolean namesAnEye(SigPhraseScan scan) {
         for (int at = 0; at < scan.tokens.size(); at++) {
             PhraseMatch<Site> site = scan.sites.site(at);
-            if (site != null && (site.phrase().side() != Site.Side.UNSTATED || site.next() > at + 1)) {
+            if (site != null && site.phrase().organ() == Site.Organ.EYE
+                    && (site.phrase().side() != Site.Side.UNSTATED || site.next() > at + 1)) {
                 return true;
             }
         }

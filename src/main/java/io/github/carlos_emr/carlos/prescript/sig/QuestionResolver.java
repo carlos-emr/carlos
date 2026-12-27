@@ -31,8 +31,8 @@ import java.util.Objects;
 /**
  * Decides which question the prescriber has to answer about a direction that is in doubt.
  *
- * <p>Most doubts only withhold the quantity, and the card shows the reason. A direction for the eyes is different: a
- * wrong eye or number of drops is a clinical error of its own, so it is not saved until the words are clear.
+ * <p>Most doubts only withhold the quantity. Conflicting frequencies need clarification for any product.
+ * Eye directions also require a clear site and number of drops.
  *
  * @since 2026-12-20
  */
@@ -62,16 +62,21 @@ final class QuestionResolver {
      * @return SigClarification the question, or {@code null}
      */
     SigClarification beforeSaving(ProductForm product) {
-        if (has(SigDoubt.RIGHT_EYE_OR_DAILY)) {
-            return SigClarification.OD;                                            // "1 tab OD BID"
+        if (has(SigDoubt.CONFLICTING_FREQUENCIES)) {
+            return SigClarification.FREQUENCY;
         }
         // "5 drops PO BID", "2 drops to the big toenail": the drops are not for an eye
         boolean elsewhere = reading.onBody() || reading.routes().stream().anyMatch(route -> !route.equals("TOP."));
-        boolean eyes = product.is(ProductForm.Trait.EYE) || product.is(ProductForm.Trait.DROPS) && !elsewhere
+        boolean ambiguousOd = has(SigDoubt.RIGHT_EYE_OR_DAILY);
+        boolean eyes = product.is(ProductForm.Trait.EYE)
+                || !elsewhere && (product.is(ProductForm.Trait.DROPS) || ambiguousOd)
                 || reading.steps().stream()
                 .flatMap(step -> step.doses().stream()).anyMatch(dose -> isForAnEye(dose, product, elsewhere));
         if (!eyes) {
             return null;
+        }
+        if (ambiguousOd) {
+            return SigClarification.OD;
         }
         boolean total = has(SigDoubt.DISPENSED_DIFFERS) && reading.hasCountOf(DoseUnit.DROP);
         boolean most = has(SigDoubt.OVER_MAXIMUM)

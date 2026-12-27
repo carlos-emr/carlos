@@ -452,7 +452,9 @@ final class NoteRules {
             scan.enter(Mode.CONTINUING);                                          // "x 4 weeks, if tolerated 2 tabs HS"
             return step;
         }
-        if (scan.tokens.is(i, "if", "when") && scan.isAwaitingSchedule()) {
+        // "If fever lasts ... call the clinic" conditions the follow-up, not the dose.
+        if (scan.tokens.is(i, "if", "when") && scan.isAwaitingSchedule()
+                && !scan.notes.isFollowUpCondition(i)) {
             scan.add(new SigPhrase.OnOccasion());
         }
         scan.openConditionalNote();

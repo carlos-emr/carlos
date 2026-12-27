@@ -42,10 +42,8 @@ final class PharmacyRules {
 
     private static final int NOT_MINE = SigPhraseScan.NOT_MINE;
 
-    private static final Set<String> REPEAT_WORDS = Set.of("repeats", "refill", "refills", "rf", "rfs", "rpt", "rpts",
-            "r\u00e9p\u00e9titions", "repetitions");
     private static final Set<String> REGISTRATION_CODES = Set.of("lu", "din", "tel", "phone", "fax");
-    private static final Set<String> REGISTRATION_WORDS = PhraseRuleTable.union(REPEAT_WORDS, REGISTRATION_CODES,
+    private static final Set<String> REGISTRATION_WORDS = PhraseRuleTable.union(SigVocabulary.REFILLS, REGISTRATION_CODES,
             "repeat", "r", "code");
     private static final Set<String> GIVE_WORDS = Set.of("give", "provide", "prescribe");
 
@@ -152,6 +150,12 @@ final class PharmacyRules {
         if (containers > 0) {
             return afterPlaces(scan.tokens, containers);
         }
+        // Before refills a bare count can be the only dose ("q12h, 4 doses, 1 tab") or the course
+        // ("1 cap QID, 7/7"). Infer an unlabelled supply only after a dose and its schedule.
+        if (scan.tokens.isNumber(i) && (!scan.hasStarted() || scan.courses.shortForm(i) != null
+                || !scan.has(Schedule.class) && !scan.has(SigPhrase.AsNeeded.class))) {
+            return NOT_MINE;
+        }
         int numbered = scan.tokens.at(i + 1).wholeValue();
         boolean name = scan.tokens.is(i, "#") && scan.isUnknownWord(i - 1) && numbered > 0 && numbered < 10;
         PhraseMatch<SigPhrase.Dispensed> count = name ? null : scan.supplies.dispensed(i);
@@ -238,7 +242,10 @@ final class PharmacyRules {
         // "1 tab BID x 60 tabs", "1 tab q6h prn 20 tabs"
         boolean dosed = scan.last() instanceof Schedule || scan.last() instanceof SigPhrase.AsNeeded;
         boolean part = i > 0 && (bracket || dosed || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1));
-        boolean open = part && !scan.has(SigPhrase.Dispensed.class);
+        // A preceding sentence of advice cannot turn the first dose ("250 mL, QD") into a package.
+        boolean separate = tokens.endsSentence(i - 1) && !scan.hasStarted() && !scan.has(Schedule.class)
+                && !scan.product.is(ProductForm.Trait.TOPICAL) && !scan.product.is(ProductForm.Trait.TEST_SUPPLY);
+        boolean open = part && !separate && !scan.has(SigPhrase.Dispensed.class);
         PhraseMatch<SigPhrase.Dispensed> amount = open ? scan.supplies.amountInAll(dosed && tokens.is(i, "x") ? i + 1 : i) : null;
         if (amount == null && open && scan.has(Schedule.class) && tokens.in(i, GIVE_WORDS)) {
             amount = scan.supplies.amountToGive(i + 1);                            // "1 enema every 3 days. Give 12."
@@ -247,7 +254,9 @@ final class PharmacyRules {
             return NOT_MINE;
         }
         int end = bracket ? amount.next() + 1 : amount.next();
+        int aside = tokens.is(end, "(") ? RemarkRules.afterComplaint(scan, end + 1) : NOT_MINE;
         boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",")
+                || aside > 0 && tokens.is(aside, ")")
                 || scan.courses.course(end, false) != null;                       // "1 cap TID, 21 caps x 7 days"
         if (ends && isWhatADayTakes(scan, amount.phrase())) {
             scan.doubt(SigDoubt.NUMBER_UNCLEAR, i);                                // "15 mL QID, 60 mL"
@@ -368,7 +377,7 @@ final class PharmacyRules {
      * something, or for the pharmacy.
      */
     static int registrationNumber(SigPhraseScan scan, int i) {
-        boolean repeats = scan.tokens.in(i, REPEAT_WORDS)
+        boolean repeats = scan.tokens.in(i, SigVocabulary.REFILLS)
                 || scan.tokens.is(i, "repeat", "r") && scan.tokens.is(i + 1, ":")
                 || (scan.isAfterJoint() || scan.last() instanceof Course) && scan.tokens.is(i, "r")
                 && scan.tokens.is(i + 1, "x");

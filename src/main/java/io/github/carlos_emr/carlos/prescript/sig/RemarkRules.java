@@ -60,6 +60,8 @@ final class RemarkRules {
     private static final Set<String> SAME_TIME_ADJECTIVES = Set.of("same", "fixed", "set", "regular");
     private static final Set<String> CHOICE_LEADERS = Set.of("depending", "dependent", "according", "based");
 
+    static final Spec COMPLAINT_SPEC = PhraseRuleTable.specWords("RemarkRules.complaint",
+            RemarkRules::complaint, "for");
     static final Spec FACT_SPEC = PhraseRuleTable.specWordsAnd("RemarkRules.fact", RemarkRules::fact,
             PhraseRuleTable.NUMBER_ONLY, PhraseRuleTable.union(AmountParser.RANGE_WORDS, FACTS));
     static final Spec STRENGTH_LABEL_SPEC = PhraseRuleTable.specWords("RemarkRules.strengthLabel",
@@ -94,6 +96,42 @@ final class RemarkRules {
             "entire", "remaining", "only");
 
     private RemarkRules() {
+    }
+
+    /**
+     * A complaint can have its own length or location. Read the whole phrase before "lasting" can supply
+     * a course, "for" can suggest an occasional dose or "both knees" can count as two sites for drops.
+     */
+    static int complaint(SigPhraseScan scan, int i) {
+        int end = afterComplaint(scan, i);
+        if (end > 0 && SigVocabulary.isSeveralLimbs(scan.tokens.at(end - 1).word())) {
+            Dose dose = scan.last(Dose.class);
+            if (dose != null && dose.unit() == DoseUnit.PATCH) {
+                scan.doubt(SigDoubt.SITES_UNKNOWN, i);                             // no product form, but a patch
+            }
+        }
+        return end;
+    }
+
+    /** The end of a recognised indication, also used to check what follows a dispensing count. */
+    static int afterComplaint(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "for") || !ComplaintWords.contains(tokens.at(i + 1).word())) {
+            return NOT_MINE;
+        }
+        if (tokens.is(i + 2, "lasting", "lasts", "of", "since")) {
+            PhraseMatch<Course> history = scan.courses.numberOfDays(i + 3);
+            return history == null ? NOT_MINE : history.next();
+        }
+        // Keep possible sites of application for local treatments ("apply 1 patch for pain in both knees").
+        if (tokens.is(i + 2, "in", "on") && !scan.product.is(ProductForm.Trait.TOPICAL)
+                && !scan.product.is(ProductForm.Trait.PATCH)) {
+            int end = ComplaintWords.partOfBody(tokens, i + 3);
+            if (end > 0 && tokens.in(end - 1, SigVocabulary.LIMBS)) {
+                return end;
+            }
+        }
+        return NOT_MINE;
     }
 
     // ---- the patient and the claim
@@ -273,7 +311,7 @@ final class RemarkRules {
             Site lastSite = scan.last(Site.class);
             boolean fromOd = lastSchedule != null && lastSchedule.fromOd()
                     || lastSite != null && lastSite.fromOd();
-            scan.doubt(fromOd ? SigDoubt.RIGHT_EYE_OR_DAILY : SigDoubt.SCHEDULES_DIFFER, i);
+            scan.doubt(fromOd ? SigDoubt.CONFLICTING_FREQUENCIES : SigDoubt.SCHEDULES_DIFFER, i);
         }
         return named ? period + 1 : day ? NOT_MINE : at + 2;
     }

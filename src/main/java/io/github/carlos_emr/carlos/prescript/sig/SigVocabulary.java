@@ -131,6 +131,9 @@ final class SigVocabulary {
             + " ophthalmology ophthalmologist optometry optometrist dermatology dermatologist cardiology cardiologist"
             + " target goal fax faxed protect counsel bill lie lying spf");
 
+    /** Labels for repeats on a prescription. Singular "repeat" can also be a dosing instruction. */
+    static final Set<String> REFILLS = words("repeats refill refills rf rfs rpt rpts r\u00e9p\u00e9titions repetitions");
+
     /** What a powder is mixed with or a tablet taken with. */
     static final Set<String> DRINKS = words("water juice liquid fluid fluids milk saline beverage formula coffee tea"
             + " broth soda gatorade");
@@ -246,6 +249,11 @@ final class SigVocabulary {
             + " unless");
 
     private static final Set<String> KNOWN = buildKnown();
+
+    /** A refill count is neither a treatment day nor a length. */
+    static boolean isRefillCount(SigTokens tokens, int i) {
+        return tokens.isNumber(i) && (tokens.in(i + 1, REFILLS) || tokens.is(i + 1, "repeat"));
+    }
 
     private SigVocabulary() {
     }

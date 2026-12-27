@@ -114,7 +114,7 @@ final class SiteParser {
      * @param onlyDaily boolean whether each of them is no more than {@code once daily}
      * @param byMouth   boolean whether the drug is taken by mouth
      * @param measured  boolean whether the dose is a volume or an amount of drug, which nobody puts into an eye
-     * @param elsewhere boolean whether the dose goes into an ear or a nostril
+     * @param elsewhere boolean whether a route or site places the dose elsewhere
      */
     private record PartClues(int from, int next, List<int[]> schedules, boolean onlyDaily, boolean byMouth,
             boolean measured, boolean elsewhere) {
@@ -440,13 +440,20 @@ final class SiteParser {
         if (!tokens.is(i, "od")) {
             return Od.OTHER_WORD;
         }
-        PartClues clues = partOf(i);
-        boolean tablet = product.is(ProductForm.Trait.ORAL_SOLID) && firstDrop >= i;
-        Site eye = tablet ? null : eyeOfDose(i, clues);
-        boolean forEyes = product.is(ProductForm.Trait.EYE) || firstDrop < i || eye != null
-                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || !tablet && isNamedEyeBefore(clues);
-        if (!forEyes || product.is(ProductForm.Trait.EAR) || clues.elsewhere() && eye == null) {
+        // A drop is also a unit for oral, nasal and ear products. A second rate cannot turn it into an eye dose.
+        if (!product.canBeForEye()) {
             return Od.ONCE_DAILY;
+        }
+        PartClues clues = partOf(i);
+        Site eye = eyeOfDose(i, clues);
+        boolean forEyes = product.is(ProductForm.Trait.EYE) || firstDrop < i || eye != null
+                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || isNamedEyeBefore(clues);
+        if (!forEyes || clues.elsewhere() && eye == null) {
+            return Od.ONCE_DAILY;
+        }
+        // A locative preposition identifies the eye even in a separate prohibition ("Do not use in OD").
+        if (tokens.is(i - 1, "in", "into")) {
+            return Od.RIGHT_EYE;
         }
         boolean onNextLine = tokens.at(i + 1).kind() == SigToken.Kind.LINE_BREAK && !tokens.is(i + 2, "od")
                 && schedules.single(i + 2) != null;                                // "1 drop OD\nQID x 7 days"
@@ -547,6 +554,8 @@ final class SiteParser {
             boolean abbreviation = tokens.is(k, "od");
             PhraseMatch<SigPhrase.Route> route = route(k);
             byMouth |= route != null && route.phrase().code().equals("PO");
+            elsewhere |= route != null && !route.phrase().code().equals("TOP.")
+                    && !route.phrase().code().equals("PO");
             DoseUnit.Written unit = tokens.isNumber(k - 1) ? DoseUnit.of(tokens.at(k).word()) : null;
             measured |= unit != null && (unit.unit().isStrength() || unit.unit() == DoseUnit.MILLILITRE);
             PhraseMatch<Schedule> schedule = abbreviation || tokens.is(k - 1, "x", "for") ? null : schedules.single(k);
@@ -555,11 +564,25 @@ final class SiteParser {
                 onlyDaily &= schedule.phrase().isDailyRate() && schedule.phrase().times() == 1;
             }
             PhraseMatch<Site> place = abbreviation || tokens.is(k, "for") || tokens.is(k - 1, "for") ? null : site(k);
-            elsewhere |= place != null && place.phrase().side() != Side.UNSTATED
-                    && (place.phrase().organ() == Organ.EAR || place.phrase().organ() == Organ.NOSTRIL);
+            elsewhere |= isOtherSite(k, place);
             k = schedule == null ? k + 1 : schedule.next();
         }
         return new PartClues(from, next, found, onlyDaily, byMouth, measured, elsewhere);
+    }
+
+    /** A destination such as "in the ear" or "to the nail" settles OD. A reason such as "for ear pain" does not. */
+    private boolean isOtherSite(int i, PhraseMatch<Site> place) {
+        boolean destination = tokens.is(i, "in", "into", "to", "on", "onto");
+        if (place != null) {
+            Organ organ = place.phrase().organ();
+            return (destination || place.phrase().side() != Side.UNSTATED)
+                    && (organ == Organ.EAR || organ == Organ.NOSTRIL || organ == Organ.ELSEWHERE);
+        }
+        if (!destination) {
+            return false;
+        }
+        int at = tokens.skip(i + 1, "the", "your", "both", "each", "affected", "big");
+        return tokens.is(at, "nose") || tokens.in(at, SigVocabulary.SKIN) || tokens.in(at, SigVocabulary.LIMBS);
     }
 
     private static boolean isCompleteWithoutDailyRate(Schedule schedule) {
@@ -570,10 +593,11 @@ final class SiteParser {
 
     /** {@code 1 drop OD x 7 days, follow up weekly}: how often the patient is seen says nothing about the drops. */
     private boolean isAdvice(int i) {
-        return tokens.in(i, SigVocabulary.ADVICE) && !tokens.in(i, SigVocabulary.METHODS);
+        return tokens.in(i, SigVocabulary.ADVICE) && (!tokens.in(i, SigVocabulary.METHODS)
+                || tokens.is(i, "drink") && tokens.isNumber(i + 1));
     }
 
     private boolean isStepEnd(int i) {
-        return tokens.is(i, "then", ";", "\n");
+        return tokens.is(i, "then") || tokens.endsSentence(i);
     }
 }

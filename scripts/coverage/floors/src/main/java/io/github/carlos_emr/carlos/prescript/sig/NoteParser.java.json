@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 85,
+    "executableLines": 95,
     "lines": 100.0,
-    "instructions": 99.94553376906318,
-    "branches": 92.40506329113924,
-    "sourceBlob": "607b968d7bc37f0959c5230670fb283c972afe6b"
+    "instructions": 100.0,
+    "branches": 93.52941176470588,
+    "sourceBlob": "f5a196efbe61b362d4d277562f09f31aab3a23e8"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
 }

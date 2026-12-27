@@ -351,8 +351,9 @@ final class SupplyParser {
     }
 
     /**
-     * Reads a count for the pharmacy: {@code mitte 30}, {@code disp #60 tabs}. Nobody hands out {@code 1/2 tablet},
-     * but {@code dispense 0 tablets} is a count, one that never agrees with a dose.
+     * Reads a count for the pharmacy: {@code mitte 30}, {@code disp #60 tabs}. A fraction under a generic
+     * label such as {@code Qty: 1/2 tablet} may be the dose. An explicit instruction to dispense a fraction
+     * still needs to be checked against the course.
      *
      * @param i int position
      * @return PhraseMatch the count, or {@code null}
@@ -363,7 +364,8 @@ final class SupplyParser {
             return packs;
         }
         AmountParser.Range count = supplied(i);
-        boolean part = count != null && ExactAmount.ONE.isAbove(count.max()) && !count.max().isZero();
+        boolean part = count != null && ExactAmount.ONE.isAbove(count.max()) && !count.max().isZero()
+                && !tokens.is(i, HANDED_OUT);
         if (count == null || part
                 || SigVocabulary.DAYS_IN.containsKey(tokens.at(count.next()).word()) || containers(i) > 0) {
             return null;
@@ -445,6 +447,7 @@ final class SupplyParser {
                 || tokens.is(next, "per", "each", "a", "/") || tokens.is(next, "at")
                 && tokens.is(next + 1, "a", "once", "the")
                 || handedOut && tokens.is(next, "for") && !tokens.isNumber(next + 1)
+                && !ComplaintWords.contains(tokens.at(next + 1).word())
                 || tokens.is(next, "x") && tokens.isNumber(next + 1) && amounts.unit(next + 2) != null;
     }
 

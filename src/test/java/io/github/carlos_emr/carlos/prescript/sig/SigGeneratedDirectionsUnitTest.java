@@ -26,8 +26,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
@@ -136,6 +138,112 @@ class SigGeneratedDirectionsUnitTest {
 
     private final List<String> wrong = new ArrayList<>();
     private int counted;
+
+    /**
+     * Combine reviewed directions with independent remarks from the gate. The answer includes the reason
+     * for withholding a quantity and distinguishes a clarification from a save blocker.
+     */
+    @ParameterizedTest(name = "{1} in {2}")
+    @CsvSource(delimiter = '|', textBlock = """
+            development | Take 1 tablet PO every 8 hours for 7 days. Dispense #7 tabs | %s. For pain in both knees
+            development | Take 1 tab BID x 7 days. Disp 0.5 tab | %s. Take with food
+            development | Take 1/2 tablet daily x 7 days, disp 1/2 tablet | %s. Take with food
+            development | Take 1 tab BID x 7 days. Hold at night | %s (take with food)
+            development | Take a single dose of 2 tabs | %s. For headache lasting 2 days
+            blind-1 | Take 1 tablet with each meal for 30 days | %s, drink 2 litres of water daily
+            blind-1 | Take 1 tablet with each meal for 30 days | Drink 2 litres of water daily. %s
+            blind-1 | Take 1 tablet with each meal for 30 days | %s, drink 2 litres of water
+            blind-1 | 1 tab BID | %s, for headache lasting 2 days
+            blind-2 | 4 tabs as a single dose on empty stomach | %s, for headache lasting 2 days
+            blind-2 | 2 tabs daily x 1 week then as discussed | %s. Stop if rash
+            review-7327 | Take 2 tabs on day 0 and 1 tab on day 1 | %s, 2 refills
+            review-7327 | q12h, 4 doses, 1 tab | %s, 2 refills
+            review-7327 | q12h, 4 doses, 1 tab | %s. 2 refills
+            review-7327 | 1 drop OD 5 days per week x 4 weeks | Check BP twice daily. %s
+            review-7327 | 1 drop OD 5 days per week x 4 weeks | %s, drink 2 litres of water daily
+            review-7327 | 1 drop BID for dry eyes x 30 days | %s. For pain in both knees
+            review-7327 | 1 drop OS (14 drops total) | %s, for rash on both arms
+            review-7327 | 1 tab, max 3 per day x 7 days | %s. If fever lasts more than 3 days call the clinic
+            review-7327 | 1 tab, max 3 per day x 7 days | %s, for infection since 3 days
+            review-7327 | 1 tab, max 3 per day x 7 days | %s. If fever persists, call the clinic
+            review-7327 | 1 tab, max 3 per day x 7 days | %s. If pain lasts 3 hours, call the clinic
+            review-7327 | 1 tab, max 3 per day x 7 days | %s. If pain continues for 30 minutes call the clinic
+            review-7327 | 1 drop OD 5 days per week x 4 weeks | %s, drink plenty of water
+            review-7327 | Take 1 tab BID x 7 days and | %s. Take with food
+            review-7327 | Take 1 tab BID x 7 days then | %s. Take with food
+            review-7327 | Take 1 tab BID x 7 days then | %s (avoid alcohol)
+            review-7327 | Take 1 tab BID x 7 days and | %s, take with food
+            tests-2026.08 | 1 drop OS x 7 days (14 drops total) | %s, for pain in both knees
+            round-2 | apply sparingly to face od-bid prn, 30 g | %s (for headache lasting 2 days)
+            round-2 | 0.3 mg IM outer thigh for anaphylaxis, call 911, may repeat in 5-15 min. 2 pens | %s, 2 refills
+            round-2 | Test sugars QID while on prednisone x 14 days, 1 strip each time | %s, monitor INR weekly for 4 weeks
+            round-3 | TEST SUGARS QID, 1 STRIP EACH TIME, 3 MONTH SUPPLY | %s, check BP twice daily
+            """)
+    void shouldKeepTheReviewedAnswer_whenAdviceHasItsOwnNumbers(String key, String original, String template)
+            throws IOException {
+        SigAnswerTable.Row row = SigAnswerTable.rows(SigAnswerTable.ROOT.resolve("answer-key").resolve(key + ".tsv"))
+                .stream().filter(candidate -> candidate.directions().equals(original)).findFirst().orElseThrow();
+        String directions = template.formatted(original);
+        ParsedSig result = SigParser.parse(directions, row.product());
+        assertThat(SigAnswerTable.Answer.of(result)).as(directions).isEqualTo(SigAnswerTable.Answer.expected(row));
+    }
+
+    @Test
+    void shouldKeepTheSiteAmbiguous_forAPatchEvenWithoutAProductForm() {
+        ParsedSig result = SigParser.parse("Apply 1 patch for pain in both knees daily x 14 days", ProductContext.EMPTY);
+        assertThat(result.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+        assertThat(result.suggestedQuantityText()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "then, {0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            1 tab daily x 7 days | 21   | ''
+            daily x 7 days       | 21   | ''
+            stop                 | 14   | ''
+            stop. Take with food | 14   | ''
+            stop if rash         | none | UNREAD_TEXT
+            for 3 days 1 tab daily | none | LENGTH_UNCLEAR
+            """)
+    void shouldRecogniseAnExplicitEnd_afterAPunctuatedStep(String continuation, String quantity, String reason) {
+        ParsedSig result = SigParser.parse("1 tab BID x 7 days then, " + continuation, ProductContext.ofForm("TABLET"));
+        assertThat(SigAnswerTable.quantityText(result)).isEqualTo(quantity);
+        assertThat(SigAnswerTable.Answer.of(result).reasonCode()).isEqualTo(reason);
+    }
+
+    @ParameterizedTest(name = "after a complete course, {0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            then re-evaluate                          | 14   | ''
+            then re - evaluate                        | 14   | ''
+            then switch to Tylenol. Avoid alcohol     | 14   | ''
+            then switch to Tylenol as discussed       | none | UNREAD_TEXT
+            and if pain                               | none | MAY_CHANGE
+            and when in pain                          | none | MAY_CHANGE
+            and if fever persists, call the clinic    | 14   | ''
+            and if dizzy, call the clinic             | 14   | ''
+            """)
+    void shouldDistinguishAdditionalDosingFromFollowUpAdvice(String next, String quantity, String reason) {
+        ParsedSig result = SigParser.parse("Take 1 tab BID x 7 days " + next, ProductContext.ofForm("TABLET"));
+        assertThat(SigAnswerTable.quantityText(result)).isEqualTo(quantity);
+        assertThat(SigAnswerTable.Answer.of(result).reasonCode()).isEqualTo(reason);
+    }
+
+    @Test
+    void shouldWithholdForAConflictingFraction_beforeAParentheticalRemark() {
+        ParsedSig result = SigParser.parse("Take 1 tab BID x 7 days. Disp 0.5 tab (take with food)",
+                new ProductContext("TABLET", "", "", "", false, ""));
+        assertThat(result.suggestedQuantityText()).isEmpty();
+        assertThat(result.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+        // A parenthesis alone does not close an order for the separate save-time count check.
+        assertThat(result.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Take with food. ", "Avoid alcohol; ", "Check BP twice daily\n"})
+    void shouldKeepAVolumeAsTheDose_whenAnUnrelatedSentenceComesFirst(String prefix) {
+        ParsedSig volume = SigParser.parse(prefix + "250 mL, QD", ProductContext.EMPTY);
+        assertThat(volume.suggestedQuantityText()).isEmpty();
+        assertThat(volume.noQuantityReason()).isEqualTo(NoQuantityReason.NO_LENGTH);
+    }
 
     @ParameterizedTest(name = "seed {0}")
     @ValueSource(longs = {1, 2, 3})

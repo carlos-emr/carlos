@@ -163,7 +163,7 @@ Aldara 1 sachet hs 3x/wk (M,W,F) x 16 wks. Wash off in the morning	CREAM	5 %	ALD
 NuvaRing in for 3 wks, out for 1 wk, 6 cycles	RING (SLOW-RELEASE)	11.4 MG / 2.6 MG	NUVARING	none	NO_DOSE			168 D			1*6		none (-, -, -)	fields-filled	
 Prendre 1 comprimé 2 fois par jour pendant 10 jours	TABLET	500 MG		20		1	BID	10 D		1*2*10	same		none (-, -, -)	french	
 1 tab po daily	TABLET	40 MG		none	NO_LENGTH	1	OD				same		same		
-1 tab daily BID x 14 days	TABLET	20 MG		none	TWO_READINGS	1		14 D			same		same		
+1 tab daily BID x 14 days	TABLET	20 MG		none	TWO_READINGS	1		14 D	FREQUENCY		same		same		
 Cont same dose x 90 d, BP good	TABLET	8 MG		none	NO_DOSE						same		none (-, -, 90 D)	fields-emptied	
 Prednisone\nDay 1-5: 40 mg qam\nDay 6-10: 20 mg qam	TABLET	5 MG	PREDNISONE	60		8	qam	10 D		8*5+4*5	same		none (-, qam, -)	steps	
 Levothyroxine 50 mcg OD\n2 month supply\nRepeat TSH in 6-8 weeks	TABLET	50 MCG	LEVOTHYROXINE	60		1	OD	2 M		1*2*30	same		none (-, OD, 2 M)	strength-converts	
@@ -235,7 +235,7 @@ Atropine 0.01% 1 gtt OU hs x 12 months for myopia control	SOLUTION	0.01 %	ATROPI
 Combigan 1 gtt OU q12h. Mitte 10 mL. Rpt x 3	SOLUTION	0.2 % / 0.5 %	COMBIGAN	none	DISPENSED_DIFFERS	1	q12h				10, unsure		none (-, q12h, -)	fields-filled	
 i gtt LE TID x 3/12	SUSPENSION	1 %	AZOPT	270		1	TID	3 M		1*3*90	same		none (-, TID, 3 M)	dose-wording	
 Xiidra one drop to each eye bid about 12 hrs apart, contacts out for 15 min. 30 day supply	SOLUTION	5 %	XIIDRA	120		1	bid	30 D		1*2*2*30	same		none (-, bid, 30 D)	name-is-no-dose	
-Doxycycline 100 mg daily BID x 6 weeks for blepharitis	CAPSULE	100 MG	APO-DOXY	none	TWO_READINGS	1		6 W			same, unsure		none (-, -, 6 W)	fields-filled	
+Doxycycline 100 mg daily BID x 6 weeks for blepharitis	CAPSULE	100 MG	APO-DOXY	none	TWO_READINGS	1		6 W	FREQUENCY		same, unsure		none (-, -, 6 W)	fields-filled	
 Cyclopentolate 1 gtt OD TID until seen on Thursday	SOLUTION	1 %	CYCLOPENTOLATE	none	UNREAD_TEXT: 1 gtt OD TID until seen on Thursday	1	TID 1 day weekly				same		none (-, -, -) asks	question-gone	
 Ciloxan for ulcer RE: 2 gtts q15min x 6 h, then 2 gtts q30min for rest of day 1\nDay 2: 2 gtts q1h. Days 3-14: 2 gtts q4h	SOLUTION	0.3 %	CILOXAN	none	UNREAD_TEXT: day	2		15 D	TAPER		2*4*6+2*2*18+2*24+2*6*12, unsure		none (-, -, -) asks	fields-filled	
 Timolol 1 gtt OU qam and 1 gtt OD only qhs x 60 days	SOLUTION	0.5 %	SANDOZ TIMOLOL	180		1		60 D		(1*2+1)*60	same		none (-, -, 60 D) asks	both-places	

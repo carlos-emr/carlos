@@ -68,6 +68,7 @@ Every word has to be understood. If one is not, CARLOS suggests no quantity and 
 
 | What you see | What to check |
 | --- | --- |
+| Two frequencies for the same dose, such as “1 tablet OD BID” | For a tablet, OD means once daily and BID means twice daily. Confirm which frequency is intended. If it changes during the course, give each step its own frequency and duration. |
 | An unclear eye site or frequency, such as “1 drop OD for 7 days” | OD can mean the right eye or once daily. Write out the eye and the frequency. An entered quantity alone cannot resolve conflicting instructions. |
 | An interval limited to part of the day, such as “every 2 hours from 8 AM to 8 PM” | Confirm the intended times. CARLOS cannot represent this window with an around-the-clock frequency. Keep the time restriction when clarifying the order. |
 | A total that disagrees with the amount per eye | Check whether the total describes one administration or the entire course. Correct the amounts before saving. |

@@ -44,6 +44,7 @@ final class PhraseBorders {
     private final SigPhraseScan scan;
     private boolean limitPassed;
     private boolean wordPassed;
+    private int unfinished = -1;
 
     PhraseBorders(SigPhraseScan scan) {
         this.scan = scan;
@@ -61,6 +62,15 @@ final class PhraseBorders {
         SigTokens tokens = scan.tokens;
         boolean read = scan.phraseCount() > known;
         SigPhrase last = read ? scan.last() : null;
+        if (tokens.endsSentence(i) && tokens.at(i).kind() != SigToken.Kind.LINE_BREAK) {
+            endSentence(i - 1);
+        } else if (!inNote && scan.hasStarted() && tokens.is(i, "then", "and", "or")
+                && tokens.is(i + 1, ",", "(")) {
+            unfinished = i;
+        } else if (unfinished >= 0 && (last instanceof Dose || last instanceof Schedule || last instanceof Course
+                || last instanceof SigPhrase.Stop && (tokens.isEnd(next) || tokens.endsSentence(next)))) {
+            unfinished = -1;
+        }
         boolean oneDay = read && wordPassed && next == i + 2 && tokens.is(i, "day", "d");
         boolean limit = last instanceof SigPhrase.OnCondition && tokens.is(next - 2, LIMITS);
         boolean cut = (limit || last instanceof SigPhrase.Dispensed) && tokens.isNumber(next - 1)
@@ -73,6 +83,20 @@ final class PhraseBorders {
         if (limitPassed && tokens.is(next - 1, "per") && tokens.isNumber(next)) {
             scan.doubt(SigDoubt.UNREAD_NUMBER, next);
         }
+    }
+
+    /**
+     * A trailing conjunction still needs its second part before a full stop or when followed only by an
+     * aside: {@code BID x 7 days and (take with food)}. A line break may instead continue a dose.
+     *
+     * @param last int last token before the boundary
+     */
+    void endSentence(int last) {
+        int at = scan.tokens.is(last, "then", "and", "or") ? last : unfinished;
+        if (at >= 0) {
+            scan.doubt(scan.tokens.is(at, "then") ? SigDoubt.UNREAD_STEP : SigDoubt.UNFINISHED, at);
+        }
+        unfinished = -1;
     }
 
     /** {@code 90-day}, {@code 4 per day}, {@code 4 every 24 hours}: the measure goes on behind its first number. */

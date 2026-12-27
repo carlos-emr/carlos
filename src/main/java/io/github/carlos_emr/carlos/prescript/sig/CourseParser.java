@@ -350,7 +350,8 @@ final class CourseParser {
         return !other && (introduced || tokens.isEnd(at) || tokens.in(at, AFTER_BARE_LENGTH) || afterRemaining(at) > at
                 || tokens.is(at, "x") && course(at, false) != null                  // "1 week x 84 days"
                 // "7 days 30 days", "7 days 2 refills"
-                || tokens.isNumber(at) && length(at, true) != null || isRefills(tokens.skip(at, "+", "&", "with")));
+                || tokens.isNumber(at) && length(at, true) != null
+                || SigVocabulary.isRefillCount(tokens, tokens.skip(at, "+", "&", "with")));
     }
 
     /** {@code 9 days left of 14}, {@code 3 days remaining}: the position after what is said about the rest. */
@@ -364,11 +365,6 @@ final class CourseParser {
             return i + 1;
         }
         return tokens.skip(all + 1, "-", "day", "days", "course");
-    }
-
-    /** {@code 5 refills}, {@code 5 RF}. */
-    private boolean isRefills(int i) {
-        return tokens.isNumber(i) && tokens.is(i + 1, "refill", "refills", "repeat", "repeats", "rf", "rfs");
     }
 
     /**
