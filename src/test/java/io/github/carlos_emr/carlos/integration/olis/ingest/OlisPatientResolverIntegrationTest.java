@@ -49,6 +49,33 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
         resolver = new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges));
     }
 
+    @Test
+    void shouldNotConfirmAnIdentity_whenEitherThePatientOrTheChartIsMissing() {
+        var reported = patient(HEALTH_NUMBER, "FAKE-ALPHA", "1985-01-02", "F");
+        var chart = demographics.getDemographicById(chart("FAKE-ALPHA", HEALTH_NUMBER, "F"));
+
+        assertThat(resolver.resolve(null)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(null)).isEmpty();
+        assertThat(OlisPatientIdentity.compare(chart, null).unstated())
+                .containsExactlyInAnyOrder(OlisPatientIdentity.Element.values());
+        assertThat(OlisPatientIdentity.compare(null, reported).unstated())
+                .containsExactlyInAnyOrder(OlisPatientIdentity.Element.values());
+    }
+
+    @Test
+    void shouldStillRequireACompleteBirthDate_whenTheIssuerAndNumberAgree() {
+        int id = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        Demographic chart = demographics.getDemographicById(id);
+        chart.setHcType("ON");
+        chart.setYearOfBirth("85");
+        hibernateTemplate.flush();
+        var reported = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "ON");
+
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(reported)).containsExactly(OlisPatientIdentity.Element.BIRTH_DATE);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "9999999974, FAKE-ALPHA, 1985-01-02, F", "9999999974, FAKE ALPHA, 1985-01-02, F",
