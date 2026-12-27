@@ -375,8 +375,7 @@
             }
 
             function resetStash() {
-                if (previewBusy()) return Promise.resolve(false);
-                cancelPendingFax();
+                if (!canLeavePreview()) return Promise.resolve(false);
                 var url = "${carlos:forJavaScript(ctx)}" + "/carlosrx/deleteRx?parameterValue=clearStash";
                 return fetch(url, {
                     method: 'POST',
@@ -436,8 +435,14 @@
 
             // Reopening the modal destroys this frame and its result handlers.
             // A deferred fax can still be cancelled until the POST starts.
-            function previewBusy() {
-                return printPending || faxPastePending || (faxSubmissionPending && !pendingFaxCancellation);
+            function canLeavePreview() {
+                cancelPendingFax();
+                if (printPending || faxPastePending || faxSubmissionPending || signatureAssociationPending) return false;
+                // Closing the frame would drop edits still queued behind an earlier save.
+                // Flush a focused editor even when dismissal did not move focus first.
+                const editor = document.getElementById('additionalNotes');
+                if (editor && document.activeElement === editor) editor.blur();
+                return !notesSaving;
             }
 
             function bindFaxModalCancellation() {
@@ -445,8 +450,7 @@
                 try { modal = parent.document.getElementById('carlosModal'); } catch (error) { return; }
                 if (!modal) return;
                 function beforeHide(event) {
-                    if (previewBusy()) event.preventDefault();
-                    else cancelPendingFax();
+                    if (!canLeavePreview()) event.preventDefault();
                 }
                 modal.addEventListener('hide.bs.modal', beforeHide);
                 window.addEventListener('pagehide', function (event) {
@@ -746,16 +750,20 @@
                 // click attaches its handler. Keep the ORIGINAL rejected promise so faxing
                 // still fails closed, but do not raise an unhandled rejection on the page.
                 notesSaving = true;
+                const progress = document.getElementById('notesSavingNotice');
+                if (progress) progress.hidden = false;
                 updateHalfLetterPrintControls();
                 var currentNotesSave = pendingNotesSave;
                 currentNotesSave.then(function () {
                     if (pendingNotesSave !== currentNotesSave) return;
                     notesSaving = false;
+                    if (progress) progress.hidden = true;
                     updateHalfLetterPrintControls();
                     if (saveWarning) saveWarning.hidden = true;
                 }, function () {
                     if (pendingNotesSave !== currentNotesSave) return;
                     notesSaving = false;
+                    if (progress) progress.hidden = true;
                     notesConflict = true;
                     updateHalfLetterPrintControls();
                     if (saveWarning) saveWarning.hidden = false;
@@ -1748,6 +1756,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <div>
                         <label for="additionalNotes"><strong><fmt:message key="ViewScript.msgAddNotesRx"/></strong></label>
                         <textarea id="additionalNotes" rows="2" oninput="setComment()" onchange="addNotes()"><carlos:encode value='<%= comment %>' context="html"/></textarea>
+                        <p id="notesSavingNotice" role="status" hidden><fmt:message key="web.record.details.saving"/></p>
                         <p id="additionalNotesSaveError" role="alert" hidden><fmt:message key="oscarRx.notesUnconfirmed"/>
                             <button type="button" onclick="location.reload()"><fmt:message key="oscarRx.reloadCurrentForm"/></button>
                         </p>
@@ -1770,7 +1779,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% if (canWriteScript && reprintEntry == null) { %>
                         <button type="button" onclick="resetStash()"><fmt:message key="ViewScript.msgCreateNewRx"/></button>
                     <% } %>
-                    <button type="button" onclick="if (previewBusy()) return; if (!isReprint) clearPending('close'); parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
+                    <button type="button" onclick="if (!canLeavePreview()) return; if (!isReprint) clearPending('close'); parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
                 </div>
             </aside>
         </main>

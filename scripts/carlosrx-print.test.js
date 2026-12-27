@@ -488,17 +488,18 @@ test('the preview can cancel a deferred fax but stays open through submission an
         })}};
         state.window.addEventListener = () => {};
         state.faxPastePending = false;
-        vm.runInContext(fromView('previewBusy') + '\n' + fromView('bindFaxModalCancellation'), state);
+        vm.runInContext(fromView('canLeavePreview') + '\n' + fromView('bindFaxModalCancellation'), state);
         state.bindFaxModalCancellation();
         function blocked() {
             let prevented = false;
             hide({preventDefault() { prevented = true; }});
             return prevented;
         }
-        if (deferred) assert.equal(blocked(), false);
+        if (deferred) assert.equal(blocked(), true, 'the note is still being saved');
         confirmSave();
         await new Promise(resolve => setImmediate(resolve));
         if (deferred) {
+            assert.equal(blocked(), false);
             assert.deepEqual(calls, []);
             continue;
         }
@@ -577,4 +578,31 @@ test('the repeating print heading follows the visit site and manual address chan
     site.selectedOptions[0].textContent = 'South';
     state.addressSelect(true);
     assert.equal(heading.textContent, 'South');
+});
+
+test('a second queued notes edit holds preview dismissal through its own confirmation', async () => {
+    const {state, controls, confirmSave} = savingNotes();
+    vm.runInContext(fromView('canLeavePreview'), state);
+    state.cancelPendingFax = () => {};
+    state.faxPastePending = false;
+    controls.notesSavingNotice = {hidden: true};
+    await new Promise(resolve => setImmediate(resolve));
+    let finish;
+    state.fetch = () => new Promise(resolve => { finish = resolve; });
+    controls.additionalNotes.value = 'Second edit';
+    state.document.activeElement = controls.additionalNotes;
+    controls.additionalNotes.blur = () => {
+        state.document.activeElement = null;
+        state.addNotes();
+    };
+    assert.equal(state.canLeavePreview(), false);
+    confirmSave();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.canLeavePreview(), false);
+    assert.equal(controls.notesSavingNotice.hidden, false);
+    finish({ok: true, headers: {get: name => name === 'X-Carlos-Rx-Comment' ? 'written' : 'b'.repeat(64)}});
+    await state.pendingNotesSave;
+    assert.equal(state.confirmedNotesText, 'Second edit');
+    assert.equal(state.canLeavePreview(), true);
+    assert.equal(controls.notesSavingNotice.hidden, true);
 });
