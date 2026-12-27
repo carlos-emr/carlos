@@ -145,7 +145,10 @@ def main(argv=None):
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args(argv)
     schemas = schema_results(args.root)
-    if not compare(args.root, "trial", schemas) or not compare_compatibility(args.root, "trial"):
+    # Check both reports even on a mismatch. Incomplete runs are fatal in report-only mode.
+    frozen = compare(args.root, "trial", schemas)
+    compatibility = compare_compatibility(args.root, "trial")
+    if not (frozen and compatibility):
         print("Metro differs from the published contracts. See trial/comparison.tsv and the response directories.")
         if not args.report_only:
             raise SystemExit(1)

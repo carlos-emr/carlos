@@ -21,11 +21,28 @@ final class MetroLegacyInputs {
 
     static Element forValidation(Element input) {
         return switch (input.getLocalName()) {
-            case "login", "login2" -> login((Element) input.cloneNode(true));
-            case "getAppointment", "getAppointment2" -> appointment((Element) input.cloneNode(true));
-            case "addMeasurement", "addAppointment", "updateAppointment" -> dates((Element) input.cloneNode(true));
+            case "login", "login2" -> login(validationCopy(input));
+            case "getAppointment", "getAppointment2" -> appointment(validationCopy(input));
+            case "addMeasurement", "addAppointment", "updateAppointment" -> dates(validationCopy(input));
             default -> null;
         };
+    }
+
+    // QName values such as xsi:type can use prefixes declared on Body or Envelope.
+    // Walk outwards so the closest declaration wins, including a default namespace reset.
+    private static Element validationCopy(Element input) {
+        var copy = (Element) input.cloneNode(true);
+        for (var parent = input.getParentNode(); parent instanceof Element; parent = parent.getParentNode()) {
+            var attributes = parent.getAttributes();
+            for (int i = 0; i < attributes.getLength(); i++) {
+                var attribute = attributes.item(i);
+                if (XMLConstants.XMLNS_ATTRIBUTE_NS_URI.equals(attribute.getNamespaceURI())
+                        && !copy.hasAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, attribute.getLocalName())) {
+                    copy.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, attribute.getNodeName(), attribute.getNodeValue());
+                }
+            }
+        }
+        return copy;
     }
 
     // Both JAXB readers bind by name and read an empty nil-marked string as "".

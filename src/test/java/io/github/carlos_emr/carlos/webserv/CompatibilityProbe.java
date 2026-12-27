@@ -116,6 +116,7 @@ final class CompatibilityProbe {
                     + " xsi:nil=\"true\"/><arg1>alpha</arg1>", "published", 200);
             assertThat(received).isEqualTo(List.of("", "alpha"));
         }
+        typedReversedLogin();
         post("empty-id", "arguments", "ScheduleService.getAppointment", "<arg0/>", "published", 200);
         assertThat(received).isEqualTo(List.of(0));
         post("no-bool", "arguments", "ScheduleService.getAppointment2", "<arg0>42</arg0>", "published", 200);
@@ -126,6 +127,27 @@ final class CompatibilityProbe {
             // The legacy boolean converter recognizes only lowercase 'true' and '1' as true.
             assertThat(received).isEqualTo(List.of(42, !"True".equals(flag)));
         }
+    }
+
+    private void typedReversedLogin() throws Exception {
+        // Reordering triggers a validation retry. Both inherited QName bindings must survive,
+        // including the Body's override of an Envelope declaration.
+        String typed = """
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
+                            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                            xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:t="urn:shadowed">
+                  <s:Body xmlns:t="http://www.w3.org/2001/XMLSchema">
+                    <c:login xmlns:c="http://ws.oscarehr.org/">
+                      <arg1 xsi:type="t:string">alpha</arg1><arg0 xsi:type="xs:string">42</arg0>
+                    </c:login>
+                  </s:Body>
+                </s:Envelope>
+                """;
+        var request = HttpRequest.newBuilder(URI.create(base + "LoginService"))
+                .header("Content-Type", "text/xml; charset=UTF-8").header("SOAPAction", EMPTY_ACTION)
+                .POST(HttpRequest.BodyPublishers.ofString(typed));
+        exchange("typed-reversed", "uncaptured", request, 200, LOGIN);
+        assertThat(received).isEqualTo(List.of("42", "alpha"));
     }
 
     private record DateInput(String name, String value, Date expected) { }
@@ -173,14 +195,14 @@ final class CompatibilityProbe {
                 "<createDate/><id>two</id>", "<createDate><inner/></createDate>", "<createDate value='x'/>",
                 "<createDate/><dateObserved>invalid</dateObserved>",
                 "<createDate/><dataField>x</dataField><appointmentNo>2</appointmentNo>")) {
-            post("invalid-" + ++index, "negative", "MeasurementService.addMeasurement",
+            post("invalid-" + ++index, "uncaptured", "MeasurementService.addMeasurement",
                     "<arg0>" + fields + "</arg0>", "published", 500);
         }
-        post("missing-int", "negative", "ScheduleService.addAppointment",
+        post("missing-int", "uncaptured", "ScheduleService.addAppointment",
                 "<arg0><appointmentStartDateTime/></arg0>", "published", 500);
-        post("bad-bool", "negative", "ScheduleService.getAppointment2",
+        post("bad-bool", "uncaptured", "ScheduleService.getAppointment2",
                 "<arg0/><arg1>yes</arg1>", "published", 500);
-        post("duplicate-login", "negative", LOGIN, "<arg1>x</arg1><arg0>42</arg0><arg0>43</arg0>", "published", 500);
+        post("duplicate-login", "uncaptured", LOGIN, "<arg1>x</arg1><arg0>42</arg0><arg0>43</arg0>", "published", 500);
         System.out.println("Metro legacy inputs: 10 invalid requests rejected before dispatch");
     }
 
@@ -209,7 +231,8 @@ final class CompatibilityProbe {
         if (!group.equals("metadata")) {
             assertThat(profile).as(key).isEqualTo(response.request().headers().firstValue(XmlWireProfile.HEADER).orElse("published"));
         }
-        if (!group.equals("negative")) {
+        // Extra dispatch assertions have no historical HTTP capture to compare against.
+        if (!group.equals("uncaptured")) {
             report.append(String.join("\t", key, group, String.valueOf(status), profile,
                     String.join(",", headers.allValues("Vary")), headers.firstValue("Content-Type").orElseThrow())).append('\n');
         }

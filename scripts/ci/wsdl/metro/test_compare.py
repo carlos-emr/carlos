@@ -105,6 +105,14 @@ class ComparisonTest(unittest.TestCase):
             compare.main([str(self.root)])
         compare.main([str(self.root), "--report-only"])
 
+    def test_metro_mismatch_does_not_hide_incomplete_compatibility_replay(self):
+        self.write("trial", profile="-")
+        report = self.root / "trial/compatibility.tsv"
+        report.write_text(report.read_text().splitlines(keepends=True)[0])
+        for options in ([], ["--report-only"]):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "Incomplete or repeated"):
+                compare.main([str(self.root), *options])
+
     def test_bad_baseline_or_incomplete_replay_is_an_error(self):
         self.write("control", profile="-")
         with self.assertRaisesRegex(ValueError, "control XML profile"):
