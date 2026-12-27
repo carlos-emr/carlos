@@ -53,6 +53,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -377,6 +379,18 @@ class ClinicalFormServiceUnitTest {
 
         assertThatThrownBy(() -> service.load(actor, ClinicalForms.ALPHA, 0, 0))
                 .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(forms);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  ", "1234567", "dr 01"})
+    void shouldRejectInvalidSessionProvider_beforeLockingOrUsingPostedProvider(String provider) {
+        when(actor.getLoggedInProviderNo()).thenReturn(provider);
+        Properties post = new Properties();
+        post.setProperty("provider_no", "123456");
+        assertThatThrownBy(() -> service.saveVersion(actor, ClinicalForms.ALPHA, PATIENT, 0, post))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("A valid provider identifier is required");
         verifyNoInteractions(forms);
     }
 

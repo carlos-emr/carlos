@@ -397,6 +397,12 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
   (`formMentalHealthForm1/14/42`, lowercase `id` + `bigint` `demographic_no`), and
   `BigIntClinicalForm` (`formDischargeSummary`, all-`bigint` keys).
   `FormVersionEdits` binds `Long` vs `Integer` dynamically for `bigint` `demographic_no` entities.
+- **Provider attribution** for the 18 forms with a numeric `provider_no` uses the signed-in
+  provider's ID when it round-trips as an integer. For IDs such as `dr001` or `000123`,
+  the service records the exact ID in a `ClinicalForm.provider` audit entry keyed by patient,
+  form class and version ID. The audit and version commit together. The numeric field remains
+  `NULL` on standard forms and uses the required default `0` on Discharge Summary. XML copies
+  contain the numeric field only. The four forms without a provider column are unchanged.
 - **View gate & verification:** `FormViewVersionValidator` checks `ClinicalForms.forView(view)`
   before JSP rendering so missing or foreign versions return 403 cleanly.
   `ClinicalFormEntitySchemaContractUnitTest` verifies all 22 entities against `on.json` and

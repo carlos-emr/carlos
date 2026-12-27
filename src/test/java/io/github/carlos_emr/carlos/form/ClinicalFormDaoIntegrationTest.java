@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.form.ClinicalFormType.ProvinceScope;
 import io.github.carlos_emr.carlos.form.model.clinical.ClinicalFormColumn;
@@ -58,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.AdditionalAnswers;
 import org.springframework.aop.support.AopUtils;
@@ -286,6 +289,78 @@ class ClinicalFormDaoIntegrationTest extends CarlosTestBase {
                 assertThat(saved).doesNotContainKey("provider_no");
             }
             assertThat(independentCount(type.table(), PATIENT)).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void shouldSaveEveryProviderBackedForm_whenTheProviderIsAlphanumeric() throws Exception {
+        for (ClinicalFormType<?> type : ClinicalForms.all()) {
+            if (type.factory().get().hasProviderColumn()
+                    && (type.provinceScope() == ProvinceScope.COMMON || tableExists(type.table()))) {
+                assertExactAttribution(type, "dr001");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Consultant,000123", "MentalHealth,123abc", "DischargeSummary,000123"})
+    void shouldNeverAttributeAVersionToAnotherNumericProvider_whenTheIdHasPaddingOrLetters(
+            String formClass, String provider) throws Exception {
+        assertExactAttribution(type(formClass), provider);
+    }
+
+    private void assertExactAttribution(ClinicalFormType<?> type, String provider) throws Exception {
+        when(actor.getLoggedInProviderNo()).thenReturn(provider);
+        Properties post = basePost(type, PATIENT);
+        post.setProperty("provider_no", "123456");
+        Object previousAudit = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        try {
+            ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", audit);
+            FrmRecord routed = new FrmRecordFactory().factory(type.formClass());
+            int id = routed.saveFormRecord(actor, post);
+            assertThat(id).isPositive();
+            String header = type == ClinicalForms.DISCHARGE_SUMMARY ? "0" : null;
+            assertThat(rawRow(type.table(), PATIENT)).containsEntry("provider_no", header);
+            assertThat(routed.getFormRecord(actor, PATIENT, id))
+                    .containsEntry("provider_no", StringUtils.defaultString(header));
+            try (var connection = source.getConnection();
+                 var query = connection.prepareStatement("SELECT provider_no FROM log WHERE action = ?"
+                         + " AND content = ? AND contentId = ? AND demographic_no = ?")) {
+                query.setString(1, "ClinicalForm.provider");
+                query.setString(2, type.formClass());
+                query.setString(3, Integer.toString(id));
+                query.setInt(4, PATIENT);
+                try (var rows = query.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo(provider);
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        } finally {
+            ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousAudit);
+            try (var connection = source.getConnection();
+                 var delete = connection.prepareStatement("DELETE FROM log WHERE action = ? AND demographic_no = ?")) {
+                delete.setString(1, "ClinicalForm.provider");
+                delete.setInt(2, PATIENT);
+                delete.executeUpdate();
+            }
+        }
+    }
+
+    @Test
+    void shouldRollBackTheVersion_whenExactProviderAttributionFails() throws Exception {
+        when(actor.getLoggedInProviderNo()).thenReturn("dr001");
+        OscarLogDao failing = mock(OscarLogDao.class);
+        doThrow(new IllegalStateException("synthetic audit failure")).when(failing).persist(any(OscarLog.class));
+        Object previousAudit = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        try {
+            ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", failing);
+            ClinicalFormType<?> alpha = type("Alpha");
+            assertThatThrownBy(() -> service.saveVersion(actor, alpha, PATIENT, 0, basePost(alpha, PATIENT)))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("synthetic audit failure");
+            assertThat(independentCount(alpha.table(), PATIENT)).isZero();
+        } finally {
+            ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousAudit);
         }
     }
 

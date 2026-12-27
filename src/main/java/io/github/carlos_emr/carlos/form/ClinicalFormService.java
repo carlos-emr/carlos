@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.form.model.clinical.ClinicalFormEntity;
 import io.github.carlos_emr.carlos.form.model.clinical.FormDischargeSummary;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -161,14 +162,14 @@ public class ClinicalFormService {
      * Appends a new clinical form version without modifying any prior version. Joins an enclosing
      * transaction when present; publishes any {@code save_as_xml} copy only after commit.
      *
-     * @param actor    the authenticated caller whose provider number is stored when mapped
+     * @param actor    the authenticated caller supplying the provider identifier
      * @param type     the clinical form descriptor
      * @param patient  the positive demographic number
      * @param sourceId the patient's source version ID, or a non-positive value for a new form
      * @param values   the posted form fields; submitted patient, provider and ID values are not trusted
      * @return the generated version ID (subject to rollback of any enclosing transaction)
      * @throws SecurityException        if the actor lacks access, or a positive source ID is missing or another patient's
-     * @throws IllegalArgumentException if the patient number is not positive or the provider number is not numeric
+     * @throws IllegalArgumentException if the patient number is not positive or a required provider ID is invalid
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public int saveVersion(LoggedInInfo actor, ClinicalFormType<?> type, int patient, int sourceId,
@@ -398,20 +399,34 @@ public class ClinicalFormService {
         if (sourceId > 0) {
             requireVersion(type, patient, sourceId);
         }
+        E form = ClinicalFormValues.fromProperties(type, values);
+        String provider = form.hasProviderColumn() ? authenticatedProvider(actor) : null;
+        // A numeric prefix or a stripped leading zero could identify a different provider.
+        // bindHeader maps null to SQL NULL, or to the Discharge Summary's required default 0.
+        Integer providerNo = provider != null && provider.matches("0|[1-9][0-9]*") ? Integer.valueOf(provider) : null;
         Date now = FormXmlArchive.currentSecond();
         Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
                 forms.lockAndFindEditsSince(type.entity(), patient, now));
-        E form = ClinicalFormValues.fromProperties(type, values);
-        Integer providerNo = form.hasProviderColumn()
-                ? Integer.valueOf(StringUtils.trimToEmpty(actor.getLoggedInProviderNo()))
-                : null;
         Date created = ClinicalFormValues.parseDate(values.getProperty("formCreated"), type.dateFormat());
         form.bindHeader(patient, providerNo, created, edited);
         forms.persist(form);
         forms.flush();
         int newId = form.versionId();
+        if (provider != null && providerNo == null) {
+            // Frm2Action's usual activity log is asynchronous. Commit exact attribution with the version.
+            LogAction.addLogStrict(provider, "ClinicalForm.provider", type.formClass(), Integer.toString(newId),
+                    actor.getIp(), Integer.toString(patient), null);
+        }
         archiveAfterCommit(type, patient, newId, edited);
         return newId;
+    }
+
+    private static String authenticatedProvider(LoggedInInfo actor) {
+        String provider = StringUtils.trimToEmpty(actor.getLoggedInProviderNo());
+        if (!provider.matches("[A-Za-z0-9]{1,6}")) {
+            throw new IllegalArgumentException("A valid provider identifier is required");
+        }
+        return provider;
     }
 
     private <E extends ClinicalFormEntity> Properties savedValues(ClinicalFormType<E> type, int patient, int id) {
