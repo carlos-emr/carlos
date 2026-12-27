@@ -79,6 +79,21 @@ new licence in December 2026.
 [`outside-authors-2026-12-24.md`](docs/legal/relicensing/outside-authors-2026-12-24.md)
 records what the project owner confirmed about them, and which files were put back.
 
+## Prescription Directions
+
+The new prescription parser, prescribing card and tests written by CARLOS
+use AGPL-3.0-or-later. Five files adapt the older prescription editor and
+use GPL-3.0-or-later under its “or later” grant. Their headers identify
+the sources and preserve McMaster University's notices. These files are
+`RxDraftVersion.java`, `StagedSigCalculator.java`, `DoseUnit.java`,
+`rx-sig-card.js` and `rx-legacy-sig.js`.
+
+The [SIG guide](docs/sig-parser.md) and the original text and tables in
+the [comparison with 2026.08](docs/rx/sig-parser-behaviour-changes.md)
+use AGPL-3.0-or-later. Directions quoted from earlier tests or published
+collections keep their source licences, as recorded in the
+[test data notices](src/test/resources/prescript/sig/REUSE.toml).
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway
@@ -131,6 +146,15 @@ AGPL-3.0-or-later. Other images keep their original terms.
 cannot hold a notice of their own. The top-level [`REUSE.toml`](REUSE.toml) does
 the same for repository settings and AI instructions, under AGPL-3.0-or-later.
 A file that is not listed keeps its original terms.
+
+## Test Directions From Other People
+
+[`src/test/resources/prescript/sig/`](src/test/resources/prescript/sig/README.md)
+holds prescription directions published by David Selby (doseminer), HL7 (FHIR),
+Karystianis et al. 2016, McTaggart et al. 2018, NHS Digital, Kocabiyikoglu et al.
+2022 (PxCorpus) and the U.S. Food and Drug Administration. The `REUSE.toml` of that
+folder names the copyright and licence of each file. Its `README.md` gives credit
+and says what was changed.
 
 ## Documentation
 

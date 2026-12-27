@@ -59,7 +59,7 @@ to their earlier terms.
 | `scripts/chartspace-shell.test.js` | José Martínez Ríos | GPL-3.0-or-later again. The author's part was contributed under GPL-2.0-or-later (#4627). |
 | `src/test/java/io/github/carlos_emr/carlos/chartspace/AllergyBlockLoaderUnitTest.java` | José Martínez Ríos | GPL-3.0-or-later again. The author's part was contributed under GPL-2.0-or-later (#4627). |
 | `src/test/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceParamsUnitTest.java` | José Martínez Ríos | GPL-3.0-or-later again. The author's part was contributed under GPL-2.0-or-later (#4627). |
-| `scripts/playwright-suite.json` | José Martínez Ríos | The file stays under AGPL-3.0-or-later, except the entry `chartspace` from #4627. |
+| `scripts/playwright-suite.json` | José Martínez Ríos | The original `chartspace` entry from #4627 was excluded from relicensing. #7327 removed it and registered the browser test anew from its command and fixture requirements. The separate browser script remains under GPL-3.0-or-later. |
 | `docs/oauth-o19-compatibility.md` | José Martínez Ríos | No longer listed as CC BY 4.0. It has no licence line of its own, as when it was contributed (#5395). |
 | `docs/o19-import-deb.md` | José Martínez Ríos | The page stays under CC BY 4.0, except 9 lines from #5395. |
 | `docs/oscar19-to-carlos-migration-plan.md` | José Martínez Ríos | The page stays under CC BY 4.0, except 9 lines from #5395. |
@@ -68,8 +68,8 @@ to their earlier terms.
 | `scripts/migration/o19/tests/test_manifest_integrity.py` | José Martínez Ríos | AGPL-3.0-or-later, except 12 lines from #5395, which stay under AGPL-3.0-only. |
 
 `git blame -w` shows the excepted lines of the last five files: they come from commit `9b0c96b0e0`, and
-each file names them at the top. `scripts/playwright-suite.json` cannot hold a comment, so
-[`scripts/REUSE.toml`](../../../scripts/REUSE.toml) names its entry. The two pages and
+each file names them at the top. Before the replacement in #7327, `scripts/REUSE.toml`
+named the exception for the ChartSpace registration. The two pages and
 `playwright-suite.json` had no licence line when the author's part was contributed; `CONTRIBUTING.md`
 then said that CARLOS as a project is licensed under GPL-2.0.
 
@@ -232,8 +232,8 @@ Liam Stanziani, whose name stands in commits that adapt fixes from Open-O.
 [`scripts/REUSE.toml`](../../../scripts/REUSE.toml) gives the same licence to files that cannot hold a
 notice. Of these, `scripts/playwright-suite.json` holds 12 lines by Mason, Liam and 1984Doc, and 33
 generated coverage records under `scripts/coverage/` hold lines by Mason. These 34 files had no notice
-and are not among the 92. An entry of `playwright-suite.json` by José Martínez Ríos is not covered; see
-the table of files put back or marked.
+and are not among the 92. This permission did not cover the former ChartSpace registration by José Martínez Ríos.
+The table above records its removal.
 
 ### Files under `docs/`, now CC BY 4.0 (12 files)
 

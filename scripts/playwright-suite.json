@@ -2159,6 +2159,22 @@
       "notes": "Search the real lab patient-matching DOB form for days 01-09 and 15 using the owned patient."
     },
     {
+      "name": "chartspace",
+      "script": "scripts/chartspace-playwright-checks.js",
+      "fixtures": "Use a synthetic chart for the responsive layout and allergy panel checks. The CLI opens demographic 2 by default and keeps layout changes in the browser.",
+      "env": [
+        "CHARTSPACE_DEMOGRAPHIC_NO"
+      ],
+      "assertsDatabase": false,
+      "tiers": [
+        "core"
+      ],
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300
+    },
+    {
       "name": "chart-print-lab-range",
       "script": "scripts/chart-print-lab-range-playwright-checks.js",
       "tiers": [
@@ -17999,7 +18015,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned synthetic patient and custom prescription; cleanup after browser closes; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Issue #3876: strength values default to one unit per dose; explicit counts, volumes and per-dose amounts (also before the frequency) take precedence; a concentration alone calculates nothing and leaves the card quantity as it was; fractions round once at the final division. The quantity update after a 1000-unit dose derives the duration; a spaced range, written daily counts, the n/7 shorthand, a trailing ', take with food', a second day word before the duration and a 'then' taper are read; 'grams' and 'international units' are classified like 'g' and 'IU', and a method word after a product name opens the dose; a parenthesised product count and a date after the frequency are read correctly, an amount of time before the dose is skipped for the dose written after it, and a taper segment inherits the first segment's method. AJAX, card quantity and saved drugs row are asserted."
+      "notes": "Issues #3876 and #7223, PR #7327. Check the response, displayed dose, quantity, saved row and reprint for custom drugs. Cover strength changes with calculated and typed counts, incompatible IU and mass, explicit volumes, dose fractions, tapers and dated instructions. Check eligible weekdays in a partial week and the save blocker when the eye schedule lacks a start."
     },
     {
       "name": "rx-medication-preservation",
@@ -21213,22 +21229,6 @@
       ],
       "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one temporary free-text measurement type, one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (create, read, correct, retry and 4,000-character text in history and eChart), labs, prescribing/Rx, eForm templates and saved eForm instances (with scope refusals and database read-after-write on the scoped and mutating probes), plus read-only Rx lookup and schedule probes. Runbook: docs/ui-tests/oauth-clinical-api.md."
-    },
-    {
-      "name": "chartspace",
-      "script": "scripts/chartspace-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": false,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "CHARTSPACE_DEMOGRAPHIC_NO"
-      ],
-      "fixtures": "Read-only on an existing FAKE- demo patient (CHARTSPACE_DEMOGRAPHIC_NO, default 2); no fixtures, no writes."
     }
   ]
 }
