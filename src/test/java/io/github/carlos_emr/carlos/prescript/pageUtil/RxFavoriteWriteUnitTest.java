@@ -894,6 +894,45 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"true", "false", "omitted", "invalid", "duplicate"})
+    void shouldCopySubstitutionChoiceWithoutEditingTheDraft_whenAddingFavorite(String choice) throws Exception {
+        var bean = openRxForWrite(1001);
+        var data = new RxPrescriptionData();
+        var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
+        card.setRandomId(42L);
+        card.setCustomName("Synthetic medication");
+        boolean original = !"true".equals(choice);
+        card.setNosubs(original);
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "42");
+        request.setParameter("favoriteName", "Reviewed medication");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        if ("duplicate".equals(choice)) {
+            request.setParameter("favoriteNoSubstitutions", new String[] {"true", "false"});
+        } else if (!"omitted".equals(choice)) {
+            request.setParameter("favoriteNoSubstitutions", choice);
+        }
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            Favorite favorite = call.getArgument(0);
+            favorite.setId(44);
+            return favorite;
+        });
+
+        new RxAddFavorite2Action().addFav2();
+
+        assertThat(card.getNosubs()).isEqualTo(original);
+        if ("invalid".equals(choice) || "duplicate".equals(choice)) {
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(favoriteDao, never()).createOrFind(any());
+        } else {
+            var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+            verify(favoriteDao).createOrFind(saved.capture());
+            assertThat(saved.getValue().isNosubs()).isEqualTo("omitted".equals(choice) ? original : Boolean.parseBoolean(choice));
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"current", "staleRevision", "staleSequence", "missing", "duplicate", "policyAjax", "policyForm", "writtenRefill"})
     void shouldCopyOnlyTheAcknowledgedMinimumDoseIntoTheFavorite(String submission) throws Exception {
         var bean = openRxForWrite(1001);

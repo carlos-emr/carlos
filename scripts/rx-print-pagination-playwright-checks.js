@@ -104,7 +104,7 @@ async function checkFaxRecipient(page) {
     Object.assign(window, {
       initialPharmacy: { id: '17', fax: '416-555-0102', name: 'Sample' }, faxScriptNo: '24',
       hasPreview: true, hasFaxNumber: true, canFaxScript: true, hasFaxSenderAccount: true,
-      isReprint: true, isSignatureSaved: false, hasStoredSignature: true, printPending: false,
+      isReprint: true, isSignatureSaved: false, hasStoredSignature: true, signaturePreviewReady: true, printPending: false,
       faxQueued: false, faxPreviewReloading: false, faxSubmissionUncertain: false, faxSubmissionPending: false,
       signatureUnconfirmed: () => false, confirm: () => true,
       addressSelect() {}, applyPharmacyPreview() {}, reducePreview() {}, printPharmacy() {}, lockFaxNotes() {}, unlockFaxNotes() {},

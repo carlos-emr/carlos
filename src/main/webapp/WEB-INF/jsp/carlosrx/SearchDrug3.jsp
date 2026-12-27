@@ -310,6 +310,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 
         <fmt:message key="SearchDrug.js.profileLoadFailed" var="msg_profileLoadFailed"/>
         <fmt:message key="SearchDrug.js.favoriteLoadFailed" var="msg_favoriteLoadFailed"/>
+        <fmt:message key="carlosrx.favoriteRefreshFailed" var="msg_favoriteRefreshFailed"/>
         <fmt:message key="SearchDrug.js.drugSearchNoMatch" var="msg_drugSearchNoMatch"/>
         <fmt:message key="oscarRx.favoriteNameLength" var="msg_favoriteNameLength"/>
         <script type="text/javascript">
@@ -319,6 +320,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 favoriteNameTooLong: '${carlos:forJavaScript(msg_favoriteNameLength)}',
                 profileLoadFailed: '${carlos:forJavaScript(msg_profileLoadFailed)}',
                 favoriteLoadFailed: '${carlos:forJavaScript(msg_favoriteLoadFailed)}',
+                favoriteRefreshFailed: '${carlos:forJavaScript(msg_favoriteRefreshFailed)}',
                 drugSearchNoMatch: '${carlos:forJavaScript(msg_drugSearchNoMatch)}',
                 handlerNotRemoved: '${carlos:forJavaScript(msg_handlerNotRemoved)}',
                 confirmMedRecComplete: '${carlos:forJavaScript(msg_confirmMedRecComplete)}',
@@ -2415,6 +2417,27 @@ function popForm2(scriptId, saveAndPrint){
 
             })
 
+// Only replace the favourites list. Reloading the editor drops unsaved fields on every card.
+let favoriteRefresh = 0;
+function refreshFavorites() {
+    const current = ++favoriteRefresh;
+    function failed() {
+        if (current === favoriteRefresh) window.alert(jsMsg.favoriteRefreshFailed);
+    }
+    CarlosAjax.request(ctx + '/carlosrx/ViewSideLinksEditFavorites2', {
+        method: 'get', requestHeaders: {'Cache-Control': 'no-cache'},
+        onFailure: failed,
+        onSuccess(transport) {
+            if (current !== favoriteRefresh) return;
+            const page = new DOMParser().parseFromString(transport.responseText, 'text/html');
+            const list = page.querySelector('.rx-favorites');
+            const previous = document.querySelector('.rx-favorites');
+            if (!list || !previous) return failed();
+            previous.replaceWith(list);
+        }
+    });
+}
+
 function addFav(randomId, brandName) {
     const field = document.getElementById('drugName_' + randomId);
     if (field?.dataset.customNote !== undefined && !validateCustomName(field)) return;
@@ -2427,11 +2450,14 @@ function addFav(randomId, brandName) {
     }
     const card = document.getElementById('set_' + randomId);
     const revision = document.getElementById('draftRevision_' + randomId)?.value;
-    if (!card || !revision) { reportRefusedRequest({status: 409}); return; }
+    const noSubs = document.getElementById('nosubs_' + randomId);
+    if (!card || !revision || !noSubs) { reportRefusedRequest({status: 409}); return; }
+    const favoriteNoSubstitutions = noSubs.checked;
     if (card._rxSavingFavorite) return;
     card._rxSavingFavorite = true;
     function saveReviewedCard() {
         if (document.getElementById('set_' + randomId) !== card
+                || noSubs.checked !== favoriteNoSubstitutions
                 || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
                 || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
                 || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
@@ -2445,11 +2471,12 @@ function addFav(randomId, brandName) {
             return;
         }
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
-        const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name,
+        const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name, favoriteNoSubstitutions,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});
         CarlosAjax.request(ctx + "/carlosrx/addFavorite2", {method: 'post', parameters: data.toString(),
-            onFailure(transport) { card._rxSavingFavorite = false; reportRefusedRequest(transport); },
-            onSuccess() { window.location.href = RxPatientContext.withPatient(ctx + "/carlosrx/prescribe"); }
+            onFailure: reportRefusedRequest,
+            onSuccess: refreshFavorites,
+            onComplete() { card._rxSavingFavorite = false; }
         });
     }
     saveReviewedCard();

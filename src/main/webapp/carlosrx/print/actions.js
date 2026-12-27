@@ -97,6 +97,7 @@
         if (!form) {
             signaturePreviewReady = false;
             byId('printButton').disabled = true;
+            if (fax) setFaxControlsDisabled(true);
             return;
         }
         observer.disconnect();

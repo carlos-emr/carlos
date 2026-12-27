@@ -524,6 +524,16 @@
                     pendingNotesSave.then(function () {
                         if (cancelled) return;
                         if (!notesAreConfirmed()) throw new Error('The displayed notes have not been saved');
+                        // The notes write may outlive the signed preview the prescriber reviewed.
+                        if (frame.contentDocument?.getElementById('preview2Form') !== previewForm) {
+                            hasPreview = false;
+                            document.getElementById('faxPreviewChanged').hidden = false;
+                            updateSignatureAssociationControls();
+                        }
+                        if (!hasPreview || !signaturePreviewReady) {
+                            cancelPendingFax();
+                            return;
+                        }
                         // A blur triggered by Fax can still be saving when the button is clicked.
                         // Use the digest acknowledged by that save, even on a reloaded iframe.
                         previewForm.elements.previewCommentHash.value = savedAdditionalNotesHash;
@@ -1066,12 +1076,7 @@
                 canFaxScript = false;
                 faxTargetSigned = false;
             }
-            // The third condition on the Fax buttons: the servlet refuses a fax whose destination is
-            // not usable ("Valid fax number not found!"). Computed once here so the server-rendered
-            // disabled state and the JavaScript gate cannot drift apart — the initial markup must
-            // already reflect it, or the buttons render live until the first signature-pad event
-            // fires and a click in that window submits a fax the servlet rejects.
-            //
+            // Fax stays disabled until the signed preview loads and the destination is usable.
             // Only accounts eligible for the destination are offered.
             java.util.Set<String> usableFaxSenderNumbers = new java.util.HashSet<>();
             List<FaxConfig> faxConfigs = java.util.Collections.emptyList();
@@ -1170,6 +1175,7 @@
                         || faxQueued
                         || faxSubmissionUncertain
                         || faxPreviewReloading
+                        || !signaturePreviewReady
                         || signatureUnconfirmed()
                         || typeof hasPreview === 'undefined'
                         || !hasPreview
@@ -1657,10 +1663,8 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 <p id="paperOverflow" role="alert" hidden><fmt:message key="carlosrx.print.paperOverflow"/></p>
                 <output id="rxPreviewLoading" <%= previewAvailable ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
                 <p id="faxPreviewChanged" role="alert" hidden><fmt:message key="ViewScript.msgFaxPreviewChanged"/></p>
-                <% if (props.isRxFaxEnabled()) {
-                    boolean faxDisabled = !canFaxScript || !faxTargetSigned || !hasPharmacyFax || !hasFaxSenderAccount || !previewAvailable;
-                %>
-                <button type="button" id="faxButton" class="fax" data-confirm="<fmt:message key="carlosrx.print.faxAgain"/>" <%= faxDisabled ? "disabled" : "" %>>
+                <% if (props.isRxFaxEnabled()) { %>
+                <button type="button" id="faxButton" class="fax" disabled data-confirm="<fmt:message key="carlosrx.print.faxAgain"/>">
                     <fmt:message key="ViewScript.msgFax"/>
                     <% if (pharmacy != null) { %>
                         <carlos:encode value='<%= prefPharmacy %>' context="html"/> <carlos:encode value='<%= pharmacy.getFax() %>' context="html"/>

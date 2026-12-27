@@ -246,19 +246,47 @@ test('a signature saved before the preview arrives must load on the matching pap
     assert.match(preview.signature.src, /digitalSignatureId=789(&|$)/);
     assert.equal(controls.printButton.disabled, true);
     assert.equal(preview.halfLetterPrint.disabled, true);
+    assert.equal(controls.faxButton.disabled, true);
     controls.addToNote.checked = true;
     await controls.printButton.click();
+    controls.faxButton.click();
     assert.deepEqual(calls, []);
     preview.signature.onerror();
     assert.equal(controls.rxPreviewLoading.hidden, false);
     assert.equal(controls.printButton.disabled, true);
+    assert.equal(controls.faxButton.disabled, true);
+    controls.faxButton.click();
+    assert.deepEqual(calls, []);
     preview.signature.complete = true;
     preview.signature.naturalWidth = 300;
     preview.signature.onload();
     assert.equal(controls.printButton.disabled, false);
     assert.equal(preview.halfLetterPrint.disabled, false);
+    assert.equal(controls.faxButton.disabled, false);
     await controls.printButton.click();
     assert.deepEqual(calls, [['note', true, false, true]]);
+});
+
+test('fax waits for the stored signature on each preview load, including a retry', () => {
+    assert.match(view, /id="faxButton"[^>]*\bdisabled\b/);
+    const { controls, calls, preview, form } = workspace();
+    assert.equal(controls.faxButton.disabled, false);
+    delete preview.preview2Form;
+    controls.preview.load();
+    assert.equal(controls.faxButton.disabled, true);
+    controls.faxButton.click();
+    preview.preview2Form = form;
+    preview.signature = { dataset: { signatureId: '8' }, complete: true, naturalWidth: 0 };
+    controls.preview.load();
+    preview.signature.onerror();
+    controls.faxButton.click();
+    assert.equal(controls.faxButton.disabled, true);
+    assert.deepEqual(calls, []);
+    preview.signature.naturalWidth = 300;
+    preview.signature.onload();
+    assert.equal(controls.faxButton.disabled, false);
+    controls.faxButton.click();
+    assert.deepEqual(calls, [['fax', false]]);
 });
 
 test('a late signature cannot be applied to another prescription or unlock its controls', () => {
@@ -311,9 +339,9 @@ function savingNotes() {
     return page;
 }
 
-test('fax submits the last acknowledged notes digest and requires reopening after a stale preview refusal', async () => {
-    const { controls, state, form, preview, calls, confirmSave } = savingNotes();
-    assert.match(read('WEB-INF/jsp/carlosrx/Preview2.jsp'), /name="previewCommentHash"/);
+function faxWaitingForNotes() {
+    const page = savingNotes();
+    const { controls, state, form, calls } = page;
     controls.preview.contentWindow = state.frames.preview;
     controls.preview.removeEventListener = () => {};
     controls.faxRefusal = { hidden: true };
@@ -324,8 +352,35 @@ test('fax submits the last acknowledged notes digest and requires reopening afte
     state.savedAdditionalNotesHash = 'b'.repeat(64);
     state.faxSubmissionPending = true;
     vm.runInContext(fromView('onPrint2').replace(/<% if\(vecAddressName[\s\S]*?let action =/, 'let action ='), state);
+    vm.runInContext(['cancelPendingFax', 'resetFailedFaxSubmission', 'unlockFaxNotes'].map(fromView).join('\n'), state);
+    state.faxNotesState = null;
     state.onPrint2('oscarRxFax', '24', 'test-id');
     assert.deepEqual(calls, []);
+    return page;
+}
+
+test('fax stops if the signature fails or the preview changes during the notes save', async () => {
+    for (const change of ['failed', 'reloaded']) {
+        const { controls, state, form, preview, calls, confirmSave } = faxWaitingForNotes();
+        if (change === 'failed') {
+            preview.signature.naturalWidth = 0;
+            preview.signature.onerror();
+        } else {
+            preview.preview2Form = { ...form };
+            controls.preview.load();
+        }
+        confirmSave();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(calls, []);
+        assert.equal(state.faxSubmissionPending, false);
+        assert.equal(state.pendingFaxCancellation, null);
+        assert.equal(controls.faxButton.disabled, true);
+    }
+});
+
+test('fax submits the last acknowledged notes digest and requires reopening after a stale preview refusal', async () => {
+    assert.match(read('WEB-INF/jsp/carlosrx/Preview2.jsp'), /name="previewCommentHash"/);
+    const { controls, state, preview, calls, confirmSave } = faxWaitingForNotes();
     confirmSave();
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls, ['a'.repeat(64)]);

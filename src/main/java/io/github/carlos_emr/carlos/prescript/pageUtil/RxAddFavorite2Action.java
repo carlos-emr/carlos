@@ -257,7 +257,17 @@ public final class RxAddFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
-        return saveFavorite(() -> card.AddToFavorites(provider, name));
+        // The editor normally posts this checkbox only on prescription save. Apply its
+        // current value to the template without changing the shared draft in other tabs.
+        String[] noSubs = request.getParameterValues("favoriteNoSubstitutions");
+        if (noSubs == null) return saveFavorite(() -> card.AddToFavorites(provider, name));
+        if (noSubs.length != 1 || !("true".equals(noSubs[0]) || "false".equals(noSubs[0]))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        RxPrescriptionData.Prescription template = card.copyForCalculation();
+        template.setNosubs(Boolean.parseBoolean(noSubs[0]));
+        return saveFavorite(() -> template.AddToFavorites(provider, name));
     }
 
     private String drugId = null;

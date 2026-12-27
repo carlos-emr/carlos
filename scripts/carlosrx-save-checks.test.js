@@ -12,6 +12,68 @@ const gate = fs.readFileSync(path.join(web, 'carlosrx/js/rx-save-checks.js'), 'u
 const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), 'utf8');
 const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
 
+function favoriteEditor() {
+    const requests = [], notices = [], lists = [];
+    const fields = {
+        set_42: {querySelector: () => null}, draftRevision_42: {value: 'reviewed'},
+        calculationAck_42: {value: '2'}, nosubs_42: {checked: true}, refillQuantity_17: {value: '45'}
+    };
+    const editor = {
+        ctx: '/clinic', URLSearchParams, jsMsg: {favoriteRefreshFailed: 'refresh failed'},
+        window: {prompt: () => 'Daily', alert: message => notices.push(message)},
+        document: {
+            getElementById: id => fields[id],
+            querySelector: selector => selector === '.rx-favorites' && {replaceWith: list => lists.push(list)}
+        },
+        DOMParser: class {
+            parseFromString(html) { return {querySelector: selector => selector === '.rx-favorites' && html}; }
+        },
+        CarlosAjax: {request(url, options) { requests.push({url, ...options}); }},
+        reportRefusedRequest: () => notices.push('refused')
+    };
+    vm.runInNewContext(page.slice(page.indexOf('let favoriteRefresh'), page.indexOf('var resHidden2')), editor);
+    return {fields, requests, notices, lists, add: () => editor.addFav('42', 'Synthetic drug')};
+}
+
+test('favourites use the displayed substitution choice and refresh only the list without losing draft edits', () => {
+    const {fields, requests, lists, add} = favoriteEditor();
+    for (const checked of [true, false]) {
+        fields.nosubs_42.checked = checked;
+        add();
+        const save = requests.shift();
+        assert.equal(save.url, '/clinic/carlosrx/addFavorite2');
+        assert.deepEqual(Object.fromEntries(new URLSearchParams(save.parameters)), {
+            parameterValue: 'addFav2', randomId: '42', favoriteName: 'Daily',
+            favoriteNoSubstitutions: String(checked), draftRevision: 'reviewed', calculationAck: '2'
+        });
+        save.onSuccess();
+        save.onComplete();
+        const refresh = requests.shift();
+        assert.equal(refresh.url, '/clinic/carlosrx/ViewSideLinksEditFavorites2');
+        refresh.onSuccess({responseText: 'updated'});
+        assert.equal(fields.refillQuantity_17.value, '45');
+    }
+    assert.deepEqual(lists, ['updated', 'updated']);
+});
+
+test('a late or failed favourite refresh leaves the newest list and draft in place', () => {
+    const {add, requests, lists, notices} = favoriteEditor();
+    function save() {
+        add();
+        const post = requests.shift();
+        post.onSuccess();
+        post.onComplete();
+        return requests.shift();
+    }
+    const first = save();
+    save().onSuccess({responseText: 'newest'});
+    first.onSuccess({responseText: 'stale'});
+    save().onFailure();
+    save().onSuccess({responseText: ''});
+    assert.deepEqual(lists, ['newest']);
+    assert.deepEqual(notices, ['refresh failed', 'refresh failed']);
+});
+
 function startSave({settled = false} = {}) {
     const notice = {dataset: {}};
     const pharmacy = {value: 'one'};
