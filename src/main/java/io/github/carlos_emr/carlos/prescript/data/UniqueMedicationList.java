@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DateUtils;
 
@@ -117,18 +118,27 @@ public final class UniqueMedicationList {
         if (StringUtils.isNotBlank(drug.getSpecial())) return drug.getSpecial();
         String name = StringUtils.firstNonBlank(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
                 drug.getRegionalIdentifier(), drug.getAtc());
-        return recordedRegimen(name, drug.getDosage(), drug.getUnit(), drug.getDosageDisplay(),
+        String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
+        return recordedRegimen(name, drug.getDosage(), drug.getUnit(), doseUnit,
+                recordedDose(drug.getTakeMin(), drug.getTakeMax(), drug.getCdsDoseText(), doseUnit),
                 drug.getRoute(), drug.getFreqCode(), drug.isPrn());
     }
 
+    /** Legacy numeric fields use zero and -1 for missing bounds. Never turn them into a dose. */
+    static String recordedDose(float low, float high, String explicit, String doseUnit) {
+        if (StringUtils.isNotBlank(explicit)) return RxUtil.recordedDoseText(explicit, doseUnit);
+        if (RxUtil.isOnlyRecordedDoseBound(low, high)) return "min " + RxUtil.recordedDoseText(DoseText.of(low), doseUnit);
+        if (RxUtil.isOnlyRecordedDoseBound(high, low)) return "max " + RxUtil.recordedDoseText(DoseText.of(high), doseUnit);
+        return low > 0 && high >= low && Float.isFinite(high)
+                ? RxUtil.recordedDoseText(DoseText.range(low, high), doseUnit) : null;
+    }
+
     /** Keep the selected course's identity, dates and restrictions. Never borrow older dispensing instructions. */
-    static String recordedRegimen(String name, String strength, String unit, String dose,
+    static String recordedRegimen(String name, String strength, String unit, String doseUnit, String dose,
                                   String route, String frequency, boolean prn) {
-        // Legacy dose fields default to zero when no amount was recorded.
-        String amount = StringUtils.isBlank(dose) || "0".equals(dose) ? null : "Dose: " + dose;
-        String strengthUnit = StringUtils.isNotBlank(strength) && StringUtils.isNotBlank(unit)
-                && !StringUtils.endsWithIgnoreCase(strength.strip(), unit.strip()) ? unit : null;
-        return java.util.stream.Stream.of(name, strength, strengthUnit, amount, route, frequency, prn ? "PRN" : null)
+        String amount = dose == null ? null : "Dose: " + dose;
+        String product = doseUnit == null ? RxUtil.recordedDoseText(strength, unit) : strength;
+        return java.util.stream.Stream.of(name, product, amount, route, frequency, prn ? "PRN" : null)
                 .filter(StringUtils::isNotBlank).collect(Collectors.joining(" "));
     }
 

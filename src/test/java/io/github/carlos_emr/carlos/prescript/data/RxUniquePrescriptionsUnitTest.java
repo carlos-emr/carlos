@@ -417,6 +417,21 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAdministrationUnitsAndPartialBoundsWhenStrengthIsMissing() {
+        Drug liquid = drug(1, "Synthetic liquid");
+        liquid.setSpecial(null);
+        liquid.setDosage(null);
+        liquid.setUnit("mL");
+        liquid.setTakeMax(2);
+        assertThat(UniqueMedicationList.displayText(liquid)).contains("Dose: 1-2 mL");
+        assertThat(unique(liquid)[0].getFullOutLine()).contains("Dose: 1-2 mL");
+        liquid.setTakeMin(-1);
+        assertThat(UniqueMedicationList.displayText(liquid)).contains("Dose: max 2 mL");
+        liquid.setTakeMax(0);
+        assertThat(UniqueMedicationList.displayText(liquid)).doesNotContain("Dose:");
+    }
+
+    @Test
     void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
         Drug planned = drug(1, "Synthetic future");
         planned.setEndDate(null);
