@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 481,
-    "lines": 95.63409563409563,
-    "instructions": 94.54489733374196,
+    "executableLines": 482,
+    "lines": 95.64315352697095,
+    "instructions": 94.55324357405141,
     "branches": 88.79736408566721,
-    "sourceBlob": "cc8983a5c32a04d284c3667838626f0be5b35cc0"
+    "sourceBlob": "61eac95d820bad19cc5ccc5c17e0fe7c4f1ec622"
   },
-  "evidenceSha256": "e983fdea1aeafef2064dc8cb84133bf1b2257e78aa3afb0f0efb595ee0b018d6"
+  "evidenceSha256": "72a22a03e365b1f24672a776939e768d025bd19bc5d766a35b56cc69704e914b"
 }
