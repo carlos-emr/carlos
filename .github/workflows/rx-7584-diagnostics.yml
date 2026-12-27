@@ -20,4 +20,4 @@ jobs:
         run: |
           set -euo pipefail
           gh run download 52078753785 --repo carlos-emr/carlos -n strict-debian-python-outcomes -D reports
-          jq -c '.cases[] | select(.outcomes != ["PASS"])' reports/debian-python-ci.json
+          jq -c '.cases[] | select(.outcomes != ["PASS"])' reports/*-python-ci.json
