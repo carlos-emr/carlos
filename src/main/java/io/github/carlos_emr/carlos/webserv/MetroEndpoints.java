@@ -13,6 +13,7 @@ import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
+import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.io.ClassPathResource;
 
@@ -104,7 +105,11 @@ public final class MetroEndpoints implements AutoCloseable {
         }
         var invoker = new Invoker() {
             @Override public void start(WSWebServiceContext context, WSEndpoint owner) {
-                beans.getBean(bean, type);
+                // Inject on the singleton target, while all invocations below still go through advice.
+                Object service = beans.getBean(bean, type);
+                Object target;
+                while ((target = AopProxyUtils.getSingletonTarget(service)) != null) service = target;
+                ((AbstractWs) service).context = context;
             }
 
             @Override public Object invoke(Packet packet, Method method, Object... args)

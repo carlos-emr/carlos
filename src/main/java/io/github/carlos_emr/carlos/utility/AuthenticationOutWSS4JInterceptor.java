@@ -37,18 +37,28 @@ import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.message.WSSecHeader;
 import org.apache.wss4j.dom.message.WSSecUsernameToken;
 
+import javax.security.auth.callback.Callback;
+import javax.security.auth.callback.CallbackHandler;
 import javax.xml.namespace.QName;
+import org.apache.wss4j.common.ext.WSPasswordCallback;
 import java.util.Objects;
 import java.util.Set;
 
 /** Add one PasswordText UsernameToken to outbound JAX-WS requests. */
-public final class AuthenticationOutWSS4JInterceptor implements SOAPHandler<SOAPMessageContext> {
+public class AuthenticationOutWSS4JInterceptor implements SOAPHandler<SOAPMessageContext>, CallbackHandler {
     private final String user;
     private final String password;
 
     public AuthenticationOutWSS4JInterceptor(Object user, String password) {
         this.user = Objects.requireNonNull(user).toString();
         this.password = Objects.requireNonNull(password);
+    }
+
+    /** Preserve the WSS4J callback contract for callers constructing their own SOAP handlers. */
+    @Override public void handle(Callback[] callbacks) {
+        for (Callback callback : callbacks) {
+            if (callback instanceof WSPasswordCallback token) token.setPassword(password);
+        }
     }
 
     @Override public boolean handleMessage(SOAPMessageContext context) {

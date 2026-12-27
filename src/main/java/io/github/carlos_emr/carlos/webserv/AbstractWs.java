@@ -35,6 +35,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.xml.ws.WebServiceContext;
+import jakarta.xml.ws.handler.MessageContext;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,9 @@ public abstract class AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    /** Standard JAX-WS context supplied by the published Metro endpoint to the Spring service. */
+    protected WebServiceContext context;
+
     /**
      * Injected rather than looked up per call. Optional so an instance created outside the Spring
      * container still resolves a checker through the {@link SpringUtils} fallback below.
@@ -62,7 +67,9 @@ public abstract class AbstractWs {
     private SecurityInfoManager securityInfoManager;
 
     protected HttpServletRequest getHttpServletRequest() {
-        return SoapRequestContext.current().request();
+        var current = SoapRequestContext.current();
+        if (current != null) return current.request();
+        return (HttpServletRequest) context.getMessageContext().get(MessageContext.SERVLET_REQUEST);
     }
 
     protected Security getLoggedInSecurity() {
@@ -184,7 +191,7 @@ public abstract class AbstractWs {
     /**
      * Records an authorization denial in the audit log.
      *
-     * <p>Authentication failures are already audited by {@code AuthenticationInWSS4JInterceptor};
+     * <p>Authentication failures are already audited by {@link SoapAuthentication};
      * without this, an authenticated caller being refused PHI left no trace at all, which is
      * precisely the event PIPEDA expects to find in the log. Only identifiers are recorded — never
      * clinical content.</p>
