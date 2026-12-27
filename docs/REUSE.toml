@@ -191,6 +191,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 # CARLOS test metadata used by the release verification scripts and CI.
 [[annotations]]
 path = [
+  "cds-spec-crosswalk.json",
   "testing/release-2026.08-ci-browser-fixtures.json",
   "testing/release-2026.08-node-cases.json",
   "testing/release-2026.08-verification.json",
@@ -198,11 +199,18 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The CARLOS CDS mapping and new review use AGPL-3.0-or-later. The existing
+# review notes, including Ben Heerema's #6139 notes, retain CC-BY-4.0.
+# https://github.com/carlos-emr/carlos/blob/f0a011ddae2/docs/cds-spec-review.json
+[[annotations]]
+path = "cds-spec-review.json"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
+
 # Review and release records in JSON, which cannot hold a comment.
 [[annotations]]
 path = [
   "cds-export-spec-review.json",
-  "cds-spec-review.json",
   "native-forms/browser-results.json",
   "native-forms/evidence/*.json",
   "native-forms/storage/results.json",
