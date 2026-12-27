@@ -147,11 +147,20 @@ public class SourceInventory {
      */
     int nextId(String key) {
         return own.execute(status -> persistence.write(() -> {
+            // The ledger identifies a record by physical table, patient and id. Separate match clauses
+            // on that table must share the counter, even when both sources were frozen before this save.
+            // Lock in primary key order and use a locking read of each counter, never a cached snapshot.
+            int next = persistence.rows("""
+                    SELECT next_id FROM native_form_source
+                     WHERE write_mode = 'frozen' AND LOWER(JSON_VALUE(relations, '$.record.table')) =
+                           (SELECT LOWER(JSON_VALUE(s.relations, '$.record.table')) FROM native_form_source s WHERE s.source_key = ?)
+                     ORDER BY source_key FOR UPDATE
+                    """, List.of(key)).stream().mapToInt(row -> row.get(0, Number.class).intValue()).max().orElse(0);
             NativeFormSource row = persistence.em.find(NativeFormSource.class, key, LockModeType.PESSIMISTIC_WRITE);
             if (row == null || !"frozen".equals(row.writeMode()) || row.nextId() == null) {
                 throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
             }
-            int allocated = row.allocate();
+            int allocated = row.allocate(next);
             persistence.em.flush();
             return allocated;
         }));

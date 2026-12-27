@@ -47,7 +47,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -329,7 +328,7 @@ public class ChartHistory implements FormHistory {
                     ? registered(source).filter(row -> row.builtIn() != null) : Optional.empty();
             if (builtIn.isPresent()) problem = null;
             String url = builtIn.map(row -> "/form/forwardshortcutname?formname=" + encoded(row.name()) + "&demographic_no=" + chart + "&formId=" + ref.id())
-                    .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart, handler.problem() != null));
+                    .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart));
             found.put(ref, new HistoryEntry(ref, chart, problem == null && plan != null ? plan.id() : null, label, record.created(), record.edited(),
                     record.author(), record.latest(), record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
         }
@@ -397,11 +396,18 @@ public class ChartHistory implements FormHistory {
                     latest.putIfAbsent(List.of(entry.demographicNo(), entry.form()), entry);
                 }
             }
-            Set<HistoryEntry> ordered = new LinkedHashSet<>();
+            // Delay superseded rows that sort ahead of their successor. Moving the successor up instead
+            // would let a bad date outrank a newer current record from a different merged chart.
+            Map<HistoryEntry, List<HistoryEntry>> delayed = new HashMap<>();
+            List<HistoryEntry> ordered = new ArrayList<>(sorted.size());
             for (HistoryEntry entry : sorted) {
                 HistoryEntry newest = latest.get(List.of(entry.demographicNo(), entry.form()));
-                if (newest != null) ordered.add(newest.latest(true));
-                if (entry != newest) ordered.add(entry.latest(false));
+                if (newest != null && NEWEST_FIRST.compare(entry, newest) < 0) {
+                    delayed.computeIfAbsent(newest, ignored -> new ArrayList<>()).add(entry.latest(false));
+                } else {
+                    ordered.add(entry.latest(entry == newest));
+                    if (entry == newest && delayed.containsKey(entry)) ordered.addAll(delayed.remove(entry));
+                }
             }
             return List.copyOf(ordered);
         }
@@ -458,10 +464,9 @@ public class ChartHistory implements FormHistory {
         return handler.plan() != null ? handler.plan().id() : handler.problem().formId();
     }
 
-    private static String address(RecordRef ref, String formId, int demographicNo, boolean unavailable) {
-        boolean own = !unavailable && ref.source().equals(formId);
-        return "/form/native?" + (formId == null ? "" : "form=" + encoded(formId) + "&") + (own ? "" : "source=" + encoded(ref.source()) + "&")
-                + "demographic_no=" + demographicNo + "&formId=" + ref.id();
+    private static String address(RecordRef ref, String formId, int demographicNo) {
+        return "/form/native?" + (formId == null ? "" : "form=" + encoded(formId) + "&") + "source=" + encoded(ref.source())
+                + "&demographic_no=" + demographicNo + "&formId=" + ref.id();
     }
 
     private static String encoded(String text) {

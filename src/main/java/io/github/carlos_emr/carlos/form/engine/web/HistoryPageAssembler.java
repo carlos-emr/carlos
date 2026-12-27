@@ -86,7 +86,7 @@ public class HistoryPageAssembler {
     private static HistoryPage.Row row(HistoryEntry entry, int patient, Map<String, String> releases, String author) {
         boolean readable = entry.problem() == null && entry.formId() != null;
         String id = Integer.toString(entry.ref().id());
-        String source = entry.ref().source().equals(entry.formId()) ? null : entry.ref().source();
+        String source = entry.ref().source();
         return new HistoryPage.Row(entry.ref().id(), entry.label(), text(entry.created(), DAY), text(entry.edited(), MINUTE), author,
                 entry.manifest() == null ? "" : releases.getOrDefault(entry.manifest(), ""), entry.complete(),
                 // A merged chart has a latest record too. On this page it would look like a second answer.

@@ -142,6 +142,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
 
         site.installFor("_form", "annual", "formAnnual");
         assertThat(site.history().records(site.user, 123, "Annual")).extracting(entry -> entry.ref().id()).contains(12);
+        assertThat(manager.getFormAttachmentIds(loggedInInfo, 123)).containsExactlyInAnyOrder("11", "12");
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true)).isEmpty();
         assertThatThrownBy(() -> packets.resolveFormsForPdf(loggedInInfo, "77", "123"))
                 .isInstanceOf(PDFGenerationException.class).hasMessageContaining("attached form");

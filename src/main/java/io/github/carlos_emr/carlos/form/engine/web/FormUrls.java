@@ -19,8 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
-import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -66,10 +64,5 @@ final class FormUrls {
 
     private static String encoded(String text) {
         return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
-    }
-
-    /** Source key of a record that is not numbered by the form itself. Two sources can use the same number. */
-    static String foreignSource(FormPlan plan, RecordRef record) {
-        return record == null || record.source().equals(plan.numbering()) ? null : record.source();
     }
 }

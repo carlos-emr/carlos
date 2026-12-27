@@ -1201,4 +1201,37 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
             verify(formsManager, never()).getEncounterFormsbyDemographicNumber(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean());
         }
     }
+
+    @Test
+    void shouldKeepUnrenderedAttachment_whenAnnualNoLongerHasAReport() {
+        TicklerDocs form = stored(12, "F");
+        when(ticklerDocsDao.findAllByTicklerIdForUpdate(TICKLER_ID)).thenReturn(List.of(form));
+        when(ticklerDocsDao.findByTicklerId(TICKLER_ID)).thenReturn(List.of(form));
+        when(formsManager.getFormAttachmentIds(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(Set.of("12"));
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true)).thenReturn(List.of());
+
+        assertThat(service.listAttachments(loggedInInfo, tickler)).singleElement().satisfies(attachment -> {
+            assertThat(attachment.isViewable()).isFalse();
+            assertThat(attachment.getFormName()).isNull();
+        });
+
+        service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.FORM), submission(DocumentType.FORM));
+
+        assertThat(form.getDeleted()).isNull();
+        verify(ticklerDocsDao, never()).merge(any());
+
+        // A number that is no longer in this patient's history must still be detached.
+        when(formsManager.getFormAttachmentIds(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(Set.of());
+        service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.FORM), submission(DocumentType.FORM));
+        assertThat(form.getDeleted()).isEqualTo(TicklerDocs.DELETED_FLAG);
+    }
+
+    @Test
+    void shouldRejectNewForm_whenOnlyTheHistoryRecordExists() {
+        when(ticklerDocsDao.findAllByTicklerIdForUpdate(TICKLER_ID)).thenReturn(List.of());
+        assertThatThrownBy(() -> service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.FORM, "12")))
+                .isInstanceOf(SecurityException.class);
+        verify(formsManager, never()).getFormAttachmentIds(any(), any());
+        verify(ticklerDocsDao, never()).persist(any());
+    }
 }

@@ -1199,4 +1199,13 @@ class MeasurementOperationsTest {
         // In UTC (no DST), 01:10 precedes 01:50, so the later final counts.
         assertThat(values(latest.execute(utc, LDL))).containsExactly("4.1");
     }
+
+    @Test
+    void shouldWithholdHeight_whenInchesComeFirstInTheLabel() throws Exception {
+        chart(reading(1, "HT", "67", "Height (in/cm)", "2026-02-03", "2026-02-03"));
+        var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT"),
+                "instructions", List.of("any"), "units", List.of("cm")));
+        assertThat(result.rows()).singleElement().satisfies(row -> assertThat(row).doesNotContainKey("value"));
+    }
+
 }

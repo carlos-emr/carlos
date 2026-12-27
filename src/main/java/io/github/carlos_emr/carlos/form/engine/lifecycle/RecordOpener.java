@@ -135,12 +135,13 @@ public class RecordOpener {
         if (!parameters.refused().isEmpty()) warn(notices, language, "notice.parameters");
         RecordRef newest = records.newest(plan, request.demographicNo(), record);
         newer.ifPresent(found -> notices.add(new Notice("warning", found.sentence(messages, language, history ? "notice.older" : "notice.newer"), found.url())));
-        DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
+        Set<String> unavailable = unavailable(plan, record);
+        DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record, unavailable) : null;
 
         Instant now = clock.instant();
         var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, request.page(), entry, record), request.demographicNo(), appointment(request),
                 now.atZone(clock.getZone()).toLocalDate(), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
-                unavailable(plan, record), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), null,
+                unavailable, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), null,
                 draft == null ? List.of() : List.of(new Opening.KeptDraft(draft.base(), draft.saved(), draft.isPartly())), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
         OperationContext call = base.call(user, null, null, base.day());

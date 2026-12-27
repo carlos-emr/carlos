@@ -90,9 +90,9 @@ public class NativeFormSource {
         lastUpdateUser = "inventory";
     }
 
-    /** Called while holding the source row's write lock. */
-    public int allocate() {
-        int allocated = nextId;
+    /** Called while holding the write locks of every frozen source for the same table. */
+    public int allocate(int tableNextId) {
+        int allocated = Math.max(nextId, tableNextId);
         nextId = Math.incrementExact(allocated);
         return allocated;
     }

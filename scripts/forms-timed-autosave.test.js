@@ -192,13 +192,14 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
 });
 
 // Exercise the same editor handlers that dispatch manual saves, print and graphs.
-function legacyVisit(year, id) {
+function legacyVisit(year, id, updated = false) {
   const web = path.join(__dirname, '../src/main/webapp');
   const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/form', 'formrourke' + year + 'complete.jsp'), 'utf8');
   const revision = fs.readFileSync(path.join(web, 'share/javascript/forms/form-saved-revision.js'), 'utf8');
   const shared = name => fs.readFileSync(path.join(web, 'share/javascript/forms', name + '.js'), 'utf8');
   const section = (start, end) => jsp.slice(jsp.indexOf(start), jsp.indexOf(end, jsp.indexOf(start)));
-  const setup = section('function init() {', '\n        }').replaceAll(/<%=.*?%>/g, '') + '\n}';
+  const setup = section('function init() {', '\n        }')
+    .replace(/<%=.*?props.getProperty\("updated".*?%>/, String(updated)).replaceAll(/<%=.*?%>/g, '') + '\n}';
   const measurementCheck = section('function checkMeasures()', 'function popPage(');
   const actions = (section('function reset()', 'function checkMeasures()') + measurementCheck +
     section('function resetDate(textbox)', 'function setDefaultValues()') + setup +
@@ -227,6 +228,7 @@ function legacyVisit(year, id) {
     fields.push({name, type: 'hidden', value});
   }
   fields.push(note, hint, no, prior, date);
+  if (updated) fields.push({name: 'c_birthDate', type: 'text', value: '08/01/2020'});
   // Exercise the production save validator. A pending height without a visit date must
   // block an append, while an acknowledged graph request reads only the saved revision.
   for (const [, name] of measurementCheck.matchAll(/"(p[1-4]_(?:ht|wt|hc|bmi)\w+)"/g)) {
@@ -298,7 +300,7 @@ function legacyVisit(year, id) {
     document: {forms: {0: form, frmP1: form}, baseURI: 'https://example.invalid/carlos/form/',
       getElementById: key => ({frmP1: form, rourkeSaveStatus: progress, p1_date1w: date})[key], getElementsByName: () => [status]},
     location, history: browserHistory, Event, SubmitEvent: Event,
-    setDefaultValues() {}, calcAge() {}, adjustSizes() {},
+    alert() {}, setDefaultValues() {}, calcAge() {}, adjustSizes() {},
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
       refreshEncounterForms: (source, patient) => { refreshes.push([source === ctx.window, patient]); },
@@ -878,7 +880,7 @@ test('both legacy editors load the pinned revision component after the shared ti
     ['form/form-completion.js', '?v=3'],
     ['share/javascript/forms/form-saved-revision.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=7'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=8'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {
@@ -1019,3 +1021,21 @@ test('editing after a failed manual retry cannot resume an unconfirmed write', a
   assert.equal(f.status.innerText, 'Not confirmed');
   assert.equal(f.warns(), true);
 });
+
+for (const year of [2017, 2020]) {
+  test('Rourke ' + year + ' confirms saved report when only chart demographics changed', async () => {
+    const f = legacyVisit(year, 12, true);
+    f.form.openSaved = false;
+    const printed = f.ctx.onPrint();
+    f.graph();
+    assert.deepEqual(f.prompts, [f.form.dataset.savedReport, f.form.dataset.savedReport]);
+    assert.equal(printed, false);
+    assert.deepEqual([...f.popups, ...f.graphs], []);
+    assert.equal(f.saver.hasEdits(), false);
+    f.ctx.onSave();
+    f.manual[0].respond(saved(year, 18));
+    await settle();
+    assert.equal(f.saver.reportBlocked(), false);
+    assert.equal(f.prompts.length, 2);
+  });
+}

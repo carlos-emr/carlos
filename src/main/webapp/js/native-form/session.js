@@ -520,7 +520,11 @@ export class Session {
                 return asked.filter(item => this.model.questions.has(item)).flatMap(item => this.model.cells(item));
             });
             if (!await this.#askAnyway(questions.map(question => question.message), cells)) return false;
-            return this.#send(this.#prepare(attempt.submission, {...attempt.examined, accepted: [...new Set([...attempt.examined.accepted, ...idsOf(questions)])]}));
+            // The clinician approved the submitted answers. Keep that snapshot and its row keys so
+            // model.saved leaves edits made while awaiting the server pending for a separate save.
+            const accepted = [...new Set([...attempt.examined.accepted, ...idsOf(questions)])];
+            return this.#send({...attempt, examined: {...attempt.examined, accepted},
+                body: {...attempt.body, receipt: uuid(), accepted}});
         }
         if (code === 'check' || code === 'invalid') {
             const isHere = entries.some(({cells}) => cells.some(cell => view.canReach(cell)));
@@ -579,6 +583,7 @@ export class Session {
         model.setRecord({...this.record, ...reply.record});
         // Every save gives the record another number. Those of the opening would open the older one.
         this.data.links = reply.links;
+        Object.assign(this.data.urls, reply.urls);
         this.#showAddress();
         try {
             // Later edits can put a question back to the value that it had before the save. That is a change again.
@@ -607,17 +612,19 @@ export class Session {
     /** Address at which this window shows the saved record. */
     #address() {
         const address = new URL(location.href);
+        const source = new URL(this.data.urls.form ?? location.href, location.href).searchParams.get('source');
+        if (source) address.searchParams.set('source', source);
         address.searchParams.set('formId', this.record.id);
         return address;
     }
 
     /** Reloading this window has to open what was saved, not another new form. The save is done, whatever the browser says to it. */
     #showAddress() {
-        const {view, record} = this;
+        const {view} = this;
         view.notice('address');
-        if (new URL(location.href).searchParams.get('formId') === String(record.id)) return;
         try {
-            history.replaceState(history.state, '', this.#address());
+            const address = this.#address();
+            if (address.href !== location.href) history.replaceState(history.state, '', address);
         } catch {
             // A browser allows only so many changes of the address in a short time.
             view.notice('address', {severity: 'warning', text: say('save.address')});
@@ -1110,13 +1117,20 @@ export class Session {
             next: view.wordsOf(cell, next) || say('answer.none')}));
         if (lines.length && !await showDialog({title: say('draft.replaces'), body: [el('ul', {}, ...lines.map(text => el('li', {text})))],
             buttons: [{label: say('dialog.cancel'), value: null}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
-        const left = model.restore(draft, canonicalAnswer);
+        const left = model.restore(draft, canonicalAnswer, {requireAll: true});
+        if (left.length) {
+            // The server normally filters these out. Keep the offer undecided if the page still
+            // could not restore everything, so that a visibility change cannot delete the draft.
+            const names = left.map(id => model.groups.get(id)?.text || model.questions.get(id)?.text || id);
+            view.notice('draft-restored', {severity: 'warning', text: say('draft.partly', {list: names.join(', ')})});
+            return false;
+        }
         view.notice('draft-discard');
         this.#isUndecided = false;
         this.#hasDraft = true;
         for (const cell of model.everyCell()) if (cell.isChanged) view.settled(cell);
         if (draft.page && view.pages.has(draft.page)) view.pages.show(draft.page);
-        view.notice('draft-restored', {text: [say('draft.restored'), left.length ? say('draft.partly', {list: left.map(id => model.groups.get(id)?.text ?? view.nameOfItem(id)).join(', ')}) : ''].filter(Boolean).join(' '), severity: left.length ? 'warning' : 'info'});
+        view.notice('draft-restored', {text: say('draft.restored'), severity: 'info'});
         return true;
     }
 

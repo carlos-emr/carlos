@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -96,7 +97,7 @@ public class DraftService {
         for (KeptDraft own : opening.drafts()) {
             if (!own.kept().isBefore(now)) now = own.kept().plus(1, ChronoUnit.MICROS);
         }
-        if (patch.isEmpty()) return clearEditable(editor, base, null, now);
+        if (patch.isEmpty()) return clearEditable(editor, null, now);
         if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         records.requireUsable(plan, user, opening.language());
         // A late draft must not come back after its answers were saved.
@@ -112,8 +113,8 @@ public class DraftService {
         boolean stillPartly = false;
         if (before != null && before.isPartly()) {
             Draft existing = existingDraft(editor, before);
-            storedPatch = preserveExcluded(plan, existing.patch(), patch, true);
-            stillPartly = !storedPatch.equals(usable(plan, storedPatch, true));
+            storedPatch = preserveExcluded(opening, existing, patch);
+            stillPartly = !storedPatch.equals(usable(opening, existing, storedPatch));
             if (stillPartly) {
                 fingerprint = existing.fingerprint();
                 manifest = existing.manifest();
@@ -121,7 +122,7 @@ public class DraftService {
         }
         // A reopened editor owns only the newest draft. Leave just the excluded answers on older revisions
         // and keep the current edits strictly newer so that reopening offers them first.
-        var own = clearEditable(editor, base, before, now);
+        var own = clearEditable(editor, before, now);
         if (!own.isEmpty()) now = now.plus(1, ChronoUnit.MICROS);
         var draft = new Draft(base, fingerprint, manifest, opening.day(), now, storedPatch);
         if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), draft, before == null ? null : before.kept())) {
@@ -132,7 +133,7 @@ public class DraftService {
     }
 
     /** Clear only what could be restored. The draft being replaced is merged separately. */
-    private List<KeptDraft> clearEditable(Editor editor, RecordRef base, KeptDraft replacing, LocalDateTime now) throws FormRefusal {
+    private List<KeptDraft> clearEditable(Editor editor, KeptDraft replacing, LocalDateTime now) throws FormRefusal {
         Opening opening = editor.opening();
         var remaining = new ArrayList<KeptDraft>();
         for (KeptDraft own : opening.drafts()) {
@@ -142,7 +143,7 @@ public class DraftService {
                 continue;
             }
             Draft existing = existingDraft(editor, own);
-            AnswerPatch excluded = preserveExcluded(opening.plan(), existing.patch(), AnswerPatch.NONE, Objects.equals(own.base(), base));
+            AnswerPatch excluded = preserveExcluded(opening, existing, AnswerPatch.NONE);
             if (excluded.equals(existing.patch())) {
                 remaining.add(own);
                 continue;
@@ -172,8 +173,9 @@ public class DraftService {
     }
 
     /** Keeps excluded values and rows of an existing partial draft alongside new edits until replaced or saved/discarded. */
-    private static AnswerPatch preserveExcluded(FormPlan plan, AnswerPatch existing, AnswerPatch current, boolean sameBase) {
-        AnswerPatch usableBefore = usable(plan, existing, sameBase);
+    private static AnswerPatch preserveExcluded(Opening opening, Draft draft, AnswerPatch current) {
+        AnswerPatch existing = draft.patch();
+        AnswerPatch usableBefore = usable(opening, draft, existing);
         var values = new LinkedHashMap<String, Answer>();
         existing.values().forEach((item, answer) -> {
             if (!usableBefore.values().containsKey(item)) values.put(item, answer);
@@ -206,7 +208,6 @@ public class DraftService {
      */
     static List<KeptDraft> discardSaved(DraftStore drafts, Editor editor, SaveRequest request) {
         Opening opening = editor.opening();
-        RecordRef base = opening.record() == null ? null : opening.record().ref();
         var saved = new HashMap<>(request.patch().values());
         // Of a chart value that was taken over, the request has only the name.
         request.refreshItems().forEach(item -> saved.putIfAbsent(item, opening.refresh().get(item)));
@@ -214,7 +215,7 @@ public class DraftService {
         for (Draft draft : drafts.find(editor.securityNo(), opening.demographicNo(), opening.plan().id())) {
             KeptDraft kept = opening.drafts().stream().filter(own -> Objects.equals(own.base(), draft.base()) && own.kept().equals(draft.kept())).findFirst().orElse(null);
             if (kept == null) continue;
-            AnswerPatch expected = kept.isPartly() ? usable(opening.plan(), draft.patch(), Objects.equals(draft.base(), base)) : draft.patch();
+            AnswerPatch expected = kept.isPartly() ? usable(opening, draft, draft.patch()) : draft.patch();
             boolean isSaved = saved.entrySet().containsAll(expected.values().entrySet())
                     && request.patch().rows().entrySet().containsAll(expected.rows().entrySet());
             if (isSaved) discard(drafts, editor, kept);
@@ -224,24 +225,29 @@ public class DraftService {
     }
 
     /** The newest draft of this user that belongs to the opened record, or to an earlier revision of it. */
-    Offer offer(int securityNo, FormPlan plan, String language, int demographicNo, StoredRecord record) {
+    Offer offer(int securityNo, FormPlan plan, String language, int demographicNo, StoredRecord record, Set<String> unavailable) {
         RecordRef opened = record == null ? null : record.ref();
         for (Draft draft : drafts.find(securityNo, demographicNo, plan.id())) {
             boolean own = Objects.equals(draft.base(), opened);
             if (!own && !isEarlier(plan, demographicNo, draft.base(), record)) continue;
-            boolean exact = own && draft.manifest().equals(plan.manifest()) && (record == null || record.fingerprint().equals(draft.fingerprint()));
-            if (exact) return new Offer(draft.base(), draft.patch(), draft.kept(), false, null);
-            AnswerPatch usable = usable(plan, draft.patch(), own);
-            return new Offer(draft.base(), usable, draft.kept(), !usable.equals(draft.patch()), notice(plan, language, draft, usable));
+            boolean exact = own && sameVersion(plan, record, draft);
+            // Site mappings and unreadable answers can change even when the release and record are unchanged.
+            AnswerPatch usable = usable(plan, draft.patch(), own, exact, unavailable);
+            boolean partly = !usable.equals(draft.patch());
+            String warning = exact && !partly ? null : notice(plan, language, draft, usable, exact);
+            return new Offer(draft.base(), usable, draft.kept(), partly, warning);
         }
         return null;
     }
 
     /** The page does not show what is left out, and the save of the rest removes it. So the sentence names each question of it. */
-    private String notice(FormPlan plan, String language, Draft draft, AnswerPatch usable) {
+    private String notice(FormPlan plan, String language, Draft draft, AnswerPatch usable, boolean exact) {
         List<String> leftOut = Stream.concat(draft.patch().values().keySet().stream().filter(item -> !usable.values().containsKey(item)),
                 draft.patch().rows().keySet().stream().filter(group -> !usable.rows().containsKey(group))).toList();
         List<String> named = leftOut.stream().filter(item -> plan.questions().containsKey(item) || plan.groups().containsKey(item)).toList();
+        if (exact) {
+            return messages.engine(language, "notice.draftUnavailable", draft.kept().toLocalDate(), messages.eachQuestion(plan, language, named));
+        }
         boolean isUnusable = usable.isEmpty();
         String fits = isUnusable ? "notice.draftUnusable" : leftOut.isEmpty() ? "notice.draftOlder" : "notice.draftPartly";
         var sentences = new ArrayList<String>();
@@ -265,15 +271,29 @@ public class DraftService {
         return base.source().equals(record.ref().source()) && record.ref().equals(records.backend(plan).newest(plan, demographicNo, base));
     }
 
+    private static boolean sameVersion(FormPlan plan, StoredRecord record, Draft draft) {
+        return draft.manifest().equals(plan.manifest()) && (record == null || record.fingerprint().equals(draft.fingerprint()));
+    }
+
+    private static AnswerPatch usable(Opening opening, Draft draft, AnswerPatch patch) {
+        StoredRecord record = opening.record();
+        boolean own = Objects.equals(draft.base(), record == null ? null : record.ref());
+        return usable(opening.plan(), patch, own, own && sameVersion(opening.plan(), record, draft), opening.unavailable());
+    }
+
     /** Changes that still mean the same. Rows of another revision can have other neighbours, so they are not carried over. */
-    private static AnswerPatch usable(FormPlan plan, AnswerPatch patch, boolean sameRecord) {
+    private static AnswerPatch usable(FormPlan plan, AnswerPatch patch, boolean sameRecord, boolean exact, Set<String> unavailable) {
+        // On the very same release and record the clinician can resume even an unfinished answer.
+        if (exact && unavailable.isEmpty()) return patch;
         var values = new LinkedHashMap<>(patch.values());
-        values.entrySet().removeIf(entry -> !fits(plan, entry.getKey(), null, entry.getValue()));
+        values.entrySet().removeIf(entry -> unavailable.contains(entry.getKey()) || !exact && !fits(plan, entry.getKey(), null, entry.getValue()));
         var rows = new LinkedHashMap<String, List<Answers.Row>>();
         if (sameRecord) {
             patch.rows().forEach((group, list) -> {
-                if (list.stream().allMatch(row -> row.values().entrySet().stream().allMatch(entry -> fits(plan, entry.getKey(), group, entry.getValue()))))
+                if (plan.groups().containsKey(group) && list.stream().allMatch(row -> row.values().entrySet().stream()
+                        .allMatch(entry -> !unavailable.contains(entry.getKey()) && (exact || fits(plan, entry.getKey(), group, entry.getValue()))))) {
                     rows.put(group, list);
+                }
             });
         }
         return new AnswerPatch(values, rows);

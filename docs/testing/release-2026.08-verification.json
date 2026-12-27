@@ -8777,6 +8777,10 @@
               "container": ""
             },
             {
+              "name": "shouldAllocateUniqueIds_whenFrozenSourcesShareATable",
+              "container": ""
+            },
+            {
               "name": "shouldShareRelation_betweenDifferentFixedColumns",
               "container": ""
             },

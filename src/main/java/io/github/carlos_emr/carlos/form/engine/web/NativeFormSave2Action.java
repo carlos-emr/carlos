@@ -78,6 +78,7 @@ public class NativeFormSave2Action extends FormRouteAction {
         ObjectNode results = reply.putObject("results");
         saved.results().forEach((name, result) -> results.set(name, FormPageAssembler.result(result)));
         reply.put("hasDraft", saved.hasDraft());
+        reply.set("urls", FormPageAssembler.urls(saved.plan(), record, record.demographicNo(), call.request().getContextPath()));
         reply.set("links", FormPageAssembler.links(saved.plan(), saved.links(), call.request().getContextPath()));
         JsonReply.send(response, reply);
     }

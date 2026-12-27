@@ -902,6 +902,30 @@ class RecordOpenerUnitTest {
     }
 
     @Test
+    void shouldKeepUnavailableAnswers_whenTheSameReleaseReopensAndCleansUpADraft() throws FormRefusal {
+        site.install(WITH_ROWS);
+        var patch = new AnswerPatch(values("note", "FAKE keep"), Map.of("drugs", List.of(row("new-1", "drug", "FAKE drug"))));
+        site.lifecycle.draft(site.user, site.session, site.open(FORM, "new").token(), patch);
+        site.withoutPlace.add("drug");
+
+        var partial = site.open(FORM, "new");
+        assertThat(partial.draft().patch().rows()).isEmpty();
+        assertThat(partial.draft().notice()).contains("cannot be restored here", "FAKE drugs").doesNotContain("another version");
+        draft(partial.token(), "note", "FAKE changed");
+
+        site.withoutPlace.add("note");
+        var blocked = site.open(FORM, "new");
+        assertThat(blocked.draft().patch().isEmpty()).isTrue();
+        assertThat(blocked.draft().notice()).contains("FAKE note", "FAKE drugs");
+        assertThat(site.lifecycle.draft(site.user, site.session, blocked.token(), AnswerPatch.NONE)).isTrue();
+
+        site.withoutPlace.clear();
+        var available = site.open(FORM, "new");
+        assertThat(available.draft().patch()).isEqualTo(new AnswerPatch(values("note", "FAKE changed"), patch.rows()));
+        assertThat(available.draft().notice()).isNull();
+    }
+
+    @Test
     void shouldPreserveExcludedFieldsOfPartialDraft_whenNewFormIsEditedAndAutosaved() throws FormRefusal {
         String wider = """
                 {"id": "fake-order", "pages": [{"items": [

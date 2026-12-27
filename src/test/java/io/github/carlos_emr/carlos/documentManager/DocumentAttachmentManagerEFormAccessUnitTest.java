@@ -141,6 +141,22 @@ class DocumentAttachmentManagerEFormAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseAnOmittedForm_whenItsReportWasUnavailableOnReopen() {
+        when(security.hasPrivilege(user, "_form", "r", 123)).thenReturn(true);
+        when(links.findByFdidIdDocTypeForUpdate(66, DocumentType.FORM.getType()))
+                .thenReturn(List.of(new EFormDocs(66, 12, "F", "999998")));
+        var hidden = new CopySource(66, Set.of(), Set.of());
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, hidden, 123, 1, new String[0]))
+                .isInstanceOf(DocumentAttachmentManager.UnresolvedFormLinksException.class);
+
+        var shown = new CopySource(66, Set.of(), Set.of("12"));
+        assertThat(manager.prepareLabCopy(user, shown, 123, 1, new String[0])).isEmpty();
+        when(security.hasPrivilege(user, "_form", "r", 123)).thenReturn(false);
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, shown, 123, 1, new String[0]))
+                .isInstanceOf(SecurityException.class).hasMessageNotContaining("12");
+    }
+
+    @Test
     void shouldAllowRestrictedCopy_whenNoActiveLabLinkExists() {
         assertThat(manager.prepareLabCopy(user, new CopySource(66, Set.of()), 123, 1, new String[0])).isEmpty();
         var order = inOrder(originals, links);
@@ -205,6 +221,7 @@ class DocumentAttachmentManagerEFormAccessUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Review")
                     .hasMessageNotContaining("77").hasMessageNotContaining("999998").hasMessageNotContaining("999997");
         }
+        verify(links, times(4)).findByFdidIdDocTypeForUpdate(66, DocumentType.FORM.getType());
         verify(links, times(4)).findByFdidIdDocTypeForUpdate(66, "L");
         verifyNoMoreInteractions(links);
         assertThat(rows).extracting(EFormDocs::getId).containsExactly(5, 6);

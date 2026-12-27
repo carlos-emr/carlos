@@ -1693,7 +1693,8 @@ export class FormModel {
             // The draft knows the rows as they were at opening. A save in this window can have given them other keys.
             const known = new Map((group ? this.rows(id) : []).filter(({openedKey}) => openedKey !== null).map(row => [row.openedKey, row]));
             // An existing row holds only its changes here. Without the row itself they would replace it by a nearly empty one.
-            if (!group || lines.some(({key}) => !known.has(key) && !key.startsWith(NEW_ROW))) left.push(id);
+            if (!group || lines.some(({key, set}) => !known.has(key) && !key.startsWith(NEW_ROW) ||
+                    Object.keys(set ?? {}).some(item => this.unavailable.has(item) || this.questions.get(item)?.group !== id))) left.push(id);
             else found.push({group, lines, known});
         }
         return {found, left};
@@ -1709,15 +1710,20 @@ export class FormModel {
      * Puts the changes of a draft into the form as edits.
      *
      * @param parse makes an answer from a text for one cell, as if it had been typed
+     * @param requireAll leave the editor untouched when the offer has to stay pending
      * @return ids of the questions and groups that no longer fit
      */
-    restore(patch, parse) {
+    restore(patch, parse, {requireAll = false} = {}) {
         const {found, left} = this.#draftRows(patch);
+        if (requireAll) {
+            for (const id of Object.keys(patch.set ?? {})) if (this.unavailable.has(id) || !this.single.has(id)) left.push(id);
+            if (left.length) return left;
+        }
         const answers = [];
         const collect = (values, row) => {
             for (const [id, value] of Object.entries(values ?? {})) {
                 const cell = this.questions.has(id) ? this.cell(id, row) : null;
-                if (cell) answers.push([cell, value === null ? NULL : parse(cell, String(value))]);
+                if (cell && !this.unavailable.has(id)) answers.push([cell, value === null ? NULL : parse(cell, String(value))]);
                 else left.push(id);
             }
         };
@@ -1756,9 +1762,23 @@ export class FormModel {
 
     /** What {@link restore} would replace or remove of the answers that are recorded here now: {cell, next}. */
     replacedBy(patch, parse) {
-        const replaced = [];
+        // Project the choice changes without touching the live answers before the user confirms.
+        // A mirror can belong to a second choice, and the draft may also name the cleared cell.
+        const changes = new Map();
         const add = (cell, next) => {
-            if (cell && isRecorded(cell.answer) && this.#isTaken(cell) && !(isRecorded(next) && next.text === cell.answer.text)) replaced.push({cell, next});
+            if (!cell || this.unavailable.has(cell.id) || !this.#isTaken(cell)) return;
+            const prior = changes.get(cell) ?? cell.answer;
+            const changed = !same(prior, next);
+            if (changes.has(cell) && !changed) return;
+            changes.set(cell, next);
+            if (cell.question.type !== 'boolean') return;
+            for (const {relation, others} of this.#others(cell)) for (const other of others) {
+                if (relation === 'mirror') {
+                    if (changed) add(other, next);
+                } else if (next.text === 'true' && (changes.get(other) ?? other.answer).text === 'true' && !this.#isLockedSinceOpening(other)) {
+                    add(other, this.#applies(other) ? this.unset(other) : NULL);
+                }
+            }
         };
         const compare = (values, row) => {
             for (const [id, value] of Object.entries(values ?? {})) {
@@ -1771,7 +1791,8 @@ export class FormModel {
             for (const {key, set} of lines) if (known.has(key)) compare(set, known.get(key));
         }
         compare(patch.set, null);
-        return replaced;
+        return [...changes].filter(([cell, next]) => (isRecorded(cell.answer) || cell.isEdited) && !same(cell.answer, next))
+            .map(([cell, next]) => ({cell, next}));
     }
 }
 

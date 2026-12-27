@@ -151,11 +151,11 @@ class FormPageAssemblerUnitTest {
     }
 
     @Test
-    void shouldLeaveTheSourceOut_whenTheFormNumbersTheRecordItself() {
+    void shouldKeepTheSource_whenTheSelectedReaderNumbersTheRecordItself() {
         FormPlan mapped = WebFixture.plan("fake-visit", WebFixture.MANIFEST, "fakeSource", Map.of());
         var record = WebFixture.record(new RecordRef("fakeSource", 41), Answers.EMPTY, List.of(), true);
 
-        assertThat(FormPageAssembler.urls(mapped, record, 12, "").get("form").textValue()).isEqualTo("/form/native?form=fake-visit&demographic_no=12&formId=41");
+        assertThat(FormPageAssembler.urls(mapped, record, 12, "").get("form").textValue()).isEqualTo("/form/native?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");
     }
 
     @Test

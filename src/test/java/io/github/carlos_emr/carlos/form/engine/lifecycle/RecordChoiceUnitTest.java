@@ -27,16 +27,22 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.PdfReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedPdf;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.form.engine.web.FormPageAssembler;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -51,6 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /** Which record opens, what is said when a newer one exists, and what a page may do that only shows a record. */
 @Tag("unit")
@@ -205,16 +212,22 @@ class RecordChoiceUnitTest {
         assertThat(site.open(FORM, "latest").record()).isNotNull();
     }
 
-    /** One form shows the records of two sources, each with the questions that belong to it. */
-    @Test
-    void shouldReadARecord_withThePresentationOfItsSource() throws FormRefusal {
+    private void installAlternateReader() {
         FormPlan earlier = site.compile("""
-                {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}]}], 
+                {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}]}],
+                 "reports": {"reports": {"print": {"sheets": [{"id": "a", "marks": [
+                     {"kind": "text", "value": {"item": "old"}, "x": 50, "y": 700}]}]}}},
                  "storage": {"backend": "mapped", "source": "fakeEarlier", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {"old": {"column": "old"}}}}
                 """);
         plan = site.install(EditorAccessUnitTest.with(plan, earlier, "unknown"));
         site.forms.granted.put(plan.manifest(), Set.of("fakeEarlier"));
         site.forms.describe("fakeEarlier");
+    }
+
+    /** One form shows the records of two sources, each with the questions that belong to it. */
+    @Test
+    void shouldReadARecord_withThePresentationOfItsSource() throws FormRefusal {
+        installAlternateReader();
         site.forms.row("fakeEarlier", 5, "2020-01-02");
         site.inSource("fakeEarlier", 5, values("old", "FAKE"));
 
@@ -464,5 +477,30 @@ class RecordChoiceUnitTest {
 
         assertThat(saved.record().manifest()).isEqualTo(plan.manifest());
         assertThat(site.save(edit(saved.token()).set("note", "FAKE two")).record().manifest()).isEqualTo(plan.manifest());
+    }
+
+    @Test
+    void shouldPreserveRecordSource_whenAlternateAndPrimaryShareAnId() throws Exception {
+        installAlternateReader();
+        int id = site.existing(plan, values("note", "primary"), Map.of()).id();
+        site.forms.row("fakeEarlier", id, "2020-01-02");
+        site.inSource("fakeEarlier", id, values("old", "alternate"));
+        String number = Integer.toString(id);
+        OpenedForm opened = site.lifecycle.open(site.user, site.session,
+                new OpenRequest(FORM, FakeClinic.PATIENT, number, "fakeEarlier", null, null, null, Map.of(), true));
+        var assembler = new FormPageAssembler(DeclaredOperations.facts(), site.catalogue());
+        var urls = new ObjectMapper().readTree(assembler.page(opened, "/carlos", "history").json()).get("urls");
+        var report = UriComponentsBuilder.fromUriString(urls.get("report").asText()).build().getQueryParams();
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, number,
+                report.getFirst("source"), null, null, "print", null));
+        var renderer = new PdfReportRenderer(HtmlPdfTestServices.newService());
+        assertThat(PrintedPdf.pages(renderer.render(site.printed.getLast()))).singleElement().asString()
+                .contains("alternate").doesNotContain("primary");
+
+        var export = UriComponentsBuilder.fromUriString(urls.get("export").asText()).build().getQueryParams();
+        var exported = site.lifecycle.export(site.user, FORM, FakeClinic.PATIENT, Integer.parseInt(export.getFirst("formId")), export.getFirst("source"));
+        assertThat(exported.record().ref()).isEqualTo(opened.record().ref());
+        assertThat(exported.record().answers().values()).isEqualTo(values("old", "alternate"));
+        assertThat(urls.get("form").asText()).contains("&source=fakeEarlier&");
     }
 }

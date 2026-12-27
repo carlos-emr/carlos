@@ -477,6 +477,7 @@ public class TicklerAttachmentService {
         private Map<String, String> labNames;
         private Map<String, String> hrmNames;
         private Map<String, String> formNames;
+        private Set<String> printableFormIds;
         private Set<String> ownedFormIds;
 
         private AttachmentNameResolver(LoggedInInfo loggedInInfo, Integer demographicNo) {
@@ -505,14 +506,24 @@ public class TicklerAttachmentService {
                     try {
                         List<EctFormData.PatientForm> forms = attachableForms(loggedInInfo, demographicNo);
                         formNames = uniqueFormNames(forms);
-                        ownedFormIds = forms.stream().map(EctFormData.PatientForm::getFormId).collect(Collectors.toSet());
+                        printableFormIds = forms.stream().map(EctFormData.PatientForm::getFormId).collect(Collectors.toSet());
                     } catch (HistoryUnavailable unreadable) {
                         reportUnreadableForms(unreadable);
                         formNames = Collections.emptyMap();
                     }
                 }
-                // Null when the forms could not be read: the row stays, without a name and so without a link.
-                owned = !viewable || ownedFormIds == null || ownedFormIds.contains(documentId);
+                // An attached record can still be the patient's when its report is no longer installed.
+                // Keep it restricted so the picker cannot turn an unseen selection into a removal.
+                owned = true;
+                if (viewable && printableFormIds != null && !printableFormIds.contains(documentId)) {
+                    viewable = false;
+                    try {
+                        if (ownedFormIds == null) ownedFormIds = formsManager.getFormAttachmentIds(loggedInInfo, demographicNo);
+                        owned = ownedFormIds.contains(documentId);
+                    } catch (HistoryUnavailable unreadable) {
+                        reportUnreadableForms(unreadable);
+                    }
+                }
             } else {
                 owned = belongsToPatient(loggedInInfo, documentType, ticklerDoc.getDocumentNo(), ticklerDoc.getLabType(), demographicNo);
             }
@@ -671,7 +682,10 @@ public class TicklerAttachmentService {
     private boolean belongsToPatient(LoggedInInfo loggedInInfo, DocumentType documentType,
                                      AttachmentRef ref, Integer demographicNo) {
         try {
-            return isPatientsItem(loggedInInfo, documentType, ref, demographicNo);
+            // Only stored links may fall back to history. New selections still require a printable form.
+            return isPatientsItem(loggedInInfo, documentType, ref, demographicNo)
+                    || documentType == DocumentType.FORM && demographicNo != null
+                    && formsManager.getFormAttachmentIds(loggedInInfo, demographicNo).contains(String.valueOf(ref.documentNo()));
         } catch (HistoryUnavailable unreadable) {
             reportUnreadableForms(unreadable);
             return true;

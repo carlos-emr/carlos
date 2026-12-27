@@ -100,11 +100,11 @@ class NativeHistoryUnitTest {
         assertThat(page.problems()).isEmpty();
         assertThat(page.rows()).containsExactly(
                 new HistoryPage.Row(2, "FAKE one", "2025-01-01", "2025-01-01 09:00", "FAKE Author", "1.0.0", true, true, null,
-                        "/form/native?form=one&demographic_no=7&formId=2", "/form/native?form=one&demographic_no=7&formId=2&view=print",
-                        "/form/nativeExport?form=one&demographic_no=7&formId=2"),
+                        "/form/native?form=one&source=one&demographic_no=7&formId=2", "/form/native?form=one&source=one&demographic_no=7&formId=2&view=print",
+                        "/form/nativeExport?form=one&source=one&demographic_no=7&formId=2"),
                 new HistoryPage.Row(1, "FAKE one", "2024-01-01", "2024-01-01 10:20", "FAKE Author", "1.0.0", true, false, null,
-                        "/form/native?form=one&demographic_no=7&formId=1", "/form/native?form=one&demographic_no=7&formId=1&view=print",
-                        "/form/nativeExport?form=one&demographic_no=7&formId=1"));
+                        "/form/native?form=one&source=one&demographic_no=7&formId=1", "/form/native?form=one&source=one&demographic_no=7&formId=1&view=print",
+                        "/form/nativeExport?form=one&source=one&demographic_no=7&formId=1"));
         assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(exchange.response.getHeader("Content-Security-Policy")).contains("script-src 'self'");
         verify(audit).write(WebFixture.USER, FormAudit.Event.OPENED, "one", null, null, 7, "history");

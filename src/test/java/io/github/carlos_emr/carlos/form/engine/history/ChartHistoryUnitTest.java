@@ -217,7 +217,7 @@ class ChartHistoryUnitTest {
             site.saved("map", "m-map", 1, "2020-01-02");
 
             assertThat(site.chart().records()).extracting(HistoryEntry::url).containsExactly(
-                    "/form/native?form=map&demographic_no=7&formId=1", "/form/native?form=map&source=a&demographic_no=7&formId=1");
+                    "/form/native?form=map&source=map&demographic_no=7&formId=1", "/form/native?form=map&source=a&demographic_no=7&formId=1");
         }
 
         @Test
@@ -920,4 +920,20 @@ class ChartHistoryUnitTest {
             assertThat(chart.problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.STORAGE_UNAVAILABLE);
         }
     }
+
+    @Test
+    void shouldOpenNewestCurrentRevision_whenMergedChartHasClockSkew() {
+        site.describe("a");
+        site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+        site.merged.put(CHART, List.of(8));
+        site.row(8, "a", 900, "2027-01-05", "101", null);
+        site.row(8, "a", 901, "2026-12-22", "101", null);
+        site.row("a", 902, "2026-12-23");
+        site.latest.addAll(List.of(new RecordRef("a", 901), new RecordRef("a", 902)));
+
+        var chart = site.chart();
+        assertThat(chart.records()).hasSize(3);
+        assertThat(chart.started()).extracting(record -> record.ref().id()).containsExactly(902);
+    }
+
 }

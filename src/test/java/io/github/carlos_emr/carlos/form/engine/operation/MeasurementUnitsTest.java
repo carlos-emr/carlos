@@ -71,6 +71,11 @@ class MeasurementUnitsTest {
             kg     | kg/lbs                                   | kg/lbs
             kg     | kg / lbs                                 | kg/lbs
             cm     | cm/in                                    | cm/in
+            cm     | Height (in/cm)                           | in/cm
+            cm     | Height (in / cm)                         | in/cm
+            cm     | Height (cm / in)                         | cm/in
+            cm     | Height in cm                             | none
+            cm     | in/hour                                  | none
             °C     | C/F                                      | C/F
             °C     | °C / °F                                  | °C/°F
             mmol/L | mEq/L                                    | mEq/L

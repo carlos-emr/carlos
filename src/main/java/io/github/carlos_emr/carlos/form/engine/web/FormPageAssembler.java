@@ -190,7 +190,8 @@ public class FormPageAssembler {
     /** Every address that the page uses, with the patient and form that the request log and the audit need. */
     static ObjectNode urls(FormPlan plan, StoredRecord record, int patient, String context) {
         String form = plan.id();
-        String source = record == null ? null : FormUrls.foreignSource(plan, record.ref());
+        // An alternate reader can number its records differently from the active primary release.
+        String source = record == null ? null : record.ref().source();
         String id = record == null ? null : Integer.toString(record.ref().id());
         ObjectNode urls = JSON.objectNode();
         urls.put("save", context + FormUrls.address("/form/nativeSave", form, null, patient, null));

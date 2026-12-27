@@ -27,6 +27,8 @@
 class RevisionedFormAutosave extends FormsTimedAutosave {
     #editVersion = 0;
     #reviewRequired = false;
+    // Refreshed chart data differs from a saved report but should not cause a timed save by itself.
+    demographicsRefreshed = false;
     #pausedControls = null;
     #manualAttempt = 0;
     manualPending = false;
@@ -103,6 +105,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         return id => {
             apply(id);
             this.matchesSaved = unchanged;
+            this.demographicsRefreshed = false;
             for (const space of this.formElement.querySelectorAll('[data-graph-placeholder]')) space.remove();
             for (const link of this.formElement.querySelectorAll('[data-saved-graph][hidden]')) {
                 link.hidden = false;
@@ -113,7 +116,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
 
     reportBlocked() {
         if (this.actionPending()) return true;
-        return this.hasEdits() && !window.confirm(this.formElement.dataset.savedReport);
+        return (this.demographicsRefreshed || this.hasEdits()) && !window.confirm(this.formElement.dataset.savedReport);
     }
 
     // A timed writer returns a query for the current editor. Reject ambiguous

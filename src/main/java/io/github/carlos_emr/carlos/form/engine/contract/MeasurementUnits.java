@@ -36,7 +36,7 @@ public final class MeasurementUnits {
     private static final List<List<Pattern>> QUANTITIES = List.of(
             units("kgs?|kilos?|kilogram(?:me)?s?", "g|gms?|gr|gram(?:me)?s?", "mg|milligram(?:me)?s?", "[uµμ]g|mcg|microgram(?:me)?s?", "lbs?|pounds?", "oz|ounces?", "(?<!\\d)st|stones?"),
             // "in" alone is a unit only where nothing follows that it could belong to: "in cm" is not in inches.
-            units("mms?|millimet(?:er|re)s?", "cms?|centimet(?:er|re)s?", "(?<!\\d)m|met(?:er|re)s?", "inch(?:es)?|in(?=\\.?\\s*(?:$|[)\\],;]|\\(n))", "ft|foot|feet"),
+            units("mms?|millimet(?:er|re)s?", "cms?|centimet(?:er|re)s?", "(?<!\\d)m|met(?:er|re)s?", "inch(?:es)?|in(?=\\.?\\s*(?:$|[)\\],;]|/|\\(n))", "ft|foot|feet"),
             units("°?c|celsius|centigrade", "°?f|fahrenheit"),
             units("mmol/l", "[uµμ]mol/l", "nmol/l", "pmol/l", "meq/l", "g/l", "g/dl", "mg/l", "mg/dl", "(?:[uµμ]|mc)g/l", "(?:[uµμ]|mc)g/dl", "ng/ml", "mmol/mol", "%|percent"),
             units("mg/mmol", "g/mmol", "(?:[uµμ]|mc)g/mmol", "mg/g"),

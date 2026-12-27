@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -157,6 +158,8 @@ class NativeFormRoutesUnitTest {
         JsonNode reply = exchange.reply();
         assertThat(reply.get("record").get("id").textValue()).isEqualTo("41");
         assertThat(reply.get("record").get("page").textValue()).isEqualTo("second");
+        assertThat(reply.at("/urls/report").asText()).isEqualTo("/carlos/form/nativeReport?form=fake-visit&source=fake-visit&demographic_no=12");
+        assertThat(reply.at("/urls/export").asText()).endsWith("&source=fake-visit&demographic_no=12&formId=41");
         assertThat(reply.get("token").textValue()).isEqualTo("next");
         assertThat(reply.get("then").textValue()).isEqualTo("stay");
         assertThat(reply.get("effects")).isEqualTo(WebFixture.json("[{'id':'measure','state':'pending','message':'FAKE weight'},{'id':'task','state':'waiting','message':'FAKE task','on':['complete'],'items':['note']}]"));
@@ -526,10 +529,15 @@ class NativeFormRoutesUnitTest {
     @Test
     void shouldNameTheAlternate_thatPresentsTheRecord() throws Exception {
         FormPlan alternate = WebFixture.withAlternate(plan, "old");
-        when(forms.export(any(), eq("fake-visit"), eq(12), eq(41), eq(null)))
-                .thenReturn(new ExportedForm(alternate, WebFixture.record(alternate, Answers.EMPTY), WebFixture.ZONE));
+        var record = WebFixture.record(new RecordRef("fakeEarlier", 41), new Answers(Map.of("closing", Answer.of("alternate")), Map.of()), List.of(), true);
+        when(forms.export(any(), eq("fake-visit"), eq(12), eq(41), eq("fakeEarlier")))
+                .thenReturn(new ExportedForm(alternate, record, WebFixture.ZONE));
 
-        assertThat(export("form", "fake-visit", "demographic_no", "12", "formId", "41").reply().get("questionnaire").textValue()).endsWith("Questionnaire/fake-visit-old|1.2.0");
+        JsonNode exported = export("form", "fake-visit", "source", "fakeEarlier", "demographic_no", "12", "formId", "41").reply();
+        assertThat(exported.get("questionnaire").textValue()).endsWith("Questionnaire/fake-visit-old|1.2.0");
+        assertThat(exported.at("/identifier/system").textValue()).endsWith("/record/fakeEarlier");
+        assertThat(exported.at("/identifier/value").textValue()).isEqualTo("41");
+        assertThat(exported.findValuesAsText("valueString")).contains("alternate");
     }
 
     @Test

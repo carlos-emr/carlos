@@ -24,8 +24,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -131,6 +137,51 @@ class SourceInventoryIntegrationTest {
         database.sql("INSERT INTO formFakeOne (ID, demographic_no, kind) VALUES (7, ?, 'b')", StoreDatabase.PATIENT);
         assertThat(database.inventory.keyOf("formFakeOne", StoreDatabase.PATIENT, 7)).contains("fakeB");
         assertThat(database.inventory.keyOf("formFakeOne", StoreDatabase.OTHER_PATIENT, 7)).isEmpty();
+    }
+
+    @Test
+    void shouldAllocateUniqueIds_whenFrozenSourcesShareATable() throws Exception {
+        database.sql("INSERT INTO formFakeOne (ID, demographic_no, kind) VALUES (7, ?, 'a')", PATIENT);
+        String shared = source("fakeA", "formFakeOne", "frozen", "").replace("'table':'formFakeOne'", "'table':'formFakeOne','match':{'kind':'%s'}");
+        assertThat(apply("ON", shared.formatted("a"), shared.replace("fakeA", "fakeB").formatted("b"),
+                source("fakeOther", "formFakeTwo", "frozen", ""))).isEmpty();
+
+        FormPlan plan = SamplePackage.plan("visit-check");
+        var first = save(plan, "fakeA");
+        var second = save(plan, "fakeB");
+        assertThat(first.result()).isEqualTo(new RecordRef("fakeA", 8));
+        assertThat(second.result()).isEqualTo(new RecordRef("fakeB", 9));
+        assertThat(database.inventory.nextId("fakeOther")).isEqualTo(1);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var pending = List.of("fakeA", "fakeB").stream().map(key -> pool.submit(() -> {
+                start.await();
+                return save(plan, key);
+            })).toList();
+            start.countDown();
+            var a = pending.getFirst().get(60, TimeUnit.SECONDS);
+            var b = pending.getLast().get(60, TimeUnit.SECONDS);
+            assertThat(List.of(a.result().id(), b.result().id())).containsExactlyInAnyOrder(10, 11);
+            for (var receipt : List.of(first, second, a, b)) {
+                var found = database.commit(() -> database.ledger.receipt(receipt.id()));
+                assertThat(found).contains(receipt);
+            }
+        }
+        assertThat(database.inventory.nextId("fakeA")).isEqualTo(12);
+    }
+
+    private FormLedger.Receipt save(FormPlan plan, String source) {
+        // Allocate before the patient lock so that the two requests also exercise the counter concurrently.
+        int number = database.inventory.nextId(source);
+        var answers = new Answers(Map.of("comments", Answer.of(source)), Map.of());
+        var revision = StoreDatabase.revision(null, answers, Map.of(), LocalDateTime.of(2026, 3, 4, 10, 20));
+        return database.commit(() -> {
+            database.ledger.lockPatient(PATIENT);
+            var record = database.generic.begin(plan, revision, revision.recorded(), source, null, number, Snapshot.EMPTY);
+            var receipt = StoreDatabase.receipt(plan, revision, record.ref(), UUID.randomUUID());
+            database.ledger.write(receipt);
+            return receipt;
+        });
     }
 
     @Test

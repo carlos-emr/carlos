@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -70,6 +71,9 @@ public interface FormsManager {
     public List<EncounterForm> getSelectedEncounterForms();
 
     public List<PatientForm> getEncounterFormsbyDemographicNumber(LoggedInInfo loggedInInfo, Integer demographicId, boolean getAllVersions, boolean getOnlyPDFReadyForms);
+
+    /** Numbers of existing attachment records for this patient, including those with no printable report. */
+    Set<String> getFormAttachmentIds(LoggedInInfo loggedInInfo, Integer demographicId);
 
     public Path renderForm(HttpServletRequest request, HttpServletResponse response, Integer formId, Integer demographicNo) throws PDFGenerationException;
 

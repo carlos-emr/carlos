@@ -43,6 +43,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -231,6 +233,17 @@ public class FormsManagerImpl implements FormsManager {
         if (record.ref().source().equals(record.formId())
                 && installedForName(name, null).filter(plan -> plan.id().equals(record.formId())).isEmpty()) return false;
         return formCatalog.active(record.formId()).filter(plan -> plan.registration().attachableReport() != null).isPresent();
+    }
+
+    @Override
+    public Set<String> getFormAttachmentIds(LoggedInInfo loggedInInfo, Integer demographicId) {
+        requireFormReadPrivilege(loggedInInfo, securityTarget(demographicId));
+        // Only the registered attachment sources can own a stored numeric link. Other chart
+        // forms have independent id sequences and cannot establish ownership.
+        return getPDFReadyFormNames().stream()
+                .flatMap(name -> formHistory.records(loggedInInfo, demographicId, name).stream())
+                .filter(record -> demographicId.equals(record.demographicNo()))
+                .map(record -> Integer.toString(record.ref().id())).collect(Collectors.toSet());
     }
 
     private List<String> getPDFReadyFormNames() {
