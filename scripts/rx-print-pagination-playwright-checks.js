@@ -140,10 +140,10 @@ async function checkFaxRecipient(page) {
 
 // CARLOS Rx sets @page from the paper selector even when the printer defaults to Letter.
 // Keep pharmacy contact details beside the clinic so a signed sheet always contains a drug.
-async function checkCarlosRxA6(page) {
+async function checkCarlosRxPaperFit(page) {
   const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/Preview2.jsp'), 'utf8');
   const actions = fs.readFileSync(path.join(web, 'carlosrx/print/actions.js'), 'utf8');
-  const guard = actions.slice(actions.indexOf('function fitsCompactPaper('), actions.indexOf('function applyPaperSize('));
+  const guard = actions.slice(actions.indexOf('const paperSizes ='), actions.indexOf('function applyPaperSize('));
   const screen = fs.readFileSync(path.join(web, 'carlosrx/print/preview.css')).toString('base64');
   const printStyles = source.match(/<style[^>]*>[\s\S]*?<\/style>/g).join('')
     .replace('${carlos:forCssString(pageLabel)}', 'Page')
@@ -165,31 +165,41 @@ async function checkCarlosRxA6(page) {
       .replace('height=55px ', '')
       .replace('</table></td><td style="vertical-align:top;padding:5px"><div id="pharmInfo"></div></td></tr></table>', '</table>');
     await page.setContent(html);
-    await page.addScriptTag({content: guard});
-    await page.evaluate(() => {
-      document.getElementById('paperSize').textContent = '@page { size: 105mm 148mm; }';
-      document.getElementById('compactPrint').media = 'print';
-    });
+    await page.addScriptTag({content: `window.measurePaper = (() => { ${guard} return {paperSizes, fitsPaper}; })();`});
     const note = 'Please arrange for home delivery on weekdays between 9 am and noon, with advance phone confirmation.';
-    for (const length of [0, 1, 3, 12]) {
-      const fits = await page.evaluate(({length, note}) => {
-        const pharmacy = document.getElementById('pharmInfo');
-        if (length === 1) pharmacy.append(document.createElement('br'), 'Note: ' + note);
-        document.getElementById('additNotes').textContent = note.repeat(Math.max(0, length - 1));
-        return fitsCompactPaper(document, 'PageSize.A6');
-      }, {length, note});
-      if (length === 0) assert.ok(fits, 'A standard A6 prescription must remain printable');
-      const pages = pdfPageTexts(await page.pdf({ preferCSSPageSize: true, margin }));
-      if (!fits) continue;
-      assert.equal(pages.length, 1, 'A6 must not have a signed page without the medication');
-      for (const item of ['Alex Test', 'Pharmacy Sample', 'Test medication 1', 'Sample Signature', 'QR placeholder']) {
-        assert.ok(pages[0].includes(item), 'A6 prescription missing ' + item);
+    for (const paper of ['PageSize.A6', 'PageSize.HALFLETTER', 'PageSize.Letter', 'PageSize.A4']) {
+      for (const lines of [0, 1, 12, 40]) {
+        const fits = await page.evaluate(({paper, lines, note}) => {
+          const {css, compactWidthMm} = window.measurePaper.paperSizes[paper];
+          document.getElementById('paperSize').textContent = '@page { size: ' + css + '; }';
+          document.getElementById('compactPrint').media = compactWidthMm ? 'print' : 'print and (max-height: 230mm)';
+          const pharmacy = document.getElementById('pharmInfo');
+          pharmacy.querySelector('.note')?.remove();
+          if (lines) {
+            const delivery = document.createElement('div');
+            delivery.className = 'note';
+            delivery.textContent = note;
+            pharmacy.append(delivery);
+          }
+          const additional = document.getElementById('additNotes');
+          additional.style.whiteSpace = 'pre-wrap';
+          additional.textContent = lines > 1 ? 'Follow instructions.\n'.repeat(lines) : '';
+          return window.measurePaper.fitsPaper(document, paper);
+        }, {paper, lines, note});
+        if (!lines) assert.ok(fits, `Standard ${paper} prescription must remain printable`);
+        if (lines === 40) assert.ok(!fits, `Oversized ${paper} must stop before printing`);
+        const pages = pdfPageTexts(await page.pdf({ preferCSSPageSize: true, margin }));
+        if (pages.length > 1) assert.ok(!fits, `${paper} would sign a sheet without medication`);
+        if (!fits) continue;
+        for (const item of ['Alex Test', 'Pharmacy Sample', 'Test medication 1', 'Sample Signature', 'QR placeholder']) {
+          assert.ok(pages[0].includes(item), `${paper} prescription missing ${item}`);
+        }
       }
     }
     // Exercise the real button too. A refusal must precede both print and encounter append.
     const oversized = await page.content();
     await page.setContent(`<iframe name="preview" id="preview"></iframe><div id="standaloneTitle"></div>
-      <button id="printButton">Print</button><p hidden id="compactOverflow">Choose a larger paper size</p>
+      <button id="printButton">Print</button><p hidden id="paperOverflow">Check paper size and notes</p>
       <select id="printPageSize"><option>PageSize.A6</option><option>PageSize.Letter</option></select>
       <input type="checkbox" id="addToNote" checked>`);
     await page.frames()[1].setContent(oversized);
@@ -205,9 +215,16 @@ async function checkCarlosRxA6(page) {
     });
     await page.addScriptTag({content: actions});
     await page.locator('#printButton').click();
-    assert.ok(await page.locator('#compactOverflow').isVisible());
+    assert.ok(await page.locator('#paperOverflow').isVisible());
     assert.deepEqual(await page.evaluate(() => calls), []);
     await page.selectOption('#printPageSize', 'PageSize.Letter');
+    await page.locator('#printButton').click();
+    assert.ok(await page.locator('#paperOverflow').isVisible());
+    assert.deepEqual(await page.evaluate(() => calls), []);
+    await page.frames()[1].evaluate(() => {
+      document.getElementById('additNotes').textContent = '';
+      document.querySelector('#pharmInfo .note').remove();
+    });
     await page.locator('#printButton').click();
     assert.deepEqual(await page.evaluate(() => calls), ['append']);
   }
@@ -220,7 +237,7 @@ async function run({ throwIfCancelled }) {
     const page = await browser.newPage();
     await checkHalfLetterShortcut(page);
     await checkFaxRecipient(page);
-    await checkCarlosRxA6(page);
+    await checkCarlosRxPaperFit(page);
     for (const [paper, [width, height]] of Object.entries(papers)) {
       const cases = [[1, false, margin], [5, false, margin], [10, false, margin], [1, true, margin], [10, true, margin]];
       if (paper === 'A6') {

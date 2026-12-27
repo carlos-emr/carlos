@@ -36,28 +36,29 @@
         frame.height = Math.ceil(entries[0].target.getBoundingClientRect().height) + 2;
     });
     const paperSizes = {
-        'PageSize.A4': 'A4',
-        'PageSize.A6': '105mm 148mm',
-        'PageSize.HALFLETTER': '5.5in 8.5in',
-        'PageSize.Letter': 'letter'
+        'PageSize.A4': {css: 'A4', heightMm: 297},
+        'PageSize.A6': {css: '105mm 148mm', heightMm: 148, compactWidthMm: 105},
+        'PageSize.HALFLETTER': {css: '5.5in 8.5in', heightMm: 215.9, compactWidthMm: 139.7},
+        'PageSize.Letter': {css: 'letter', heightMm: 279.4}
     };
     // A repeated signature on a sheet containing only contact details or notes
     // is unsafe. Measure the actual preview at the selected print width before
     // appending to the encounter or opening the browser print dialog.
-    function fitsCompactPaper(doc, paper) {
-        const a6 = paper === 'PageSize.A6';
-        if (!a6 && paper !== 'PageSize.HALFLETTER') return true;
+    function fitsPaper(doc, paper) {
+        const dimensions = paperSizes[paper];
+        if (!dimensions) return true;
         const table = doc?.getElementById('pwTable');
         if (!table?.tHead || !table.tFoot) return false;
         const screen = doc.querySelector('link[media="screen"]');
         const print = doc.querySelectorAll('style[media="print"]');
         const width = table.style.width;
-        // The compact @page rule reserves 6 mm on each side and 6 + 10 mm vertically.
-        const height = ((a6 ? 148 : 215.9) - 16) * 96 / 25.4;
+        // Match the @page margins. The standard layout keeps the stylesheet's fixed width.
+        const {heightMm, compactWidthMm} = dimensions;
+        const height = (heightMm - (compactWidthMm ? 16 : 20)) * 96 / 25.4;
         try {
             if (screen) screen.media = 'not all';
             for (const style of print) style.media = 'all';
-            table.style.width = ((a6 ? 105 : 139.7) - 12) + 'mm';
+            if (compactWidthMm) table.style.width = (compactWidthMm - 12) + 'mm';
             // Allow for the outer borders and rounding at printed page boundaries.
             const available = height - 4 - table.tHead.offsetHeight - table.tFoot.offsetHeight;
             const details = table.querySelector('.rxDetails');
@@ -80,14 +81,14 @@
     }
 
     function applyPaperSize() {
-        const overflow = byId('compactOverflow');
+        const overflow = byId('paperOverflow');
         if (overflow) overflow.hidden = true;
         const style = frame.contentDocument?.getElementById('paperSize');
         if (!style || !paperSizes[size.value]) return;
-        style.textContent = '@page { size: ' + paperSizes[size.value] + '; }';
+        style.textContent = '@page { size: ' + paperSizes[size.value].css + '; }';
         // Chromium evaluates media queries against the printer default before applying @page size.
         const compact = frame.contentDocument.getElementById('compactPrint');
-        compact.media = size.value === 'PageSize.A6' || size.value === 'PageSize.HALFLETTER'
+        compact.media = paperSizes[size.value].compactWidthMm
             ? 'print' : 'print and (max-height: 230mm)';
     }
     size.addEventListener('change', applyPaperSize);
@@ -155,8 +156,8 @@
                 return;
             }
             if (!signaturePreviewReady || signatureUnconfirmed() || !hasPreview) return;
-            const overflow = byId('compactOverflow');
-            const fits = fitsCompactPaper(frame.contentDocument, size.value);
+            const overflow = byId('paperOverflow');
+            const fits = fitsPaper(frame.contentDocument, size.value);
             if (overflow) overflow.hidden = fits;
             if (!fits) {
                 const notice = byId('printNotice');

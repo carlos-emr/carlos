@@ -135,7 +135,7 @@
             }
 
             @page {
-                margin-bottom: 10mm;
+                margin: 10mm;
                 @bottom-center {
                     content: "${carlos:forCssString(pageLabel)} " counter(page) " ${carlos:forCssString(ofLabel)} " counter(pages);
                     font: 9pt Arial, sans-serif;
