@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -1036,13 +1037,44 @@ class OlisInboxIngestionServiceUnitTest {
         // A colleague imports the first release from a search page that was still open.
         int late = service.ingestNormalizedReport(superseded, 501, "999997", "999997").labNumber();
         assertThat(late).isGreaterThan(current);
+        // No second search is needed for this doctor to learn about the correction.
+        assertThat(inbox(current)).containsExactlyInAnyOrder("999998:N", "999997:N");
+        assertThat(inbox(late)).containsExactly("999997:N");
+        var locks = inOrder(providerLabRoutingDao);
+        locks.verify(providerLabRoutingDao).lockRoutingReport(current);
+        locks.verify(providerLabRoutingDao).lockRoutingReport(late);
 
-        service.ingestNormalizedReport(corrected, 501, "999997", "999997");
+        assertThat(service.ingestNormalizedReport(corrected, 501, "999997", "999997").routedProviderNos()).isEmpty();
         service.ingestNormalizedReport(corrected, 501, "999996", "999996");
 
         assertThat(inbox(current)).contains("999997:N", "999996:N");
         // Nobody who asked for the corrected copy gets the superseded one as unread.
         assertThat(inbox(late)).doesNotContain("999996:N");
+
+        // Fetching the old release again also delivers its correction, even with a lower lab number.
+        service.ingestNormalizedReport(superseded, 501, "999995", "999995");
+        assertThat(inbox(current)).contains("999995:N");
+        // A doctor who already has the correction must not receive an obsolete unread result.
+        service.ingestNormalizedReport(superseded, 501, "999996", "999996");
+        assertThat(inbox(late)).doesNotContain("999996:N");
+    }
+
+    @Test
+    void shouldKeepTheSignedOffCorrection_whenAnEarlierAmendmentIsFirstImported() {
+        var original = namedReport("", "");
+        var parser = new OlisHl7v251ResponseParser();
+        var corrected = parser.parseSingleReport(original.rawHl7Message()
+                .replace("|20261220100000|", "|20261220140000|").replace("|5.2|", "|11.8|").replace("|||F", "|||C"));
+        var amendment = parser.parseSingleReport(original.rawHl7Message().replace("|||F", "|||C"));
+        int current = service.ingestNormalizedReport(corrected, 501, "999998", "999998").labNumber();
+        storedProviderRoutings.getFirst().setStatus("A");
+
+        var late = service.ingestNormalizedReport(amendment, 501, "999997", "999997");
+
+        assertThat(late.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(late.reopenedForAmendmentOrCancellation()).isFalse();
+        assertThat(inbox(current)).containsExactlyInAnyOrder("999998:A", "999997:N");
+        assertThat(inbox(late.labNumber())).containsExactly("999997:N");
     }
 
     @Test

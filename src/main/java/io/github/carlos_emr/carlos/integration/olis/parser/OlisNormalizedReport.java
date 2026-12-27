@@ -28,10 +28,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Immutable canonical normalized OLIS laboratory report model produced uniformly from either
@@ -960,16 +966,44 @@ public record OlisNormalizedReport(
     }
 
     /**
-     * Whether two reports for the same patient name the same order. A placer group number
-     * belongs to its assigning laboratory. Some older copies omit that identifier.
+     * Order copies consistently for display, filing and delivery to a provider.
      *
-     * @param other the other report for the patient
-     * @return true if the nonempty number matches and the assigning laboratories do not conflict
+     * @param versions lab numbers of the OLIS copies
+     * @param releaseDate release time of a copy, or null when unavailable
+     * @return oldest release first, using lab number to break ties. If any release time
+     *         is unavailable, use delivery order for the entire history.
      */
-    public boolean isSameOrder(OlisNormalizedReport other) {
-        return !placerGroupNumber.isEmpty() && placerGroupNumber.equals(other.placerGroupNumber())
-                && (placerGroupAssigner.isEmpty() || other.placerGroupAssigner().isEmpty()
-                    || placerGroupAssigner.equals(other.placerGroupAssigner()));
+    public static List<Integer> orderedOlisVersions(List<Integer> versions, Function<Integer, Date> releaseDate) {
+        if (versions.size() < 2) return versions;
+        List<Integer> deliveries = versions.stream().sorted().toList();
+        var releases = new HashMap<Integer, Date>();
+        for (int id : deliveries) {
+            Date released = releaseDate.apply(id);
+            if (released == null) return deliveries;
+            releases.put(id, released);
+        }
+        // The stable sort keeps the delivery order for equal release times.
+        return deliveries.stream().sorted(Comparator.comparing(releases::get)).toList();
+    }
+
+    /**
+     * Resolves the order across one patient's reports. Older copies may omit the assigning
+     * laboratory. They can match a named laboratory only if it is the sole one known to
+     * have used this number, including the laboratory of this report.
+     *
+     * @param candidates stored reports of the same patient, keyed by lab number
+     * @return the matching lab numbers in their original order
+     */
+    public List<Integer> matchingOrderVersions(Map<Integer, OlisNormalizedReport> candidates) {
+        if (placerGroupNumber.isEmpty()) return List.of();
+        var sameNumber = candidates.entrySet().stream()
+                .filter(entry -> placerGroupNumber.equals(entry.getValue().placerGroupNumber())).toList();
+        boolean ambiguous = Stream.concat(Stream.of(placerGroupAssigner),
+                        sameNumber.stream().map(entry -> entry.getValue().placerGroupAssigner()))
+                .filter(assigner -> !assigner.isEmpty()).distinct().limit(2).count() > 1;
+        return sameNumber.stream()
+                .filter(entry -> !ambiguous || placerGroupAssigner.equals(entry.getValue().placerGroupAssigner()))
+                .map(Map.Entry::getKey).toList();
     }
 
     /**

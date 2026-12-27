@@ -57,12 +57,16 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponsePa
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.lab.ca.all.FiledMeasurementDto;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingDto;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
+import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.lang.reflect.Field;
@@ -127,6 +131,8 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     @Autowired DemographicDao demographics;
     @Autowired DemographicMergedDao merges;
     @Autowired LabMeasurementFilingService filing;
+    @Autowired LabAssignmentReviewService review;
+    @Autowired LabPatientUnlinkService unlink;
     @Autowired OscarLogDao auditLog;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
 
@@ -271,6 +277,15 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 """.formatted(entries, status, issued, placerGroup, String.join(",", references));
     }
 
+    private String withFiller(String bundle, boolean includeAccession) {
+        String filler = """
+                {"type":{"coding":[{"code":"FILL"}]},"value":"FILL-%s"},""".formatted(placerGroup);
+        String accession = """
+                {"type":{"coding":[{"code":"ACSN"}]},"value":"ACC-%s"},""".formatted(placerGroup);
+        String identifiers = "\"identifier\": [";
+        return bundle.replace(identifiers, identifiers + filler + (includeAccession ? accession : ""));
+    }
+
     private OlisIngestionResult importCopy(Integer chart, String bundle) {
         var result = ingestion.ingestFhirBundle(bundle, false, chart, "999998", false, "999998").getFirst();
         reports.add(result.labNumber());
@@ -291,6 +306,43 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 .setParameter(1, patient).getSingleResult());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplaceOnlyTheSameOrder_whenOneCopyOmitsTheAccession(boolean sameOrder) {
+        // Both copies carry the same filler. Without ACSN the second uses its placer group
+        // as the accession, so an accession-only lookup misses the first report.
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected"));
+        if (!sameOrder) corrected = corrected.replace(placerGroup, placerGroup + "-OTHER");
+        int first = importCopy(patient, withFiller(original, true)).labNumber();
+        var next = importCopy(patient, withFiller(corrected, false));
+
+        assertThat(next.priorVersionLabNumbers()).isEqualTo(sameOrder ? List.of(first) : List.of());
+        assertThat(onChart()).isEqualTo(sameOrder ? List.of("5.4") : List.of("5.4", "9.1"));
+        assertThat(archived()).isEqualTo(sameOrder ? 1 : 0);
+        if (sameOrder) assertDisplayOrder(first, next.labNumber());
+    }
+
+    private void assertDisplayOrder(int original, int correction) {
+        for (int opened : List.of(original, correction)) {
+            String ids = tx.execute(status -> Hl7textResultsData.getMatchingLabsForDisplay(String.valueOf(opened)).labIds());
+            assertThat(ids).as("history opened from report %d", opened).isEqualTo(original + "," + correction);
+        }
+    }
+
+    @Test
+    void shouldLeaveBothLabsUnread_whenALaterDeliveryMakesTheReviewedOrderAmbiguous() {
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        importCopy(patient, withFiller(fromLaboratory("4004", original), true));
+        String correction = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.1", "corrected"));
+        int reviewed = importCopy(patient, withFiller(correction, false)).labNumber();
+        importCopy(patient, withFiller(fromLaboratory("5407", original.replace("9.1", "5.4")), false));
+
+        String id = Integer.toString(reviewed);
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).isEqualTo(id);
+        assertThat(Hl7textResultsData.getMatchingLabsForReview(id)).isEqualTo(id);
+    }
+
     @Test
     void shouldKeepOnlyTheCorrectedValue_whenACorrectedCopyArrives() {
         importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
@@ -302,11 +354,14 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(archived()).isEqualTo(1);
     }
 
+    private String fromLaboratory(String licence, String bundle) {
+        return bundle.replace("\"identifier\": [{", "\"identifier\": [{"
+                + "\"system\": \"http://ehealthontario.ca/fhir/NamingSystem/ca-on-lab-license-" + licence + "\", ");
+    }
+
     @Test
     void shouldKeepBothLabsReadings_whenTheyUseTheSameAccessionOnTheSameDay() {
-        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"))
-                .replace("\"identifier\": [{", "\"identifier\": [{"
-                        + "\"system\": \"http://ehealthontario.ca/fhir/NamingSystem/ca-on-lab-license-4004\", ");
+        String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
         int first = importCopy(patient, original).labNumber();
         var other = importCopy(patient, original.replace("license-4004", "license-5407").replace("9.1", "5.4"));
 
@@ -316,6 +371,91 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 .replace("2025-03-05", "2025-03-06").replace("final", "corrected"));
         assertThat(correction.priorVersionLabNumbers()).containsExactly(first);
         assertThat(onChart()).containsExactly("5.4", "6.8");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepOrdersSeparate_whenACorrectionOmitsWhichOfTwoLabsIssuedIt() {
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        int first = importCopy(patient, fromLaboratory("4004", original)).labNumber();
+        importCopy(patient, fromLaboratory("5407", original.replace("9.1", "5.4")));
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.1", "corrected"));
+        var unknown = importCopy(patient, corrected);
+        assertThat(onChart()).containsExactly("5.4", "6.1", "9.1");
+        assertThat(unknown.priorVersionLabNumbers()).isEmpty();
+        assertThat(archived()).isZero();
+
+        var known = importCopy(patient, fromLaboratory("4004", corrected.replace("6.1", "6.8")
+                .replace("2025-03-06", "2025-03-07")));
+        assertThat(known.priorVersionLabNumbers()).containsExactly(first);
+        assertThat(onChart()).containsExactly("5.4", "6.1", "6.8");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCountTheUnlinkedLabOnlyForTheSamePatient_whenACorrectionOmitsTheLab(boolean samePatient) {
+        tx.executeWithoutResult(status -> demographics.getDemographicById(patient).setHin("9999999997"));
+        if (!samePatient) remainingChart = tx.execute(status -> chart("9999999998"));
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        String first = forPatient(fromLaboratory("4004", original)).replace("1980-01-03", "1980-01-02");
+        String second = first.replace("license-4004", "license-5407").replace("9.1", "5.4");
+        int a = importCopy(patient, first).labNumber();
+        int b = importCopy(samePatient ? patient : remainingChart,
+                samePatient ? second : second.replace("9999999997", "9999999998")).labNumber();
+
+        unlinkReport(b);
+        assertThat(onChart()).containsExactly("9.1");
+        String correction = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.1", "corrected")))
+                .replace("1980-01-03", "1980-01-02");
+        var next = importCopy(patient, correction);
+
+        assertThat(next.priorVersionLabNumbers()).isEqualTo(samePatient ? List.of() : List.of(a));
+        String selected = String.valueOf(next.labNumber());
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay(selected).labIds())
+                .isEqualTo(samePatient ? selected : a + "," + selected);
+        assertThat(charts(b)).containsExactly(0);
+        assertThat(onChart()).isEqualTo(samePatient ? List.of("6.1", "9.1") : List.of("6.1"));
+    }
+
+    @Test
+    void shouldFileOnlyTheLinkedCopy_whenTheNewerReleaseHasBeenUnlinked() {
+        tx.executeWithoutResult(status -> demographics.getDemographicById(patient).setHin("9999999997"));
+        String original = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")))
+                .replace("1980-01-03", "1980-01-02");
+        String later = fromLaboratory("4004", copy("corrected", "2025-03-06T08:00:00-05:00",
+                result(A1C, "6.1", "corrected")));
+        int unlinked = importCopy(patient, forPatient(later).replace("1980-01-03", "1980-01-02")).labNumber();
+        unlinkReport(unlinked);
+
+        var linked = importCopy(patient, original);
+
+        assertThat(linked.priorVersionLabNumbers()).containsExactly(unlinked);
+        assertDisplayOrder(linked.labNumber(), unlinked);
+        assertThat(charts(unlinked)).containsExactly(0);
+        assertThat(onChart()).containsExactly("9.1");
+    }
+
+    private void unlinkReport(int labNo) {
+        var actor = new LoggedInInfo();
+        var provider = new Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        try (var ignored = mockStatic(LogAction.class)) {
+            var removal = unlink.unlinkReport(actor, labNo, "review match", "192.0.2.10", review.hl7Revision(labNo));
+            assertThat(removal.archivedMeasurements()).isEqualTo(1);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldMatchALegacyCopy_whenOnlyOneLabIsKnown(boolean originalNamesLab) {
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        int first = importCopy(patient, originalNamesLab ? fromLaboratory("4004", original) : original).labNumber();
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.1", "corrected"));
+        var next = importCopy(patient, originalNamesLab ? corrected : fromLaboratory("4004", corrected));
+        assertThat(next.priorVersionLabNumbers()).containsExactly(first);
+        assertThat(onChart()).containsExactly("6.1");
         assertThat(archived()).isEqualTo(1);
     }
 
@@ -376,11 +516,18 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldKeepTheCorrectedValue_whenAnOlderCopyIsImportedAfterIt() {
-        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+        var correction = importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
 
-        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        var original = importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
 
         assertThat(onChart()).containsExactly("5.4");
+        assertDisplayOrder(original.labNumber(), correction.labNumber());
+        assertThat(olderWhenReviewed(correction.labNumber())).containsExactly(original.labNumber());
+        assertThat(olderWhenReviewed(original.labNumber())).isEmpty();
+    }
+
+    private List<Integer> olderWhenReviewed(int labNo) {
+        return LabVersionChain.olderThan(labNo, Hl7textResultsData.getMatchingLabsForReview(Integer.toString(labNo)));
     }
 
     @Test
@@ -818,5 +965,43 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
 
     private OlisIngestionResult importStored(String bundle) {
         return ingestion.ingestFhirBundle(bundle, false, null, "999997", false, "999997").getFirst();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDisplayOnlyTheSamePatientsVersions_whenTwoChartsSharePlacerAndFiller(boolean merged) {
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected"));
+        int first = importCopy(patient, withFiller(original, true)).labNumber();
+        if (merged) {
+            mergeTheChart();
+        } else {
+            remainingChart = tx.execute(status -> chart(null));
+        }
+        int next = importCopy(remainingChart, withFiller(corrected, false)).labNumber();
+
+        for (int selected : List.of(first, next)) {
+            String id = Integer.toString(selected);
+            String expected = merged ? first + "," + next : id;
+            assertThat(Hl7textResultsData.getMatchingLabs(id)).isEqualTo(expected);
+            assertThat(Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void shouldCompareTheReportedPatient_whenDisplayingUnmatchedOlisVersions() {
+        String original = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+        int first = importCopy(null, original).labNumber();
+        int next = importCopy(null, corrected).labNumber();
+        int other = importCopy(null, original.replace("9999999997", "9999999998").replace("9.1", "7.3")).labNumber();
+
+        assertThat(charts(first)).containsExactly(0);
+        assertThat(charts(next)).containsExactly(0);
+        assertThat(charts(other)).containsExactly(0);
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay(Integer.toString(first)).labIds())
+                .isEqualTo(first + "," + next);
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay(Integer.toString(other)).labIds())
+                .isEqualTo(Integer.toString(other));
     }
 }

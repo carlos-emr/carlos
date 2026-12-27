@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
@@ -510,8 +509,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             String reason,
             String explicitProviderNo,
             String actor) {
+        // An older release fetched from a search page can have a higher lab number than its
+        // correction. Put all later releases after it before choosing which copies to deliver.
+        List<Integer> storedLabNos = new ArrayList<>(OlisNormalizedReport.orderedOlisVersions(olisVersions, this::releaseTime));
         // The laboratory's copy stands for the first one from OLIS, whenever it arrived.
-        List<Integer> storedLabNos = new ArrayList<>(olisVersions);
         if (!storedLabNos.contains(duplicateLabNo)) {
             storedLabNos.addFirst(duplicateLabNo);
         }
@@ -758,65 +759,39 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (candidates.isEmpty()) {
             return List.of();
         }
-        List<Hl7TextInfo> scoped = new ArrayList<>(candidates.size());
+        Map<Integer, OlisNormalizedReport> patientReports = new LinkedHashMap<>();
         for (Hl7TextInfo candidate : candidates.values()) {
             Hl7TextMessage stored = hl7TextMessageDao.find(candidate.getLabNumber());
             if (stored == null || !LabType.OLIS_HL7.name().equals(stored.getType())) {
                 continue;
             }
             Integer existingDemo = resolveExistingPatient(candidate.getLabNumber());
-            if (!isSamePatientAndOrder(incomingDemographicNo, existingDemo, stored, incoming.getNormalizedReport())) {
-                continue;
+            OlisNormalizedReport copy = reportForSamePatient(
+                    incomingDemographicNo, existingDemo, stored, incoming.getNormalizedReport());
+            if (copy != null) {
+                patientReports.put(candidate.getLabNumber(), copy);
             }
-            scoped.add(candidate);
         }
-        return scoped;
+        return incoming.getNormalizedReport().matchingOrderVersions(patientReports).stream().map(candidates::get).toList();
     }
 
-    private boolean isSamePatientAndOrder(
+    private OlisNormalizedReport reportForSamePatient(
             Integer incomingDemo, Integer existingDemo, Hl7TextMessage stored, OlisNormalizedReport incoming) {
         boolean bothFiled = incomingDemo != null && incomingDemo > 0 && existingDemo != null && existingDemo > 0;
         if (bothFiled && !incomingDemo.equals(existingDemo)
                 && !patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)) {
-            return false;
+            return null;
         }
-        // Even on one chart, different orders can share a filler number. Only versions of the same
-        // order may inherit a label or send a correction to the earlier report's recipients.
         try {
             List<OlisNormalizedReport> reports = hl7Parser.parse(decode(stored)).reports();
             if (reports.size() != 1) {
-                return false;
+                return null;
             }
             OlisNormalizedReport copy = reports.getFirst();
-            return copy.isSameOrder(incoming)
-                    && (bothFiled || sameReportedPatient(copy.patient(), incoming.patient()));
+            return bothFiled || OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient()) ? copy : null;
         } catch (IllegalArgumentException | OlisParseException unreadable) {
-            return false;
+            return null;
         }
-    }
-
-    /** Compare the complete identifiers in the reports, including letters and any digits beyond the tenth. */
-    private static boolean sameReportedPatient(PatientSnapshot stored, PatientSnapshot incoming) {
-        String storedHin = OlisPatientIdentity.healthNumber(stored.hin());
-        String incomingHin = OlisPatientIdentity.healthNumber(incoming.hin());
-        if (!isNoConflict(storedHin, incomingHin) || !isNoConflict(stored.hinProvince(), incoming.hinProvince())
-                || !isNoConflict(stored.mrn(), incoming.mrn())
-                || !isNoConflict(stored.mrnAssigningAuthority(), incoming.mrnAssigningAuthority())) {
-            return false;
-        }
-        String last = OlisPatientIdentity.plainLetters(stored.lastName());
-        // Newborns may have no health number yet. Do not count two empty patient records as a match.
-        boolean identified = !storedHin.isEmpty() && storedHin.equals(incomingHin)
-                || !stored.mrn().isEmpty() && stored.mrn().equals(incoming.mrn())
-                || !last.isEmpty() && !stored.dob().isEmpty() && !stored.sex().isEmpty();
-        return identified && last.equals(OlisPatientIdentity.plainLetters(incoming.lastName()))
-                && isNoConflict(OlisPatientIdentity.plainLetters(stored.firstName()),
-                        OlisPatientIdentity.plainLetters(incoming.firstName()))
-                && stored.dob().equals(incoming.dob()) && stored.sex().equals(incoming.sex());
-    }
-
-    private static boolean isNoConflict(String stored, String incoming) {
-        return stored.isEmpty() || incoming.isEmpty() || stored.equals(incoming);
     }
 
     private static String decode(Hl7TextMessage stored) {
@@ -954,12 +929,24 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
 
         Set<String> concerned = namedProviders(report);
 
+        // A stale search can deliver an earlier release for the first time. Only releases
+        // preceding it can be reopened. Its recipients must also learn of any later releases.
+        List<Integer> copies = new ArrayList<>(priorLabNos);
+        copies.add(labNumber);
+        List<Integer> releases = OlisNormalizedReport.orderedOlisVersions(copies, this::releaseTime);
+        int arrived = releases.indexOf(labNumber);
+        List<Integer> later = releases.subList(arrived + 1, releases.size());
+        if (!later.isEmpty()) {
+            // Follow the numeric lock order of duplicate delivery and acknowledgement.
+            copies.stream().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
+        }
+
         // Inspect prior versions in the Placer Group / Filler Order chain for acknowledged routings
         boolean amendmentOrCancellation = report.reportStatus().isAmendmentOrCancellation()
                 || report.hasOnlyCancelledResults();
         boolean reopened = false;
         Set<String> priorProviders = new LinkedHashSet<>();
-        for (Integer priorLabNo : priorLabNos) {
+        for (Integer priorLabNo : releases.subList(0, arrived)) {
             List<ProviderLabRoutingModel> priorRoutings = providerLabRoutingDao.findAllLabRoutingByIdandType(
                     priorLabNo, ProviderLabRoutingDao.LAB_TYPE.HL7.name());
             if (priorRoutings == null) {
@@ -997,8 +984,13 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             recipients = Map.of(ProviderLabRoutingDao.UNCLAIMED_PROVIDER, ProviderLabRoutingDao.STATUS.N.name());
         }
 
-        // The report was stored just now, so nobody has an entry for it.
-        recipients.forEach((providerNo, status) -> persistInboxEntry(labNumber, providerNo, status, timestamp));
+        recipients.forEach((providerNo, status) -> {
+            // Keep the new report's ordinary status, even when its correction is already in the inbox.
+            persistInboxEntry(labNumber, providerNo, status, timestamp);
+            if (!later.isEmpty() && isRealProvider(providerNo)) {
+                addToInbox(later, later.getFirst(), providerNo, status, timestamp);
+            }
+        });
 
         return new ProviderRoutingOutcome(List.copyOf(recipients.keySet()), reopened);
     }

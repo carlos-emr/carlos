@@ -38,7 +38,8 @@ step is stricter: it needs `ON` as the card type.
   Whoever imports a report by hand gets it unread, whatever the own rule says.
 - A correction inherits an earlier OLIS report's label and goes to its recipients only when the patient and
   placer group number match. If both reports name the organization that assigned the number, it must also match.
-  These checks apply even after a chart merge.
+  If two laboratories have used the number for this patient, a copy that omits the laboratory stays separate
+  from both. These checks also apply to replacing chart measurements and continue to apply after a chart merge.
 
 ### A report that arrives twice
 
@@ -51,8 +52,9 @@ in every value, unit, reference range, abnormal flag and result status. Charts t
 comment that only the second one has makes it another report. OLIS puts characters before or after the number of some
 laboratories, so the laboratory's number has to be a part of the OLIS number.
 
-Test names and codes differ between OLIS and the laboratories. They are not compared when at least three different
-measured values agree. With fewer values the name of one test has to contain the words of the other.
+Every test name must match after CARLOS accounts for capitalization, spacing and known equivalents such as
+“WBC” and “leukocytes”. The tests can appear in different orders. When a test has multiple readings, both copies
+must give a distinct observation time for each reading and agree on the result at each time.
 
 What stays apart, and is shown twice, because a result that nobody sees does more harm than one that is shown twice:
 

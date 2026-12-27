@@ -83,6 +83,30 @@ public final class OlisPatientIdentity {
         return new Comparison(Collections.unmodifiableSet(different), Collections.unmodifiableSet(unstated));
     }
 
+    /** Compare the complete identifiers in the reports, including letters and any digits beyond the tenth. */
+    public static boolean sameReportedPatient(PatientSnapshot stored, PatientSnapshot incoming) {
+        String storedHin = healthNumber(stored.hin());
+        String incomingHin = healthNumber(incoming.hin());
+        if (!isNoConflict(storedHin, incomingHin) || !isNoConflict(stored.hinProvince(), incoming.hinProvince())
+                || !isNoConflict(stored.mrn(), incoming.mrn())
+                || !isNoConflict(stored.mrnAssigningAuthority(), incoming.mrnAssigningAuthority())) {
+            return false;
+        }
+        String last = plainLetters(stored.lastName());
+        // Newborns may have no health number yet. Do not count two empty patient records as a match.
+        boolean identified = !storedHin.isEmpty() && storedHin.equals(incomingHin)
+                || !stored.mrn().isEmpty() && stored.mrn().equals(incoming.mrn())
+                || !last.isEmpty() && !stored.dob().isEmpty() && !stored.sex().isEmpty();
+        return identified && last.equals(plainLetters(incoming.lastName()))
+                && isNoConflict(plainLetters(stored.firstName()),
+                        plainLetters(incoming.firstName()))
+                && stored.dob().equals(incoming.dob()) && stored.sex().equals(incoming.sex());
+    }
+
+    private static boolean isNoConflict(String stored, String incoming) {
+        return stored.isEmpty() || incoming.isEmpty() || stored.equals(incoming);
+    }
+
     private static void put(Element element, Boolean same, Set<Element> different, Set<Element> unstated) {
         if (same == null) {
             unstated.add(element);
