@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6d6d5478ca9ea97aa4745a7067eb2e0d53c4b576",
+  "comparisonSha256": "be24eaa698f36f239b70aa43e7caa0bd8c3a04f75b913de4eb42f61b303cdac1",
+  "baselineCommit": "3cd783908787ee36545035c107c3238eb29fc4d4",
+  "baselineSourceTree": "6d6d5478ca9ea97aa4745a7067eb2e0d53c4b576",
+  "baselineReportSha256": "ad03ee73df4caa0daf7911f1f5c2270c3500baafcd2b6cf2fee7fbf9e1680bdf",
+  "baselineLane": "JDK 25 integrated prescribing, date precision, timeline, rendering and merged history regressions",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PartialDateDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "18be684c7409d84adcaec5e38a069b9479e0d44f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PartialDateDaoImpl.java": {
+      "executableLines": 70,
+      "lines": 8.571428571428571,
+      "instructions": 4.4619422572178475,
+      "branches": 0.0,
+      "sourceBlob": "175f7cf74e6e1f56b3c7af9f172b3530a14237a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "executableLines": 644,
+      "lines": 91.92546583850931,
+      "instructions": 88.95309313392251,
+      "branches": 71.36929460580913,
+      "sourceBlob": "d03f3103c1e40af8191fd0f290dd1263a81ebc19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphAction22Action.java": {
+      "executableLines": 344,
+      "lines": 99.12790697674419,
+      "instructions": 99.30955120828538,
+      "branches": 95.35864978902954,
+      "sourceBlob": "3d3742f92d3153861374470209c2f6c615fc720e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationTimeline.java": {
+      "executableLines": 97,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.10144927536231,
+      "sourceBlob": "d02461cb6fc3529073bb95dce5e418f0df3e5f06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1500,
+      "lines": 88.86666666666666,
+      "instructions": 88.0690737833595,
+      "branches": 72.90836653386454,
+      "sourceBlob": "7ef9f319b4f8409bdb0d313bdd3daa6e9307e10e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 125,
+      "lines": 100.0,
+      "instructions": 97.76035834266517,
+      "branches": 88.14432989690722,
+      "sourceBlob": "129d1e0c58490c4cf9cad4c713ca08791c0fed67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/rx/StaticScriptBean.java": {
+      "executableLines": 92,
+      "lines": 77.17391304347827,
+      "instructions": 71.20418848167539,
+      "branches": 53.125,
+      "sourceBlob": "1fe4af45dc752c37b7b6446b550e75099d738473"
+    }
+  }
+}

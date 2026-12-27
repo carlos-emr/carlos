@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationTimeline.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 97,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.10144927536231,
+    "sourceBlob": "d02461cb6fc3529073bb95dce5e418f0df3e5f06"
+  },
+  "evidenceSha256": "001cc5de7ad850341f4c067d8b823b862ea51425245d5368bad5a0a0595c785e"
+}
