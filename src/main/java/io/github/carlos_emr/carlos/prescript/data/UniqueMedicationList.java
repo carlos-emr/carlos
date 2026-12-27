@@ -117,12 +117,18 @@ public final class UniqueMedicationList {
         if (StringUtils.isNotBlank(drug.getSpecial())) return drug.getSpecial();
         String name = StringUtils.firstNonBlank(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
                 drug.getRegionalIdentifier(), drug.getAtc());
-        return recordedRegimen(name, drug.getRoute(), drug.getFreqCode(), drug.isPrn());
+        return recordedRegimen(name, drug.getDosage(), drug.getUnit(), drug.getDosageDisplay(),
+                drug.getRoute(), drug.getFreqCode(), drug.isPrn());
     }
 
     /** Keep the selected course's identity, dates and restrictions. Never borrow older dispensing instructions. */
-    static String recordedRegimen(String name, String route, String frequency, boolean prn) {
-        return java.util.stream.Stream.of(name, route, frequency, prn ? "PRN" : null)
+    static String recordedRegimen(String name, String strength, String unit, String dose,
+                                  String route, String frequency, boolean prn) {
+        // Legacy dose fields default to zero when no amount was recorded.
+        String amount = StringUtils.isBlank(dose) || "0".equals(dose) ? null : "Dose: " + dose;
+        String strengthUnit = StringUtils.isNotBlank(strength) && StringUtils.isNotBlank(unit)
+                && !StringUtils.endsWithIgnoreCase(strength.strip(), unit.strip()) ? unit : null;
+        return java.util.stream.Stream.of(name, strength, strengthUnit, amount, route, frequency, prn ? "PRN" : null)
                 .filter(StringUtils::isNotBlank).collect(Collectors.joining(" "));
     }
 

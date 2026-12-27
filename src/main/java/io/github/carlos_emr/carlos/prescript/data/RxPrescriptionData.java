@@ -2110,7 +2110,8 @@ public class RxPrescriptionData {
             String description = getSpecial();
             if (StringUtils.isBlank(description)) {
                 String name = StringUtils.firstNonBlank(getPrescribingName(), getRegionalIdentifier(), getAtcCode());
-                description = UniqueMedicationList.recordedRegimen(name, getRoute(), getFrequencyCode(), getPrn());
+                description = UniqueMedicationList.recordedRegimen(name, getRecordedDosage(), getUnit(),
+                        getDosageDisplay(), getRoute(), getFrequencyCode(), getPrn());
             }
             return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }

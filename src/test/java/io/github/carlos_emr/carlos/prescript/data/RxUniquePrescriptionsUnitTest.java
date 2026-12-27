@@ -396,10 +396,24 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         renewal.setNoSubs(true);
         assertThat(uniqueIds(older, renewal)).containsExactly(2);
         RxInformation consultation = new RxInformation();
-        assertThat(consultation.getCurrentMedication("1001")).contains("Synthetic X oral OD", "SUBSTITUTION NOT ALLOWED")
+        assertThat(consultation.getCurrentMedication("1001")).contains("Synthetic X 10 mg Dose: 1 oral OD", "SUBSTITUTION NOT ALLOWED")
                 .doesNotContain("null", "Qty:", "1 tab");
         older.setArchived(true);
         assertThat(consultation.getCurrentMedication("1001")).contains("Synthetic X").doesNotContain("null", "1 tab");
+    }
+
+    @Test
+    void shouldDistinguishConcurrentRegimensWhenDirectionsAreBlank() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setSpecial(null);
+        second.setSpecial(null);
+        second.setDosage("20 mg");
+        second.setTakeMax(2);
+        assertThat(uniqueIds(first, second)).containsExactly(2, 1);
+        assertThat(new RxInformation().getCurrentMedication("1001"))
+                .contains("10 mg Dose: 1 oral OD", "20 mg Dose: 1-2 oral OD");
+        assertThat(UniqueMedicationList.displayText(second)).isEqualTo("Synthetic X 20 mg Dose: 1-2 oral OD");
     }
 
     @Test
