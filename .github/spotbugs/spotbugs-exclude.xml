@@ -863,22 +863,22 @@
     </Match>
     <Match>
         <Bug pattern="SQL_INJECTION_JDBC"/>
-        <Class name="io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource$TrackingJdbcConnection"/>
+        <Class name="io.github.carlos_emr.carlos.utility.CarlosDataSource$TrackingJdbcConnection"/>
         <Method name="nativeSQL"/>
     </Match>
     <Match>
         <Bug pattern="SQL_INJECTION_JDBC"/>
-        <Class name="io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource$TrackingJdbcConnection"/>
+        <Class name="io.github.carlos_emr.carlos.utility.CarlosDataSource$TrackingJdbcConnection"/>
         <Method name="prepareCall"/>
     </Match>
     <Match>
         <Bug pattern="SQL_INJECTION_JDBC"/>
-        <Class name="io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource$TrackingJdbcConnection"/>
+        <Class name="io.github.carlos_emr.carlos.utility.CarlosDataSource$TrackingJdbcConnection"/>
         <Method name="prepareStatement"/>
     </Match>
     <Match>
         <Bug pattern="EXTERNAL_CONFIG_CONTROL"/>
-        <Class name="io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource$TrackingJdbcConnection"/>
+        <Class name="io.github.carlos_emr.carlos.utility.CarlosDataSource$TrackingJdbcConnection"/>
         <Method name="setCatalog"/>
     </Match>
 

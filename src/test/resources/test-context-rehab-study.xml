@@ -6,6 +6,15 @@
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+    <!-- Keep the archive test's single remaining slot inexpensive to reproduce. -->
+    <bean class="org.springframework.beans.factory.config.PropertyOverrideConfigurer">
+        <property name="properties">
+            <props>
+                <prop key="dataSource.maxTotal">4</prop>
+                <prop key="dataSource.maxWaitMillis">2000</prop>
+            </props>
+        </property>
+    </bean>
     <!-- No record of these tests is kept by the forms engine. -->
     <bean id="recordDirectory" class="io.github.carlos_emr.carlos.test.mocks.MockBeanFactory">
         <property name="mockType" value="io.github.carlos_emr.carlos.form.OriginalFormTable"/>

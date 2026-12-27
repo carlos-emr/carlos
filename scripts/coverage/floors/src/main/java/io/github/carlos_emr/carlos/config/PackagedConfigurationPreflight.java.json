@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 127,
-    "lines": 77.16535433070867,
-    "instructions": 84.79020979020979,
-    "branches": 62.82051282051282,
-    "sourceBlob": "3290ec14ffb73649d88b577f4d403b139ee91e27"
+    "executableLines": 134,
+    "lines": 83.58208955223881,
+    "instructions": 89.67851099830796,
+    "branches": 73.75,
+    "sourceBlob": "754a7d436a992f1058cba596df86042b2dc8cb48"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ab560aeca619b000b202f3657370f8cd6337fa16fdfe894e7176cfce70404e89"
 }

@@ -197,7 +197,7 @@ public abstract class CarlosTestBase {
 
 ```xml
 <!-- H2 Database Configuration -->
-<bean id="dataSource" class="org.apache.commons.dbcp2.BasicDataSource">
+<bean id="dataSource" class="io.github.carlos_emr.carlos.utility.CarlosDataSource" destroy-method="close">
     <property name="driverClassName" value="org.h2.Driver" />
     <property name="url" value="jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1" />
     <property name="username" value="sa" />

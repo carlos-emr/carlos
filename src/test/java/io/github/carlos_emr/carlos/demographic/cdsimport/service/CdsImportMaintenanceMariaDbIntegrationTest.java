@@ -23,7 +23,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportExcept
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -133,8 +133,8 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
     }
 
     private Properties jdbcProperties;
-    private OscarTrackingBasicDataSource nodeOne;
-    private OscarTrackingBasicDataSource nodeTwo;
+    private CarlosDataSource nodeOne;
+    private CarlosDataSource nodeTwo;
     private CdsImportMaintenanceService first;
     private CdsImportMaintenanceService second;
     private ExecutorService worker;
@@ -598,7 +598,7 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         nodeOne.setConnectionProperties(
                 "sessionVariables=sql_mode='';jdbcCompliantTruncation=false");
         nodeOne.setMaxTotal(1);
-        nodeOne.setMaxIdle(1);
+        nodeOne.setMinIdle(1);
         String unicode = "\uD83D\uDE00".repeat(39);
         try (var owner = own(first)) {
             assertThat(nodeOne.getNumActive()).isZero(); // Dedicated owner is outside the pool.
@@ -1258,7 +1258,7 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         }
     }
 
-    private static void configureLossyConnection(OscarTrackingBasicDataSource source) {
+    private static void configureLossyConnection(CarlosDataSource source) {
         // The driver itself always uses UTF-8, but a three-byte server session still
         // cannot store supplementary Unicode. Keep the CDS utf8mb4 gate covered.
         source.setConnectionProperties(
@@ -1266,8 +1266,8 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         source.setConnectionInitSqls(java.util.List.of("SET NAMES utf8mb3"));
     }
 
-    private static OscarTrackingBasicDataSource dataSource(Properties jdbc) {
-        var source = new OscarTrackingBasicDataSource();
+    private static CarlosDataSource dataSource(Properties jdbc) {
+        var source = new CarlosDataSource();
         source.setDriverClassName("org.mariadb.jdbc.Driver");
         String configured = jdbc.getProperty("jdbcUrl");
         source.setUrl(configured);

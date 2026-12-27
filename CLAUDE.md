@@ -892,8 +892,9 @@ public Example2Action(SomeManager someManager) {
 - **Never Remove**: Existing copyright notices - this violates GPL
 - **Never Change GPL Version**: Preserve GPL2, GPL3, GPL3+, etc. exactly as-is in each file. On
   `release/2026.08` the former GPL-2.0-or-later notices were deliberately moved to GPL-3.0-or-later;
-  new files use `GPL-3.0-or-later`, and `python3 scripts/legal/relicense_gpl3_headers.py --check` must
-  pass. Never change a GPL-2.0-only notice.
+  new files follow the component licence in `NOTICE.md`. The new JDBC pool infrastructure uses
+  `AGPL-3.0-or-later` while the inherited `CarlosDataSource` retains `GPL-3.0-or-later`.
+  Run `python3 scripts/legal/relicense_gpl3_headers.py --check`. Never change a GPL-2.0-only notice.
 - **Attribution**: See `NOTICE.md` for full project attribution and heritage documentation
 
 ## Healthcare Integration Standards
@@ -951,7 +952,7 @@ public Example2Action(SomeManager someManager) {
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
-- **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
+- **MariaDB/MySQL**: Database with custom connection tracking (`CarlosDataSource`)
 
 ### Web Technologies
 - **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
@@ -1207,7 +1208,7 @@ This migration pattern allows CARLOS EMR to modernize incrementally while mainta
   - Static assets are excluded from Struts by `struts.action.excludePattern`
 - **Database Configuration**:
   - Custom MySQL dialect: `OscarMySQL5Dialect`
-  - Connection tracking: `OscarTrackingBasicDataSource`
+  - Connection tracking: `CarlosDataSource`
   - Legacy MySQL compatibility settings
 - **Security Configuration**:
   - `web.xml` - Filter chain with CSRFGuard 4.5 CSRF protection (see `docs/csrf-protection-architecture.md`)
