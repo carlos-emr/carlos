@@ -31,12 +31,12 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
 
-import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -121,9 +121,9 @@ class OscarRequestTokenServiceScopeValidationUnitTest {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OscarRequestTokenService service = serviceFor("schedule.read", dataProvider);
 
-        Response response = service.initiatePost(new MockHttpServletRequest());
+        ResponseEntity<String> response = service.initiatePost(new MockHttpServletRequest());
 
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
         verify(dataProvider).createRequestToken(any());
     }
 
@@ -135,9 +135,9 @@ class OscarRequestTokenServiceScopeValidationUnitTest {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OscarRequestTokenService service = serviceFor("demographic.read%20provider.read", dataProvider);
 
-        Response response = service.initiatePost(new MockHttpServletRequest());
+        ResponseEntity<String> response = service.initiatePost(new MockHttpServletRequest());
 
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
         org.mockito.ArgumentCaptor<RequestTokenRegistration> registration =
                 org.mockito.ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registration.capture());
@@ -153,9 +153,9 @@ class OscarRequestTokenServiceScopeValidationUnitTest {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OscarRequestTokenService service = serviceFor(null, dataProvider);
 
-        Response response = service.initiatePost(new MockHttpServletRequest());
+        ResponseEntity<String> response = service.initiatePost(new MockHttpServletRequest());
 
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
         verify(dataProvider).createRequestToken(any());
     }
 
@@ -167,9 +167,9 @@ class OscarRequestTokenServiceScopeValidationUnitTest {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OscarRequestTokenService service = serviceFor("totally_bogus_zzz", dataProvider);
 
-        Response response = service.initiatePost(new MockHttpServletRequest());
+        ResponseEntity<String> response = service.initiatePost(new MockHttpServletRequest());
 
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
         verify(dataProvider).createRequestToken(any());
     }
 

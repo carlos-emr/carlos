@@ -89,7 +89,7 @@ public final class ViewEditAppointmentWrite2Action extends ViewAppointmentWrite2
                     io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                     SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
                     appointment.getDemographicNo(), "w");
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }

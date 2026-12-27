@@ -30,8 +30,8 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -106,10 +106,10 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
 
             String searchJson = "{\"status\":\"C\"}";
 
-            Response response = request().path("/tickler/search")
+            RestTestResponse response = request().path("/tickler/search")
                 .query("startIndex", 0)
                 .query("limit", 10)
-                .post(Entity.json(searchJson));
+                .post(RestTestEntity.json(searchJson));
 
             assertThat(response.getStatus()).isEqualTo(200);
             TicklerResponse body = response.readEntity(TicklerResponse.class);
@@ -128,7 +128,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockTicklerManager.getTicklers(any(LoggedInInfo.class), any(CustomFilter.class), eq(0), eq(500), eq(false), eq(false), eq(false), eq(false)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/tickler/mine")
+            RestTestResponse response = request().path("/tickler/mine")
                 .query("limit", 10)
                 .get();
 
@@ -149,7 +149,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockTicklerManager.getActiveTicklerByDemoCount(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(5);
 
-            Response response = request().path("/tickler/123/count/overdue").get();
+            RestTestResponse response = request().path("/tickler/123/count/overdue").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -181,7 +181,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldApplyPatientOverridesToJsonSearch_beforeQueryingTicklers() {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_tickler","r","123")).thenReturn(false);
         assertThat(request().path("/tickler/search").query("startIndex",0).query("limit",10)
-                .post(jakarta.ws.rs.client.Entity.json("{\"demographicNo\":123}")).getStatus()).isEqualTo(403);
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"demographicNo\":123}")).getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(mockTicklerManager);
     }
 
@@ -209,7 +209,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockTicklerManager.getActiveTextSuggestions(any(LoggedInInfo.class)))
                 .thenReturn(List.of(suggestion));
 
-            Response response = request().path("/tickler/textSuggestions").get();
+            RestTestResponse response = request().path("/tickler/textSuggestions").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

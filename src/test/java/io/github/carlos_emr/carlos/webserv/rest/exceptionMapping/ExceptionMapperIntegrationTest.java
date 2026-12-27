@@ -29,25 +29,23 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair;
 import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import com.fasterxml.jackson.databind.type.TypeFactory;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
-
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 
 import java.util.List;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +55,7 @@ import org.junit.jupiter.api.Test;
 /**
  * End-to-end integration tests for the REST exception mappers.
  *
- * <p>Exercise the Jersey servlet with a resource that throws each mapped exception.
+ * <p>Exercise the Spring WebMVC REST servlet with a resource that throws each mapped exception.
  * Check the HTTP status, media type and body received by clients.
  *
  * @since 2026-06-21
@@ -73,50 +71,38 @@ class ExceptionMapperIntegrationTest {
     private static RestServlet server;
 
     /**
-     * JAX-RS stub resource: each endpoint throws one mapped exception type so the registered
-     * {@code ExceptionMapper} providers convert it into the client-facing HTTP response.
+     * Stub resource: each endpoint throws one mapped exception type so the registered
+     * {@code RestExceptionMapper} providers convert it into the client-facing HTTP response.
      */
-    @Path("/boom")
+    @RequestMapping("/boom")
     public static class ThrowingResource {
 
-        @GET
-        @Path("/access-denied")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/access-denied", produces = MediaType.APPLICATION_JSON_VALUE)
         public String accessDenied() {
             throw new AccessDeniedException("_rx", "r", 1);
         }
 
-        @GET
-        @Path("/security")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/security", produces = MediaType.APPLICATION_JSON_VALUE)
         public String security() {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        @GET
-        @Path("/patient-directive")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/patient-directive", produces = MediaType.APPLICATION_JSON_VALUE)
         public String patientDirective() {
             throw new PatientDirectiveException("blocked by directive");
         }
 
-        @GET
-        @Path("/illegal-argument")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/illegal-argument", produces = MediaType.APPLICATION_JSON_VALUE)
         public String illegalArgument() {
             throw new IllegalArgumentException("Unknown drug status: active");
         }
 
-        @GET
-        @Path("/conversion")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/conversion", produces = MediaType.APPLICATION_JSON_VALUE)
         public String conversion() {
             throw new ConversionException("cannot convert drug");
         }
 
-        @GET
-        @Path("/unhandled")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/unhandled", produces = MediaType.APPLICATION_JSON_VALUE)
         public String unhandled() {
             // Not specifically mapped -> falls through to GeneralExceptionMapper (500).
             throw new IllegalStateException("kaboom with secret internals");
@@ -128,19 +114,17 @@ class ExceptionMapperIntegrationTest {
     }
 
     /**
-     * Builds a JSON provider whose ObjectMapper mirrors the production {@code jacksonObjectMapper}:
+     * Builds a JSON converter whose ObjectMapper mirrors the production {@code jacksonObjectMapper}:
      * a Jackson-primary / JAXB-secondary introspector pair. This is what makes {@code @JsonInclude}
      * (null {@code details} omission) and {@code @JsonPropertyOrder} take effect — a JAXB-only
      * introspector would silently ignore them, which is the exact defect this test guards against.
      */
-    private static JacksonJsonProvider productionLikeJsonProvider() {
+    private static MappingJackson2HttpMessageConverter productionLikeJsonProvider() {
         ObjectMapper mapper = new ObjectMapper();
         mapper.setAnnotationIntrospector(new AnnotationIntrospectorPair(
                 new JacksonAnnotationIntrospector(),
                 new io.github.carlos_emr.carlos.webserv.rest.util.RestXmlAnnotationIntrospector(TypeFactory.defaultInstance())));
-        JacksonJsonProvider provider = new JacksonJsonProvider();
-        provider.setMapper(mapper);
-        return provider;
+        return new MappingJackson2HttpMessageConverter(mapper);
     }
 
     @BeforeAll
@@ -163,8 +147,7 @@ class ExceptionMapperIntegrationTest {
 
     private static Result get(String path) {
         var client = RestTestClient.local(BASE_ADDRESS, server, new MockHttpServletRequest(), List.of());
-        try {
-            Response response = client.path(path).accept(MediaType.APPLICATION_JSON).get();
+        try (RestTestResponse response = client.path(path).accept(MediaType.APPLICATION_JSON_VALUE).get()) {
             String contentType = response.getMediaType() == null
                     ? "" : response.getMediaType().toString();
             return new Result(response.getStatus(), contentType, response.readEntity(String.class));
@@ -234,7 +217,7 @@ class ExceptionMapperIntegrationTest {
     void shouldReturnJsonContentType_forErrorContract() {
         Result response = get("/boom/illegal-argument");
 
-        assertThat(response.contentType()).contains(MediaType.APPLICATION_JSON);
+        assertThat(response.contentType()).contains(MediaType.APPLICATION_JSON_VALUE);
     }
 
     @Test

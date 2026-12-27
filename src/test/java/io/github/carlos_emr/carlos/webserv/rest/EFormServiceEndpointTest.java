@@ -38,7 +38,7 @@ import java.util.Set;
 
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -108,7 +108,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             eform.setFormHtml("<html></html>");
             when(mockEFormDao.findById(1)).thenReturn(eform);
 
-            Response response = request().path("/eform/1").get();
+            RestTestResponse response = request().path("/eform/1").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -121,7 +121,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn404WithError_whenEFormNotFound() {
             when(mockEFormDao.findById(999)).thenReturn(null);
 
-            Response response = request().path("/eform/999").get();
+            RestTestResponse response = request().path("/eform/999").get();
 
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(response.readEntity(String.class)).contains("Failed to find EForm");
@@ -139,8 +139,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
             String json = "{\"formName\":\"New Form\",\"formHtml\":\"<html>test</html>\"}";
 
-            Response response = request().path("/eform/json")
-                .post(jakarta.ws.rs.client.Entity.json(json));
+            RestTestResponse response = request().path("/eform/json")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(json));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -157,8 +157,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
             String json = "{\"formName\":\"Existing Form\",\"formHtml\":\"<html>test</html>\"}";
 
-            Response response = request().path("/eform/json")
-                .post(jakarta.ws.rs.client.Entity.json(json));
+            RestTestResponse response = request().path("/eform/json")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(json));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -190,7 +190,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.get(any(), eq(5)))
                 .thenReturn(new EFormInstanceService.Instance(instanceRow(5, true), Map.of("bp", "120/80")));
 
-            Response response = request().path("/eform/instance/5").get();
+            RestTestResponse response = request().path("/eform/instance/5").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -209,7 +209,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.get(any(), eq(9)))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
 
-            Response response = request().path("/eform/instance/9").get();
+            RestTestResponse response = request().path("/eform/instance/9").get();
 
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(response.readEntity(String.class)).contains("EForm instance not found");
@@ -221,7 +221,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.get(any(), eq(5)))
                 .thenThrow(new SecurityException("missing required sec object (_eform)"));
 
-            Response response = request().path("/eform/instance/5").get();
+            RestTestResponse response = request().path("/eform/instance/5").get();
 
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/status").textValue()).isEqualTo("ERROR");
@@ -247,8 +247,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
             for (int fdid : List.of(5, 9)) {
                 String path = "/eform/instance/" + fdid;
-                for (Response response : List.of(request().path(path).get(),
-                        request().path(path).put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}")),
+                for (RestTestResponse response : List.of(request().path(path).get(),
+                        request().path(path).put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}")),
                         request().path(path).delete())) {
                     assertThat(response.getStatus()).isEqualTo(404);
                     var json = responseJson(response);
@@ -278,7 +278,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(instanceRow(77, true));
 
             String json = "{\"fid\":3,\"demographicNo\":42,\"subject\":\"Follow-up\",\"values\":{\"bp\":\"120/80\"}}";
-            Response response = request().path("/eform/instance").post(jakarta.ws.rs.client.Entity.json(json));
+            RestTestResponse response = request().path("/eform/instance").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(json));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -300,8 +300,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
                     eq("/carlos"), (Set<String>) isNull()))
                 .thenReturn(instanceRow(79, true));
 
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockInstanceService).create(any(), eq(3), eq(42), isNull(), isNull(),
@@ -311,8 +311,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should refuse without calling the service when fid or demographicNo is missing")
         void shouldRefuseWithoutCallingService_whenRequiredIdsMissing() {
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3}"));
 
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/status").textValue()).isEqualTo("ERROR");
@@ -324,8 +324,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn403_whenTheTemplateNeedsConsultationWrite() {
             when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), (Set<String>) isNull()))
                     .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
-            Response response = request().path("/eform/instance")
-                    .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}"));
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class)).isEqualTo("insufficient_scope");
         }
@@ -338,8 +338,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.create(any(), eq(3), eq(42), any(), any(), any(), eq(granted)))
                     .thenThrow(new EFormInstanceService.ChartWriteScopeRequiredException());
 
-            Response response = request().path("/eform/instance")
-                    .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}"));
 
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class)).isEqualTo("insufficient_scope");
@@ -352,8 +352,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.TEMPLATE_UNAVAILABLE));
 
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -369,7 +369,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         void shouldRespondWithInsufficientScope_whenConsultationWriteIsRequired() {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), (Set<String>) isNull()))
                     .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
-            Response response = request().path("/eform/instance/5").put(jakarta.ws.rs.client.Entity.json("{}"));
+            RestTestResponse response = request().path("/eform/instance/5").put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{}"));
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class)).isEqualTo("insufficient_scope");
         }
@@ -382,8 +382,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), eq(granted)))
                     .thenThrow(new EFormInstanceService.ChartWriteScopeRequiredException());
 
-            Response response = request().path("/eform/instance/5")
-                    .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                    .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class)).isEqualTo("insufficient_scope");
@@ -398,7 +398,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
 
             // A GET response sent back with a different body fdid: the URL's fdid is the one revised.
             String json = "{\"fdid\":9,\"fid\":3,\"demographicNo\":42,\"current\":true,\"formHtml\":\"x\",\"values\":{\"bp\":\"130/85\"}}";
-            Response response = request().path("/eform/instance/5").put(jakarta.ws.rs.client.Entity.json(json));
+            RestTestResponse response = request().path("/eform/instance/5").put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(json));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -413,8 +413,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED));
 
-            Response response = request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.readEntity(String.class)).contains("EForm instance is no longer current");
@@ -426,8 +426,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.SUPERSEDED));
 
-            Response response = request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.readEntity(String.class)).contains("A newer form of this template exists");
@@ -440,8 +440,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), (Set<String>) isNull()))
                     .thenThrow(new EFormInstanceException(reason));
 
-            Response response = request().path("/eform/instance/5")
-                    .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                    .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.readEntity(String.class)).contains(reason.message());
@@ -453,8 +453,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), isNull(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.VALUES_REQUIRED));
 
-            Response response = request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"subject\":\"only a subject\"}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"subject\":\"only a subject\"}"));
 
             assertThat(responseJson(response).at("/error/message").textValue())
                 .isEqualTo(EFormInstanceException.Reason.VALUES_REQUIRED.message());
@@ -470,7 +470,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return the retired fdid when the instance is current")
         void shouldReturnRetiredFdid_whenInstanceCurrent() {
-            Response response = request().path("/eform/instance/5").delete();
+            RestTestResponse response = request().path("/eform/instance/5").delete();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -482,7 +482,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should accept the request when the client sends no content type")
         void shouldAcceptRequest_whenNoContentTypeSent() {
-            Response response = request().path("/eform/instance/5")
+            RestTestResponse response = request().path("/eform/instance/5")
                 .replaceHeader("Content-Type", (Object) null).delete();
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -494,7 +494,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             doThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND))
                 .when(mockInstanceService).delete(any(), eq(9));
 
-            Response response = request().path("/eform/instance/9").delete();
+            RestTestResponse response = request().path("/eform/instance/9").delete();
 
             assertThat(response.getStatus()).isEqualTo(404);
         }
@@ -514,7 +514,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(false);
         }
 
-        private void assertAccessDeniedWithoutService(Response response) {
+        private void assertAccessDeniedWithoutService(RestTestResponse response) {
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/status").textValue()).isEqualTo("ERROR");
             assertThat(wireJson.at("/error/message").textValue()).isEqualTo("Access Denied");
@@ -535,7 +535,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             denyGlobal(SecurityInfoManager.WRITE);
 
             assertAccessDeniedWithoutService(request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}")));
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}")));
         }
 
         @Test
@@ -544,7 +544,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             denyGlobal(SecurityInfoManager.WRITE);
 
             assertAccessDeniedWithoutService(request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}")));
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}")));
         }
 
         @Test
@@ -566,7 +566,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.get(any(), eq(5)))
                 .thenReturn(new EFormInstanceService.Instance(instanceRow(5, false), Map.of()));
 
-            Response response = request().path("/eform/instance/5").get();
+            RestTestResponse response = request().path("/eform/instance/5").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var current = responseJson(response).at("/body/current");
@@ -578,8 +578,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("POST should refuse without calling the service when fid is missing")
         void shouldRefuseWithoutCallingService_whenFidMissing() {
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"demographicNo\":42}"));
 
             assertThat(responseJson(response).at("/error/message").textValue())
                 .isEqualTo("fid and demographicNo are required");
@@ -592,8 +592,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.PATIENT_NOT_FOUND));
 
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).at("/error/message").textValue()).isEqualTo("Patient not found");
@@ -605,8 +605,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.INVALID_FIELD_NAME));
 
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42,\"values\":{\" \":\"x\"}}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42,\"values\":{\" \":\"x\"}}"));
 
             assertThat(responseJson(response).at("/error/message").textValue())
                 .isEqualTo(EFormInstanceException.Reason.INVALID_FIELD_NAME.message());
@@ -618,8 +618,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.create(any(), anyInt(), anyInt(), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new SecurityException("missing required sec object (_eform)"));
 
-            Response response = request().path("/eform/instance")
-                .post(jakarta.ws.rs.client.Entity.json("{\"fid\":3,\"demographicNo\":42}"));
+            RestTestResponse response = request().path("/eform/instance")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3,\"demographicNo\":42}"));
 
             assertThat(responseJson(response).at("/error/message").textValue()).isEqualTo("Access Denied");
         }
@@ -630,8 +630,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), eq("Corrected"), anyMap(), any(), (Set<String>) isNull()))
                 .thenReturn(instanceRow(78, true));
 
-            Response response = request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"subject\":\"Corrected\",\"values\":{\"bp\":\"1\"}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"subject\":\"Corrected\",\"values\":{\"bp\":\"1\"}}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockInstanceService).revise(any(), eq(5), eq("Corrected"), eq(Map.of("bp", "1")), any(),
@@ -644,8 +644,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(9), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND));
 
-            Response response = request().path("/eform/instance/9")
-                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/9")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             assertThat(response.getStatus()).isEqualTo(404);
         }
@@ -656,8 +656,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new SecurityException("missing required sec object (_eform)"));
 
-            Response response = request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             assertThat(responseJson(response).at("/error/message").textValue()).isEqualTo("Access Denied");
         }
@@ -668,8 +668,8 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             when(mockInstanceService.revise(any(), eq(5), any(), any(), any(), (Set<String>) isNull()))
                 .thenThrow(new EFormInstanceException(EFormInstanceException.Reason.ATTACHMENT_UNAVAILABLE));
 
-            Response response = request().path("/eform/instance/5")
-                .put(jakarta.ws.rs.client.Entity.json("{\"values\":{}}"));
+            RestTestResponse response = request().path("/eform/instance/5")
+                .put(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"values\":{}}"));
 
             var wireJson = responseJson(response);
             assertThat(response.getStatus()).isEqualTo(200);
@@ -684,7 +684,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             doThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED))
                 .when(mockInstanceService).delete(any(), eq(5));
 
-            Response response = request().path("/eform/instance/5").delete();
+            RestTestResponse response = request().path("/eform/instance/5").delete();
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.readEntity(String.class)).contains("EForm instance is no longer current");
@@ -696,7 +696,7 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
             doThrow(new SecurityException("missing required sec object (_eform)"))
                 .when(mockInstanceService).delete(any(), eq(5));
 
-            Response response = request().path("/eform/instance/5").delete();
+            RestTestResponse response = request().path("/eform/instance/5").delete();
 
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/status").textValue()).isEqualTo("ERROR");

@@ -368,7 +368,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
     @Test
     @DisplayName("a JAX-RS forbidden from the patient access check is 403 forbidden too")
     void shouldAnswerForbidden_whenForbiddenException() throws Exception {
-        refuseWith(new jakarta.ws.rs.ForbiddenException());
+        refuseWith(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException());
 
         action.execute();
 

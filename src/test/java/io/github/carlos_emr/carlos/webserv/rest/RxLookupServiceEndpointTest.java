@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -95,7 +95,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"application/json", "application/vnd.carlos.rx+json"})
         void shouldPreserveFractionalWeeks_whenParsingJson(String mediaType) {
-            try (Response response = request().path("/rxlookup/parse").accept(mediaType)
+            try (RestTestResponse response = request().path("/rxlookup/parse").accept(mediaType)
                     .query("input", "Take 1 tablet BID for 1.5 weeks").post(null)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.getMediaType().toString()).isEqualTo(mediaType);
@@ -110,7 +110,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"2", "2.0"})
         void shouldKeepIntegerDuration_whenCourseIsWhole(String duration) {
-            try (Response response = request().path("/rxlookup/parse")
+            try (RestTestResponse response = request().path("/rxlookup/parse")
                     .query("input", "Take 1 tablet BID for " + duration + " weeks").post(null)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var drug = responseJson(response).path("drug");
@@ -124,7 +124,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"application/xml", "text/xml", "application/vnd.carlos.rx+xml"})
         void shouldPreserveFractionalWeeks_whenParsingXml(String mediaType) throws Exception {
-            try (Response response = request().path("/rxlookup/parse").accept(mediaType)
+            try (RestTestResponse response = request().path("/rxlookup/parse").accept(mediaType)
                     .query("input", "Take 1 tablet BID for .5 weeks").post(null)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.getMediaType().toString()).isEqualTo(mediaType);
@@ -147,7 +147,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
             drug.setName("Aspirin");
             when(mockDrugLookUpManager.search("aspirin")).thenReturn(List.of(drug));
 
-            Response response = request().path("/rxlookup/search")
+            RestTestResponse response = request().path("/rxlookup/search")
                 .query("string", "aspirin")
                 .get();
 
@@ -163,7 +163,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithFailure_whenNoDrugsFound() {
             when(mockDrugLookUpManager.search("nonexistent")).thenReturn(null);
 
-            Response response = request().path("/rxlookup/search")
+            RestTestResponse response = request().path("/rxlookup/search")
                 .query("string", "nonexistent")
                 .get();
 
@@ -180,7 +180,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
 
         @Test
         void shouldReturn400BeforeLookup_whenMedicationDetailPreferenceIsInvalid() {
-            try (Response response = request().path("/rxlookup/details").query("id", "42")
+            try (RestTestResponse response = request().path("/rxlookup/details").query("id", "42")
                     .query("includeMedicationDetails", "sometimes").get()) {
                 assertThat(response.getStatus()).isEqualTo(400);
             }
@@ -194,7 +194,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
             drug.setName("Aspirin");
             when(mockDrugLookUpManager.details("12345")).thenReturn(drug);
 
-            Response response = request().path("/rxlookup/details")
+            RestTestResponse response = request().path("/rxlookup/details")
                 .query("id", "12345")
                 .get();
 
@@ -210,7 +210,7 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithFailure_whenDrugNotFound() throws Exception {
             when(mockDrugLookUpManager.details("99999")).thenReturn(null);
 
-            Response response = request().path("/rxlookup/details")
+            RestTestResponse response = request().path("/rxlookup/details")
                 .query("id", "99999")
                 .get();
 

@@ -40,9 +40,9 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import jakarta.ws.rs.core.Form;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestForm;
+import org.springframework.http.MediaType;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -133,8 +133,8 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             var future = timer.<Object>schedule(() -> null, 1, TimeUnit.HOURS);
             var futures = OscarJobExecutingManager.getFutures();
             futures.put(jobId, future);
-            Form form = new Form().param("jobId", Integer.toString(jobId));
-            try (Response response = request().path("/jobs/" + action)
+            RestTestForm form = new RestTestForm().param("jobId", Integer.toString(jobId));
+            try (RestTestResponse response = request().path("/jobs/" + action)
                     .type(MediaType.APPLICATION_FORM_URLENCODED).post(form)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(future.isCancelled()).isTrue();
@@ -157,7 +157,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             return null;
         }).when(mockOscarJobManager).saveJob(any(LoggedInInfo.class), any(OscarJob.class));
 
-        try (Response response = request().path("/jobs/saveJob")
+        try (RestTestResponse response = request().path("/jobs/saveJob")
                 .type(MediaType.APPLICATION_FORM_URLENCODED).post(saveForm(0, true))) {
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode json = response.readEntity(JsonNode.class);
@@ -173,10 +173,10 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         var stored = createTestJob(jobId, "Scheduled job", type);
         stored.setEnabled(false);
         when(mockOscarJobManager.getJob(any(LoggedInInfo.class), eq(jobId))).thenReturn(stored);
-        var form = new Form().param("jobId", Integer.toString(jobId));
+        var form = new RestTestForm().param("jobId", Integer.toString(jobId));
 
         try (var scheduler = mockStatic(OscarJobUtils.class);
-                Response response = request().path("/jobs/enableJob")
+                RestTestResponse response = request().path("/jobs/enableJob")
                         .type(MediaType.APPLICATION_FORM_URLENCODED).post(form)) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(stored.isEnabled()).isTrue();
@@ -251,8 +251,8 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         return service;
     }
 
-    private static Form saveForm(int jobId, boolean enabled) {
-        Form form = new Form().param("job.id", Integer.toString(jobId)).param("job.name", "Scheduled job")
+    private static RestTestForm saveForm(int jobId, boolean enabled) {
+        RestTestForm form = new RestTestForm().param("job.id", Integer.toString(jobId)).param("job.name", "Scheduled job")
                 .param("job.description", "Synthetic job details").param("job.oscarJobTypeId", "1")
                 .param("job.provider", "999998");
         if (enabled) {
@@ -279,8 +279,8 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             return stored;
         }
 
-        private Response post(boolean enabled) {
-            Form form = new Form().param("job.id", String.valueOf(JOB_ID))
+        private RestTestResponse post(boolean enabled) {
+            RestTestForm form = new RestTestForm().param("job.id", String.valueOf(JOB_ID))
                 .param("job.name", "Edited job").param("job.description", "Synthetic job details")
                 .param("job.oscarJobTypeId", "1").param("job.provider", "999998");
             if (enabled) {
@@ -297,7 +297,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getJob(any(LoggedInInfo.class), eq(JOB_ID)))
                     .thenReturn(foundBeforeUpdate ? before : null, (OscarJob) null);
 
-            try (var scheduler = mockStatic(OscarJobUtils.class); Response response = post(true)) {
+            try (var scheduler = mockStatic(OscarJobUtils.class); RestTestResponse response = post(true)) {
                 assertThat(response.getStatus()).isEqualTo(404);
                 scheduler.verifyNoInteractions();
             }
@@ -314,7 +314,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
                 }
                 var futures = OscarJobExecutingManager.getFutures();
                 futures.put(JOB_ID, future);
-                try (Response response = post(false)) {
+                try (RestTestResponse response = post(false)) {
                     assertThat(response.getStatus()).isEqualTo(200);
                     assertThat(future.isCancelled()).isTrue();
                     assertThat(futures).doesNotContainKey(JOB_ID);
@@ -332,7 +332,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             ScheduledFuture<Object> future = mock();
             var futures = OscarJobExecutingManager.getFutures();
             futures.put(JOB_ID, future);
-            try (Response response = post(false)) {
+            try (RestTestResponse response = post(false)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.readEntity(JsonNode.class).path("scheduleActivation").asText()).isEqualTo("FAILED");
                 assertThat(futures).containsEntry(JOB_ID, future);
@@ -347,7 +347,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         void shouldConfirmASavedJobWithNoSchedule_withoutTryingToActivateIt(String cron) {
             OscarJob stored = persistedEdit(true);
             stored.setCronExpression(cron);
-            try (var scheduler = mockStatic(OscarJobUtils.class); Response response = post(true)) {
+            try (var scheduler = mockStatic(OscarJobUtils.class); RestTestResponse response = post(true)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.readEntity(JsonNode.class).has("scheduleActivation")).isFalse();
                 scheduler.verifyNoInteractions();
@@ -364,7 +364,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
                 stored.setCronExpression(null);
             }
 
-            try (var scheduler = mockStatic(OscarJobUtils.class); Response response = post(true)) {
+            try (var scheduler = mockStatic(OscarJobUtils.class); RestTestResponse response = post(true)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 JsonNode json = response.readEntity(JsonNode.class);
                 assertThat(json.path("jobs").get(0).path("id").asInt()).isEqualTo(JOB_ID);
@@ -375,7 +375,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             }
 
             when(mockOscarJobManager.getAllJobs(any(LoggedInInfo.class))).thenReturn(List.of(stored));
-            try (Response readback = request().path("/jobs/all").get()) {
+            try (RestTestResponse readback = request().path("/jobs/all").get()) {
                 assertThat(readback.getStatus()).isEqualTo(200);
                 var listed = readback.readEntity(OscarJobResponse.class).getJobs();
                 assertThat(listed).singleElement().satisfies(job -> {
@@ -391,7 +391,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             OscarJob stored = persistedEdit(true);
             try (var scheduler = mockStatic(OscarJobUtils.class)) {
                 scheduler.when(() -> OscarJobUtils.scheduleJob(stored)).thenReturn(activated);
-                try (Response response = post(true)) {
+                try (RestTestResponse response = post(true)) {
                     assertThat(response.getStatus()).isEqualTo(200);
                     assertThat(response.readEntity(JsonNode.class).path("scheduleActivation").asText())
                         .isEqualTo(activated ? "ACTIVE" : "FAILED");
@@ -413,7 +413,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getCurrentlyAvaliableJobTypes())
                 .thenReturn(List.of(testType));
 
-            Response response = request().path("/jobs/types/current").get();
+            RestTestResponse response = request().path("/jobs/types/current").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             OscarJobTypeResponse body = response.readEntity(OscarJobTypeResponse.class);
@@ -426,7 +426,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getCurrentlyAvaliableJobTypes())
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/jobs/types/current").get();
+            RestTestResponse response = request().path("/jobs/types/current").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             OscarJobTypeResponse body = response.readEntity(OscarJobTypeResponse.class);
@@ -448,7 +448,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             job.setCronExpression("0 */5 * * * *");
             when(mockOscarJobManager.getAllJobs(any(LoggedInInfo.class))).thenReturn(List.of(job));
 
-            try (Response response = request().path("/jobs/all").get()) {
+            try (RestTestResponse response = request().path("/jobs/all").get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var listed = response.readEntity(OscarJobResponse.class).getJobs();
                 assertThat(listed).singleElement()
@@ -464,7 +464,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getAllJobs(any(LoggedInInfo.class)))
                 .thenReturn(List.of(testJob));
 
-            Response response = request().path("/jobs/all").get();
+            RestTestResponse response = request().path("/jobs/all").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             OscarJobResponse body = response.readEntity(OscarJobResponse.class);
@@ -477,7 +477,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getAllJobs(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/jobs/all").get();
+            RestTestResponse response = request().path("/jobs/all").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             OscarJobResponse body = response.readEntity(OscarJobResponse.class);
@@ -498,7 +498,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             when(mockOscarJobManager.getJob(any(LoggedInInfo.class), eq(5)))
                 .thenReturn(testJob);
 
-            Response response = request().path("/jobs/job/5").get();
+            RestTestResponse response = request().path("/jobs/job/5").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             OscarJobResponse body = response.readEntity(OscarJobResponse.class);
@@ -528,8 +528,8 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
     @DisplayName("POST /jobs/saveCrontabExpression")
     class SaveCrontabExpression {
 
-        private Form everyPartExcept(String part, String... values) {
-            Form form = new Form().param("scheduleJobId", "5");
+        private RestTestForm everyPartExcept(String part, String... values) {
+            RestTestForm form = new RestTestForm().param("scheduleJobId", "5");
             for (String name : List.of("minute", "hour", "day", "month", "weekday")) {
                 form.param(name + "_chooser", name.equals(part) ? "1" : "0");
             }
@@ -539,7 +539,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             return form;
         }
 
-        private Response post(Form form) {
+        private RestTestResponse post(RestTestForm form) {
             return request().path("/jobs/saveCrontabExpression")
                 .type(MediaType.APPLICATION_FORM_URLENCODED)
                 .post(form);
@@ -548,7 +548,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         @Test
         void shouldReturnNotFoundWithoutUpdating_whenTheScheduleJobIsMissing() {
             try (var scheduler = mockStatic(OscarJobUtils.class);
-                    Response response = post(everyPartExcept("minute", "15"))) {
+                    RestTestResponse response = post(everyPartExcept("minute", "15"))) {
                 assertThat(response.getStatus()).isEqualTo(404);
                 verify(mockOscarJobManager, never()).updateJob(any(LoggedInInfo.class), any(OscarJob.class));
                 scheduler.verifyNoInteractions();
@@ -563,7 +563,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
             job.setEnabled(false);
             when(mockOscarJobManager.getJob(any(LoggedInInfo.class), eq(5))).thenReturn(job);
 
-            Response response = post(everyPartExcept("minute", "15", "45"));
+            RestTestResponse response = post(everyPartExcept("minute", "15", "45"));
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(JsonNode.class).get("scheduleActivation").asText()).isEqualTo("DISABLED");
@@ -585,7 +585,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
                 } else {
                     schedule.thenReturn("active".equals(outcome));
                 }
-                Response response = post(everyPartExcept("minute", "15"));
+                RestTestResponse response = post(everyPartExcept("minute", "15"));
 
                 assertThat(response.getStatus()).isEqualTo(200);
                 JsonNode json = response.readEntity(JsonNode.class);
@@ -599,11 +599,11 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should refuse a request that omits a chooser instead of widening it to every")
         void shouldRefuseWithoutSaving_whenChooserIsMissing() {
-            Form form = new Form().param("scheduleJobId", "5")
+            RestTestForm form = new RestTestForm().param("scheduleJobId", "5")
                 .param("minute_chooser", "1").param("minute", "15")
                 .param("hour_chooser", "0").param("day_chooser", "0").param("month_chooser", "0");
 
-            Response response = post(form);
+            RestTestResponse response = post(form);
 
             // The service returns null for a refused schedule, which JAX-RS answers as 204.
             assertThat(response.getStatus()).isEqualTo(204);
@@ -613,7 +613,7 @@ class OscarJobServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should refuse a chosen part with no values without saving or failing")
         void shouldRefuseWithoutSaving_whenChosenPartHasNoValues() {
-            Response response = post(everyPartExcept("minute"));
+            RestTestResponse response = post(everyPartExcept("minute"));
 
             // The service returns null for a refused schedule, which JAX-RS answers as 204.
             assertThat(response.getStatus()).isEqualTo(204);

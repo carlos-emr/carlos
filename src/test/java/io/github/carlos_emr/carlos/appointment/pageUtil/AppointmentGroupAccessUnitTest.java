@@ -36,7 +36,7 @@ class AppointmentGroupAccessUnitTest {
         when(db.findForUpdate(Integer.valueOf(7))).thenReturn(new Appointment());
         when(db.findForUpdate(Integer.valueOf(8))).thenReturn(stored);
         when(policy.hasPrivilege(actor, "_appointment", "d", "42")).thenReturn(true);
-        assertThrows(jakarta.ws.rs.ForbiddenException.class,
+        assertThrows(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class,
                 () -> AppointmentGroupAccess.requireSelection(request, actor, policy, db, schedules));
         var order = inOrder(db);
         order.verify(db).findForUpdate(Integer.valueOf(7));
@@ -46,7 +46,7 @@ class AppointmentGroupAccessUnitTest {
 
         request.setParameter("groupappt", "Add Group Appointment");
         request.setParameter("demographic_no", "43");
-        assertThrows(jakarta.ws.rs.ForbiddenException.class,
+        assertThrows(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class,
                 () -> AppointmentGroupAccess.requireSelection(request, actor, policy, db, schedules));
     }
 

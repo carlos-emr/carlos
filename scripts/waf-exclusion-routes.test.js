@@ -20,7 +20,7 @@ const path = require('node:path');
  *
  * WHAT COUNTS AS RESOLVED. The exclusion's route, as the front door would deliver it
  * (/carlos/<route>, the context path stripped), must be one of:
- *   - for `/ws` and `/ws/*`: a registered Jersey resource `@Path` HTTP endpoint or
+ *   - for `/ws` and `/ws/*`: a registered Spring WebMVC REST resource endpoint or
  *     a Metro SOAP endpoint with an exact mapping in web.xml;
  *   - otherwise, a Struts action: an <action name="..."> in a
  *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
@@ -460,21 +460,111 @@ function parseHeaderTokens(header, stopAtMethodParams) {
   return { annotations, nonAnnotationText, foundParams };
 }
 
-function extractStringAnnotationValue(rawArgs, label) {
-  const m = /^\s*(?:value\s*=\s*)?"((?:\\.|[^"\\])*)"\s*$/.exec(rawArgs || '');
-  assert.ok(m, `Unsupported ${label} expression in route catalogue: (${rawArgs ?? ''})`);
-  return unescapeJavaStringLiteral(m[1]);
+function splitTopLevelAnnotationArgs(rawArgs) {
+  const parts = [];
+  if (!rawArgs) return parts;
+  let start = 0;
+  let braceDepth = 0;
+  let parenDepth = 0;
+  let i = 0;
+  while (i < rawArgs.length) {
+    const litEnd = skipJavaLiteral(rawArgs, i);
+    if (litEnd > i) {
+      i = litEnd;
+      continue;
+    }
+    const ch = rawArgs[i];
+    if (ch === '{') braceDepth += 1;
+    else if (ch === '}' && braceDepth > 0) braceDepth -= 1;
+    else if (ch === '(') parenDepth += 1;
+    else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+    else if (ch === ',' && braceDepth === 0 && parenDepth === 0) {
+      parts.push(rawArgs.slice(start, i));
+      start = i + 1;
+    }
+    i += 1;
+  }
+  const tail = rawArgs.slice(start);
+  if (tail.trim()) parts.push(tail);
+  return parts;
 }
 
-function extractPathFromAnnotations(annotations) {
-  const pathAnn = annotations.find((a) => a.name === 'Path' || a.name === 'jakarta.ws.rs.Path');
-  if (!pathAnn) return null;
-  return extractStringAnnotationValue(pathAnn.rawArgs, '@Path');
+function extractStringLiteralsExpression(expr, label) {
+  const trimmed = (expr || '').trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    const inner = trimmed.slice(1, -1).trim();
+    if (!inner) return [''];
+    return splitTopLevelAnnotationArgs(inner).map((item) => {
+      const m = /^"((?:\\.|[^"\\])*)"$/.exec(item.trim());
+      assert.ok(m, `Unsupported ${label} array element in route catalogue: (${item.trim()})`);
+      return unescapeJavaStringLiteral(m[1]);
+    });
+  }
+  const m = /^"((?:\\.|[^"\\])*)"$/.exec(trimmed);
+  assert.ok(m, `Unsupported ${label} expression in route catalogue: (${trimmed})`);
+  return [unescapeJavaStringLiteral(m[1])];
+}
+
+function extractMappingPathsFromArgs(rawArgs, label) {
+  if (rawArgs === null || rawArgs === undefined || rawArgs.trim() === '') return [''];
+  for (const part of splitTopLevelAnnotationArgs(rawArgs)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const named = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/.exec(trimmed);
+    if (named) {
+      if (named[1] === 'value' || named[1] === 'path') {
+        return extractStringLiteralsExpression(named[2], label);
+      }
+      continue;
+    }
+    return extractStringLiteralsExpression(trimmed, label);
+  }
+  return [''];
+}
+
+function extractRequestMappingMethods(rawArgs) {
+  if (!rawArgs) return [];
+  for (const part of splitTopLevelAnnotationArgs(rawArgs)) {
+    const named = /^method\s*=\s*([\s\S]+)$/.exec(part.trim());
+    if (!named) continue;
+    const methods = [];
+    for (const m of named[1].matchAll(/(?:org\.springframework\.web\.bind\.annotation\.)?RequestMethod\.(GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH)\b/g)) {
+      methods.push(m[1]);
+    }
+    return methods;
+  }
+  return [];
+}
+
+const SPRING_SHORTCUT_METHODS = new Map([
+  ['GetMapping', 'GET'],
+  ['PostMapping', 'POST'],
+  ['PutMapping', 'PUT'],
+  ['DeleteMapping', 'DELETE'],
+  ['PatchMapping', 'PATCH'],
+]);
+
+function simpleAnnotationName(name) {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot + 1) : name;
+}
+
+function isSpringMappingAnnotation(name) {
+  return /^(?:org\.springframework\.web\.bind\.annotation\.)?(?:RequestMapping|GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping)$/.test(name);
+}
+
+function extractClassPathsFromAnnotations(annotations) {
+  const reqMap = annotations.find((a) => /^(?:org\.springframework\.web\.bind\.annotation\.)?RequestMapping$/.test(a.name));
+  if (!reqMap) return null;
+  return extractMappingPathsFromArgs(reqMap.rawArgs, '@RequestMapping');
 }
 
 function extractPathAnnotation(text) {
   const parsed = parseHeaderTokens(text, false);
-  return parsed ? extractPathFromAnnotations(parsed.annotations) : null;
+  if (!parsed) return null;
+  const mapping = parsed.annotations.find((a) => isSpringMappingAnnotation(a.name));
+  if (!mapping) return null;
+  return extractMappingPathsFromArgs(mapping.rawArgs, `@${simpleAnnotationName(mapping.name)}`)[0];
 }
 
 function parseJavaTopLevelUnit(commentStrippedSrc) {
@@ -687,35 +777,46 @@ function registeredServiceRoutes() {
 function extractJaxrsRoutesFromJavaSource(rawSource, buses, relativeFile) {
   const routes = [];
   const unit = parseJavaTopLevelUnit(stripJavaComments(rawSource));
-  assert.ok(unit, `No class declaration found in JAX-RS service file ${relativeFile}`);
-  const rawClassPath = extractPathFromAnnotations(unit.classAnnotations);
-  const classPath = rawClassPath ? rawClassPath.replace(/^\/+|\/+$/g, '') : '';
+  assert.ok(unit, `No class declaration found in REST service file ${relativeFile}`);
+  const rawClassPaths = extractClassPathsFromAnnotations(unit.classAnnotations);
+  const classPaths = rawClassPaths === null
+    ? ['']
+    : rawClassPaths.map((p) => p.replace(/^\/+|\/+$/g, ''));
   for (const annotations of extractAnnotatedPublicMethods(unit.classBodyFromOpenBrace)) {
-    const verb = annotations.find((a) => /^(?:jakarta\.ws\.rs\.)?(?:GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH)$/.test(a.name));
-    if (!verb) continue;
-    const methodPath = extractPathFromAnnotations(annotations) ?? '';
-    if (!methodPath && rawClassPath === null) continue;
-    const method = verb.name.split('.').at(-1);
-    const cleanMethod = methodPath.replace(/^\/+|\/+$/g, '');
-    const joined = [classPath, cleanMethod].filter(Boolean).join('/');
-    const templateRegex = jaxrsTemplateToRegex(joined);
-    const routeSegments = splitJaxrsSegments(joined);
-    for (const bus of buses) {
-      const busSegments = bus.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-      const allSegments = [...busSegments, ...routeSegments];
-      const prefixPatterns = [];
-      for (let k = 1; k <= allSegments.length; k += 1) {
-        const prefixRegex = allSegments.slice(0, k).map(jaxrsTemplateToRegex).join('/');
-        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository JAX-RS @Path literals with literal metacharacters escaped in jaxrsTemplateToRegex
-        prefixPatterns.push(new RegExp(`^/${prefixRegex}$`));
+    const mapping = annotations.find((a) => isSpringMappingAnnotation(a.name));
+    if (!mapping) continue;
+    const shortName = simpleAnnotationName(mapping.name);
+    const shortcut = SPRING_SHORTCUT_METHODS.get(shortName);
+    const methods = shortcut ? [shortcut] : extractRequestMappingMethods(mapping.rawArgs);
+    if (!methods.length) continue;
+    const methodPaths = extractMappingPathsFromArgs(mapping.rawArgs, `@${shortName}`);
+    for (const rawMethodPath of methodPaths) {
+      if (!rawMethodPath && rawClassPaths === null) continue;
+      const cleanMethod = rawMethodPath.replace(/^\/+|\/+$/g, '');
+      for (const classPath of classPaths) {
+        const joined = [classPath, cleanMethod].filter(Boolean).join('/');
+        const templateRegex = jaxrsTemplateToRegex(joined);
+        const routeSegments = splitJaxrsSegments(joined);
+        for (const method of methods) {
+          for (const bus of buses) {
+            const busSegments = bus.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+            const allSegments = [...busSegments, ...routeSegments];
+            const prefixPatterns = [];
+            for (let k = 1; k <= allSegments.length; k += 1) {
+              const prefixRegex = allSegments.slice(0, k).map(jaxrsTemplateToRegex).join('/');
+              // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository Spring WebMVC mapping literals with literal metacharacters escaped in jaxrsTemplateToRegex
+              prefixPatterns.push(new RegExp(`^/${prefixRegex}$`));
+            }
+            const fullRoute = joined ? `${bus}/${joined}` : bus;
+            routes.push({
+              // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository Spring WebMVC mapping literals with literal metacharacters escaped in jaxrsTemplateToRegex
+              pattern: new RegExp(`^${bus}${templateRegex ? `/${templateRegex}` : ''}$`),
+              method, prefixPatterns,
+              via: `${fullRoute} (${relativeFile})`,
+            });
+          }
+        }
       }
-      const fullRoute = joined ? `${bus}/${joined}` : bus;
-      routes.push({
-        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository JAX-RS @Path literals with literal metacharacters escaped in jaxrsTemplateToRegex
-        pattern: new RegExp(`^${bus}${templateRegex ? `/${templateRegex}` : ''}$`),
-        method, prefixPatterns,
-        via: `${fullRoute} (${relativeFile})`,
-      });
     }
   }
   return routes;
@@ -948,7 +1049,7 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
     () => jaxrsRoutes(new Map([['io.github.carlos_emr.carlos.nonexistent.MissingResource', new Set(['/ws/services'])]])),
     /not found on disk/,
   );
-  const rawEscapedPath = extractPathAnnotation('@jakarta.ws.rs.Path("/eform/{dataId: \\\\d+}/json")');
+  const rawEscapedPath = extractPathAnnotation('@org.springframework.web.bind.annotation.RequestMapping("/eform/{dataId: \\\\d+}/json")');
   assert.equal(rawEscapedPath, '/eform/{dataId: \\d+}/json');
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- regression assertion over fixed test template string
   const numericTemplate = new RegExp(`^/ws/services/${jaxrsTemplateToRegex(rawEscapedPath)}$`);
@@ -957,18 +1058,17 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.equal(numericTemplate.test('/ws/services/eform/\\d+/json'), false);
   const syntheticSource = [
     'package demo;',
-    '@SuppressFBWarnings(value = "IMC", justification = "resource class has no state; @POST/@Path handled below")',
+    '@SuppressFBWarnings(value = "IMC", justification = "resource class has no state; @PostMapping handled below")',
     '@org.springframework.stereotype.Component',
-    '@jakarta.ws.rs.Path("/qual")',
-    '@jakarta.ws.rs.Produces("application/json;charset=UTF-8")',
+    '@org.springframework.web.bind.annotation.RequestMapping(value = "/qual", produces = "application/json;charset=UTF-8")',
     'public class QualifiedService {',
     '  public QualifiedService() {}',
-    '  @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "validated in @POST @Path handler; see docs")',
+    '  @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "validated in @PostMapping handler; see docs")',
     '  public String helper(String x) { return x; }',
-    '  @jakarta.ws.rs.POST @jakarta.ws.rs.Path("/protectedOnly") protected String hiddenProtected() { return ""; }',
-    '  @jakarta.ws.rs.POST @jakarta.ws.rs.Path("/staticOnly") public static String hiddenStatic() { return ""; }',
-    '  @jakarta.ws.rs.Path("/verbless") public Object subResource() { return null; }',
-    '  public/*c*/@jakarta.ws.rs.POST/*c*/@jakarta.ws.rs.Path("/items/{id: \\\\d+}")',
+    '  @org.springframework.web.bind.annotation.PostMapping("/protectedOnly") protected String hiddenProtected() { return ""; }',
+    '  @org.springframework.web.bind.annotation.PostMapping("/staticOnly") public static String hiddenStatic() { return ""; }',
+    '  @org.springframework.web.bind.annotation.RequestMapping("/verbless") public Object subResource() { return null; }',
+    '  public/*c*/@org.springframework.web.bind.annotation.PostMapping(value = "/items/{id: \\\\d+}")',
     '  final @Nullable java.util.List<@NonNull String> save(String x) { return java.util.List.of(); }',
     '}',
   ].join('\n');
@@ -986,12 +1086,12 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.equal(resolveRoute('/ws/services/items/99', synthetic), null);
   const deadClassRoutes = extractJaxrsRoutesFromJavaSource([
     'package demo;',
-    '@Path("/deadOnly")',
+    '@RequestMapping("/deadOnly")',
     'public class DeadOnlyService {',
-    '  // @GET public void gone() {}',
+    '  // @GetMapping public void gone() {}',
     '}',
   ].join('\n'), ['/ws/services'], 'DeadOnlyService.java');
-  assert.equal(deadClassRoutes.length, 0, 'a @Path class with zero active HTTP verb methods must expose zero routes');
+  assert.equal(deadClassRoutes.length, 0, 'a @RequestMapping class with zero active HTTP verb methods must expose zero routes');
 });
 
 test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFixes', () => {
@@ -1136,7 +1236,7 @@ test('shouldIgnoreCommentedActions_whenReadingStrutsConfiguration', () => {
 
 test('shouldRequireMatchingVerb_whenResolvingMethodScopedEformRoutes', () => {
   const jaxrs = extractJaxrsRoutesFromJavaSource(
-    '@Path("/eform") public class Template { @PATCH @Path("/json") public void update() {} }',
+    '@RequestMapping("/eform") public class Template { @PatchMapping("/json") public void update() {} }',
     ['/ws/rs', '/ws/services'], 'Template.java',
   );
   for (const bus of ['/ws/rs', '/ws/services']) {
@@ -1148,8 +1248,8 @@ test('shouldRequireMatchingVerb_whenResolvingMethodScopedEformRoutes', () => {
 
   const instance = allRules().find((rule) => rule.id === '1076');
   const getOnly = extractJaxrsRoutesFromJavaSource(
-    '@Path("/eform") public class Instance { @GET @Path("/instance/{fdid}") public void read() {} '
-    + '@PUT @Path("/moved/{fdid}") public void reviseEFormInstance() {} }',
+    '@RequestMapping("/eform") public class Instance { @GetMapping("/instance/{fdid}") public void read() {} '
+    + '@PutMapping("/moved/{fdid}") public void reviseEFormInstance() {} }',
     ['/ws/rs', '/ws/services'], 'Instance.java',
   );
   for (const bus of ['ws/rs', 'ws/services']) {

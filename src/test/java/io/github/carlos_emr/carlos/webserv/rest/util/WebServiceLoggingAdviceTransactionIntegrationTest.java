@@ -42,8 +42,8 @@ import java.util.List;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceException;
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -296,13 +296,13 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
     }
 
     private int getMyTicklers() {
-        try (Response response = request().path("/tickler/mine").get()) {
+        try (RestTestResponse response = request().path("/tickler/mine").get()) {
             return response.getStatus();
         }
     }
 
     private int completeTickler() {
-        try (Response response = request().path("/tickler/complete").post(Entity.json("{\"ticklers\":[7]}"))) {
+        try (RestTestResponse response = request().path("/tickler/complete").post(RestTestEntity.json("{\"ticklers\":[7]}"))) {
             return response.getStatus();
         }
     }
@@ -334,7 +334,7 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
         mockServletRequest.addParameter("page", "1");
         mockServletRequest.addParameter("demographicNo", "42");
 
-        try (Response response = request().path("/tickler/ticklers").get()) {
+        try (RestTestResponse response = request().path("/tickler/ticklers").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
 

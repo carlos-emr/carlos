@@ -32,16 +32,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -70,12 +60,22 @@ import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormReportToolTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MenuItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-@Path("/reporting/")
 @Component
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/reporting", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class ReportingService extends AbstractServiceImpl {
     private static Logger logger = MiscUtils.getLogger();
 
@@ -112,9 +112,7 @@ public class ReportingService extends AbstractServiceImpl {
     private static final String SECOBJ_EFORM_REPORT_TOOL = "_admin.eformreporttool";
     private static final String SECOBJ_PREVENTION = "_prevention";
 
-    @GET
-    @Path("/demographicSets/list")
-    @Produces("application/json")
+    @GetMapping(value = "/demographicSets/list", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<String> listDemographicSets() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
@@ -136,13 +134,11 @@ public class ReportingService extends AbstractServiceImpl {
      * @param name the patient-set name
      * @return the permitted rows and their count
      */
-    @GET
-    @Path("/demographicSets/demographicSet/{name}")
-    @Produces("application/json")
+    @GetMapping(value = "/demographicSets/demographicSet/{name}", produces = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional(readOnly = true,
             propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public AbstractSearchResponse<DemographicSets> getDemographicSetByName(@PathParam("name") String name) {
+    public AbstractSearchResponse<DemographicSets> getDemographicSetByName(@PathVariable("name") String name) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
         }
@@ -159,18 +155,17 @@ public class ReportingService extends AbstractServiceImpl {
      * @param name the patient-set name; missing or empty answers 400
      * @return the permitted rows and their count
      */
-    @GET
-    @Path("/demographicSets/demographicSet")
-    @Produces("application/json")
+    @GetMapping(value = "/demographicSets/demographicSet", produces = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional(readOnly = true,
             propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public AbstractSearchResponse<DemographicSets> getDemographicSetByQueryName(@QueryParam("name") String name) {
+    public AbstractSearchResponse<DemographicSets> getDemographicSetByQueryName(
+            @RequestParam(value = "name", required = false) String name) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
         }
         if (name == null || name.isEmpty()) {
-            throw new BadRequestException("name is required");
+            throw new RestBadRequestException("name is required");
         }
         return demographicSetResponse(name);
     }
@@ -185,16 +180,15 @@ public class ReportingService extends AbstractServiceImpl {
         return (response);
     }
 
-    @POST
-    @Path("/demographicSets/patientList")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/demographicSets/patientList",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     // Name enrichment may synchronously audit a health-care-team lookup when
     // the patient has no MRP. Keep that audit in this request's transaction.
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class,
             propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public PatientListApptBean getAsPatientList(JsonNode json) {
+    public PatientListApptBean getAsPatientList(@RequestBody(required = false) JsonNode json) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
         }
@@ -227,9 +221,7 @@ public class ReportingService extends AbstractServiceImpl {
      *
      * @return
      */
-    @GET
-    @Path("/eformReportTool/list")
-    @Produces("application/json")
+    @GetMapping(value = "/eformReportTool/list", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<EFormReportToolTo1> eformReportToolList() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_EFORM_REPORT_TOOL, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_EFORM_REPORT_TOOL + ")");
@@ -248,11 +240,10 @@ public class ReportingService extends AbstractServiceImpl {
     }
 
 
-    @POST
-    @Path("/eformReportTool/add")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> addEFormReportTool(EFormReportToolTo1 json) {
+    @PostMapping(value = "/eformReportTool/add",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> addEFormReportTool(@RequestBody(required = false) EFormReportToolTo1 json) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_EFORM_REPORT_TOOL, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
@@ -272,11 +263,10 @@ public class ReportingService extends AbstractServiceImpl {
         return RestResponse.successResponse(null);
     }
 
-    @POST
-    @Path("/eformReportTool/populate")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> populateEFormReportTool(EFormReportToolTo1 json) {
+    @PostMapping(value = "/eformReportTool/populate",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> populateEFormReportTool(@RequestBody(required = false) EFormReportToolTo1 json) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_EFORM_REPORT_TOOL, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
@@ -287,11 +277,10 @@ public class ReportingService extends AbstractServiceImpl {
     }
 
 
-    @POST
-    @Path("/eformReportTool/remove")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> removeEFormReportTool(EFormReportToolTo1 json) {
+    @PostMapping(value = "/eformReportTool/remove",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> removeEFormReportTool(@RequestBody(required = false) EFormReportToolTo1 json) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_EFORM_REPORT_TOOL, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
@@ -301,11 +290,10 @@ public class ReportingService extends AbstractServiceImpl {
         return RestResponse.successResponse(null);
     }
 
-    @POST
-    @Path("/eformReportTool/markLatest")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> markLatestEFormReportTool(EFormReportToolTo1 json) {
+    @PostMapping(value = "/eformReportTool/markLatest",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> markLatestEFormReportTool(@RequestBody(required = false) EFormReportToolTo1 json) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_EFORM_REPORT_TOOL, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
@@ -316,11 +304,10 @@ public class ReportingService extends AbstractServiceImpl {
     }
 
 
-    @POST
-    @Path("/preventionReport/saveNew")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> saveNewPreventionReport(PreventionSearchTo1 preventionSearch) {
+    @PostMapping(value = "/preventionReport/saveNew",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> saveNewPreventionReport(@RequestBody(required = false) PreventionSearchTo1 preventionSearch) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
@@ -349,10 +336,9 @@ public class ReportingService extends AbstractServiceImpl {
         }
     }
 
-    @GET
-    @Path("/preventionReport/getList")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @GetMapping(value = "/preventionReport/getList",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public List<MenuItemTo1> getPreventionReports() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_PREVENTION + ")");
@@ -379,20 +365,20 @@ public class ReportingService extends AbstractServiceImpl {
         try {
             return new ReportBuilder().runReport(loggedInInfo, providerNo, search);
         } catch (io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException review) {
-            throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.status(409)
-                    .type(jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE)
-                    .entity("Prevention timing requires review before this report can run.").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Prevention timing requires review before this report can run."));
         }
     }
 
-    @POST
-    @Path("/preventionReport/runReport/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public jakarta.ws.rs.core.Response runPreventionReport(@PathParam("id") Integer id, JsonNode jSONObject) { // will need to change providers to an ojbect
+    @PostMapping(value = "/preventionReport/runReport/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> runPreventionReport(@PathVariable("id") Integer id,
+            @RequestBody(required = false) JsonNode jSONObject) { // will need to change providers to an ojbect
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "r", null)) {
-            return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.FORBIDDEN)
-                    .entity("{\"Error\":\"Access Denied\"}").build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("{\"Error\":\"Access Denied\"}");
         }
         Report report = null;
         //Next thing to do is to save the JSON object to the database
@@ -405,8 +391,8 @@ public class ReportingService extends AbstractServiceImpl {
         PreventionReport pr = preventionReportDao.find(id);
         if (pr == null) {
             logger.warn("Prevention report not found id={}", id);
-            return jakarta.ws.rs.core.Response.status(404)
-                    .entity("{\"Error\":\"Prevention report not found\"}").build();
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("{\"Error\":\"Prevention report not found\"}");
         }
         ObjectMapper mapper = OBJECT_MAPPER;
         try {
@@ -420,44 +406,44 @@ public class ReportingService extends AbstractServiceImpl {
             if (!pr.isActive()) {
                 report.setActive(false);
             }
-        } catch (jakarta.ws.rs.WebApplicationException response) {
+        } catch (RestHttpException response) {
             throw response;
         } catch (Exception e) {
             logger.error("Error running prevention report id={} trace={}", id,
                     io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
-            return jakarta.ws.rs.core.Response.status(500).entity("{\"Error\":\"Error building report\"}").build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("{\"Error\":\"Error building report\"}");
         }
 
         if (report == null) {
             logger.warn("Prevention report build returned no result id={}", id);
-            return jakarta.ws.rs.core.Response.status(500)
-                    .entity("{\"Error\":\"Error building report\"}").build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("{\"Error\":\"Error building report\"}");
         }
-        return jakarta.ws.rs.core.Response.ok(report).build();
+        return ResponseEntity.ok(report);
     }
 
-    @POST
-    @Path("/preventionReport/getReport/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public jakarta.ws.rs.core.Response getPreventionReport(@PathParam("id") Integer id, JsonNode jSONObject) { // will need to change providers to an ojbect
+    @PostMapping(value = "/preventionReport/getReport/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> getPreventionReport(@PathVariable("id") Integer id,
+            @RequestBody(required = false) JsonNode jSONObject) { // will need to change providers to an ojbect
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "r", null)) {
-            return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.FORBIDDEN)
-                    .entity("{\"Error\":\"Access Denied\"}").build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("{\"Error\":\"Access Denied\"}");
         }
         PreventionReport pr = preventionReportDao.find(id);
         if (pr == null) {
             logger.warn("Prevention report not found id={}", id);
-            return jakarta.ws.rs.core.Response.status(404)
-                    .entity("{\"Error\":\"Prevention report not found\"}").build();
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("{\"Error\":\"Prevention report not found\"}");
         }
         // json is a nullable column; readValue((String) null, ...) throws an unchecked
         // IllegalArgumentException that the narrow catch below would NOT handle, so guard it here.
         String reportJson = pr.getJson();
         if (reportJson == null) {
             logger.warn("Prevention report has no JSON payload id={}", id);
-            return jakarta.ws.rs.core.Response.status(500)
-                    .entity("{\"Error\":\"Error get Search Config\"}").build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("{\"Error\":\"Error get Search Config\"}");
         }
         ObjectMapper mapper = OBJECT_MAPPER;
         try {
@@ -465,7 +451,7 @@ public class ReportingService extends AbstractServiceImpl {
                 logger.debug("Loaded prevention report id={} jsonLength={}", id, reportJson.length());
             }
             PreventionSearchTo1 preventionSearchTo1 = mapper.readValue(reportJson, PreventionSearchTo1.class);
-            return jakarta.ws.rs.core.Response.ok(preventionSearchTo1).build();
+            return ResponseEntity.ok(preventionSearchTo1);
         } catch (JsonProcessingException e) {
             // Intentionally narrower than runPreventionReport's catch(Exception): the only
             // non-Jackson failure here (null JSON) is guarded above, and readValue(String, Class)
@@ -475,28 +461,27 @@ public class ReportingService extends AbstractServiceImpl {
                     io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
         }
 
-        return jakarta.ws.rs.core.Response.status(500).entity("{\"Error\":\"Error get Search Config\"}").build();
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("{\"Error\":\"Error get Search Config\"}");
     }
 
-    @POST
-    @Path("/preventionReport/dectivateReport/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public jakarta.ws.rs.core.Response getPreventionReport(@PathParam("id") Integer id) { // will need to change providers to an ojbect
+    @PostMapping(value = "/preventionReport/dectivateReport/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> getPreventionReport(@PathVariable("id") Integer id) { // will need to change providers to an ojbect
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "w", null)) {
-            return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.FORBIDDEN)
-                    .entity("{\"Error\":\"Access Denied\"}").build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("{\"Error\":\"Access Denied\"}");
         }
         PreventionReport pr = preventionReportDao.find(id);
         if (pr == null) {
             logger.warn("Prevention report not found id={}", id);
-            return jakarta.ws.rs.core.Response.status(404)
-                    .entity("{\"Error\":\"Prevention report not found\"}").build();
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("{\"Error\":\"Prevention report not found\"}");
         }
         pr.setActive(false);
         preventionReportDao.merge(pr);
 
-        return jakarta.ws.rs.core.Response.ok("{\"Message\":\"report deactivated\"}").build();
+        return ResponseEntity.ok("{\"Message\":\"report deactivated\"}");
     }
 
 

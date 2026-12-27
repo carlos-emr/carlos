@@ -34,10 +34,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -51,10 +47,17 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DxQuickList;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.IssueTo1;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.log.LogAction;
 
-@Path("/dxRegisty")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/dxRegisty", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class DiseaseRegistryService extends AbstractServiceImpl {
 
     @Autowired
@@ -71,9 +74,7 @@ public class DiseaseRegistryService extends AbstractServiceImpl {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
-    @GET
-    @Path("/quickLists")
-    @Produces("application/json")
+    @GetMapping(value = "/quickLists", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<DxQuickList> getQuickLists() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_newCasemgmt.DxRegistry", "r", null)) {
             throw new SecurityException("missing required sec object (_newCasemgmt.DxRegistry)");
@@ -108,11 +109,10 @@ public class DiseaseRegistryService extends AbstractServiceImpl {
         return returnQuickLists;
     }
 
-    @POST
-    @Path("/findLikeIssue")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public Response findLikeIssues(DiagnosisTo1 dx) {
+    @PostMapping(value = "/findLikeIssue",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<IssueTo1> findLikeIssues(@RequestBody(required = false) DiagnosisTo1 dx) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_newCasemgmt.DxRegistry", "r", null)) {
             throw new SecurityException("missing required sec object (_newCasemgmt.DxRegistry)");
         }
@@ -126,14 +126,14 @@ public class DiseaseRegistryService extends AbstractServiceImpl {
         returnIssue.setRole(issue.getRole());
         returnIssue.setUpdate_date(issue.getUpdate_date());
         returnIssue.setSortOrderId(issue.getSortOrderId());
-        return Response.ok(returnIssue).build();
+        return ResponseEntity.ok(returnIssue);
     }
 
-    @POST
-    @Path("/{demographicNo}/add")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public Response addToDiseaseRegistry(@PathParam("demographicNo") Integer demographicNo, IssueTo1 issue) {
+    @PostMapping(value = "/{demographicNo}/add",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> addToDiseaseRegistry(@PathVariable("demographicNo") Integer demographicNo,
+            @RequestBody(required = false) IssueTo1 issue) {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(getLoggedInInfo(), securityInfoManager, "_newCasemgmt.DxRegistry", "w", demographicNo);
         boolean activeEntryExists = dxresearchDao.activeEntryExists(demographicNo, issue.getType(), issue.getCode());
 
@@ -151,17 +151,17 @@ public class DiseaseRegistryService extends AbstractServiceImpl {
                             + io.github.carlos_emr.carlos.utility.LogSafe.sanitize(dx.getCodingSystem()));
         }
 
-        return Response.ok().build();
+        return ResponseEntity.ok().build();
     }
 
-    @GET
-    @Path("/getDiseaseRegistry")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public Response getDiseaseRegistry(@QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/getDiseaseRegistry",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<List<Dxresearch>> getDiseaseRegistry(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(getLoggedInInfo(), securityInfoManager, "_newCasemgmt.DxRegistry", "r", demographicNo);
         List<Dxresearch> dxresearchList = dxresearchDao.getByDemographicNo(demographicNo);
-        return Response.ok(dxresearchList).build();
+        return ResponseEntity.ok(dxresearchList);
     }
 
 }

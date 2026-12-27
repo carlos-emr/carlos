@@ -34,8 +34,8 @@ import java.util.Date;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import io.github.carlos_emr.carlos.test.base.RestTestClient;
 import org.junit.jupiter.api.AfterEach;
@@ -138,10 +138,10 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
         return updated;
     }
 
-    private Response post(String route, String editVersionField, String... modes) {
+    private RestTestResponse post(String route, String editVersionField, String... modes) {
         RestTestClient request = request().path(route);
         for (String mode : modes) request.header(HEADER, mode);
-        return request.post(Entity.json("{\"id\":42," + editVersionField + "\"status\":\"new\"}"));
+        return request.post(RestTestEntity.json("{\"id\":42," + editVersionField + "\"status\":\"new\"}"));
     }
 
     /** Each entry represents a separate header line, including duplicate values. */
@@ -159,7 +159,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     @MethodSource("invalidModeSelections")
     @DisplayName("an unknown, blank, combined or repeated mode is HTTP 400 before the update manager is called")
     void shouldRejectInvalidMode_beforeCallingTheUpdateManager(String route, String[] modes) {
-        try (Response response = post(route, "\"editVersion\":\"1000\",", modes)) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",", modes)) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(scheduleManager);
@@ -174,7 +174,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     @MethodSource("missingVersions")
     @DisplayName("guarded without an editVersion is HTTP 400 before the update manager is called")
     void shouldRequireEditVersion_whenModeIsGuarded(String route, String editVersionField) {
-        try (Response response = post(route, editVersionField, "guarded")) {
+        try (RestTestResponse response = post(route, editVersionField, "guarded")) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(scheduleManager);
@@ -193,7 +193,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
             int status, String code) {
         stubUpdate(route, "1000", reason);
 
-        try (Response response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
             assertThat(response.getStatus()).isEqualTo(status);
             assertThat(response.readEntity(Map.class).get("code")).isEqualTo(code);
         }
@@ -205,7 +205,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldUpdateWithVersion_whenModeIsGuarded(String route) {
         stubUpdate(route, "1000", null);
 
-        try (Response response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(SchedulingResponse.class).getAppointment().getEditVersion())
                     .isEqualTo("2000");
@@ -218,7 +218,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldIgnoreEchoedVersion_whenModeIsLegacyEcho(String route) {
         stubUpdate(route, null, null);
 
-        try (Response response = post(route, "\"editVersion\":\"stale-unaware-echo\",", "legacy-echo")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"stale-unaware-echo\",", "legacy-echo")) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(SchedulingResponse.class).getAppointment().getEditVersion())
                     .isEqualTo("2000");
@@ -232,7 +232,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldKeepTokenAwareBehaviour_whenHeaderIsAbsent(String route) {
         stubUpdate(route, "1000", null);
 
-        try (Response response = post(route, "\"editVersion\":\"1000\",")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",")) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
         verifyUpdate(route, "1000");
@@ -244,7 +244,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldKeepLastWriterWins_whenHeaderAndVersionAreAbsent(String route) {
         stubUpdate(route, null, null);
 
-        try (Response response = post(route, "")) {
+        try (RestTestResponse response = post(route, "")) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
         verifyUpdate(route, null);

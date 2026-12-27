@@ -32,18 +32,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
@@ -52,20 +40,30 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.PharmacyInfoConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PharmacyInfoTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Defines service contract for create/read/update/delete operations on pharmacies.
  * <p>
  * TODO: switch DAOs to PharmacyManager
  */
-@Path("/pharmacies/")
 @Component("pharmacyService")
-@Consumes(MediaType.APPLICATION_JSON)
 // XML stays first so a request without an explicit Accept keeps the representation the
 // XML-only AbstractServiceImpl contract gave legacy callers; JSON is negotiated, not default.
-@Produces({MediaType.APPLICATION_XML, MediaType.APPLICATION_JSON})
+@RequestMapping(value = "/pharmacies",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
 public class PharmacyService extends AbstractServiceImpl {
 
     /** Security object guarding pharmacy management, matching the Rx pharmacy actions. */
@@ -93,18 +91,19 @@ public class PharmacyService extends AbstractServiceImpl {
      * @param offset First record in the entire result set to be returned
      * @param limit  Maximum total number of records that should be returned
      * @return OscarSearchResponse&lt;PharmacyInfoTo1&gt; containing a page of records; status "1" is active and status "0" is inactive
-     * @throws BadRequestException if pagination is negative or the limit exceeds the DAO maximum
+     * @throws RestBadRequestException if pagination is negative or the limit exceeds the DAO maximum
      */
-    @GET
-    @Path("/")
-    public OscarSearchResponse<PharmacyInfoTo1> getPharmacies(@QueryParam("offset") Integer offset, @QueryParam("limit") Integer limit) {
+    @GetMapping
+    public OscarSearchResponse<PharmacyInfoTo1> getPharmacies(
+            @RequestParam(value = "offset", required = false) Integer offset,
+            @RequestParam(value = "limit", required = false) Integer limit) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
         // Reject client errors before the DAO can throw an uncaught select-limit exception.
         if ((offset != null && offset < 0)
                 || (limit != null && (limit < 0 || limit > AbstractDao.MAX_LIST_RETURN_SIZE))) {
-            throw new BadRequestException("Invalid pharmacy pagination");
+            throw new RestBadRequestException("Invalid pharmacy pagination");
         }
         OscarSearchResponse<PharmacyInfoTo1> result = new OscarSearchResponse<PharmacyInfoTo1>();
         result.getContent().addAll(converter.getAllAsTransferObjects(getLoggedInInfo(), pharmacyInfoDao.findAll(offset, limit)));
@@ -117,9 +116,8 @@ public class PharmacyService extends AbstractServiceImpl {
      * @param id Id of the pharmacy to be found
      * @return Returns the pharmacy or null if it can not be found
      */
-    @GET
-    @Path("/{pharmacyId}")
-    public PharmacyInfoTo1 getPharmacy(@PathParam("pharmacyId") Integer id) {
+    @GetMapping("/{pharmacyId}")
+    public PharmacyInfoTo1 getPharmacy(@PathVariable("pharmacyId") Integer id) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
@@ -132,10 +130,9 @@ public class PharmacyService extends AbstractServiceImpl {
      * @param pharmacyInfo Pharmacy info to be added
      * @return Returns the added pharmacy info
      */
-    @POST
-    @Path("/")
+    @PostMapping
     @Transactional
-    public PharmacyInfoTo1 addPharmacy(PharmacyInfoTo1 pharmacyInfo) {
+    public PharmacyInfoTo1 addPharmacy(@RequestBody(required = false) PharmacyInfoTo1 pharmacyInfo) {
         return savePharmacy(pharmacyInfo);
     }
 
@@ -145,10 +142,9 @@ public class PharmacyService extends AbstractServiceImpl {
      * @param pharmacyInfo Pharmacy info to be updated
      * @return Returns the updated pharmacy info
      */
-    @PUT
-    @Path("/")
+    @PutMapping
     @Transactional
-    public PharmacyInfoTo1 updatePharmacy(PharmacyInfoTo1 pharmacyInfo) {
+    public PharmacyInfoTo1 updatePharmacy(@RequestBody(required = false) PharmacyInfoTo1 pharmacyInfo) {
         return savePharmacy(pharmacyInfo);
     }
 
@@ -192,9 +188,8 @@ public class PharmacyService extends AbstractServiceImpl {
      * @param id ID of the pharmacy to be deleted
      * @return Returns the deleted pharmacy info
      */
-    @DELETE
-    @Path("/{pharmacyId}")
-    public PharmacyInfoTo1 removePharmacy(@PathParam("pharmacyId") Integer id) {
+    @DeleteMapping("/{pharmacyId}")
+    public PharmacyInfoTo1 removePharmacy(@PathVariable("pharmacyId") Integer id) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "w", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "w");
         }

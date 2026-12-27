@@ -24,20 +24,25 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import jakarta.ws.rs.core.MediaType;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
-import org.glassfish.jersey.server.model.Resource;
-import org.glassfish.jersey.server.model.ResourceMethod;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.objenesis.ObjenesisStd;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 
 /**
  * Guards every published REST and OAuth route across {@code jaxrServer}, {@code oauthEndpoints},
@@ -56,15 +61,40 @@ class RestPublishedRouteSnapshotUnitTest {
     @Test
     @DisplayName("should match the golden published route table for every surface and endpoint")
     void shouldMatchGoldenRouteTable_forAllPublishedSurfaces() throws Exception {
+        ObjenesisStd objenesis = new ObjenesisStd();
         List<String> actual = new ArrayList<>();
         for (String surface : SURFACES) {
+            List<Object> resources = new ArrayList<>();
             for (String className : RestConfiguration.classes(surface, "resources")) {
                 Class<?> type = Class.forName(className, false, getClass().getClassLoader());
-                Resource.Builder builder = Resource.builder(type);
-                if (Resource.getPath(type) == null) {
-                    builder.path("/");
+                resources.add(objenesis.newInstance(type));
+            }
+            RestApplication.Surface built = new RestApplication(resources, List.of(), List.of()).createSurface();
+            try {
+                for (Map.Entry<RequestMappingInfo, HandlerMethod> entry
+                        : built.handlerMapping().getHandlerMethods().entrySet()) {
+                    RequestMappingInfo info = entry.getKey();
+                    HandlerMethod handlerMethod = entry.getValue();
+                    Method handling = handlerMethod.getMethod();
+                    String consumes = formatMediaTypes(info.getConsumesCondition().getConsumableMediaTypes(), true);
+                    List<MediaType> declaredProduces =
+                            RestApplication.declaredProducesFor(handling, handlerMethod.getBeanType());
+                    Collection<MediaType> producesTypes = declaredProduces.isEmpty()
+                            ? info.getProducesCondition().getProducibleMediaTypes()
+                            : declaredProduces;
+                    String produces = formatMediaTypes(producesTypes, false);
+                    String handler = handling.getDeclaringClass().getSimpleName() + "." + handling.getName();
+                    String voidFlag = handling.getReturnType() == void.class ? "void" : "value";
+                    for (RequestMethod httpMethod : info.getMethodsCondition().getMethods()) {
+                        for (String rawPattern : info.getPatternValues()) {
+                            String path = normalizePath(rawPattern);
+                            actual.add(String.join(" | ", surface, httpMethod.name(), path,
+                                    "consumes=" + consumes, "produces=" + produces, handler, voidFlag));
+                        }
+                    }
                 }
-                collectRoutes(surface, "", builder.build(), actual);
+            } finally {
+                built.context().close();
             }
         }
         Collections.sort(actual);
@@ -85,40 +115,19 @@ class RestPublishedRouteSnapshotUnitTest {
         }
     }
 
-    private static void collectRoutes(String surface, String prefix, Resource resource, List<String> out) {
-        String path = joinPath(prefix, resource.getPath());
-        for (ResourceMethod method : resource.getResourceMethods()) {
-            String httpMethod = method.getHttpMethod();
-            if (httpMethod == null) {
-                continue;
-            }
-            String consumes = formatMediaTypes(method.getConsumedTypes(), true);
-            String produces = formatMediaTypes(method.getProducedTypes(), false);
-            var handling = method.getInvocable().getHandlingMethod();
-            String handler = handling.getDeclaringClass().getSimpleName() + "." + handling.getName();
-            String voidFlag = handling.getReturnType() == void.class ? "void" : "value";
-            out.add(String.join(" | ", surface, httpMethod, path, "consumes=" + consumes,
-                    "produces=" + produces, handler, voidFlag));
-        }
-        for (Resource child : resource.getChildResources()) {
-            collectRoutes(surface, path, child, out);
-        }
-    }
-
-    private static String joinPath(String prefix, String segment) {
-        String combined = (prefix == null ? "" : prefix) + "/" + (segment == null ? "" : segment);
-        String collapsed = combined.replaceAll("/+", "/");
+    private static String normalizePath(String raw) {
+        String collapsed = ("/" + (raw == null ? "" : raw)).replaceAll("/+", "/");
         if (collapsed.length() > 1 && collapsed.endsWith("/")) {
             collapsed = collapsed.substring(0, collapsed.length() - 1);
         }
         return collapsed.isEmpty() ? "/" : collapsed;
     }
 
-    private static String formatMediaTypes(List<MediaType> types, boolean sort) {
+    private static String formatMediaTypes(Collection<MediaType> types, boolean sort) {
         if (types == null || types.isEmpty()) {
             return "*/*";
         }
-        var formatted = types.stream()
+        List<String> formatted = types.stream()
                 .map(mt -> mt.getType() + "/" + mt.getSubtype())
                 .distinct()
                 .collect(Collectors.toCollection(ArrayList::new));

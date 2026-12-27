@@ -30,7 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.AllergyService;
 import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -84,8 +84,8 @@ class CdsCategoryProjectionBoundaryUnitTest {
         ReflectionTestUtils.setField(
                 service, "legacyProjection", new CdsLegacyProjectionService(records));
         ReflectionTestUtils.setField(service, "rxManager", rx);
-        var failure = assertThrows(WebApplicationException.class, () -> service.getAllDrugs(42));
-        assertEquals(409, failure.getResponse().getStatus());
+        var failure = assertThrows(RestHttpException.class, () -> service.getAllDrugs(42));
+        assertEquals(409, failure.getStatus());
         verifyNoInteractions(rx);
     }
 
@@ -129,8 +129,8 @@ class CdsCategoryProjectionBoundaryUnitTest {
                 service, "legacyProjection", new CdsLegacyProjectionService(records));
         var failure =
                 assertThrows(
-                        WebApplicationException.class,
+                        RestHttpException.class,
                         () -> service.getCurrentAllergiesWithPrecision(42));
-        assertEquals(409, failure.getResponse().getStatus());
+        assertEquals(409, failure.getStatus());
     }
 }

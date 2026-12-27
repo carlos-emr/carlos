@@ -41,20 +41,11 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.StreamingOutput;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingOutput;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
@@ -78,7 +69,16 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.EncounterTemplateTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MenuItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -86,9 +86,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 
-@Path("/recordUX/")
 @Component("recordUxService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/recordUX", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class RecordUxService extends AbstractServiceImpl {
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -132,10 +131,8 @@ public class RecordUxService extends AbstractServiceImpl {
      * ...
      **/
 
-    @GET
-    @Path("/{demographicNo}/recordMenu")
-    @Produces("application/json")
-    public List<MenuItemTo1> getRecordMenu(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/recordMenu", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<MenuItemTo1> getRecordMenu(@PathVariable("demographicNo") Integer demographicNo) {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(getLoggedInInfo(), securityInfoManager, demographicNo);
         logger.debug("Getting record menu");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
@@ -254,10 +251,9 @@ public class RecordUxService extends AbstractServiceImpl {
     }
 
     //This will be more dynamic in the future but will
-    @GET
-    @Path("/{demographicNo}/summary/{summaryName}") //@Path("/leftsideSummary")
-    @Produces("application/json")
-    public List<SummaryTo1> getSummary(@PathParam("demographicNo") Integer demographicNo, @PathParam("summaryName") String summaryName) {
+    @GetMapping(value = "/{demographicNo}/summary/{summaryName}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<SummaryTo1> getSummary(@PathVariable("demographicNo") Integer demographicNo,
+                                       @PathVariable("summaryName") String summaryName) {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(getLoggedInInfo(), securityInfoManager, demographicNo);
         LoggedInInfo loggedInInfo = getLoggedInInfo(); // LoggedInInfo.loggedInInfo.get();
         logger.debug("Getting record summary");
@@ -363,10 +359,9 @@ public class RecordUxService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/{demographicNo}/fullSummary/{summaryCode}")
-    @Produces("application/json")
-    public SummaryTo1 getFullSummmary(@PathParam("demographicNo") Integer demographicNo, @PathParam(value = "summaryCode") String summaryCode) {
+    @GetMapping(value = "/{demographicNo}/fullSummary/{summaryCode}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getFullSummmary(@PathVariable("demographicNo") Integer demographicNo,
+                                      @PathVariable("summaryCode") String summaryCode) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", demographicNo)) {
             throw new SecurityException("missing required sec object (_eChart)");
@@ -374,7 +369,7 @@ public class RecordUxService extends AbstractServiceImpl {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(
                 loggedInInfo, securityInfoManager, demographicNo);
         if (summaryCode == null || !MY_MAP.containsKey(summaryCode)) {
-            throw new jakarta.ws.rs.BadRequestException("Unknown summary");
+            throw new RestBadRequestException("Unknown summary");
         }
         List<String> required = switch (summaryCode) {
             case "allergies" -> List.of("_allergy");
@@ -390,7 +385,7 @@ public class RecordUxService extends AbstractServiceImpl {
             case "riskfactors" -> List.of("_casemgmt.notes", "_newCasemgmt.riskFactors");
             // The supported security catalogue has no separate social-history or reminder object.
             case "reminders", "sochx" -> List.of("_casemgmt.notes");
-            default -> throw new jakarta.ws.rs.BadRequestException("Unknown summary");
+            default -> throw new RestBadRequestException("Unknown summary");
         };
         for (String module : required) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, module, "r", demographicNo.toString())) {
@@ -407,59 +402,43 @@ public class RecordUxService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/{demographicNo}/getFamilyHistory")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getFamilyHistory(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getFamilyHistory", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getFamilyHistory(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.FAMILYHISTORY_CODE);
     }
 
-    @GET
-    @Path("/{demographicNo}/getMedicalHistory")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getMedicalHistory(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getMedicalHistory", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getMedicalHistory(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.MEDICALHISTORY_CODE);
     }
 
-    @GET
-    @Path("/{demographicNo}/getOngoingConcerns")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getOngoingConcerns(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getOngoingConcerns", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getOngoingConcerns(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.ONGOINGCONCERNS_CODE);
     }
 
-    @GET
-    @Path("/{demographicNo}/getOtherMeds")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getOtherMeds(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getOtherMeds", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getOtherMeds(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.OTHERMEDS_CODE);
     }
 
-    @GET
-    @Path("/{demographicNo}/getReminders")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getReminders(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getReminders", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getReminders(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.REMINDERS_CODE);
     }
 
-    @GET
-    @Path("/{demographicNo}/getRiskFactors")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getRiskFactors(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getRiskFactors", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getRiskFactors(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.RISK_FACTORS);
     }
 
-    @GET
-    @Path("/{demographicNo}/getAllergies")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getAllergies(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getAllergies", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getAllergies(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.ALLERGIES);
     }
 
-    @GET
-    @Path("/{demographicNo}/getPreventions")
-    @Produces(MediaType.APPLICATION_JSON)
-    public SummaryTo1 getPreventions(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/getPreventions", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SummaryTo1 getPreventions(@PathVariable("demographicNo") Integer demographicNo) {
         return getFullSummmary(demographicNo, SummaryTo1.PREVENTIONS);
     }
 
@@ -489,8 +468,7 @@ public class RecordUxService extends AbstractServiceImpl {
      * medications {@code _rx}, labs {@code _lab}, preventions {@code _prevention} and allergies
      * {@code _allergy}, checked before the CDS check below.</p>
      * <p>Inaccessible selected notes, invalid chart contexts and sections the caller may not read are
-     * refused with {@link ForbiddenException} before the stream is returned. CXF logs any exception
-     * the stream throws while it writes as a failed write, so refusals must not wait for it. The
+     * refused with {@link RestForbiddenException} before the stream is returned. The
      * stream applies the note and chart context checks again when it is written; rendering failures
      * there remain HTTP 500.</p>
      * <p>As the encounter's own chart print does, the print is refused with HTTP 409 before the
@@ -501,23 +479,23 @@ public class RecordUxService extends AbstractServiceImpl {
      * @param demographicNo patient identifier
      * @param jsonString JSON print options including printType, selectedList and section flags
      * @param request authenticated servlet request used for chart headers
-     * @return StreamingOutput whose write generates the PDF; rendering failures produce HTTP 500
-     * @throws ForbiddenException before returning the stream if patient-scoped {@code _eChart},
+     * @return RestStreamingOutput whose write generates the PDF; rendering failures produce HTTP 500
+     * @throws RestForbiddenException before returning the stream if patient-scoped {@code _eChart},
      *         {@code _demographic} or {@code _casemgmt.notes} read, or patient-record access, is denied,
      *         if a printed section's {@code _rx}, {@code _lab}, {@code _prevention} or {@code _allergy}
      *         read is denied, or if the chart context is invalid
      *         or a selected note is not readable
-     * @throws WebApplicationException HTTP 409 before returning the stream if a printed category
+     * @throws RestHttpException HTTP 409 before returning the stream if a printed category
      *         holds imported CDS data the print cannot show, or HTTP 500 if the read boundary itself fails
-     * @throws BadRequestException before returning the stream if the patient identifier is not positive,
+     * @throws RestBadRequestException before returning the stream if the patient identifier is not positive,
      *         or dates mode has missing, invalid or reversed bounds
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @GET
-    @Path("/{demographicNo}/print")
-    @Produces("application/pdf")
-    public StreamingOutput print(@PathParam("demographicNo") Integer demographicNo, @QueryParam("printOps") String jsonString, @Context HttpServletRequest request) {
+    @GetMapping(value = "/{demographicNo}/print", produces = MediaType.APPLICATION_PDF_VALUE)
+    public RestStreamingOutput print(@PathVariable("demographicNo") Integer demographicNo,
+                                     @RequestParam(value = "printOps", required = false) String jsonString,
+                                     HttpServletRequest request) {
         requirePrintRead(demographicNo);
 
         ObjectNode jsonobject = null;
@@ -529,7 +507,8 @@ public class RecordUxService extends AbstractServiceImpl {
         //{"printType":"all","cpp":true,"prescript":true,"selectedList":[]}
 
         final Integer demographicNof = demographicNo;
-        final HttpServletRequest requestf = request;
+        HttpServletRequest activeReq = RestRequestContext.current();
+        final HttpServletRequest requestf = activeReq != null ? activeReq : request;
         boolean printAllNotesType = "all".equalsIgnoreCase(getString(jsonobject, "printType"));
         final boolean printDateRangeNotes = "dates".equalsIgnoreCase(getString(jsonobject, "printType"));
 
@@ -538,14 +517,14 @@ public class RecordUxService extends AbstractServiceImpl {
         if (printDateRangeNotes) {
             if (!(jsonobject.get("dates") instanceof ObjectNode datesJson)
                     || !datesJson.hasNonNull("start") || !datesJson.hasNonNull("end")) {
-                throw new BadRequestException("Both print date boundaries are required");
+                throw new RestBadRequestException("Both print date boundaries are required");
             }
             try {
                 startCal = jakarta.xml.bind.DatatypeConverter.parseDateTime(datesJson.get("start").asText());
                 endCal = jakarta.xml.bind.DatatypeConverter.parseDateTime(datesJson.get("end").asText());
                 ChartPrintDateRange.from(startCal, endCal);
             } catch (IllegalArgumentException _) {
-                throw new BadRequestException("Invalid print date range");
+                throw new RestBadRequestException("Invalid print date range");
             }
             printAllNotesType = true;
         }
@@ -569,7 +548,7 @@ public class RecordUxService extends AbstractServiceImpl {
         }
 
 
-        // Refuse here, not in write(): CXF logs a refusal thrown while the stream writes as a failed write.
+        // Refuse here, not in write(): failures thrown while streaming cannot cleanly change HTTP status.
         // Each printed section's own read boundary comes before anything that reads that section, the CDS
         // check included: its answer would otherwise tell a reader without it that imported data exists.
         String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
@@ -577,7 +556,7 @@ public class RecordUxService extends AbstractServiceImpl {
                         demographicNof),
                 printRx, printLabs, printPreventions, printAllergies);
         if (unreadableSection != null) {
-            throw new ForbiddenException("missing required sec object (" + unreadableSection + ")");
+            throw new RestForbiddenException("missing required sec object (" + unreadableSection + ")");
         }
         final CaseManagementPrint cmp = new CaseManagementPrint();
         try {
@@ -588,10 +567,9 @@ public class RecordUxService extends AbstractServiceImpl {
             throw printFailure(e);
         }
 
-        return new StreamingOutput() {
+        return new RestStreamingOutput() {
             @Override
-            public void write(java.io.OutputStream os)
-                    throws IOException, WebApplicationException {
+            public void write(java.io.OutputStream os) throws IOException {
                 try {
                     cmp.doPrint(loggedInInfo, demographicNof, printAllNotes, noteIds, printCPP, printRx, printLabs, printPreventions, printAllergies, useDates, startCalf, endCalf, requestf, os);
                 } catch (Exception e) {
@@ -622,42 +600,43 @@ public class RecordUxService extends AbstractServiceImpl {
      * encounter's own print answers), and anything else is logged by type alone (never its message,
      * which may carry chart details) and is HTTP 500.
      */
-    private static WebApplicationException printFailure(Exception failure) {
+    private static RestHttpException printFailure(Exception failure) {
         if (failure instanceof CaseManagementPrint.NoteAccessDeniedException deniedNote) {
-            return new ForbiddenException("Chart print access denied", deniedNote);
+            return new RestForbiddenException("Chart print access denied", deniedNote);
         }
         if (failure instanceof CdsLegacyProjectionException unsupported) {
-            return new WebApplicationException(unsupported, Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.TEXT_PLAIN_TYPE).entity(unsupported.getMessage())
-                    .header("Cache-Control", "no-store").build());
+            return new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .header("Cache-Control", "no-store")
+                    .body(unsupported.getMessage()), unsupported);
         }
         logger.error("Chart print failed ({})", failure.getClass().getSimpleName());
-        return new WebApplicationException("Unable to generate the chart print", failure, 500);
+        return new RestInternalServerErrorException("Unable to generate the chart print", failure);
     }
 
     /**
      * Requires the same patient-specific module and record access as the web chart print paths.
      *
-     * @throws BadRequestException when the patient identifier is not positive
-     * @throws ForbiddenException when a print module or patient record is inaccessible
+     * @throws RestBadRequestException when the patient identifier is not positive
+     * @throws RestForbiddenException when a print module or patient record is inaccessible
      */
     private void requirePrintRead(Integer demographicNo) {
         if (demographicNo == null || demographicNo <= 0) {
-            throw new BadRequestException("Invalid demographicNo");
+            throw new RestBadRequestException("Invalid demographicNo");
         }
         LoggedInInfo login = getLoggedInInfo();
         for (String module : new String[]{"_eChart", "_demographic", "_casemgmt.notes"}) {
             if (login == null || !securityInfoManager.hasPrivilege(login, module, SecurityInfoManager.READ, demographicNo)) {
-                throw new ForbiddenException("missing required sec object (" + module + ")");
+                throw new RestForbiddenException("missing required sec object (" + module + ")");
             }
         }
         if (!securityInfoManager.isAllowedAccessToPatientRecord(login, demographicNo)) {
-            throw new ForbiddenException("Patient record access denied");
+            throw new RestForbiddenException("Patient record access denied");
         }
         CaseManagementManager manager = SpringUtils.getBean(CaseManagementManager.class);
         String provider = login.getLoggedInProviderNo();
         if (!manager.isClientInProgramDomain(provider, demographicNo.toString())) {
-            throw new ForbiddenException("Patient program domain access denied");
+            throw new RestForbiddenException("Patient program domain access denied");
         }
     }
 
@@ -666,19 +645,21 @@ public class RecordUxService extends AbstractServiceImpl {
      * the classic encounter's template picker ({@code EctInsertTemplate2Action}) enforces; template
      * administration is separately gated on {@code _newCasemgmt.templates} write (#2798).
      *
-     * @throws ForbiddenException when the privilege is missing
+     * @throws RestForbiddenException when the privilege is missing
      */
     private void requireTemplateRead() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_newCasemgmt.templates", SecurityInfoManager.READ, null)) {
-            throw new ForbiddenException("missing required sec object (_newCasemgmt.templates)");
+            throw new RestForbiddenException("missing required sec object (_newCasemgmt.templates)");
         }
     }
 
-    @POST
-    @Path("/searchTemplates")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public EncounterTemplateResponse getEncounterTemplates(ObjectNode obj, @QueryParam("startIndex") Integer startIndex, @QueryParam("itemsToReturn") Integer itemsToReturn) {
+    @PostMapping(value = "/searchTemplates",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public EncounterTemplateResponse getEncounterTemplates(
+            @RequestBody(required = false) ObjectNode obj,
+            @RequestParam(value = "startIndex", required = false) Integer startIndex,
+            @RequestParam(value = "itemsToReturn", required = false) Integer itemsToReturn) {
         requireTemplateRead();
 
         String name = obj.get("name") != null ? obj.get("name").asText() : null;
@@ -693,11 +674,10 @@ public class RecordUxService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/template")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public EncounterTemplateResponse getEncounterTemplate(ObjectNode obj) {
+    @PostMapping(value = "/template",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public EncounterTemplateResponse getEncounterTemplate(@RequestBody(required = false) ObjectNode obj) {
         requireTemplateRead();
 
         String name = obj.get("name") != null ? obj.get("name").asText() : null;

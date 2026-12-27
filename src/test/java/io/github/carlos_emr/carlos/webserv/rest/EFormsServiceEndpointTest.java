@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +88,7 @@ class EFormsServiceEndpointTest extends CarlosRestTestBase {
             when(mockFormsManager.findByStatus(any(LoggedInInfo.class), eq(true), any()))
                 .thenReturn(List.of(eform));
 
-            Response response = request().path("/eforms/").get();
+            RestTestResponse response = request().path("/eforms/").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -104,7 +104,7 @@ class EFormsServiceEndpointTest extends CarlosRestTestBase {
             when(mockFormsManager.findByStatus(any(LoggedInInfo.class), eq(true), any()))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/eforms/").get();
+            RestTestResponse response = request().path("/eforms/").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

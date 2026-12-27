@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -105,7 +105,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
 
             var client = request().path("/forms/123/all");
             if (heading != null) client.query("heading", heading);
-            try (Response response = client.get()) {
+            try (RestTestResponse response = client.get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 FormListTo1 body = response.readEntity(FormListTo1.class);
                 assertThat(body.getList()).extracting(form -> form.getName())
@@ -128,7 +128,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
             when(mockFormsManager.findByDemographicId(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(new ArrayList<>(List.of(eformData)));
 
-            Response response = request().path("/forms/123/all")
+            RestTestResponse response = request().path("/forms/123/all")
                 .query("heading", "Completed")
                 .get();
 
@@ -148,7 +148,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
             when(mockFormsManager.findByStatus(any(LoggedInInfo.class), eq(true), isNull()))
                 .thenReturn(new ArrayList<>(List.of(eform)));
 
-            Response response = request().path("/forms/123/all")
+            RestTestResponse response = request().path("/forms/123/all")
                 .query("heading", "Available")
                 .get();
 
@@ -172,7 +172,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
             when(mockFormsManager.findByStatus(any(LoggedInInfo.class), eq(true), eq(EFormSortOrder.NAME)))
                 .thenReturn(List.of(eform));
 
-            Response response = request().path("/forms/allEForms").get();
+            RestTestResponse response = request().path("/forms/allEForms").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -188,7 +188,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
             when(mockFormsManager.findByStatus(any(LoggedInInfo.class), eq(true), eq(EFormSortOrder.NAME)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/forms/allEForms").get();
+            RestTestResponse response = request().path("/forms/allEForms").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -212,7 +212,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
 
             when(mockFormsManager.getAllEncounterForms()).thenReturn(List.of(form));
 
-            Response response = request().path("/forms/allEncounterForms").get();
+            RestTestResponse response = request().path("/forms/allEncounterForms").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -234,7 +234,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithGroupNames_whenGroupsExist() {
             when(mockFormsManager.getGroupNames()).thenReturn(List.of("Cardiology", "Neurology"));
 
-            Response response = request().path("/forms/groupNames").get();
+            RestTestResponse response = request().path("/forms/groupNames").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -250,7 +250,7 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithEmptyList_whenNoGroupsExist() {
             when(mockFormsManager.getGroupNames()).thenReturn(Collections.emptyList());
 
-            Response response = request().path("/forms/groupNames").get();
+            RestTestResponse response = request().path("/forms/groupNames").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

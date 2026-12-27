@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import jakarta.ws.rs.client.Entity;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ class TicklerPatientMutationEndpointTest extends CarlosRestTestBase {
         when(ticklers.getTicklerDemographicNoForUpdate(mockLoggedInInfo,7)).thenReturn(42);
         when(ticklers.getTicklerDemographicNoForUpdate(mockLoggedInInfo,8)).thenReturn(43);
     }
-    private int post(String path,String json) {try(var response=request().path("/tickler/"+path).post(Entity.json(json))) {return response.getStatus();}}
+    private int post(String path,String json) {try(var response=request().path("/tickler/"+path).post(RestTestEntity.json(json))) {return response.getStatus();}}
     @Test void shouldValidateEveryPatient_beforeCompletingAnyTickler() {
         assertThat(post("complete","{\"ticklers\":[7,8]}")).isEqualTo(403);
         verify(ticklers,never()).completeTickler(any(),any(),any());

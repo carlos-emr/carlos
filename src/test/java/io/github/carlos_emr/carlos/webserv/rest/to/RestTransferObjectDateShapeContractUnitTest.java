@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.webserv.rest.to;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -58,14 +57,15 @@ import com.fasterxml.jackson.databind.ser.PropertyWriter;
 import com.fasterxml.jackson.databind.ser.std.BeanSerializerBase;
 import com.fasterxml.jackson.databind.util.TokenBuffer;
 import io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers;
-import jakarta.ws.rs.HttpMethod;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.objenesis.ObjenesisStd;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.RegexPatternTypeFilter;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -286,12 +286,7 @@ class RestTransferObjectDateShapeContractUnitTest {
     }
 
     private static boolean isResourceMethod(Method method) {
-        for (Annotation annotation : method.getAnnotations()) {
-            if (annotation.annotationType().isAnnotationPresent(HttpMethod.class)) {
-                return true;
-            }
-        }
-        return false;
+        return AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class);
     }
 
     /** Classes of {@link #TO_PACKAGE} from the main source set (not test helpers sharing the package). */

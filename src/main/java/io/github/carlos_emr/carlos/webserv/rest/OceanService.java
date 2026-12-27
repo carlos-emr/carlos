@@ -20,23 +20,21 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.ForbiddenException;
 
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
 import io.github.carlos_emr.carlos.commn.model.OceanSetting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OceanSettingsTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Backs the Ocean Toolbar's own {@code getSettings}/{@code saveSettings} REST
@@ -58,9 +56,9 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.OceanSettingsTo1;
  *
  * @since 2026-09-18
  */
-@Path("/ocean")
-@Produces(MediaType.APPLICATION_JSON)
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/ocean",
+        produces = MediaType.APPLICATION_JSON_VALUE,
+        consumes = MediaType.APPLICATION_JSON_VALUE)
 public class OceanService extends AbstractServiceImpl {
 
     private final OceanSettingDao oceanSettingDao;
@@ -80,13 +78,12 @@ public class OceanService extends AbstractServiceImpl {
             info = LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
         }
         if (info == null || info.getLoggedInProvider() == null) {
-            throw new WebApplicationException("Authentication required", 401);
+            throw new RestHttpException(401, "Authentication required");
         }
         return info;
     }
 
-    @GET
-    @Path("/getSettings")
+    @GetMapping("/getSettings")
     public OceanSettingsTo1 getSettings() {
         // Authentication only (see class Javadoc); no further privilege check —
         // every logged-in provider viewing an eChart needs this to initialize.
@@ -96,16 +93,15 @@ public class OceanService extends AbstractServiceImpl {
         return new OceanSettingsTo1(setting == null ? null : setting.getSettings());
     }
 
-    @POST
-    @Path("/saveSettings")
-    public OceanSettingsTo1 saveSettings(OceanSettingsTo1 request) {
+    @PostMapping("/saveSettings")
+    public OceanSettingsTo1 saveSettings(@RequestBody(required = false) OceanSettingsTo1 request) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new ForbiddenException("missing required sec object (_admin)");
+            throw new RestForbiddenException("missing required sec object (_admin)");
         }
 
         if (request == null) {
-            throw new BadRequestException("A settings object is required");
+            throw new RestBadRequestException("A settings object is required");
         }
         String settings = request.getSettings();
         OceanSetting saved = oceanSettingDao.saveSettings(settings, loggedInInfo.getLoggedInProviderNo());

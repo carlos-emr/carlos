@@ -36,13 +36,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
@@ -54,13 +47,18 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.InboxResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.InboxTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 
-@Path("/inbox")
 @Component("inboxService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/inbox",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.APPLICATION_XML_VALUE)
 public class InboxService extends AbstractServiceImpl {
 
     private final InboxManager inboxManager;
@@ -93,10 +91,8 @@ public class InboxService extends AbstractServiceImpl {
      * @param limit requested page size, with a default and maximum of 20
      * @return the page of items with the provider's total count of new items
      */
-    @GET
-    @Path("/mine")
-    @Produces("application/json")
-    public InboxResponse getMyUnacknowlegedReports(@QueryParam("limit") int limit) {
+    @GetMapping(value = "/mine", produces = MediaType.APPLICATION_JSON_VALUE)
+    public InboxResponse getMyUnacknowlegedReports(@RequestParam(value = "limit", defaultValue = "0") int limit) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         access.requireInbox(loggedInInfo);
@@ -161,8 +157,7 @@ public class InboxService extends AbstractServiceImpl {
         return resp;
     }
 
-    @GET
-    @Path("/mine/count")
+    @GetMapping("/mine/count")
     public int getMyUnacknowlegedReportsCount() {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         access.requireInbox(loggedInInfo);

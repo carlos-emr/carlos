@@ -58,9 +58,9 @@ import io.github.carlos_emr.carlos.webserv.rest.to.MeasurementResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EmbeddedMeasurementTo1;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 
 /**
  * Creation and immutable correction of patient measurements against the database (#6136).
@@ -390,8 +390,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         try {
             int id = createReading(type);
             var replacement = service.correctMeasurement(correction(id), patient).measurement();
-            var conflict = catchThrowableOfType(() -> createReading(type), WebApplicationException.class);
-            assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+            var conflict = catchThrowableOfType(() -> createReading(type), RestHttpException.class);
+            assertThat(conflict.getStatus()).isEqualTo(409);
             tx.executeWithoutResult(status -> {
                 assertThat(archived(id)).extracting(MeasurementsDeleted::getDataField).containsExactly("122/80");
                 assertThat(measurementDao.findByType(patient, List.of(type))).singleElement().satisfies(active -> {
@@ -433,9 +433,9 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
             // Retrying the archived 01:30 EDT reading still conflicts with 409 MEASUREMENT_ARCHIVED.
             var conflict = catchThrowableOfType(() -> service.addMeasurement(edtBody, patient),
-                    WebApplicationException.class);
+                    RestHttpException.class);
             assertThat(conflict).isNotNull();
-            assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+            assertThat(conflict.getStatus()).isEqualTo(409);
 
             // Recording an otherwise identical reading an hour later at 01:30 EST succeeds.
             ObjectNode estBody = edtBody.deepCopy().put("dateObserved", estOverlap);
@@ -484,7 +484,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         prepareReading("BP");
         int id = createReading("BP");
         assertThat(catchThrowableOfType(() -> service.correctMeasurement(correction(id).put("dataField", "high"),
-                patient), BadRequestException.class)).isNotNull();
+                patient), RestBadRequestException.class)).isNotNull();
         assertUnchanged("BP", id);
     }
 
@@ -514,11 +514,11 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(other.getDemographicNo())))
                 .thenReturn(true);
         assertThat(catchThrowableOfType(() -> service.correctMeasurement(correction(id), other.getDemographicNo()),
-                NotFoundException.class)).isNotNull();
+                RestNotFoundException.class)).isNotNull();
         assertUnchanged("BP", id);
         service.correctMeasurement(correction(id), owner);
         assertThat(catchThrowableOfType(() -> service.correctMeasurement(correction(id), other.getDemographicNo()),
-                NotFoundException.class)).isNotNull();
+                RestNotFoundException.class)).isNotNull();
     }
 
     @Test
@@ -531,8 +531,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         extension.setVal("FAKE");
         entityManager.persist(extension);
         var conflict = catchThrowableOfType(() -> service.correctMeasurement(correction(id), patient),
-                WebApplicationException.class);
-        assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+                RestHttpException.class);
+        assertThat(conflict.getStatus()).isEqualTo(409);
         assertUnchanged("BP", id);
     }
 
@@ -562,15 +562,15 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         tx.executeWithoutResult(status -> prepareReading("Q741"));
         try (var executor = Executors.newSingleThreadExecutor()) {
             int id = createReading("Q741");
-            Future<WebApplicationException> retry = tx.execute(status -> {
+            Future<RestHttpException> retry = tx.execute(status -> {
                 service.correctMeasurement(correction(id), patient);
                 entityManager.flush();
                 var second = executor.submit(() -> catchThrowableOfType(
-                        () -> service.correctMeasurement(correction(id), patient), WebApplicationException.class));
+                        () -> service.correctMeasurement(correction(id), patient), RestHttpException.class));
                 awaitBlockedWrite(entityManager, second);
                 return second;
             });
-            assertThat(retry.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(409);
+            assertThat(retry.get(15, TimeUnit.SECONDS).getStatus()).isEqualTo(409);
             tx.executeWithoutResult(status -> {
                 assertThat(archived(id)).hasSize(1);
                 assertThat(measurementDao.findByType(patient, List.of("Q741"))).extracting(Measurement::getDataField)
@@ -588,11 +588,11 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         ObjectNode body = (ObjectNode) mapper.readTree(
                 "{\"type\":\"BP\",\"dataField\":\"high\",\"measuringInstruction\":\"sitting position\"}");
 
-        BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),
-                BadRequestException.class);
+        RestBadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),
+                RestBadRequestException.class);
 
         assertThat(refused).isNotNull();
-        assertThat(refused.getResponse().getEntity())
+        assertThat(refused.getResponse().getBody())
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("code", "VALUE_REJECTED");
         assertThat(measurementDao.findByType(patient, List.of("BP"))).isEmpty();
@@ -640,7 +640,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         ObjectNode bp = mapper.createObjectNode().put("type", "BP").put("dataField", "123/80")
                 .put("measuringInstruction", "sitting position");
         assertThat(catchThrowableOfType(() -> service.correctMeasurement(bp, patient, written.getId()),
-                BadRequestException.class)).isNotNull();
+                RestBadRequestException.class)).isNotNull();
         String revised = report.replace("sinus", "sinUs");
         var corrected = service.correctMeasurement(validBody.deepCopy().put("dataField", revised),
                 patient, written.getId());
@@ -654,8 +654,8 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         ObjectNode tooLong = mapper.createObjectNode();
         tooLong.put("type", "ECGT");
         tooLong.put("dataField", report + "x");
-        BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(tooLong, patient),
-                BadRequestException.class);
+        RestBadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(tooLong, patient),
+                RestBadRequestException.class);
         assertThat(refused).isNotNull();
     }
 
@@ -796,10 +796,10 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         entityManager.flush();
 
         var omitted = mapper.readTree("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
-        BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(omitted, patient),
-                BadRequestException.class);
+        RestBadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(omitted, patient),
+                RestBadRequestException.class);
         assertThat(refused).isNotNull();
-        assertThat(refused.getResponse().getEntity())
+        assertThat(refused.getResponse().getBody())
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("code", "INSTRUCTION_REQUIRED");
         assertThat(measurementDao.findByType(patient, List.of("FEET"))).isEmpty();
@@ -914,10 +914,10 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
         for (String value : List.of("0.099999999999999999", "0.300000000000000001")) {
             ObjectNode body = mapper.createObjectNode().put("type", "FAKEDEC").put("dataField", value);
-            BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),
-                    BadRequestException.class);
+            RestBadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),
+                    RestBadRequestException.class);
             assertThat(refused).isNotNull();
-            assertThat(refused.getResponse().getEntity())
+            assertThat(refused.getResponse().getBody())
                     .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                     .containsEntry("code", "VALUE_REJECTED");
         }

@@ -5,23 +5,66 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
-import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.container.PreMatching;
-import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.MediaType;
+import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHandlerExceptionResolver;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestResponseFilter;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingHttpMessageConverter;
+import io.github.carlos_emr.carlos.webserv.rest.util.SessionFormMapReader;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.lang.reflect.Method;
+import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import org.glassfish.jersey.server.ResourceConfig;
-import org.glassfish.jersey.server.ServerProperties;
-import org.glassfish.jersey.server.model.Resource;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.core.MethodParameter;
+import org.springframework.core.ResolvableType;
+import org.springframework.format.support.DefaultFormattingConversionService;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpInputMessage;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
+import org.springframework.http.converter.FormHttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ValueConstants;
+import org.springframework.web.bind.support.ConfigurableWebBindingInitializer;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.context.support.StaticWebApplicationContext;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
+import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.servlet.DispatcherServlet;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor;
+import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor;
 
 /** A single, explicitly configured REST surface. Spring owns all resources, advice and providers. */
 public record RestApplication(List<?> resources, List<?> providers, List<RestRequestFilter> filters) {
+
     public static final Map<String, MediaType> MEDIA_TYPES = Map.of(
-            "xml", MediaType.APPLICATION_XML_TYPE, "json", MediaType.APPLICATION_JSON_TYPE);
+            "xml", MediaType.APPLICATION_XML, "json", MediaType.APPLICATION_JSON);
 
     public RestApplication {
         resources = List.copyOf(resources);
@@ -30,57 +73,466 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
         if (resources.isEmpty()) throw new IllegalArgumentException("Missing REST resources");
     }
 
-    ResourceConfig configuration() {
-        ResourceConfig config = new ResourceConfig()
-                .property(ServerProperties.WADL_FEATURE_DISABLE, true)
-                .property(ServerProperties.RESPONSE_SET_STATUS_OVER_SEND_ERROR, true)
-                .register(new MediaNegotiation());
-        var types = resources.stream().map(AopUtils::getTargetClass).toList();
-        for (Object provider : providers) {
-            if (provider instanceof CompatibilityJaxbProvider jaxb) jaxb.initialize(types);
-            config.register(provider);
-        }
-        for (Object bean : resources) {
-            Class<?> type = AopUtils.getTargetClass(bean);
-            Resource.Builder resource = Resource.builder(type);
-            // The three OAuth handshake resources declare paths on methods only.
-            if (Resource.getPath(type) == null) resource.path("/");
-            config.registerResources(bind(resource.build(), bean));
-        }
-        return config;
+    /**
+     * Compiled runtime surface for one {@link RestApplication}, completely isolated in its own
+     * parentless {@link StaticWebApplicationContext}.
+     */
+    record Surface(
+            StaticWebApplicationContext context,
+            DispatcherServlet dispatcher,
+            RestHandlerExceptionResolver exceptionResolver,
+            List<RestResponseFilter> responseFilters,
+            List<RestRequestFilter> preDispatchFilters,
+            List<HttpMessageConverter<?>> converters,
+            RequestMappingHandlerMapping handlerMapping) {
     }
 
     /**
-     * The same case-sensitive terminal suffix rule used by OAuthScopes. Jersey's built-in
-     * extension feature also removes a recognized suffix before another extension and
-     * on matrix-parameter paths, which would disagree with the published routes.
+     * Builds an isolated Spring WebMVC surface containing only this application's explicitly
+     * configured resources, converters, filters, and exception mappers.
+     *
+     * @return Surface the initialized runtime surface
      */
-    @PreMatching
-    static final class MediaNegotiation implements ContainerRequestFilter {
-        @Override public void filter(ContainerRequestContext request) {
-            // Clients often set Content-Type on every call. Our GET methods take no entity,
-            // so keep inherited @Consumes from rejecting these reads with HTTP 415.
-            if (HttpMethod.GET.equals(request.getMethod())) request.getHeaders().remove(HttpHeaders.CONTENT_TYPE);
-            var uri = request.getUriInfo();
-            String path = uri.getRequestUri().getRawPath();
-            int dot = path.lastIndexOf('.');
-            if (path.indexOf(';') >= 0 || dot <= path.lastIndexOf('/') + 1) return;
-            MediaType media = MEDIA_TYPES.get(path.substring(dot + 1));
-            if (media == null) return;
-            request.getHeaders().putSingle(HttpHeaders.ACCEPT, media.toString());
-            request.setRequestUri(uri.getRequestUriBuilder().replacePath(path.substring(0, dot)).build());
+    Surface createSurface() {
+        List<Class<?>> targetTypes = resources.stream().map(AopUtils::getTargetClass).toList();
+
+        DrugXmlContextResolver drugXmlResolver = null;
+        for (Object provider : providers) {
+            if (provider instanceof DrugXmlContextResolver resolver) {
+                drugXmlResolver = resolver;
+                break;
+            }
+        }
+
+        List<HttpMessageConverter<?>> converters = new ArrayList<>();
+        converters.add(new RestStreamingHttpMessageConverter());
+        converters.add(new ByteArrayHttpMessageConverter());
+        StringHttpMessageConverter stringConverter = new StringHttpMessageConverter(StandardCharsets.UTF_8);
+        stringConverter.setWriteAcceptCharset(false);
+        converters.add(stringConverter);
+
+        List<RestExceptionMapper<?>> mappers = new ArrayList<>();
+        List<RestResponseFilter> responseFilters = new ArrayList<>();
+        List<RestRequestFilter> preDispatchFilters = new ArrayList<>(filters);
+        List<RequestBodyAdvice> requestBodyAdvices = new ArrayList<>();
+        boolean hasSessionFormReader = false;
+
+        for (Object provider : providers) {
+            if (provider instanceof CompatibilityJaxbProvider jaxb) {
+                if (drugXmlResolver != null) {
+                    jaxb.setContextResolver(drugXmlResolver);
+                }
+                jaxb.initialize(targetTypes);
+            }
+            if (provider instanceof HttpMessageConverter<?> converter) {
+                converters.add(converter);
+            }
+            if (provider instanceof RequestBodyAdvice advice) {
+                requestBodyAdvices.add(advice);
+                if (provider instanceof SessionFormMapReader) {
+                    hasSessionFormReader = true;
+                }
+            }
+            if (provider instanceof RestExceptionMapper<?> mapper) {
+                mappers.add(mapper);
+            }
+            if (provider instanceof RestResponseFilter responseFilter) {
+                responseFilters.add(responseFilter);
+            }
+            if (provider instanceof RestRequestFilter requestFilter) {
+                preDispatchFilters.add(requestFilter);
+            }
+        }
+
+        // Standard form converter fallback (after SessionFormMapReader when present).
+        FormHttpMessageConverter formConverter = new FormHttpMessageConverter();
+        formConverter.setCharset(StandardCharsets.UTF_8);
+        converters.add(formConverter);
+
+        if (!hasSessionFormReader) {
+            requestBodyAdvices.add(new EmptyFormMapBodyAdvice());
+        }
+
+        List<HttpMessageConverter<?>> immutableConverters = List.copyOf(converters);
+        RestHandlerExceptionResolver exceptionResolver = new RestHandlerExceptionResolver(mappers, immutableConverters);
+
+        // Parentless context prevents leaking beans or resolvers from the root Spring context.
+        StaticWebApplicationContext webContext = new StaticWebApplicationContext();
+        List<String> resourceBeanNames = new ArrayList<>(resources.size());
+        for (int i = 0; i < resources.size(); i++) {
+            String beanName = "restResource#" + i;
+            webContext.getBeanFactory().registerSingleton(beanName, resources.get(i));
+            resourceBeanNames.add(beanName);
+        }
+
+        // Refresh BEFORE attaching/initializing MVC beans so FrameworkServlet does not attach
+        // the root WebApplicationContext as parent (preserving strict surface isolation).
+        webContext.refresh();
+
+        RestRequestMappingHandlerMapping handlerMapping = new RestRequestMappingHandlerMapping(resourceBeanNames);
+        handlerMapping.setApplicationContext(webContext);
+        handlerMapping.afterPropertiesSet();
+        webContext.getBeanFactory().registerSingleton("restHandlerMapping", handlerMapping);
+
+        RequestMappingHandlerAdapter handlerAdapter = buildHandlerAdapter(immutableConverters, requestBodyAdvices);
+        handlerAdapter.setApplicationContext(webContext);
+        handlerAdapter.afterPropertiesSet();
+        webContext.getBeanFactory().registerSingleton("restHandlerAdapter", handlerAdapter);
+
+        webContext.getBeanFactory().registerSingleton("restHandlerExceptionResolver", exceptionResolver);
+
+        DispatcherServlet dispatcher = new RestDispatcherServlet(webContext);
+        dispatcher.setDetectAllHandlerMappings(true);
+        dispatcher.setDetectAllHandlerAdapters(true);
+        dispatcher.setDetectAllHandlerExceptionResolvers(true);
+        dispatcher.setDetectAllViewResolvers(false);
+        dispatcher.setDispatchOptionsRequest(true);
+        dispatcher.setPublishContext(false);
+        dispatcher.setPublishEvents(false);
+
+        return new Surface(
+                webContext,
+                dispatcher,
+                exceptionResolver,
+                List.copyOf(responseFilters),
+                List.copyOf(preDispatchFilters),
+                immutableConverters,
+                handlerMapping);
+    }
+
+    /**
+     * Returns the declared {@code produces} media types in source declaration order for a mapped
+     * handler method, matching JAX-RS {@code @Produces} tie-break priority when a client sends
+     * {@code Accept: *&#47;*} or omits {@code Accept}.
+     */
+    static List<MediaType> declaredProducesFor(Method method, Class<?> handlerType) {
+        org.springframework.web.bind.annotation.RequestMapping methodMapping =
+                org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(
+                        method, org.springframework.web.bind.annotation.RequestMapping.class);
+        String[] raw = methodMapping != null && methodMapping.produces().length > 0
+                ? methodMapping.produces() : null;
+        if (raw == null && handlerType != null) {
+            org.springframework.web.bind.annotation.RequestMapping typeMapping =
+                    org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(
+                            handlerType, org.springframework.web.bind.annotation.RequestMapping.class);
+            if (typeMapping != null && typeMapping.produces().length > 0) {
+                raw = typeMapping.produces();
+            }
+        }
+        if (raw == null) {
+            return List.of();
+        }
+        List<MediaType> ordered = new ArrayList<>(raw.length);
+        for (String entry : raw) {
+            if (StringUtils.hasText(entry) && !entry.startsWith("!")) {
+                ordered.add(MediaType.parseMediaType(entry));
+            }
+        }
+        return List.copyOf(ordered);
+    }
+
+    private static RequestMappingHandlerAdapter buildHandlerAdapter(
+            List<HttpMessageConverter<?>> converters,
+            List<RequestBodyAdvice> requestBodyAdvices) {
+        RequestMappingHandlerAdapter adapter = new RestRequestMappingHandlerAdapter();
+        adapter.setMessageConverters(converters);
+        adapter.setRequestBodyAdvice(requestBodyAdvices);
+
+        DefaultFormattingConversionService conversionService = new DefaultFormattingConversionService();
+        // Do not split comma-containing single query values into multiple list elements.
+        conversionService.removeConvertible(String.class, Collection.class);
+        ConfigurableWebBindingInitializer bindingInitializer = new ConfigurableWebBindingInitializer();
+        bindingInitializer.setConversionService(conversionService);
+        adapter.setWebBindingInitializer(bindingInitializer);
+
+        List<Object> bodyAdvice = List.copyOf(requestBodyAdvices);
+        HttpEntityMethodProcessor entityProcessor = new HttpEntityMethodProcessor(converters, null, bodyAdvice);
+        RequestResponseBodyMethodProcessor bodyProcessor =
+                new RequestResponseBodyMethodProcessor(converters, null, bodyAdvice);
+
+        adapter.setReturnValueHandlers(List.of(
+                new RestHttpEntityReturnValueHandler(entityProcessor),
+                new org.springframework.web.servlet.mvc.method.annotation.HttpHeadersReturnValueHandler(),
+                new RestResponseBodyReturnValueHandler(bodyProcessor)));
+        return adapter;
+    }
+
+    /** HandlerAdapter prepending {@link RestListQueryParamArgumentResolver} before default resolvers. */
+    private static final class RestRequestMappingHandlerAdapter extends RequestMappingHandlerAdapter {
+        @Override
+        public void afterPropertiesSet() {
+            super.afterPropertiesSet();
+            List<HandlerMethodArgumentResolver> current = getArgumentResolvers();
+            if (current != null) {
+                List<HandlerMethodArgumentResolver> reordered = new ArrayList<>(current.size() + 1);
+                reordered.add(new RestListQueryParamArgumentResolver());
+                reordered.addAll(current);
+                setArgumentResolvers(reordered);
+            }
         }
     }
 
-    /** Read annotations from the application class, then dispatch through the original Spring proxy. */
-    private static Resource bind(Resource resource, Object bean) {
-        var builder = Resource.builder(resource);
-        for (var method : resource.getAllMethods()) {
-            builder.updateMethod(method).handledBy(bean, method.getInvocable().getHandlingMethod()).build();
+    /** DispatcherServlet that never calls response.sendError(404) on unmapped paths or overwrites 404 on OPTIONS. */
+    private static final class RestDispatcherServlet extends DispatcherServlet {
+        private static final long serialVersionUID = 1L;
+
+        private RestDispatcherServlet(StaticWebApplicationContext context) {
+            super(context);
         }
-        for (var child : resource.getChildResources()) {
-            builder.replaceChildResource(child, bind(child, bean));
+
+        @Override
+        protected void doOptions(HttpServletRequest request, HttpServletResponse response)
+                throws ServletException, java.io.IOException {
+            processRequest(request, response);
         }
-        return builder.build();
+
+        @Override
+        protected void noHandlerFound(HttpServletRequest request, HttpServletResponse response) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        }
+    }
+
+    /**
+     * HandlerMapping restricted strictly to this surface's registered resource beans, matching
+     * JAX-RS {@code @Consumes} semantics (absent Content-Type matches any consumes; present
+     * Content-Type is enforced strictly even on HEAD or empty writes), declared {@code @Produces}
+     * priority order, and deterministic tie-breaking.
+     */
+    private static final class RestRequestMappingHandlerMapping extends RequestMappingHandlerMapping {
+        private final List<String> resourceBeanNames;
+        private final Map<Method, List<MediaType>> declaredProduces = new java.util.concurrent.ConcurrentHashMap<>();
+
+        private RestRequestMappingHandlerMapping(List<String> resourceBeanNames) {
+            this.resourceBeanNames = List.copyOf(resourceBeanNames);
+        }
+
+        @Override
+        protected void initHandlerMethods() {
+            for (String beanName : resourceBeanNames) {
+                detectHandlerMethods(beanName);
+            }
+            handlerMethodsInitialized(getHandlerMethods());
+        }
+
+        @Override
+        protected void registerHandlerMethod(Object handler, Method method, RequestMappingInfo mapping) {
+            super.registerHandlerMethod(handler, method, mapping);
+            // Enforce declared consumes strictly whenever a Content-Type header is present,
+            // even for HEAD or bodyless PUT requests.
+            mapping.getConsumesCondition().setBodyRequired(true);
+            Class<?> handlerType;
+            if (handler instanceof String beanName) {
+                var ctx = getApplicationContext();
+                handlerType = ctx != null ? ctx.getType(beanName) : null;
+            } else {
+                handlerType = AopUtils.getTargetClass(handler);
+            }
+            List<MediaType> declared = declaredProducesFor(method, handlerType);
+            if (declared.size() > 1) {
+                declaredProduces.put(method, declared);
+            }
+        }
+
+        @Override
+        protected HandlerMethod lookupHandlerMethod(String lookupPath, HttpServletRequest request) throws Exception {
+            HandlerMethod handlerMethod = super.lookupHandlerMethod(lookupPath, request);
+            if (handlerMethod != null) {
+                List<MediaType> declared = declaredProduces.get(handlerMethod.getMethod());
+                if (declared != null && declared.size() > 1) {
+                    @SuppressWarnings("unchecked")
+                    Set<MediaType> current = (Set<MediaType>) request.getAttribute(
+                            org.springframework.web.servlet.HandlerMapping.PRODUCIBLE_MEDIA_TYPES_ATTRIBUTE);
+                    if (current != null && current.size() > 1) {
+                        Set<MediaType> ordered = new LinkedHashSet<>();
+                        for (MediaType mt : declared) {
+                            if (current.contains(mt)) {
+                                ordered.add(mt);
+                            }
+                        }
+                        ordered.addAll(current);
+                        request.setAttribute(
+                                org.springframework.web.servlet.HandlerMapping.PRODUCIBLE_MEDIA_TYPES_ATTRIBUTE,
+                                ordered);
+                    }
+                }
+            }
+            return handlerMethod;
+        }
+
+        @Override
+        @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+                value = "SERVLET_CONTENT_TYPE",
+                justification = "Checks only whether Content-Type header is absent to preserve JAX-RS @Consumes matching when no Content-Type is supplied; never trusts or echoes header value")
+        protected RequestMappingInfo getMatchingMapping(RequestMappingInfo info, HttpServletRequest request) {
+            if (!StringUtils.hasLength(request.getContentType()) && !info.getConsumesCondition().isEmpty()) {
+                return info.mutate().consumes(new String[0]).build().getMatchingCondition(request);
+            }
+            return super.getMatchingMapping(info, request);
+        }
+
+        @Override
+        @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+                value = "SERVLET_CONTENT_TYPE",
+                justification = "Checks only whether Content-Type header is absent so 405/406 vs 415 classification matches JAX-RS; never trusts or echoes header value")
+        protected HandlerMethod handleNoMatch(Set<RequestMappingInfo> infos, String lookupPath,
+                                              HttpServletRequest request) throws ServletException {
+            if (!StringUtils.hasLength(request.getContentType())) {
+                Set<RequestMappingInfo> withoutConsumes = infos.stream()
+                        .map(info -> info.getConsumesCondition().isEmpty()
+                                ? info
+                                : info.mutate().consumes(new String[0]).build())
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+                return super.handleNoMatch(withoutConsumes, lookupPath, request);
+            }
+            return super.handleNoMatch(infos, lookupPath, request);
+        }
+
+        @Override
+        protected Comparator<RequestMappingInfo> getMappingComparator(HttpServletRequest request) {
+            Comparator<RequestMappingInfo> delegate = super.getMappingComparator(request);
+            return (info1, info2) -> {
+                int cmp = delegate.compare(info1, info2);
+                if (cmp != 0) {
+                    return cmp;
+                }
+                String p1 = firstProducible(info1);
+                String p2 = firstProducible(info2);
+                if (p1 != null && p2 != null) {
+                    return p1.compareTo(p2);
+                }
+                return 0;
+            };
+        }
+
+        private static String firstProducible(RequestMappingInfo info) {
+            Set<MediaType> producible = info.getProducesCondition().getProducibleMediaTypes();
+            return producible.isEmpty() ? null : producible.iterator().next().toString();
+        }
+    }
+
+    /**
+     * Resolves {@code @RequestParam List<String>} parameters without splitting values on commas and
+     * returning an empty list (never {@code null}) when the parameter is omitted, matching JAX-RS
+     * {@code @QueryParam List<String>}.
+     */
+    private static final class RestListQueryParamArgumentResolver implements HandlerMethodArgumentResolver {
+        @Override
+        public boolean supportsParameter(MethodParameter parameter) {
+            if (!parameter.hasParameterAnnotation(RequestParam.class)) {
+                return false;
+            }
+            if (!List.class.isAssignableFrom(parameter.getParameterType())) {
+                return false;
+            }
+            Class<?> elementType = ResolvableType.forMethodParameter(parameter).as(List.class).getGeneric(0).resolve();
+            return elementType == null || elementType == String.class || elementType == Object.class;
+        }
+
+        @Override
+        public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
+                                      NativeWebRequest webRequest, WebDataBinderFactory binderFactory)
+                throws Exception {
+            RequestParam annotation = parameter.getParameterAnnotation(RequestParam.class);
+            String name = annotation != null && !annotation.value().isEmpty()
+                    ? annotation.value()
+                    : (annotation != null && !annotation.name().isEmpty()
+                    ? annotation.name() : parameter.getParameterName());
+            String[] values = name == null ? null : webRequest.getParameterValues(name);
+            if (values == null) {
+                if (annotation != null && !ValueConstants.DEFAULT_NONE.equals(annotation.defaultValue())) {
+                    return new ArrayList<>(List.of(annotation.defaultValue()));
+                }
+                if (annotation != null && annotation.required()) {
+                    throw new MissingServletRequestParameterException(name == null ? "" : name, "List<String>");
+                }
+                return new ArrayList<String>();
+            }
+            return new ArrayList<>(Arrays.asList(values));
+        }
+    }
+
+    /** Preserves JAX-RS 204 No Content semantics when a ResponseEntity-returning handler returns null. */
+    private static final class RestHttpEntityReturnValueHandler implements HandlerMethodReturnValueHandler {
+        private final HttpEntityMethodProcessor delegate;
+
+        private RestHttpEntityReturnValueHandler(HttpEntityMethodProcessor delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public boolean supportsReturnType(MethodParameter returnType) {
+            return HttpEntity.class.isAssignableFrom(returnType.getParameterType());
+        }
+
+        @Override
+        public void handleReturnValue(Object returnValue, MethodParameter returnType,
+                                      ModelAndViewContainer mavContainer, NativeWebRequest webRequest)
+                throws Exception {
+            if (returnValue == null) {
+                mavContainer.setRequestHandled(true);
+                setNoContentIfUnwritten(webRequest);
+                return;
+            }
+            delegate.handleReturnValue(returnValue, returnType, mavContainer, webRequest);
+        }
+    }
+
+    /**
+     * Treats every non-{@link HttpEntity} return value on a registered REST resource as a message-body
+     * response (even on proxies/mocks without {@code @ResponseBody}) and writes {@code 204 No Content}
+     * on {@code void} or {@code null} returns unless the response was already written (e.g. JSP forward).
+     */
+    private static final class RestResponseBodyReturnValueHandler implements HandlerMethodReturnValueHandler {
+        private final RequestResponseBodyMethodProcessor delegate;
+
+        private RestResponseBodyReturnValueHandler(RequestResponseBodyMethodProcessor delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public boolean supportsReturnType(MethodParameter returnType) {
+            return !HttpEntity.class.isAssignableFrom(returnType.getParameterType());
+        }
+
+        @Override
+        public void handleReturnValue(Object returnValue, MethodParameter returnType,
+                                      ModelAndViewContainer mavContainer, NativeWebRequest webRequest)
+                throws Exception {
+            if (returnValue == null) {
+                mavContainer.setRequestHandled(true);
+                setNoContentIfUnwritten(webRequest);
+                return;
+            }
+            delegate.handleReturnValue(returnValue, returnType, mavContainer, webRequest);
+        }
+    }
+
+    /** Returns an empty {@link MultiValueMap} instead of {@code null} on empty form POST bodies. */
+    private static final class EmptyFormMapBodyAdvice extends RequestBodyAdviceAdapter {
+        @Override
+        public boolean supports(MethodParameter methodParameter, Type targetType,
+                                Class<? extends HttpMessageConverter<?>> converterType) {
+            return MultiValueMap.class.isAssignableFrom(methodParameter.getParameterType());
+        }
+
+        @Override
+        public Object handleEmptyBody(Object body, HttpInputMessage inputMessage, MethodParameter parameter,
+                                      Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
+            MediaType contentType = inputMessage.getHeaders().getContentType();
+            if (contentType != null && !MediaType.APPLICATION_FORM_URLENCODED.isCompatibleWith(contentType)) {
+                return body;
+            }
+            return new LinkedMultiValueMap<String, String>();
+        }
+    }
+
+    private static void setNoContentIfUnwritten(NativeWebRequest webRequest) {
+        if (RestServlet.isResponseWritten()) {
+            return;
+        }
+        HttpServletResponse response = webRequest.getNativeResponse(HttpServletResponse.class);
+        if (response != null && !response.isCommitted() && response.getStatus() == HttpServletResponse.SC_OK) {
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+        }
     }
 }

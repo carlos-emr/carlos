@@ -10,7 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import jakarta.ws.rs.client.Entity;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +41,7 @@ class TicklerPatientDiscoveryEndpointTest extends CarlosRestTestBase {
                 .thenAnswer(call -> {int offset=call.getArgument(2); return rows.subList(offset,Math.min(rows.size(),offset+500));});
     }
     @Test void shouldSkipDeniedBatches_andReturnAuthorizedSearchRowsAndTotals() {
-        try(var response=request().path("/tickler/search").query("startIndex",1).query("limit",1).post(Entity.json("{}"))) {
+        try(var response=request().path("/tickler/search").query("startIndex",1).query("limit",1).post(RestTestEntity.json("{}"))) {
             assertThat(response.getStatus()).isEqualTo(200);var body=responseJson(response);
             assertThat(body.get("total").asInt()).isEqualTo(2);
             assertThat(body.get("tickler")).hasSize(1);assertThat(body.at("/tickler/0/id").asInt()).isEqualTo(502);
@@ -66,7 +66,7 @@ class TicklerPatientDiscoveryEndpointTest extends CarlosRestTestBase {
     }
     @Test void shouldReturnTruthfulEmptyPages_forBlockedCharts() {
         when(security.isAllowedAccessToPatientRecord(mockLoggedInInfo,42)).thenReturn(false);
-        try(var response=request().path("/tickler/search").query("limit",1).post(Entity.json("{}"))) {
+        try(var response=request().path("/tickler/search").query("limit",1).post(RestTestEntity.json("{}"))) {
             assertThat(response.getStatus()).isEqualTo(200);var body=responseJson(response);
             assertThat(body.get("total").asInt()).isZero();assertThat(body.get("tickler")).isEmpty();
         }
@@ -74,7 +74,7 @@ class TicklerPatientDiscoveryEndpointTest extends CarlosRestTestBase {
     }
     @Test void shouldPropagatePolicyFailure_withoutReturningAnApparentlyEmptySuccess() {
         when(security.hasPrivilegeReadOnly(mockLoggedInInfo,"_tickler","r","42")).thenThrow(new IllegalStateException("Synthetic policy failure"));
-        assertThatThrownBy(() -> request().path("/tickler/search").query("limit",1).post(Entity.json("{}")))
+        assertThatThrownBy(() -> request().path("/tickler/search").query("limit",1).post(RestTestEntity.json("{}")))
                 .hasRootCauseInstanceOf(IllegalStateException.class);verifyNoInteractions(patients);
     }
 }

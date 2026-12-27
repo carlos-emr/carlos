@@ -14,14 +14,13 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
 
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -124,13 +123,13 @@ class OscarRequestTokenServiceUnitTest {
         when(dataProvider.getClient("consumer")).thenReturn(client);
         when(dataProvider.createRequestToken(any())).thenReturn(token);
 
-        Response response = service.initiatePost(request);
+        ResponseEntity<String> response = service.initiatePost(request);
 
         ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
                 ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registrationCaptor.capture());
         assertThat(registrationCaptor.getValue().getCallback()).isEqualTo(expectedCallback);
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
@@ -155,13 +154,13 @@ class OscarRequestTokenServiceUnitTest {
         when(dataProvider.getClient("consumer")).thenReturn(client);
         when(dataProvider.createRequestToken(any())).thenReturn(token);
 
-        Response response = service.initiatePost(request);
+        ResponseEntity<String> response = service.initiatePost(request);
 
         ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
                 ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registrationCaptor.capture());
         assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("https://trusted.example/callback");
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
@@ -186,12 +185,12 @@ class OscarRequestTokenServiceUnitTest {
         when(dataProvider.getClient("consumer")).thenReturn(client);
         when(dataProvider.createRequestToken(any())).thenReturn(token);
 
-        Response response = service.initiatePost(request);
+        ResponseEntity<String> response = service.initiatePost(request);
 
         ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
                 ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registrationCaptor.capture());
         assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("oob");
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 }

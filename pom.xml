@@ -321,7 +321,6 @@
         <hapifhir.version>8.12.1</hapifhir.version>
         <fhir-core.version>6.9.12</fhir-core.version>
         <metro.version>4.0.5</metro.version>
-        <jersey.version>3.1.12</jersey.version>
         <!-- Drools 10.x KIE API (upgraded from 7.74.1.Final for Jakarta EE compatibility) -->
         <drools.version>10.2.0</drools.version>
         <!-- Spring -->
@@ -991,13 +990,10 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-orm</artifactId>
         </dependency>
-        <!-- spring-webmvc not used in production (no DispatcherServlet, no @Controller annotations).
-             Kept at test scope only for MockMvcBuilders in CarlosWebTestBase.
-             Production code uses spring-web which provides WebApplicationContext for CXF and Struts. -->
+        <!-- Spring WebMVC backs the isolated /ws/rs, /ws/oauth, and /ws/services REST servlets. -->
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-webmvc</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
@@ -1396,47 +1392,11 @@
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
             </exclusions>
         </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.containers</groupId>
-            <artifactId>jersey-container-servlet-core</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.core</groupId>
-            <artifactId>jersey-server</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.core</groupId>
-            <artifactId>jersey-common</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.core</groupId>
-            <artifactId>jersey-client</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.inject</groupId>
-            <artifactId>jersey-hk2</artifactId>
-            <version>${jersey.version}</version>
-            <exclusions>
-                <!-- Spring AOP supplies the AOP Alliance interfaces. Keep Struts' newer Javassist. -->
-                <exclusion><groupId>org.glassfish.hk2.external</groupId><artifactId>aopalliance-repackaged</artifactId></exclusion>
-                <exclusion><groupId>org.javassist</groupId><artifactId>javassist</artifactId></exclusion>
-            </exclusions>
-        </dependency>
 
         <dependency>
             <groupId>org.commonmark</groupId>
             <artifactId>commonmark</artifactId>
             <version>0.27.1</version>
-        </dependency>
-
-        <!-- Jackson JAX-RS JSON provider for the three REST applications -->
-        <dependency>
-            <groupId>com.fasterxml.jackson.jakarta.rs</groupId>
-            <artifactId>jackson-jakarta-rs-json-provider</artifactId>
         </dependency>
 
         <!-- ==================== Security (OWASP, CSRFGuard) ==================== -->
@@ -1838,11 +1798,6 @@
         <dependency>
             <groupId>jakarta.persistence</groupId>
             <artifactId>jakarta.persistence-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>jakarta.ws.rs</groupId>
-            <artifactId>jakarta.ws.rs-api</artifactId>
-            <version>3.1.0</version>
         </dependency>
         <dependency>
             <groupId>jakarta.xml.soap</groupId>
@@ -2784,7 +2739,29 @@
                                         <exclude>org.apache.httpcomponents:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>Use Metro and Jersey with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
+                                    <message>Use Metro and Spring WebMVC with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-jersey-hk2-jaxrs</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>jakarta.ws.rs:*</exclude>
+                                        <exclude>javax.ws.rs:*</exclude>
+                                        <exclude>org.glassfish.jersey.*:*</exclude>
+                                        <exclude>org.glassfish.hk2:*</exclude>
+                                        <exclude>org.glassfish.hk2.external:*</exclude>
+                                        <exclude>com.fasterxml.jackson.jakarta.rs:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS uses Spring WebMVC (Apache-2.0) for REST and OAuth endpoints. Keep Jersey, HK2, JAX-RS (EPL-2.0/GPL-2.0-only+CPE), and Jackson JAX-RS providers out of all scopes.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2823,7 +2800,6 @@
                                         <dependency>com.fasterxml.jackson.core:jackson-databind</dependency>
                                         <dependency>com.fasterxml.jackson.dataformat</dependency>
                                         <dependency>com.fasterxml.jackson.datatype</dependency>
-                                        <dependency>com.fasterxml.jackson.jakarta.rs</dependency>
                                         <dependency>com.fasterxml.jackson.module</dependency>
                                     </dependencies>
                                 </requireSameVersions>
@@ -2834,10 +2810,6 @@
                                 <!-- httpcore5.version -->
                                 <requireSameVersions>
                                     <dependencies><dependency>org.apache.httpcomponents.core5</dependency></dependencies>
-                                </requireSameVersions>
-                                <!-- jersey.version -->
-                                <requireSameVersions>
-                                    <dependencies><dependency>org.glassfish.jersey.core</dependency></dependencies>
                                 </requireSameVersions>
                                 <!-- spring.version via spring-framework-bom -->
                                 <requireSameVersions>

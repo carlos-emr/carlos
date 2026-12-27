@@ -57,7 +57,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.jupiter.api.io.TempDir;
 import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import java.lang.reflect.Field;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -310,8 +310,8 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
 
         try (var chain = mockStatic(RestRequestContext.class)) {
             chain.when(RestRequestContext::current).thenReturn(request);
-            WebApplicationException denied = assertThrows(WebApplicationException.class, () -> service.createEFormInstance(input));
-            assertThat(denied.getResponse().getStatus()).isEqualTo(403);
+            RestHttpException denied = assertThrows(RestHttpException.class, () -> service.createEFormInstance(input));
+            assertThat(denied.getStatus()).isEqualTo(403);
         }
     }
 
@@ -383,10 +383,10 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         void shouldReturn404WithError_whenEFormIdDoesNotExist() {
             when(mockEFormDao.findById(999)).thenReturn(null);
 
-            WebApplicationException failure = assertThrows(WebApplicationException.class,
+            RestHttpException failure = assertThrows(RestHttpException.class,
                     () -> service.loadEForm(999));
-            assertThat(failure.getResponse().getStatus()).isEqualTo(404);
-            RestResponse<?> response = (RestResponse<?>) failure.getResponse().getEntity();
+            assertThat(failure.getStatus()).isEqualTo(404);
+            RestResponse<?> response = (RestResponse<?>) failure.getResponse().getBody();
 
             assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
             assertThat(response.getError().getMessage()).isEqualTo("Failed to find EForm");

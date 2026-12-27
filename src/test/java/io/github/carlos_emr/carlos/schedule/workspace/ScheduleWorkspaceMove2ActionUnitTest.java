@@ -296,7 +296,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
     @Test
     @DisplayName("a JAX-RS forbidden is 403 forbidden too")
     void shouldAnswerForbidden_whenForbiddenException() throws Exception {
-        failWith(new jakarta.ws.rs.ForbiddenException());
+        failWith(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException());
 
         action.execute();
 

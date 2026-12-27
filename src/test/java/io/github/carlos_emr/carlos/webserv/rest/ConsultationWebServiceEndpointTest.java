@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -199,7 +199,7 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             json.put("numToReturn", 10);
             json.put("startIndex", 0);
 
-            Response response = request().path("/consults/searchRequests").post(json);
+            RestTestResponse response = request().path("/consults/searchRequests").post(json);
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -221,7 +221,7 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             json.put("numToReturn", 10);
             json.put("startIndex", 0);
 
-            Response response = request().path("/consults/searchRequests").post(json);
+            RestTestResponse response = request().path("/consults/searchRequests").post(json);
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -275,7 +275,7 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
                 properties.when(io.github.carlos_emr.CarlosProperties::getInstance)
                         .thenReturn(org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class));
-                Response response = request().path("/consults/getRequest")
+                RestTestResponse response = request().path("/consults/getRequest")
                     .query("requestId", 10)
                     .query("demographicId", 1)
                     .get();
@@ -304,7 +304,7 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                             io.github.carlos_emr.carlos.demographic.data.RxInformation.class)) {
                 properties.when(io.github.carlos_emr.CarlosProperties::getInstance)
                         .thenReturn(org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class));
-                Response response = request().path("/consults/getRequest")
+                RestTestResponse response = request().path("/consults/getRequest")
                     .query("requestId", 0)
                     .query("demographicId", 1)
                     .get();
@@ -343,7 +343,7 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             parameters.forEach(call::query);
             try (var properties = mockStatic(CarlosProperties.class)) {
                 properties.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
-                try (Response response = call.get()) {
+                try (RestTestResponse response = call.get()) {
                     assertThat(response.getStatus()).isEqualTo(200);
                 }
             }

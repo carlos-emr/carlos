@@ -30,7 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -66,7 +66,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
         pharmacy.setId(1);
         pharmacy.setName("Legacy XML Pharmacy");
         when(mockPharmacyInfoDao.find((Object) 1)).thenReturn(pharmacy);
-        try (Response response = request().path("/pharmacies/1")
+        try (RestTestResponse response = request().path("/pharmacies/1")
                 .replaceHeader("Accept", "application/xml").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getMediaType().toString()).startsWith("application/xml");
@@ -87,7 +87,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
         pharmacy.setId(1);
         pharmacy.setName("Legacy XML Pharmacy");
         when(mockPharmacyInfoDao.find((Object) 1)).thenReturn(pharmacy);
-        try (Response response = request().path("/pharmacies/1")
+        try (RestTestResponse response = request().path("/pharmacies/1")
                 .replaceHeader("Accept", "*/*").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getMediaType().toString()).startsWith("application/xml");
@@ -118,7 +118,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
             active.setStatus('1');
             when(mockPharmacyInfoDao.findAll(0, 2)).thenReturn(List.of(inactive, active));
 
-            try (Response response = request().path("/pharmacies/").query("offset", 0).query("limit", 2)
+            try (RestTestResponse response = request().path("/pharmacies/").query("offset", 0).query("limit", 2)
                     .replaceHeader("Accept", mediaType).get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 if ("application/json".equals(mediaType)) {
@@ -143,7 +143,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
         @CsvSource({"0,5001", "0,2147483647", "0,-1", "-1,10"})
         @DisplayName("should return 400 without querying for invalid pagination")
         void shouldReturn400_whenPaginationIsInvalid(int offset, int limit) {
-            try (Response response = request().path("/pharmacies/")
+            try (RestTestResponse response = request().path("/pharmacies/")
                     .query("offset", offset).query("limit", limit).get()) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 verifyNoInteractions(mockPharmacyInfoDao);
@@ -155,7 +155,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
         @DisplayName("should preserve supported pagination boundaries")
         void shouldReturn200_whenPaginationIsWithinBounds(int offset, int limit) {
             when(mockPharmacyInfoDao.findAll(offset, limit)).thenReturn(Collections.emptyList());
-            try (Response response = request().path("/pharmacies/")
+            try (RestTestResponse response = request().path("/pharmacies/")
                     .query("offset", offset).query("limit", limit).get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 verify(mockPharmacyInfoDao).findAll(offset, limit);
@@ -170,7 +170,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
             pharmacy.setName("Test Pharmacy");
             when(mockPharmacyInfoDao.findAll(any(), any())).thenReturn(List.of(pharmacy));
 
-            Response response = request().path("/pharmacies/").get();
+            RestTestResponse response = request().path("/pharmacies/").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -186,7 +186,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithEmptyList_whenNoPharmaciesExist() {
             when(mockPharmacyInfoDao.findAll(any(), any())).thenReturn(Collections.emptyList());
 
-            Response response = request().path("/pharmacies/").get();
+            RestTestResponse response = request().path("/pharmacies/").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -209,7 +209,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
             pharmacy.setName("Downtown Pharmacy");
             when(mockPharmacyInfoDao.find((Object) 1)).thenReturn(pharmacy);
 
-            Response response = request().path("/pharmacies/1").get();
+            RestTestResponse response = request().path("/pharmacies/1").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -231,7 +231,7 @@ class PharmacyServiceEndpointTest extends CarlosRestTestBase {
             when(mockPharmacyInfoDao.find((Object) 1)).thenReturn(pharmacy);
             when(mockPharmacyInfoDao.saveEntity(any(PharmacyInfo.class))).thenReturn(pharmacy);
 
-            Response response = request().path("/pharmacies/1").delete();
+            RestTestResponse response = request().path("/pharmacies/1").delete();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

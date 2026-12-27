@@ -17,11 +17,11 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.core.HttpHeaders;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 
 /**
  * What {@code GET /ws/services/oauth/info} tells an outside application about the provider who
@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("OAuth status answer")
 class OAuthStatusServiceUnitTest extends CarlosUnitTestBase {
 
-    private final HttpHeaders headers = mock(HttpHeaders.class);
+    private final HttpHeaders headers = new HttpHeaders();
     private OAuthStatusService service;
 
     @BeforeEach
@@ -71,8 +71,7 @@ class OAuthStatusServiceUnitTest extends CarlosUnitTestBase {
         ServiceAccessTokenDao tokens = mock(ServiceAccessTokenDao.class);
         when(tokens.findByTokenId("fake-token")).thenReturn(token);
         injectDependency(service, "serviceAccessTokenDao", tokens);
-        when(headers.getHeaderString("Authorization"))
-                .thenReturn("OAuth oauth_consumer_key=\"fake-client\", oauth_token=\"fake-token\"");
+        headers.set("Authorization", "OAuth oauth_consumer_key=\"fake-client\", oauth_token=\"fake-token\"");
     }
 
     @Test

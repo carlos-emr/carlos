@@ -150,8 +150,8 @@ class DemographicIdentifierPreservationMariaDbIntegrationTest {
                 assertThat(update.executeUpdate()).isEqualTo(1);
             } catch (java.sql.SQLException failure) { throw new IllegalStateException(failure); }
             api.updateDemographicData(payload("Changed"));
-        })).isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, failure ->
-                assertThat(failure.getResponse().getStatus()).isEqualTo(409));
+        })).isInstanceOfSatisfying(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.class, failure ->
+                assertThat(failure.getStatus()).isEqualTo(409));
         assertThat(jdbc.queryForMap("select sin, hin, first_name from demographic where demographic_no=?", patientId))
                 .containsEntry("sin", "NEW-SIN").containsEntry("hin", "NEW-HIN").containsEntry("first_name", "Original");
     }

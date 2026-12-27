@@ -30,9 +30,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.GenericType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import org.springframework.core.ParameterizedTypeReference;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.junit.jupiter.api.DisplayName;
@@ -99,7 +99,7 @@ class DiseaseRegistryServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldRejectBlockedChart_beforeCreatingRegistryRows() {
         org.mockito.Mockito.when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(123))).thenReturn(false);
-        assertThat(request().path("/dxRegisty/123/add").post(jakarta.ws.rs.client.Entity.json(new IssueTo1())).getStatus()).isEqualTo(403);
+        assertThat(request().path("/dxRegisty/123/add").post(RestTestEntity.json(new IssueTo1())).getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(mockDxresearchDao);
     }
 
@@ -140,10 +140,10 @@ class DiseaseRegistryServiceEndpointTest extends CarlosRestTestBase {
             when(mockQuickListDao.findAll()).thenReturn(List.of(ql));
             when(mockDxresearchDao.getDescription("ICD9", "250")).thenReturn("Diabetes mellitus");
 
-            Response response = request().path("/dxRegisty/quickLists").get();
+            RestTestResponse response = request().path("/dxRegisty/quickLists").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
-            List<DxQuickList> body = response.readEntity(new GenericType<List<DxQuickList>>() {});
+            List<DxQuickList> body = response.readEntity(new ParameterizedTypeReference<List<DxQuickList>>() {});
             assertThat(body).hasSize(1);
             assertThat(body.get(0).getLabel()).isEqualTo("Common Diagnoses");
             assertThat(body.get(0).getDxList()).hasSize(1);
@@ -154,10 +154,10 @@ class DiseaseRegistryServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithEmptyList_whenNoQuickListsExist() {
             when(mockQuickListDao.findAll()).thenReturn(Collections.emptyList());
 
-            Response response = request().path("/dxRegisty/quickLists").get();
+            RestTestResponse response = request().path("/dxRegisty/quickLists").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
-            List<DxQuickList> body = response.readEntity(new GenericType<List<DxQuickList>>() {});
+            List<DxQuickList> body = response.readEntity(new ParameterizedTypeReference<List<DxQuickList>>() {});
             assertThat(body).isEmpty();
         }
     }
@@ -186,8 +186,8 @@ class DiseaseRegistryServiceEndpointTest extends CarlosRestTestBase {
             dx.setCodingSystem("ICD9");
             dx.setCode("250");
 
-            Response response = request().path("/dxRegisty/findLikeIssue")
-                .post(Entity.json(dx));
+            RestTestResponse response = request().path("/dxRegisty/findLikeIssue")
+                .post(RestTestEntity.json(dx));
 
             assertThat(response.getStatus()).isEqualTo(200);
             IssueTo1 body = response.readEntity(IssueTo1.class);
@@ -212,7 +212,7 @@ class DiseaseRegistryServiceEndpointTest extends CarlosRestTestBase {
 
             when(mockDxresearchDao.getByDemographicNo(123)).thenReturn(List.of(dx));
 
-            Response response = request().path("/dxRegisty/getDiseaseRegistry")
+            RestTestResponse response = request().path("/dxRegisty/getDiseaseRegistry")
                 .query("demographicNo", 123)
                 .get();
 
@@ -233,7 +233,7 @@ class DiseaseRegistryServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(456))).thenReturn(true);
             when(mockDxresearchDao.getByDemographicNo(456)).thenReturn(Collections.emptyList());
 
-            Response response = request().path("/dxRegisty/getDiseaseRegistry")
+            RestTestResponse response = request().path("/dxRegisty/getDiseaseRegistry")
                 .query("demographicNo", 456)
                 .get();
 

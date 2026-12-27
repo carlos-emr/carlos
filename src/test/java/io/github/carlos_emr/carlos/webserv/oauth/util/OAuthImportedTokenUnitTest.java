@@ -341,9 +341,8 @@ class OAuthImportedTokenUnitTest {
         ReflectionTestUtils.setField(resource, "req", encodedReq);
 
         when(mockVerifier.verifySignature(any(), any(), any())).thenReturn("req-token");
-        try (jakarta.ws.rs.core.Response ok = resource.exchange()) {
-            assertThat(ok.getStatus()).isEqualTo(200);
-        }
+        org.springframework.http.ResponseEntity<String> ok = resource.exchange();
+        assertThat(ok.getStatusCode().value()).isEqualTo(200);
 
         // A request token loaded for another registration of the same consumer key is refused.
         io.github.carlos_emr.carlos.webserv.oauth.Client otherRegistration =
@@ -354,10 +353,9 @@ class OAuthImportedTokenUnitTest {
                 new io.github.carlos_emr.carlos.webserv.oauth.RequestToken(otherRegistration, "req-token", "req-secret");
         foreignRt.setVerifier("ver:code");
         when(mockProvider.getRequestToken("req-token")).thenReturn(foreignRt);
-        try (jakarta.ws.rs.core.Response mismatched = resource.exchange()) {
-            assertThat(mismatched.getStatus()).isEqualTo(401);
-            assertThat(mismatched.getEntity()).isEqualTo("token_request_rejected");
-        }
+        org.springframework.http.ResponseEntity<String> mismatched = resource.exchange();
+        assertThat(mismatched.getStatusCode().value()).isEqualTo(401);
+        assertThat(mismatched.getBody()).isEqualTo("token_request_rejected");
         when(mockProvider.getRequestToken("req-token")).thenReturn(rt);
 
         // Every verifier failure gets the same 401 body, whatever the cause.
@@ -366,10 +364,9 @@ class OAuthImportedTokenUnitTest {
                 new IllegalArgumentException("Invalid OAuth1 signature"),
                 new IllegalStateException("database offline"))) {
             org.mockito.Mockito.doThrow(failure).when(mockVerifier).verifySignature(any(), any(), any());
-            try (jakarta.ws.rs.core.Response refused = resource.exchange()) {
-                assertThat(refused.getStatus()).as("failure=%s", failure).isEqualTo(401);
-                assertThat(refused.getEntity()).as("failure=%s", failure).isEqualTo("token_request_rejected");
-            }
+            org.springframework.http.ResponseEntity<String> refused = resource.exchange();
+            assertThat(refused.getStatusCode().value()).as("failure=%s", failure).isEqualTo(401);
+            assertThat(refused.getBody()).as("failure=%s", failure).isEqualTo("token_request_rejected");
         }
 
         assertThatThrownBy(() -> provider.createRequestToken(null))

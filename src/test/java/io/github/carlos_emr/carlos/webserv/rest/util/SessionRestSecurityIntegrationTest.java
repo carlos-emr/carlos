@@ -40,23 +40,11 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.FormParam;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Form;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.XmlRootElement;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
@@ -64,7 +52,18 @@ import org.apache.catalina.valves.RemoteIpValve;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestForm;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockServletConfig;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,10 +89,10 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptio
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 
 /**
- * End-to-end Jersey servlet integration tests verifying the full {@code /ws/rs} security
- * pipeline:
+ * End-to-end Spring WebMVC REST servlet integration tests verifying the full {@code /ws/rs}
+ * security pipeline:
  * <ul>
- *   <li>{@link AuthenticationInInterceptor} in {@link Phase#READ} blocks unauthenticated requests
+ *   <li>{@link AuthenticationInInterceptor} blocks unauthenticated requests
  *       before route dispatch, {@code OPTIONS}, media-type negotiation, or JSON/XML unmarshalling.</li>
  *   <li>{@link RestCsrfRequestFilter} blocks cross-origin and unverified simple/form-encoded
  *       session REST mutations while allowing verified same-origin AJAX and JSON writes.</li>
@@ -146,59 +145,54 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    /** Probe JAX-RS resource exercising JSON, XML, form-encoded, and GET-only routes. */
-    @Path("/probe")
+    /** Probe REST resource exercising JSON, XML, form-encoded, and GET-only routes. */
+    @RequestMapping("/probe")
     public static final class ProbeResource {
 
-        @GET
-        @Path("/read")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/read", produces = MediaType.APPLICATION_JSON_VALUE)
         public String readOnly() {
             RESOURCE_CALLS.incrementAndGet();
             return "{\"ok\":true}";
         }
 
-        @POST
-        @Path("/json")
-        @Consumes(MediaType.APPLICATION_JSON)
-        @Produces(MediaType.APPLICATION_JSON)
-        public String postJson(ProbeJsonDto dto) {
+        @PostMapping(value = "/json",
+                consumes = MediaType.APPLICATION_JSON_VALUE,
+                produces = MediaType.APPLICATION_JSON_VALUE)
+        public String postJson(@RequestBody ProbeJsonDto dto) {
             RESOURCE_CALLS.incrementAndGet();
             return "{\"received\":\"" + (dto == null ? "" : dto.getValue()) + "\"}";
         }
 
-        @POST
-        @Path("/xml")
-        @Consumes(MediaType.APPLICATION_XML)
-        @Produces(MediaType.APPLICATION_JSON)
-        public String postXml(ProbeXmlDto dto) {
+        @PostMapping(value = "/xml",
+                consumes = MediaType.APPLICATION_XML_VALUE,
+                produces = MediaType.APPLICATION_JSON_VALUE)
+        public String postXml(@RequestBody ProbeXmlDto dto) {
             RESOURCE_CALLS.incrementAndGet();
             return "{\"received\":\"" + (dto == null ? "" : dto.getField()) + "\"}";
         }
 
-        @POST
-        @Path("/form")
-        @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-        @Produces(MediaType.APPLICATION_JSON)
-        public String postForm(@FormParam("jobId") String jobId) {
+        @PostMapping(value = "/form",
+                consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+                produces = MediaType.APPLICATION_JSON_VALUE)
+        public String postForm(@RequestParam(value = "jobId", required = false) String jobId) {
             RESOURCE_CALLS.incrementAndGet();
             return "{\"jobId\":\"" + jobId + "\"}";
         }
 
         /** Same entity binding as OscarJobService's job and schedule forms. */
-        @POST
-        @Path("/form-map")
-        @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-        @Produces(MediaType.APPLICATION_JSON)
-        public MultivaluedMap<String, String> postFormMap(MultivaluedMap<String, String> fields) {
+        @PostMapping(value = "/form-map",
+                consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+                produces = MediaType.APPLICATION_JSON_VALUE)
+        public MultiValueMap<String, String> postFormMap(
+                @RequestBody(required = false) MultiValueMap<String, String> fields) {
             return fields;
         }
     }
 
     @BeforeAll
     static void startServer() throws Exception {
-        JacksonJsonProvider jsonProvider = new JacksonJsonProvider();
-        jsonProvider.setMapper(new ObjectMapper());
+        MappingJackson2HttpMessageConverter jsonProvider =
+                new MappingJackson2HttpMessageConverter(new ObjectMapper());
         server = new RestServlet(new RestApplication(List.of(new ProbeResource()), List.of(
                 new CompatibilityJaxbProvider(),
                 jsonProvider,
@@ -252,8 +246,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     void shouldReturn401BeforeUnmarshalling_whenUnauthenticatedPostsMalformedJson() {
         CURRENT_REQUEST.set(anonymousRequest("POST", "/probe/json"));
         RestTestClient client = client();
-        try (Response response = client.path("/probe/json")
-                .type(MediaType.APPLICATION_JSON)
+        try (RestTestResponse response = client.path("/probe/json")
+                .type(MediaType.APPLICATION_JSON_VALUE)
                 .post("{not-valid-json")) {
             assertThat(response.getStatus()).isEqualTo(401);
         } finally {
@@ -268,8 +262,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     void shouldReturn401BeforeJsonCreator_whenUnauthenticatedPostsValidJson() {
         CURRENT_REQUEST.set(anonymousRequest("POST", "/probe/json"));
         RestTestClient client = client();
-        try (Response response = client.path("/probe/json")
-                .type(MediaType.APPLICATION_JSON)
+        try (RestTestResponse response = client.path("/probe/json")
+                .type(MediaType.APPLICATION_JSON_VALUE)
                 .post("{\"value\":\"probe\"}")) {
             assertThat(response.getStatus()).isEqualTo(401);
         } finally {
@@ -285,22 +279,22 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         RestTestClient client = client();
         try {
             CURRENT_REQUEST.set(anonymousRequest("GET", "/nonexistent"));
-            try (Response r = client.replacePath("/nonexistent").get()) {
+            try (RestTestResponse r = client.replacePath("/nonexistent").get()) {
                 assertThat(r.getStatus()).isEqualTo(401);
             }
 
             CURRENT_REQUEST.set(anonymousRequest("DELETE", "/probe/read"));
-            try (Response r = client.replacePath("/probe/read").delete()) {
+            try (RestTestResponse r = client.replacePath("/probe/read").delete()) {
                 assertThat(r.getStatus()).isEqualTo(401);
             }
 
             CURRENT_REQUEST.set(anonymousRequest("OPTIONS", "/probe/read"));
-            try (Response r = client.replacePath("/probe/read").options()) {
+            try (RestTestResponse r = client.replacePath("/probe/read").options()) {
                 assertThat(r.getStatus()).isEqualTo(401);
             }
 
             CURRENT_REQUEST.set(anonymousRequest("POST", "/probe/json"));
-            try (Response r = client.replacePath("/probe/json").type(MediaType.TEXT_PLAIN).post("plain")) {
+            try (RestTestResponse r = client.replacePath("/probe/json").type(MediaType.TEXT_PLAIN_VALUE).post("plain")) {
                 assertThat(r.getStatus()).isEqualTo(401);
             }
         } finally {
@@ -316,8 +310,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         RestTestClient crossSiteClient = client();
         try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/json"));
-            try (Response r = crossSiteClient.replacePath("/probe/json")
-                    .type(MediaType.APPLICATION_JSON)
+            try (RestTestResponse r = crossSiteClient.replacePath("/probe/json")
+                    .type(MediaType.APPLICATION_JSON_VALUE)
                     .header("Sec-Fetch-Site", "same-site")
                     .header("Origin", "https://sibling.clinic.example")
                     .post("{\"value\":\"csrf\"}")) {
@@ -332,9 +326,9 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         RestTestClient formClient = client();
         try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/form"));
-            try (Response r = formClient.replacePath("/probe/form")
-                    .type(MediaType.APPLICATION_FORM_URLENCODED)
-                    .post(Entity.form(new Form("jobId", "7")))) {
+            try (RestTestResponse r = formClient.replacePath("/probe/form")
+                    .type(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                    .post(RestTestEntity.form(new RestTestForm("jobId", "7")))) {
                 assertThat(r.getStatus()).isEqualTo(403);
                 assertThat(r.readEntity(String.class)).contains("\"code\":\"CSRF_FORBIDDEN\"");
             }
@@ -353,12 +347,12 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
             MockHttpServletRequest formReq = authenticatedRequest("POST", "/probe/form");
             formReq.addHeader("X-Requested-With", "XMLHttpRequest");
             CURRENT_REQUEST.set(formReq);
-            try (Response r = formClient.replacePath("/probe/form")
-                    .type(MediaType.APPLICATION_FORM_URLENCODED)
+            try (RestTestResponse r = formClient.replacePath("/probe/form")
+                    .type(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
                     .header("X-Requested-With", "XMLHttpRequest")
-                    .post(Entity.form(new Form("jobId", "42")))) {
+                    .post(RestTestEntity.form(new RestTestForm("jobId", "42")))) {
                 assertThat(r.getStatus()).isEqualTo(200);
                 assertThat(r.readEntity(String.class)).contains("\"jobId\":\"42\"");
             }
@@ -369,8 +363,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         RestTestClient jsonClient = client();
         try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/json"));
-            try (Response r = jsonClient.replacePath("/probe/json")
-                    .type(MediaType.APPLICATION_JSON)
+            try (RestTestResponse r = jsonClient.replacePath("/probe/json")
+                    .type(MediaType.APPLICATION_JSON_VALUE)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
                     .post("{\"value\":\"ok\"}")) {
@@ -394,7 +388,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         request.addHeader("X-Requested-With", "XMLHttpRequest");
         request.setQueryString("minute=59");
         request.setParameter("minute", "59");
-        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
         request.setContent("minute=15&minute=45&job.name=A%2BB+report".getBytes(StandardCharsets.UTF_8));
         if (parsed) {
             // A configured token manager makes LoginFilter read parameters, consuming Tomcat's form stream.
@@ -417,8 +411,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         try {
             // Unexpected root element -> 400 safe JSON without schema/JAXB leakage
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/xml"));
-            try (Response r = client.replacePath("/probe/xml")
-                    .type(MediaType.APPLICATION_XML)
+            try (RestTestResponse r = client.replacePath("/probe/xml")
+                    .type(MediaType.APPLICATION_XML_VALUE)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
                     .post("<wrongRoot><field>x</field></wrongRoot>")) {
@@ -435,8 +429,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
 
             // Broken XML syntax -> 400 safe JSON without Woodstox diagnostics
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/xml"));
-            try (Response r = client.replacePath("/probe/xml")
-                    .type(MediaType.APPLICATION_XML)
+            try (RestTestResponse r = client.replacePath("/probe/xml")
+                    .type(MediaType.APPLICATION_XML_VALUE)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
                     .post("<probeXml><unclosed>")) {
@@ -452,8 +446,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
             // Deeply nested XML exceeding configured StAX depth (100) -> 413 PAYLOAD_TOO_LARGE
             String deepXml = "<probeXml>" + "<a>".repeat(101) + "</a>".repeat(101) + "</probeXml>";
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/xml"));
-            try (Response r = client.replacePath("/probe/xml")
-                    .type(MediaType.APPLICATION_XML)
+            try (RestTestResponse r = client.replacePath("/probe/xml")
+                    .type(MediaType.APPLICATION_XML_VALUE)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
                     .post(deepXml)) {
@@ -499,13 +493,13 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
 
                 CURRENT_REQUEST.set(req);
                 RestTestClient restClient = client();
-                try (Response restResponse = restClient.replacePath("/probe/json")
-                        .type(MediaType.APPLICATION_JSON)
+                try (RestTestResponse restResponse = restClient.replacePath("/probe/json")
+                        .type(MediaType.APPLICATION_JSON_VALUE)
                         .header("Origin", req.getHeader("Origin"))
                         .header("Sec-Fetch-Site", req.getHeader("Sec-Fetch-Site"))
                         .post("{\"value\":\"proxied-8443\"}")) {
                     resp.setStatus(restResponse.getStatus());
-                    resp.setContentType(MediaType.APPLICATION_JSON);
+                    resp.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     resp.getWriter().write(restResponse.readEntity(String.class));
                 } finally {
                     CURRENT_REQUEST.set(null);

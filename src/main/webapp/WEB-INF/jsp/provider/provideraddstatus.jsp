@@ -158,7 +158,7 @@
       // The audit row of the change carries this login's client address and names the patient.
       io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)
     );
-  } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+  } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
     sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_FORBIDDEN);
     return;
   } catch (AppointmentStatusTransitionException e) {

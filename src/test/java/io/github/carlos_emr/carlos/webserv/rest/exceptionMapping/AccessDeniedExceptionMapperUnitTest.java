@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.ResponseEntity;
 
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
@@ -52,25 +52,25 @@ class AccessDeniedExceptionMapperUnitTest {
     @Test
     @DisplayName("should return HTTP 403")
     void shouldReturn403Status_forErrorContract() {
-        Response response = mapper.toResponse(new AccessDeniedException("_rx", "r", 42));
+        ResponseEntity<?> response = mapper.toResponse(new AccessDeniedException("_rx", "r", 42));
 
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
     }
 
     @Test
     @DisplayName("should return code ACCESS_DENIED")
     void shouldReturnAccessDeniedErrorCode_forErrorContract() {
-        Response response = mapper.toResponse(new AccessDeniedException("_rx", "r", 42));
+        ResponseEntity<?> response = mapper.toResponse(new AccessDeniedException("_rx", "r", 42));
 
-        assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("ACCESS_DENIED");
+        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("ACCESS_DENIED");
     }
 
     @Test
     @DisplayName("should include permission and action in details but not the subject")
     void shouldIncludePermissionInDetails_forErrorContract() {
-        Response response = mapper.toResponse(new AccessDeniedException("_rx", "r", 42));
+        ResponseEntity<?> response = mapper.toResponse(new AccessDeniedException("_rx", "r", 42));
 
-        ErrorResponse body = (ErrorResponse) response.getEntity();
+        ErrorResponse body = (ErrorResponse) response.getBody();
         assertThat(body.getDetails())
                 .containsEntry("permission", "_rx")
                 .containsEntry("action", "r")

@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.webserv;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
@@ -32,9 +36,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.jws.WebMethod;
 import jakarta.jws.WebService;
-import jakarta.ws.rs.client.ClientBuilder;
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.Service;
 import javax.xml.namespace.QName;
@@ -90,21 +91,27 @@ class MetroHttpTransportUnitTest {
     }
 
     @Test
-    void shouldPostRestBody_withStandardHttpTransport() {
-        try (var client = ClientBuilder.newClient();
-             Response response = client.target(address + "/rest").request().post(Entity.text("transport-écho"))) {
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.readEntity(String.class)).isEqualTo("rest-ok");
+    void shouldPostRestBody_withStandardHttpTransport() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(address + "/rest"))
+                    .header("Content-Type", "text/plain; charset=UTF-8")
+                    .POST(HttpRequest.BodyPublishers.ofString("transport-écho", StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).isEqualTo("rest-ok");
             assertThat(requests).containsExactly(new ReceivedRequest("POST", "/rest", "transport-écho"));
         }
     }
 
     @Test
     void shouldCompleteAsyncRestCall_withoutApacheHttp4() throws Exception {
-        try (var client = ClientBuilder.newClient();
-             Response response = client.target(address + "/rest").request().async().get().get(10, TimeUnit.SECONDS)) {
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.readEntity(String.class)).isEqualTo("rest-ok");
+        try (var client = HttpClient.newHttpClient()) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(address + "/rest")).GET().build();
+            HttpResponse<String> response = client.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                    .get(10, TimeUnit.SECONDS);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).isEqualTo("rest-ok");
             assertThat(requests).containsExactly(new ReceivedRequest("GET", "/rest", ""));
         }
     }

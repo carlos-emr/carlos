@@ -33,8 +33,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.MediaType;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import jakarta.xml.bind.UnmarshalException;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -138,13 +138,13 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         var get = request().path("/rx/favorites");
         if (detailed) get.query("includeMedicationDetails", "true");
         com.fasterxml.jackson.databind.node.ObjectNode returned;
-        try (Response read = get.get()) {
+        try (RestTestResponse read = get.get()) {
             assertThat(read.getStatus()).isEqualTo(200);
             returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(read).at("/drugs/0");
         }
         assertThat(returned.path("duration").asText(null)).isNull();
         returned.put("favoriteName", "Renamed copy");
-        try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+        try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(returned))) {
             assertThat(write.getStatus()).isEqualTo(200);
         }
         assertCopiedFractionalCourse(original);
@@ -162,7 +162,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         var get = request().path("/rx/favorites").replaceHeader("Accept", "application/xml");
         if (detailed) get.query("includeMedicationDetails", "true");
         org.w3c.dom.Element favorite;
-        try (Response read = get.get()) {
+        try (RestTestResponse read = get.get()) {
             assertThat(read.getStatus()).isEqualTo(200);
             assertThat(read.getMediaType().toString()).startsWith("application/xml");
             var document = XmlUtils.toDocument(read.readEntity(String.class));
@@ -172,7 +172,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         }
         assertThat(favorite.getElementsByTagName("duration").getLength()).isZero();
         favorite.getElementsByTagName("favoriteName").item(0).setTextContent("Renamed copy");
-        try (Response write = request().path("/rx/favorites").replaceHeader("Content-Type", "application/xml")
+        try (RestTestResponse write = request().path("/rx/favorites").replaceHeader("Content-Type", "application/xml")
                 .post(XmlUtils.toString(favorite, false))) {
             assertThat(write.getStatus()).isEqualTo(200);
             assertThat(responseJson(write).path("status").asText()).isEqualTo("SUCCESS");
@@ -192,7 +192,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         original.setQuantity("2.5");
         original.setUnitName("mL");
         com.fasterxml.jackson.databind.node.ObjectNode returned;
-        try (Response read = request().path("/rx/favorites").get()) {
+        try (RestTestResponse read = request().path("/rx/favorites").get()) {
             assertThat(read.getStatus()).isEqualTo(200);
             returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(read).at("/drugs/0");
         }
@@ -200,7 +200,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         assertThat(returned.path("quantity").asText(null)).isNull();
         assertThat(returned.has("medicationDetails")).isFalse();
         returned.put("favoriteName", "Renamed copy");
-        try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+        try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(returned))) {
             assertThat(write.getStatus()).isEqualTo(200);
             assertThat(responseJson(write).path("status").asText()).isEqualTo("SUCCESS");
         }
@@ -220,14 +220,14 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         original.setQuantity("2.5");
         original.setUnitName("mL");
         com.fasterxml.jackson.databind.node.ObjectNode returned;
-        try (Response get = request().path("/rx/favorites").query("includeMedicationDetails", "true").get()) {
+        try (RestTestResponse get = request().path("/rx/favorites").query("includeMedicationDetails", "true").get()) {
             returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(get).at("/drugs/0");
         }
         assertThat(returned.path("durationText").asText()).isEqualTo("1.5");
         returned.putNull("durationText");
         if (clearUnit) returned.putNull("durationUnit");
         returned.put("favoriteName", "Edited course");
-        try (Response post = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+        try (RestTestResponse post = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(returned))) {
             assertThat(post.getStatus()).isEqualTo(200);
             assertThat(responseJson(post).path("status").asText()).isEqualTo("SUCCESS");
         }
@@ -247,13 +247,13 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         original.setUnitName("mL");
         original.setMedicationComponents("[{\"name\":\"Synthetic A\",\"strength\":\"2\",\"unit\":\"mg\"}]");
         com.fasterxml.jackson.databind.node.ObjectNode returned;
-        try (Response get = request().path("/rx/favorites").get()) {
+        try (RestTestResponse get = request().path("/rx/favorites").get()) {
             returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(get).at("/drugs/0");
         }
         assertThat(returned.path("quantity").asInt()).isEqualTo(30);
         assertThat(returned.has("medicationDetails")).isFalse();
         returned.put("favoriteName", "New label");
-        try (Response post = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+        try (RestTestResponse post = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(returned))) {
             assertThat(post.getStatus()).isEqualTo(200);
             assertThat(responseJson(post).path("status").asText()).isEqualTo("SUCCESS");
         }
@@ -278,7 +278,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             source.setRecordedRepeat(0);
         }
         com.fasterxml.jackson.databind.node.ObjectNode returned;
-        try (Response get = request().path("/rx/favorites").get()) {
+        try (RestTestResponse get = request().path("/rx/favorites").get()) {
             assertThat(get.getStatus()).isEqualTo(200);
             returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(get).at("/drugs/0");
         }
@@ -286,7 +286,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         assertThat(returned.has("medicationDetails")).isFalse();
         returned.put("quantity", 3);
         if ("changed product".equals(scenario)) returned.put("brandName", "Another product");
-        try (Response post = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+        try (RestTestResponse post = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(returned))) {
             if (!"amount only".equals(scenario)) {
                 assertThat(post.getStatus()).isEqualTo(400);
                 org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
@@ -361,8 +361,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         details.setComponents(List.of(new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.Component(
                 "Synthetic ingredient", "50", ingredientUnit)));
         transfer.setMedicationDetails(details);
-        try (Response response = request().path("/rx/update").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(transfer))) {
+        try (RestTestResponse response = request().path("/rx/update").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(transfer))) {
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").asText()).isEqualTo("VALIDATION_ERROR");
         }
@@ -375,9 +375,9 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenThrow(oversized);
         when(mockFavoriteConverter.getAsDomainObject(any(), any()))
                 .thenThrow(new IllegalArgumentException("unpublished conflicting medication text"));
-        try (Response drug = request().path("/rx/new").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()));
-             Response favorite = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(
+        try (RestTestResponse drug = request().path("/rx/new").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()));
+             RestTestResponse favorite = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(
                      new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
             assertThat(drug.getStatus()).isEqualTo(400);
             assertThat(responseJson(drug).at("/code").asText()).isEqualTo("RX_FIELD_TOO_LONG");
@@ -392,7 +392,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldReturn403_whenDrugListReadIsDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), eq(100))).thenReturn(false);
-        try (Response response = request().path("/rx/drugs/all/100").get()) {
+        try (RestTestResponse response = request().path("/rx/drugs/all/100").get()) {
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class)).contains("\"code\":\"ACCESS_DENIED\"").doesNotContain("100");
         }
@@ -405,7 +405,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         prescription.setDemographicId(100);
         when(mockPrescriptionManager.getPrescription(any(), eq(7))).thenReturn(prescription);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), eq(100))).thenReturn(false);
-        try (Response response = request().path("/rx/recordPrescriptionPrint/7").post(null)) {
+        try (RestTestResponse response = request().path("/rx/recordPrescriptionPrint/7").post(null)) {
             assertThat(response.getStatus()).isEqualTo(403);
         }
         org.mockito.Mockito.verify(mockPrescriptionManager, org.mockito.Mockito.never()).print(any(), anyInt());
@@ -415,8 +415,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnConflict_whenRxUpdateSourceIsStale() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.updateDrug(any(), any())).thenThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict());
-        try (Response response = request().path("/rx/update").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+        try (RestTestResponse response = request().path("/rx/update").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()))) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(responseJson(response).at("/error").asText()).isEqualTo("RX_SOURCE_CHANGED");
         }
@@ -425,8 +425,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldUseTheAuthorizedQueryPatient_whenTheBodyOmitsItsPatient() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
-        try (Response response = request().path("/rx/update").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+        try (RestTestResponse response = request().path("/rx/update").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()))) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
         var transfer = org.mockito.ArgumentCaptor.forClass(DrugTo1.class);
@@ -438,8 +438,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldRejectAnUnidentifiedPatient_beforeConvertingOrWritingTheMedication() {
         var transfer = aspirinTransfer();
         transfer.setDemographicNo(null);
-        try (Response response = request().path("/rx/update").query("demographicNo", "0")
-                .post(jakarta.ws.rs.client.Entity.json(transfer))) {
+        try (RestTestResponse response = request().path("/rx/update").query("demographicNo", "0")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(transfer))) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         org.mockito.Mockito.verifyNoInteractions(mockDrugConverter, mockRxManager);
@@ -448,8 +448,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldRejectTheWholePrescription_whenOneMedicationInTheRequestIsNull() {
         var transfers = java.util.Arrays.asList(aspirinTransfer(), null);
-        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(transfers))) {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(transfers))) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         org.mockito.Mockito.verifyNoInteractions(mockRxManager, mockDrugConverter);
@@ -475,8 +475,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         var drugs = List.of(first, second);
         when(mockRxManager.prescribe(any(), eq(drugs), eq(100))).thenReturn(new RxManager.PrescriptionDrugs(null, drugs));
 
-        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                .type(MediaType.APPLICATION_XML).post(xml)) {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML_VALUE).post(xml)) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).at("/success").asBoolean()).isTrue();
         }
@@ -495,8 +495,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             "<drugs xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'><drug/><drug xsi:nil='1'/></drugs>"
     })
     void shouldRejectInvalidXmlBatch_beforeConvertingOrWritingAnyDrug(String xml) {
-        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                .type(MediaType.APPLICATION_XML).post(xml)) {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML_VALUE).post(xml)) {
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).path("code").asText()).isEqualTo("VALIDATION_ERROR");
         }
@@ -506,8 +506,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldEnforceXmlDepthLimit_insideLaterPrescriptionItems() {
         String xml = "<drugs><drug/><drug>" + "<a>".repeat(101) + "</a>".repeat(101) + "</drug></drugs>";
-        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                .type(MediaType.APPLICATION_XML).post(xml)) {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML_VALUE).post(xml)) {
             assertThat(response.getStatus()).isEqualTo(413);
             assertThat(responseJson(response).path("code").asText()).isEqualTo("PAYLOAD_TOO_LARGE");
         }
@@ -520,8 +520,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         wrongPatient.setDemographicNo(101);
         for (String route : List.of("update", "prescribe")) {
             Object body = "update".equals(route) ? wrongPatient : List.of(wrongPatient);
-            try (Response response = request().path("/rx/" + route).query("demographicNo", "100")
-                    .post(jakarta.ws.rs.client.Entity.json(body))) {
+            try (RestTestResponse response = request().path("/rx/" + route).query("demographicNo", "100")
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(body))) {
                 assertThat(response.getStatus()).as(route).isEqualTo(400);
             }
         }
@@ -532,7 +532,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnConflict_whenDiscontinuationRacesAnotherWriter() throws Exception {
         when(mockRxManager.discontinue(any(), eq(1), eq(100), eq("other")))
                 .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Drug.class, 1));
-        try (Response response = request().path("/rx/discontinue").query("demographicNo", "100").query("drugId", "1")
+        try (RestTestResponse response = request().path("/rx/discontinue").query("demographicNo", "100").query("drugId", "1")
                 .query("reason", "other").post(null)) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(responseJson(response).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
@@ -543,8 +543,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnConflict_whenRxUpdateHasOptimisticFailure() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.updateDrug(any(), any())).thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Drug.class, 1));
-        try (Response response = request().path("/rx/update").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+        try (RestTestResponse response = request().path("/rx/update").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()))) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(responseJson(response).at("/error").asText()).isEqualTo("RX_SOURCE_CHANGED");
         }
@@ -552,31 +552,31 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
     private static Stream<Arguments> replacementsWithoutRequiredFlags() {
         return Stream.of(
-                Arguments.of(MediaType.APPLICATION_JSON, "null", "archived, prn"),
-                Arguments.of(MediaType.APPLICATION_JSON, """
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, "null", "archived, prn"),
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, """
                         {"instructions":"synthetic private text"}
                         """, "archived, prn"),
-                Arguments.of(MediaType.APPLICATION_JSON, """
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, """
                         {"archived":false}
                         """, "prn"),
-                Arguments.of(MediaType.APPLICATION_JSON, """
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, """
                         {"prn":false}
                         """, "archived"),
-                Arguments.of(MediaType.APPLICATION_JSON, """
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, """
                         {"archived":null,"prn":true}
                         """, "archived"),
-                Arguments.of(MediaType.APPLICATION_XML,
+                Arguments.of(MediaType.APPLICATION_XML_VALUE,
                         "<drug><instructions>synthetic private text</instructions></drug>", "archived, prn"),
-                Arguments.of(MediaType.APPLICATION_XML, "<drug><archived>false</archived></drug>", "prn"),
-                Arguments.of(MediaType.APPLICATION_XML, """
+                Arguments.of(MediaType.APPLICATION_XML_VALUE, "<drug><archived>false</archived></drug>", "prn"),
+                Arguments.of(MediaType.APPLICATION_XML_VALUE, """
                         <drug xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
                           <archived xsi:nil="true"/><prn>true</prn>
                         </drug>""", "archived"),
-                Arguments.of(MediaType.APPLICATION_XML, """
+                Arguments.of(MediaType.APPLICATION_XML_VALUE, """
                         <drug xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
                           <archived>false</archived><prn xsi:nil="true"/>
                         </drug>""", "prn"),
-                Arguments.of(MediaType.APPLICATION_XML, "<drug><prn>false</prn></drug>", "archived"));
+                Arguments.of(MediaType.APPLICATION_XML_VALUE, "<drug><prn>false</prn></drug>", "archived"));
     }
 
     @Test
@@ -597,10 +597,10 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @MethodSource("replacementsWithoutRequiredFlags")
     void shouldRejectUpdateBeforeConversion_whenRequiredFlagsAreMissing(String mediaType, String body, String fields) {
         try (LogCapture logs = LogCapture.forLogger(RxWebService.class);
-             Response response = request().path("/rx/update").query("demographicNo", "100")
+             RestTestResponse response = request().path("/rx/update").query("demographicNo", "100")
                      .type(mediaType).replaceHeader("Accept", mediaType).post(body)) {
             assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(response.getMediaType().isCompatible(MediaType.valueOf(mediaType))).isTrue();
+            assertThat(response.getMediaType().isCompatibleWith(MediaType.parseMediaType(mediaType))).isTrue();
             DrugResponse failure = response.readEntity(DrugResponse.class);
             assertThat(failure.isSuccess()).isFalse();
             assertThat(failure.getMessage()).isEqualTo("Missing required boolean fields: " + fields);
@@ -612,15 +612,15 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
     private static Stream<Arguments> replacementsWithRequiredFlags() {
         return Stream.of(
-                Arguments.of(MediaType.APPLICATION_JSON, """
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, """
                         {"drugId":1,"archived":false,"prn":true}
                         """, false, true),
-                Arguments.of(MediaType.APPLICATION_JSON, """
+                Arguments.of(MediaType.APPLICATION_JSON_VALUE, """
                         {"drugId":1,"archived":true,"prn":false}
                         """, true, false),
-                Arguments.of(MediaType.APPLICATION_XML,
+                Arguments.of(MediaType.APPLICATION_XML_VALUE,
                         "<drug><drugId>1</drugId><archived>false</archived><prn>true</prn></drug>", false, true),
-                Arguments.of(MediaType.APPLICATION_XML,
+                Arguments.of(MediaType.APPLICATION_XML_VALUE,
                         "<drug><drugId>1</drugId><archived>true</archived><prn>false</prn></drug>", true, false));
     }
 
@@ -638,10 +638,10 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         when(mockRxManager.updateDrug(any(), eq(replacement))).thenReturn(replacement);
         when(mockDrugConverter.getAsTransferObject(any(), eq(replacement))).thenReturn(aspirinTransfer());
 
-        try (Response response = request().path("/rx/update").query("demographicNo", "100")
+        try (RestTestResponse response = request().path("/rx/update").query("demographicNo", "100")
                 .type(mediaType).replaceHeader("Accept", mediaType).post(body)) {
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getMediaType().isCompatible(MediaType.valueOf(mediaType))).isTrue();
+            assertThat(response.getMediaType().isCompatibleWith(MediaType.parseMediaType(mediaType))).isTrue();
             DrugResponse success = response.readEntity(DrugResponse.class);
             assertThat(success.isSuccess()).isTrue();
             assertThat(success.getDrug().getDrugId()).isEqualTo(1);
@@ -656,10 +656,10 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.prescribe(any(), any(), any())).thenThrow(rolledBack);
         when(mockRxManager.updateDrug(any(), any())).thenThrow(rolledBack);
-        try (Response update = request().path("/rx/update").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()));
-             Response batch = request().path("/rx/prescribe").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+        try (RestTestResponse update = request().path("/rx/update").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()));
+             RestTestResponse batch = request().path("/rx/prescribe").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(List.of(aspirinTransfer())))) {
             for (var response : List.of(update, batch)) {
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(responseJson(response).at("/error").asText()).isEqualTo("RX_SOURCE_CHANGED");
@@ -680,8 +680,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         var drug = new Drug();
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(drug);
         when(mockRxManager.addDrug(any(), eq(drug))).thenThrow(failure);
-        try (Response response = request().path("/rx/new").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+        try (RestTestResponse response = request().path("/rx/new").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()))) {
             assertThat(response.getStatus()).isEqualTo(500);
             var json = responseJson(response);
             assertThat(json.at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.FALSE);
@@ -695,8 +695,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnConflict_whenRxPrescribeSourceIsStale() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.prescribe(any(), any(), any())).thenThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict());
-        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(List.of(aspirinTransfer())))) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(responseJson(response).at("/error").asText()).isEqualTo("RX_SOURCE_CHANGED");
         }
@@ -710,8 +710,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         when(mockRxManager.prescribe(any(), any(), any())).thenThrow(conflict);
         for (String route : List.of("update", "prescribe")) {
             Object body = route.equals("update") ? aspirinTransfer() : List.of(aspirinTransfer());
-            try (Response response = request().path("/rx/" + route).query("demographicNo", "100")
-                    .post(jakarta.ws.rs.client.Entity.json(body))) {
+            try (RestTestResponse response = request().path("/rx/" + route).query("demographicNo", "100")
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(body))) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var json = responseJson(response);
                 assertThat(json.at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.FALSE);
@@ -743,8 +743,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         when(mockDrugConverter.getImportedMedication(source)).thenReturn(converter.getImportedMedication(source));
         DrugTo1 draft;
         String prompt;
-        try (Response read = request().path("/rx/drug/1").query("includeMedicationDetails", true)
-                .post(jakarta.ws.rs.client.Entity.json(""))) {
+        try (RestTestResponse read = request().path("/rx/drug/1").query("includeMedicationDetails", true)
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(""))) {
             assertThat(read.getStatus()).isEqualTo(200);
             var body = responseJson(read);
             assertThat(body.at("/drug/medicationDetails/endDateRequired").booleanValue()).isTrue();
@@ -752,8 +752,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             draft = io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers.oauthSurface()
                     .treeToValue(body.at("/drug"), DrugTo1.class);
         }
-        var entity = "xml".equals(format) ? jakarta.ws.rs.client.Entity.xml(draft) : jakarta.ws.rs.client.Entity.json(draft);
-        try (Response refusal = request().path("/rx/" + route).query("demographicNo", 100).post(entity)) {
+        var entity = "xml".equals(format) ? io.github.carlos_emr.carlos.test.base.RestTestEntity.xml(draft) : io.github.carlos_emr.carlos.test.base.RestTestEntity.json(draft);
+        try (RestTestResponse refusal = request().path("/rx/" + route).query("demographicNo", 100).post(entity)) {
             assertThat(refusal.getStatus()).isEqualTo(200);
             var body = responseJson(refusal);
             assertThat(body.at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.FALSE);
@@ -769,8 +769,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnJsonFailure_whenPrescriptionWriteRollsBack() throws Exception {
         when(mockDrugConverter.getAsDomainObject(any(), any())).thenReturn(new Drug());
         when(mockRxManager.prescribe(any(), any(), any())).thenThrow(new io.github.carlos_emr.carlos.managers.PrescriptionWriteException());
-        try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                .post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(List.of(aspirinTransfer())))) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).at("/success").asBoolean()).isFalse();
         }
@@ -779,8 +779,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldRejectInvalidVersionPreference_beforeAnyPrescriptionWrite() {
         for (String invalid : List.of("1", "fal\u017fe", " true", "false ")) {
-            try (Response response = request().path("/rx/prescribe").query("demographicNo", "100")
-                    .query("includeRowVersion", invalid).post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+            try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                    .query("includeRowVersion", invalid).post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(List.of(aspirinTransfer())))) {
                 assertThat(response.getStatus()).isEqualTo(400);
             }
         }
@@ -830,17 +830,17 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockRxManager.getDrugs(any(LoggedInInfo.class), eq(1), eq(io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus.ALL))).thenReturn(List.of(drug));
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                     .thenAnswer(invocation -> List.of(aspirinTransfer()));
-            try (Response response = request().path("/rx/drugs/all/1").get()) {
+            try (RestTestResponse response = request().path("/rx/drugs/all/1").get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(responseJson(response).at("/drug/0/rowVersion").isMissingNode()).isTrue();
             }
-            try (Response response = request().path("/rx/drugs/all/1").query("includeRowVersion", "TRUE").get()) {
+            try (RestTestResponse response = request().path("/rx/drugs/all/1").query("includeRowVersion", "TRUE").get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var token = responseJson(response).at("/drug/0/rowVersion");
                 assertThat(token.isIntegralNumber()).isTrue();
                 assertThat(token.longValue()).isEqualTo(23L);
             }
-            try (Response response = request().path("/rx/drugs/all/1").query("includeRowVersion", "false").get()) {
+            try (RestTestResponse response = request().path("/rx/drugs/all/1").query("includeRowVersion", "false").get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(responseJson(response).at("/drug/0/rowVersion").isMissingNode()).isTrue();
             }
@@ -861,7 +861,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                 .thenReturn(List.of(drugTo));
 
-            Response response = request().path("/rx/drugs/all/1").get();
+            RestTestResponse response = request().path("/rx/drugs/all/1").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -881,7 +881,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/rx/drugs/all/2").get();
+            RestTestResponse response = request().path("/rx/drugs/all/2").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -905,7 +905,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                 .thenReturn(List.of(aspirinTransfer()));
 
-            Response response = request().path("/rx/drugs/current/1").get();
+            RestTestResponse response = request().path("/rx/drugs/current/1").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -931,7 +931,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                 .thenReturn(List.of(aspirinTransfer()));
 
-            Response response = request().path("/rx/drugs/archived/1").get();
+            RestTestResponse response = request().path("/rx/drugs/archived/1").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -945,7 +945,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldReturnNotFound_whenReprescribingAMissingPrescription() {
         when(mockRxManager.getDrug(any(), eq(876))).thenThrow(new io.github.carlos_emr.carlos.managers.RxManager.DrugNotFound());
-        try (Response result = request().path("/rx/drug/876").post(jakarta.ws.rs.client.Entity.json("{}"))) {
+        try (RestTestResponse result = request().path("/rx/drug/876").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{}"))) {
             assertThat(result.getStatus()).isEqualTo(404);
             org.mockito.Mockito.verify(mockRxManager).getDrug(any(), eq(876));
         }
@@ -965,7 +965,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                 .thenReturn(List.of(aspirinTransfer()));
 
-            Response response = request().path("/rx/history")
+            RestTestResponse response = request().path("/rx/history")
                 .query("id", 1)
                 .query("demographicNo", 100)
                 .get();
@@ -987,7 +987,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/rx/history")
+            RestTestResponse response = request().path("/rx/history")
                 .query("id", 999)
                 .query("demographicNo", 100)
                 .get();
@@ -1008,7 +1008,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return 200 with status values")
         void shouldReturn200_withStatusValues() {
-            Response response = request().path("/rx/rxStatus").get();
+            RestTestResponse response = request().path("/rx/rxStatus").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -1021,7 +1021,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return 400 when includeMedicationDetails is not true or false")
         void shouldReturn400_whenIncludeMedicationDetailsIsNotBoolean() {
-            Response response = request()
+            RestTestResponse response = request()
                     .path("/rx/drugs")
                     .query("demographicNo", 1)
                     .query("includeMedicationDetails", "invalid")
@@ -1047,20 +1047,20 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     .thenAnswer(inv -> List.of(aspirinTransfer()));
 
             for (String path : List.of("/rx/drugs/all/1", "/rx/drugs/current/1", "/rx/drugs/archived/1")) {
-                try (Response resp = request().path(path).query("includeMedicationDetails", "true").get()) {
+                try (RestTestResponse resp = request().path(path).query("includeMedicationDetails", "true").get()) {
                     assertThat(resp.getStatus()).as(path).isEqualTo(200);
                     var json = responseJson(resp);
                     assertThat(json.at("/drug/0/medicationDetails/quantityText").asText()).as(path).isEqualTo(" 7.50 ");
                     assertThat(json.at("/drug/0/medicationDetails/dispenseUnit").asText()).as(path).isEqualTo("mL");
                 }
             }
-            try (Response resp = request().path("/rx/drugs").query("demographicNo", 1)
+            try (RestTestResponse resp = request().path("/rx/drugs").query("demographicNo", 1)
                     .query("includeMedicationDetails", "true").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 assertThat(responseJson(resp).at("/drug/0/medicationDetails/dosageText").asText())
                         .isEqualTo("250.0 mg/5 mL");
             }
-            try (Response resp = request().path("/rx/drugs").query("demographicNo", 1)
+            try (RestTestResponse resp = request().path("/rx/drugs").query("demographicNo", 1)
                     .query("includeMedicationDetails", "false").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 var json = responseJson(resp);
@@ -1080,12 +1080,12 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                         ft.setId(10);
                         return List.of(ft);
                     });
-            try (Response resp = request().path("/rx/favorites").query("includeMedicationDetails", "true").get()) {
+            try (RestTestResponse resp = request().path("/rx/favorites").query("includeMedicationDetails", "true").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 assertThat(responseJson(resp).at("/drugs/0/medicationDetails/dispenseUnit").asText())
                         .isEqualTo("bottle (120 mL)");
             }
-            try (Response resp = request().path("/rx/favorites").get()) {
+            try (RestTestResponse resp = request().path("/rx/favorites").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 var json = responseJson(resp);
                 assertThat(json.at("/drugs/0/favoriteId").intValue()).isEqualTo(10);
@@ -1125,7 +1125,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 var get = request().path("/rx/favorites");
                 if (detailed) get.query("includeMedicationDetails", "true");
                 com.fasterxml.jackson.databind.node.ObjectNode returned;
-                try (Response read = get.get()) {
+                try (RestTestResponse read = get.get()) {
                     assertThat(read.getStatus()).isEqualTo(200);
                     returned = (com.fasterxml.jackson.databind.node.ObjectNode) responseJson(read).at("/drugs/0");
                 }
@@ -1137,12 +1137,12 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     var writable = returned.deepCopy();
                     ((com.fasterxml.jackson.databind.node.ObjectNode) writable.get("medicationDetails"))
                             .remove("componentDataComplete");
-                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(writable))) {
+                    try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(writable))) {
                         assertThat(write.getStatus()).as("copy with output-only metadata omitted").isEqualTo(200);
                     }
                     org.mockito.Mockito.clearInvocations(mockRxManager);
                 }
-                try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(returned))) {
+                try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(returned))) {
                     assertThat(write.getStatus()).as("copy from detailed=%s: %s", detailed, write.readEntity(String.class)).isEqualTo(200);
                 }
                 var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
@@ -1158,7 +1158,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     var changed = returned.deepCopy();
                     ((com.fasterxml.jackson.databind.node.ObjectNode) changed.at("/medicationDetails/components/0"))
                             .put("unit", "mL");
-                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(changed))) {
+                    try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(changed))) {
                         assertThat(write.getStatus()).isEqualTo(400);
                     }
                     org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
@@ -1166,7 +1166,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 for (String noName : java.util.Arrays.asList(null, "  ")) {
                     var unnamed = returned.deepCopy();
                     unnamed.put("favoriteName", noName);
-                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(unnamed))) {
+                    try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(unnamed))) {
                         assertThat(write.getStatus()).isEqualTo(400);
                     }
                     org.mockito.Mockito.verify(mockRxManager, org.mockito.Mockito.never()).addFavorite(any());
@@ -1179,7 +1179,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     if (refusal.equals("missing source")) bad.remove("favoriteId");
                     if (refusal.equals("nonpositive source")) bad.put("favoriteId", 0);
                     if (refusal.equals("unavailable source")) bad.put("favoriteId", 78);
-                    try (Response write = request().path("/rx/favorites").post(jakarta.ws.rs.client.Entity.json(bad))) {
+                    try (RestTestResponse write = request().path("/rx/favorites").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(bad))) {
                         assertThat(write.getStatus()).as(refusal).isEqualTo(400);
                         assertThat(responseJson(write).at("/code").asText()).as(refusal).isEqualTo("INVALID_RX_DOSE_RANGE");
                     } finally {
@@ -1197,7 +1197,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
                     org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
-            try (Response getResp = request().path("/rx/favorites").get()) {
+            try (RestTestResponse getResp = request().path("/rx/favorites").get()) {
                 assertThat(getResp.getStatus()).isEqualTo(403);
                 org.mockito.Mockito.verifyNoInteractions(mockRxManager);
             }
@@ -1205,8 +1205,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                     org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
                     org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
-            try (Response postResp = request().path("/rx/favorites").post(
-                    jakarta.ws.rs.client.Entity.json(
+            try (RestTestResponse postResp = request().path("/rx/favorites").post(
+                    io.github.carlos_emr.carlos.test.base.RestTestEntity.json(
                             new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
                 assertThat(postResp.getStatus()).isEqualTo(403);
                 org.mockito.Mockito.verifyNoInteractions(mockRxManager);
@@ -1235,47 +1235,47 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockDrugConverter.getAllAsTransferObjects(any(LoggedInInfo.class), any()))
                     .thenAnswer(inv -> List.of(aspirinTransfer()));
 
-            try (Response resp = request().path("/rx/drugscurrent").query("demographicNo", 1).get()) {
+            try (RestTestResponse resp = request().path("/rx/drugscurrent").query("demographicNo", 1).get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
             }
-            try (Response resp = request().path("/rx/drugs/ALL/1").get()) {
+            try (RestTestResponse resp = request().path("/rx/drugs/ALL/1").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
             }
-            try (Response resp = request().path("/rx/drugs/longterm/1").get()) {
+            try (RestTestResponse resp = request().path("/rx/drugs/longterm/1").get()) {
                 assertThat(resp.getStatus()).isEqualTo(200);
             }
-            try (Response resp = request().path("/rx/new")
+            try (RestTestResponse resp = request().path("/rx/new")
                     .query("demographicNo", 1)
                     .query("includeRowVersion", "true")
                     .query("includeMedicationDetails", "true")
-                    .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 var json = responseJson(resp);
                 assertThat(json.at("/drug/rowVersion").asLong()).isEqualTo(7L);
                 assertThat(json.at("/drug/medicationDetails/quantityText").asText()).isEqualTo("30");
             }
-            try (Response resp = request().path("/rx/update")
+            try (RestTestResponse resp = request().path("/rx/update")
                     .query("demographicNo", 1)
-                    .post(jakarta.ws.rs.client.Entity.json(aspirinTransfer()))) {
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(aspirinTransfer()))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 assertThat(responseJson(resp).at("/success")).isEqualTo(com.fasterxml.jackson.databind.node.BooleanNode.TRUE);
             }
-            try (Response resp = request().path("/rx/drug/1").post(jakarta.ws.rs.client.Entity.json(""))) {
+            try (RestTestResponse resp = request().path("/rx/drug/1").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(""))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
             }
             when(mockRxManager.prescribe(any(LoggedInInfo.class), any(), eq(1)))
                     .thenThrow(new jakarta.persistence.OptimisticLockException("stale"));
-            try (Response resp = request().path("/rx/prescribe")
+            try (RestTestResponse resp = request().path("/rx/prescribe")
                     .query("demographicNo", 1)
-                    .post(jakarta.ws.rs.client.Entity.json(List.of(aspirinTransfer())))) {
+                    .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(List.of(aspirinTransfer())))) {
                 assertThat(resp.getStatus()).isEqualTo(409);
             }
 
             var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
             when(mockFavoriteConverter.getAsDomainObject(any(LoggedInInfo.class), any())).thenReturn(favorite);
             when(mockRxManager.addFavorite(favorite)).thenReturn(true);
-            try (Response resp = request().path("/rx/favorites").post(
-                    jakarta.ws.rs.client.Entity.json(
+            try (RestTestResponse resp = request().path("/rx/favorites").post(
+                    io.github.carlos_emr.carlos.test.base.RestTestEntity.json(
                             new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1()))) {
                 assertThat(resp.getStatus()).isEqualTo(200);
                 assertThat(responseJson(resp).at("/status").textValue()).isEqualTo("SUCCESS");

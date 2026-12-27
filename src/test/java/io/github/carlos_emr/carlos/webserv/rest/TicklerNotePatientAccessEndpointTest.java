@@ -11,7 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import jakarta.ws.rs.client.Entity;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,7 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         tickler.setDemographicNo(42);
         when(ticklerDao.findForUpdate(7)).thenReturn(tickler);
     }
-    private int save(String json) { return request().path("/notes/ticklerSaveNote").post(Entity.json(json)).getStatus(); }
+    private int save(String json) { return request().path("/notes/ticklerSaveNote").post(RestTestEntity.json(json)).getStatus(); }
     @Test void shouldDenyPatientOverride_beforeLookingUpAnyClinicalNote() {
         when(security.hasPrivilege(mockLoggedInInfo,"_tickler","r","42")).thenReturn(false);
         assertThat(request().path("/notes/ticklerGetNote/7").get().getStatus()).isEqualTo(403);
@@ -152,14 +152,14 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
     @Test void shouldDenyGroupExtensionsForAScopedPatient_beforeReadingExtensions() {
         var stored = new CaseManagementNote(); stored.setDemographic_no("43");
         when(notes.getNote("9")).thenReturn(stored);
-        assertThat(request().path("/notes/getGroupNoteExt/9").post(Entity.json("{}")).getStatus()).isEqualTo(403);
+        assertThat(request().path("/notes/getGroupNoteExt/9").post(RestTestEntity.json("{}")).getStatus()).isEqualTo(403);
         verify(notes,never()).getExtByNote(anyLong());
     }
     @Test void shouldDenyGroupExtensionsForABlockedChart_beforeReadingExtensions() {
         var stored = new CaseManagementNote(); stored.setDemographic_no("42");
         when(notes.getNote("9")).thenReturn(stored);
         when(security.isAllowedAccessToPatientRecord(mockLoggedInInfo,42)).thenReturn(false);
-        assertThat(request().path("/notes/getGroupNoteExt/9").post(Entity.json("{}")).getStatus()).isEqualTo(403);
+        assertThat(request().path("/notes/getGroupNoteExt/9").post(RestTestEntity.json("{}")).getStatus()).isEqualTo(403);
         verify(notes,never()).getExtByNote(anyLong());
     }
     @Test void shouldRetainAuthorizedGroupExtensionContents() {
@@ -170,12 +170,12 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         var ext = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt();
         ext.setKeyVal(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt.TREATMENT); ext.setValue("Retained treatment");
         when(notes.getExtByNote(9L)).thenReturn(java.util.List.of(ext));
-        var response=request().path("/notes/getGroupNoteExt/9").post(Entity.json("{}"));
+        var response=request().path("/notes/getGroupNoteExt/9").post(RestTestEntity.json("{}"));
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(responseJson(response).get("treatment").asText()).isEqualTo("Retained treatment");
     }
     @Test void shouldReturn404ForMissingGroupNotes_beforeReadingExtensions() {
-        assertThat(request().path("/notes/getGroupNoteExt/9").post(Entity.json("{}")).getStatus()).isEqualTo(404);
+        assertThat(request().path("/notes/getGroupNoteExt/9").post(RestTestEntity.json("{}")).getStatus()).isEqualTo(404);
         verify(notes,never()).getExtByNote(anyLong());
     }
 }

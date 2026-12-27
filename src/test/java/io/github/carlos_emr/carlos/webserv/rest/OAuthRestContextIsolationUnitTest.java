@@ -27,9 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
-import jakarta.ws.rs.core.MediaType;
 import java.io.InputStream;
 import java.util.Calendar;
 import java.util.Date;
@@ -43,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -64,7 +63,7 @@ class OAuthRestContextIsolationUnitTest {
     /** Bean classes that make up a surface's JSON provider graph (mapper, provider, date module). */
     private static final Set<String> JSON_GRAPH_CLASSES = Set.of(
             "com.fasterxml.jackson.databind.ObjectMapper",
-            "com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider",
+            MappingJackson2HttpMessageConverter.class.getName(),
             "io.github.carlos_emr.carlos.webserv.rest.util.SmartDateModule",
             "org.springframework.beans.factory.config.MethodInvokingFactoryBean");
 
@@ -127,16 +126,17 @@ class OAuthRestContextIsolationUnitTest {
 
     private static JsonNode serialize(DefaultListableBeanFactory factory, String providerId, Date date)
             throws Exception {
-        JacksonJsonProvider provider = factory.getBean(providerId, JacksonJsonProvider.class);
-        ObjectMapper mapper = provider.locateMapper(Map.class, MediaType.APPLICATION_JSON_TYPE);
+        MappingJackson2HttpMessageConverter provider =
+                factory.getBean(providerId, MappingJackson2HttpMessageConverter.class);
+        ObjectMapper mapper = provider.getObjectMapper();
         Map<String, Object> payload = new HashMap<>();
         payload.put("dateJoined", date);
         return mapper.readTree(mapper.writeValueAsString(payload)).get("dateJoined");
     }
 
     /**
-     * Returns the id of the {@code JacksonJsonProvider} bean the application with the given
-     * address references, resolved through the file's top-level bean classes.
+     * Returns the id of the {@code MappingJackson2HttpMessageConverter} bean the application with
+     * the given address references, resolved through the file's top-level bean classes.
      */
     private static String jsonProviderOf(Document doc, String serverAddress) {
         Map<String, String> classById = new HashMap<>();
@@ -151,9 +151,9 @@ class OAuthRestContextIsolationUnitTest {
         NodeList refs = providers.getElementsByTagName("ref");
         for (int j = 0; j < refs.getLength(); j++) {
             String id = ((Element) refs.item(j)).getAttribute("bean");
-            if (JacksonJsonProvider.class.getName().equals(classById.get(id))) return id;
+            if (MappingJackson2HttpMessageConverter.class.getName().equals(classById.get(id))) return id;
         }
-        throw new AssertionError("no JacksonJsonProvider is referenced by the server at " + serverAddress);
+        throw new AssertionError("no MappingJackson2HttpMessageConverter is referenced by the server at " + serverAddress);
     }
 
     /** Removes every top-level element except the beans of the JSON provider graph. */

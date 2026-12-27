@@ -3,59 +3,55 @@ package io.github.carlos_emr.carlos.utility.xml;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorDiagnostics;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.InternalServerErrorException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.bind.JAXBException;
-import jakarta.xml.bind.Unmarshaller;
-import java.lang.reflect.Type;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
-import javax.xml.stream.XMLStreamException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.ext.MessageBodyReader;
-import jakarta.ws.rs.ext.MessageBodyWriter;
-import jakarta.ws.rs.ext.Providers;
-import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.Marshaller;
+import jakarta.xml.bind.Unmarshaller;
 import jakarta.xml.bind.annotation.XmlRootElement;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
 import org.codehaus.stax2.util.StreamWriterDelegate;
+import org.springframework.core.ResolvableType;
+import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpOutputMessage;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.GenericHttpMessageConverter;
 
 /**
  * Rejects explicit compatibility-value failures while retaining legacy REST XML reader behavior
  * and redacting XML/JAXB parser diagnostics from client error responses.
  */
-@Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*"})
-@Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*"})
-public final class CompatibilityJaxbProvider implements MessageBodyReader<Object>, MessageBodyWriter<Object> {
+public final class CompatibilityJaxbProvider implements GenericHttpMessageConverter<Object> {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final String MALFORMED_XML_JSON =
@@ -64,19 +60,23 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
             "{\"code\":\"PAYLOAD_TOO_LARGE\",\"message\":\"XML request payload exceeds allowed limits.\"}";
     private static final String INTERNAL_ERROR_JSON =
             "{\"code\":\"INTERNAL_ERROR\",\"message\":\"An unexpected error occurred while processing the request.\"}";
+    private static final List<MediaType> SUPPORTED_MEDIA_TYPES = List.of(
+            MediaType.APPLICATION_XML,
+            MediaType.TEXT_XML,
+            new MediaType("application", "*+xml"));
 
     private final Map<Class<?>, JAXBContext> contexts = new ConcurrentHashMap<>();
     private Map<String, ?> contextProperties = Map.of();
     private Map<String, ?> marshallerProperties = Map.of();
     private boolean singleJaxbContext;
     private List<Class<?>> extraClass = List.of();
-
-    @Context private Providers providers;
+    private DrugXmlContextResolver contextResolver;
 
     public void setContextProperties(Map<String, ?> properties) { contextProperties = Map.copyOf(properties); }
     public void setMarshallerProperties(Map<String, ?> properties) { marshallerProperties = Map.copyOf(properties); }
     public void setSingleJaxbContext(boolean single) { singleJaxbContext = single; }
     public void setExtraClass(List<Class<?>> types) { extraClass = List.copyOf(types); }
+    public void setContextResolver(DrugXmlContextResolver resolver) { contextResolver = resolver; }
 
     /** Build the shared session context at startup from the Spring resource method signatures. */
     public void initialize(List<Class<?>> services) {
@@ -111,28 +111,59 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
     }
 
     public JAXBContext getJAXBContext(Class<?> type) {
-        if (providers != null) {
-            var resolver = providers.getContextResolver(JAXBContext.class, MediaType.APPLICATION_XML_TYPE);
-            if (resolver != null) {
-                var context = resolver.getContext(type);
-                if (context != null) return context;
-            }
+        if (contextResolver != null) {
+            var context = contextResolver.getContext(type);
+            if (context != null) return context;
         }
         return contexts.computeIfAbsent(type, this::createContext);
     }
 
-    // Jersey matches only a whole subtype wildcard. Check the structured suffix here so
-    // vendor XML reaches JAXB and other application media types remain with their own providers.
     private static boolean supportsXml(MediaType mediaType) {
-        return mediaType.isCompatible(MediaType.APPLICATION_XML_TYPE)
-                || mediaType.isCompatible(MediaType.TEXT_XML_TYPE)
-                || ("application".equalsIgnoreCase(mediaType.getType())
-                    && mediaType.getSubtype().toLowerCase(java.util.Locale.ROOT).endsWith("+xml"));
+        if (mediaType == null) return true;
+        String subtype = mediaType.getSubtype();
+        return mediaType.isCompatibleWith(MediaType.APPLICATION_XML)
+                || mediaType.isCompatibleWith(MediaType.TEXT_XML)
+                || (io.github.carlos_emr.carlos.utility.AsciiStrings.equalsIgnoreCase("application", mediaType.getType())
+                    && subtype != null && subtype.length() >= 4
+                    && io.github.carlos_emr.carlos.utility.AsciiStrings.equalsIgnoreCase(
+                            "+xml", subtype.substring(subtype.length() - 4)));
     }
 
     @Override
-    public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-        return supportsXml(mediaType) && readType(type, genericType).isAnnotationPresent(XmlRootElement.class);
+    public List<MediaType> getSupportedMediaTypes() {
+        return SUPPORTED_MEDIA_TYPES;
+    }
+
+    @Override
+    public boolean canRead(Class<?> clazz, MediaType mediaType) {
+        return canRead(clazz, null, mediaType);
+    }
+
+    @Override
+    public boolean canRead(Type type, Class<?> contextClass, MediaType mediaType) {
+        if (!supportsXml(mediaType)) return false;
+        Class<?> raw = resolveRawClass(type, contextClass);
+        return raw != null && readType(raw, type).isAnnotationPresent(XmlRootElement.class);
+    }
+
+    @Override
+    public boolean canWrite(Class<?> clazz, MediaType mediaType) {
+        return canWrite(clazz, clazz, mediaType);
+    }
+
+    @Override
+    public boolean canWrite(Type type, Class<?> clazz, MediaType mediaType) {
+        if (!supportsXml(mediaType)) return false;
+        Class<?> raw = clazz != null ? clazz : resolveRawClass(type, null);
+        if (raw == null) return false;
+        return JAXBElement.class.isAssignableFrom(raw)
+                || itemType(raw, type).isAnnotationPresent(XmlRootElement.class);
+    }
+
+    private static Class<?> resolveRawClass(Type type, Class<?> contextClass) {
+        if (type instanceof Class<?> clazz) return clazz;
+        if (type instanceof ParameterizedType pt && pt.getRawType() instanceof Class<?> raw) return raw;
+        return ResolvableType.forType(type, contextClass != null ? ResolvableType.forClass(contextClass) : null).resolve();
     }
 
     private static Class<?> readType(Class<?> type, Type genericType) {
@@ -140,14 +171,25 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
     }
 
     @Override
-    public Object readFrom(Class<Object> type, Type genericType, Annotation[] annotations, MediaType mediaType,
-                           MultivaluedMap<String, String> headers, InputStream stream) {
+    public Object read(Class<?> clazz, HttpInputMessage inputMessage) throws IOException {
+        return read(clazz, null, inputMessage);
+    }
+
+    @Override
+    public Object read(Type type, Class<?> contextClass, HttpInputMessage inputMessage) throws IOException {
+        Class<?> raw = resolveRawClass(type, contextClass);
+        MediaType mediaType = inputMessage.getHeaders().getContentType();
+        return readStream(raw, type, mediaType, inputMessage.getBody());
+    }
+
+    public Object readStream(Class<?> type, Type genericType, MediaType mediaType, InputStream stream) {
         try {
             Class<?> elementType = readType(type, genericType);
             Unmarshaller reader = getJAXBContext(elementType).createUnmarshaller();
             var original = reader.getEventHandler();
             reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
-            var xml = openXml(stream, mediaType.getParameters().get(MediaType.CHARSET_PARAMETER));
+            String charset = mediaType == null ? null : mediaType.getParameter("charset");
+            var xml = openXml(stream, charset);
             try {
                 while (xml.hasNext() && !xml.isStartElement()) {
                     if (xml.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
@@ -214,13 +256,6 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         return items;
     }
 
-    @Override
-    public boolean isWriteable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-        if (!supportsXml(mediaType)) return false;
-        return JAXBElement.class.isAssignableFrom(type)
-                || itemType(type, genericType).isAnnotationPresent(XmlRootElement.class);
-    }
-
     private static Class<?> itemType(Class<?> type, Type genericType) {
         if (type.isArray()) return type.getComponentType();
         if (Collection.class.isAssignableFrom(type) && genericType instanceof ParameterizedType generic
@@ -229,14 +264,32 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
     }
 
     @Override
-    public void writeTo(Object value, Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType,
-                        MultivaluedMap<String, Object> headers, OutputStream stream) {
+    public void write(Object value, MediaType contentType, HttpOutputMessage outputMessage) throws IOException {
+        write(value, value.getClass(), contentType, outputMessage);
+    }
+
+    @Override
+    public void write(Object value, Type type, MediaType contentType, HttpOutputMessage outputMessage) throws IOException {
+        MediaType effective = contentType == null || contentType.isWildcardType() || contentType.isWildcardSubtype()
+                ? MediaType.APPLICATION_XML : contentType;
+        if (outputMessage.getHeaders().getContentType() == null) {
+            outputMessage.getHeaders().setContentType(effective);
+        }
+        writeStream(value, value.getClass(), type != null ? type : value.getClass(), effective, outputMessage.getBody());
+    }
+
+    public void writeStream(Object value, Class<?> type, Type genericType, MediaType mediaType, OutputStream stream) {
+        String paramEncoding = mediaType == null ? null : mediaType.getParameter("charset");
+        writeStream(value, type, genericType, paramEncoding, stream);
+    }
+
+    public void writeStream(Object value, Class<?> type, Type genericType, String paramEncoding, OutputStream stream) {
         try {
             Class<?> elementType = itemType(type, genericType);
             Class<?> contextType = value instanceof JAXBElement<?> element ? element.getDeclaredType() : elementType;
             Marshaller marshaller = getJAXBContext(contextType).createMarshaller();
             for (var p : marshallerProperties.entrySet()) marshaller.setProperty(p.getKey(), p.getValue());
-            String encoding = mediaType.getParameters().getOrDefault(MediaType.CHARSET_PARAMETER, "UTF-8");
+            String encoding = paramEncoding != null ? paramEncoding : "UTF-8";
             marshaller.setProperty(Marshaller.JAXB_ENCODING, encoding);
             boolean utf8 = StandardCharsets.UTF_8.equals(Charset.forName(encoding, null));
             if (utf8 && elementType == type && XmlWireProfile.current() != XmlWireProfile.GLASSFISH_LEGACY
@@ -293,28 +346,25 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         };
     }
 
-    WebApplicationException buildXmlFailure(Exception e, boolean read) {
+    RestHttpException buildXmlFailure(Exception e, boolean read) {
         if (read) {
             RestErrorDiagnostics.log(logger, Level.WARN, e);
             if (isPayloadLimitExceeded(e)) {
-                Response response = Response.status(Response.Status.REQUEST_ENTITY_TOO_LARGE)
-                        .type(MediaType.APPLICATION_JSON)
-                        .entity(PAYLOAD_TOO_LARGE_JSON)
-                        .build();
-                return new WebApplicationException(response);
+                ResponseEntity<String> response = ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(PAYLOAD_TOO_LARGE_JSON);
+                return new RestHttpException(response);
             }
-            Response response = Response.status(Response.Status.BAD_REQUEST)
-                    .type(MediaType.APPLICATION_JSON)
-                    .entity(MALFORMED_XML_JSON)
-                    .build();
-            return new BadRequestException(response);
+            ResponseEntity<String> response = ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(MALFORMED_XML_JSON);
+            return new RestBadRequestException(response);
         }
         RestErrorDiagnostics.log(logger, Level.ERROR, e);
-        Response response = Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                .type(MediaType.APPLICATION_JSON)
-                .entity(INTERNAL_ERROR_JSON)
-                .build();
-        return new InternalServerErrorException(response);
+        ResponseEntity<String> response = ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(INTERNAL_ERROR_JSON);
+        return new RestInternalServerErrorException(response);
     }
 
     /**

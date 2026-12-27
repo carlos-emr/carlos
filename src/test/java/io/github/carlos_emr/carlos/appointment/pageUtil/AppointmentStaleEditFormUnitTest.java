@@ -291,7 +291,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportPatientDenialAsSecurityException_whenManagerForbidsThePatient() {
         when(schedule.updateAppointment(eq(info), eq(61), any(), any()))
-                .thenThrow(new jakarta.ws.rs.ForbiddenException("Patient record access denied"));
+                .thenThrow(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException("Patient record access denied"));
 
         assertThatThrownBy(() -> new AppointmentUpdateRecord2Action().execute())
                 .isInstanceOf(SecurityException.class)

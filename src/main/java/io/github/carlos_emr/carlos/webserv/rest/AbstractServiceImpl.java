@@ -34,8 +34,6 @@ import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.Produces;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,8 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Base class for RESTful www services
  */
-@Produces({"application/xml"})
-@Consumes({"application/xml"})
 public abstract class AbstractServiceImpl {
 
     protected HttpServletRequest getHttpServletRequest() {

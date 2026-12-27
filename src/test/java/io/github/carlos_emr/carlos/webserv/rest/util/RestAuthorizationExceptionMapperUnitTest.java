@@ -28,12 +28,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 
 
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -54,12 +54,12 @@ class RestAuthorizationExceptionMapperUnitTest {
     void shouldAnswer403_forSecurityExceptionWithRedactedDiagnostics() {
         try (LogCapture log = LogCapture.forLogger(
                 io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class)) {
-            Response response = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper()
+            ResponseEntity<?> response = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper()
                     .toResponse(new SecurityException("access to demographic 12345 is locked"));
 
-            assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.getEntity()).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse.class);
-            assertThat(((io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getEntity()).getCode())
+            assertThat(response.getStatusCode().value()).isEqualTo(403);
+            assertThat(response.getBody()).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse.class);
+            assertThat(((io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getBody()).getCode())
                     .isEqualTo("SECURITY_ERROR");
             assertThat(String.join("\n", log.messages())).doesNotContain("12345");
         }
@@ -68,19 +68,18 @@ class RestAuthorizationExceptionMapperUnitTest {
     @Test
     @DisplayName("should answer AccessDeniedException with a structured 403 without exposing subject id")
     void shouldAnswer403_forAccessDeniedException() {
-        try (Response response = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper()
-                .toResponse(new AccessDeniedException("_rx", "w", 4321))) {
-            assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.getEntity()).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse.class);
-            var body = (io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getEntity();
-            assertThat(body.getCode()).isEqualTo("ACCESS_DENIED");
-            assertThat(body.getMessage()).doesNotContain("4321");
-        }
+        ResponseEntity<?> response = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper()
+                .toResponse(new AccessDeniedException("_rx", "w", 4321));
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
+        assertThat(response.getBody()).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse.class);
+        var body = (io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getBody();
+        assertThat(body.getCode()).isEqualTo("ACCESS_DENIED");
+        assertThat(body.getMessage()).doesNotContain("4321");
     }
 
     @ParameterizedTest(name = "server {0}")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"jaxrServer", "restServices"})
-    @DisplayName("should register application mappers on each REST surface without duplicate Jackson provider")
+    @DisplayName("should register application mappers on each REST surface without duplicate Jackson converter")
     void shouldRegisterApplicationMappers_onEachRestSurface(String address) throws Exception {
         List<String> providers = RestConfiguration.classes(address, "providers");
         assertThat(providers).doesNotHaveDuplicates()
@@ -88,7 +87,7 @@ class RestAuthorizationExceptionMapperUnitTest {
                         "io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper",
                         "io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper")
                 .contains(
-                        "com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider",
+                        MappingJackson2HttpMessageConverter.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper.class.getName(),

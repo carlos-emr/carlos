@@ -104,7 +104,7 @@ public class ScheduleWorkspaceMove2Action extends ActionSupport {
         ScheduleMovePersister.Outcome outcome;
         try {
             outcome = store(loggedInInfo, result.move());
-        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
         } catch (AppointmentUpdateException refused) {

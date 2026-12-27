@@ -25,22 +25,18 @@ package io.github.carlos_emr.carlos.webserv.oauth.util;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
+import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpOutputMessage;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.mock.web.MockServletConfig;
-import java.io.InputStream;
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Type;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.MessageBodyReader;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,19 +64,16 @@ import static org.mockito.ArgumentMatchers.any;
 class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
 
     /** A data resource the interceptor must never let an anonymous call reach. */
-    @Path("/probe")
+    @RequestMapping("/probe")
     public static class ProbeService {
-        @GET
-        @Produces(MediaType.TEXT_PLAIN)
+        @GetMapping(produces = MediaType.TEXT_PLAIN_VALUE)
         public String probe() {
             return "reached";
         }
 
-        /** Takes an entity, so Jersey must run a body reader before it can call this method. */
-        @POST
-        @Consumes(PROBE_MEDIA_TYPE)
-        @Produces(MediaType.TEXT_PLAIN)
-        public String accept(ProbeBody body) {
+        /** Takes an entity, so Spring WebMVC must run a body converter before it can call this method. */
+        @PostMapping(consumes = PROBE_MEDIA_TYPE, produces = MediaType.TEXT_PLAIN_VALUE)
+        public String accept(@RequestBody ProbeBody body) {
             return "reached with body read " + body.readNumber();
         }
     }
@@ -91,21 +84,35 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
     public record ProbeBody(int readNumber) {
     }
 
-    /** Records every time Jersey asks it to deserialize a request body. */
-    @Consumes(PROBE_MEDIA_TYPE)
-    public static final class CountingBodyReader implements MessageBodyReader<ProbeBody> {
+    /** Records every time Spring WebMVC asks it to deserialize a request body. */
+    public static final class CountingBodyReader implements HttpMessageConverter<ProbeBody> {
+        private static final MediaType MEDIA_TYPE = MediaType.parseMediaType(PROBE_MEDIA_TYPE);
         private final AtomicInteger reads = new AtomicInteger();
 
         @Override
-        public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-            return type == ProbeBody.class;
+        public boolean canRead(Class<?> clazz, MediaType mediaType) {
+            return clazz == ProbeBody.class
+                    && (mediaType == null || MEDIA_TYPE.isCompatibleWith(mediaType));
         }
 
         @Override
-        public ProbeBody readFrom(Class<ProbeBody> type, Type genericType, Annotation[] annotations,
-                                  MediaType mediaType, MultivaluedMap<String, String> httpHeaders,
-                                  InputStream entityStream) {
+        public boolean canWrite(Class<?> clazz, MediaType mediaType) {
+            return false;
+        }
+
+        @Override
+        public List<MediaType> getSupportedMediaTypes() {
+            return List.of(MEDIA_TYPE);
+        }
+
+        @Override
+        public ProbeBody read(Class<? extends ProbeBody> clazz, HttpInputMessage inputMessage) {
             return new ProbeBody(reads.incrementAndGet());
+        }
+
+        @Override
+        public void write(ProbeBody probeBody, MediaType contentType, HttpOutputMessage outputMessage) {
+            throw new UnsupportedOperationException();
         }
     }
 
@@ -123,7 +130,7 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
     void shouldAnswerPlainReason_whenMapperRegistered() throws Exception {
         RestTestClient client = clientFor(List.of(new OAuth1ExceptionMapper()), true);
 
-        try (Response response = client.path("/probe").get()) {
+        try (RestTestResponse response = client.path("/probe").get()) {
             String body = response.readEntity(String.class);
             assertThat(response.getStatus()).isEqualTo(401);
             assertThat(body).isEqualTo("authentication_required");
@@ -134,13 +141,13 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse an unauthenticated call before Jersey deserializes its request body")
+    @DisplayName("should refuse an unauthenticated call before Spring deserializes its request body")
     void shouldRefuseBeforeReadingBody_whenCallIsUnauthenticated() throws Exception {
         // The reader must never see the entity of an anonymous request.
         CountingBodyReader reader = new CountingBodyReader();
         RestTestClient client = clientFor(List.of(new OAuth1ExceptionMapper(), reader), true);
 
-        try (Response response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
+        try (RestTestResponse response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
             assertThat(response.getStatus()).isEqualTo(401);
             assertThat(response.readEntity(String.class)).isEqualTo("authentication_required");
         }
@@ -155,7 +162,7 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
         CountingBodyReader reader = new CountingBodyReader();
         RestTestClient client = clientFor(List.of(reader), false);
 
-        try (Response response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
+        try (RestTestResponse response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(String.class)).isEqualTo("reached with body read 1");
         }

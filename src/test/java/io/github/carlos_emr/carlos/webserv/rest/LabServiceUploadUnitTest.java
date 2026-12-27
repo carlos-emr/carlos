@@ -136,13 +136,13 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectMissingBody_whenUploadIsNull() {
-        assertThat(service.uploadHl7Lab(null, new MockHttpServletRequest()).getStatus()).isEqualTo(400);
+        assertThat(service.uploadHl7Lab(null, new MockHttpServletRequest()).getStatusCode().value()).isEqualTo(400);
     }
 
     @Test
     void shouldRejectMalformedEncoding_whenBase64IsInvalid() {
         upload.setBase64EncodedeMessage("%invalid%");
-        assertThat(service.uploadHl7Lab(upload, new MockHttpServletRequest()).getStatus()).isEqualTo(400);
+        assertThat(service.uploadHl7Lab(upload, new MockHttpServletRequest()).getStatusCode().value()).isEqualTo(400);
         verifyNoInteractions(dao);
     }
 
@@ -151,16 +151,16 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
         upload.setType("ExcellerisON");
         when(handler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
         var response = uploadResponse();
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(((java.util.Map<?, ?>) response.getEntity()).get("message")).isEqualTo("ExcellerisON message 2 could not be imported.");
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(((java.util.Map<?, ?>) response.getBody()).get("message")).isEqualTo("ExcellerisON message 2 could not be imported.");
         assertThat(transactions.rollbacks).isEqualTo(1);
     }
 
     private int upload() throws Exception {
-        return uploadResponse().getStatus();
+        return uploadResponse().getStatusCode().value();
     }
 
-    private jakarta.ws.rs.core.Response uploadResponse() throws Exception {
+    private org.springframework.http.ResponseEntity<?> uploadResponse() throws Exception {
         Path file = Files.writeString(root.resolve("synthetic.hl7"), "SYNTHETIC");
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);

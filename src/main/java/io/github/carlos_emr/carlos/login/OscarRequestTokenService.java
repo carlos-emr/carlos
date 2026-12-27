@@ -69,13 +69,14 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
 
-// JAX-RS + Servlet
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.*;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
 
 public class OscarRequestTokenService {
 
@@ -92,14 +93,13 @@ public class OscarRequestTokenService {
     }
 
     // Support POST
-    @POST
-    @Path("/initiate")
-    @Produces(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response initiatePost(@Context HttpServletRequest req) {
-        return doInitiate(req);
+    @PostMapping(value = "/initiate", produces = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<String> initiatePost(HttpServletRequest req) {
+        HttpServletRequest active = RestRequestContext.current();
+        return doInitiate(active != null ? active : req);
     }
 
-    private Response doInitiate(HttpServletRequest req) {
+    private ResponseEntity<String> doInitiate(HttpServletRequest req) {
         OAuth1Request oreq = parser.parseFromRequest(req);
         java.util.Map<String, String> decoded = io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestParser
                 .isOAuth1Request(req)
@@ -142,7 +142,7 @@ public class OscarRequestTokenService {
                     + "&oauth_token_secret=" + enc(rt.getTokenSecret())
                     + "&oauth_callback_confirmed=true";
 
-        return Response.ok(body).type(MediaType.APPLICATION_FORM_URLENCODED).build();
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_FORM_URLENCODED).body(body);
     }
     
     /**

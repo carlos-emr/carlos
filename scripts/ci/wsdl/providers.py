@@ -10,8 +10,17 @@ from zipfile import ZipFile
 
 
 VERSIONED = re.compile(r"^META-INF/versions/[0-9]+/")
-RETIRED = ("javax/wsdl/", "com/ibm/wsdl/", "org/apache/cxf/", "org/ow2/easywsdl/")
-EXPECTED = ("com/sun/xml/ws/spi/ProviderImpl.class", "org/glassfish/jersey/servlet/ServletContainer.class")
+RETIRED = (
+    "javax/wsdl/",
+    "com/ibm/wsdl/",
+    "org/apache/cxf/",
+    "org/ow2/easywsdl/",
+    "org/glassfish/jersey/",
+    "org/glassfish/hk2/",
+    "jakarta/ws/rs/",
+    "com/fasterxml/jackson/jakarta/rs/",
+)
+EXPECTED = ("com/sun/xml/ws/spi/ProviderImpl.class", "org/springframework/web/servlet/DispatcherServlet.class")
 PACKAGES = RETIRED + EXPECTED
 
 
@@ -43,10 +52,19 @@ def replacement_ready(providers):
 
 
 def check_release(test_classpath, web_inf, lock, target=Path("target")):
-    retired = {"org.apache.cxf", "javax.wsdl", "wsdl4j", "org.ow2.easywsdl"}
+    retired = {
+        "org.apache.cxf",
+        "javax.wsdl",
+        "wsdl4j",
+        "org.ow2.easywsdl",
+        "jakarta.ws.rs",
+        "com.fasterxml.jackson.jakarta.rs",
+    }
+    retired_prefixes = ("org.glassfish.jersey", "org.glassfish.hk2")
     for entry in json.loads(lock.read_text())["dependencies"]:
-        if entry["groupId"] in retired:
-            raise SystemExit(f"Retired service dependency in lock: {entry['groupId']}:{entry['artifactId']}")
+        group = entry["groupId"]
+        if group in retired or group.startswith(retired_prefixes):
+            raise SystemExit(f"Retired service dependency in lock: {group}:{entry['artifactId']}")
     groups = {
         "test": [target / "classes", target / "test-classes", *classpath(test_classpath)],
         "WAR": [web_inf / "classes", *sorted((web_inf / "lib").glob("*.jar"))],

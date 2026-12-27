@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.ResponseEntity;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -50,16 +50,16 @@ class ConversionExceptionMapperUnitTest {
     @Test
     @DisplayName("should return HTTP 400")
     void shouldReturn400Status_forErrorContract() {
-        Response response = mapper.toResponse(new ConversionException("cannot convert drug"));
+        ResponseEntity<?> response = mapper.toResponse(new ConversionException("cannot convert drug"));
 
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test
     @DisplayName("should return code CONVERSION_ERROR")
     void shouldReturnConversionErrorCode_forErrorContract() {
-        Response response = mapper.toResponse(new ConversionException("cannot convert drug"));
+        ResponseEntity<?> response = mapper.toResponse(new ConversionException("cannot convert drug"));
 
-        assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("CONVERSION_ERROR");
+        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("CONVERSION_ERROR");
     }
 }

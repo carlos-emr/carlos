@@ -40,9 +40,9 @@
         </property>
     </bean>
 
-    <!-- Jackson 2 Jakarta RS provider -->
-    <bean id="jsonProvider" class="com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider">
-        <property name="mapper" ref="jacksonObjectMapper"/>
+    <!-- Jackson 2 Spring WebMVC converter -->
+    <bean id="jsonProvider" class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
+        <property name="objectMapper" ref="jacksonObjectMapper"/>
     </bean>
 
     <!-- Step 1: Request token (initiate) -->
@@ -57,7 +57,7 @@
           class="io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource"
           autowire="constructor"/>
 
-    <!-- Step 3: Access token resource (JAX-RS) -->
+    <!-- Step 3: Access token resource -->
     <bean id="oauthAccessTokenEndpoint"
         class="io.github.carlos_emr.carlos.webserv.oauth.AccessTokenResource">
         <constructor-arg ref="oscarOAuthDataProvider"/>
@@ -66,7 +66,7 @@
     </bean>
 
 
-    <!-- JSON/JAXB providers for the OAuth JAX-RS servers. These are NOT the session /ws/rs
+    <!-- JSON/JAXB providers for the OAuth REST servers. These are NOT the session /ws/rs
          providers: SmartDateModule is registered only on this mapper. -->
     <!-- Custom Jackson module for smart date serialization -->
     <bean id="smartDateModule" class="io.github.carlos_emr.carlos.webserv.rest.util.SmartDateModule"/>
@@ -103,9 +103,9 @@
         </property>
     </bean>
 
-    <!-- Jackson 2 JAX-RS provider -->
-    <bean id="oauthJsonProvider" class="com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider">
-        <property name="mapper" ref="oauthJacksonObjectMapper"/>
+    <!-- Jackson 2 Spring WebMVC converter -->
+    <bean id="oauthJsonProvider" class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
+        <property name="objectMapper" ref="oauthJacksonObjectMapper"/>
     </bean>
 
     <bean id="oauthJaxbProvider" class="io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider">

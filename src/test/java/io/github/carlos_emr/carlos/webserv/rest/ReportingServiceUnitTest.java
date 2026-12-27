@@ -27,7 +27,8 @@ import java.lang.reflect.Field;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.ResponseEntity;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,9 +195,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         void shouldReturnNotFound_whenGetPreventionReportMissing() {
             when(mockPreventionReportDao.find(Integer.valueOf(999))).thenReturn(null);
 
-            Response response = service.getPreventionReport(999, emptyJson());
+            ResponseEntity<?> response = service.getPreventionReport(999, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(response.getStatusCode().value()).isEqualTo(404);
         }
 
         @Test
@@ -204,9 +205,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         void shouldReturnNotFound_whenRunPreventionReportMissing() {
             when(mockPreventionReportDao.find(Integer.valueOf(999))).thenReturn(null);
 
-            Response response = service.runPreventionReport(999, emptyJson());
+            ResponseEntity<?> response = service.runPreventionReport(999, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(response.getStatusCode().value()).isEqualTo(404);
         }
 
         @Test
@@ -214,9 +215,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         void shouldReturnNotFound_whenDeactivateReportMissing() {
             when(mockPreventionReportDao.find(Integer.valueOf(999))).thenReturn(null);
 
-            Response response = service.getPreventionReport(999);
+            ResponseEntity<?> response = service.getPreventionReport(999);
 
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(response.getStatusCode().value()).isEqualTo(404);
             verify(mockPreventionReportDao, never()).merge(any());
         }
 
@@ -226,9 +227,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             PreventionReport pr = mock(PreventionReport.class);
             when(mockPreventionReportDao.find(Integer.valueOf(12))).thenReturn(pr);
 
-            Response response = service.getPreventionReport(12);
+            ResponseEntity<?> response = service.getPreventionReport(12);
 
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
             verify(pr).setActive(false);
             verify(mockPreventionReportDao).merge(pr);
         }
@@ -240,9 +241,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(pr.getJson()).thenReturn("{ not valid json");
             when(mockPreventionReportDao.find(Integer.valueOf(7))).thenReturn(pr);
 
-            Response response = service.getPreventionReport(7, emptyJson());
+            ResponseEntity<?> response = service.getPreventionReport(7, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
         }
 
         @Test
@@ -252,9 +253,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(pr.getJson()).thenReturn(null);
             when(mockPreventionReportDao.find(Integer.valueOf(8))).thenReturn(pr);
 
-            Response response = service.getPreventionReport(8, emptyJson());
+            ResponseEntity<?> response = service.getPreventionReport(8, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
         }
 
         @Test
@@ -264,9 +265,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(pr.getJson()).thenReturn("{}");
             when(mockPreventionReportDao.find(Integer.valueOf(5))).thenReturn(pr);
 
-            Response response = service.getPreventionReport(5, emptyJson());
+            ResponseEntity<?> response = service.getPreventionReport(5, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
         }
 
         @Test
@@ -276,9 +277,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(pr.getJson()).thenReturn("{ not valid json");
             when(mockPreventionReportDao.find(Integer.valueOf(6))).thenReturn(pr);
 
-            Response response = service.runPreventionReport(6, emptyJson());
+            ResponseEntity<?> response = service.runPreventionReport(6, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
         }
 
         @Test
@@ -290,9 +291,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(mockPreventionReportDao.find(Integer.valueOf(10))).thenReturn(pr);
             stubReport = new Report();
 
-            Response response = service.runPreventionReport(10, emptyJson());
+            ResponseEntity<?> response = service.runPreventionReport(10, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
         }
 
         @Test
@@ -301,10 +302,10 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             PreventionReport pr = mock(PreventionReport.class);
             when(pr.getJson()).thenReturn("{}");
             when(mockPreventionReportDao.find(Integer.valueOf(10))).thenReturn(pr);
-            stubReportFailure = new jakarta.ws.rs.WebApplicationException(Response.status(409).entity("Clinical timing requires review").build());
+            stubReportFailure = new RestHttpException(ResponseEntity.status(409).body("Clinical timing requires review"));
             assertThatThrownBy(() -> service.runPreventionReport(10, emptyJson()))
-                    .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
-                            assertThat(error.getResponse().getStatus()).isEqualTo(409));
+                    .isInstanceOfSatisfying(RestHttpException.class, error ->
+                            assertThat(error.getStatus()).isEqualTo(409));
         }
 
         @Test
@@ -314,9 +315,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(pr.getJson()).thenReturn("{}");
             when(mockPreventionReportDao.find(Integer.valueOf(10))).thenReturn(pr);
             stubReportFailure = new IllegalStateException("PRIVATE_patient_report.sql");
-            Response response = service.runPreventionReport(10, emptyJson());
-            assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(response.getEntity().toString()).doesNotContain("PRIVATE", "patient_report.sql");
+            ResponseEntity<?> response = service.runPreventionReport(10, emptyJson());
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
+            assertThat(response.getBody().toString()).doesNotContain("PRIVATE", "patient_report.sql");
         }
 
         @Test
@@ -330,9 +331,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
             when(mockPreventionReportDao.find(Integer.valueOf(11))).thenReturn(pr);
             stubReport = null;
 
-            Response response = service.runPreventionReport(11, emptyJson());
+            ResponseEntity<?> response = service.runPreventionReport(11, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
         }
     }
 
@@ -511,9 +512,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         void shouldReturnForbidden_whenRunPreventionReportLacksPreventionRead() {
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_prevention"), eq("r"), any())).thenReturn(false);
 
-            Response response = service.runPreventionReport(1, emptyJson());
+            ResponseEntity<?> response = service.runPreventionReport(1, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getStatusCode().value()).isEqualTo(403);
             verify(mockPreventionReportDao, never()).find(any());
         }
 
@@ -522,9 +523,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         void shouldReturnForbidden_whenGetReportLacksPreventionRead() {
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_prevention"), eq("r"), any())).thenReturn(false);
 
-            Response response = service.getPreventionReport(1, emptyJson());
+            ResponseEntity<?> response = service.getPreventionReport(1, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getStatusCode().value()).isEqualTo(403);
             verify(mockPreventionReportDao, never()).find(any());
         }
 
@@ -535,9 +536,9 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
 
             // The single-arg getPreventionReport overload is the deactivate/merge path
             // (@Path("/preventionReport/dectivateReport/{id}")); the two-arg overload is the read path.
-            Response response = service.getPreventionReport(1);
+            ResponseEntity<?> response = service.getPreventionReport(1);
 
-            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getStatusCode().value()).isEqualTo(403);
             verify(mockPreventionReportDao, never()).merge(any());
             verify(mockPreventionReportDao, never()).find(any());
         }

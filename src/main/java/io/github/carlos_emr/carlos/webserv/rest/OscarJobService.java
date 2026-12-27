@@ -31,18 +31,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.FormParam;
-import jakarta.ws.rs.core.MultivaluedMap;
-
-import org.apache.logging.log4j.Logger;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobExecutingManager;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
@@ -55,16 +44,24 @@ import io.github.carlos_emr.carlos.webserv.rest.to.OscarJobResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarJobTypeResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OscarJobTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OscarJobTypeTo1;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
 import org.springframework.stereotype.Component;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-@Path("/jobs")
 @Component("oscarJobService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/jobs", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class OscarJobService extends AbstractServiceImpl {
 
     Logger logger = MiscUtils.getLogger();
@@ -98,9 +95,7 @@ public class OscarJobService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/types/current")
-    @Produces("application/json")
+    @GetMapping(value = "/types/current", produces = MediaType.APPLICATION_JSON_VALUE)
     // FindSecBugs BEAN_PROPERTY_INJECTION: Spring BeanUtils.copyProperties copies fixed JavaBean
     // descriptors between known CARLOS types; no user-controlled property name reaches the sink.
     @SuppressFBWarnings(value = "BEAN_PROPERTY_INJECTION",
@@ -119,9 +114,7 @@ public class OscarJobService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/types/all")
-    @Produces("application/json")
+    @GetMapping(value = "/types/all", produces = MediaType.APPLICATION_JSON_VALUE)
     // FindSecBugs BEAN_PROPERTY_INJECTION: Spring BeanUtils.copyProperties copies fixed JavaBean
     // descriptors between known CARLOS types; no user-controlled property name reaches the sink.
     @SuppressFBWarnings(value = "BEAN_PROPERTY_INJECTION",
@@ -142,9 +135,7 @@ public class OscarJobService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/all")
-    @Produces("application/json")
+    @GetMapping(value = "/all", produces = MediaType.APPLICATION_JSON_VALUE)
     public OscarJobResponse getAllJobs() {
         requireAdminPrivilege("r");
         List<OscarJob> results = oscarJobManager.getAllJobs(getLoggedInInfo());
@@ -162,10 +153,8 @@ public class OscarJobService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/job/{jobId}")
-    @Produces("application/json")
-    public OscarJobResponse getJob(@PathParam("jobId") Integer jobId) {
+    @GetMapping(value = "/job/{jobId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobResponse getJob(@PathVariable("jobId") Integer jobId) {
         requireAdminPrivilege("r");
         return jobResponse(requireStoredJob(jobId));
     }
@@ -193,11 +182,10 @@ public class OscarJobService extends AbstractServiceImpl {
     }
 
 
-    @POST
-    @Path("/saveJob")
-    @Produces("application/json")
-    @Consumes("application/x-www-form-urlencoded")
-    public OscarJobResponse saveJob(MultivaluedMap<String, String> params) {
+    @PostMapping(value = "/saveJob",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobResponse saveJob(@RequestBody(required = false) MultiValueMap<String, String> params) {
         requireAdminPrivilege("w");
         OscarJob job = new OscarJob();
         job.setId(Integer.parseInt(params.getFirst("job.id")));
@@ -232,7 +220,7 @@ public class OscarJobService extends AbstractServiceImpl {
     private OscarJob requireStoredJob(Integer jobId) {
         OscarJob job = oscarJobManager.getJob(getLoggedInInfo(), jobId);
         if (job == null) {
-            throw new NotFoundException();
+            throw new RestNotFoundException();
         }
         return job;
     }
@@ -263,11 +251,10 @@ public class OscarJobService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/cancelJob")
-    @Produces("application/json")
-    @Consumes("application/x-www-form-urlencoded")
-    public OscarJobResponse cancelJob(@FormParam(value = "jobId") Integer jobId) {
+    @PostMapping(value = "/cancelJob",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobResponse cancelJob(@RequestParam(value = "jobId", required = false) Integer jobId) {
         requireAdminPrivilege("w");
 
         OscarJobUtils.cancelJob(jobId, true);
@@ -286,11 +273,11 @@ public class OscarJobService extends AbstractServiceImpl {
     }
 
 
-    @POST
-    @Path("/saveCrontabExpression")
-    @Produces("application/json")
-    @Consumes("application/x-www-form-urlencoded")
-    public OscarJobResponse saveCrontabExpression(MultivaluedMap<String, String> params) {
+    @PostMapping(value = "/saveCrontabExpression",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobResponse saveCrontabExpression(
+            @RequestBody(required = false) MultiValueMap<String, String> params) {
         requireAdminPrivilege("w");
 
         Integer jobId = null;
@@ -366,15 +353,13 @@ public class OscarJobService extends AbstractServiceImpl {
         return null;
     }
 
-    @GET
-    @Path("/jobType/{jobTypeId}")
-    @Produces("application/json")
+    @GetMapping(value = "/jobType/{jobTypeId}", produces = MediaType.APPLICATION_JSON_VALUE)
     // FindSecBugs BEAN_PROPERTY_INJECTION: Spring BeanUtils.copyProperties copies fixed JavaBean
     // descriptors between known CARLOS types; no user-controlled property name reaches the sink.
     @SuppressFBWarnings(value = "BEAN_PROPERTY_INJECTION",
             justification = "Spring BeanUtils.copyProperties copies fixed JavaBean descriptors between " +
                     "known CARLOS types; no user-controlled property name reaches the sink")
-    public OscarJobTypeResponse getJobType(@PathParam("jobTypeId") Integer jobTypeId) {
+    public OscarJobTypeResponse getJobType(@PathVariable("jobTypeId") Integer jobTypeId) {
         requireAdminPrivilege("r");
         OscarJobType result = oscarJobManager.getJobType(getLoggedInInfo(), jobTypeId);
 
@@ -387,11 +372,10 @@ public class OscarJobService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/saveJobType")
-    @Produces("application/json")
-    @Consumes("application/x-www-form-urlencoded")
-    public OscarJobTypeResponse saveJobType(MultivaluedMap<String, String> params) {
+    @PostMapping(value = "/saveJobType",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobTypeResponse saveJobType(@RequestBody(required = false) MultiValueMap<String, String> params) {
         requireAdminPrivilege("w");
         OscarJobType job = new OscarJobType();
         job.setId(Integer.parseInt(params.getFirst("jobType.id")));
@@ -422,11 +406,10 @@ public class OscarJobService extends AbstractServiceImpl {
         return getJobType(result.getId());
     }
 
-    @POST
-    @Path("/enableJob")
-    @Produces("application/json")
-    @Consumes("application/x-www-form-urlencoded")
-    public OscarJobResponse enableJob(@FormParam(value = "jobId") Integer jobId) {
+    @PostMapping(value = "/enableJob",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobResponse enableJob(@RequestParam(value = "jobId", required = false) Integer jobId) {
         requireAdminPrivilege("w");
         synchronized (OscarJobExecutingManager.schedulingLock(jobId)) {
             return enableStoredJob(jobId);
@@ -447,11 +430,10 @@ public class OscarJobService extends AbstractServiceImpl {
         return getJob(jobId);
     }
 
-    @POST
-    @Path("/disableJob")
-    @Produces("application/json")
-    @Consumes("application/x-www-form-urlencoded")
-    public OscarJobResponse disableJob(@FormParam(value = "jobId") Integer jobId) {
+    @PostMapping(value = "/disableJob",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public OscarJobResponse disableJob(@RequestParam(value = "jobId", required = false) Integer jobId) {
         requireAdminPrivilege("w");
         synchronized (OscarJobExecutingManager.schedulingLock(jobId)) {
             return disableStoredJob(jobId);

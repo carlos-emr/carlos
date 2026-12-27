@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -89,7 +89,7 @@ class AllergyServiceEndpointTest extends CarlosRestTestBase {
         source.setStartDate(java.sql.Date.valueOf("2020-01-01"));
         when(partialDates.getFormat(1, 42, 1)).thenReturn("YYYY");
         when(mockAllergyManager.getActiveAllergies(any(LoggedInInfo.class), eq(123))).thenReturn(List.of(source));
-        Response response = request().path("/allergies/active").query("demographicNo", 123).get();
+        RestTestResponse response = request().path("/allergies/active").query("demographicNo", 123).get();
         assertThat(response.getStatus()).isEqualTo(200);
         AllergyResponse payload = response.readEntity(AllergyResponse.class);
         assertThat(payload.getAllergies()).singleElement()
@@ -108,7 +108,7 @@ class AllergyServiceEndpointTest extends CarlosRestTestBase {
             when(mockAllergyManager.getActiveAllergies(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(List.of(testAllergy));
 
-            Response response = request().path("/allergies/active")
+            RestTestResponse response = request().path("/allergies/active")
                 .query("demographicNo", 123)
                 .get();
 
@@ -123,7 +123,7 @@ class AllergyServiceEndpointTest extends CarlosRestTestBase {
             when(mockAllergyManager.getActiveAllergies(any(LoggedInInfo.class), eq(456)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/allergies/active")
+            RestTestResponse response = request().path("/allergies/active")
                 .query("demographicNo", 456)
                 .get();
 
@@ -142,7 +142,7 @@ class AllergyServiceEndpointTest extends CarlosRestTestBase {
             when(mockAllergyManager.getActiveAllergies(any(LoggedInInfo.class), eq(789)))
                 .thenReturn(allergies);
 
-            Response response = request().path("/allergies/active")
+            RestTestResponse response = request().path("/allergies/active")
                 .query("demographicNo", 789)
                 .get();
 

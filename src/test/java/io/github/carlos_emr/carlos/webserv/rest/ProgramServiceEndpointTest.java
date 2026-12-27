@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -84,7 +84,7 @@ class ProgramServiceEndpointTest extends CarlosRestTestBase {
             when(mockProgramManager.getProgramDomain(any(LoggedInInfo.class), eq("999998")))
                 .thenReturn(List.of(pp));
 
-            Response response = request().path("/program/programList").get();
+            RestTestResponse response = request().path("/program/programList").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -113,7 +113,7 @@ class ProgramServiceEndpointTest extends CarlosRestTestBase {
             when(mockProgramManager.getProgramDomain(any(LoggedInInfo.class), eq("999998")))
                 .thenReturn(List.of(orphaned, joined));
 
-            Response response = request().path("/program/programList").get();
+            RestTestResponse response = request().path("/program/programList").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -128,7 +128,7 @@ class ProgramServiceEndpointTest extends CarlosRestTestBase {
             when(mockProgramManager.getProgramDomain(any(LoggedInInfo.class), eq("999998")))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/program/programList").get();
+            RestTestResponse response = request().path("/program/programList").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -140,8 +140,8 @@ class ProgramServiceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldReturnGoneForTheRetiredAdmissionsRoster() {
-        try (Response response = request().path("/program/patientList").query("programNo", 7).get()) {
-            assertThat(response.getStatus()).isEqualTo(Response.Status.GONE.getStatusCode());
+        try (RestTestResponse response = request().path("/program/patientList").query("programNo", 7).get()) {
+            assertThat(response.getStatus()).isEqualTo(410);
         }
     }
 }

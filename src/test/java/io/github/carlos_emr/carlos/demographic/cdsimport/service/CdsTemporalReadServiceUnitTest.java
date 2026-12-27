@@ -193,7 +193,7 @@ class CdsTemporalReadServiceUnitTest {
                 409,
                 new CdsTemporalPrecisionExceptionMapper()
                         .toResponse(new CdsTemporalPrecisionException())
-                        .getStatus());
+                        .getStatusCode().value());
         try (var spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(CdsTemporalReadService.class)).thenReturn(dates);
             assertEquals(source.getStartDate(), AllergyTransfer.toTransfer(source).getStartDate());

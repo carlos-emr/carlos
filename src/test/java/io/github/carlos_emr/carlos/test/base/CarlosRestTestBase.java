@@ -23,19 +23,18 @@ package io.github.carlos_emr.carlos.test.base;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers;
-
-import jakarta.ws.rs.core.MediaType;
 
 import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import java.util.ArrayList;
 import java.util.UUID;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockServletConfig;
 
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +47,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
-/** Real Jersey servlet dispatch on the caller thread, with authenticated fixtures and production mappers. */
+/** Real Spring WebMVC REST servlet dispatch on the caller thread, with authenticated fixtures and production mappers. */
 @Tag("endpoint")
 @Tag("rest")
 public abstract class CarlosRestTestBase extends CarlosUnitTestBase {
@@ -69,20 +68,20 @@ public abstract class CarlosRestTestBase extends CarlosUnitTestBase {
     protected MockHttpServletRequest mockServletRequest;
 
     /**
-     * Returns the JAX-RS service bean to be published on the test server.
+     * Returns the Spring MVC REST service bean to be published on the test server.
      * Subclasses must create the service instance, inject mock dependencies,
      * and return it.
      *
-     * @return the JAX-RS annotated service instance
+     * @return the REST service instance
      */
     protected abstract Object getServiceBean();
 
     /**
-     * Extra JAX-RS providers for the test server only, such as the exception mappers production
+     * Extra REST providers for the test server only, such as the exception mappers production
      * registers in {@code applicationContextREST.xml}. Empty by default, so an unmapped exception still escapes
-     * the client call the way it escapes Jersey in production without a mapper.
+     * the client call the way it escapes Spring WebMVC in production without a mapper.
      *
-     * @return providers appended after the JSON/XML providers
+     * @return providers appended after the JSON/XML converters
      */
     protected List<Object> additionalServerProviders() {
         return List.of();
@@ -118,7 +117,7 @@ public abstract class CarlosRestTestBase extends CarlosUnitTestBase {
         servlet = new RestServlet(new RestApplication(List.of(getServiceBean()), providers, List.of()));
         servlet.init(new MockServletConfig(mockServletRequest.getServletContext()));
         client = RestTestClient.local(getServiceAddress(), servlet, mockServletRequest, createProviders())
-                .accept(MediaType.APPLICATION_JSON).type(MediaType.APPLICATION_JSON);
+                .accept(MediaType.APPLICATION_JSON_VALUE).type(MediaType.APPLICATION_JSON_VALUE);
     }
 
     @AfterEach
@@ -140,7 +139,7 @@ public abstract class CarlosRestTestBase extends CarlosUnitTestBase {
     }
 
     /** Reads the wire JSON, failing on malformed output instead of accepting a status alone. */
-    protected com.fasterxml.jackson.databind.JsonNode responseJson(jakarta.ws.rs.core.Response response) {
+    protected com.fasterxml.jackson.databind.JsonNode responseJson(RestTestResponse response) {
         try (response) {
             return createTestObjectMapper().readTree(response.readEntity(String.class));
         } catch (java.io.IOException e) {
@@ -168,7 +167,7 @@ public abstract class CarlosRestTestBase extends CarlosUnitTestBase {
 
     private List<Object> createProviders() {
         List<Object> providers = new ArrayList<>(List.of(
-                new JacksonJsonProvider(createTestObjectMapper()), new CompatibilityJaxbProvider()));
+                new MappingJackson2HttpMessageConverter(createTestObjectMapper()), new CompatibilityJaxbProvider()));
         providers.addAll(additionalProviders());
         return providers;
     }

@@ -33,14 +33,6 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -62,14 +54,22 @@ import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.TicklerResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerTextSuggestTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
-@Path("/tickler")
 @Component("ticklerWebService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/tickler", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class TicklerWebService extends AbstractServiceImpl {
 
     @Autowired
@@ -84,14 +84,15 @@ public class TicklerWebService extends AbstractServiceImpl {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @POST
-    @Path("/search")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/search",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional(readOnly = true,
             propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public TicklerResponse search(JsonNode json, @QueryParam("startIndex") int startIndex, @QueryParam("limit") int limit) {
+    public TicklerResponse search(@RequestBody(required = false) JsonNode json,
+            @RequestParam(value = "startIndex", defaultValue = "0") int startIndex,
+            @RequestParam(value = "limit", defaultValue = "0") int limit) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "r", null)) {
             throw new RuntimeException("Access Denied");
@@ -145,13 +146,11 @@ public class TicklerWebService extends AbstractServiceImpl {
         return result;
     }
 
-    @GET
-    @Path("/mine")
-    @Produces("application/json")
+    @GetMapping(value = "/mine", produces = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional(readOnly = true,
             propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public TicklerResponse getMyTicklers(@QueryParam("limit") int limit) {
+    public TicklerResponse getMyTicklers(@RequestParam(value = "limit", defaultValue = "0") int limit) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "r", null)) {
             throw new RuntimeException("Access Denied");
@@ -172,9 +171,7 @@ public class TicklerWebService extends AbstractServiceImpl {
         return result;
     }
 
-    @GET
-    @Path("/ticklers")
-    @Produces("application/json")
+    @GetMapping(value = "/ticklers", produces = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional(readOnly = true,
             propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
@@ -251,10 +248,10 @@ public class TicklerWebService extends AbstractServiceImpl {
         TicklerResponse result = new TicklerResponse();
 
 
-        if (page < 1 || count < 0) throw new jakarta.ws.rs.BadRequestException("Invalid page position or size");
+        if (page < 1 || count < 0) throw new RestBadRequestException("Invalid page position or size");
         int offset;
         try { offset = Math.multiplyExact(page - 1, count); }
-        catch (ArithmeticException invalid) { throw new jakarta.ws.rs.BadRequestException("Invalid page position or size"); }
+        catch (ArithmeticException invalid) { throw new RestBadRequestException("Invalid page position or size"); }
         var permitted = authorizedPage(cf, offset, count, includeComments, includeUpdates);
         result.setTotal(permitted.total());
         List<Tickler> ticklers = permitted.rows();
@@ -270,12 +267,11 @@ public class TicklerWebService extends AbstractServiceImpl {
         return result;
     }
 
-    @POST
-    @Path("/complete")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/complete",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional
-    public RestResponse<String> completeTicklers(JsonNode json) {
+    public RestResponse<String> completeTicklers(@RequestBody(required = false) JsonNode json) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "u", null)) {
             throw new RuntimeException("Access Denied");
@@ -300,12 +296,11 @@ public class TicklerWebService extends AbstractServiceImpl {
         return RestResponse.successResponse(null);
     }
 
-    @POST
-    @Path("/delete")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/delete",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional
-    public RestResponse<String> deleteTicklers(JsonNode json) {
+    public RestResponse<String> deleteTicklers(@RequestBody(required = false) JsonNode json) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "u", null)) {
             throw new RuntimeException("Access Denied");
@@ -360,12 +355,11 @@ public class TicklerWebService extends AbstractServiceImpl {
         return ids;
     }
 
-    @POST
-    @Path("/update")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/update",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional
-    public RestResponse<String> updateTickler(JsonNode json) {
+    public RestResponse<String> updateTickler(@RequestBody(required = false) JsonNode json) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "u", null)) {
             throw new RuntimeException("Access Denied");
@@ -375,7 +369,7 @@ public class TicklerWebService extends AbstractServiceImpl {
 
         JsonNode identity = json == null ? null : json.get("id");
         if (identity == null || !identity.isIntegralNumber() || !identity.canConvertToInt()) {
-            throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+            throw new RestBadRequestException("Invalid tickler identifier");
         }
         Integer storedPatient = requireStoredTicklerPatient(identity.intValue(), "u");
         Tickler tickler = ticklerManager.getTickler(getLoggedInInfo(), identity.intValue());
@@ -422,9 +416,7 @@ public class TicklerWebService extends AbstractServiceImpl {
         return RestResponse.errorResponse("Failed to update tickler");
     }
 
-    @GET
-    @Path("/textSuggestions")
-    @Produces("application/json")
+    @GetMapping(value = "/textSuggestions", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<TicklerTextSuggestTo1> getTextSuggestions() {
 
         AbstractSearchResponse<TicklerTextSuggestTo1> response = new AbstractSearchResponse<TicklerTextSuggestTo1>();
@@ -440,18 +432,17 @@ public class TicklerWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/add")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/add",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional
-    public RestResponse<String> addTickler(Tickler tickler) {
+    public RestResponse<String> addTickler(@RequestBody(required = false) Tickler tickler) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "w", null)) {
             throw new RuntimeException("Access Denied");
         }
 
-        if (tickler == null) throw new jakarta.ws.rs.BadRequestException("Tickler is required");
+        if (tickler == null) throw new RestBadRequestException("Tickler is required");
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 getLoggedInInfo(), securityInfoManager, "_tickler", "w", tickler.getDemographicNo());
         tickler.setUpdateDate(new Date());
@@ -485,9 +476,9 @@ public class TicklerWebService extends AbstractServiceImpl {
     }
 
     private Integer requireStoredTicklerPatient(Integer ticklerId, String right) {
-        if (ticklerId == null || ticklerId <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+        if (ticklerId == null || ticklerId <= 0) throw new RestBadRequestException("Invalid tickler identifier");
         Integer patient = ticklerManager.getTicklerDemographicNoForUpdate(getLoggedInInfo(), ticklerId);
-        if (patient == null) throw new jakarta.ws.rs.NotFoundException();
+        if (patient == null) throw new RestNotFoundException();
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 getLoggedInInfo(), securityInfoManager, "_tickler", right, patient);
         return patient;
@@ -498,16 +489,14 @@ public class TicklerWebService extends AbstractServiceImpl {
         if (value == null || value.isBlank()) return; // Existing empty filter means discovery across patients.
         Integer patient;
         try { patient = Integer.valueOf(value.trim()); }
-        catch (NumberFormatException invalid) { throw new jakarta.ws.rs.BadRequestException("Invalid patient identifier"); }
+        catch (NumberFormatException invalid) { throw new RestBadRequestException("Invalid patient identifier"); }
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 getLoggedInInfo(), securityInfoManager, "_tickler", "r", patient);
         io.github.carlos_emr.carlos.webserv.rest.util.RestAuditIdentifiers.patientOpened(patient);
     }
 
-    @GET
-    @Path("/{demographicNo}/count/overdue")
-    @Produces("application/json")
-    public int getTicklerOverdueCount(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/count/overdue", produces = MediaType.APPLICATION_JSON_VALUE)
+    public int getTicklerOverdueCount(@PathVariable("demographicNo") Integer demographicNo) {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(getLoggedInInfo(), securityInfoManager, "_tickler", "r", demographicNo);
 
         int count = ticklerManager.getActiveTicklerByDemoCount(getLoggedInInfo(), demographicNo);

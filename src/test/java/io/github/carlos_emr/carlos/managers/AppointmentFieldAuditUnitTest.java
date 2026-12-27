@@ -13,7 +13,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.ScheduleService;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AppointmentConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentTo1;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,26 +83,26 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"Status","Type","Urgency"})
     void shouldRejectStaleEdit_withoutAnArchiveOrSuccessAudit(String field) {
         var input=request();input.setEditVersion("FAKE-stale");
-        assertThatThrownBy(()->edit(field,input)).isInstanceOf(WebApplicationException.class).satisfies(error->assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(409));
+        assertThatThrownBy(()->edit(field,input)).isInstanceOf(RestHttpException.class).satisfies(error->assertThat(((RestHttpException)error).getStatus()).isEqualTo(409));
         verifyNoInteractions(archives);verify(appointments,never()).merge(any());logActionMock.verifyNoInteractions();assertThat(current.getStatus()).isEqualTo("t");
     }
     @ParameterizedTest @ValueSource(strings={"Status","Type","Urgency"})
     void shouldRejectUnauthorizedFieldEdit_beforeLockingOrAuditing(String field) {
         when(mockSecurityInfoManager.hasPrivilege(any(),eq("_appointment"),eq("w"),isNull())).thenReturn(false);
-        assertThatThrownBy(()->edit(field,request())).isInstanceOf(WebApplicationException.class).satisfies(error->assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(403));verifyNoInteractions(appointments,archives);logActionMock.verifyNoInteractions();
+        assertThatThrownBy(()->edit(field,request())).isInstanceOf(RestHttpException.class).satisfies(error->assertThat(((RestHttpException)error).getStatus()).isEqualTo(403));verifyNoInteractions(appointments,archives);logActionMock.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(strings={"Status","Type","Urgency"})
     void shouldRejectMissingAppointment_withoutAnArchiveOrSuccessAudit(String field) {
         when(appointments.findForUpdate(67)).thenReturn(null);
-        assertThatThrownBy(()->edit(field,request())).isInstanceOf(WebApplicationException.class)
-                .satisfies(error->assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(404));
+        assertThatThrownBy(()->edit(field,request())).isInstanceOf(RestHttpException.class)
+                .satisfies(error->assertThat(((RestHttpException)error).getStatus()).isEqualTo(404));
         verifyNoInteractions(archives);verify(appointments,never()).merge(any());logActionMock.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(strings={"Status","Type","Urgency"})
     void shouldKeepPatientRestrictions_whenFieldEditIsOtherwiseAuthorized(String field) {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,TEST_DEMO_NO)).thenReturn(false);
-        assertThatThrownBy(()->edit(field,request())).isInstanceOf(WebApplicationException.class)
-                .satisfies(error->assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(()->edit(field,request())).isInstanceOf(RestHttpException.class)
+                .satisfies(error->assertThat(((RestHttpException)error).getStatus()).isEqualTo(403));
         verifyNoInteractions(archives);verify(appointments,never()).merge(any());logActionMock.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(strings={"Status","Type","Urgency"})
@@ -108,8 +111,8 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
         when(extension.updateAppointment(any(),eq(67),isNull(),any(ScheduleManager.AppointmentUpdateAction.class),any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.MISSING_VERSION));
         injectDependency(service,"scheduleManager",extension);
-        assertThatThrownBy(()->edit(field,request())).isInstanceOf(WebApplicationException.class)
-                .satisfies(error->assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(400));
+        assertThatThrownBy(()->edit(field,request())).isInstanceOf(RestHttpException.class)
+                .satisfies(error->assertThat(((RestHttpException)error).getStatus()).isEqualTo(400));
         verifyNoInteractions(appointments,archives);logActionMock.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(strings={"current","archive","filtered"})
@@ -157,7 +160,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
         when(appointments.listProviderAppointmentCounts(any(),any())).thenReturn(List.of());
         assertThat(manager.listProviderAppointmentCounts(mockLoggedInInfo,"2026-08-01","2026-08-02")).isEmpty();
         assertThatThrownBy(()->manager.listProviderAppointmentCounts(mockLoggedInInfo,"2026-08-01","invalid"))
-                .isInstanceOf(WebApplicationException.class);
+                .isInstanceOf(RestHttpException.class);
     }
     @ParameterizedTest @ValueSource(strings={"day","period","history"})
     void shouldRetainReadPrivilegeRefusal_forExistingRestCallers(String operation) {
@@ -169,8 +172,8 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
                 case "history"->service.findExistAppointments(TEST_DEMO_NO);
                 default->throw new AssertionError(operation);
             }
-        }).isInstanceOf(WebApplicationException.class).satisfies(error->
-                assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(403));
+        }).isInstanceOf(RestHttpException.class).satisfies(error->
+                assertThat(((RestHttpException)error).getStatus()).isEqualTo(403));
         verifyNoInteractions(appointments,archives);
     }
     @ParameterizedTest @ValueSource(strings={"null","missing-id","zero","negative"})
@@ -178,8 +181,8 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
         var input=payload.equals("null")?null:new AppointmentTo1();
         if(payload.equals("zero"))input.setId(0);
         if(payload.equals("negative"))input.setId(-1);
-        assertThatThrownBy(()->service.deleteAppointment(input)).isInstanceOf(WebApplicationException.class)
-                .satisfies(error->assertThat(((WebApplicationException)error).getResponse().getStatus()).isEqualTo(400));
+        assertThatThrownBy(()->service.deleteAppointment(input)).isInstanceOf(RestHttpException.class)
+                .satisfies(error->assertThat(((RestHttpException)error).getStatus()).isEqualTo(400));
         verifyNoInteractions(appointments,archives);logActionMock.verifyNoInteractions();
     }
     @Test
@@ -188,7 +191,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
                 .thenReturn(true);
         var reads=mock(AppointmentManager.class);injectDependency(service,"appointmentManager",reads);
         var input=new AppointmentTo1();input.setId(67);
-        assertThatThrownBy(()->service.getAppointment(input)).isInstanceOf(jakarta.ws.rs.NotFoundException.class);
+        assertThatThrownBy(()->service.getAppointment(input)).isInstanceOf(RestNotFoundException.class);
         when(reads.getAppointment(mockLoggedInInfo,67)).thenReturn(current);
         var dto=new AppointmentTo1();dto.setId(67);
         try(var converters=mockConstruction(AppointmentConverter.class,(converter,construction)->
@@ -198,14 +201,14 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     }
     @Test
     void shouldRefuseMissingAddPayload_beforeCreatingAnAppointment() {
-        assertThatThrownBy(()->service.addAppointment(null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(()->service.addAppointment(null)).isInstanceOf(RestBadRequestException.class);
         verifyNoInteractions(appointments,archives);logActionMock.verifyNoInteractions();
     }
     @Test
     void shouldRefuseRestrictedPatientAdd_beforeCreatingAnAppointment() {
         var input=new io.github.carlos_emr.carlos.webserv.rest.to.model.NewAppointmentTo1();input.setDemographicNo(TEST_DEMO_NO);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,TEST_DEMO_NO)).thenReturn(false);
-        assertThatThrownBy(()->service.addAppointment(input)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThatThrownBy(()->service.addAppointment(input)).isInstanceOf(RestForbiddenException.class);
         verifyNoInteractions(appointments,archives);logActionMock.verifyNoInteractions();
     }
 

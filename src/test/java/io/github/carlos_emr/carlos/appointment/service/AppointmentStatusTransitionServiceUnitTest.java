@@ -222,7 +222,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", null))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         verify(appointmentArchiveDao, never()).archiveAppointment(appointment);
         verify(appointmentDao, never()).merge(appointment);
         logAction.verifyNoInteractions();

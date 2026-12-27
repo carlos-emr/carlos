@@ -33,17 +33,6 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.DefaultValue;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -95,10 +84,25 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteIssueTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteSelectionTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerNoteTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestConflictException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -108,9 +112,10 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 
-@Path("/notes")
 @Component("notesService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/notes",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.APPLICATION_XML_VALUE)
 public class NotesService extends AbstractServiceImpl {
 
     public static String cppCodes[] = {"OMeds", "SocHistory", "MedHistory", "Concerns", "FamHistory", "Reminders", "RiskFactors", "OcularMedication", "TicklerNote"};
@@ -169,11 +174,13 @@ public class NotesService extends AbstractServiceImpl {
     private SecUserRoleDao secUserRoleDao;
 
 
-    @POST
-    @Path("/{demographicNo}/all")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public NoteSelectionTo1 getNotesWithFilter(@PathParam("demographicNo") Integer demographicNo, @DefaultValue("20") @QueryParam("numToReturn") Integer numToReturn, @DefaultValue("0") @QueryParam("offset") Integer offset, ObjectNode jsonobject) {
+    @PostMapping(value = "/{demographicNo}/all",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public NoteSelectionTo1 getNotesWithFilter(@PathVariable("demographicNo") Integer demographicNo,
+            @RequestParam(value = "numToReturn", defaultValue = "20") Integer numToReturn,
+            @RequestParam(value = "offset", defaultValue = "0") Integer offset,
+            @RequestBody(required = false) ObjectNode jsonobject) {
         NoteSelectionTo1 returnResult = new NoteSelectionTo1();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         requireNotePatientAccess(loggedInInfo, demographicNo, "r");
@@ -294,18 +301,18 @@ public class NotesService extends AbstractServiceImpl {
     }
 
 
-    @POST
-    @Path("/{demographicNo}/tmpSave")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public NoteTo1 tmpSaveNote(@PathParam("demographicNo") Integer demographicNo, NoteTo1 note) {
+    @PostMapping(value = "/{demographicNo}/tmpSave",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public NoteTo1 tmpSaveNote(@PathVariable("demographicNo") Integer demographicNo,
+            @RequestBody(required = false) NoteTo1 note) {
         // PHI: note may contain clinical content; log only identifier
         if (logger.isDebugEnabled()) {
             logger.debug("autosave noteId={}", note != null ? note.getNoteId() : null);
         }
 
         if (note == null || note.getNote() == null) {
-            throw new WebApplicationException("Missing draft text", Response.Status.BAD_REQUEST);
+            throw new RestBadRequestException("Missing draft text");
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo(); //  LoggedInInfo.loggedInInfo.get();
         requireNotePatientAccess(loggedInInfo, demographicNo, "w");
@@ -317,7 +324,7 @@ public class NotesService extends AbstractServiceImpl {
         String noteId = note.getNoteId() == null ? "0" : Integer.toString(Math.max(0, note.getNoteId()));
         if (note.getNoteId() != null && note.getNoteId() > 0) {
             CaseManagementNote original = caseManagementMgr.getNote(noteId);
-            if (original == null) throw new WebApplicationException("Draft note no longer exists", Response.Status.CONFLICT);
+            if (original == null) throw new RestConflictException("Draft note no longer exists");
             requireNoteVisibility(loggedInInfo, demographicNo, programId, original);
         }
         requireProgramNoteWriteAccess(loggedInInfo, demographicNo, programId);
@@ -348,7 +355,7 @@ public class NotesService extends AbstractServiceImpl {
             // the previous draft. (Narrowed from
             // Throwable so JVM Errors are not swallowed.)
             logger.error("AutoSave failed for the draft note; returning an error so the client retains its unsaved copy: {}", LogSafe.exceptionTrace(e));
-            throw new WebApplicationException("Autosave failed", Response.Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException("Autosave failed");
         }
 
         return note;
@@ -357,19 +364,19 @@ public class NotesService extends AbstractServiceImpl {
     /** Clinical note reads and writes share the draft workflow's patient access boundary. */
     private void requireNotePatientAccess(LoggedInInfo login, Integer patient, String right) {
         if (patient == null || patient <= 0) {
-            throw new WebApplicationException("Invalid note patient", Response.Status.BAD_REQUEST);
+            throw new RestBadRequestException("Invalid note patient");
         }
         if (login == null || login.getLoggedInProvider() == null
                 || !securityInfoManager.hasPrivilege(login, "_eChart", right, patient.toString())
                 || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", right, patient.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(login, patient)) {
-            throw new WebApplicationException("Clinical note access denied", Response.Status.FORBIDDEN);
+            throw new RestForbiddenException("Clinical note access denied");
         }
     }
 
     private void requireProgramNoteWriteAccess(LoggedInInfo login, Integer patient, String program) {
         if (caseManagementMgr.hasAccessRight("note-read-only", "access", login.getLoggedInProviderNo(), patient.toString(), program)) {
-            throw new jakarta.ws.rs.ForbiddenException("The chart program allows read-only access to notes");
+            throw new RestForbiddenException("The chart program allows read-only access to notes");
         }
     }
 
@@ -377,7 +384,7 @@ public class NotesService extends AbstractServiceImpl {
     private void requireNoteVisibility(LoggedInInfo login, Integer patient, String program, CaseManagementNote note) {
         if (!patient.toString().equals(note.getDemographic_no())
                 || !isNoteVisible(login, program, note)) {
-            throw new WebApplicationException("Clinical note access denied", Response.Status.FORBIDDEN);
+            throw new RestForbiddenException("Clinical note access denied");
         }
     }
 
@@ -396,7 +403,7 @@ public class NotesService extends AbstractServiceImpl {
 
     private static RuntimeException translateNoteContention(RuntimeException failure) {
         if (StaleNoteRevisionException.isConflict(failure)) {
-            return new WebApplicationException("Note revision changed", failure, Response.Status.CONFLICT);
+            return new RestHttpException(HttpStatus.CONFLICT.value(), "Note revision changed", failure);
         }
         return failure;
     }
@@ -409,23 +416,23 @@ public class NotesService extends AbstractServiceImpl {
             if (latest != null) {
                 requireNoteVisibility(login, patient, program, latest);
                 if (StringUtils.isNotBlank(submitted.getRevision()) && !submitted.getRevision().equals(latest.getRevision())) {
-                    throw new WebApplicationException("Note revision changed", Response.Status.CONFLICT);
+                    throw new RestConflictException("Note revision changed");
                 }
             }
             return latest;
         }
-        if (id < 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+        if (id < 0) throw new RestBadRequestException("Invalid note identifier");
         CaseManagementNote stored = caseManagementMgr.getNote(id.toString());
-        if (stored == null) throw new jakarta.ws.rs.NotFoundException();
+        if (stored == null) throw new RestNotFoundException();
         requireNoteVisibility(login, patient, program, stored);
         if (uuid != null && !uuid.equals(StringUtils.trimToNull(stored.getUuid()))) {
-            throw new jakarta.ws.rs.BadRequestException("Note identifiers do not match");
+            throw new RestBadRequestException("Note identifiers do not match");
         }
         CaseManagementNote current = StringUtils.isBlank(stored.getUuid())
                 ? caseManagementNoteDao.getNoteForUpdate(id.longValue())
                 : caseManagementNoteDao.getMostRecentNoteForUpdate(stored.getUuid());
         if (current == null || !Long.valueOf(id.longValue()).equals(current.getId())) {
-            throw new WebApplicationException("Note revision changed", Response.Status.CONFLICT);
+            throw new RestConflictException("Note revision changed");
         }
         requireNoteVisibility(login, patient, program, current);
         return current;
@@ -437,11 +444,11 @@ public class NotesService extends AbstractServiceImpl {
                 || !securityInfoManager.hasPrivilege(login, "_eChart", "r", null)) {
             throw new SecurityException("missing required sec object (_eChart)");
         }
-        if (noteId == null || noteId.longValue() <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+        if (noteId == null || noteId.longValue() <= 0) throw new RestBadRequestException("Invalid note identifier");
         CaseManagementNote note = caseManagementMgr.getNote(noteId.toString());
-        if (note == null) throw new jakarta.ws.rs.NotFoundException();
+        if (note == null) throw new RestNotFoundException();
         String owner = PatientRecordAccess.canonicalizePositiveDemographicNo(note.getDemographic_no());
-        if (owner == null) throw new jakarta.ws.rs.ForbiddenException("Clinical note access denied");
+        if (owner == null) throw new RestForbiddenException("Clinical note access denied");
         Integer patient = Integer.valueOf(owner);
         requireNotePatientAccess(login, patient, "r");
         requireNoteVisibility(login, patient, getProgram(login, login.getLoggedInProviderNo()), note);
@@ -458,12 +465,12 @@ public class NotesService extends AbstractServiceImpl {
 
 
     /** Saves a note for a writable chart. An edit appends to the visible, current stored revision. */
-    @POST
-    @Path("/{demographicNo}/save")
-    @Consumes("application/json")
-    @Produces("application/json")
+    @PostMapping(value = "/{demographicNo}/save",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     @Transactional(rollbackFor = Exception.class)
-    public NoteTo1 saveNote(@PathParam("demographicNo") Integer demographicNo, ObjectNode jsonNote) throws Exception {
+    public NoteTo1 saveNote(@PathVariable("demographicNo") Integer demographicNo,
+            @RequestBody(required = false) ObjectNode jsonNote) throws Exception {
         ObjectMapper objectMapper = OBJECT_MAPPER;
         NoteTo1 note = null;
         if (jsonNote != null) {
@@ -718,19 +725,19 @@ public class NotesService extends AbstractServiceImpl {
 
 
     /** Appends a CPP note revision and positions visible summary notes in the same chart transaction. */
-    @POST
-    @Path("/{demographicNo}/saveIssueNote")
-    @Consumes("application/json")
-    @Produces("application/json")
+    @PostMapping(value = "/{demographicNo}/saveIssueNote",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public Response saveIssueNote(@PathParam("demographicNo") Integer demographicNo, NoteIssueTo1 noteIssue) throws Exception {
+    public ResponseEntity<Void> saveIssueNote(@PathVariable("demographicNo") Integer demographicNo,
+                                              @RequestBody(required = false) NoteIssueTo1 noteIssue) throws Exception {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         requireNotePatientAccess(loggedInInfo, demographicNo, "w");
         if (noteIssue == null || noteIssue.getEncounterNote() == null) {
-            throw new jakarta.ws.rs.BadRequestException("Missing issue note");
+            throw new RestBadRequestException("Missing issue note");
         }
         // The summary can be empty, so existing issue or note rows cannot serialize every insert.
-        if (!demographicDao.lockForMerge(demographicNo)) throw new jakarta.ws.rs.NotFoundException();
+        if (!demographicDao.lockForMerge(demographicNo)) throw new RestNotFoundException();
         NoteTo1 note = noteIssue.getEncounterNote();
         NoteExtTo1 noteExt = noteIssue.getGroupNoteExt();
         List<CaseManagementIssueTo1> assignedCMIssues = noteIssue.getAssignedCMIssues();
@@ -768,9 +775,9 @@ public class NotesService extends AbstractServiceImpl {
         caseMangementNote.setNote(noteTxt);
 
         String issueCode = cppIssueCode(note.getSummaryCode());
-        if (StringUtils.isBlank(issueCode)) throw new jakarta.ws.rs.BadRequestException("Missing summary issue");
+        if (StringUtils.isBlank(issueCode)) throw new RestBadRequestException("Missing summary issue");
         Issue cppIssue = caseManagementMgr.getIssueInfoByCode(issueCode);
-        if (cppIssue == null) throw new jakarta.ws.rs.BadRequestException("Unknown summary issue");
+        if (cppIssue == null) throw new RestBadRequestException("Unknown summary issue");
         Map<CaseManagementNote, Integer> positions = planCppPositions(loggedInInfo, demographicNo, programId,
                 cppIssue.getId(), note, original);
 
@@ -978,7 +985,7 @@ public class NotesService extends AbstractServiceImpl {
         noteIssue.setEncounterNote(note);
         noteIssue.setGroupNoteExt(noteExt);
 
-        return Response.ok().build();
+        return ResponseEntity.ok().build();
     }
 
 
@@ -991,7 +998,7 @@ public class NotesService extends AbstractServiceImpl {
         Map<CaseManagementNote, Integer> changes = new LinkedHashMap<>();
         Integer desired = submitted.getPosition();
         if (!submitted.isArchived() && (desired == null || desired <= 0)) {
-            throw new jakarta.ws.rs.BadRequestException("Invalid issue note position");
+            throw new RestBadRequestException("Invalid issue note position");
         }
         int next = 1;
         for (CaseManagementNote peer : active) {
@@ -1009,7 +1016,7 @@ public class NotesService extends AbstractServiceImpl {
             }
         }
         if (!submitted.isArchived() && desired > next) {
-            throw new jakarta.ws.rs.BadRequestException("Invalid issue note position");
+            throw new RestBadRequestException("Invalid issue note position");
         }
         return changes;
     }
@@ -1132,12 +1139,12 @@ public class NotesService extends AbstractServiceImpl {
         return null;
     }
 
-    @POST
-    @Path("/{demographicNo}/getCurrentNote")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public NoteTo1 getCurrentNote(@PathParam("demographicNo") Integer demographicNo, ObjectNode jsonobject) {
-        if (jsonobject == null) throw new WebApplicationException("Missing note request", Response.Status.BAD_REQUEST);
+    @PostMapping(value = "/{demographicNo}/getCurrentNote",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public NoteTo1 getCurrentNote(@PathVariable("demographicNo") Integer demographicNo,
+                                  @RequestBody(required = false) ObjectNode jsonobject) {
+        if (jsonobject == null) throw new RestBadRequestException("Missing note request");
         if (logger.isDebugEnabled()) {
             logger.debug("getCurrentNote request received");
         }
@@ -1278,7 +1285,7 @@ public class NotesService extends AbstractServiceImpl {
             logger.debug("Using nId {} to fetch note", nId);
 //			session.setAttribute("newNote", "false");
             note = caseManagementMgr.getNote(nId);
-            if (note == null) throw new WebApplicationException("Note not found", Response.Status.NOT_FOUND);
+            if (note == null) throw new RestNotFoundException("Note not found");
             requireNoteVisibility(loggedInInfo, demographicNo, programIdString, note);
             CaseManagementNote editorView = note.copyForRevision();
             editorView.setId(note.getId());
@@ -1422,7 +1429,7 @@ public class NotesService extends AbstractServiceImpl {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException invalidId) {
-            throw new WebApplicationException("Invalid note identifier", Response.Status.BAD_REQUEST);
+            throw new RestBadRequestException("Invalid note identifier");
         }
     }
 
@@ -1437,10 +1444,8 @@ public class NotesService extends AbstractServiceImpl {
 
     }
 
-    @POST
-    @Path("/getIssueNote/{noteId}")
-    @Produces("application/json")
-    public NoteIssueTo1 getIssueNote(@PathParam("noteId") Integer noteId) {
+    @PostMapping(value = "/getIssueNote/{noteId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public NoteIssueTo1 getIssueNote(@PathVariable("noteId") Integer noteId) {
         LoggedInInfo login = getLoggedInInfo();
         CaseManagementNote casemgmtNote = requireReadableNote(login, noteId);
 
@@ -1532,10 +1537,8 @@ public class NotesService extends AbstractServiceImpl {
         return Arrays.asList(cppCodes).contains(cmeIssue.getIssue().getCode());
     }
 
-    @POST
-    @Path("/getGroupNoteExt/{noteId}")
-    @Produces("application/json")
-    public NoteExtTo1 getGroupNoteExt(@PathParam("noteId") Long noteId) {
+    @PostMapping(value = "/getGroupNoteExt/{noteId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public NoteExtTo1 getGroupNoteExt(@PathVariable("noteId") Long noteId) {
         requireReadableNote(getLoggedInInfo(), noteId);
 
         List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
@@ -1581,10 +1584,8 @@ public class NotesService extends AbstractServiceImpl {
     }
 
     //TODO
-    @POST
-    @Path("/getIssueId/{issueCode}")
-    @Produces("application/json")
-    public IssueTo1 getIssueId(@PathParam("issueCode") String issueCode) {
+    @PostMapping(value = "/getIssueId/{issueCode}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public IssueTo1 getIssueId(@PathVariable("issueCode") String issueCode) {
 
         issueCode = cppIssueCode(issueCode);
 
@@ -1596,10 +1597,8 @@ public class NotesService extends AbstractServiceImpl {
         return issueId;
     }
 
-    @POST
-    @Path("/getIssueById/{issueId}")
-    @Produces("application/json")
-    public IssueTo1 getIssueId(@PathParam("issueId") int issueId) {
+    @PostMapping(value = "/getIssueById/{issueId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public IssueTo1 getIssueId(@PathVariable("issueId") int issueId) {
 
         Issue issue = caseManagementMgr.getIssue(String.valueOf(issueId));
 
@@ -1608,18 +1607,16 @@ public class NotesService extends AbstractServiceImpl {
         return issueTo;
     }
 
-    @GET
-    @Path("/ticklerGetNote/{ticklerNo}")
-    @Produces("application/json")
+    @GetMapping(value = "/ticklerGetNote/{ticklerNo}", produces = MediaType.APPLICATION_JSON_VALUE)
     //{"ticklerNote":{"editor":"oscardoc, doctor","note":"note 2","noteId":6,"observationDate":"2014-09-13T13:18:41-04:00","revision":2}}
-    public TicklerNoteResponse ticklerGetNote(@PathParam("ticklerNo") Integer ticklerNo) {
+    public TicklerNoteResponse ticklerGetNote(@PathVariable("ticklerNo") Integer ticklerNo) {
         LoggedInInfo login = getLoggedInInfo();
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "r", null)) {
-            throw new jakarta.ws.rs.ForbiddenException("Access Denied");
+            throw new RestForbiddenException("Access Denied");
         }
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eChart", "r", null)) {
-            throw new jakarta.ws.rs.ForbiddenException("Access Denied");
+            throw new RestForbiddenException("Access Denied");
         }
 
         Integer patient = requireTicklerPatient(ticklerNo, "r");
@@ -1646,35 +1643,34 @@ public class NotesService extends AbstractServiceImpl {
     }
 
     private Integer requireTicklerPatient(Integer ticklerId, String right) {
-        if (ticklerId == null || ticklerId <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+        if (ticklerId == null || ticklerId <= 0) throw new RestBadRequestException("Invalid tickler identifier");
         LoggedInInfo actor = getLoggedInInfo();
         Integer patient = noteTicklerManager.getTicklerDemographicNo(actor, ticklerId);
-        if (patient == null) throw new jakarta.ws.rs.NotFoundException();
+        if (patient == null) throw new RestNotFoundException();
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(actor, securityInfoManager, "_tickler", right, patient);
         requireNotePatientAccess(actor, patient, right);
         return patient;
     }
 
     /** Saves a chart note for its authorized tickler. Clients editing a note must send the tickler's current note ID. */
-    @POST
-    @Path("/ticklerSaveNote")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/ticklerSaveNote",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public RestResponse<String> ticklerSaveNote(ObjectNode json) {
+    public RestResponse<String> ticklerSaveNote(@RequestBody(required = false) ObjectNode json) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "w", null)) {
-            throw new jakarta.ws.rs.ForbiddenException("Access Denied");
+            throw new RestForbiddenException("Access Denied");
         }
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eChart", "w", null)) {
-            throw new jakarta.ws.rs.ForbiddenException("Access Denied");
+            throw new RestForbiddenException("Access Denied");
         }
 
-        if (json == null || !json.path("tickler").isObject()) throw new jakarta.ws.rs.BadRequestException("Tickler is required");
+        if (json == null || !json.path("tickler").isObject()) throw new RestBadRequestException("Tickler is required");
         logger.debug("Note configuration received");
 
         String strNote = json.get("note") != null ? json.get("note").asText() : null;
-        if (StringUtils.isBlank(strNote)) throw new jakarta.ws.rs.BadRequestException("Missing tickler note text");
+        if (StringUtils.isBlank(strNote)) throw new RestBadRequestException("Missing tickler note text");
         Integer noteId = json.get("noteId") != null ? json.get("noteId").asInt() : null;
 
         logger.debug("Saving note id={}", LogSafe.sanitize(String.valueOf(noteId)));
@@ -1683,13 +1679,13 @@ public class NotesService extends AbstractServiceImpl {
         Integer ticklerId = tickler.get("id") != null ? tickler.get("id").asInt() : null;
         Integer demographicNo = tickler.get("demographicNo") != null ? tickler.get("demographicNo").asInt() : null;
         Integer storedPatient = requireTicklerPatient(ticklerId, "w");
-        if (!storedPatient.equals(demographicNo)) throw new jakarta.ws.rs.BadRequestException("Tickler patient does not match");
+        if (!storedPatient.equals(demographicNo)) throw new RestBadRequestException("Tickler patient does not match");
         var lockedTickler = ticklerDao.findForUpdate(ticklerId);
-        if (lockedTickler == null) throw new jakarta.ws.rs.NotFoundException();
+        if (lockedTickler == null) throw new RestNotFoundException();
         if (!storedPatient.equals(lockedTickler.getDemographicNo())) {
-            throw new WebApplicationException("Tickler patient changed", Response.Status.CONFLICT);
+            throw new RestConflictException("Tickler patient changed");
         }
-        if (noteId != null && noteId < 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+        if (noteId != null && noteId < 0) throw new RestBadRequestException("Invalid note identifier");
 
         logger.info("tickler id " + ticklerId + ", demographicNo " + demographicNo);
 
@@ -1704,29 +1700,29 @@ public class NotesService extends AbstractServiceImpl {
         CaseManagementNote existingNote = null;
         if (noteId != null && noteId > 0) {
             existingNote = caseManagementMgr.getNote(String.valueOf(noteId));
-            if (existingNote == null) throw new jakarta.ws.rs.NotFoundException();
+            if (existingNote == null) throw new RestNotFoundException();
             if (!storedPatient.toString().equals(existingNote.getDemographic_no())) {
-                throw new jakarta.ws.rs.BadRequestException("Note patient does not match");
+                throw new RestBadRequestException("Note patient does not match");
             }
             if (current == null || !Long.valueOf(noteId.longValue()).equals(current.getNoteId())) {
                 if (current != null && SpringUtils.getBean(CaseManagementNoteLinkDAO.class).getLinkByNote(noteId.longValue()).stream()
                         .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
                                 && Objects.equals(link.getTableId(), ticklerId.longValue()))) {
                     requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);
-                    throw new WebApplicationException("Tickler note changed", Response.Status.CONFLICT);
+                    throw new RestConflictException("Tickler note changed");
                 }
-                throw new jakarta.ws.rs.ForbiddenException("Note is not linked to this tickler");
+                throw new RestForbiddenException("Note is not linked to this tickler");
             }
             requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);
 
         } else if (current != null) {
-            throw new WebApplicationException("Tickler note changed", Response.Status.CONFLICT);
+            throw new RestConflictException("Tickler note changed");
         }
         requireProgramNoteWriteAccess(loggedInInfo, storedPatient, actorProgram);
 
         Issue issue = this.issueDao.findIssueByTypeAndCode("system", "TicklerNote");
         if (issue == null) {
-            throw new jakarta.ws.rs.InternalServerErrorException("Tickler note issue is unavailable");
+            throw new RestInternalServerErrorException("Tickler note issue is unavailable");
         }
         CaseManagementNote cmn = new CaseManagementNote();
         cmn.setAppointmentNo(0);
@@ -1824,11 +1820,12 @@ public class NotesService extends AbstractServiceImpl {
         return programSet;
     }
 
-    @POST
-    @Path("/searchIssues")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public AbstractSearchResponse<IssueTo1> search(ObjectNode json, @QueryParam("startIndex") Integer startIndex, @QueryParam("itemsToReturn") Integer itemsToReturn) {
+    @PostMapping(value = "/searchIssues",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<IssueTo1> search(@RequestBody(required = false) ObjectNode json,
+                                                   @RequestParam(value = "startIndex", required = false) Integer startIndex,
+                                                   @RequestParam(value = "itemsToReturn", required = false) Integer itemsToReturn) {
         AbstractSearchResponse<IssueTo1> response = new AbstractSearchResponse<IssueTo1>();
 
         //if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "r", null)) {
@@ -1863,18 +1860,18 @@ public class NotesService extends AbstractServiceImpl {
     private NoteEditor authorizedEditor(String noteUUID) {
         LoggedInInfo actor = getLoggedInInfo();
         if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) {
-            throw new jakarta.ws.rs.ForbiddenException();
+            throw new RestForbiddenException();
         }
         if (StringUtils.isBlank(noteUUID) || noteUUID.length() > 128) {
-            throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+            throw new RestBadRequestException("Invalid note identifier");
         }
         CaseManagementNote note = caseManagementNoteDao.getMostRecentNote(noteUUID);
-        if (note == null || !noteUUID.equals(note.getUuid())) throw new jakarta.ws.rs.NotFoundException();
+        if (note == null || !noteUUID.equals(note.getUuid())) throw new RestNotFoundException();
         Integer patient;
         try {
             patient = Integer.valueOf(note.getDemographic_no());
         } catch (NumberFormatException invalid) {
-            throw new jakarta.ws.rs.ForbiddenException();
+            throw new RestForbiddenException();
         }
         requireNotePatientAccess(actor, patient, "w");
         String provider = actor.getLoggedInProviderNo();
@@ -1885,10 +1882,9 @@ public class NotesService extends AbstractServiceImpl {
     }
 
     /** Acquire or renew a flag. The legacy userId parameter has no authority over the session identity. */
-    @POST
-    @Path("/setEditingNoteFlag")
-    @Produces("application/json")
-    public RestResponse<String> setEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
+    @PostMapping(value = "/setEditingNoteFlag", produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> setEditingNoteFlag(@RequestParam(value = "noteUUID", required = false) String noteUUID,
+                                                   @RequestParam(value = "userId", required = false) String ignored) {
         NoteEditor editor = authorizedEditor(noteUUID);
         if (acquireEditor(EDITORS, editor.uuid(), editor.provider())) {
             return RestResponse.successResponse(null);
@@ -1912,10 +1908,9 @@ public class NotesService extends AbstractServiceImpl {
     }
 
     /** Check without renewing another provider's flag. */
-    @POST
-    @Path("/checkEditNoteNew")
-    @Produces("application/json")
-    public RestResponse<String> checkEditNoteNew(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
+    @PostMapping(value = "/checkEditNoteNew", produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> checkEditNoteNew(@RequestParam(value = "noteUUID", required = false) String noteUUID,
+                                                 @RequestParam(value = "userId", required = false) String ignored) {
         NoteEditor editor = authorizedEditor(noteUUID);
         String current = EDITORS.getIfPresent(editor.uuid());
         return current == null || current.equals(editor.provider())
@@ -1923,9 +1918,9 @@ public class NotesService extends AbstractServiceImpl {
     }
 
     /** Remove a flag only when the authenticated provider still owns it. */
-    @POST
-    @Path("/removeEditingNoteFlag")
-    public void removeEditingNoteFlag(@QueryParam("noteUUID") String noteUUID, @QueryParam("userId") String ignored) {
+    @PostMapping("/removeEditingNoteFlag")
+    public void removeEditingNoteFlag(@RequestParam(value = "noteUUID", required = false) String noteUUID,
+                                      @RequestParam(value = "userId", required = false) String ignored) {
         NoteEditor editor = authorizedEditor(noteUUID);
         EDITORS.asMap().remove(editor.uuid(), editor.provider());
     }

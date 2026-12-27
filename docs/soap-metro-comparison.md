@@ -3,15 +3,15 @@
 
 # CARLOS SOAP and REST compatibility
 
-The WAR uses Metro 4.0.5 for SOAP and Jersey 3.1.12 for JAX-RS. Spring continues to own the application services, transaction advice and credentials. The change removes CXF and wsdl4j from the application and test dependencies. See [provider and packaging checks](soap-wsdl-provider.md).
+The WAR uses Metro 4.0.5 for SOAP and Spring WebMVC 7.0.11 for REST and OAuth. Spring continues to own the application services, transaction advice and credentials. The change removes CXF, wsdl4j, Jersey, HK2 and JAX-RS (`jakarta.ws.rs`) from the application and test dependencies. See [provider and packaging checks](soap-wsdl-provider.md).
 
 ## Incoming requests
 
 [web.xml](../src/main/webapp/WEB-INF/web.xml) maps each of the 13 SOAP endpoints with and without a trailing slash. [MetroEndpoints](../src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java) publishes the [existing WSDLs](../src/main/resources/wsdl/published/) and delegates to the Spring beans. SystemInfo remains loopback-only. Login issues tokens. The 11 data services require a WS-Security UsernameToken. The servlet applies the endpoint switch, input limits and XML profiles before dispatch. Request state is scoped to one synchronous servlet invocation.
 
-The three Jersey applications in [applicationContextREST.xml](../src/main/resources/applicationContextREST.xml) retain their own resources, authentication and representation providers. Session clients use `/ws/rs/*`, OAuth-protected services use `/ws/services/*`, and OAuth initiation, authorization and token exchange use `/ws/oauth/*`. The servlet runs authentication before Jersey reads application data. The session and OAuth JSON date rules remain separate.
+The three Spring WebMVC REST applications in [applicationContextREST.xml](../src/main/resources/applicationContextREST.xml) retain their own isolated `DispatcherServlet` surfaces, resources, authentication and representation providers. Session clients use `/ws/rs/*`, OAuth-protected services use `/ws/services/*`, and OAuth initiation, authorization and token exchange use `/ws/oauth/*`. The servlet runs authentication before Spring WebMVC reads application data. The session and OAuth JSON date rules remain separate.
 
-For XML requests to `POST /rx/prescribe`, Jersey reads each `<drug>` inside the client’s collection wrapper in order. The same parser limits apply across the whole request. Malformed XML, an unexpected item type or a null entry rejects the entire list before the prescription service runs. Individual fields retain JAXB’s existing conversion behavior.
+For XML requests to `POST /rx/prescribe`, `CompatibilityJaxbProvider` reads each `<drug>` inside the client’s collection wrapper in order. The same parser limits apply across the whole request. Malformed XML, an unexpected item type or a null entry rejects the entire list before the prescription service runs. Individual fields retain JAXB’s existing conversion behavior.
 
 ## Reproducing the checks
 
@@ -77,10 +77,10 @@ The generated SOAP ports, HTTP routes and published payloads are the external co
 | `SoapRequestContext`, `LoopbackOnlyInInterceptor`, `SoapEndpointSwitchInInterceptor`, `SoapRequestGuardInInterceptor` | Inbound service guards receive a servlet request or a scoped SOAP context. The old CXF message and phase interfaces are gone. |
 | `DocumentListProfile`, `DocumentListProfileOutInterceptor`, `ScheduleSyncOutInterceptor` | Document and schedule services select metadata on the scoped request. `MetroSoapServlet` emits the paging and profile headers. |
 | `XmlWireProfile`, `XmlProfileInInterceptor`, `XmlProfileOutInterceptor`, `LegacyDrugOrderOutInterceptor` | Both servlets select the XML profile. JAXB adapters read `XmlWireProfile.current()`. The Metro handler and REST writer order legacy responses. |
-| `LegacyDrugOrderWriter`, `MoxyAppointmentOrderWriter`, `CompatibilityJaxbProvider` | The writers implement the StAX interface through `XmlWriterSupport`. The REST provider implements Jakarta message body reader and writer directly. CXF base-class methods are unavailable. |
+| `LegacyDrugOrderWriter`, `MoxyAppointmentOrderWriter`, `CompatibilityJaxbProvider` | The writers implement the StAX interface through `XmlWriterSupport`. The REST provider implements Spring's `GenericHttpMessageConverter` directly. CXF and JAX-RS base-class methods are unavailable. |
 | `AuthorizeResource` | Spring now provides the OAuth data provider, provider DAO and security DAO through the constructor. Java code that instantiated this resource directly must supply all three. |
-| `AuthenticationInInterceptor`, `OAuthInterceptor`, `OAuthRequestGuardInInterceptor` | Spring registers these with the appropriate `RestApplication` as servlet request filters. Existing JAX-RS resources use `RestRequestContext`. |
-| `JsonDateProfile`, its inbound and outbound interceptors, `DemographicWriteProfile` | JSON profiles use the servlet request and JAX-RS response filter. Java callers use the scoped profile or pass a servlet request. |
+| `AuthenticationInInterceptor`, `OAuthInterceptor`, `OAuthRequestGuardInInterceptor` | Spring registers these with the appropriate `RestApplication` as servlet request filters. REST resources use Spring WebMVC annotations and `RestRequestContext`. |
+| `JsonDateProfile`, its inbound and outbound interceptors, `DemographicWriteProfile` | JSON profiles use the servlet request and `RestResponseFilter`. Java callers use the scoped profile or pass a servlet request. |
 | `EdtClientBuilder`, `DynamicWSS4JInInterceptor`, `DownloadInInterceptor` | HCV and MCEDT callers still use `build(Class)`. Metro builds the generated ports and WSS4J handles message protection. CXF-specific delegate construction, interceptor hooks and conduit configuration have been retired. |
 | `AttachmentCachingInterceptor`, `AttachmentCleanupInterceptor`, `AttachmentResolverSpi`, `TransformAttachmentCiphertext`, `CidPrefixResourceResolver` | The EBS transport bounds and closes each response and resolves attachment references for that message. Application startup no longer registers a global attachment resolver. |
 | `CxfOlisSoapClient` | Inject `OlisSoapTransport` through the unchanged `olisSoapTransport` bean. Direct construction now uses `MetroOlisSoapClient`. |

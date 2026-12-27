@@ -50,9 +50,10 @@ import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.MediaType;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 
 @Component
@@ -116,9 +117,9 @@ public class PreventionsSummary implements Summary {
         try {
             for (Prevention prevention : preventions) if (prevention.isCdsImported()) dateService.getDate(prevention).requireExact();
         } catch (PreventionDatePrecisionException unsafe) {
-            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.TEXT_PLAIN_TYPE)
-                    .entity(unsafe.getMessage() + "; use /preventions/active/precision").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body(unsafe.getMessage() + "; use /preventions/active/precision"));
         }
 
         SummaryItemTo1 summaryItem;

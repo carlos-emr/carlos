@@ -7,7 +7,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.InboxManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,7 +57,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             requested.add(query.getPage());
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", 5).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 5).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var payload = responseJson(response);
             assertThat(payload.path("total").asInt()).isEqualTo(7);
@@ -97,7 +97,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             page.setLabdocs(pageNumber == 0 ? rows.subList(0, size) : rows.subList(20, 22));
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 1).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).path("inbox")).hasSize(1);
         }
@@ -126,7 +126,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             });
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", limit).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", limit).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var items = responseJson(response).path("inbox");
             assertThat(items).hasSize(limit);
@@ -149,7 +149,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             page.setLabdocs(number == 0 ? List.of(filtered, lab) : List.of(newer));
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 1).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var items = responseJson(response).path("inbox");
             assertThat(items).hasSize(1);

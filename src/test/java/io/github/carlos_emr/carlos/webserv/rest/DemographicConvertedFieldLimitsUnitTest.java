@@ -11,7 +11,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.Tag;
@@ -93,10 +93,10 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> {
                 if (update) service.updateDemographicData(input);
                 else service.createDemographicData(input);
-            }).isInstanceOf(WebApplicationException.class).satisfies(error -> {
-                var response = ((WebApplicationException) error).getResponse();
-                assertThat(response.getStatus()).isEqualTo(400);
-                assertThat(response.getEntity().toString()).contains(field.label).doesNotContain(value);
+            }).isInstanceOf(RestHttpException.class).satisfies(error -> {
+                var response = ((RestHttpException) error).getResponse();
+                assertThat(response.getStatusCode().value()).isEqualTo(400);
+                assertThat(response.getBody().toString()).contains(field.label).doesNotContain(value);
             });
             verifyNoInteractions(manager, records);
             waitingList.verifyNoInteractions();

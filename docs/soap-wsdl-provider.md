@@ -3,9 +3,9 @@
 
 # SOAP provider and release checks
 
-[CARLOS uses Metro and Jersey](soap-metro-comparison.md) for the web service routes. Metro reads the published CARLOS WSDLs and the two packaged Ontario WSDLs directly. The temporary EasyWSDL adapter and its JSR 110 compatibility API have been removed.
+[CARLOS uses Metro and Spring WebMVC](soap-metro-comparison.md) for the web service routes. Metro reads the published CARLOS WSDLs and the two packaged Ontario WSDLs directly. The temporary EasyWSDL adapter and its JSR 110 compatibility API have been removed.
 
-Maven Enforcer rejects CXF, wsdl4j and the legacy javax.wsdl API. The release build checks the dependency lock and trusted Maven checksums. [The WAR check](../scripts/ci/check_service_war.py) examines class entries inside packaged libraries, including renamed JARs and multi-release classes. It also compares all 12 packaged Ontario metadata files with the repository snapshots. [The provider inventory](../scripts/ci/wsdl/providers.py) requires a single Metro provider and Jersey servlet on each of the test and release classpaths and rejects retired providers in either.
+Maven Enforcer rejects CXF, wsdl4j, legacy javax.wsdl, Jersey, HK2, `jakarta.ws.rs` and `jackson-jakarta-rs`. The release build checks the dependency lock and trusted Maven checksums. [The WAR check](../scripts/ci/check_service_war.py) examines class entries inside packaged libraries, including renamed JARs and multi-release classes. It also compares all 12 packaged Ontario metadata files with the repository snapshots. [The provider inventory](../scripts/ci/wsdl/providers.py) requires a single Metro provider and Spring WebMVC `DispatcherServlet` on each of the test and release classpaths and rejects retired providers in either.
 
 Run the full gate with `bash scripts/ci/wsdl/run.sh`. To inspect a built WAR and compiled tests independently, use the following commands from the checkout root.
 

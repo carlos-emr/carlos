@@ -46,13 +46,6 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.FormParam;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
 import org.apache.catalina.startup.Tomcat;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
@@ -67,7 +60,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -98,11 +95,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Live Tomcat 11 + Jersey JAX-RS tests with {@link LoginFilter}, a configured token manager, and
- * {@link ChartProgramContextFilter} for the
+ * Live Tomcat 11 + Spring WebMVC REST tests with {@link LoginFilter}, a configured token manager,
+ * and {@link ChartProgramContextFilter} for the
  * hardened {@code /ws/oauth/*} and {@code /ws/services/*} endpoints (issues #6677 / #6854).
  *
- * <p>Exercises the real Jersey JAX-RS pipeline with {@link OAuthRequestGuardInInterceptor},
+ * <p>Exercises the real Spring WebMVC REST pipeline with {@link OAuthRequestGuardInInterceptor},
  * {@link OAuthInterceptor}, the bounded form reader,
  * {@code maxFormParameterSize=8192}, {@code maxFormParameterCount=16}, and
  * {@link OAuth1ExceptionMapper} for:</p>
@@ -113,7 +110,7 @@ import static org.mockito.Mockito.when;
  *   <li>Normal authenticated consent approval (200 with {@code oauth_verifier});</li>
  *   <li>Form-encoded {@code POST /ws/oauth/initiate}, {@code POST /ws/oauth/token}, and
  *       {@code POST /ws/services/*} (fixed-length and chunked) preserving body OAuth and form
- *       parameters end-to-end when {@link ChartProgramContextFilter} skips pre-Jersey parsing.</li>
+ *       parameters end-to-end when {@link ChartProgramContextFilter} skips pre-REST parsing.</li>
  * </ul>
  *
  * @since 2026-12-06
@@ -140,23 +137,23 @@ class OAuthAuthorizeHardeningIntegrationTest {
     private static AutoCloseable tokenManagerConfiguration;
 
     /**
-     * Minimal form-accepting JAX-RS resource exposed under {@code /ws/services/oauth/info} to
+     * Minimal form-accepting REST resource exposed under {@code /ws/services/oauth/info} to
      * verify form-body parameter preservation through {@link OAuthInterceptor} on live Tomcat 11.
      */
-    @Path("/oauth/info")
+    @RequestMapping("/oauth/info")
     public static class FormEchoService {
         /**
-         * Echoes the received form parameter from both JAX-RS {@code @FormParam} binding and
+         * Echoes the received form parameter from both Spring {@code @RequestParam} binding and
          * {@link HttpServletRequest#getParameter(String)}.
          *
-         * @param note String form parameter bound by JAX-RS
-         * @param request HttpServletRequest the Jersey-injected servlet request
+         * @param note String form parameter bound by Spring WebMVC
+         * @param request HttpServletRequest the active servlet request
          * @return String combined echo of both views
          */
-        @POST
-        @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-        @Produces(MediaType.TEXT_PLAIN)
-        public String echoForm(@FormParam("note") String note, @Context HttpServletRequest request) {
+        @PostMapping(consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+                produces = MediaType.TEXT_PLAIN_VALUE)
+        public String echoForm(@RequestParam(value = "note", required = false) String note,
+                               HttpServletRequest request) {
             return "form=" + note + ";param=" + request.getParameter("note");
         }
     }

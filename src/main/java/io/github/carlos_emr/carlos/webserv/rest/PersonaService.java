@@ -36,16 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import jakarta.ws.rs.FormParam;
-import jakarta.ws.rs.QueryParam;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -82,11 +73,16 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.NavBarMenuTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PatientListConfigTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProgramProviderTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 
-@Path("/persona")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/persona", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class PersonaService extends AbstractServiceImpl {
     protected Logger logger = MiscUtils.getLogger();
 
@@ -123,9 +119,7 @@ public class PersonaService extends AbstractServiceImpl {
      * permission rendering, with no IDOR to defend against. They fail closed when unauthenticated
      * because getLoggedInInfo() throws with no LoggedInInfo.
      */
-    @GET
-    @Path("/rights")
-    @Produces("application/json")
+    @GetMapping(value = "/rights", produces = MediaType.APPLICATION_JSON_VALUE)
     public PersonaRightsResponse getMyRights() {
         PersonaRightsResponse response = new PersonaRightsResponse();
 
@@ -138,10 +132,11 @@ public class PersonaService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/hasRight")
-    @Produces("application/json")
-    public RestResponse<String> hasRight(@QueryParam("objectName") String objectName, @QueryParam("privilege") String privilege, @QueryParam("demographicNo") String demographicNo) {
+    @GetMapping(value = "/hasRight", produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> hasRight(
+            @RequestParam(value = "objectName", required = false) String objectName,
+            @RequestParam(value = "privilege", required = false) String privilege,
+            @RequestParam(value = "demographicNo", required = false) String demographicNo) {
         boolean hasPrivilege = securityInfoManager.hasPrivilege(getLoggedInInfo(), objectName, privilege, demographicNo);
         if (hasPrivilege) {
             return RestResponse.successResponse(null);
@@ -149,11 +144,10 @@ public class PersonaService extends AbstractServiceImpl {
         return RestResponse.errorResponse("Access denied");
     }
 
-    @POST
-    @Path("/hasRights")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public AbstractSearchResponse<Boolean> hasRights(ObjectNode json) {
+    @PostMapping(value = "/hasRights",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<Boolean> hasRights(@RequestBody(required = false) ObjectNode json) {
         AbstractSearchResponse<Boolean> response = new AbstractSearchResponse<Boolean>();
 
         ArrayNode ja = (ArrayNode) json.get("items");
@@ -172,11 +166,11 @@ public class PersonaService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/isAllowedAccessToPatientRecord")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public AbstractSearchResponse<Boolean> isAllowedAccessToPatientRecord(ObjectNode json) {
+    @PostMapping(value = "/isAllowedAccessToPatientRecord",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<Boolean> isAllowedAccessToPatientRecord(
+            @RequestBody(required = false) ObjectNode json) {
         AbstractSearchResponse<Boolean> response = new AbstractSearchResponse<Boolean>();
 
         Integer demographicNo = json.get("demographicNo") != null ? json.get("demographicNo").asInt() : null;
@@ -187,9 +181,7 @@ public class PersonaService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/navbar")
-    @Produces("application/json")
+    @GetMapping(value = "/navbar", produces = MediaType.APPLICATION_JSON_VALUE)
     public NavbarResponse getMyNavbar() {
         Provider provider = getCurrentProvider();
         ResourceBundle bundle = getResourceBundle();
@@ -299,14 +291,14 @@ public class PersonaService extends AbstractServiceImpl {
         return result;
     }
 
-    @POST
-    @Path("/setDefaultProgramInDomain")
-    @Consumes("application/x-www-form-urlencoded")
-    @Produces(MediaType.APPLICATION_JSON)
     /**
      * Sets the default program for the logged-in provider.
      */
-    public RestResponse<String> setDefaultProgram(@FormParam("programId") Integer programId) {
+    @PostMapping(value = "/setDefaultProgramInDomain",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> setDefaultProgram(
+            @RequestParam(value = "programId", required = false) Integer programId) {
         // Self-scoped: switches the caller's OWN current program (own providerNo), and
         // setCurrentProgramInDomain already rejects a programId outside the provider's domain.
         // No additional security object applies — the program admin secobjs (_pmm_management /
@@ -317,9 +309,7 @@ public class PersonaService extends AbstractServiceImpl {
         return RestResponse.successResponse(null);
     }
 
-    @GET
-    @Path("/patientLists")
-    @Produces("application/json")
+    @GetMapping(value = "/patientLists", produces = MediaType.APPLICATION_JSON_VALUE)
     public PersonaResponse getMyPatientLists() {
         Provider provider = getCurrentProvider();
         ResourceBundle bundle = getResourceBundle();
@@ -341,9 +331,7 @@ public class PersonaService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/patientList/config")
-    @Produces("application/json")
+    @GetMapping(value = "/patientList/config", produces = MediaType.APPLICATION_JSON_VALUE)
     public PatientListConfigTo1 getMyPatientListConfig() {
         Provider provider = getCurrentProvider();
         PatientListConfigTo1 patientListConfigTo1 = new PatientListConfigTo1();
@@ -369,11 +357,11 @@ public class PersonaService extends AbstractServiceImpl {
         return patientListConfigTo1;
     }
 
-    @POST
-    @Path("/patientList/config")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public PatientListConfigTo1 saveMyPatientListConfig(PatientListConfigTo1 patientListConfigTo1) {
+    @PostMapping(value = "/patientList/config",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public PatientListConfigTo1 saveMyPatientListConfig(
+            @RequestBody(required = false) PatientListConfigTo1 patientListConfigTo1) {
         Provider provider = getCurrentProvider();
 
         // Persists the caller's own provider preferences (patientListConfig.*), the same
@@ -425,11 +413,10 @@ public class PersonaService extends AbstractServiceImpl {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @POST
-    @Path("/preferences")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public PersonaResponse getPreferences(ObjectNode obj) {
+    @PostMapping(value = "/preferences",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public PersonaResponse getPreferences(@RequestBody(required = false) ObjectNode obj) {
         Provider provider = getCurrentProvider();
 
         //not yet used..need a way to just load specific groups of properties.
@@ -452,12 +439,11 @@ public class PersonaService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/updatePreference")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/updatePreference",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     @Transactional
-    public RestResponse<String> updatePreference(ObjectNode json) {
+    public RestResponse<String> updatePreference(@RequestBody(required = false) ObjectNode json) {
         Provider provider = getCurrentProvider();
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_pref", "u", null)) {
@@ -488,11 +474,10 @@ public class PersonaService extends AbstractServiceImpl {
         return RestResponse.errorResponse("Preference not found");
     }
 
-    @POST
-    @Path("/updatePreferences")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> updatePreferences(ObjectNode json) {
+    @PostMapping(value = "/updatePreferences",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> updatePreferences(@RequestBody(required = false) ObjectNode json) {
         Provider provider = getCurrentProvider();
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_pref", "u", null)) {
@@ -528,9 +513,7 @@ public class PersonaService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/dashboardMenu")
-    @Produces("application/json")
+    @GetMapping(value = "/dashboardMenu", produces = MediaType.APPLICATION_JSON_VALUE)
     public NavbarResponse getDashboardMenu() {
 
         List<Dashboard> dashboards = dashboardManager.getActiveDashboards(getLoggedInInfo());

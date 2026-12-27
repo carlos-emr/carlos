@@ -22,35 +22,28 @@
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.net.URI;
 import java.util.List;
-
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedHashMap;
-import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.session.LogicalSession;
 import org.owasp.csrfguard.token.service.TokenService;
 import org.owasp.csrfguard.token.storage.LogicalSessionExtractor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -85,26 +78,19 @@ class RestCsrfRequestFilterUnitTest {
         return request;
     }
 
-    private static ContainerRequestContext context(String method, MediaType mediaType,
-                                                   MultivaluedMap<String, String> headers) {
-        ContainerRequestContext ctx = mock(ContainerRequestContext.class);
-        when(ctx.getMethod()).thenReturn(method);
-        when(ctx.getMediaType()).thenReturn(mediaType);
-        when(ctx.getHeaders()).thenReturn(headers);
-        UriInfo uriInfo = mock(UriInfo.class);
-        when(uriInfo.getBaseUri()).thenReturn(URI.create("https://emr.clinic.example/carlos/ws/rs/"));
-        when(ctx.getUriInfo()).thenReturn(uriInfo);
-        return ctx;
+    private static void assertRejectedWith403(MockHttpServletRequest request) {
+        assertThatThrownBy(() -> new RestCsrfRequestFilter().filter(request, new MockHttpServletResponse()))
+                .isInstanceOfSatisfying(RestHttpException.class, ex -> {
+                    ResponseEntity<?> aborted = ex.getResponse();
+                    assertThat(aborted.getStatusCode().value()).isEqualTo(403);
+                    assertThat(aborted.getBody()).isInstanceOf(ErrorResponse.class);
+                    assertThat(((ErrorResponse) aborted.getBody()).getCode()).isEqualTo("CSRF_FORBIDDEN");
+                });
     }
 
-    private static Response assertAbortedWith403(ContainerRequestContext ctx) {
-        ArgumentCaptor<Response> captor = ArgumentCaptor.forClass(Response.class);
-        verify(ctx).abortWith(captor.capture());
-        Response aborted = captor.getValue();
-        assertThat(aborted.getStatus()).isEqualTo(403);
-        assertThat(aborted.getEntity()).isInstanceOf(ErrorResponse.class);
-        assertThat(((ErrorResponse) aborted.getEntity()).getCode()).isEqualTo("CSRF_FORBIDDEN");
-        return aborted;
+    private static void assertAllowed(MockHttpServletRequest request) {
+        assertThatCode(() -> assertThat(new RestCsrfRequestFilter().filter(request, new MockHttpServletResponse()))
+                .isSameAs(request)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -112,11 +98,8 @@ class RestCsrfRequestFilterUnitTest {
     @DisplayName("should allow safe HTTP methods without CSRF headers")
     void shouldAllowSafeMethods_withoutCsrfHeaders(String method) {
         MockHttpServletRequest request = sessionRequest(method);
-        ContainerRequestContext ctx = context(method, null, new MultivaluedHashMap<>());
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        verify(ctx, never()).abortWith(any());
+        assertAllowed(request);
     }
 
     @Test
@@ -126,13 +109,10 @@ class RestCsrfRequestFilterUnitTest {
         request.setScheme("https");
         request.setServerName("emr.clinic.example");
         request.setServerPort(443);
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Origin", "https://external.example");
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_FORM_URLENCODED_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+        request.addHeader("Origin", "https://external.example");
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        verify(ctx, never()).abortWith(any());
+        assertAllowed(request);
     }
 
     @ParameterizedTest
@@ -140,26 +120,21 @@ class RestCsrfRequestFilterUnitTest {
     @DisplayName("should reject non-same-origin Sec-Fetch-Site even on JSON requests")
     void shouldReject403_whenSecFetchSiteIsNotSameOrigin(String fetchSite) {
         MockHttpServletRequest request = sessionRequest("POST");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Sec-Fetch-Site", fetchSite);
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_JSON_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.addHeader("Sec-Fetch-Site", fetchSite);
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        assertAbortedWith403(ctx);
+        assertRejectedWith403(request);
     }
 
     @Test
     @DisplayName("should reject duplicate Sec-Fetch-Site headers")
     void shouldReject403_whenMultipleSecFetchSiteHeadersPresent() {
         MockHttpServletRequest request = sessionRequest("POST");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.put("Sec-Fetch-Site", List.of("same-origin", "cross-site"));
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_JSON_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.addHeader("Sec-Fetch-Site", "same-origin");
+        request.addHeader("Sec-Fetch-Site", "cross-site");
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        assertAbortedWith403(ctx);
+        assertRejectedWith403(request);
     }
 
     @ParameterizedTest
@@ -176,63 +151,49 @@ class RestCsrfRequestFilterUnitTest {
     @DisplayName("should reject cross-origin or malformed Origin headers across mutating methods")
     void shouldReject403_whenOriginDoesNotMatchRequestOrigin(String origin) {
         MockHttpServletRequest request = sessionRequest("PUT");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Origin", origin);
-        ContainerRequestContext ctx = context("PUT", MediaType.APPLICATION_JSON_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.addHeader("Origin", origin);
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        assertAbortedWith403(ctx);
+        assertRejectedWith403(request);
     }
 
     @Test
     @DisplayName("should reject cross-origin Referer when Origin is absent")
     void shouldReject403_whenRefererIsCrossOriginAndOriginAbsent() {
         MockHttpServletRequest request = sessionRequest("DELETE");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Referer", "https://attacker.example/csrf.html");
-        ContainerRequestContext ctx = context("DELETE", MediaType.APPLICATION_JSON_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.addHeader("Referer", "https://attacker.example/csrf.html");
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        assertAbortedWith403(ctx);
+        assertRejectedWith403(request);
     }
 
     @Test
     @DisplayName("should reject simple form-encoded POST without AJAX or CSRF-TOKEN headers")
     void shouldReject403_forFormEncodedPostWithoutCsrfProof() {
         MockHttpServletRequest request = sessionRequest("POST");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Origin", "https://emr.clinic.example");
-        headers.add("Sec-Fetch-Site", "same-origin");
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_FORM_URLENCODED_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+        request.addHeader("Origin", "https://emr.clinic.example");
+        request.addHeader("Sec-Fetch-Site", "same-origin");
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        assertAbortedWith403(ctx);
+        assertRejectedWith403(request);
     }
 
     @Test
     @DisplayName("should reject empty-content-type POST (e.g. wildcard recordPrescriptionPrint) without CSRF proof")
     void shouldReject403_forMissingContentTypePostWithoutCsrfProof() {
         MockHttpServletRequest request = sessionRequest("POST");
-        ContainerRequestContext ctx = context("POST", null, new MultivaluedHashMap<>());
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        assertAbortedWith403(ctx);
+        assertRejectedWith403(request);
     }
 
     @Test
     @DisplayName("should reject text/plain and multipart/form-data POSTs without AJAX or CSRF-TOKEN headers")
     void shouldReject403_forTextPlainOrMultipartPostWithoutCsrfProof() {
-        for (MediaType type : List.of(MediaType.TEXT_PLAIN_TYPE, MediaType.MULTIPART_FORM_DATA_TYPE)) {
+        for (MediaType type : List.of(MediaType.TEXT_PLAIN, MediaType.MULTIPART_FORM_DATA)) {
             MockHttpServletRequest request = sessionRequest("POST");
-            ContainerRequestContext ctx = context("POST", type, new MultivaluedHashMap<>());
+            request.setContentType(type.toString());
 
-            new RestCsrfRequestFilter(request).filter(ctx);
-
-            assertAbortedWith403(ctx);
+            assertRejectedWith403(request);
         }
     }
 
@@ -240,26 +201,22 @@ class RestCsrfRequestFilterUnitTest {
     @DisplayName("should allow same-origin form-encoded POST when X-Requested-With AJAX marker is present")
     void shouldAllowFormEncodedPost_whenSameOriginAndAjaxHeaderPresent() {
         MockHttpServletRequest request = sessionRequest("POST");
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
         request.addHeader("X-Requested-With", "XMLHttpRequest");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Origin", "HTTPS://EMR.CLINIC.EXAMPLE:443");
-        headers.add("Sec-Fetch-Site", "same-origin");
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_FORM_URLENCODED_TYPE, headers);
+        request.addHeader("Origin", "HTTPS://EMR.CLINIC.EXAMPLE:443");
+        request.addHeader("Sec-Fetch-Site", "same-origin");
 
-        new RestCsrfRequestFilter(request).filter(ctx);
-
-        verify(ctx, never()).abortWith(any());
+        assertAllowed(request);
     }
 
     @Test
     @DisplayName("should allow form-encoded POST when a valid session CSRF-TOKEN header is supplied")
     void shouldAllowFormEncodedPost_whenValidSessionCsrfTokenProvided() {
         MockHttpServletRequest request = sessionRequest("POST");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("Origin", "https://emr.clinic.example");
-        headers.add("Sec-Fetch-Site", "same-origin");
-        headers.add("CSRF-TOKEN", "valid-session-token-123");
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_FORM_URLENCODED_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+        request.addHeader("Origin", "https://emr.clinic.example");
+        request.addHeader("Sec-Fetch-Site", "same-origin");
+        request.addHeader("CSRF-TOKEN", "valid-session-token-123");
 
         CsrfGuard guard = mock(CsrfGuard.class);
         LogicalSessionExtractor extractor = mock(LogicalSessionExtractor.class);
@@ -276,9 +233,7 @@ class RestCsrfRequestFilterUnitTest {
         try (MockedStatic<CsrfGuard> csrfGuardMock = mockStatic(CsrfGuard.class)) {
             csrfGuardMock.when(CsrfGuard::getInstance).thenReturn(guard);
 
-            new RestCsrfRequestFilter(request).filter(ctx);
-
-            verify(ctx, never()).abortWith(any());
+            assertAllowed(request);
         }
     }
 
@@ -286,9 +241,8 @@ class RestCsrfRequestFilterUnitTest {
     @DisplayName("should reject request when non-blank CSRF-TOKEN does not match session token")
     void shouldReject403_whenInvalidCsrfTokenHeaderProvided() {
         MockHttpServletRequest request = sessionRequest("POST");
-        MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-        headers.add("CSRF-TOKEN", "wrong-token");
-        ContainerRequestContext ctx = context("POST", MediaType.APPLICATION_JSON_TYPE, headers);
+        request.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        request.addHeader("CSRF-TOKEN", "wrong-token");
 
         CsrfGuard guard = mock(CsrfGuard.class);
         LogicalSessionExtractor extractor = mock(LogicalSessionExtractor.class);
@@ -305,9 +259,7 @@ class RestCsrfRequestFilterUnitTest {
         try (MockedStatic<CsrfGuard> csrfGuardMock = mockStatic(CsrfGuard.class)) {
             csrfGuardMock.when(CsrfGuard::getInstance).thenReturn(guard);
 
-            new RestCsrfRequestFilter(request).filter(ctx);
-
-            assertAbortedWith403(ctx);
+            assertRejectedWith403(request);
         }
     }
 
@@ -315,19 +267,16 @@ class RestCsrfRequestFilterUnitTest {
     @DisplayName("should allow same-origin JSON and XML API writes")
     void shouldAllowStructuredJsonAndXmlWrites_whenNoCrossOriginSignalPresent() {
         for (MediaType mediaType : List.of(
-                MediaType.APPLICATION_JSON_TYPE,
-                MediaType.APPLICATION_XML_TYPE,
-                MediaType.TEXT_XML_TYPE,
-                MediaType.valueOf("application/problem+json"))) {
+                MediaType.APPLICATION_JSON,
+                MediaType.APPLICATION_XML,
+                MediaType.TEXT_XML,
+                MediaType.parseMediaType("application/problem+json"))) {
             MockHttpServletRequest request = sessionRequest("POST");
-            MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-            headers.add("Origin", "https://emr.clinic.example");
-            headers.add("Sec-Fetch-Site", "same-origin");
-            ContainerRequestContext ctx = context("POST", mediaType, headers);
+            request.setContentType(mediaType.toString());
+            request.addHeader("Origin", "https://emr.clinic.example");
+            request.addHeader("Sec-Fetch-Site", "same-origin");
 
-            new RestCsrfRequestFilter(request).filter(ctx);
-
-            verify(ctx, never()).abortWith(any());
+            assertAllowed(request);
         }
     }
 
@@ -336,26 +285,20 @@ class RestCsrfRequestFilterUnitTest {
     void shouldAllowSameOriginWrite_whenServedOnNonDefaultHttpsPort() {
         MockHttpServletRequest allowedRequest = sessionRequest("POST");
         allowedRequest.setServerPort(8443);
-        MultivaluedMap<String, String> allowedHeaders = new MultivaluedHashMap<>();
-        allowedHeaders.add("Origin", "https://emr.clinic.example:8443");
-        allowedHeaders.add("Sec-Fetch-Site", "same-origin");
-        ContainerRequestContext allowedCtx = context("POST", MediaType.APPLICATION_JSON_TYPE, allowedHeaders);
+        allowedRequest.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        allowedRequest.addHeader("Origin", "https://emr.clinic.example:8443");
+        allowedRequest.addHeader("Sec-Fetch-Site", "same-origin");
 
-        new RestCsrfRequestFilter(allowedRequest).filter(allowedCtx);
-
-        verify(allowedCtx, never()).abortWith(any());
+        assertAllowed(allowedRequest);
 
         for (String wrongOrigin : List.of("https://emr.clinic.example", "https://emr.clinic.example:9443")) {
             MockHttpServletRequest rejectedRequest = sessionRequest("POST");
             rejectedRequest.setServerPort(8443);
-            MultivaluedMap<String, String> rejectedHeaders = new MultivaluedHashMap<>();
-            rejectedHeaders.add("Origin", wrongOrigin);
-            rejectedHeaders.add("Sec-Fetch-Site", "same-origin");
-            ContainerRequestContext rejectedCtx = context("POST", MediaType.APPLICATION_JSON_TYPE, rejectedHeaders);
+            rejectedRequest.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            rejectedRequest.addHeader("Origin", wrongOrigin);
+            rejectedRequest.addHeader("Sec-Fetch-Site", "same-origin");
 
-            new RestCsrfRequestFilter(rejectedRequest).filter(rejectedCtx);
-
-            assertAbortedWith403(rejectedCtx);
+            assertRejectedWith403(rejectedRequest);
         }
     }
 }

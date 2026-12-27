@@ -5,15 +5,18 @@ import java.sql.Date;
 import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlRootElement;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.AbstractServiceImpl;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -28,22 +31,22 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
     }
 
     @Test
-    void shouldInvokeStaticMockOnCallerThread_throughJersey() {
+    void shouldInvokeStaticMockOnCallerThread_throughSpringMvc() {
         Thread caller = Thread.currentThread();
         when(dependency.value()).thenAnswer(invocation -> {
             assertThat(Thread.currentThread()).isSameAs(caller);
             return "wire-marker";
         });
-        try (Response response = request().path("/probe/dependency").get()) {
+        try (RestTestResponse response = request().path("/probe/dependency").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(String.class)).contains("wire-marker");
         }
     }
 
     @Test
-    void shouldInjectAuthenticatedRequest_throughJersey() {
+    void shouldInjectAuthenticatedRequest_throughSpringMvc() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        try (Response response = request().path("/probe/auth").get()) {
+        try (RestTestResponse response = request().path("/probe/auth").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(String.class)).contains("999998");
         }
@@ -54,7 +57,7 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
         Payload payload = new Payload();
         payload.label = "synthetic-label";
         payload.date = new java.util.Date(Date.valueOf("2000-01-02").getTime());
-        try (Response response = request().path("/probe/echo").post(payload)) {
+        try (RestTestResponse response = request().path("/probe/echo").post(payload)) {
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode json = createTestObjectMapper().readTree(response.readEntity(String.class));
             assertThat(json.path("displayName").asText()).isEqualTo("synthetic-label");
@@ -67,8 +70,10 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
     void shouldRoundTripXml_withJaxbProvider() {
         Payload payload = new Payload();
         payload.label = "xml-marker";
-        try (Response response = request().path("/probe/echo")
-                .type(MediaType.APPLICATION_XML).replaceHeader("Accept", MediaType.APPLICATION_XML).post(payload)) {
+        try (RestTestResponse response = request().path("/probe/echo")
+                .type(MediaType.APPLICATION_XML_VALUE)
+                .replaceHeader("Accept", MediaType.APPLICATION_XML_VALUE)
+                .post(payload)) {
             assertThat(response.getStatus()).isEqualTo(200);
             String xml = response.readEntity(String.class);
             assertThat(xml).contains("<display_name>xml-marker</display_name>");
@@ -77,9 +82,9 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
 
     @Test
     void shouldPreserveFailures_forRoutingAndApplicationErrors() {
-        try (Response missing = request().path("/absent").get();
-             Response method = request().path("/probe/echo").get();
-             Response rejected = request().path("/probe/rejected").get()) {
+        try (RestTestResponse missing = request().path("/absent").get();
+             RestTestResponse method = request().path("/probe/echo").get();
+             RestTestResponse rejected = request().path("/probe/rejected").get()) {
             assertThat(missing.getStatus()).isEqualTo(404);
             assertThat(method.getStatus()).isEqualTo(405);
             assertThat(rejected.getStatus()).isEqualTo(400);
@@ -92,8 +97,8 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
         try {
             other.setUpRestEndpoint();
             assertThat(other.getServiceAddress()).isNotEqualTo(getServiceAddress());
-            try (Response first = request().path("/probe/instance").get();
-                 Response second = other.request().path("/probe/instance").get()) {
+            try (RestTestResponse first = request().path("/probe/instance").get();
+                 RestTestResponse second = other.request().path("/probe/instance").get()) {
                 assertThat(first.readEntity(String.class)).contains(identity);
                 assertThat(second.readEntity(String.class)).contains(other.identity);
             }
@@ -101,7 +106,7 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
             other.tearDownRestEndpoint();
         }
         // The other servlet is gone. This servlet and a fresh request still work.
-        try (Response response = request().path("/probe/instance").get()) {
+        try (RestTestResponse response = request().path("/probe/instance").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(String.class)).contains(identity);
         }
@@ -115,16 +120,15 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
         public java.util.Date date;
     }
 
-    @Path("/probe")
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @RequestMapping(value = "/probe", produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public static class ProbeService extends AbstractServiceImpl {
         private final String identity;
         public ProbeService(String identity) { this.identity = identity; }
-        @GET @Path("/dependency") public String dependency() { return SpringUtils.getBean(ProbeDependency.class).value(); }
-        @GET @Path("/auth") public String auth() { return getLoggedInInfo().getLoggedInProviderNo(); }
-        @GET @Path("/instance") public String instance() { return identity; }
-        @GET @Path("/rejected") public String rejected() { throw new BadRequestException("rejected fixture"); }
-        @POST @Path("/echo") @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-        public Payload echo(Payload payload) { return payload; }
+        @GetMapping("/dependency") public String dependency() { return SpringUtils.getBean(ProbeDependency.class).value(); }
+        @GetMapping("/auth") public String auth() { return getLoggedInInfo().getLoggedInProviderNo(); }
+        @GetMapping("/instance") public String instance() { return identity; }
+        @GetMapping("/rejected") public String rejected() { throw new RestBadRequestException("rejected fixture"); }
+        @PostMapping(value = "/echo", consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+        public Payload echo(@RequestBody Payload payload) { return payload; }
     }
 }

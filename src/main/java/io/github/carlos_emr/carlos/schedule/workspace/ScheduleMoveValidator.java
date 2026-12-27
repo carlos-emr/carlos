@@ -271,7 +271,7 @@ public class ScheduleMoveValidator {
         try {
             AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, current.getDemographicNo(),
                     SecurityInfoManager.WRITE);
-        } catch (SecurityException | jakarta.ws.rs.WebApplicationException denied) {
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException denied) {
             return false;
         }
         String source = current.getProviderNo();

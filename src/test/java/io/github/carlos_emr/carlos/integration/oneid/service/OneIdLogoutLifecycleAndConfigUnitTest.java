@@ -68,7 +68,7 @@ import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.ResponseEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -938,9 +938,9 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(resource, "request", req);
         ReflectionTestUtils.setField(resource, "response", new MockHttpServletResponse());
 
-        Response blocked = resource.approve("rt-1", nonce, "allow");
-        assertThat(blocked.getStatus()).isEqualTo(403);
-        assertThat(blocked.getEntity()).isEqualTo("local_credential_proof_required");
+        ResponseEntity<String> blocked = resource.approve("rt-1", nonce, "allow");
+        assertThat(blocked.getStatusCode().value()).isEqualTo(403);
+        assertThat(blocked.getBody()).isEqualTo("local_credential_proof_required");
         verify(provider, never()).finalizeAuthorization(any(), any());
     }
 

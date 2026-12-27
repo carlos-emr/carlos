@@ -33,13 +33,12 @@ import java.util.Set;
 import javax.xml.parsers.ParserConfigurationException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
-import jakarta.ws.rs.core.MediaType;
 import org.springframework.beans.factory.config.MethodInvokingFactoryBean;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -49,8 +48,8 @@ import org.xml.sax.SAXException;
  * The JSON {@link ObjectMapper}s the two deployed REST surfaces use, built from their own Spring
  * XML rather than copied into a test.
  *
- * <p>Only the JSON provider, its mapper, and whatever configures that mapper are loaded, so the
- * Jersey servers, DAOs and services in the same files are never created. "Whatever configures it"
+ * <p>Only the JSON converter, its mapper, and whatever configures that mapper are loaded, so the
+ * REST surfaces, DAOs and services in the same files are never created. "Whatever configures it"
  * matters on the OAuth surface: {@code SmartDateModule} is registered by an anonymous
  * {@link MethodInvokingFactoryBean} that calls {@code registerModule} on the mapper. A loader that
  * kept only the beans with ids would return a mapper without the module, and would then pass a
@@ -72,7 +71,7 @@ public final class ProductionRestObjectMappers {
      * The OAuth {@code /ws/services} mapper (applicationContextREST.xml), with
      * {@code SmartDateModule}. This is the surface third-party integrations call.
      *
-     * @return the mapper {@code oauthJsonProvider} hands to Jersey
+     * @return the mapper {@code oauthJsonProvider} hands to Spring WebMVC
      */
     public static ObjectMapper oauthSurface() {
         ObjectMapper mapper = oauthSurface;
@@ -92,7 +91,7 @@ public final class ProductionRestObjectMappers {
      * The session {@code /ws/rs} mapper (applicationContextREST.xml), which does not register
      * {@code SmartDateModule} and so writes unannotated dates as epoch milliseconds.
      *
-     * @return the mapper {@code jsonProvider} hands to Jersey
+     * @return the mapper {@code jsonProvider} hands to Spring WebMVC
      */
     public static ObjectMapper sessionSurface() {
         ObjectMapper mapper = sessionSurface;
@@ -119,8 +118,9 @@ public final class ProductionRestObjectMappers {
         // Instantiating every retained singleton runs the MethodInvokingFactoryBean, which is what
         // registers SmartDateModule on the OAuth mapper.
         factory.preInstantiateSingletons();
-        JacksonJsonProvider provider = factory.getBean(providerId, JacksonJsonProvider.class);
-        ObjectMapper mapper = provider.locateMapper(Object.class, MediaType.APPLICATION_JSON_TYPE);
+        MappingJackson2HttpMessageConverter provider =
+                factory.getBean(providerId, MappingJackson2HttpMessageConverter.class);
+        ObjectMapper mapper = provider.getObjectMapper();
         if (mapper != factory.getBean(mapperId, ObjectMapper.class)) {
             throw new IllegalStateException(providerId + " in " + resourceName + " does not use " + mapperId);
         }

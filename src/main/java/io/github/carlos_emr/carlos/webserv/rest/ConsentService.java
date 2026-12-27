@@ -33,31 +33,31 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Date;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-
-import jakarta.ws.rs.core.Response;
-
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.OscarLogManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsentTypeTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * REST service for consent-related operations using OAuth 1.0a authentication.
@@ -78,9 +78,9 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component("ConsentService")
-@Path("/consentService/")
-@Produces("application/xml")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/consentService",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.APPLICATION_XML_VALUE)
 public class ConsentService extends AbstractServiceImpl {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -116,11 +116,11 @@ public class ConsentService extends AbstractServiceImpl {
      * Fails closed with HTTP 403 unless the caller holds {@code privilege} on {@code objectName}.
      * Runs before any lookup or logging so a denied caller learns nothing about the catalogue.
      *
-     * @throws ForbiddenException when the privilege is missing
+     * @throws RestForbiddenException when the privilege is missing
      */
     private void requirePrivilege(String objectName, String privilege) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), objectName, privilege, null)) {
-            throw new ForbiddenException("missing required sec object (" + objectName + ")");
+            throw new RestForbiddenException("missing required sec object (" + objectName + ")");
         }
     }
 
@@ -129,9 +129,7 @@ public class ConsentService extends AbstractServiceImpl {
      * 
      * @return AbstractSearchResponse containing list of active consent types
      */
-    @GET
-    @Path("/consentTypes")
-    @Produces("application/json")
+    @GetMapping(value = "/consentTypes", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<ConsentTypeTo1> getActiveConsentTypes() {
         requirePrivilege(CONSENT_TYPE_READ_OBJECT, SecurityInfoManager.READ);
         try {
@@ -160,11 +158,11 @@ public class ConsentService extends AbstractServiceImpl {
             logger.info("Successfully retrieved {} consent types", consentTypes.size());
             return response;
             
-        } catch (jakarta.ws.rs.WebApplicationException e) {
+        } catch (RestHttpException e) {
             throw e;
         } catch (Exception e) {
             logger.error("Error retrieving consent types: {}", e.getMessage(), e);
-            throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException();
         }
     }
 
@@ -174,10 +172,8 @@ public class ConsentService extends AbstractServiceImpl {
      * @param id The consent type ID
      * @return ConsentTypeTo1 object
      */
-    @GET
-    @Path("/consentType/{id}")
-    @Produces("application/json")
-    public ConsentTypeTo1 getConsentType(@PathParam("id") Integer id) {
+    @GetMapping(value = "/consentType/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ConsentTypeTo1 getConsentType(@PathVariable("id") Integer id) {
         requirePrivilege(CONSENT_TYPE_READ_OBJECT, SecurityInfoManager.READ);
         try {
             logger.debug("Retrieving consent type {}", id);
@@ -185,7 +181,7 @@ public class ConsentService extends AbstractServiceImpl {
             ConsentType consent = patientConsentManager.getConsentTypeByConsentTypeId(id);
             if (consent == null) {
                 logger.warn("Consent type not found: {}", id);
-                throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.Status.NOT_FOUND);
+                throw new RestNotFoundException();
             }
 
             ConsentTypeTo1 consentTypeTo1 = new ConsentTypeTo1();
@@ -200,11 +196,11 @@ public class ConsentService extends AbstractServiceImpl {
             logger.info("Successfully retrieved consent type: {}", id);
             return consentTypeTo1;
             
-        } catch (jakarta.ws.rs.WebApplicationException e) {
+        } catch (RestHttpException e) {
             throw e;
         } catch (Exception e) {
             logger.error("Error retrieving consent type {}: {}", id, e.getMessage(), e);
-            throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException();
         }
     }
 
@@ -215,19 +211,17 @@ public class ConsentService extends AbstractServiceImpl {
      * @param consentType The consent type to add
      * @return RestResponse indicating success or failure
      */
-    @POST
-    @Path("/consentType")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> addConsentType(ConsentTypeTo1 consentType) {
+    @PostMapping(value = "/consentType",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> addConsentType(@RequestBody(required = false) ConsentTypeTo1 consentType) {
         requirePrivilege(CONSENT_TYPE_WRITE_OBJECT, SecurityInfoManager.WRITE);
         try {
             logger.debug("Adding consent type");
 
             if (consentType == null) {
                 logger.warn("Consent type data is null");
-                throw new jakarta.ws.rs.WebApplicationException(
-                    Response.Status.BAD_REQUEST);
+                throw new RestBadRequestException();
             }
 
             ConsentType ct = new ConsentType();
@@ -239,20 +233,20 @@ public class ConsentService extends AbstractServiceImpl {
             ct.setType(consentType.getType());
 
             if (ct.isRetiredProviderFilter()) {
-                throw new jakarta.ws.rs.BadRequestException("Provider-specific consent filters are retired");
+                throw new RestBadRequestException("Provider-specific consent filters are retired");
             }
             patientConsentManager.addConsentType(getLoggedInInfo(), ct);
 
             logger.info("Successfully added consent type: {}", consentType.getName());
             return RestResponse.successResponse("Consent type added successfully.");
 
-        } catch (jakarta.ws.rs.WebApplicationException e) {
-            // propagate JAX-RS errors (e.g. 400 Bad Request)
+        } catch (RestHttpException e) {
+            // propagate REST HTTP errors (e.g. 400 Bad Request)
             throw e;
         } catch (SecurityException e) {
             // A permission denial is not a server error: answer 403 and keep it out of the error log.
             logger.warn("Consent type add denied: {}", e.getMessage());
-            throw new jakarta.ws.rs.WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         } catch (Exception e) {
             // log full stack trace internally
             logger.error("Error adding consent type {}", consentType, e);

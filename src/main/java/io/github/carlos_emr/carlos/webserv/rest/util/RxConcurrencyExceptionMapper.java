@@ -1,14 +1,17 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
+
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
-@Provider
-public final class RxConcurrencyExceptionMapper implements ExceptionMapper<RxSourceVersionValidator.Conflict> {
-    @Override public Response toResponse(RxSourceVersionValidator.Conflict conflict) {
-        return Response.status(Response.Status.CONFLICT).type(MediaType.APPLICATION_JSON_TYPE)
-                .entity(java.util.Map.of("error", "RX_SOURCE_CHANGED")).build();
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+public final class RxConcurrencyExceptionMapper implements RestExceptionMapper<RxSourceVersionValidator.Conflict> {
+    @Override
+    public ResponseEntity<Map<String, String>> toResponse(RxSourceVersionValidator.Conflict conflict) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("error", "RX_SOURCE_CHANGED"));
     }
 }

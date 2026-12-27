@@ -168,7 +168,7 @@ public class ScheduleWs extends AbstractWs {
         try {
             scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), expectedVersion,
                     ScheduleManager.AppointmentUpdateAction.UPDATE, appointment -> copyTo(appointmentTransfer, appointment));
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
     }

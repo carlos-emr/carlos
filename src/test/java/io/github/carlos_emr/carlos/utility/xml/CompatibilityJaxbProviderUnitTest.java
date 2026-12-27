@@ -28,19 +28,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.lang.annotation.Annotation;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import javax.xml.stream.XMLStreamException;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.InternalServerErrorException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.GenericType;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedHashMap;
-import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshalException;
 import jakarta.xml.bind.annotation.XmlRootElement;
@@ -51,10 +43,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
 
 /**
  * Unit tests for {@link CompatibilityJaxbProvider} error redaction and HTTP 413 StAX limit
@@ -70,58 +68,55 @@ class CompatibilityJaxbProviderUnitTest {
 
     private final CompatibilityJaxbProvider provider = new CompatibilityJaxbProvider();
 
-    private static final Annotation[] NO_ANNOTATIONS = new Annotation[0];
-    private static final GenericType<List<DrugTo1>> DRUGS = new GenericType<>() { };
+    private static final ParameterizedTypeReference<List<DrugTo1>> DRUGS = new ParameterizedTypeReference<>() { };
 
     @XmlRootElement
     public static class Item {
         public String value;
     }
 
-    private Object readList(GenericType<?> list, MediaType media, byte[] xml) {
+    private Object readList(ParameterizedTypeReference<?> list, MediaType media, byte[] xml) {
         return readList(list, media, new ByteArrayInputStream(xml));
     }
 
-    @SuppressWarnings("unchecked")
-    private Object readList(GenericType<?> list, MediaType media, InputStream xml) {
-        return provider.readFrom((Class<Object>) list.getRawType(), list.getType(), NO_ANNOTATIONS,
-                media, new MultivaluedHashMap<>(), xml);
+    private Object readList(ParameterizedTypeReference<?> list, MediaType media, InputStream xml) {
+        return provider.readStream(List.class, list.getType(), media, xml);
     }
 
     @Test
     void shouldLimitApplicationWildcardToXmlReadersAndWriters() {
-        var vendorXml = MediaType.valueOf("application/vnd.carlos.rx+XML;charset=UTF-8");
-        assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
-        assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
+        var vendorXml = MediaType.parseMediaType("application/vnd.carlos.rx+XML;charset=UTF-8");
+        assertThat(provider.canRead(Item.class, Item.class, vendorXml)).isTrue();
+        assertThat(provider.canWrite(Item.class, Item.class, vendorXml)).isTrue();
         for (String type : List.of("application/json", "application/vnd.carlos.rx+json",
                 "application/octet-stream", "application/pdf", "application/nonxml", "text/example+xml")) {
-            var media = MediaType.valueOf(type);
-            assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, media)).as(type).isFalse();
-            assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, media)).as(type).isFalse();
+            var media = MediaType.parseMediaType(type);
+            assertThat(provider.canRead(Item.class, Item.class, media)).as(type).isFalse();
+            assertThat(provider.canWrite(Item.class, Item.class, media)).as(type).isFalse();
         }
     }
 
     @Test
     void shouldWriteExplicitJaxbRootsForVendorXmlOnly() {
-        var xml = MediaType.valueOf("application/vnd.carlos+XML");
+        var xml = MediaType.parseMediaType("application/vnd.carlos+XML");
         var type = jakarta.xml.bind.JAXBElement.class;
-        assertThat(provider.isWriteable(type, type, NO_ANNOTATIONS, xml)).isTrue();
-        assertThat(provider.isWriteable(type, type, NO_ANNOTATIONS, MediaType.APPLICATION_JSON_TYPE)).isFalse();
-        assertThat(provider.isWriteable(Object.class, Object.class, NO_ANNOTATIONS, xml)).isFalse();
+        assertThat(provider.canWrite(type, type, xml)).isTrue();
+        assertThat(provider.canWrite(type, type, MediaType.APPLICATION_JSON)).isFalse();
+        assertThat(provider.canWrite(Object.class, Object.class, xml)).isFalse();
         var root = new jakarta.xml.bind.JAXBElement<>(new javax.xml.namespace.QName("result"), String.class, "a & b");
         var bytes = new ByteArrayOutputStream();
-        provider.writeTo(root, type, type, NO_ANNOTATIONS, xml, new MultivaluedHashMap<>(), bytes);
+        provider.writeStream(root, type, type, xml, bytes);
         assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("<result>a &amp; b</result>");
     }
 
     @Test
     void shouldAcceptOnlyListsWithKnownXmlItemTypes() {
-        var media = MediaType.APPLICATION_XML_TYPE;
-        assertThat(provider.isReadable(List.class, DRUGS.getType(), NO_ANNOTATIONS, media)).isTrue();
-        assertThat(provider.isReadable(List.class, List.class, NO_ANNOTATIONS, media)).isFalse();
-        assertThat(provider.isReadable(List.class, new GenericType<List<?>>() { }.getType(), NO_ANNOTATIONS, media)).isFalse();
-        assertThat(provider.isReadable(List.class, new GenericType<List<String>>() { }.getType(), NO_ANNOTATIONS, media)).isFalse();
-        assertThat(provider.isReadable(DrugTo1[].class, DrugTo1[].class, NO_ANNOTATIONS, media)).isFalse();
+        var media = MediaType.APPLICATION_XML;
+        assertThat(provider.canRead(DRUGS.getType(), null, media)).isTrue();
+        assertThat(provider.canRead(List.class, null, media)).isFalse();
+        assertThat(provider.canRead(new ParameterizedTypeReference<List<?>>() { }.getType(), null, media)).isFalse();
+        assertThat(provider.canRead(new ParameterizedTypeReference<List<String>>() { }.getType(), null, media)).isFalse();
+        assertThat(provider.canRead(DrugTo1[].class, null, media)).isFalse();
     }
 
     @Test
@@ -129,10 +124,9 @@ class CompatibilityJaxbProviderUnitTest {
         provider.setMarshallerProperties(Map.of(jakarta.xml.bind.Marshaller.JAXB_FORMATTED_OUTPUT, true));
         var drug = new DrugTo1();
         drug.setBrandName("Synthétique");
-        var media = MediaType.valueOf("application/xml;charset=ISO-8859-1");
+        var media = MediaType.parseMediaType("application/xml;charset=ISO-8859-1");
         var bytes = new ByteArrayOutputStream();
-        provider.writeTo(List.of(drug), List.class, DRUGS.getType(), NO_ANNOTATIONS, media,
-                new MultivaluedHashMap<>(), bytes);
+        provider.writeStream(List.of(drug), List.class, DRUGS.getType(), media, bytes);
         var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
         assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class,
                 item -> assertThat(item.getBrandName()).isEqualTo("Synthétique"));
@@ -140,23 +134,20 @@ class CompatibilityJaxbProviderUnitTest {
 
     @Test
     void shouldFailBeforeWritingXmlWhenResponseCharsetIsUnsupported() {
-        var media = MediaType.valueOf("application/xml;charset=unknown-charset");
         var output = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> provider.writeTo(new Item(), Item.class, Item.class, NO_ANNOTATIONS, media,
-                new MultivaluedHashMap<>(), output))
-                .isInstanceOf(InternalServerErrorException.class);
+        assertThatThrownBy(() -> provider.writeStream(new Item(), Item.class, Item.class, "unknown-charset", output))
+                .isInstanceOf(RestInternalServerErrorException.class);
         assertThat(output.size()).isZero();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ISO-8859-1", "ISO8859_1", "windows-1252", "US-ASCII", "UTF-16", "UTF-8"})
     void shouldRoundTripSupplementaryCharactersInDemographicResponses(String charset) throws Exception {
-        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var media = MediaType.parseMediaType("application/xml;charset=" + charset);
         var patient = new DemographicTo1();
         patient.setLastName("𠮷田 & García");
         var bytes = new ByteArrayOutputStream();
-        provider.writeTo(patient, DemographicTo1.class, DemographicTo1.class, NO_ANNOTATIONS, media,
-                new MultivaluedHashMap<>(), bytes);
+        provider.writeStream(patient, DemographicTo1.class, DemographicTo1.class, media, bytes);
         var reader = provider.getJAXBContext(DemographicTo1.class).createUnmarshaller();
         var decoded = (DemographicTo1) reader.unmarshal(new ByteArrayInputStream(bytes.toByteArray()));
         assertThat(decoded.getLastName()).isEqualTo(patient.getLastName());
@@ -165,14 +156,13 @@ class CompatibilityJaxbProviderUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"windows-1252", "ISO-8859-15"})
     void shouldPreserveSupplementaryCharactersInXmlListsAndLegacyProfiles(String charset) {
-        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var media = MediaType.parseMediaType("application/xml;charset=" + charset);
         var drug = new DrugTo1();
         drug.setBrandName("Synthétique 𠮷");
         drug.setInstructions("First\rSecond\r\nThird\n");
         var bytes = new ByteArrayOutputStream();
-        XmlWireProfile.bind(XmlWireProfile.MOXY_LEGACY).run(() -> provider.writeTo(
-                List.of(drug), List.class, DRUGS.getType(), NO_ANNOTATIONS, media,
-                new MultivaluedHashMap<>(), bytes));
+        XmlWireProfile.bind(XmlWireProfile.MOXY_LEGACY).run(() -> provider.writeStream(
+                List.of(drug), List.class, DRUGS.getType(), media, bytes));
         var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
         assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class, item -> {
             assertThat(item.getBrandName()).isEqualTo(drug.getBrandName());
@@ -183,7 +173,7 @@ class CompatibilityJaxbProviderUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"UTF-32", "utf32", "UTF_32"})
     void shouldReadBothByteOrdersWithOrWithoutBomForGenericUtf32(String charset) {
-        var media = MediaType.valueOf("application/xml;charset=" + charset);
+        var media = MediaType.parseMediaType("application/xml;charset=" + charset);
         String xml = "<?xml version='1.0' encoding='UTF-32'?>"
                 + "<drugs><drug><brandName>Hôpital</brandName></drug></drugs>";
         for (var order : List.of(StandardCharsets.UTF_32BE, StandardCharsets.UTF_32LE)) {
@@ -197,17 +187,17 @@ class CompatibilityJaxbProviderUnitTest {
 
     @Test
     void shouldReportARequestErrorWhenTheUtf32StreamFailsBeforeItsFirstByte() throws Exception {
-        var media = MediaType.valueOf("application/xml;charset=UTF-32");
+        var media = MediaType.parseMediaType("application/xml;charset=UTF-32");
         var closed = InputStream.nullInputStream();
         closed.close();
-        assertThatThrownBy(() -> readList(DRUGS, media, closed)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> readList(DRUGS, media, closed)).isInstanceOf(RestBadRequestException.class);
     }
 
     @Test
     void shouldRejectUtf8WhenTheHeaderDeclaresUtf32() {
-        var media = MediaType.valueOf("application/xml;charset=UTF-32");
+        var media = MediaType.parseMediaType("application/xml;charset=UTF-32");
         byte[] xml = "<drugs><drug/></drugs>".getBytes(StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> readList(DRUGS, media, xml)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> readList(DRUGS, media, xml)).isInstanceOf(RestBadRequestException.class);
     }
 
     @Test
@@ -215,13 +205,12 @@ class CompatibilityJaxbProviderUnitTest {
         provider.setSingleJaxbContext(true);
         provider.setExtraClass(List.of(Item.class, DrugTo1.class));
         provider.initialize(List.of());
-        var media = MediaType.APPLICATION_XML_TYPE;
+        var media = MediaType.APPLICATION_XML;
         var bytes = new ByteArrayOutputStream();
-        provider.writeTo(new Item[]{new Item()}, Item[].class, Item[].class, NO_ANNOTATIONS, media,
-                new MultivaluedHashMap<>(), bytes);
+        provider.writeStream(new Item[]{new Item()}, Item[].class, Item[].class, media, bytes);
         assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).startsWith("<items>");
-        assertThat((List<?>) readList(new GenericType<List<Item>>() { }, media, bytes.toByteArray())).hasSize(1);
-        assertThatThrownBy(() -> readList(DRUGS, media, bytes.toByteArray())).isInstanceOf(BadRequestException.class);
+        assertThat((List<?>) readList(new ParameterizedTypeReference<List<Item>>() { }, media, bytes.toByteArray())).hasSize(1);
+        assertThatThrownBy(() -> readList(DRUGS, media, bytes.toByteArray())).isInstanceOf(RestBadRequestException.class);
     }
 
     @Test
@@ -232,13 +221,13 @@ class CompatibilityJaxbProviderUnitTest {
 
         try (LogCapture capture = LogCapture.forLogger(CompatibilityJaxbProvider.class)) {
             assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
-                    .isInstanceOf(BadRequestException.class)
+                    .isInstanceOf(RestBadRequestException.class)
                     .satisfies(ex -> {
-                        Response response = ((BadRequestException) ex).getResponse();
-                        assertThat(response.getStatus()).isEqualTo(400);
-                        assertThat(response.getMediaType()).isEqualTo(MediaType.APPLICATION_JSON_TYPE);
-                        assertThat(response.getEntity()).isInstanceOf(String.class);
-                        String body = (String) response.getEntity();
+                        ResponseEntity<?> response = ((RestBadRequestException) ex).getResponse();
+                        assertThat(response.getStatusCode().value()).isEqualTo(400);
+                        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+                        assertThat(response.getBody()).isInstanceOf(String.class);
+                        String body = (String) response.getBody();
                         assertThat(body)
                                 .contains("\"code\":\"VALIDATION_ERROR\"")
                                 .doesNotContain("Expected elements")
@@ -262,11 +251,11 @@ class CompatibilityJaxbProviderUnitTest {
         JAXBException failure = new JAXBException("failed", new XMLStreamException("Maximum Element Depth limit (100) Exceeded"));
 
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
-                .isInstanceOf(WebApplicationException.class)
+                .isInstanceOf(RestHttpException.class)
                 .satisfies(ex -> {
-                    Response response = ((WebApplicationException) ex).getResponse();
-                    assertThat(response.getStatus()).isEqualTo(413);
-                    assertThat((String) response.getEntity()).contains("\"code\":\"PAYLOAD_TOO_LARGE\"");
+                    ResponseEntity<?> response = ((RestHttpException) ex).getResponse();
+                    assertThat(response.getStatusCode().value()).isEqualTo(413);
+                    assertThat((String) response.getBody()).contains("\"code\":\"PAYLOAD_TOO_LARGE\"");
                 });
     }
 
@@ -283,19 +272,19 @@ class CompatibilityJaxbProviderUnitTest {
             XMLStreamException failure = new XMLStreamException(limitMessage);
 
             assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
-                    .isInstanceOf(WebApplicationException.class)
+                    .isInstanceOf(RestHttpException.class)
                     .satisfies(ex -> {
-                        Response response = ((WebApplicationException) ex).getResponse();
-                        assertThat(response.getStatus()).isEqualTo(413);
-                        assertThat((String) response.getEntity())
+                        ResponseEntity<?> response = ((RestHttpException) ex).getResponse();
+                        assertThat(response.getStatusCode().value()).isEqualTo(413);
+                        assertThat((String) response.getBody())
                                 .contains("\"code\":\"PAYLOAD_TOO_LARGE\"");
                     });
         }
 
         // Null message XMLStreamException maps to safe 400
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(new XMLStreamException((String) null), true); })
-                .isInstanceOf(BadRequestException.class)
-                .satisfies(ex -> assertThat(((BadRequestException) ex).getResponse().getStatus()).isEqualTo(400));
+                .isInstanceOf(RestBadRequestException.class)
+                .satisfies(ex -> assertThat(((RestBadRequestException) ex).getStatus()).isEqualTo(400));
     }
 
     @Test
@@ -304,11 +293,11 @@ class CompatibilityJaxbProviderUnitTest {
         XMLStreamException failure = new XMLStreamException("com.ctc.wstx.exc.WstxParsingException: Unexpected EOF");
 
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
-                .isInstanceOf(BadRequestException.class)
+                .isInstanceOf(RestBadRequestException.class)
                 .satisfies(ex -> {
-                    Response response = ((BadRequestException) ex).getResponse();
-                    assertThat(response.getStatus()).isEqualTo(400);
-                    String body = (String) response.getEntity();
+                    ResponseEntity<?> response = ((RestBadRequestException) ex).getResponse();
+                    assertThat(response.getStatusCode().value()).isEqualTo(400);
+                    String body = (String) response.getBody();
                     assertThat(body)
                             .contains("\"code\":\"VALIDATION_ERROR\"")
                             .doesNotContain("Wstx")
@@ -320,22 +309,22 @@ class CompatibilityJaxbProviderUnitTest {
     @DisplayName("should return safe 500 JSON body on marshalling JAXBException or XMLStreamException")
     void shouldReturnSafe500Json_whenWriteFailureOccurs() {
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(new JAXBException("internal marshaller state"), false); })
-                .isInstanceOf(InternalServerErrorException.class)
+                .isInstanceOf(RestInternalServerErrorException.class)
                 .satisfies(ex -> {
-                    Response response = ((InternalServerErrorException) ex).getResponse();
-                    assertThat(response.getStatus()).isEqualTo(500);
-                    String body = (String) response.getEntity();
+                    ResponseEntity<?> response = ((RestInternalServerErrorException) ex).getResponse();
+                    assertThat(response.getStatusCode().value()).isEqualTo(500);
+                    String body = (String) response.getBody();
                     assertThat(body)
                             .contains("\"code\":\"INTERNAL_ERROR\"")
                             .doesNotContain("internal marshaller state");
                 });
 
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(new XMLStreamException("write stream failed"), false); })
-                .isInstanceOf(InternalServerErrorException.class)
+                .isInstanceOf(RestInternalServerErrorException.class)
                 .satisfies(ex -> {
-                    Response response = ((InternalServerErrorException) ex).getResponse();
-                    assertThat(response.getStatus()).isEqualTo(500);
-                    assertThat((String) response.getEntity()).contains("\"code\":\"INTERNAL_ERROR\"");
+                    ResponseEntity<?> response = ((RestInternalServerErrorException) ex).getResponse();
+                    assertThat(response.getStatusCode().value()).isEqualTo(500);
+                    assertThat((String) response.getBody()).contains("\"code\":\"INTERNAL_ERROR\"");
                 });
     }
 }

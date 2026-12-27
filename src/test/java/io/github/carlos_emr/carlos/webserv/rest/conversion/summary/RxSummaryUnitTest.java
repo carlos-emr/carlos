@@ -31,7 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.sql.Date;
 import java.util.List;
 import java.util.Set;
@@ -48,12 +48,12 @@ class RxSummaryUnitTest {
         drug.setRxDate(Date.valueOf("2024-01-01"));drug.setStartDateUnknown(true);drug.setEndDate(null);
         var user=new LoggedInInfo();when(manager.getUniqueDrugsByPatient(user,11)).thenReturn(List.of(drug));
         var summary=new RxSummary(manager,projection);
-        assertThatThrownBy(() -> summary.getSummary(user,11,"meds")).isInstanceOfSatisfying(WebApplicationException.class,failure -> {
-            assertThat(failure.getResponse().getStatus()).isEqualTo(409);
-            assertThat(failure.getResponse().getEntity().toString())
+        assertThatThrownBy(() -> summary.getSummary(user,11,"meds")).isInstanceOfSatisfying(RestHttpException.class,failure -> {
+            assertThat(failure.getStatus()).isEqualTo(409);
+            assertThat(failure.getResponse().getBody().toString())
                     .contains(CdsMedicationCompatibilityException.CODE,"/demographic/cdsSourceFields?demographicNo=11&category=MedicationsAndTreatments")
                     .doesNotContain("2024-01-01");
-            assertThat(failure.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
+            assertThat(failure.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
         });
     }
 
@@ -62,7 +62,7 @@ class RxSummaryUnitTest {
         doThrow(new CdsLegacyProjectionException()).when(projection).requireSupported(11,Set.of("MedicationsAndTreatments"));
         var summary=new RxSummary(manager,projection);
         assertThatThrownBy(() -> summary.getSummary(new LoggedInInfo(),11,"meds"))
-                .isInstanceOfSatisfying(WebApplicationException.class,failure -> assertThat(failure.getResponse().getStatus()).isEqualTo(409));
+                .isInstanceOfSatisfying(RestHttpException.class,failure -> assertThat(failure.getStatus()).isEqualTo(409));
         verifyNoInteractions(manager);
     }
 

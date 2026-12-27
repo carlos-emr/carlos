@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +67,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnXmlCount_whenCountClientRequestsIt() throws Exception {
         when(mockMessagingManager.getMyInboxMessageCount(any(LoggedInInfo.class), eq("999998"), anyBoolean()))
                 .thenReturn(5);
-        try (Response response = request().path("/messaging/count")
+        try (RestTestResponse response = request().path("/messaging/count")
                 .replaceHeader("Accept", "application/xml").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getMediaType().toString()).startsWith("application/xml");
@@ -116,7 +116,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
             when(mockMessagingManager.getMyInboxMessages(any(LoggedInInfo.class), eq("999998"), eq(MessageList.STATUS_NEW), eq(0), eq(20)))
                 .thenReturn(List.of(msg));
 
-            Response response = request().path("/messaging/unread")
+            RestTestResponse response = request().path("/messaging/unread")
                 .query("startIndex", 0)
                 .query("limit", 20)
                 .get();
@@ -131,7 +131,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
             when(mockMessagingManager.getMyInboxMessages(any(LoggedInInfo.class), eq("999998"), eq(MessageList.STATUS_NEW), eq(0), eq(20)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/messaging/unread")
+            RestTestResponse response = request().path("/messaging/unread")
                 .query("startIndex", 0)
                 .query("limit", 20)
                 .get();
@@ -147,7 +147,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
         @org.junit.jupiter.params.provider.CsvSource({"-1,20", "0,-1", "0,5001"})
         @DisplayName("should answer 400 without reading messages for a negative or oversized page (#6038)")
         void shouldReturnBadRequest_whenPagingIsInvalid(int startIndex, int limit) {
-            Response response = request().path("/messaging/unread")
+            RestTestResponse response = request().path("/messaging/unread")
                 .query("startIndex", startIndex)
                 .query("limit", limit)
                 .get();
@@ -167,7 +167,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
             when(mockMessagingManager.getMyInboxMessageCount(any(LoggedInInfo.class), eq("999998"), anyBoolean()))
                 .thenReturn(5);
 
-            Response response = request().path("/messaging/count").get();
+            RestTestResponse response = request().path("/messaging/count").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

@@ -6,8 +6,6 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.QueryParam;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -16,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.aopalliance.intercept.MethodInvocation;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * What a REST call was about, for its access audit row: the identifiers it passed as request parameters, and the
@@ -99,9 +99,13 @@ public final class RestAuditIdentifiers {
         Object[] args = call.getArguments();
         for (int i = 0; i < annotations.length; i++) {
             for (Annotation annotation : annotations[i]) {
-                boolean isPatientParam = (annotation instanceof QueryParam query && PATIENT.contains(query.value()))
-                        || (annotation instanceof PathParam path && PATIENT.contains(path.value()));
-                if (isPatientParam) {
+                String paramName = null;
+                if (annotation instanceof RequestParam query) {
+                    paramName = !query.value().isEmpty() ? query.value() : query.name();
+                } else if (annotation instanceof PathVariable path) {
+                    paramName = !path.value().isEmpty() ? path.value() : path.name();
+                }
+                if (paramName != null && PATIENT.contains(paramName)) {
                     return parsePositivePatientId(args != null && i < args.length ? args[i] : null);
                 }
             }

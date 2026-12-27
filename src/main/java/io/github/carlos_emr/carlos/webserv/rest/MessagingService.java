@@ -30,27 +30,24 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.MessagingConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.MessagingResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-@Path("/messaging")
 @Component("messagingService")
-@Consumes(MediaType.APPLICATION_JSON)
 // XML stays first so a request without an explicit Accept keeps the representation the
 // XML-only AbstractServiceImpl contract gave legacy callers; JSON is negotiated, not default.
-@Produces({MediaType.APPLICATION_XML, MediaType.APPLICATION_JSON})
+@RequestMapping(value = "/messaging",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
 public class MessagingService extends AbstractServiceImpl {
 
     @Autowired
@@ -59,10 +56,10 @@ public class MessagingService extends AbstractServiceImpl {
     private MessagingConverter messagingConverter = new MessagingConverter();
 
 
-    @GET
-    @Path("/unread")
-    @Produces("application/json")
-    public MessagingResponse getMyUnreadMessages(@QueryParam("startIndex") int startIndex, @QueryParam("limit") int limit) {
+    @GetMapping(value = "/unread", produces = MediaType.APPLICATION_JSON_VALUE)
+    public MessagingResponse getMyUnreadMessages(
+            @RequestParam(value = "startIndex", defaultValue = "0") int startIndex,
+            @RequestParam(value = "limit", defaultValue = "0") int limit) {
         // A negative or oversized page reached the DAO and surfaced as a 500 (#6038).
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.requireValidPage(startIndex, limit);
         Provider provider = getCurrentProvider();
@@ -82,10 +79,9 @@ public class MessagingService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/count")
-    @Produces(MediaType.APPLICATION_JSON)
-    public int getMyUnreadMessages(@QueryParam("demoAttachedOnly") boolean demoAttachedOnly) {
+    @GetMapping(value = "/count", produces = MediaType.APPLICATION_JSON_VALUE)
+    public int getMyUnreadMessages(
+            @RequestParam(value = "demoAttachedOnly", defaultValue = "false") boolean demoAttachedOnly) {
         Provider provider = getCurrentProvider();
 
         int count = messagingManager.getMyInboxMessageCount(getLoggedInInfo(), provider.getProviderNo(), demoAttachedOnly);
@@ -99,11 +95,9 @@ public class MessagingService extends AbstractServiceImpl {
      * @param demoAttachedOnly whether to count only messages attached to patients
      * @return the same count as the JSON endpoint, wrapped in an XML count element
      */
-    @GET
-    @Path("/count")
-    @Produces(MediaType.APPLICATION_XML)
+    @GetMapping(value = "/count", produces = MediaType.APPLICATION_XML_VALUE)
     public jakarta.xml.bind.JAXBElement<Integer> getUnreadMessageCountXml(
-            @QueryParam("demoAttachedOnly") boolean demoAttachedOnly) {
+            @RequestParam(value = "demoAttachedOnly", defaultValue = "false") boolean demoAttachedOnly) {
         return new jakarta.xml.bind.JAXBElement<>(new javax.xml.namespace.QName("count"),
                 Integer.class, getMyUnreadMessages(demoAttachedOnly));
     }

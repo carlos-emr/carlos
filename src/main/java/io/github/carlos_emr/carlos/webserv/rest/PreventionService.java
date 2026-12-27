@@ -31,34 +31,30 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.PreventionConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.PreventionResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-
-import jakarta.ws.rs.core.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 
 /**
  * Prevention reads with an additive precision protocol. Legacy Date-only operations return
  * HTTP 409 for affected history; /precision operations retain each record with native date info.
  */
-@Path("/preventions/")
 @Component("preventionService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/preventions", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class PreventionService extends AbstractServiceImpl {
 
     private final PreventionManager preventionManager;
@@ -72,38 +68,32 @@ public class PreventionService extends AbstractServiceImpl {
         this.projections = projections;
     }
 
-    @GET
-    @Path("/active")
-    @Produces(MediaType.APPLICATION_JSON)
-    public PreventionResponse getCurrentPreventions(@QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/active", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PreventionResponse getCurrentPreventions(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         List<Prevention> preventions = preventionManager.getPreventionsByDemographicNo(getLoggedInInfo(), demographicNo);
 
         projections.requireRestSupported(demographicNo, java.util.Set.of("Immunizations"));
         return response(preventions, false);
     }
 
-    @GET
-    @Path("/immunizations/{demographicNo}")
-    @Produces({MediaType.APPLICATION_JSON})
-    public PreventionResponse getImmunizations(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/immunizations/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PreventionResponse getImmunizations(@PathVariable("demographicNo") Integer demographicNo) {
         List<Prevention> immunizations = preventionManager.getImmunizationsByDemographic(getLoggedInInfo(), demographicNo);
         projections.requireRestSupported(demographicNo, java.util.Set.of("Immunizations"));
         return response(immunizations, false);
     }
 
-    @GET
-    @Path("/active/precision")
-    @Produces(MediaType.APPLICATION_JSON)
-    public PreventionResponse getCurrentPreventionsWithPrecision(@QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/active/precision", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PreventionResponse getCurrentPreventionsWithPrecision(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         List<Prevention> preventions = preventionManager.getPreventionsByDemographicNo(getLoggedInInfo(), demographicNo);
         projections.requireRestSupported(demographicNo, java.util.Set.of("Immunizations"));
         return response(preventions, true);
     }
 
-    @GET
-    @Path("/immunizations/{demographicNo}/precision")
-    @Produces(MediaType.APPLICATION_JSON)
-    public PreventionResponse getImmunizationsWithPrecision(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/immunizations/{demographicNo}/precision", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PreventionResponse getImmunizationsWithPrecision(@PathVariable("demographicNo") Integer demographicNo) {
         List<Prevention> preventions = preventionManager.getImmunizationsByDemographic(getLoggedInInfo(), demographicNo);
         projections.requireRestSupported(demographicNo, java.util.Set.of("Immunizations"));
         return response(preventions, true);
@@ -115,9 +105,9 @@ public class PreventionService extends AbstractServiceImpl {
             preventionsT = new PreventionConverter(dateService, precisionAware)
                     .getAllAsTransferObjects(getLoggedInInfo(), preventions);
         } catch (PreventionDatePrecisionException unsafe) {
-            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.TEXT_PLAIN_TYPE)
-                    .entity(unsafe.getMessage() + "; append /precision to this operation").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body(unsafe.getMessage() + "; append /precision to this operation"));
         }
         PreventionResponse response = new PreventionResponse();
         response.setPreventions(preventionsT);

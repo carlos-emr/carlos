@@ -31,34 +31,32 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import java.util.ArrayList;
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.PUT;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicMergedConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicMergedTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestConflictException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Defines a service contract for main operations on demographic.
  */
-@Path("/demographics/merge")
 @Component("demographicMergeService")
-@Consumes(MediaType.APPLICATION_JSON)
 // XML stays first so a request without an explicit Accept keeps the representation the
 // XML-only AbstractServiceImpl contract gave legacy callers; JSON is negotiated, not default.
-@Produces({MediaType.APPLICATION_XML, MediaType.APPLICATION_JSON})
+@RequestMapping(value = "/demographics/merge",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
 public class DemographicMergeService extends AbstractServiceImpl {
 
 
@@ -73,9 +71,9 @@ public class DemographicMergeService extends AbstractServiceImpl {
      *
      * @param parentId Parent demographic record ID to merge children to
      */
-    @GET
-    @Path("/{parentId}")
-    public OscarSearchResponse<DemographicMergedTo1> getMergedDemographicIds(@PathParam("parentId") Integer parentId) {
+    @GetMapping("/{parentId}")
+    public OscarSearchResponse<DemographicMergedTo1> getMergedDemographicIds(
+            @PathVariable("parentId") Integer parentId) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -95,9 +93,9 @@ public class DemographicMergeService extends AbstractServiceImpl {
      * @param parentId Parent demographic record ID to merge children to
      * @param childId  Id of the demographic record to be merged to the parent.
      */
-    @PUT
-    @Path("/")
-    public void mergeDemographic(@QueryParam("parentId") Integer parentId, @QueryParam("childId") Integer childId) {
+    @PutMapping
+    public void mergeDemographic(@RequestParam(value = "parentId", required = false) Integer parentId,
+                                 @RequestParam(value = "childId", required = false) Integer childId) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -113,9 +111,9 @@ public class DemographicMergeService extends AbstractServiceImpl {
      * @param parentId Parent demographic record ID to unmerge children from
      * @param childId  Id of the demographic record to be unmerged from the parent.
      */
-    @DELETE
-    @Path("/")
-    public void unmergeDemographic(@QueryParam("parentId") Integer parentId, @QueryParam("childsId") Integer childId) {
+    @DeleteMapping
+    public void unmergeDemographic(@RequestParam(value = "parentId", required = false) Integer parentId,
+                                   @RequestParam(value = "childsId", required = false) Integer childId) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -124,7 +122,7 @@ public class DemographicMergeService extends AbstractServiceImpl {
         try {
             demographicManager.unmergeDemographics(getLoggedInInfo(), parentId, children);
         } catch (io.github.carlos_emr.carlos.managers.DemographicMergeConflictException conflict) {
-            throw new jakarta.ws.rs.ClientErrorException("No active demographic merge link exists", 409);
+            throw new RestConflictException("No active demographic merge link exists");
         }
     }
 

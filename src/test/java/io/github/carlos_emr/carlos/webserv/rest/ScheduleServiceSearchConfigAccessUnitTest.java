@@ -12,10 +12,9 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentSearchTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SearchConfigTo1;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -24,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -77,10 +77,10 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAllMutations_whenCallerHasOnlyAppointmentWrite() {
         lenient().when(securityInfoManager.hasPrivilege(actor, "_appointment", "w", null)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.saveSearchConfig(7, new SearchConfigTo1())).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.addSearchConfig(new AppointmentSearchTo1())).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.enableSearchConfig(7)).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.disableSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.saveSearchConfig(7, new SearchConfigTo1())).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.addSearchConfig(new AppointmentSearchTo1())).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.enableSearchConfig(7)).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.disableSearchConfig(7)).isInstanceOf(RestForbiddenException.class);
         verifyNoInteractions(appointmentSearchDao);
     }
 
@@ -106,10 +106,9 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
 
         SearchConfigTo1 replacement = new SearchConfigTo1();
         replacement.setTitle("FAKE-replacement");
-        try (Response response = service.saveSearchConfig(7, replacement)) {
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(((AppointmentSearchTo1) response.getEntity()).getProviderNo()).isEqualTo("202");
-        }
+        ResponseEntity<?> response = service.saveSearchConfig(7, replacement);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(((AppointmentSearchTo1) response.getBody()).getProviderNo()).isEqualTo("202");
         verify(appointmentSearchDao).merge(previous);
     }
 
@@ -117,8 +116,8 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingConfiguration_whenToggling() {
         when(securityInfoManager.hasPrivilege(actor, "_admin.schedule", "w", null)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.enableSearchConfig(7)).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> service.disableSearchConfig(7)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.enableSearchConfig(7)).isInstanceOf(RestNotFoundException.class);
+        assertThatThrownBy(() -> service.disableSearchConfig(7)).isInstanceOf(RestNotFoundException.class);
         verify(appointmentSearchDao, never()).merge(any());
     }
 
@@ -126,15 +125,15 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingPayload_whenAddingConfiguration() {
         when(securityInfoManager.hasPrivilege(actor, "_admin.schedule", "w", null)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.addSearchConfig(null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.addSearchConfig(null)).isInstanceOf(RestBadRequestException.class);
         verifyNoInteractions(appointmentSearchDao);
     }
 
     @Test
     void shouldRefuseAllReads_whenCallerLacksScheduleRights() {
-        assertThatThrownBy(service::getSearchConfig).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.getSearchConfigByProvider("101")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(service::getSearchConfig).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfigByProvider("101")).isInstanceOf(RestForbiddenException.class);
 
         verifyNoInteractions(appointmentSearchDao);
     }
@@ -145,9 +144,9 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         when(appointmentSearchDao.find((Object) 7)).thenReturn(configuration(7, "202"));
         when(appointmentSearchDao.find((Object) 8)).thenReturn(null);
 
-        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.getSearchConfig(8)).isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.getSearchConfigByProvider("202")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(8)).isInstanceOf(RestForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfigByProvider("202")).isInstanceOf(RestForbiddenException.class);
         verify(appointmentSearchDao, never()).findForProvider(any());
     }
 
@@ -156,7 +155,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         allowAppointmentRead();
         when(appointmentSearchDao.findForProvider("101")).thenReturn(configuration(7, "202"));
 
-        assertThatThrownBy(() -> service.getSearchConfigByProvider("101")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfigByProvider("101")).isInstanceOf(RestForbiddenException.class);
     }
 
     @ParameterizedTest
@@ -166,7 +165,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         allowAppointmentRead();
         when(appointmentSearchDao.find((Object) 7)).thenReturn(configuration(7, providerNo));
 
-        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(RestForbiddenException.class);
     }
 
     @Test
@@ -175,7 +174,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         allowAppointmentRead();
         when(appointmentSearchDao.find((Object) 7)).thenReturn(configuration(7, null));
 
-        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(RestForbiddenException.class);
     }
 
     @Test

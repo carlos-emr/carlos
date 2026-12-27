@@ -47,7 +47,7 @@ class OAuthEncodedCallbackUnitTest {
         ReflectionTestUtils.setField(service, "verifier", new OAuth1SignatureVerifierImplementation(provider));
         var request = signedRequest(transport, false, consumerSecret);
 
-        assertThat(service.initiatePost(request).getStatus()).isEqualTo(200);
+        assertThat(service.initiatePost(request).getStatusCode().value()).isEqualTo(200);
         var registration = ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(provider).createRequestToken(registration.capture());
         assertThat(registration.getValue().getCallback()).isEqualTo(CALLBACK);
@@ -87,7 +87,7 @@ class OAuthEncodedCallbackUnitTest {
         when(provider.createRequestToken(any())).thenReturn(new RequestToken(client, "token", "token-secret"));
         var service = new OscarRequestTokenService(provider, new OAuth1ParamParser());
         ReflectionTestUtils.setField(service, "verifier", new OAuth1SignatureVerifierImplementation(provider));
-        assertThat(service.initiatePost(signedRequest("header", false, consumerSecret, raw, decoded)).getStatus())
+        assertThat(service.initiatePost(signedRequest("header", false, consumerSecret, raw, decoded)).getStatusCode().value())
                 .isEqualTo(200);
         assertThatThrownBy(() -> service.initiatePost(signedRequest("header", true, consumerSecret, raw, decoded)))
                 .isInstanceOfSatisfying(OAuth1Exception.class, error -> assertThat(error.getHttpCode()).isEqualTo(401));
@@ -179,7 +179,7 @@ class OAuthEncodedCallbackUnitTest {
                 + "oauth_timestamp=\"" + signedParams.get("oauth_timestamp") + "\", "
                 + "oauth_signature=\"" + encode(sig) + "\"");
 
-        assertThat(service.initiatePost(request).getStatus()).isEqualTo(200);
+        assertThat(service.initiatePost(request).getStatusCode().value()).isEqualTo(200);
     }
 
     @ParameterizedTest
@@ -312,7 +312,7 @@ class OAuthEncodedCallbackUnitTest {
                 + "oauth_timestamp=\"" + ts + "\", "
                 + "oauth_signature=\"" + encode(validSig) + "\"");
 
-        assertThat(service.initiatePost(encodedConsumerReq).getStatus()).isEqualTo(200);
+        assertThat(service.initiatePost(encodedConsumerReq).getStatusCode().value()).isEqualTo(200);
         verify(provider).consumeNonce(eq("clinic:portal"), isNull(), eq("nonce-colon"), anyLong(), eq(600L));
 
         String secondSecret = java.util.UUID.randomUUID().toString();
@@ -342,7 +342,7 @@ class OAuthEncodedCallbackUnitTest {
 
         var single = initiateRequest();
         single.addHeader("Authorization", "OAuth " + secondFields);
-        assertThat(service.initiatePost(single).getStatus()).isEqualTo(200);
+        assertThat(service.initiatePost(single).getStatusCode().value()).isEqualTo(200);
         verify(provider).consumeNonce(eq("victim"), isNull(), eq("nonce-poison"), anyLong(), eq(600L));
         clearInvocations(provider);
 

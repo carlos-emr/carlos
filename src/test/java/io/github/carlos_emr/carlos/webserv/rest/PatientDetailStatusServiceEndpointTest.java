@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.junit.jupiter.api.DisplayName;
@@ -107,7 +107,7 @@ class PatientDetailStatusServiceEndpointTest extends CarlosRestTestBase {
             when(mockCarlosProperties.isPropertyActive("showPrimaryCarePhysicianCheck")).thenReturn(false);
             when(mockCarlosProperties.isPropertyActive("showEmploymentStatus")).thenReturn(false);
 
-            Response response = request().path("/patientDetailStatusService/getStatus")
+            RestTestResponse response = request().path("/patientDetailStatusService/getStatus")
                 .query("demographicNo", 123)
                 .get();
 
@@ -128,7 +128,7 @@ class PatientDetailStatusServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.searchByHealthCard(any(LoggedInInfo.class), eq("1234567890")))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/patientDetailStatusService/isUniqueHC")
+            RestTestResponse response = request().path("/patientDetailStatusService/isUniqueHC")
                 .query("hin", "1234567890")
                 .query("demographicNo", 123)
                 .get();
@@ -145,7 +145,7 @@ class PatientDetailStatusServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.searchByHealthCard(any(LoggedInInfo.class), eq("1234567890")))
                 .thenReturn(List.of(demo1));
 
-            Response response = request().path("/patientDetailStatusService/isUniqueHC")
+            RestTestResponse response = request().path("/patientDetailStatusService/isUniqueHC")
                 .query("hin", "1234567890")
                 .query("demographicNo", 123)
                 .get();

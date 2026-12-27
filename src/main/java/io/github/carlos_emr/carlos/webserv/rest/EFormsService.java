@@ -39,14 +39,13 @@ import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * REST service for retrieving eForm listings and supporting reference data in CARLOS EMR.
@@ -59,8 +58,8 @@ import java.util.List;
  *
  * @since 2026-03-13
  */
-@Path("/eforms")
 @Component("EFormsService")
+@RequestMapping(value = "/eforms", consumes = MediaType.APPLICATION_XML_VALUE)
 public class EFormsService extends AbstractServiceImpl
 {
 	Logger logger = MiscUtils.getLogger();
@@ -83,9 +82,7 @@ public class EFormsService extends AbstractServiceImpl
 	 *         active eForms sorted by name on success, or an error response if authorization fails
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@GET
-	@Path("/")
-	@Produces(MediaType.APPLICATION_JSON)
+	@GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
 	public RestResponse<List<EFormTo1>> getEFormList()
 	{
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "r", null)) {
@@ -108,9 +105,7 @@ public class EFormsService extends AbstractServiceImpl
 	 *         (sorted alphabetically) on success, or an error response if authorization fails
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@GET
-	@Path("/images")
-	@Produces(MediaType.APPLICATION_JSON)
+	@GetMapping(value = "/images", produces = MediaType.APPLICATION_JSON_VALUE)
 	public RestResponse<List<String>> getEFormImageList()
 	{
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "r", null)) {
@@ -145,9 +140,7 @@ public class EFormsService extends AbstractServiceImpl
 	 *         be loaded
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@GET
-	@Path("/databaseTags")
-	@Produces(MediaType.APPLICATION_JSON)
+	@GetMapping(value = "/databaseTags", produces = MediaType.APPLICATION_JSON_VALUE)
 	public RestResponse<List<String>> getEFormDatabaseTagList()
 	{
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "r", null)) {

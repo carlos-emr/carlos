@@ -28,15 +28,12 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Authentication probe for REST clients.
@@ -51,8 +48,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  * requests that carry no valid OAuth credentials, and {@code getLoggedInInfo()} throws when no
  * caller is attached to the request.</p>
  */
-@Path("/status")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/status", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class StatusService extends AbstractServiceImpl {
 
     @Autowired
@@ -63,9 +59,7 @@ public class StatusService extends AbstractServiceImpl {
      *
      * @return a success response whose body is the caller's own provider number
      */
-    @GET
-    @Path("/checkIfAuthed")
-    @Produces("application/json")
+    @GetMapping(value = "/checkIfAuthed", produces = MediaType.APPLICATION_JSON_VALUE)
     public RestResponse<String> checkIfAuthed() {
 
         return RestResponse.successResponse(getLoggedInInfo().getLoggedInProviderNo());

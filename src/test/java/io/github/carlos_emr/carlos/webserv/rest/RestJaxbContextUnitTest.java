@@ -48,13 +48,13 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProviderTransfer;
 import jakarta.xml.bind.JAXBContext;
-import jakarta.ws.rs.core.MediaType;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -92,8 +92,7 @@ class RestJaxbContextUnitTest extends CarlosUnitTestBase {
             // A failed init can silently fall back to per-type contexts. That must fail this guard.
             assertThat(provider.getJAXBContext(DemographicTo1.class)).isSameAs(context);
             assertThat(provider.getJAXBContext(ProviderTransfer.class)).isSameAs(context);
-            assertThat(provider.isWriteable(ProviderTransfer.class, ProviderTransfer.class,
-                    new java.lang.annotation.Annotation[0], MediaType.APPLICATION_XML_TYPE)).isTrue();
+            assertThat(provider.canWrite(ProviderTransfer.class, MediaType.APPLICATION_XML)).isTrue();
             var providerDto = new ProviderTransfer();
             providerDto.setProviderNo("999998");
             var writer = new StringWriter();

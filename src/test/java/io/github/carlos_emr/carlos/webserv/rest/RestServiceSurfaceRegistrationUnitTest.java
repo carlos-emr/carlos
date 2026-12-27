@@ -25,7 +25,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormInstanceTo1;
 import java.util.HashMap;
@@ -38,6 +37,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -47,13 +47,13 @@ import org.w3c.dom.NodeList;
 
 /**
  * Guards the CARLOS REST API surface registration against drift between the two
- * Jersey servers that publish the {@code io.github.carlos_emr.carlos.webserv.rest}
+ * Spring WebMVC REST applications that publish the {@code io.github.carlos_emr.carlos.webserv.rest}
  * data services:
  *
  * <ul>
- *   <li>the session surface {@code /ws/rs} (the {@code jaxrServer} server in
+ *   <li>the session surface {@code /ws/rs} (the {@code jaxrServer} surface in
  *       {@code applicationContextREST.xml}), and</li>
- *   <li>the OAuth surface {@code /ws/services} (the {@code restServices} server in
+ *   <li>the OAuth surface {@code /ws/services} (the {@code restServices} surface in
  *       {@code applicationContextREST.xml}).</li>
  * </ul>
  *
@@ -93,7 +93,8 @@ class RestServiceSurfaceRegistrationUnitTest {
         var instance = new EFormInstanceTo1();
         instance.setFdid(17);
         when(service.getEFormInstance(17)).thenReturn(RestResponse.successResponse(instance));
-        var servlet = new RestServlet(new RestApplication(List.of(service), List.of(new JacksonJsonProvider()), List.of()));
+        var servlet = new RestServlet(new RestApplication(
+                List.of(service), List.of(new MappingJackson2HttpMessageConverter()), List.of()));
         servlet.init(new MockServletConfig());
         try {
             String path = "/eform/instance/17";
@@ -155,43 +156,37 @@ class RestServiceSurfaceRegistrationUnitTest {
     /**
      * Every rest-package resource is published as a singleton behind a Spring CGLIB proxy:
      * {@code WebServiceLoggingAdvice} advises all of them, and some are {@code @Transactional}.
-     * Jersey injects a {@code @Context} field or setter into the object it is given, which is the
-     * proxy, while the resource method runs on the proxy's target and reads {@code null}. The
-     * appointment write-mode header was ignored on every deployed request that way. A resource
-     * takes per-request values from {@code AbstractServiceImpl} or a {@code @Context} parameter.
+     * Request-scoped objects must be read from {@link RestRequestContext} (via
+     * {@link AbstractServiceImpl}) rather than injected into fields or setters on the proxy.
      */
     @Test
-    @DisplayName("should not inject @Context into a field or setter of a proxied REST resource")
-    void shouldNotInjectContextIntoMembers_ofProxiedRestResources() throws Exception {
+    @DisplayName("should not store request-scoped servlet objects in fields of proxied REST resources")
+    void shouldNotInjectRequestScopedFields_inProxiedRestResources() throws Exception {
         Set<String> services = new LinkedHashSet<>(
                 restPackageServices(serviceBeanClasses(SESSION)));
         services.addAll(restPackageServices(serviceBeanClasses(OAUTH)));
         assertThat(services).contains(REST_PACKAGE_PREFIX + "ScheduleService");
 
-        Set<String> injectedMembers = new LinkedHashSet<>();
+        Set<String> requestScopedFields = new LinkedHashSet<>();
         for (String service : services) {
             for (Class<?> type = Class.forName(service); type != null && type != Object.class;
                     type = type.getSuperclass()) {
                 for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                    if (field.isAnnotationPresent(jakarta.ws.rs.core.Context.class)) {
-                        injectedMembers.add(type.getSimpleName() + "." + field.getName());
-                    }
-                }
-                for (java.lang.reflect.Method method : type.getDeclaredMethods()) {
-                    if (method.isAnnotationPresent(jakarta.ws.rs.core.Context.class)) {
-                        injectedMembers.add(type.getSimpleName() + "." + method.getName() + "()");
+                    if (jakarta.servlet.ServletRequest.class.isAssignableFrom(field.getType())
+                            || jakarta.servlet.ServletResponse.class.isAssignableFrom(field.getType())) {
+                        requestScopedFields.add(type.getSimpleName() + "." + field.getName());
                     }
                 }
             }
         }
 
-        assertThat(injectedMembers)
-                .as("@Context fields and setters of resources in %s", REST_PACKAGE_PREFIX)
+        assertThat(requestScopedFields)
+                .as("request-scoped servlet fields of resources in %s", REST_PACKAGE_PREFIX)
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("should exclude Jersey payload logging from credential-bearing Ocean surfaces")
+    @DisplayName("should exclude payload logging filters from credential-bearing Ocean surfaces")
     void shouldNotLogOceanPayloads_onEitherSurface() throws Exception {
         Document doc = RestConfiguration.load();
         for (String id : new String[] {SESSION, OAUTH}) {
@@ -211,7 +206,7 @@ class RestServiceSurfaceRegistrationUnitTest {
         reference.setAttribute("bean", "transportDiagnostics");
         interceptors.appendChild(reference);
         Map<String, String> classes = beanClassesById(doc);
-        classes.put("transportDiagnostics", "org.glassfish.jersey.logging.LoggingFeature");
+        classes.put("transportDiagnostics", "org.springframework.web.filter.CommonsRequestLoggingFilter");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> assertNoLogging(owner, classes))
                 .isInstanceOf(AssertionError.class).hasMessageContaining("logging");
     }

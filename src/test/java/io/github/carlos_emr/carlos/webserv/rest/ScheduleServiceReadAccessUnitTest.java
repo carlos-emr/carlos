@@ -9,7 +9,7 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.ForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -80,7 +80,7 @@ class ScheduleServiceReadAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("readRoutes")
     void shouldRefuseRoute_whenCallerLacksAppointmentRead(String route, Consumer<ScheduleService> call) {
-        assertThatThrownBy(() -> call.accept(service)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> call.accept(service)).isInstanceOf(RestForbiddenException.class);
 
         verifyNoInteractions(scheduleManager, appointmentManager);
     }

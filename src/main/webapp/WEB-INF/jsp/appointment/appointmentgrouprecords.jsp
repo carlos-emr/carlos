@@ -97,7 +97,7 @@
                         request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                         SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao,
                         SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao.class));
-            } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+            } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
                 response.sendError(403);
                 return;
             }
@@ -222,7 +222,7 @@
                         request, io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                         SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), appointmentDao,
                         SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao.class));
-            } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+            } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
                 groupTxManager.rollback(groupTx);
                 groupTxEnded = true;
                 response.sendError(403);

@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DocumentTo1;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -46,6 +46,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -94,7 +96,7 @@ class DocumentServiceRegressionTest {
     @Test
     void shouldRefuseSave_whenCallerLacksDocumentWrite() {
         assertThatThrownBy(() -> service.saveDocumentToDemographic(validDocument()))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(RestForbiddenException.class);
         verifyNoInteractions(documentManager);
     }
 
@@ -105,9 +107,9 @@ class DocumentServiceRegressionTest {
         DocumentTo1 document = validDocument();
         document.setFileContents(null);
 
-        Response response = service.saveDocumentToDemographic(document);
+        ResponseEntity<?> response = service.saveDocumentToDemographic(document);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         verifyNoInteractions(documentManager);
     }
 
@@ -118,9 +120,9 @@ class DocumentServiceRegressionTest {
         DocumentTo1 document = validDocument();
         document.setFileContents(new byte[0]);
 
-        Response response = service.saveDocumentToDemographic(document);
+        ResponseEntity<?> response = service.saveDocumentToDemographic(document);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         verifyNoInteractions(documentManager);
     }
 
@@ -134,11 +136,11 @@ class DocumentServiceRegressionTest {
                 .thenThrow(new IOException("Document filename failed path validation",
                         new FileValidationException(validationMessage)));
 
-        Response response = service.saveDocumentToDemographic(validDocument());
+        ResponseEntity<?> response = service.saveDocumentToDemographic(validDocument());
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
-        assertThat(response.getEntity()).isEqualTo("Invalid filename.");
-        assertThat(response.getEntity().toString()).doesNotContain("../secret.pdf");
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(response.getBody()).isEqualTo("Invalid filename.");
+        assertThat(response.getBody().toString()).doesNotContain("../secret.pdf");
     }
 
     @Test
@@ -152,11 +154,11 @@ class DocumentServiceRegressionTest {
                 .thenThrow(new IOException("Document filename failed path validation",
                         new FileValidationException(validationMessage)));
 
-        Response response = service.uploadPendingDocuments(document, null);
+        ResponseEntity<?> response = service.uploadPendingDocuments(document, null);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
-        assertThat(response.getEntity()).isEqualTo("Invalid filename.");
-        assertThat(response.getEntity().toString()).doesNotContain("../secret.pdf");
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(response.getBody()).isEqualTo("Invalid filename.");
+        assertThat(response.getBody().toString()).doesNotContain("../secret.pdf");
     }
 
     @Test
@@ -168,9 +170,9 @@ class DocumentServiceRegressionTest {
                 eq(PROVIDER_NO), eq(FILE_CONTENTS)))
                 .thenThrow(new IOException("disk path /tmp/upload failed"));
 
-        Response response = service.uploadPendingDocuments(document, null);
+        ResponseEntity<?> response = service.uploadPendingDocuments(document, null);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
         Map<String, String> entity = responseEntity(response);
         assertThat(entity.get("message")).isEqualTo("The document could not be saved.");
         assertThat(entity).doesNotContainKey("fileName");
@@ -205,7 +207,7 @@ class DocumentServiceRegressionTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, String> responseEntity(Response response) {
-        return (Map<String, String>) response.getEntity();
+    private static Map<String, String> responseEntity(ResponseEntity<?> response) {
+        return (Map<String, String>) response.getBody();
     }
 }

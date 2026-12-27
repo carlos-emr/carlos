@@ -23,7 +23,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1SignatureVerifierImplementation;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor;
 
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.ResponseEntity;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -235,7 +235,7 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         Credentials requestToken = initiate(app);
         String oauthVerifier = authorize(requestToken);
 
-        Map<String, Response> refusals = new LinkedHashMap<>();
+        Map<String, ResponseEntity<String>> refusals = new LinkedHashMap<>();
         refusals.put("wrong verifier", exchange(app, requestToken, requestToken.secret(), oauthVerifier + "x"));
         refusals.put("bad signature", exchange(new TestClient(app.key(), "wrong-consumer-secret"),
                 requestToken, requestToken.secret(), oauthVerifier));
@@ -248,16 +248,14 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
 
         List<Object> bodies = new ArrayList<>();
         refusals.forEach((reason, response) -> {
-            assertThat(response.getStatus()).as(reason).isEqualTo(401);
-            bodies.add(response.getEntity());
-            response.close();
+            assertThat(response.getStatusCode().value()).as(reason).isEqualTo(401);
+            bodies.add(response.getBody());
         });
         assertThat(bodies).as("refusal bodies").containsOnly(bodies.get(0));
 
-        try (Response granted = exchange(app, requestToken, requestToken.secret(), oauthVerifier)) {
-            assertThat(granted.getStatus()).isEqualTo(200);
-            assertThat(formFields((String) granted.getEntity())).containsKeys("oauth_token", "oauth_token_secret");
-        }
+        ResponseEntity<String> granted = exchange(app, requestToken, requestToken.secret(), oauthVerifier);
+        assertThat(granted.getStatusCode().value()).isEqualTo(200);
+        assertThat(formFields(granted.getBody())).containsKeys("oauth_token", "oauth_token_secret");
     }
 
     @Test
@@ -266,17 +264,14 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         TestClient app = registerClient(1, "fixture-consumer-a", "fixture-consumer-a-secret");
         Credentials requestToken = initiate(app);
         String oauthVerifier = authorize(requestToken);
-        String uniform;
-        try (Response wrongVerifier = exchange(app, requestToken, requestToken.secret(), oauthVerifier + "x")) {
-            uniform = (String) wrongVerifier.getEntity();
-        }
+        ResponseEntity<String> wrongVerifier = exchange(app, requestToken, requestToken.secret(), oauthVerifier + "x");
+        String uniform = wrongVerifier.getBody();
         org.mockito.Mockito.clearInvocations(dataProvider);
 
-        try (Response response = exchange(new TestClient(app.key(), "wrong-consumer-secret"), requestToken,
-                "wrong-token-secret", oauthVerifier + "x")) {
-            assertThat(response.getStatus()).isEqualTo(401);
-            assertThat(response.getEntity()).isEqualTo(uniform);
-        }
+        ResponseEntity<String> response = exchange(new TestClient(app.key(), "wrong-consumer-secret"), requestToken,
+                "wrong-token-secret", oauthVerifier + "x");
+        assertThat(response.getStatusCode().value()).isEqualTo(401);
+        assertThat(response.getBody()).isEqualTo(uniform);
         verify(dataProvider, never()).getRequestToken(anyString());
         verify(dataProvider, never()).createAccessToken(any());
         verify(dataProvider, never()).consumeNonce(anyString(), anyString(), anyString(), anyLong(), anyLong());
@@ -288,13 +283,11 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         TestClient app = registerClient(1, "fixture-consumer-a", "fixture-consumer-a-secret");
         Credentials requestToken = initiate(app);
         String oauthVerifier = authorize(requestToken);
-        try (Response first = exchange(app, requestToken, requestToken.secret(), oauthVerifier)) {
-            assertThat(first.getStatus()).isEqualTo(200);
-        }
+        ResponseEntity<String> first = exchange(app, requestToken, requestToken.secret(), oauthVerifier);
+        assertThat(first.getStatusCode().value()).isEqualTo(200);
 
-        try (Response second = exchange(app, requestToken, requestToken.secret(), oauthVerifier)) {
-            assertThat(second.getStatus()).isEqualTo(401);
-        }
+        ResponseEntity<String> second = exchange(app, requestToken, requestToken.secret(), oauthVerifier);
+        assertThat(second.getStatusCode().value()).isEqualTo(401);
         assertThat(accessTokens).hasSize(1);
     }
 
@@ -303,11 +296,10 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
     private Credentials grant(TestClient client) {
         Credentials requestToken = initiate(client);
         String oauthVerifier = authorize(requestToken);
-        try (Response response = exchange(client, requestToken, requestToken.secret(), oauthVerifier)) {
-            assertThat(response.getStatus()).as("token exchange").isEqualTo(200);
-            Map<String, String> fields = formFields((String) response.getEntity());
-            return new Credentials(fields.get("oauth_token"), fields.get("oauth_token_secret"));
-        }
+        ResponseEntity<String> response = exchange(client, requestToken, requestToken.secret(), oauthVerifier);
+        assertThat(response.getStatusCode().value()).as("token exchange").isEqualTo(200);
+        Map<String, String> fields = formFields(response.getBody());
+        return new Credentials(fields.get("oauth_token"), fields.get("oauth_token_secret"));
     }
 
     private Credentials initiate(TestClient client) {
@@ -315,11 +307,10 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
                 Map.of("oauth_callback", "oob"));
         OscarRequestTokenService service = new OscarRequestTokenService(dataProvider, parser);
         ReflectionTestUtils.setField(service, "verifier", verifier);
-        try (Response response = service.initiatePost(request)) {
-            assertThat(response.getStatus()).as("initiate").isEqualTo(200);
-            Map<String, String> fields = formFields((String) response.getEntity());
-            return new Credentials(fields.get("oauth_token"), fields.get("oauth_token_secret"));
-        }
+        ResponseEntity<String> response = service.initiatePost(request);
+        assertThat(response.getStatusCode().value()).as("initiate").isEqualTo(200);
+        Map<String, String> fields = formFields(response.getBody());
+        return new Credentials(fields.get("oauth_token"), fields.get("oauth_token_secret"));
     }
 
     /** The consent step: the provider approves the request token, which receives its verifier. */
@@ -328,8 +319,8 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         return dataProvider.finalizeAuthorization(pending, PROVIDER_NO);
     }
 
-    private Response exchange(TestClient client, Credentials requestToken, String signingSecret,
-                              String oauthVerifier) {
+    private ResponseEntity<String> exchange(TestClient client, Credentials requestToken, String signingSecret,
+                                            String oauthVerifier) {
         MockHttpServletRequest request = signed("POST", TOKEN_URI, client, requestToken.token(), signingSecret,
                 Map.of("oauth_verifier", oauthVerifier));
         AccessTokenResource resource = new AccessTokenResource(dataProvider, parser, verifier);

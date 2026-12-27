@@ -312,22 +312,6 @@
     "optional" : false,
     "integrity" : "sha512:mKjzWeBCUo7oMVe0zlE50Gazw5OlyetiWguku5Oo9Kz7IxKSfA8pCyEMp8NJB85DfuP3sz3qKrgxgqjnGslghw=="
   }, {
-    "groupId" : "com.fasterxml.jackson.jakarta.rs",
-    "artifactId" : "jackson-jakarta-rs-base",
-    "version" : "2.22.4",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:W/zTPGGJcroyH6MC+j6Q5L/msRhrpUEys/qqw4nOlo4Jij5WL+XwvfKLnP7cAL9iz6g7hYs2EhHuN+rUc2H4Uw=="
-  }, {
-    "groupId" : "com.fasterxml.jackson.jakarta.rs",
-    "artifactId" : "jackson-jakarta-rs-json-provider",
-    "version" : "2.22.4",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:2lQpA6TRHffFIlu0URk0WnaljkWaYMN5QTsXdg3IVs+C0Sxv0tirm9Tc9yKHtlh85JYpuZad1xEJZX+8g8RoXA=="
-  }, {
     "groupId" : "com.fasterxml.jackson.module",
     "artifactId" : "jackson-module-jakarta-xmlbind-annotations",
     "version" : "2.22.4",
@@ -783,22 +767,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:E8GiGvPIAweUFVpitM3HC6HZUfv8CurZ6J8/Up57tEc6BwvUpsWTzhwM+3gTMr1i0hzws043UfmbDeRj9WbsYQ=="
-  }, {
-    "groupId" : "jakarta.validation",
-    "artifactId" : "jakarta.validation-api",
-    "version" : "3.0.2",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:j/mkUOE9rUmsgmirjFkeBF5QVvlFnvoJ+7NWG1yHlSazROJkhgK/ZdOHYgBkzww6AOEkPGQiyFohtT26uHSaQA=="
-  }, {
-    "groupId" : "jakarta.ws.rs",
-    "artifactId" : "jakarta.ws.rs-api",
-    "version" : "3.1.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:VcJFN411KVA8k00hMs/DvMY49il+rmaHrkGaW1eqRkb3cc8FQpX7bNofbYkTSULCosOfRzgL6Dnia0SITku3XA=="
   }, {
     "groupId" : "jakarta.xml.bind",
     "artifactId" : "jakarta.xml.bind-api",
@@ -1793,38 +1761,6 @@
     "optional" : false,
     "integrity" : "sha512:LYHZ3fzFPWK5UX8hDZ6NbuTSNxOJCTkqcxS7KT6keKWtrfs5fTE6UsXyP+TQLfL4fIECHBFIzjQkmcTRrC2/Mw=="
   }, {
-    "groupId" : "org.glassfish.hk2",
-    "artifactId" : "hk2-api",
-    "version" : "3.0.6",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:KrlsuEPPf+25fKMI8Id6ORzW2leIWUnLX0/6reiQ5CzeWgN3Cdo+kFc1rtZ7JxhmA/qk2e6D/wWxmSmTEcCAwg=="
-  }, {
-    "groupId" : "org.glassfish.hk2",
-    "artifactId" : "hk2-locator",
-    "version" : "3.0.6",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:vVOTUCpOyUsPhJrmDV2D9ePCn+JX0IpKNKc1JP3Bcrv1hxTM+qN+a6bqqLA1VYxL9dJrYfgvtvnXQdleYv241A=="
-  }, {
-    "groupId" : "org.glassfish.hk2",
-    "artifactId" : "hk2-utils",
-    "version" : "3.0.6",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:K98YcvhAG885xuoagUdZQLU6rarhcaUTosGW2vv+HFcB5+6yaaTfq+1csI9ChPSBBvdIlG8Mq5lY6DgYk7ZZIQ=="
-  }, {
-    "groupId" : "org.glassfish.hk2",
-    "artifactId" : "osgi-resource-locator",
-    "version" : "1.0.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:TYSYOpsccvWGYbV2x4ykVqIQZgLCrSEc1+ctlEZMh3QXOzSjVinFB8fITJgvHeDJv0g1JFjoSAvl+HTSDW5pow=="
-  }, {
     "groupId" : "org.glassfish.jaxb",
     "artifactId" : "jaxb-core",
     "version" : "4.0.9",
@@ -1848,46 +1784,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:hNBFmVTlO22vkPxlUKRDhcuKVZAFmU/vFwHhUo2zEfUlDb7+VN1twbCab7duA9h/jW/vJW7s4iicXeQzUTzwHg=="
-  }, {
-    "groupId" : "org.glassfish.jersey.containers",
-    "artifactId" : "jersey-container-servlet-core",
-    "version" : "3.1.12",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:GxpYvNHv9W6SSfyuaIGg8T8o4FqEEH4qIIfcadoG70yIuRCDNFejrz5vglglOfj+q7pfYj9vDJPr+1ZqFuN3mA=="
-  }, {
-    "groupId" : "org.glassfish.jersey.core",
-    "artifactId" : "jersey-client",
-    "version" : "3.1.12",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:hDpKtXiRogYBOsLW++kDqxi26ZCyqbMcs4SESQ99DH8iB4Hjap6fh3P81dQaPL+y9zmXQ4ZaWqEMizIPg50Rtg=="
-  }, {
-    "groupId" : "org.glassfish.jersey.core",
-    "artifactId" : "jersey-common",
-    "version" : "3.1.12",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:8yJ+VxBwJdbiLZ+yZgOjCnODC6HARLUWAgERBHjeKexMOgwOrSlLoP0Jn3DZq9inaWiULrd2c5P3pCVGvXCvOw=="
-  }, {
-    "groupId" : "org.glassfish.jersey.core",
-    "artifactId" : "jersey-server",
-    "version" : "3.1.12",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:5gagRSUWEhyfeEyahYcffievvBe7j3v9lQFrZzpIZUM11sk0F1RORW0XLqBdLYtrL6MJcLU7yBQ6OkDYuiXTmg=="
-  }, {
-    "groupId" : "org.glassfish.jersey.inject",
-    "artifactId" : "jersey-hk2",
-    "version" : "3.1.12",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:QpkLaORpsqpbwloufnYmUN722NzJem1ScJBZWu+8pM2svYrpl0kzL0s9OOfBwYuBVNy07ZN68tFOfWJm4xRk5Q=="
   }, {
     "groupId" : "org.glassfish.pfl",
     "artifactId" : "pfl-basic",
@@ -2444,7 +2340,7 @@
     "groupId" : "org.springframework",
     "artifactId" : "spring-webmvc",
     "version" : "7.0.11",
-    "scope" : "test",
+    "scope" : "compile",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:/zleT6Tbmi+N5OudKFdjSgCvnST3xc/wH3B6sjGk74hnWhRfll6S8fWHcwRI2/5wVCx0Cp0sHuLpMgVIVZ0qzQ=="

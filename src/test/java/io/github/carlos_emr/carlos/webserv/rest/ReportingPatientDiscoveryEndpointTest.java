@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import jakarta.ws.rs.client.Entity;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +35,7 @@ class ReportingPatientDiscoveryEndpointTest extends CarlosRestTestBase {
         verify(sets,never()).getByName(any(),any());
     }
     @Test void shouldLoadNamesOnlyForPermittedPatientListRows(){
-        try(var response=request().path("/reporting/demographicSets/patientList").post(Entity.json("{\"name\":\"fixture\"}"))){
+        try(var response=request().path("/reporting/demographicSets/patientList").post(RestTestEntity.json("{\"name\":\"fixture\"}"))){
             assertThat(response.getStatus()).isEqualTo(200);var body=responseJson(response);assertThat(body.get("patients")).hasSize(2);assertThat(body.at("/patients/0/name").asText()).isEqualTo("Retained patient");
         }
         verify(patients,never()).getDemographicFormattedName(mockLoggedInInfo,43);
@@ -49,7 +49,7 @@ class ReportingPatientDiscoveryEndpointTest extends CarlosRestTestBase {
     }
     @Test void shouldRespectDemographicOverrides_beforeReadingNames(){
         when(security.hasPrivilegeReadOnly(mockLoggedInInfo,"_demographic","r","42")).thenReturn(false);
-        try(var response=request().path("/reporting/demographicSets/patientList").post(Entity.json("{\"name\":\"fixture\"}"))){assertThat(response.getStatus()).isEqualTo(200);assertThat(responseJson(response).get("patients")).isEmpty();}
+        try(var response=request().path("/reporting/demographicSets/patientList").post(RestTestEntity.json("{\"name\":\"fixture\"}"))){assertThat(response.getStatus()).isEqualTo(200);assertThat(responseJson(response).get("patients")).isEmpty();}
         verifyNoInteractions(patients);
     }
     @Test void shouldPropagatePolicyFailure_withoutReturningSuccessfulPartialResults(){

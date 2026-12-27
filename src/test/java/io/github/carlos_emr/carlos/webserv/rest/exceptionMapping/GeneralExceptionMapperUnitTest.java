@@ -28,12 +28,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /**
  * Unit tests for {@link GeneralExceptionMapper}, the catch-all exception mapper.
@@ -51,25 +55,25 @@ class GeneralExceptionMapperUnitTest {
     @Test
     @DisplayName("should return HTTP 500")
     void shouldReturn500Status_forErrorContract() {
-        Response response = mapper.toResponse(new RuntimeException("boom"));
+        ResponseEntity<?> response = mapper.toResponse(new RuntimeException("boom"));
 
-        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getStatusCode().value()).isEqualTo(500);
     }
 
     @Test
     @DisplayName("should return code INTERNAL_ERROR")
     void shouldReturnInternalErrorCode_forErrorContract() {
-        Response response = mapper.toResponse(new RuntimeException("boom"));
+        ResponseEntity<?> response = mapper.toResponse(new RuntimeException("boom"));
 
-        assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("INTERNAL_ERROR");
+        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("INTERNAL_ERROR");
     }
 
     @Test
     @DisplayName("should not expose the exception message to the client")
     void shouldNotExposeExceptionMessage_forErrorContract() {
-        Response response = mapper.toResponse(new RuntimeException("secret internal detail"));
+        ResponseEntity<?> response = mapper.toResponse(new RuntimeException("secret internal detail"));
 
-        assertThat(((ErrorResponse) response.getEntity()).getMessage())
+        assertThat(((ErrorResponse) response.getBody()).getMessage())
                 .doesNotContain("secret internal detail");
     }
 
@@ -89,62 +93,61 @@ class GeneralExceptionMapperUnitTest {
     }
 
     @Test
-    @DisplayName("should redact raw JAXB and Jackson parser diagnostics carried in WebApplicationException")
+    @DisplayName("should redact raw JAXB and Jackson parser diagnostics carried in RestHttpException")
     void shouldRedactParserDiagnostics_whenWebApplicationExceptionHasDiagnosticBody() {
-        var raw = new jakarta.ws.rs.BadRequestException(
-                Response.status(400)
-                        .type(jakarta.ws.rs.core.MediaType.TEXT_PLAIN)
-                        .entity("JAXBException occurred : unexpected element. Expected elements are <{}secret>")
-                        .build());
+        var raw = new RestBadRequestException(
+                ResponseEntity.status(400)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .body("JAXBException occurred : unexpected element. Expected elements are <{}secret>"));
 
-        Response sanitized = mapper.toResponse(raw);
+        ResponseEntity<?> sanitized = mapper.toResponse(raw);
 
-        assertThat(sanitized.getStatus()).isEqualTo(400);
-        assertThat(sanitized.getEntity()).isInstanceOf(ErrorResponse.class);
-        ErrorResponse body = (ErrorResponse) sanitized.getEntity();
+        assertThat(sanitized.getStatusCode().value()).isEqualTo(400);
+        assertThat(sanitized.getBody()).isInstanceOf(ErrorResponse.class);
+        ErrorResponse body = (ErrorResponse) sanitized.getBody();
         assertThat(body.getCode()).isEqualTo("VALIDATION_ERROR");
         assertThat(body.getMessage()).doesNotContain("JAXBException").doesNotContain("secret");
 
-        var raw413 = new jakarta.ws.rs.WebApplicationException(
-                Response.status(413).entity("javax.xml.stream.XMLStreamException limit").build());
-        Response sanitized413 = mapper.toResponse(raw413);
-        assertThat(sanitized413.getStatus()).isEqualTo(413);
-        assertThat(((ErrorResponse) sanitized413.getEntity()).getCode()).isEqualTo("PAYLOAD_TOO_LARGE");
+        var raw413 = new RestHttpException(
+                ResponseEntity.status(413).body("javax.xml.stream.XMLStreamException limit"));
+        ResponseEntity<?> sanitized413 = mapper.toResponse(raw413);
+        assertThat(sanitized413.getStatusCode().value()).isEqualTo(413);
+        assertThat(((ErrorResponse) sanitized413.getBody()).getCode()).isEqualTo("PAYLOAD_TOO_LARGE");
 
-        var raw415 = new jakarta.ws.rs.WebApplicationException(
-                Response.status(415).entity("com.fasterxml.jackson.databind.exc.MismatchedInputException").build());
-        Response sanitized415 = mapper.toResponse(raw415);
-        assertThat(sanitized415.getStatus()).isEqualTo(415);
-        assertThat(((ErrorResponse) sanitized415.getEntity()).getCode()).isEqualTo("CLIENT_ERROR");
+        var raw415 = new RestHttpException(
+                ResponseEntity.status(415).body("com.fasterxml.jackson.databind.exc.MismatchedInputException"));
+        ResponseEntity<?> sanitized415 = mapper.toResponse(raw415);
+        assertThat(sanitized415.getStatusCode().value()).isEqualTo(415);
+        assertThat(((ErrorResponse) sanitized415.getBody()).getCode()).isEqualTo("CLIENT_ERROR");
 
-        // Non-error WebApplicationException status passes through unchanged
-        Response redirect = Response.status(302).entity("JAXBException").build();
-        assertThat(mapper.toResponse(new jakarta.ws.rs.WebApplicationException(redirect))).isSameAs(redirect);
+        // Non-error RestHttpException status passes through unchanged
+        ResponseEntity<?> redirect = ResponseEntity.status(302).body("JAXBException");
+        assertThat(mapper.toResponse(new RestHttpException(redirect))).isSameAs(redirect);
     }
 
     @Test
-    @DisplayName("should redact raw 5xx entity carried in WebApplicationException")
+    @DisplayName("should redact raw 5xx entity carried in RestHttpException")
     void shouldRedactServerErrorBody_whenWebApplicationExceptionIs5xx() {
-        var raw = new jakarta.ws.rs.WebApplicationException(
-                Response.status(500).entity("Internal class io.github.carlos_emr.secret failed").build());
+        var raw = new RestHttpException(
+                ResponseEntity.status(500).body("Internal class io.github.carlos_emr.secret failed"));
 
-        Response sanitized = mapper.toResponse(raw);
+        ResponseEntity<?> sanitized = mapper.toResponse(raw);
 
-        assertThat(sanitized.getStatus()).isEqualTo(500);
-        assertThat(sanitized.getEntity()).isInstanceOf(ErrorResponse.class);
-        assertThat(((ErrorResponse) sanitized.getEntity()).getMessage()).doesNotContain("secret");
+        assertThat(sanitized.getStatusCode().value()).isEqualTo(500);
+        assertThat(sanitized.getBody()).isInstanceOf(ErrorResponse.class);
+        assertThat(((ErrorResponse) sanitized.getBody()).getMessage()).doesNotContain("secret");
     }
 
     @Test
     @DisplayName("should pass through structured ErrorResponse and clean client responses")
     void shouldPreserveSafeResponses_forWebApplicationException() {
         ErrorResponse existingError = ErrorResponse.of("VALIDATION_ERROR", "Malformed XML request payload.");
-        var structured = new jakarta.ws.rs.BadRequestException(
-                Response.status(400).type(jakarta.ws.rs.core.MediaType.APPLICATION_JSON).entity(existingError).build());
-        assertThat(mapper.toResponse(structured).getEntity()).isSameAs(existingError);
+        var structured = new RestBadRequestException(
+                ResponseEntity.status(400).contentType(MediaType.APPLICATION_JSON).body(existingError));
+        assertThat(mapper.toResponse(structured).getBody()).isSameAs(existingError);
 
-        var cleanNotFound = new jakarta.ws.rs.NotFoundException();
-        assertThat(mapper.toResponse(cleanNotFound).getStatus()).isEqualTo(404);
+        var cleanNotFound = new RestNotFoundException();
+        assertThat(mapper.toResponse(cleanNotFound).getStatusCode().value()).isEqualTo(404);
     }
 
     @Test
@@ -158,10 +161,10 @@ class GeneralExceptionMapperUnitTest {
 
         for (Exception malformed : java.util.List.of(parseFailure, mismatchFailure)) {
             try (LogCapture capture = LogCapture.forLogger(GeneralExceptionMapper.class)) {
-                Response response = mapper.toResponse(malformed);
+                ResponseEntity<?> response = mapper.toResponse(malformed);
 
-                assertThat(response.getStatus()).isEqualTo(400);
-                ErrorResponse entity = (ErrorResponse) response.getEntity();
+                assertThat(response.getStatusCode().value()).isEqualTo(400);
+                ErrorResponse entity = (ErrorResponse) response.getBody();
                 assertThat(entity.getCode()).isEqualTo("INVALID_REQUEST");
                 assertThat(entity.getMessage()).doesNotContain("PHI-SECRET");
                 assertThat(capture.events())

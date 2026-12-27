@@ -25,8 +25,9 @@ import java.time.Duration;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
@@ -139,16 +140,16 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectMissingAppointmentIds_beforeCallingManager() {
-        assertThatThrownBy(() -> service.getAppointment(null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> service.getAppointment(null)).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         assertThatThrownBy(() -> service.getAppointment(new AppointmentTo1()))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(appointmentManager);
     }
 
     @Test
     void shouldRequireAnAppointmentPayload_evenWithWriteAccess() {
         assertThatThrownBy(() -> service.addAppointment(null))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(appointmentManager);
     }
 
@@ -193,7 +194,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         visit.setDuration(-20);
 
         assertThatThrownBy(() -> service.addAppointment(visit))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(appointmentManager);
     }
 
@@ -257,17 +258,17 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         AppointmentTo1 zeroId = new AppointmentTo1();
         zeroId.setId(0);
 
-        assertThatThrownBy(() -> service.deleteAppointment(null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteAppointment(null)).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         assertThatThrownBy(() -> service.deleteAppointment(new AppointmentTo1()))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
-        assertThatThrownBy(() -> service.deleteAppointment(zeroId)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
+        assertThatThrownBy(() -> service.deleteAppointment(zeroId)).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(appointmentManager);
     }
 
     @Test
     void shouldRefuseAppointmentHistory_whenTheCallerLacksModuleAccess() {
         assertThatThrownBy(() -> service.findExistAppointments(123))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         verifyNoInteractions(appointmentManager, scheduleManager);
     }
 
@@ -276,27 +277,27 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         AppointmentTo1 request = new AppointmentTo1();
         request.setId(123);
         assertThatThrownBy(() -> service.getAppointment(request))
-                .isInstanceOf(jakarta.ws.rs.NotFoundException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException.class);
     }
 
     @Test
     void shouldReturnNotFound_whenSearchConfigurationDoesNotExist() {
-        assertThat(service.saveSearchConfig(123, new SearchConfigTo1()).getStatus()).isEqualTo(404);
+        assertThat(service.saveSearchConfig(123, new SearchConfigTo1()).getStatusCode().value()).isEqualTo(404);
         verify(appointmentSearchDao, never()).persist(any());
     }
 
     @Test
     void shouldRejectImpossibleDay_beforeQueryingAppointments() {
         assertThatThrownBy(() -> service.getAppointmentsForDay("1", "2026-02-30"))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(scheduleManager);
     }
 
     @Test
     @DisplayName("should preserve the manager's HTTP response when appointment count dates are invalid")
     void shouldPreserveHttpResponse_whenAppointmentCountDatesAreInvalid() {
-        WebApplicationException badRequest = new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
-                .entity("Path parameter has the wrong format").header("X-Validation", "date-format").build());
+        RestHttpException badRequest = new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .header("X-Validation", "date-format").body("Path parameter has the wrong format"));
         when(scheduleManager.listProviderAppointmentCounts(loggedInInfo, "not-a-date", "2026-11-30"))
                 .thenThrow(badRequest);
 
@@ -312,13 +313,13 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return bad request when search configuration id is null or zero")
     void shouldReturnBadRequest_whenSearchConfigurationIdIsNullOrZero() {
-        Response nullIdResponse = service.saveSearchConfig(null, new SearchConfigTo1());
-        Response zeroIdResponse = service.saveSearchConfig(0, new SearchConfigTo1());
+        ResponseEntity<?> nullIdResponse = service.saveSearchConfig(null, new SearchConfigTo1());
+        ResponseEntity<?> zeroIdResponse = service.saveSearchConfig(0, new SearchConfigTo1());
 
-        assertThat(nullIdResponse.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
-        assertThat(nullIdResponse.getEntity()).isEqualTo("Invalid search configuration id");
-        assertThat(zeroIdResponse.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
-        assertThat(zeroIdResponse.getEntity()).isEqualTo("Invalid search configuration id");
+        assertThat(nullIdResponse.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(nullIdResponse.getBody()).isEqualTo("Invalid search configuration id");
+        assertThat(zeroIdResponse.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(zeroIdResponse.getBody()).isEqualTo("Invalid search configuration id");
         // Two saveSearchConfig invocations above → hasPrivilege is checked twice
         verify(securityInfoManager, times(2)).hasPrivilege(eq(loggedInInfo), eq("_admin.schedule"), eq("w"), isNull());
         verify(appointmentSearchDao, never()).find(any());
@@ -338,10 +339,10 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
 
         SearchConfigTo1 replacement = new SearchConfigTo1();
         replacement.setTitle("FAKE-replacement");
-        Response response = service.saveSearchConfig(123, replacement);
+        ResponseEntity<?> response = service.saveSearchConfig(123, replacement);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
-        assertThat(response.getEntity()).isEqualTo("Failed to save search configuration");
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        assertThat(response.getBody()).isEqualTo("Failed to save search configuration");
         verify(appointmentSearchDao).persist(any(AppointmentSearch.class));
     }
 
@@ -382,9 +383,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 403 and not persist when caller lacks write privilege on addAppointment")
         void shouldThrow403_whenCallerLacksWritePrivilegeOnAddAppointment() {
             assertThatThrownBy(() -> service.addAppointment(new NewAppointmentTo1()))
-                    .isInstanceOf(WebApplicationException.class)
-                    .satisfies(ex -> assertThat(((WebApplicationException) ex).getResponse().getStatus())
-                            .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+                    .isInstanceOf(RestHttpException.class)
+                    .satisfies(ex -> assertThat(((RestHttpException) ex).getStatus())
+                            .isEqualTo(HttpStatus.FORBIDDEN.value()));
             verifyNoInteractions(appointmentManager);
             verifyWritePrivilegeChecked();
         }
@@ -395,9 +396,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
             AppointmentTo1 apptTo = new AppointmentTo1();
             apptTo.setId(42);
 
-            Response response = service.deleteAppointment(apptTo);
+            ResponseEntity<?> response = service.deleteAppointment(apptTo);
 
-            assertThat(response.getStatus()).isEqualTo(Response.Status.FORBIDDEN.getStatusCode());
+            assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.FORBIDDEN.value());
             verifyNoInteractions(appointmentManager);
             verifyDeletePrivilegeChecked();
         }
@@ -406,9 +407,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 403 and not update when caller lacks write privilege on updateAppointment")
         void shouldThrow403_whenCallerLacksWritePrivilegeOnUpdateAppointment() {
             assertThatThrownBy(() -> service.updateAppointment(new AppointmentTo1()))
-                    .isInstanceOf(WebApplicationException.class)
-                    .satisfies(ex -> assertThat(((WebApplicationException) ex).getResponse().getStatus())
-                            .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+                    .isInstanceOf(RestHttpException.class)
+                    .satisfies(ex -> assertThat(((RestHttpException) ex).getStatus())
+                            .isEqualTo(HttpStatus.FORBIDDEN.value()));
             verifyNoInteractions(scheduleManager);
             verifyWritePrivilegeChecked();
         }
@@ -417,9 +418,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 403 and not update when caller lacks write privilege on updateAppointmentStatus")
         void shouldThrow403_whenCallerLacksWritePrivilegeOnUpdateAppointmentStatus() {
             assertThatThrownBy(() -> service.updateAppointmentStatus(99, new AppointmentTo1()))
-                    .isInstanceOf(WebApplicationException.class)
-                    .satisfies(ex -> assertThat(((WebApplicationException) ex).getResponse().getStatus())
-                            .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+                    .isInstanceOf(RestHttpException.class)
+                    .satisfies(ex -> assertThat(((RestHttpException) ex).getStatus())
+                            .isEqualTo(HttpStatus.FORBIDDEN.value()));
             verifyNoInteractions(appointmentManager);
             verifyWritePrivilegeChecked();
         }
@@ -428,9 +429,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 403 and not update when caller lacks write privilege on updateAppointmentType")
         void shouldThrow403_whenCallerLacksWritePrivilegeOnUpdateAppointmentType() {
             assertThatThrownBy(() -> service.updateAppointmentType(99, new AppointmentTo1()))
-                    .isInstanceOf(WebApplicationException.class)
-                    .satisfies(ex -> assertThat(((WebApplicationException) ex).getResponse().getStatus())
-                            .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+                    .isInstanceOf(RestHttpException.class)
+                    .satisfies(ex -> assertThat(((RestHttpException) ex).getStatus())
+                            .isEqualTo(HttpStatus.FORBIDDEN.value()));
             verifyNoInteractions(appointmentManager);
             verifyWritePrivilegeChecked();
         }
@@ -439,9 +440,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 403 and not update when caller lacks write privilege on updateAppointmentUrgency")
         void shouldThrow403_whenCallerLacksWritePrivilegeOnUpdateAppointmentUrgency() {
             assertThatThrownBy(() -> service.updateAppointmentUrgency(99, new AppointmentTo1()))
-                    .isInstanceOf(WebApplicationException.class)
-                    .satisfies(ex -> assertThat(((WebApplicationException) ex).getResponse().getStatus())
-                            .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+                    .isInstanceOf(RestHttpException.class)
+                    .satisfies(ex -> assertThat(((RestHttpException) ex).getStatus())
+                            .isEqualTo(HttpStatus.FORBIDDEN.value()));
             verifyNoInteractions(appointmentManager);
             verifyWritePrivilegeChecked();
         }
@@ -502,9 +503,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         to.setId(null);
 
         assertThatThrownBy(() -> service.updateAppointment(to))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus())
-                        .isEqualTo(Response.Status.BAD_REQUEST.getStatusCode()));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(e -> assertThat(((RestHttpException) e).getStatus())
+                        .isEqualTo(HttpStatus.BAD_REQUEST.value()));
 
         verifyNoInteractions(scheduleManager, appointmentManager);
     }
@@ -523,9 +524,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         to.setEditVersion("read-version");
 
         assertThatThrownBy(() -> service.updateAppointment(to))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus())
-                        .isEqualTo(Response.Status.NOT_FOUND.getStatusCode()));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(e -> assertThat(((RestHttpException) e).getStatus())
+                        .isEqualTo(HttpStatus.NOT_FOUND.value()));
 
         verify(scheduleManager).updateAppointment(eq(loggedInInfo), eq(404), eq("read-version"), any());
         verifyNoInteractions(appointmentManager);
@@ -542,11 +543,11 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.managers.AppointmentUpdateException(
                         io.github.carlos_emr.carlos.managers.AppointmentUpdateException.Reason.STALE_VERSION));
         assertThatThrownBy(() -> service.updateAppointment(to))
-                .isInstanceOf(WebApplicationException.class)
+                .isInstanceOf(RestHttpException.class)
                 .satisfies(e -> {
-                    Response response = ((WebApplicationException) e).getResponse();
-                    assertThat(response.getStatus()).isEqualTo(409);
-                    assertThat(((java.util.Map<?, ?>) response.getEntity()).get("code"))
+                    ResponseEntity<?> response = ((RestHttpException) e).getResponse();
+                    assertThat(response.getStatusCode().value()).isEqualTo(409);
+                    assertThat(((java.util.Map<?, ?>) response.getBody()).get("code"))
                             .isEqualTo("APPOINTMENT_STALE_VERSION");
                 });
         verifyNoInteractions(appointmentManager);
@@ -559,7 +560,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         var submitted = new AppointmentTo1();
         submitted.setEditVersion("read-token");
         assertThatThrownBy(() -> service.updateAppointmentUrgency(42, submitted))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(scheduleManager);
     }
 
@@ -567,7 +568,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
     void shouldRequireAToken_whenGuardedModeIsExplicit() {
         requestHeaders.put(ScheduleService.APPOINTMENT_WRITE_MODE_HEADER, List.of("guarded"));
         assertThatThrownBy(() -> service.updateAppointmentUrgency(42, new AppointmentTo1()))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(scheduleManager);
     }
 
@@ -579,7 +580,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         var submitted = new AppointmentTo1();
         submitted.setEditVersion("read-token");
         assertThatThrownBy(() -> service.updateAppointmentUrgency(42, submitted))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         verifyNoInteractions(scheduleManager);
     }
 
@@ -674,9 +675,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject updateUrgency with bad request when the request body is null")
     void shouldRejectUpdateUrgency_whenBodyIsNull() {
         assertThatThrownBy(() -> service.updateAppointmentUrgency(99, null))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus())
-                        .isEqualTo(Response.Status.BAD_REQUEST.getStatusCode()));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(e -> assertThat(((RestHttpException) e).getStatus())
+                        .isEqualTo(HttpStatus.BAD_REQUEST.value()));
 
         verifyNoInteractions(scheduleManager, appointmentManager);
     }

@@ -45,20 +45,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.UUID;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.Status;
-
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.IsoDates;
 import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
@@ -112,12 +98,24 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ProviderApptsCountTo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProviderPeriodAppsTo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ScheduleTemplateCodeTo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SearchConfigTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.w3c.dom.Document;
-@Path("/schedule")
+
 @Component("scheduleService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/schedule", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class ScheduleService extends AbstractServiceImpl {
 
     public static final String APPOINTMENT_WRITE_MODE_HEADER = "X-Carlos-Appointment-Write-Mode";
@@ -145,7 +143,7 @@ public class ScheduleService extends AbstractServiceImpl {
 
     private void requireAppointmentRead(LoggedInInfo actor) {
         if (actor == null || !securityInfoManager.hasPrivilegeReadOnly(actor, "_appointment", "r", null)) {
-            throw new ForbiddenException("Appointment access denied");
+            throw new RestForbiddenException("Appointment access denied");
         }
     }
 
@@ -156,7 +154,7 @@ public class ScheduleService extends AbstractServiceImpl {
 
     private void requireScheduleAdminWrite(LoggedInInfo actor) {
         if (!hasScheduleAdmin(actor, SecurityInfoManager.WRITE)) {
-            throw new ForbiddenException("Schedule administration access denied");
+            throw new RestForbiddenException("Schedule administration access denied");
         }
     }
 
@@ -175,21 +173,17 @@ public class ScheduleService extends AbstractServiceImpl {
 
     private void requireOwnSearchConfig(LoggedInInfo actor, String providerNo) {
         if (!ownsSearchConfig(actor, providerNo)) {
-            throw new ForbiddenException("Search configuration access denied");
+            throw new RestForbiddenException("Search configuration access denied");
         }
     }
 
-    @GET
-    @Path("/day/{date}")
-    @Produces("application/json")
-    public PatientListApptItemBean[] getAppointmentsForDay(@PathParam("date") String date) {
+    @GetMapping(value = "/day/{date}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PatientListApptItemBean[] getAppointmentsForDay(@PathVariable("date") String date) {
         String providerNo = this.getCurrentProvider().getProviderNo();
         return getAppointmentsForDay(providerNo, date);
     }
 
-    @GET
-    @Path("/{providerNo}/day/{date}")
-    @Produces("application/json")
+    @GetMapping(value = "/{providerNo}/day/{date}", produces = MediaType.APPLICATION_JSON_VALUE)
     /**
      * Will substitute "me" to your logged in providers no, and "today" to doday's date.
      * eg /schedule/me/day/today
@@ -198,7 +192,8 @@ public class ScheduleService extends AbstractServiceImpl {
      * @param date
      * @return
      */
-    public PatientListApptItemBean[] getAppointmentsForDay(@PathParam("providerNo") String providerNo, @PathParam("date") String date) {
+    public PatientListApptItemBean[] getAppointmentsForDay(@PathVariable("providerNo") String providerNo,
+            @PathVariable("date") String date) {
         SimpleDateFormat timeFormatter = new SimpleDateFormat("hh:mm aa");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         PatientListApptBean response = new PatientListApptBean();
@@ -215,7 +210,7 @@ public class ScheduleService extends AbstractServiceImpl {
                 providerNo = loggedInInfo.getLoggedInProviderNo();
             }
 
-            if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+            if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new RestForbiddenException("Appointment access denied");
             List<Appointment> appts = scheduleManager.getDayAppointments(loggedInInfo, providerNo, dateObj);
             appts = io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.readable(loggedInInfo, securityInfoManager, appts, Appointment::getDemographicNo);
             List<Integer> demographicIds = new ArrayList<>();
@@ -244,15 +239,13 @@ public class ScheduleService extends AbstractServiceImpl {
                 response.getPatients().add(item);
             }
         } catch (ParseException e) {
-            throw new jakarta.ws.rs.BadRequestException("Date must use yyyy-MM-dd");
+            throw new RestBadRequestException("Date must use yyyy-MM-dd");
         }
         return response.getPatients().toArray(new PatientListApptItemBean[response.getPatients().size()]);
     }
 
     /** Lists appointment statuses for callers with {@code _appointment} read. */
-    @GET
-    @Path("/statuses")
-    @Produces("application/json")
+    @GetMapping(value = "/statuses", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<AppointmentStatusTo1> getAppointmentStatuses() {
         requireAppointmentRead(getLoggedInInfo());
         AbstractSearchResponse<AppointmentStatusTo1> response = new AbstractSearchResponse<AppointmentStatusTo1>();
@@ -271,21 +264,20 @@ public class ScheduleService extends AbstractServiceImpl {
      *
      * @param appointmentTo the visit; without a duration, or with 0, it takes one slot of its provider's schedule
      * @return the stored visit
-     * @throws jakarta.ws.rs.BadRequestException without a payload, or for a negative duration
+     * @throws RestBadRequestException without a payload, or for a negative duration
      */
-    @POST
-    @Path("/add")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SchedulingResponse addAppointment(NewAppointmentTo1 appointmentTo) {
+    @PostMapping(value = "/add",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse addAppointment(@RequestBody(required = false) NewAppointmentTo1 appointmentTo) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_appointment", "w", null)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         }
 
-        if (appointmentTo == null) throw new jakarta.ws.rs.BadRequestException("Appointment payload is required");
+        if (appointmentTo == null) throw new RestBadRequestException("Appointment payload is required");
         io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.require(getLoggedInInfo(), securityInfoManager, appointmentTo.getDemographicNo(), "w");
         if (appointmentTo.getDuration() < 0) {
-            throw new jakarta.ws.rs.BadRequestException("Appointment duration must not be negative");
+            throw new RestBadRequestException("Appointment duration must not be negative");
         }
         if (appointmentTo.getDuration() == 0) {
             // Left out, or 0: stored as it is, the visit would end before it starts, which the schedule
@@ -316,20 +308,19 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Gets one appointment for a caller with {@code _appointment} read. */
-    @POST
-    @Path("/getAppointment")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SchedulingResponse getAppointment(AppointmentTo1 appointmentTo) {
+    @PostMapping(value = "/getAppointment",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse getAppointment(@RequestBody(required = false) AppointmentTo1 appointmentTo) {
         requireAppointmentRead(getLoggedInInfo());
         if (appointmentTo == null || appointmentTo.getId() == null) {
-            throw new jakarta.ws.rs.BadRequestException("Appointment id is required");
+            throw new RestBadRequestException("Appointment id is required");
         }
         SchedulingResponse response = new SchedulingResponse();
 
         Appointment appt = appointmentManager.getAppointment(getLoggedInInfo(), appointmentTo.getId());
         if (appt == null) {
-            throw new jakarta.ws.rs.NotFoundException("Appointment not found");
+            throw new RestNotFoundException("Appointment not found");
         }
         AppointmentConverter converter = new AppointmentConverter(true, true);
 
@@ -338,35 +329,33 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/deleteAppointment")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public Response deleteAppointment(AppointmentTo1 appointmentTo) {
+    @PostMapping(value = "/deleteAppointment",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> deleteAppointment(@RequestBody(required = false) AppointmentTo1 appointmentTo) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_appointment", "d", null)) {
-            return Response.status(Response.Status.FORBIDDEN).build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
         if (appointmentTo == null || appointmentTo.getId() == null || appointmentTo.getId() <= 0) {
-            throw new jakarta.ws.rs.BadRequestException("Appointment id is required");
+            throw new RestBadRequestException("Appointment id is required");
         }
         appointmentManager.deleteAppointment(getLoggedInInfo(), appointmentTo.getId());
 
-        return Response.status(Status.OK).build();
+        return ResponseEntity.ok().build();
     }
 
-    @POST
-    @Path("/updateAppointment")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public SchedulingResponse updateAppointment(AppointmentTo1 appointmentTo) {
+    @PostMapping(value = "/updateAppointment",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse updateAppointment(@RequestBody(required = false) AppointmentTo1 appointmentTo) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_appointment", "w", null)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         }
 
         if (appointmentTo == null || appointmentTo.getId() == null) {
-            throw new WebApplicationException(Response.status(Status.BAD_REQUEST)
-                    .entity("Appointment id is required").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Appointment id is required"));
         }
 
         SchedulingResponse response = new SchedulingResponse();
@@ -390,8 +379,8 @@ public class ScheduleService extends AbstractServiceImpl {
     private Appointment updateVersionedAppointment(Integer id, AppointmentTo1 submitted,
             AppointmentUpdateAction auditAction, Consumer<Appointment> edit) {
         if (submitted == null) {
-            throw new WebApplicationException(Response.status(Status.BAD_REQUEST)
-                    .entity("Appointment payload is required").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Appointment payload is required"));
         }
         try {
             // Validation and all mutations run under the shared manager's row lock.
@@ -399,25 +388,24 @@ public class ScheduleService extends AbstractServiceImpl {
                     ? scheduleManager.updateAppointment(getLoggedInInfo(), id, appointmentWriteVersion(submitted), edit)
                     : scheduleManager.updateAppointment(getLoggedInInfo(), id, appointmentWriteVersion(submitted), auditAction, edit);
         } catch (AppointmentUpdateException e) {
-            Status status = switch (e.getReason()) {
-                case MISSING_VERSION -> Status.BAD_REQUEST;
-                case NOT_FOUND -> Status.NOT_FOUND;
-                case STALE_VERSION -> Status.CONFLICT;
+            HttpStatus status = switch (e.getReason()) {
+                case MISSING_VERSION -> HttpStatus.BAD_REQUEST;
+                case NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case STALE_VERSION -> HttpStatus.CONFLICT;
             };
-            throw new WebApplicationException(Response.status(status)
-                    .entity(Map.of("code", "APPOINTMENT_" + e.getReason().name(),
-                            "message", e.getMessage())).build());
+            throw new RestHttpException(ResponseEntity.status(status)
+                    .body(Map.of("code", "APPOINTMENT_" + e.getReason().name(),
+                            "message", e.getMessage())));
         }
     }
 
-    @POST
-    @Path("/{demographicNo}/appointmentHistory")
-    @Consumes("application/json")
-    @Produces("application/json")
-    public SchedulingResponse findExistAppointments(@PathParam("demographicNo") Integer demographicNo) {
+    @PostMapping(value = "/{demographicNo}/appointmentHistory",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse findExistAppointments(@PathVariable("demographicNo") Integer demographicNo) {
         LoggedInInfo actor = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(actor, "_appointment", "r", (String) null)) {
-            throw new jakarta.ws.rs.ForbiddenException();
+            throw new RestForbiddenException();
         }
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 actor, securityInfoManager, "_appointment", "r", demographicNo);
@@ -480,13 +468,13 @@ public class ScheduleService extends AbstractServiceImpl {
         return converter.getAllAsTransferObjects(getLoggedInInfo(), appts);
     }
 
-    @POST
-    @Path("/appointment/{id}/updateStatus")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SchedulingResponse updateAppointmentStatus(@PathParam("id") Integer id, AppointmentTo1 appt) {
+    @PostMapping(value = "/appointment/{id}/updateStatus",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse updateAppointmentStatus(@PathVariable("id") Integer id,
+            @RequestBody(required = false) AppointmentTo1 appt) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_appointment", "w", null)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         }
 
         Appointment appointment = updateVersionedAppointment(id, appt, AppointmentUpdateAction.STATUS,
@@ -496,13 +484,13 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/appointment/{id}/updateType")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SchedulingResponse updateAppointmentType(@PathParam("id") Integer id, AppointmentTo1 appt) {
+    @PostMapping(value = "/appointment/{id}/updateType",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse updateAppointmentType(@PathVariable("id") Integer id,
+            @RequestBody(required = false) AppointmentTo1 appt) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_appointment", "w", null)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         }
 
         Appointment appointment = updateVersionedAppointment(id, appt, AppointmentUpdateAction.TYPE,
@@ -512,13 +500,13 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/appointment/{id}/updateUrgency")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SchedulingResponse updateAppointmentUrgency(@PathParam("id") Integer id, AppointmentTo1 appt) {
+    @PostMapping(value = "/appointment/{id}/updateUrgency",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse updateAppointmentUrgency(@PathVariable("id") Integer id,
+            @RequestBody(required = false) AppointmentTo1 appt) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_appointment", "w", null)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         }
 
         Appointment appointment = updateVersionedAppointment(id, appt, AppointmentUpdateAction.URGENCY,
@@ -529,10 +517,9 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Lists monthly appointments visible to a caller with {@code _appointment} read. */
-    @GET
-    @Path("/fetchMonthly/{providerNo}/{year}/{month}")
-    @Produces("application/json")
-    public SchedulingResponse fetchMonthlyData(@PathParam("year") Integer year, @PathParam("month") Integer month, @PathParam("providerNo") String providerNo) {
+    @GetMapping(value = "/fetchMonthly/{providerNo}/{year}/{month}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SchedulingResponse fetchMonthlyData(@PathVariable("year") Integer year,
+            @PathVariable("month") Integer month, @PathVariable("providerNo") String providerNo) {
         LoggedInInfo actor = getLoggedInInfo();
         requireAppointmentRead(actor);
         List<Appointment> appointments = appointmentManager.findMonthlyAppointments(actor, providerNo, year, month);
@@ -547,18 +534,18 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Read-only free/busy snapshot for a single clinic-local day. The historical path spelling is intentional. */
-    @GET
-    @Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response checkProviderAvailability(@PathParam("appDate") String date,
-                                              @PathParam("providerId") String provider,
-                                              @PathParam("startTime") String start,
-                                              @PathParam("endTime") String end) {
+    @GetMapping(value = "/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Boolean>> checkProviderAvailability(
+            @PathVariable("appDate") String date,
+            @PathVariable("providerId") String provider,
+            @PathVariable("startTime") String start,
+            @PathVariable("endTime") String end) {
         requireAppointmentRead(getLoggedInInfo());
         if (provider == null || !provider.matches("[A-Za-z0-9_-]{1,6}")
                 || date == null || !date.matches("[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}")
                 || start == null || end == null || start.length() != 5 || end.length() != 5) {
-            throw new BadRequestException("Expected a provider, yyyy-MM-dd date and HH:mm times");
+            throw new RestBadRequestException("Expected a provider, yyyy-MM-dd date and HH:mm times");
         }
         LocalDate day;
         LocalTime from;
@@ -568,11 +555,12 @@ public class ScheduleService extends AbstractServiceImpl {
             from = LocalTime.parse(start);
             until = LocalTime.parse(end);
         } catch (DateTimeException invalid) {
-            throw new BadRequestException("Invalid appointment date or time");
+            throw new RestBadRequestException("Invalid appointment date or time");
         }
-        if (!from.isBefore(until)) throw new BadRequestException("End must be after start");
-        return Response.ok(Map.of("available", scheduleManager.isProviderAvailable(provider, day, from, until)))
-                .header("Cache-Control", "no-store").build();
+        if (!from.isBefore(until)) throw new RestBadRequestException("End must be after start");
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(Map.of("available", scheduleManager.isProviderAvailable(provider, day, from, until)));
     }
 
 	/*
@@ -601,9 +589,7 @@ public class ScheduleService extends AbstractServiceImpl {
 */
 
     /** Lists appointment types for callers with {@code _appointment} read. */
-    @GET
-    @Path("/types")
-    @Produces("application/json")
+    @GetMapping(value = "/types", produces = MediaType.APPLICATION_JSON_VALUE)
     public SchedulingResponse getAppointmentTypes() {
         requireAppointmentRead(getLoggedInInfo());
         SchedulingResponse response = new SchedulingResponse();
@@ -618,9 +604,7 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Lists schedule template codes for callers with {@code _appointment} read. */
-    @GET
-    @Path("/codes")
-    @Produces("application/json")
+    @GetMapping(value = "/codes", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<ScheduleTemplateCodeTo> getScheduleTemplateCodes() {
         requireAppointmentRead(getLoggedInInfo());
         List<ScheduleTemplateCode> codes = scheduleManager.getScheduleTemplateCodes();
@@ -634,9 +618,7 @@ public class ScheduleService extends AbstractServiceImpl {
 
 
     /** Lists appointment reasons for callers with {@code _appointment} read. */
-    @GET
-    @Path("/reasons")
-    @Produces("application/json")
+    @GetMapping(value = "/reasons", produces = MediaType.APPLICATION_JSON_VALUE)
     public SchedulingResponse getAppointmentReasons() {
         requireAppointmentRead(getLoggedInInfo());
         SchedulingResponse response = new SchedulingResponse();
@@ -650,16 +632,14 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/fetchDays/{sDate}/{eDate}/{providers}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public AppointmentExtResponse listAppointmentsByPeriodProvider(@PathParam(value = "sDate") String sDateStr,
-                                                                   @PathParam(value = "eDate") String eDateStr,
-                                                                   @PathParam(value = "providers") String providers) {
+    @GetMapping(value = "/fetchDays/{sDate}/{eDate}/{providers}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public AppointmentExtResponse listAppointmentsByPeriodProvider(@PathVariable("sDate") String sDateStr,
+                                                                   @PathVariable("eDate") String eDateStr,
+                                                                   @PathVariable("providers") String providers) {
         if (sDateStr == null || sDateStr.isEmpty()
                 || eDateStr == null || eDateStr.isEmpty()
                 || providers == null || providers.isBlank())
-            throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is missing").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Required path parameter is missing"));
 
         try {
             Date sDate = null;
@@ -668,10 +648,10 @@ public class ScheduleService extends AbstractServiceImpl {
                 sDate = IsoDates.parseStrictDate(sDateStr);
                 eDate = IsoDates.parseStrictDate(eDateStr);
             } catch (Exception e) {
-                throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Path parameter has the wrong format").build());
+                throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Path parameter has the wrong format"));
             }
 
-            if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+            if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new RestForbiddenException("Appointment access denied");
             List<Object[]> items = scheduleManager.listAppointmentsByPeriodProvider(getLoggedInInfo(), sDate, eDate, providers);
 
             items = io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.readable(getLoggedInInfo(), securityInfoManager, items, row -> {
@@ -714,11 +694,11 @@ public class ScheduleService extends AbstractServiceImpl {
             }
 
             return response;
-        } catch (WebApplicationException e) {
+        } catch (RestHttpException e) {
             throw e;
         } catch (Exception e) {
             logger.error("ScheduleService.listAppointmentsByPeriodProvider failed trace={}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
-            throw new WebApplicationException(Response.status(Status.INTERNAL_SERVER_ERROR).entity("Internal server error").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Internal server error"));
         }
 
     }
@@ -734,12 +714,12 @@ public class ScheduleService extends AbstractServiceImpl {
         List<String> modes = getRequestHeader(APPOINTMENT_WRITE_MODE_HEADER);
         String version = submitted.getEditVersion();
         if (modes == null) return version; // Preserve the existing token-aware/no-token behavior.
-        if (modes.size() != 1) throw new jakarta.ws.rs.BadRequestException("Invalid appointment write mode");
+        if (modes.size() != 1) throw new RestBadRequestException("Invalid appointment write mode");
         String mode = modes.getFirst();
         if ("legacy-echo".equals(mode)) return null;
-        if (!"guarded".equals(mode)) throw new jakarta.ws.rs.BadRequestException("Invalid appointment write mode");
+        if (!"guarded".equals(mode)) throw new RestBadRequestException("Invalid appointment write mode");
         if (version == null || version.isBlank()) {
-            throw new jakarta.ws.rs.BadRequestException("Appointment editVersion is required for guarded writes");
+            throw new RestBadRequestException("Appointment editVersion is required for guarded writes");
         }
         return version;
     }
@@ -800,16 +780,15 @@ public class ScheduleService extends AbstractServiceImpl {
      * @param sDateStr start date in format "yyyy-MM-dd"
      * @param eDateStr end date in format "yyyy-MM-dd"
      * @return ProviderApptsCountResponse containing appointment counts
-     * @throws WebApplicationException with HTTP 400 for missing or malformed dates,
+     * @throws RestHttpException with HTTP 400 for missing or malformed dates,
      *         or an HTTP error response if the appointment count lookup fails
      */
-    @GET
-    @Path("/fetchProvidersApptsCount/{sDate}/{eDate}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public ProviderApptsCountResponse listProviderAppointmentCounts(@PathParam(value = "sDate") String sDateStr, @PathParam(value = "eDate") String eDateStr) {
+    @GetMapping(value = "/fetchProvidersApptsCount/{sDate}/{eDate}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ProviderApptsCountResponse listProviderAppointmentCounts(@PathVariable("sDate") String sDateStr,
+                                                                    @PathVariable("eDate") String eDateStr) {
         requireAppointmentRead(getLoggedInInfo());
         if (sDateStr == null || eDateStr == null)
-            throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is miossing").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Required path parameter is miossing"));
 
         try {
             List<Object[]> items = scheduleManager.listProviderAppointmentCounts(getLoggedInInfo(), sDateStr, eDateStr);
@@ -833,26 +812,26 @@ public class ScheduleService extends AbstractServiceImpl {
             }
 
             return response;
-        } catch (WebApplicationException e) {
+        } catch (RestHttpException e) {
             throw e;
         } catch (Exception e) {
             logger.error("ScheduleService.listProviderAppointmentCounts error", e);
-            throw new WebApplicationException(Response.status(Status.INTERNAL_SERVER_ERROR).entity("Internal server error").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Internal server error"));
         }
     }
 
-    @GET
-    @Path("/fetchProviderAppts/{providerNo}/{sDate}/{eDate}")
-    @Produces("application/json")
+    @GetMapping(value = "/fetchProviderAppts/{providerNo}/{sDate}/{eDate}", produces = MediaType.APPLICATION_JSON_VALUE)
     /**
      * @param providerNo
      * @param sDate has format "yyyy-MM-dd"
      * @param eDate has format "yyyy-MM-dd"
      * @return
      */
-    public ProviderPeriodAppsResponse listProviderApptsForPeriod(@PathParam("providerNo") String providerNo, @PathParam("sDate") String sDateStr, @PathParam("eDate") String eDateStr) {
+    public ProviderPeriodAppsResponse listProviderApptsForPeriod(@PathVariable("providerNo") String providerNo,
+                                                                 @PathVariable("sDate") String sDateStr,
+                                                                 @PathVariable("eDate") String eDateStr) {
         if (providerNo == null || providerNo.length() == 0 || sDateStr == null || eDateStr == null)
-            throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is miossing").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Required path parameter is miossing"));
 
         try {
             Date sDate = null;
@@ -861,10 +840,10 @@ public class ScheduleService extends AbstractServiceImpl {
                 sDate = IsoDates.parseStrictDate(sDateStr);
                 eDate = IsoDates.parseStrictDate(eDateStr);
             } catch (Exception e) {
-                throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Path parameter has the wrong format").build());
+                throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Path parameter has the wrong format"));
             }
 
-            if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+            if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new RestForbiddenException("Appointment access denied");
             List<Appointment> appts = scheduleManager.getAppointmentsForDateRangeAndProvider(getLoggedInInfo(), sDate, eDate, providerNo);
 
             appts = io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.readable(getLoggedInInfo(), securityInfoManager, appts, Appointment::getDemographicNo);
@@ -877,27 +856,26 @@ public class ScheduleService extends AbstractServiceImpl {
                 }
             }
             return response;
-        } catch (WebApplicationException e) {
+        } catch (RestHttpException e) {
             throw e;
         } catch (Exception e) {
             logger.error("ScheduleService.listProviderApptsForPeriod failed trace={}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
-            throw new WebApplicationException(Response.status(Status.INTERNAL_SERVER_ERROR).entity("Internal server error").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Internal server error"));
         }
     }
 
 
     /** Replaces a configuration with {@code _admin.schedule} or {@code _admin} write. */
-    @POST
-    @Path("/searchConfig/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public Response saveSearchConfig(@PathParam("id") Integer id, SearchConfigTo1 searchConfigTo) {
+    @PostMapping(value = "/searchConfig/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> saveSearchConfig(@PathVariable("id") Integer id,
+                                              @RequestBody(required = false) SearchConfigTo1 searchConfigTo) {
         requireScheduleAdminWrite(getLoggedInInfo());
 
         if (id == null || id.intValue() == 0) {
-            return Response.status(Status.BAD_REQUEST)
-                    .entity("Invalid search configuration id")
-                    .build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Invalid search configuration id");
         }
 
 
@@ -909,7 +887,7 @@ public class ScheduleService extends AbstractServiceImpl {
 
             currentAppointmentSearch = appointmentSearchDao.find(id);
             if (currentAppointmentSearch == null) {
-                return Response.status(Status.NOT_FOUND).entity("Search configuration not found").build();
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Search configuration not found");
             }
             if (currentAppointmentSearch.getFileContents() == null) {
                 oldConfig = new SearchConfig();
@@ -928,9 +906,8 @@ public class ScheduleService extends AbstractServiceImpl {
             if (unknownFilter != null) {
                 logger.warn("Rejecting saveSearchConfig with unknown filter key: {}",
                         LogSafe.sanitize(unknownFilter));
-                return Response.status(Response.Status.BAD_REQUEST)
-                        .entity("Unknown appointment filter")
-                        .build();
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body("Unknown appointment filter");
             }
 
             Document d = SearchConfig.toDocument(searchConfig);
@@ -961,12 +938,11 @@ public class ScheduleService extends AbstractServiceImpl {
             }
         } catch (Exception e) {
             logger.error("save Search Config Error ", e);
-            return Response.status(Status.INTERNAL_SERVER_ERROR)
-                    .entity("Failed to save search configuration")
-                    .build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Failed to save search configuration");
         }
 
-        return Response.ok(forNewId).build();
+        return ResponseEntity.ok(forNewId);
     }
 
     /**
@@ -1016,11 +992,10 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Requires schedule admin read, or {@code _appointment} read for the caller's own configuration. */
-    @GET
-    @Path("/searchConfig/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SearchConfigTo1 getSearchConfig(@PathParam("id") Integer id) {
+    @GetMapping(value = "/searchConfig/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SearchConfigTo1 getSearchConfig(@PathVariable("id") Integer id) {
         LoggedInInfo actor = getLoggedInInfo();
         boolean readAll = canReadAllSearchConfigs(actor);
         AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
@@ -1042,11 +1017,10 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Requires schedule admin read, or {@code _appointment} read for the caller's own provider number. */
-    @GET
-    @Path("/searchConfig/byProvider/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public SearchConfigTo1 getSearchConfigByProvider(@PathParam("id") String id) {
+    @GetMapping(value = "/searchConfig/byProvider/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public SearchConfigTo1 getSearchConfigByProvider(@PathVariable("id") String id) {
         LoggedInInfo actor = getLoggedInInfo();
         boolean readAll = canReadAllSearchConfigs(actor);
         if (!readAll) {
@@ -1078,10 +1052,9 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Lists all configurations with schedule admin read, or the caller's own with {@code _appointment} read. */
-    @GET
-    @Path("/searchConfig/list")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @GetMapping(value = "/searchConfig/list",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public List<AppointmentSearchTo1> getSearchConfig() {
         LoggedInInfo actor = getLoggedInInfo();
         boolean readAll = canReadAllSearchConfigs(actor);
@@ -1106,14 +1079,13 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Adds a configuration with {@code _admin.schedule} or {@code _admin} write. */
-    @POST
-    @Path("/searchConfig/add")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public AppointmentSearchTo1 addSearchConfig(AppointmentSearchTo1 appointmentSearchTo) {
+    @PostMapping(value = "/searchConfig/add",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AppointmentSearchTo1 addSearchConfig(@RequestBody(required = false) AppointmentSearchTo1 appointmentSearchTo) {
         requireScheduleAdminWrite(getLoggedInInfo());
         if (appointmentSearchTo == null) {
-            throw new BadRequestException("Search configuration payload is required");
+            throw new RestBadRequestException("Search configuration payload is required");
         }
 
         AppointmentSearch appointmentSearch = new AppointmentSearch();
@@ -1136,11 +1108,10 @@ public class ScheduleService extends AbstractServiceImpl {
 
 
     /** Enables a configuration with {@code _admin.schedule} or {@code _admin} write. */
-    @POST
-    @Path("/searchConfig/enable/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public AppointmentSearchTo1 enableSearchConfig(@PathParam("id") Integer id) {
+    @PostMapping(value = "/searchConfig/enable/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AppointmentSearchTo1 enableSearchConfig(@PathVariable("id") Integer id) {
         requireScheduleAdminWrite(getLoggedInInfo());
 
         AppointmentSearch appointmentSearch = findSearchConfigToToggle(id);
@@ -1169,11 +1140,10 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
     /** Disables a configuration with {@code _admin.schedule} or {@code _admin} write. */
-    @POST
-    @Path("/searchConfig/disable/{id}")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public AppointmentSearchTo1 disableSearchConfig(@PathParam("id") Integer id) {
+    @PostMapping(value = "/searchConfig/disable/{id}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AppointmentSearchTo1 disableSearchConfig(@PathVariable("id") Integer id) {
         requireScheduleAdminWrite(getLoggedInInfo());
 
         AppointmentSearch appointmentSearch = findSearchConfigToToggle(id);
@@ -1191,7 +1161,7 @@ public class ScheduleService extends AbstractServiceImpl {
     private AppointmentSearch findSearchConfigToToggle(Integer id) {
         AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
         if (appointmentSearch == null) {
-            throw new NotFoundException("Search configuration not found");
+            throw new RestNotFoundException("Search configuration not found");
         }
         return appointmentSearch;
     }
