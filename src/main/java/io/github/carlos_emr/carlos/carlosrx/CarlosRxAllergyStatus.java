@@ -46,7 +46,8 @@ public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAl
 
     /** The legacy chooser stored the abbreviation, while the chart stored the full label. */
     public static boolean isNkdaLabel(String name) {
-        return "No Known Drug Allergies".equals(name) || "NKDA".equals(name);
+        String label = StringUtils.normalizeSpace(name);
+        return "No Known Drug Allergies".equalsIgnoreCase(label) || "NKDA".equalsIgnoreCase(label);
     }
 
     public static boolean isNkda(Allergy entry) {

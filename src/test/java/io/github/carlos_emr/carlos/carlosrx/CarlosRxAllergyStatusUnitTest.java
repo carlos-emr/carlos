@@ -105,6 +105,15 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecognizePaddedCustomAndImportedNkdaLabelsWithoutMatchingLongerDescriptions() {
+        var status = CarlosRxAllergyStatus.from(new Allergy[]{entry(1, "Penicillin", 8, false, false)});
+        assertThat(status.canReactivate(entry(2, "NKDA ", 0, null, true))).isFalse();
+        assertThat(status.canReactivate(entry(3, " no known  DRUG allergies ", 0, null, true))).isFalse();
+        assertThat(CarlosRxAllergyStatus.isNkdaLabel("NKDA unconfirmed")).isFalse();
+        assertThat(CarlosRxAllergyStatus.isNkdaLabel(null)).isFalse();
+    }
+
+    @Test
     void shouldNotOfferReplacement_whenMultipleNkdaRowsAreActive() {
         Allergy first = entry(1, "No Known Drug Allergies", 0, null, false);
         Allergy second = entry(2, "No Known Drug Allergies", 0, null, false);

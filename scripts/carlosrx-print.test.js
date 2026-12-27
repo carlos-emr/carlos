@@ -640,3 +640,42 @@ test('saved preview and reprint use the latest prescription date regardless of p
     assert.match(header, /candidate != null && \(rxDate == null \|\| candidate.after\(rxDate\)\)/);
     assert.match(header, /rxDate = candidate;/);
 });
+
+test('Reprint sends one audited request and keeps an active preview until the modal closes', () => {
+    const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+    const requests = [], previews = [], events = {};
+    const elements = {
+        reprint: {}, carlosModalLabel: {textContent: 'Preview'}, carlosModalCloseBtn: {},
+        carlosModalBody: {appendChild() {}},
+        carlosModal: {addEventListener(name, callback) { events[name] = callback; }}
+    };
+    const state = {
+        ctx: '', RxPatientContext: {withPatient: url => url}, jQuery: () => ({val: () => null}),
+        oscarLog(error) { throw error; }, reportRefusedRequest() {},
+        bootstrap: {Modal: class { static getInstance() {} show() {} }},
+        changeDraft: (send, options) => send(options),
+        CarlosAjax: {request(url, options) { requests.push(options); }},
+        document: {
+            getElementById: id => elements[id],
+            querySelector: () => ({value: 'token', style: {}}),
+            createElement: () => ({appendChild() {}, remove() {}, submit() { previews.push(this.action); }})
+        }
+    };
+    const start = page.indexOf('function reprint2(');
+    vm.runInNewContext(page.slice(start, page.indexOf('/**', start)) +
+        page.slice(page.indexOf('function popForm2('), page.indexOf('var drugProfile = document')), state);
+    state.reprint2(5);
+    state.reprint2(5);
+    state.reprint2(6);
+    assert.equal(requests.length, 1);
+    requests[0].onSuccess();
+    state.reprint2(6);
+    state.popForm2(7, true);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(previews, ['/carlosrx/viewScript?scriptId=5']);
+    events['hidden.bs.modal']();
+    state.reprint2(6);
+    requests[1].onFailure({status: 409});
+    state.reprint2(6);
+    assert.equal(requests.length, 3);
+});

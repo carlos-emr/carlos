@@ -1789,17 +1789,31 @@ function renderRxStage() {
         }
     }
 
-    function reprint2(scriptNo){
-        var data="scriptNo="+scriptNo + "&rand=" + Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2?method=reprint2";
-       CarlosAjax.request(url,
-        {method: 'post',postBody:data,
-            onSuccess:function(transport){
-                popForm2(scriptNo);
-            }, onFailure: reportRefusedRequest});
+    function reprint2(scriptNo) {
+        // The POST records a print. Keep history inert until the preview closes,
+        // including while the modal backdrop is still opening.
+        const list = document.getElementById('reprint');
+        if (list.inert) return false;
+        list.inert = true;
+        const url = ctx + "/carlosrx/rePrescribe2?method=reprint2";
+        try {
+            changeDraft(tracked => CarlosAjax.request(url, tracked), {
+                method: 'post', postBody: 'scriptNo=' + encodeURIComponent(scriptNo),
+                onSuccess() {
+                    list.inert = false;
+                    popForm2(scriptNo);
+                },
+                onFailure(transport) {
+                    list.inert = false;
+                    reportRefusedRequest(transport);
+                }
+            });
+        } catch (error) {
+            list.inert = false;
+            throw error;
+        }
         return false;
     }
-
 
     /**
      * Removes one staged card from the server-side stash.
@@ -2137,6 +2151,8 @@ function openSavedPrescriptionPreview(transport) {
 }
 
 function popForm2(scriptId, saveAndPrint){
+        const historyList = document.getElementById('reprint');
+        if (historyList.inert) return;
         try{
             var url = RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId);
             var calcs = jQuery("#Calcs").val();
@@ -2191,6 +2207,8 @@ function popForm2(scriptId, saveAndPrint){
             var existingModal = bootstrap.Modal.getInstance(modalEl);
             if (existingModal) existingModal.dispose();
             new bootstrap.Modal(modalEl).show();
+            historyList.inert = true;
+            modalEl.addEventListener('hidden.bs.modal', () => { historyList.inert = false; }, {once: true});
         }
         catch(er){
             oscarLog(er);
