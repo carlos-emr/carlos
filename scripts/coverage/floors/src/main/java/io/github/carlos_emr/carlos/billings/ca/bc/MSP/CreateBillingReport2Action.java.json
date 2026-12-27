@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 267,
+    "executableLines": 275,
     "lines": 60.0,
     "instructions": 49.3801652892562,
     "branches": 28.75,
-    "sourceBlob": "555525de9bba468d2003a9ac64f0d07b0e39ac7c"
+    "sourceBlob": "494ecbde00e84bffec84bfbfff2b79d0106ff31c"
   },
-  "evidenceSha256": "3b8ffca39a667fb6730025c165c2bc63ef298bf95708e4d110c1bda274476b56"
+  "evidenceSha256": "5f0acf65fb0e3898539417a56e2e4780b768ade93d0fc806f43d6e5ab63701e0"
 }

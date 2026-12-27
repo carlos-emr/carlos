@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelPdf.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 33,
+    "executableLines": 39,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "62636e6b780a66e3e053071574399ea5fc9c5816"
+    "sourceBlob": "04d98e682708dd77aaa585874bb16a0f24d3b738"
   },
-  "evidenceSha256": "3b8ffca39a667fb6730025c165c2bc63ef298bf95708e4d110c1bda274476b56"
+  "evidenceSha256": "5f0acf65fb0e3898539417a56e2e4780b768ade93d0fc806f43d6e5ab63701e0"
 }
