@@ -19,7 +19,7 @@
 // patient's drugs, prescriptions, drugReason, partial_date and signature rows, and asserts none remain.
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
-const { openRx, stageCustomDrug, stageCustomDrugSettled, saveOnly } = require('./rx-stash-patient-isolation-playwright-checks');
+const { openRx, stageCustomDrugSettled, saveOnly } = require('./rx-stash-patient-isolation-playwright-checks');
 
 const isPost = (route, value) => response => response.request().method() === 'POST'
   && h.pathOnly(response.url()).endsWith(route)
@@ -100,7 +100,7 @@ async function workflow(s) {
 
   await s.step('an invalid written date is refused visibly and retains the unsaved medication', async () => {
     const name = `${marker} WRITTEN`;
-    const key = await stageCustomDrug(rx, name);
+    const key = await stageCustomDrugSettled(rx, name);
     await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
     await rx.locator(`label[for="jsonDxSearch_${key}"]`).click();
     await rx.locator(`#moreLessWord_${key}`).click();
@@ -109,7 +109,9 @@ async function workflow(s) {
     const count = request => { if (request.method() === 'POST' && /parameterValue=updateSaveAllDrugs/.test(request.url())) posted++; };
     rx.on('request', count);
     try {
-      const dialogs = await h.withExpectedDialogs(rx, () => rx.locator('#saveOnlyButton').click());
+      const dialogs = await h.withExpectedDialogs(rx, () => Promise.all([
+        rx.waitForEvent('dialog'), rx.locator('#saveOnlyButton').click(),
+      ]));
       h.assert(dialogs.length === 1 && dialogs[0].text.includes('2026-02-31'),
         `Saving an impossible written date raised ${JSON.stringify(dialogs)}`);
     } finally {
@@ -165,7 +167,9 @@ async function workflow(s) {
     rx.on('request', countSaves);
     try {
       for (const button of ['saveOnlyButton', 'saveButton']) {
-        const dialogs = await h.withExpectedDialogs(rx, () => rx.locator(`#${button}`).click());
+        const dialogs = await h.withExpectedDialogs(rx, () => Promise.all([
+          rx.waitForEvent('dialog'), rx.locator(`#${button}`).click(),
+        ]));
         h.assert(dialogs.some(dialog => dialog.type === 'alert' && dialog.text.includes('two tabs')),
           `${button} did not explain the refused dose: ${JSON.stringify(dialogs)}`);
       }

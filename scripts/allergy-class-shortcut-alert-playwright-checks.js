@@ -266,7 +266,7 @@ async function workflow(s) {
           `${drug.term} left the class allergies ${unchecked.map(r => r.slice(marker.length + 1)).join(', ')} "not checked"`);
         h.assert(payload.checkComplete === true, `${drug.term}: the allergy check did not complete`);
         if (warned.length) {
-          const alert = page.locator("table[id^='alleg_tbl_']").first();
+          const alert = page.locator("[data-rx-allergy]").first();
           await alert.waitFor({ state: 'visible' });
           for (const reaction of warned) await alert.getByText(reaction, { exact: false }).waitFor({ state: 'visible' });
         }

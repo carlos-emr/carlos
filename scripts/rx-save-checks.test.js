@@ -29,13 +29,14 @@ function fixture(t, ...states) {
     t.after(() => Object.assign(global, globals));
     t.mock.timers.enable({apis: ['setTimeout']});
     const afterChecks = create(form, notice, () => {
+        form.refreshes = (form.refreshes || 0) + 1;
         form.interaction.dataset.checkStatus = 'pending';
     }, (id, atc, din) => {
         form.probe = [id, atc, din];
         checks.find(check => check.dataset.rxAllergy === id).dataset.checkStatus = 'pending';
     });
     const saved = [];
-    return {form, pharmacy, checks, saved, state: () => notice.dataset.state,
+    return {form, pharmacy, checks, saved, beginRemoval: afterChecks.beginRemoval, state: () => notice.dataset.state,
         save: (action = 'save', confirm) => afterChecks(() => saved.push(action), confirm),
         answer(index, checkStatus, flags = {}) {
             const oldValue = checks[index].dataset.checkStatus;
@@ -157,6 +158,29 @@ test('existing notices and an unchanged off setting do not ask twice', t => {
     f.save();
     f.answer(2, 'off');
     assert.deepEqual(f.saved, ['save']);
+});
+
+test('a timeout retry retains reviewed warnings only for the same pending checks and draft', t => {
+    for (const change of ['none', 'allergy', 'interaction', 'draft']) {
+        const f = fixture(t, 'review', 'unavailable');
+        const [allergy, interaction] = f.checks;
+        f.form.interaction = interaction;
+        allergy.dataset.rxAllergy = '1';
+        allergy.textContent = 'Severe allergy';
+        interaction.textContent = 'Check unavailable';
+        f.save();
+        allergy.textContent = interaction.textContent = 'Checking…';
+        t.mock.timers.tick(4000);
+        if (change === 'draft') f.form.fields.drugName_1 = 'OTHER';
+        f.save('print');
+        allergy.textContent = change === 'allergy' ? 'Different allergy' : 'Severe allergy';
+        f.answer(0, 'review');
+        assert.deepEqual(f.saved, []);
+        interaction.textContent = change === 'interaction' ? 'Code limit' : 'Check unavailable';
+        f.answer(1, change === 'interaction' ? 'too_many_codes' : 'unavailable');
+        assert.deepEqual(f.saved, change === 'none' ? ['print'] : [], change);
+        t.mock.timers.reset();
+    }
 });
 
 test('an unchanged off setting during a timeout retry does not ask twice', t => {
@@ -387,3 +411,42 @@ for (const action of ['save', 'print']) {
         });
     }
 }
+
+test('save replaces pending staging probes once and a timeout retry waits on the save probes', t => {
+    const f = fixture(t, 'pending', 'pending');
+    f.form.interaction = f.checks[0];
+    Object.assign(f.checks[1].dataset, {rxAllergy: '1', atc: 'A01', din: '123'});
+    f.save();
+    assert.equal(f.form.refreshes, 1);
+    assert.deepEqual(f.form.probe, ['1', 'A01', '123']);
+    f.form.probe = null;
+    t.mock.timers.tick(4000);
+    f.save();
+    assert.equal(f.form.refreshes, 1);
+    assert.equal(f.form.probe, null);
+    f.answer(0, 'checked');
+    f.answer(1, 'review');
+    assert.equal(f.state(), 'review');
+    assert.deepEqual(f.saved, []);
+});
+
+test('removal invalidates a waiting save immediately and blocks retries until every removal settles', t => {
+    const f = fixture(t, 'pending');
+    f.save('print');
+    const finishDelete = f.beginRemoval();
+    const finishReset = f.beginRemoval();
+    f.answer(0, 'checked');
+    assert.equal(f.state(), 'changed');
+    finishDelete();
+    f.save();
+    assert.deepEqual(f.saved, []);
+    finishReset();
+    let submit;
+    f.save('print', callback => { submit = callback; });
+    f.beginRemoval()();
+    submit();
+    assert.deepEqual(f.saved, []);
+    assert.equal(f.state(), 'changed');
+    f.save();
+    assert.deepEqual(f.saved, ['save']);
+});

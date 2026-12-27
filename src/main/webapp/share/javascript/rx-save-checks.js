@@ -15,6 +15,16 @@
         let attempt = 0;
         let timedOut = null;
         let retryDraft = null;
+        let removalVersion = 0;
+        let pendingRemovals = 0;
+
+        // The card stays visible until the server confirms deletion. Invalidate a
+        // previous click immediately, even if the removal subsequently fails.
+        afterChecks.beginRemoval = function () {
+            removalVersion++;
+            pendingRemovals++;
+            return () => { pendingRemovals--; };
+        };
 
         function message(state) {
             notice.dataset.state = state;
@@ -32,7 +42,7 @@
             const inline = form.querySelectorAll('#rxText :is(input, textarea):not([name]):not([type="button"])');
             // The pharmacy selector is outside the form. Its hidden ID is only set at submission.
             const pharmacy = form.ownerDocument.getElementById('Calcs');
-            return JSON.stringify([fields.toString(), Array.from(inline, field => [field.id, field.value]),
+            return JSON.stringify([removalVersion, fields.toString(), Array.from(inline, field => [field.id, field.value]),
                 pharmacy?.value ?? '']);
         }
 
@@ -51,7 +61,8 @@
             ])]);
         }
 
-        return function afterChecks(proceed, confirmSelection) {
+        function afterChecks(proceed, confirmSelection) {
+            if (pendingRemovals) return message('changed');
             if (waiting) return;
             const request = ++attempt;
 
@@ -70,30 +81,37 @@
             }
 
             message('');
+            const prior = new Map();
             if (timedOut) {
                 const previous = timedOut;
                 timedOut = null;
                 previous.observer.disconnect();
                 // A retry still waits for pending checks and pauses for any late warning.
                 if (previous.hasNewWarning()) return message('review');
+                // Pending notices have replaced the text reviewed before the timeout.
+                // Reuse that baseline only while the same draft waits on the same nodes.
+                if (retryDraft === snapshot()) {
+                    for (const check of pending()) {
+                        if (previous.prior.has(check)) prior.set(check, previous.prior.get(check));
+                    }
+                }
             }
 
             // Another window may have changed the patient's allergies or medication list.
-            // Reuse in-flight probes and compare refreshed results with what was visible.
+            // Supersede staging probes, which may already have read the old chart.
             const interaction = form.querySelector('#interactingDrugErrorMsg');
             const priorLevel = Number(interaction?.dataset.interactionLevel ?? 1);
-            const prior = new Map();
             function displayed(check) {
                 return check === interaction ? visibleInteractions() : check.textContent;
             }
             for (const table of form.querySelectorAll('[data-rx-allergy]')) {
-                if (table.dataset.checkStatus === 'pending') continue;
-                prior.set(table, displayed(table));
+                if (prior.has(table)) continue;
+                prior.set(table, table.dataset.checkStatus === 'pending' ? null : displayed(table));
                 refreshAllergy(table.dataset.rxAllergy, table.dataset.atc, table.dataset.din);
             }
             // A previous outage, code limit or disabled setting may no longer apply.
-            if (interaction && !['idle', 'pending'].includes(interaction.dataset.checkStatus)) {
-                prior.set(interaction, displayed(interaction));
+            if (interaction && interaction.dataset.checkStatus !== 'idle' && !prior.has(interaction)) {
+                prior.set(interaction, interaction.dataset.checkStatus === 'pending' ? null : displayed(interaction));
                 refreshInteractions();
             }
             // A synchronous request failure can render a result without a pending phase.
@@ -142,7 +160,7 @@
                 if (expired && remaining.length && !changed) {
                     // Keep watching for a late warning but never auto-save after a timeout.
                     waiting = false;
-                    timedOut = {observer, hasNewWarning};
+                    timedOut = {observer, hasNewWarning, prior};
                     retryDraft = draft;
                     return message('timeout');
                 }
@@ -162,7 +180,8 @@
                     submit();
                 }
             }
-        };
+        }
+        return afterChecks;
     }
 
     if (typeof module !== 'undefined' && module.exports) module.exports = {create};

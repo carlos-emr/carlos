@@ -1930,6 +1930,7 @@ function renderRxStage() {
         CarlosAjax.request(url, {
             method: 'post', parameters: data,
             onSuccess: clearStashDisplay,
+            onComplete: afterRxChecks.beginRemoval(),
             onFailure: reportRefusedRemoval
         });
     }
@@ -2001,7 +2002,7 @@ function renderRxStage() {
             if (!revision || revision.value !== draftRevision) return;
             card.remove();
             if (onRemoved) onRemoved();
-        }, onFailure: reportRefusedRemoval});
+        }, onFailure: reportRefusedRemoval, onComplete: afterRxChecks.beginRemoval()});
     }
 
     function useFav2(favoriteId){
@@ -2049,7 +2050,7 @@ function renderRxStage() {
                   document.getElementById(del).style.textDecoration='line-through';
                   document.getElementById(discont).style.textDecoration='line-through';
                   document.getElementById(prescrip).style.textDecoration='line-through';
-							location.reload();
+							reopenRxPage();
 
 						},
 						// A refused or failed delete leaves the drug on the profile; say so (no reload).
@@ -2782,12 +2783,12 @@ function addFav(randomId, brandName) {
 			}
 
 
-function removeReRxDrugId(drugId, onRemoved, onFailure) {
+function removeReRxDrugId(drugId, onRemoved, onFailure, onComplete) {
     if (drugId != null) {
         const data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
         const url = ctx + "/rx/WriteScript";
         CarlosAjax.request(url, {method: 'post', parameters: data,
-            onSuccess: onRemoved, onFailure: onFailure || reportRefusedRemoval});
+            onSuccess: onRemoved, onComplete, onFailure: onFailure || reportRefusedRemoval});
     }
 }
 
@@ -3022,7 +3023,7 @@ function removeDrugFromReRxList(drugId) {
         const checkbox = getReRxCheckboxByUiRefId(drugId);
         if (checkbox) checkbox.checked = true;
         reportRefusedRemoval();
-    });
+    }, afterRxChecks.beginRemoval());
 }
 
 /**
@@ -3857,7 +3858,7 @@ function retryRxCalculation(button) {
         if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_DRAFT_REVIEW_REQUIRED') {
             rxSaveNeedsReconciliation = false;
             alert('${carlos:forJavaScript(msg_rxDraftReviewRequired)}');
-            location.reload();
+            reopenRxPage();
         } else if (transport && transport.responseJSON
                 && /^RX_(ALREADY_SAVED|SAVED_EARLIER_VERSION)$/.test(transport.responseJSON.error)) {
             // The draft these cards were rendered from is saved, so the outcome is known. Whether

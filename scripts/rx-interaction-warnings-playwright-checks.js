@@ -207,7 +207,7 @@ async function workflow(s) {
       const response = await route.fetch();
       await held;
       await route.fulfill({ response });
-    }, { times: 1 });
+    }, { times: 2 }); // Staging and the fresh Save check.
     const body = await interactionCheck(rx, patient, async () => {
       try {
         ciproCard = await stageFromSearch(rx, CIPRO.term, CIPRO.name);

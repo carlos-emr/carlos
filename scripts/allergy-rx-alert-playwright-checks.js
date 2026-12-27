@@ -464,16 +464,16 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     });
     let releaseCheck;
     const held = new Promise(resolve => { releaseCheck = resolve; });
-    await rxPage.route('**/rx/showAllergy', async route => {
+    await rxPage.route(url => url.pathname.endsWith('/rx/showAllergy'), async route => {
       const answer = await route.fetch();
       await held;
       await route.fulfill({response: answer});
-    }, {times: 1});
+    }, {times: 2}); // Staging and the fresh Save check.
     const allergyReply = rxPage.waitForResponse(
       r => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST', {timeout: 60000});
     try {
       await drugItems.first().click();
-      await rxPage.locator('table[id^="alleg_tbl_"][data-check-status="pending"]').first().waitFor();
+      await rxPage.locator('[data-rx-allergy][data-check-status="pending"]').first().waitFor();
       await rxPage.locator('#saveOnlyButton').click();
       await rxPage.locator('#rxSaveStatus[data-state="waiting"]').waitFor();
       assert(savePosts.length === 0, 'Save sent a request during the allergy check');
@@ -504,7 +504,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
         `Prescribing "${drugTerm}" did not return a confirmed match for this run's free-text ${customAllergen} allergy`);
     }
 
-    const alertTable = rxPage.locator("table[id^='alleg_tbl_']").first();
+    const alertTable = rxPage.locator("[data-rx-allergy]").first();
     await alertTable.waitFor({ state: 'visible', timeout: 20000 });
     await alertTable.getByText(freeTextReaction, {exact:false}).waitFor({state:'visible'});
     const alertText = (await alertTable.innerText()).trim();
@@ -590,7 +590,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
           + 'returned; contents withheld because they carry the patient\'s own reactions).',
       );
 
-      const typedAlertTable = typedRxPage.locator("table[id^='alleg_tbl_']").first();
+      const typedAlertTable = typedRxPage.locator("[data-rx-allergy]").first();
       await typedAlertTable.waitFor({ state: 'visible', timeout: 20000 });
       await screenshot(typedRxPage, config.screenshotDir, 'allergy-rx-alert-typed');
       await typedRxPage.close();
