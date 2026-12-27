@@ -1757,8 +1757,10 @@ class Pr7562SecurityRemediationUnitTest {
         SmartClient enabledClient = new SmartClient();
         enabledClient.setClientId(CLIENT_ID);
         enabledClient.setEnabled(true);
-        when(launchClientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(enabledClient));
-        when(launchClientDao.findByClientId("FAKE-unknown")).thenReturn(Optional.empty());
+        when(launchClientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_READ))
+                .thenReturn(Optional.of(enabledClient));
+        when(launchClientDao.findByClientIdWithLock("FAKE-unknown", LockModeType.PESSIMISTIC_READ))
+                .thenReturn(Optional.empty());
         launchSvcWithAudit.setClientDao(launchClientDao);
         assertThatThrownBy(() -> launchSvcWithAudit.createEhrLaunch(null, 1001, null, null, null, "corr-null"))
                 .isInstanceOf(SmartProtocolException.class);
@@ -1767,6 +1769,7 @@ class Pr7562SecurityRemediationUnitTest {
         assertThatThrownBy(() -> launchSvcWithAudit.createEhrLaunch(
                 staff, 1001, null, null, null, "corr-unk", "FAKE-unknown"))
                 .isInstanceOf(SmartProtocolException.class);
+        verify(launchClientDao, never()).findByClientId("FAKE-unknown");
         var issued = launchSvcWithAudit.createEhrLaunch(staff, 1001, "enc-1", "sr-1", null, "corr-tx", CLIENT_ID);
         assertThat(issued.toString()).doesNotContain(issued.launchToken());
         verify(launchAudit).recordSuccess("999998", 1001, "SMART_LAUNCH_CREATE", "CLINICIAN", CLIENT_ID, "corr-tx", null);

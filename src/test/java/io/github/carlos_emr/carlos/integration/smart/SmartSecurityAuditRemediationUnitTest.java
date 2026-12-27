@@ -1470,7 +1470,8 @@ class SmartSecurityAuditRemediationUnitTest {
         registered.setClientId("FAKE-App");
         registered.setEnabled(true);
         SmartClientDao clients = mock(SmartClientDao.class);
-        when(clients.findByClientId("FAKE-app")).thenReturn(Optional.of(registered));
+        when(clients.findByClientIdWithLock("FAKE-app", LockModeType.PESSIMISTIC_READ))
+                .thenReturn(Optional.of(registered));
         service.setClientDao(clients);
         assertThatThrownBy(() -> service.createEhrLaunch(staff, 1001, null, null, null, "corr-case", "FAKE-app"))
                 .isInstanceOfSatisfying(SmartProtocolException.class,
@@ -1510,6 +1511,8 @@ class SmartSecurityAuditRemediationUnitTest {
 
         SmartClientDao clientDao = mock(SmartClientDao.class);
         when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
+        when(clientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_READ))
+                .thenReturn(Optional.of(client));
         when(clientDao.findByClientId("FAKE-other-client")).thenReturn(Optional.of(otherClient));
 
         Map<String, SmartLaunchContext> launchesByHash = new ConcurrentHashMap<>();
@@ -1558,7 +1561,12 @@ class SmartSecurityAuditRemediationUnitTest {
                 staff, 1001, null, null, null, "corr-long-id", "a".repeat(129)))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
+        clearInvocations(cfgDao);
         var boundLaunch = launchSvc.createEhrLaunch(staff, 1001, null, null, null, "corr-m7", CLIENT_ID);
+        var issuance = org.mockito.Mockito.inOrder(cfgDao, clientDao, launchDao);
+        issuance.verify(cfgDao).findSingletonForReadLock();
+        issuance.verify(clientDao).findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_READ);
+        issuance.verify(launchDao).persist(any(SmartLaunchContext.class));
         String challenge = s256("FAKE-m7-pkce-verifier-012345678901234567890123456789");
 
         // M-7: Launch bound to CLIENT_ID MUST reject staging by FAKE-other-client!

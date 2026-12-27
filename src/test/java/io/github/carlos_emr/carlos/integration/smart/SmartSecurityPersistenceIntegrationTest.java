@@ -28,12 +28,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
@@ -114,7 +116,7 @@ class SmartSecurityPersistenceIntegrationTest {
                 .addAnnotatedClass(SmartSigningKey.class)
                 .addAnnotatedClass(SmartJtiReplay.class)
                 .addAnnotatedClass(SmartLaunchContext.class)
-                .addAnnotatedClass(SmartPlatformConfig.class)
+                .addAnnotatedClass(SmartClient.class)
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
                 .setProperty("hibernate.show_sql", "false");
         cfg.getProperties().put("hibernate.connection.datasource", ds);
@@ -219,18 +221,57 @@ class SmartSecurityPersistenceIntegrationTest {
         inTx(em1, () -> settings.saveOrUpdate(config));
         em1.clear();
 
-        SmartLaunchContext launch = buildLaunch("FAKE-overlap", null);
+        assertLaunchInvalidated(buildLaunch("FAKE-overlap", null), () -> {
+            var current = settings.findSingletonForReadLock().orElseThrow();
+            assertThat(current.isSmartEnabled()).isTrue();
+            assertThat(em1.getLockMode(current)).isEqualTo(LockModeType.PESSIMISTIC_READ);
+        }, () -> {
+            adminSettings.findSingletonForUpdate().orElseThrow().setSmartEnabled(false);
+            return adminLaunches.invalidateAll(T0.plusSeconds(1));
+        });
+    }
+
+    @Test
+    void shouldInvalidateInFlightLaunch_whenAdminDisablesBoundClient() throws Exception {
+        var clients = wireDao(new SmartClientDao(), em1);
+        var adminClients = wireDao(new SmartClientDao(), em2);
+        var adminLaunches = wireDao(new SmartLaunchContextDao(), em2);
+        String clientId = "FAKE-client";
+        var client = new SmartClient();
+        client.setClientId(clientId);
+        client.setDisplayName("FAKE Client");
+        client.setRedirectUrisJson("[]");
+        client.setAllowedScopes("launch");
+        client.setCreatedAt(T0);
+        client.setLastUpdateDate(T0);
+        client.setLastUpdateUser("999998");
+        inTx(em1, () -> {
+            clients.persist(client);
+            return null;
+        });
+        em1.clear();
+
+        assertLaunchInvalidated(buildLaunch("FAKE-bound", clientId), () -> {
+            var current = clients.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_READ).orElseThrow();
+            assertThat(current.isEnabled()).isTrue();
+            assertThat(em1.getLockMode(current)).isEqualTo(LockModeType.PESSIMISTIC_READ);
+        }, () -> {
+            adminClients.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_WRITE)
+                    .orElseThrow().setEnabled(false);
+            return adminLaunches.invalidateByClientId(clientId, T0.plusSeconds(1));
+        });
+    }
+
+    private void assertLaunchInvalidated(SmartLaunchContext launch, Runnable lockForLaunch, Supplier<Integer> disable)
+            throws Exception {
         CountDownLatch disabling = new CountDownLatch(1);
         try (var executor = Executors.newSingleThreadExecutor()) {
             em1.getTransaction().begin();
             try {
-                var current = settings.findSingletonForReadLock().orElseThrow();
-                assertThat(current.isSmartEnabled()).isTrue();
-                assertThat(em1.getLockMode(current)).isEqualTo(LockModeType.PESSIMISTIC_READ);
+                lockForLaunch.run();
                 var invalidated = executor.submit(() -> inTx(em2, () -> {
                     disabling.countDown();
-                    adminSettings.findSingletonForUpdate().orElseThrow().setSmartEnabled(false);
-                    return adminLaunches.invalidateAll(T0.plusSeconds(1));
+                    return disable.get();
                 }));
                 assertThat(disabling.await(10, TimeUnit.SECONDS)).isTrue();
                 launchContextDao.persist(launch);

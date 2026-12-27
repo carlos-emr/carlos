@@ -1117,6 +1117,8 @@ public class FhirR4RestService {
                 throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Clinician lacks demographic read privilege");
             }
         }
+        IdentifierToken token = IdentifierToken.parse(params.get(PARAM_IDENTIFIER));
+        String filterHin = token.healthCardValue();
         PatientCandidateLoad loaded;
         if (target != null) {
             Demographic chart = authorizedChart(principal, target);
@@ -1127,20 +1129,16 @@ public class FhirR4RestService {
             }
             loaded = new PatientCandidateLoad(List.of(chart), false);
         } else {
-            loaded = loadPatientCandidates(principal, params);
+            loaded = loadPatientCandidates(principal, params.get("family"), token.system(), filterHin);
         }
-        String identifier = params.get(PARAM_IDENTIFIER);
-        String filterHin = extractPatientHinValue(identifier);
-        int separator = identifier == null ? -1 : identifier.indexOf('|');
-        String system = separator < 0 ? null : identifier.substring(0, separator).trim();
         String filterFamily = normalize(params.get("family"));
         String filterGiven = normalize(params.get("given"));
         String filterBirthdate = normalize(params.get("birthdate"));
 
-        boolean identifierLookup = identifier != null && !identifier.isBlank();
+        boolean identifierLookup = token.value() != null;
         List<Demographic> candidates = loaded.candidates().stream()
                 .filter(d -> d != null && d.getDemographicNo() != null && d.getDemographicNo() > 0)
-                .filter(d -> matchesPatientIdentifierSystem(d, system, filterHin))
+                .filter(d -> matchesPatientIdentifierSystem(d, token.system(), filterHin))
                 .filter(d -> matchesPatientFilters(d, filterHin, filterFamily, filterGiven, filterBirthdate))
                 .toList();
         List<Resource> page = new ArrayList<>();
@@ -1227,24 +1225,19 @@ public class FhirR4RestService {
     }
 
     private PatientCandidateLoad loadPatientCandidates(
-            SmartAuthorizationService.SmartPrincipal principal, Map<String, String> params) {
+            SmartAuthorizationService.SmartPrincipal principal, String family, String system, String hin) {
         List<Demographic> candidates = new ArrayList<>();
-        String identifier = params.get(PARAM_IDENTIFIER);
-        String family = params.get("family");
-        if (identifier != null && !identifier.isBlank()) {
-            String hin = extractPatientHinValue(identifier);
-            if (hin != null) {
-                List<Demographic> byHin = demographicDao.searchByNormalizedHealthCard(hin);
-                if (byHin != null) {
-                    candidates.addAll(byHin);
-                }
-                return new PatientCandidateLoad(candidates, false);
+        if (hin != null) {
+            List<Demographic> byHin = demographicDao.searchByNormalizedHealthCard(hin);
+            if (byHin != null) {
+                candidates.addAll(byHin);
             }
-            // An identifier system alone can filter a bounded search but cannot select charts by HIN.
-            if (family == null || family.isBlank()) {
-                throw new SmartProtocolException(400, "invalid_request",
-                        "A system-only patient identifier requires family or _id");
-            }
+            return new PatientCandidateLoad(candidates, false);
+        }
+        // An identifier system alone can filter a bounded search but cannot select charts by HIN.
+        if (system != null && (family == null || family.isBlank())) {
+            throw new SmartProtocolException(400, "invalid_request",
+                    "A system-only patient identifier requires family or _id");
         }
         if (family != null && !family.isBlank()) {
             String trimmedFamily = family.trim();
@@ -1323,11 +1316,11 @@ public class FhirR4RestService {
         if (reqDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
-        String identifier = params.get(PARAM_IDENTIFIER);
+        IdentifierToken token = IdentifierToken.parse(params.get(PARAM_IDENTIFIER));
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), identifier == null || identifier.isBlank(),
+                principal, scopeCtx, params.get(PARAM_PATIENT), token.value() == null,
                 op, correlationId, pendingAudits);
-        String filterIdentifier = referralIdentifierValue(identifier, targetDemo != null);
+        String filterIdentifier = token.referralValue(targetDemo != null);
         enforceGlobalEReferralSearchPrivilege(principal, op, correlationId, pendingAudits);
         if (targetDemo != null && !authorizeTargetPatientEReferralSearch(
                 principal, targetDemo, op, correlationId, pendingAudits)) {
@@ -2322,38 +2315,50 @@ public class FhirR4RestService {
         auditService.recordBatch(pendingAudits);
     }
 
-    /** Placer identifiers are opaque. Only a FHIR token delimiter and FHIR escapes have special meaning. */
-    private static String referralIdentifierValue(String raw, boolean patientBound) {
-        if (raw == null || raw.isBlank()) {
-            return null;
+    /** Parse the single FHIR token before applying resource-specific identifier rules. */
+    private record IdentifierToken(String system, String value) {
+        static IdentifierToken parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return new IdentifierToken(null, null);
+            }
+            int pipe = ParameterUtil.nonEscapedIndexOf(raw, '|');
+            String system = pipe < 0 ? null : ParameterUtil.unescape(raw.substring(0, pipe).trim());
+            String value = raw.substring(pipe + 1);
+            if (ParameterUtil.nonEscapedIndexOf(raw, ',') >= 0 || ParameterUtil.nonEscapedIndexOf(value, '|') >= 0
+                    || (value.isBlank() && (system == null || system.isEmpty()))) {
+                throw new SmartProtocolException(400, "invalid_request", "Expected a single identifier token");
+            }
+            return new IdentifierToken(system, ParameterUtil.unescape(value));
         }
-        int pipe = ParameterUtil.nonEscapedIndexOf(raw, '|');
-        // Only the placer value is stored. Keep the legacy patient-bound lookup, but never
-        // use a qualifier we cannot check to select a referral across multiple charts.
-        if (pipe > 0 && !patientBound) {
-            throw new SmartProtocolException(400, "invalid_request",
-                    "System-qualified ServiceRequest identifiers require a patient filter");
-        }
-        String value = raw.substring(pipe + 1);
-        if (value.isBlank() || ParameterUtil.nonEscapedIndexOf(value, '|') >= 0
-                || ParameterUtil.nonEscapedIndexOf(raw, ',') >= 0) {
-            throw new SmartProtocolException(400, "invalid_request", "Expected one ServiceRequest identifier value");
-        }
-        return ParameterUtil.unescape(value);
-    }
 
-    private static String extractPatientHinValue(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
+        String healthCardValue() {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            String normalized = value.replaceAll("[^0-9A-Za-z]", "");
+            if (normalized.isEmpty()) {
+                throw new SmartProtocolException(400, "invalid_request", "Invalid patient identifier");
+            }
+            return normalized;
         }
-        String trimmed = raw.trim();
-        int pipe = trimmed.indexOf('|');
-        String val = pipe >= 0 ? trimmed.substring(pipe + 1) : trimmed;
-        String normalized = val.replaceAll("[^0-9A-Za-z]", "");
-        if (normalized.isEmpty() && !val.isBlank()) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid patient identifier");
+
+        String referralValue(boolean patientBound) {
+            // Only the placer value is stored. Keep the legacy patient-bound lookup, but never
+            // use a qualifier we cannot check to select a referral across multiple charts.
+            if (system != null && !system.isEmpty() && !patientBound) {
+                throw new SmartProtocolException(400, "invalid_request",
+                        "System-qualified ServiceRequest identifiers require a patient filter");
+            }
+            if (value != null && value.isBlank()) {
+                throw new SmartProtocolException(400, "invalid_request", "Expected a ServiceRequest identifier value");
+            }
+            return value;
         }
-        return normalized.isEmpty() ? null : normalized;
+
+        @Override
+        public String toString() {
+            return "IdentifierToken[redacted]";
+        }
     }
 
     private static boolean matchesBirthDate(Demographic demo, String expectedIsoDate) {

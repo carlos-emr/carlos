@@ -1180,10 +1180,12 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(request.getTaskStatus()).isEqualTo("accepted");
     }
 
-    @Test
-    void shouldAcceptAppointmentOnlyAfterReconciliation_whenLegacyConversionLooksCompleted() {
+    @ParameterizedTest
+    @CsvSource({"EREFERRAL, active", "ECONSULT, active", "ECONSULT, on-hold"})
+    void shouldAcceptAppointmentOnlyAfterReconciliation_whenLegacyConversionLooksCompleted(
+            String storedKind, String confirmedStatus) {
         EReferralRequest request = addEconsult();
-        request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        request.setWorkflowKind(storedKind);
         request.setStatus("completed");
         request.setTaskStatus("completed");
         String appointment = EReferralMessageBundleBuilder.encode(childMessage("Appointment", "Patient/1001"));
@@ -1194,7 +1196,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(msgLogStore).doesNotContainKey("mh-child");
 
         // Only a confirmed pending conversion is reopened by the Ontario upgrade procedure.
-        request.setStatus("active");
+        request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        request.setInPersonVisitRequired(true);
+        request.setStatus(confirmedStatus);
         messagingService.processInboundMessage(appointment, "fake-client", "999998", 1001, "corr-child");
         assertThat(msgLogStore).containsKey("mh-child");
         assertThat(request.getTaskStatus()).isEqualTo("completed");

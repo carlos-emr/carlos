@@ -84,27 +84,31 @@ Leave these referrals pending. Have the clinic verify the patient and order with
 
 ### Reconcile pending in-person referrals
 
-The previous Ontario handler did not store the Task's `need-to-be-seen` flag. It could mark a converted referral completed when only the eConsult Task was complete. Even an active referral could still have an outstanding visit request. Before switching versions, have the clinic compare these candidates with the sender's original Task and current appointment records. The migration defaults the new flag to false because the existing rows alone cannot establish whether an in-person visit is still required.
+The previous Ontario handler did not store the Task's `need-to-be-seen` flag. A later Task carrying the original eConsult code without the flag could change a converted referral back to `ECONSULT`. Completing the Task could also mark the referral completed and overwrite a partner hold while the visit was still pending. Before switching versions, have the clinic check candidates of both workflow kinds against the sender's Task history and current appointment records. The migration defaults the new flag to false because the existing rows alone cannot establish whether an in-person visit is still required.
 
 ```sql
-SELECT id, status, task_status, lastUpdateDate
+SELECT id, workflow_kind, status, task_status, lastUpdateDate
 FROM ereferral_request
-WHERE workflow_kind = 'EREFERRAL'
+WHERE workflow_kind IN ('ECONSULT', 'EREFERRAL')
   AND ((status = 'completed' AND task_status = 'completed')
        OR status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error'))
   AND revoked = 0 AND revoked_at IS NULL;
 ```
 
-Keep completed, revoked and uncertain cases closed. For each **confirmed pending** conversion, record the clinical approval. After migration, with traffic and writers still stopped, an authorized operator can mark the visit as required and reopen a completed conversion. Other open states, including pending corrections, and the Task status remain unchanged. In a dedicated MariaDB session set `@confirmed_id` and `@reviewed_at` from that single reviewed row and `@actor` to the operator's CARLOS provider number. Execute the following transaction one row at a time.
+Leave unconverted eConsults, genuinely completed visits, revoked referrals and uncertain cases untouched. For each **confirmed pending** conversion, record the clinical approval. If the stored status is `completed`, have the clinic confirm the current ServiceRequest status (`active` or `on-hold`) with the sender. The repair sets the workflow to `EREFERRAL` and marks the visit as required. It preserves every open status, including pending correction review, and leaves the Task status unchanged.
+
+After migration, with traffic and writers still stopped, an authorized operator can run the transaction one row at a time in a dedicated MariaDB session. Set `@confirmed_id` and `@reviewed_at` from the reviewed row and `@actor` to the operator's CARLOS provider number. Before each transaction, set `@confirmed_status` to the clinic-approved `active` or `on-hold` for a stored `completed` conversion, or to `NULL` for an open referral.
 
 ```sql
 START TRANSACTION;
 UPDATE ereferral_request
-SET needs_in_person_visit = 1, status = IF(status = 'completed', 'active', status),
+SET workflow_kind = 'EREFERRAL', needs_in_person_visit = 1,
+    status = IF(status = 'completed', @confirmed_status, status),
     lastUpdateUser = @actor, lastUpdateDate = UTC_TIMESTAMP(3)
 WHERE id = @confirmed_id AND lastUpdateDate = @reviewed_at
-  AND workflow_kind = 'EREFERRAL' AND needs_in_person_visit = 0
-  AND ((status = 'completed' AND task_status = 'completed')
+  AND workflow_kind IN ('ECONSULT', 'EREFERRAL') AND needs_in_person_visit = 0
+  AND ((status = 'completed' AND task_status = 'completed'
+        AND BINARY @confirmed_status IN ('active', 'on-hold'))
        OR status NOT IN ('completed', 'rejected', 'revoked', 'entered-in-error'))
   AND revoked = 0 AND revoked_at IS NULL AND CHAR_LENGTH(TRIM(@actor)) BETWEEN 1 AND 16;
 SET @changed = ROW_COUNT();
@@ -131,7 +135,7 @@ The migration adds an indexed, invisible virtual column `demographic.fhir_hin` f
 
 Authorization codes and session-bound access tokens require the issuing node to retain a live session binding. Route consent, token exchange and API requests to that node. Logout or expiry invalidates the browser binding even if database cleanup fails. Cleanup targets only this session’s launch handles and non-offline grants. Other sessions on this or another node remain active. Restart, node changes or cache eviction require reauthorization. Issued offline refresh families remain subject to the normal account and grant checks.
 
-For ServiceRequest searches, CARLOS stores the placer identifier value without its system. Cross-chart searches accept one exact value and preserve punctuation and case. A system-qualified token without a patient filter or patient-bound grant returns HTTP 400. Within one patient, the existing lookup uses the value alone.
+For ServiceRequest searches, CARLOS stores the placer identifier value without its system. Cross-chart searches accept one exact value and preserve punctuation and case. A system-qualified token without a patient filter or patient-bound grant returns HTTP 400. Within one patient, the existing lookup ignores the qualifier and matches either the placer value or the order’s logical ID.
 
 DocumentReference searches can return an empty page with a next link when access checks filter out a full batch. Follow the opaque next link unchanged, including after a POST search. The cursor is tied to the grant and search, expires after five minutes and requires the same node. Restart the search if it expires. A missing Bundle.total means the full authorized count is unknown.
 

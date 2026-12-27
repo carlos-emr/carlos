@@ -58,6 +58,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.hl7.fhir.r4.model.Appointment;
@@ -90,8 +91,60 @@ class EReferralWorkflowIntegrationTest {
 
     @Test
     void shouldProjectRejectedTaskAsClosed_whenSearchingForItsOrderAndAppointment() throws Exception {
+        withReferralStore(requests -> {
+            var request = referral("FAKE-workflow", 1001);
+            request.setStatus("rejected");
+            request.setTaskStatus("rejected");
+            requests.persist(request);
+
+            assertThat(request.isRevoked()).isFalse();
+            assertThat(FhirR4RestResourceMapper.toFhirTask(request).getStatus()).isEqualTo(Task.TaskStatus.REJECTED);
+            assertThat(FhirR4RestResourceMapper.toFhirServiceRequest(request).getStatus())
+                    .isEqualTo(ServiceRequest.ServiceRequestStatus.REVOKED);
+            assertThat(FhirR4RestResourceMapper.toFhirAppointment(request).getStatus())
+                    .isEqualTo(Appointment.AppointmentStatus.CANCELLED);
+            assertStatusSearchMatchesRead(requests, request);
+            assertThat(requests.countActive(1001, "active", null, null, null)).isZero();
+            request.setRevoked(true);
+            assertThat(requests.countActive(1001, "revoked", null, null, null)).isZero();
+        });
+    }
+
+    @Test
+    void shouldOnlyMatchExactPlacerAcrossCharts_whenAnotherOrdersLogicalIdCollides() throws Exception {
+        withReferralStore(requests -> {
+            var match = referral("FAKE-order", 1001);
+            match.setPlacerIdentifier("RX-1");
+            requests.persist(match);
+            var collision = referral("RX-1", 2002);
+            collision.setPlacerIdentifier("OTHER");
+            requests.persist(collision);
+
+            assertThat(requests.countActive(null, null, null, null, "RX-1")).isOne();
+            assertThat(requests.searchActive(null, null, null, null, "RX-1", 0, 1))
+                    .extracting(EReferralRequest::getDemographicNo).containsExactly(1001);
+            assertThat(requests.searchActive(null, null, null, null, "RX-1", 1, 1)).isEmpty();
+            assertThat(requests.searchActive(null, null, null, null, "FAKE-order", 0, 1)).isEmpty();
+            assertThat(requests.searchActive(2002, null, null, null, "RX-1", 0, 1))
+                    .extracting(EReferralRequest::getDemographicNo).containsExactly(2002);
+        });
+    }
+
+    private static EReferralRequest referral(String id, int patient) {
+        var request = new EReferralRequest();
+        request.setFhirServiceRequestId(id);
+        request.setDemographicNo(patient);
+        request.setProviderNo("999998");
+        request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        request.setStatus("active");
+        request.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        request.setLastUpdateDate(request.getCreatedAt());
+        return request;
+    }
+
+    private static void withReferralStore(Consumer<EReferralRequestDao> test) throws Exception {
         var ds = new DriverManagerDataSource(
-                "jdbc:h2:mem:rejected_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "");
+                "jdbc:h2:mem:referral_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "");
         var cfg = new Configuration().addAnnotatedClass(EReferralRequest.class)
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop");
         cfg.getProperties().put("hibernate.connection.datasource", ds);
@@ -99,27 +152,7 @@ class EReferralWorkflowIntegrationTest {
             factory.inTransaction(session -> {
                 var requests = new EReferralRequestDao();
                 ReflectionTestUtils.setField(requests, "entityManager", session);
-                var request = new EReferralRequest();
-                request.setFhirServiceRequestId("FAKE-workflow");
-                request.setDemographicNo(1001);
-                request.setProviderNo("999998");
-                request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
-                request.setStatus("rejected");
-                request.setTaskStatus("rejected");
-                request.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
-                request.setLastUpdateDate(request.getCreatedAt());
-                session.persist(request);
-
-                assertThat(request.isRevoked()).isFalse();
-                assertThat(FhirR4RestResourceMapper.toFhirTask(request).getStatus()).isEqualTo(Task.TaskStatus.REJECTED);
-                assertThat(FhirR4RestResourceMapper.toFhirServiceRequest(request).getStatus())
-                        .isEqualTo(ServiceRequest.ServiceRequestStatus.REVOKED);
-                assertThat(FhirR4RestResourceMapper.toFhirAppointment(request).getStatus())
-                        .isEqualTo(Appointment.AppointmentStatus.CANCELLED);
-                assertStatusSearchMatchesRead(requests, request);
-                assertThat(requests.countActive(1001, "active", null, null, null)).isZero();
-                request.setRevoked(true);
-                assertThat(requests.countActive(1001, "revoked", null, null, null)).isZero();
+                test.accept(requests);
             });
         }
     }

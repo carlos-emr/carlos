@@ -683,6 +683,14 @@ class SmartAuthorizationServerUnitTest {
                 Map.of("family", "FAKE", "identifier", bcToken + "***-***-****"),
                 BASE_FHIR_URL, "corr-invalid", false))
                 .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+        for (String invalid : List.of("999-111,2222", bcToken + "999-111,2222", bcToken + "999111|2222", "|")) {
+            for (Map<String, String> filters : List.of(Map.of("identifier", invalid),
+                    Map.of("_id", "1001", "identifier", invalid))) {
+                assertThatThrownBy(() -> rest.searchResources(userScoped, "Patient", filters,
+                        BASE_FHIR_URL, "invalid-token", false))
+                        .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+            }
+        }
         verify(patients, never()).searchByNormalizedHealthCard(any());
     }
 

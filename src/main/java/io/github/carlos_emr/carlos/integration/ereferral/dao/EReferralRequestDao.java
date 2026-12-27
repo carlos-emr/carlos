@@ -134,7 +134,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
      * @param status        String optional lower-case ServiceRequest status filter
      * @param taskStatus    String optional lower-case Task status filter
      * @param workflowKind  String optional lower-case workflow kind filter
-     * @param identifier    String optional placer identifier or FHIR ServiceRequest id filter
+     * @param identifier    String optional placer value. Only patient-bound lookups also accept the logical ID.
      * @param offset        int zero-based result offset
      * @param maxResults    int maximum rows to return ({@code <= 0} returns all matching rows)
      * @return List matching non-revoked {@link EReferralRequest} rows
@@ -157,18 +157,15 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 .orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
         TypedQuery<EReferralRequest> query = entityManager.createQuery(cq);
         if (identifier != null) {
-            // Post-filter in Java for exact case- and accent-sensitive matching under MariaDB utf8mb4_general_ci.
-            List<EReferralRequest> candidates = query.getResultList();
-            List<EReferralRequest> exact = new java.util.ArrayList<>();
-            for (EReferralRequest row : candidates) {
-                if (identifier.equals(row.getPlacerIdentifier())
-                        || identifier.equals(row.getFhirServiceRequestId())) {
-                    exact.add(row);
-                }
+            // MariaDB's collation can equate distinct identifiers. Check the original values
+            // before pagination and stop once the requested exact matches have been read.
+            try (var candidates = query.getResultStream()) {
+                return candidates.filter(row -> identifier.equals(row.getPlacerIdentifier())
+                                || (demographicNo != null && identifier.equals(row.getFhirServiceRequestId())))
+                        .skip(Math.max(0, offset))
+                        .limit(maxResults > 0 ? maxResults : Long.MAX_VALUE)
+                        .toList();
             }
-            int from = Math.max(0, Math.min(offset, exact.size()));
-            int to = maxResults > 0 ? Math.min(from + maxResults, exact.size()) : exact.size();
-            return exact.subList(from, to);
         }
         if (offset > 0) {
             query.setFirstResult(offset);
@@ -186,7 +183,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
      * @param status        String optional lower-case ServiceRequest status filter
      * @param taskStatus    String optional lower-case Task status filter
      * @param workflowKind  String optional lower-case workflow kind filter
-     * @param identifier    String optional placer identifier or FHIR ServiceRequest id filter
+     * @param identifier    String optional placer value. Only patient-bound lookups also accept the logical ID.
      * @return long total matching non-revoked rows
      */
     public long countActive(
@@ -239,9 +236,10 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             predicates.add(cb.equal(cb.lower(root.get("workflowKind")), workflowKind));
         }
         if (identifier != null) {
-            predicates.add(cb.or(
-                    cb.equal(root.get("placerIdentifier"), identifier),
-                    cb.equal(root.get("fhirServiceRequestId"), identifier)));
+            // A logical ID on one chart may equal a placer value on another chart.
+            var placer = cb.equal(root.get("placerIdentifier"), identifier);
+            predicates.add(demographicNo == null ? placer
+                    : cb.or(placer, cb.equal(root.get("fhirServiceRequestId"), identifier)));
         }
         return predicates;
     }

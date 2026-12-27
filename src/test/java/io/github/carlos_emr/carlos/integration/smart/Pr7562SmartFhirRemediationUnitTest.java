@@ -122,6 +122,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import jakarta.persistence.LockModeType;
 import jakarta.servlet.FilterChain;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectOutputStream;
@@ -746,7 +747,8 @@ class Pr7562SmartFhirRemediationUnitTest {
         SmartClient enabledClient = new SmartClient();
         enabledClient.setClientId(CLIENT_ID);
         enabledClient.setEnabled(true);
-        when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(enabledClient));
+        when(clientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_READ))
+                .thenReturn(Optional.of(enabledClient));
 
         SmartEhrLaunchService launchSvc = new SmartEhrLaunchService(
                 cfgDao, mock(SmartLaunchContextDao.class), sec, launchAudit, FIXED_CLOCK);

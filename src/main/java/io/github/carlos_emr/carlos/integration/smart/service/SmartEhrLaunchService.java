@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -196,8 +197,10 @@ public class SmartEhrLaunchService {
             if (clientId.isBlank() || clientId.length() > 128) {
                 throw new SmartProtocolException(400, "invalid_request", "Invalid SMART client identifier");
             }
+            // Hold the client lock through insertion so a concurrent disable cannot miss this launch.
             // MariaDB can return a case-insensitive match. Require the exact registered ID.
-            boolean enabledClient = clientDao != null && clientDao.findByClientId(clientId)
+            boolean enabledClient = clientDao != null && clientDao
+                    .findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_READ)
                     .filter(SmartClient::isEnabled)
                     .filter(client -> clientId.equals(client.getClientId()))
                     .isPresent();
