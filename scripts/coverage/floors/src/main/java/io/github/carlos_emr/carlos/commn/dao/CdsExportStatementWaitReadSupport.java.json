@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportStatementWaitReadSupport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 317,
-    "lines": 88.96,
-    "instructions": 88.24,
-    "branches": 76.61,
-    "sourceBlob": "b86e63707ccfb081fe82410be17817f7d96f0e96"
+    "executableLines": 321,
+    "lines": 90.96573208722741,
+    "instructions": 89.85507246376811,
+    "branches": 77.87610619469027,
+    "sourceBlob": "49bd7a43108847e7f0897ec4e32aa5a59a61bde1"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "450bde4046898e3b69c514ef03af5384956b6d92870a22d0980e8cd4ff1e8651"
 }

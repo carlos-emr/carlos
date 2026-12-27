@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "035b78485a4f22bf177e3d7a0d846206135c54c7",
+  "comparisonSha256": "b6d0c55cfd804aa4d3a2644db8365790c8fbc792e5de245381357c0a98b7cf14",
+  "baselineCommit": "1171a89e1a480f7e32335c3f09fa7f30479ca9d1",
+  "baselineSourceTree": "035b78485a4f22bf177e3d7a0d846206135c54c7",
+  "baselineReportSha256": "024a6eb16e363eb4d882672cea71ad6cb5932c09d3aebcd8b4a9fd779cbfb533",
+  "baselineLane": "JDK 25 JDBC pool, configuration, report, audit purge, CDS maintenance and transaction tests including MariaDB 11.8.8 (777 passed, zero skipped), JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportStatementWaitReadSupport.java": {
+      "executableLines": 321,
+      "lines": 90.96573208722741,
+      "instructions": 89.85507246376811,
+      "branches": 77.87610619469027,
+      "sourceBlob": "49bd7a43108847e7f0897ec4e32aa5a59a61bde1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsImportStatementWaits.java": {
+      "executableLines": 143,
+      "lines": 97.9020979020979,
+      "instructions": 98.42931937172774,
+      "branches": 92.70833333333333,
+      "sourceBlob": "9103ff89366cd5fe879aea2c69e5301a11a9a10f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 76,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "be1c8c4d705a7f27102e05aa8bb770a4f9ba66a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 712,
+      "lines": 92.41573033707866,
+      "instructions": 91.86851211072664,
+      "branches": 89.1304347826087,
+      "sourceBlob": "bc60a340fc6af81a6602cdae0cbdde6bf73b671e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 318,
+      "lines": 96.54088050314465,
+      "instructions": 95.76597382602002,
+      "branches": 90.80459770114942,
+      "sourceBlob": "febe7a39a2a48056916ce4113d2bec127a2a4082"
+    }
+  }
+}

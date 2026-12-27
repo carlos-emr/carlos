@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "035b78485a4f22bf177e3d7a0d846206135c54c7",
+  "comparisonSha256": "b6d0c55cfd804aa4d3a2644db8365790c8fbc792e5de245381357c0a98b7cf14",
+  "baselineCommit": "1171a89e1a480f7e32335c3f09fa7f30479ca9d1",
+  "baselineSourceTree": "035b78485a4f22bf177e3d7a0d846206135c54c7",
+  "baselineReportSha256": "35ee2805bc5948cca8c8ba16beb9c18dc368cd30f800b1478536e91082f5da3d",
+  "baselineLane": "Debian JDK 25 preflight, postinst and configuration fixture tests (19 passed), JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java": {
+      "executableLines": 145,
+      "lines": 79.3103448275862,
+      "instructions": 85.69299552906111,
+      "branches": 68.86792452830188,
+      "sourceBlob": "012e3d0283e0812003fdf035758c486000fd10ad"
+    }
+  }
+}
