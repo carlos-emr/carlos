@@ -1597,7 +1597,7 @@
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_boolean_string_float_and_missing_formats_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_current_shipped_manifests_match_the_installed_cli_contract",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_nonobject_malformed_and_missing_files_cannot_qualify",
-        "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_schema_format_eight_does_not_change_other_envelopes",
+        "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_schema_format_does_not_change_other_envelopes",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_schema_format_one_cannot_qualify_the_billing_helper_manifest",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_unknown_formats_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_unknown_manifest_name_cannot_qualify",
@@ -6784,6 +6784,10 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
             },
             {
+              "name": "shouldProtectArchivedSources_beforeAndAfterAContinuation()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
               "name": "shouldTakeOverMark_whenNothingContinuedYet()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
             },
@@ -6833,6 +6837,10 @@
             },
             {
               "name": "shouldContinueRecord_withoutWritingItsSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldProtectArchivedSources_beforeAndAfterAContinuation()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
             },
             {
@@ -8533,6 +8541,14 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
             },
             {
+              "name": "shouldRequireActiveStatus_forEveryArchiveColumnEvenWithoutAPackageRule()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveImportedStatusOnItsOriginalRow_andAllowNewNativeRecords()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
               "name": "shouldRefuseTime_withoutTwoDigitsForTheMinutes()[1]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
             },
@@ -8577,6 +8593,14 @@
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
             },
             {
+              "name": "shouldRequireActiveStatus_forEveryArchiveColumnEvenWithoutAPackageRule()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldLeaveImportedStatusOnItsOriginalRow_andAllowNewNativeRecords()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
               "name": "shouldRefuseTime_withoutTwoDigitsForTheMinutes()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
             },
@@ -8618,6 +8642,14 @@
             },
             {
               "name": "shouldReadStoredNumber_forARecordThatIsArchived()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRequireActiveStatus_forEveryArchiveColumnEvenWithoutAPackageRule()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldLeaveImportedStatusOnItsOriginalRow_andAllowNewNativeRecords()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
             },
             {

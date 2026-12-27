@@ -38,7 +38,7 @@ Four synthetic records saved through the [Stable 19.5040 application](https://bi
 
 The separate 813-column Rourke test above also passed the browser sequence. Its note edit generated a continuation. Original flags stayed distinct, including unrecognized codes in the retained values of the FHIR response. The legacy Rourke 2009 XML export refuses histories it cannot represent before writing an archive. That includes a missing or zero visit date, an incomplete layout, missing choices and nonbinary values. The older XML format cannot express those differences.
 
-These tests used isolated MariaDB databases and the mapping, copy and verification functions directly. A clinic still needs a complete restore rehearsal and an end-to-end import.
+These Stable and BC browser trials used isolated MariaDB databases and the mapping, copy and verification functions directly. The combined rehearsal below exercised the CLI separately.
 
 ## OSCAR Pro differences
 
@@ -61,6 +61,16 @@ The mixed test used physical definitions from the public Pro schema, a CARLOS On
 In a separate browser trial of records already placed in CARLOS, three synthetic Pro Rourke 2020 visits opened. The archived visit had no write token. Two active visits accepted separate revisions with all nine flags intact, including a NULL and a 7. Ten conflicting 2017 flags sharing the original IDs never replaced those answers. The original SQL rows and QuestionnaireResponses were unchanged.
 
 Already converted databases require a separate visibility review. The native mapped and continuation stores protect marked originals from edits. An original already in a live table can still be selected for reading. The import archive is a database for preservation and reconciliation. [Issue #7590](https://github.com/carlos-emr/carlos/issues/7590) tracks in-app archive access and the wider review of the 42 tables. [Issue #7591](https://github.com/carlos-emr/carlos/issues/7591) tracks independent validation for OSCAR 15 and OSCAR 12.
+
+### Complete synthetic clinic rehearsal
+
+The [pinned CLI](https://github.com/carlos-emr/carlos-ctl/commit/2bec33bebc5b45b800178f9af24d2b92673912d5) completed `import-o19` with exit code zero, including final verification. This trial ran the command in development mode with a local state and document directory. It used a pristine Ontario target, schema map `o19map-14+6931ec59`, the [OSCAR 19 demo fixture](../../scripts/migration/o19/build-o19-fixture.sh) based on `a7900d569d3faf741993e5e1da8c14021bbefede` and 48 Pro form tables with synthetic visits assigned to demo patients. The combined fixture differs from the separate 2026 Stable browser trial.
+
+* The dry run identified the expected fixture exceptions, including one absent attachment. The source had no pre-export digest file. An independent format 4 digest comparison verified all 34,609 rows in all 525 source and staging tables, with no unreadable rows. Include source digests with clinic transfers.
+* All 525 tables were processed. P4 reported zero mismatches. Final verification reported 1,227 checks passed, six comparisons intentionally omitted for transformed non-native tables and zero accepted mismatches. The document step produced one PDF notice for the missing source attachment. Review the clinic-specific findings before cutover.
+* A separate MariaDB dump and restore of 48 original archive tables and 52 associated application tables preserved every compared row. Verification against the restored pair found the same 43 active and 43 archived visits, CDC plot and 12 flags.
+
+This trial left staging intact. It used a disposable database with no deployment backup, phone conversion or service restart. Rehearse full backup, restore, clinical access, application startup and the source site's actual schema before live use.
 
 ## Earlier format 8 verification
 

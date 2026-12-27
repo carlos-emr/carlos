@@ -154,19 +154,33 @@ public class CdsExportDataSummaryReadDao {
      * @throws IllegalArgumentException for a table that is not a reviewed data-summary table
      */
     public static Plan plan(String table) {
+        return plan(table, null);
+    }
+
+    /** Bind the reader to a complete pinned column set. No caller-supplied column enters SQL. */
+    public static Plan plan(String table, Set<String> requiredColumns) {
         var catalogue = CdsExportSourceCatalogue.current();
         if (catalogue.tables().get(table) != CdsExportSourceCatalogue.Disposition.DOCUMENT)
             throw new IllegalArgumentException("CDS_EXPORT_DATA_SUMMARY_TABLE_UNKNOWN");
-        var schema = catalogue.physical(table).orElseThrow(CdsExportDataSummaryReadDao::invalid);
-        // Every profile that has the table must describe the same columns and key; only the
-        // engine of the one legacy non-transactional table may differ.
+        var first = catalogue.physical(table).orElseThrow(CdsExportDataSummaryReadDao::invalid);
+        var schema = requiredColumns == null ? first : null;
+        // The locked Rourke 2009 table has additional historical answers in BC.
+        // Both profiles must agree on every shared field and the complete row key.
         for (var profile : catalogue.profiles()) {
             var other = profile.tables().get(table);
-            if (other != null
-                    && (!other.columns().equals(schema.columns())
-                            || !other.primaryKeyColumns().equals(schema.primaryKeyColumns())))
+            if (other == null) continue;
+            if (!other.primaryKeyColumns().equals(first.primaryKeyColumns())
+                    || !other.columns().equals(first.columns())
+                            && !(CdsExportSourceReadLock.TABLE.equals(table)
+                                    && profile.name().equals("bc")
+                                    && Set.copyOf(other.columns()).containsAll(first.columns())))
                 throw invalid();
+            if (requiredColumns != null
+                    && requiredColumns.size() == other.columns().size()
+                    && other.columns().stream().allMatch(c -> requiredColumns.contains(c.name())))
+                schema = other;
         }
+        if (schema == null) throw invalid();
         var columns = new ArrayList<String>();
         var binary = new java.util.HashSet<String>();
         var integers = new java.util.HashSet<String>();

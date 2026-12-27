@@ -59,6 +59,8 @@ Files: .github/workflows/secret-scan.yml
        scripts/native-form-model.test.js
        scripts/native-form-pixel-check.py
        scripts/native-form-runtime.test.js
+       scripts/native-form-save.test.js
+       scripts/native-forms-acceptance-dialogs.test.js
        scripts/native-forms-acceptance.test.js
        scripts/native-forms-check/README.md
        scripts/native-forms-check/StoredForms.java
@@ -193,7 +195,8 @@ Files: src/main/java/io/github/carlos_emr/carlos/prescript/util/ReviewedMedicati
 Copyright: 2015-2019 The Pharmacists Clinic, Faculty of Pharmaceutical Sciences, University of British Columbia
 License: GPL-3+
 
-Files: scripts/fixtures/nginx-proxy-params-legacy.conf
+Files: database/mysql/migration/bc/V1.0.59.113__preserve_bc_rourke_2009_history.sql
+       scripts/fixtures/nginx-proxy-params-legacy.conf
        scripts/migration/o19/fixtures/oscar15-site/README.md
        scripts/migration/o19/fixtures/oscar15-site/reproduce.py
        scripts/migration/o19/tests/test_oscar15_site_fixture.py

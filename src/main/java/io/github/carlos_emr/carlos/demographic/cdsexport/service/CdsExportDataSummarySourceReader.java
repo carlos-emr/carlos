@@ -77,6 +77,17 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
         return plan;
     }
 
+    /** Capture and replay each use one complete regional plan, never a subset or union. */
+    CdsExportDataSummarySourceReader forColumns(Set<String> required) throws IOException {
+        if (columns.equals(required)) return this;
+        try {
+            return new CdsExportDataSummarySourceReader(
+                    source, CdsExportDataSummaryReadDao.plan(table(), required), categories, laboratory);
+        } catch (IllegalStateException invalid) {
+            throw new IOException("CDS_EXPORT_CAPTURE_SCHEMA_MISMATCH", invalid);
+        }
+    }
+
     CdsExportDataSummarySourceReader(
             CdsExportDataSummaryReadDao source, CdsExportDataSummaryReadDao.Plan plan) {
         this(
