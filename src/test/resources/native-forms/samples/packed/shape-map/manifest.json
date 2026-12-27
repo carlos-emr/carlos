@@ -8,6 +8,7 @@
   "language": "en",
   "region": "CA",
   "license": "AGPL-3.0-or-later",
+  "formStandard": {"type": "carlos-modular", "version": "1.0.0"},
   "questionnaire": "assets/questionnaire.json",
   "requires": {"operations": ["measurement.append@1", "measurement.history@1"]},
   "sha256": {

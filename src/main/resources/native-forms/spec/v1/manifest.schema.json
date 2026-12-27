@@ -9,6 +9,20 @@
   "properties": {
     "format": {"const": 1},
     "specification": {"const": "1.0.0"},
+    "formStandard": {
+      "$comment": "Reader selection. Absence in an original v1 package means carlos-modular at specification 1.0.0.",
+      "type": "object", "additionalProperties": false, "required": ["type", "version"],
+      "properties": {
+        "type": {"const": "carlos-modular"},
+        "version": {"const": "1.0.0"}
+      }
+    },
+    "extensions": {
+      "$comment": "Optional non-critical metadata. HTTPS identifiers are never fetched. Values are opaque and confer no trust or permissions.",
+      "type": "object", "minProperties": 1, "maxProperties": 16,
+      "propertyNames": {"type": "string", "maxLength": 255, "pattern": "^https://[A-Za-z0-9.-]+/[A-Za-z0-9._~/-]+$"},
+      "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 65536}
+    },
     "id": {"$ref": "common.schema.json#/$defs/formId"},
     "edition": {"$ref": "common.schema.json#/$defs/formId"},
     "release": {"$ref": "common.schema.json#/$defs/release"},

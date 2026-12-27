@@ -86,6 +86,29 @@ class HostilePackageUnitTest {
     }
 
     @Test
+    @DisplayName("should still compile an original v1 manifest")
+    void shouldCompile_withoutFormStandard() throws SpecException {
+        shapes().edit("manifest.json", manifest -> manifest.remove("formStandard")).write(directory);
+        assertThat(compile().id()).isEqualTo("shape-map");
+    }
+
+    @Test
+    @DisplayName("should ignore optional publication metadata")
+    void shouldCompile_withOpaqueMetadata() throws SpecException {
+        shapes().edit("manifest.json", manifest -> manifest.putObject("extensions")
+                .put("https://example.org/forms/publication", "v1:example")).write(directory);
+        assertThat(compile().id()).isEqualTo("shape-map");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"type", "version"})
+    @DisplayName("should never guess how to interpret an unsupported standard")
+    void shouldRefuse_forUnknownFormStandard(String key) {
+        shapes().edit("manifest.json", manifest -> manifest.withObject("/formStandard").put(key, "unknown")).write(directory);
+        assertThat(refusal().toString()).contains("manifest.json#/formStandard/" + key);
+    }
+
+    @Test
     @DisplayName("should refuse a file whose content is not that of the manifest")
     void shouldRefuse_forWrongDigest() throws IOException {
         shapes().write(directory);

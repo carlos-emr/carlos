@@ -24,9 +24,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,6 +82,67 @@ class PackageTool(unittest.TestCase):
             self.assertEqual(0, self.run_tool('unpack', PACKED / name, self.root / name))
             self.assertEqual(0, self.run_tool('pack', self.root / name, self.root / (name + '-again')))
             self.assertEqual(tree(PACKED / name), tree(self.root / (name + '-again')))
+
+    def test_standalone_toolkit_reproduces_zip_with_all_media_and_no_carlos_checkout(self):
+        kit, output, rebuilt = self.root / 'kit', self.root / 'package.zip', self.root / 'rebuilt.zip'
+        self.assertEqual(0, self.run_tool('toolkit', self.root / 'kit.zip'))
+        with zipfile.ZipFile(self.root / 'kit.zip') as archive:
+            self.assertFalse(any(Path(path).suffix in pack.MEDIA for path in archive.namelist()))
+            archive.extractall(kit)
+        tool = [sys.executable, 'scripts/native-forms/pack.py']
+        subprocess.run([*tool, 'pack', AUTHORING / 'shape-map', output], check=True, cwd=kit, capture_output=True)
+        self.assertEqual(tree(PACKED / 'shape-map'), pack.read_package(output))
+        self.assertEqual(0, self.run_tool('check', output))
+        self.assertIn('carlos-modular 1.0.0', self.output.getvalue())
+        self.assertEqual(0, self.run_tool('unpack', output, self.root / 'unpacked'))
+        self.assertEqual(0, self.run_tool('pack', self.root / 'unpacked', rebuilt))
+        self.assertEqual(output.read_bytes(), rebuilt.read_bytes())
+        self.assertEqual(1, self.run_tool('pack', AUTHORING / 'visit-check', output))
+        self.assertEqual(output.read_bytes(), rebuilt.read_bytes())
+
+    def test_original_v1_manifest_still_round_trips_byte_for_byte(self):
+        package = tree(PACKED / 'shape-map')
+        manifest = json.loads(package['manifest.json'])
+        self.assertEqual({'type': 'carlos-modular', 'version': '1.0.0'}, manifest.pop('formStandard'))
+        package['manifest.json'] = pack.encode(manifest)
+        self.assertEqual(package, pack.Build(pack.unbuild(package)).package)
+
+    def test_optional_metadata_is_opaque_bounded_and_preserved(self):
+        source = tree(AUTHORING / 'shape-map')
+        form = json.loads(source['form.json'])
+        key = 'https://example.org/forms/publication'
+        for value in ('v1:example', '', 42, 'a' * 65537):
+            form['extensions'] = {key: value}
+            source['form.json'] = pack.encode(form)
+            if value == 'v1:example':
+                package = pack.Build(source).package
+                self.assertEqual(form['extensions'], json.loads(package['manifest.json'])['extensions'])
+                self.assertEqual(package, pack.Build(pack.unbuild(package)).package)
+            else:
+                with self.assertRaises(Refused):
+                    pack.Build(source)
+
+    def test_an_archive_must_have_unique_regular_members(self):
+        output = self.root / 'package.zip'
+        for path in ('../escape', '/absolute', r'assets\image.png', 'assets//image.png', 'assets/./image.png'):
+            with zipfile.ZipFile(output, 'w') as archive:
+                archive.writestr(path, b'x')
+            self.refused(output, 'unique relative path')
+        with zipfile.ZipFile(output, 'w') as archive:
+            archive.writestr('manifest.json', b'{}')
+            with self.assertWarns(UserWarning):
+                archive.writestr('manifest.json', b'{}')
+        self.refused(output, 'unique relative path')
+        output.write_bytes(output.read_bytes()[:-20])
+        self.refused(output, 'cannot read package ZIP')
+
+    def test_media_must_be_local_and_used_even_if_the_manifest_is_consistent(self):
+        source = self.copy(AUTHORING / 'shape-map')
+        grid = source / 'media/grid.png'
+        grid.rename(source / 'media/other.png')
+        self.refused(source, 'missing media file assets/grid.png')
+        shutil.copy(source / 'media/other.png', grid)
+        self.refused(source, 'assets/other.png: is not used')
 
     def test_the_result_does_not_depend_on_white_space_or_order_of_the_directory(self):
         copy = self.copy(AUTHORING / 'visit-check')

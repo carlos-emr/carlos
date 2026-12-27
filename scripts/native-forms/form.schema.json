@@ -8,6 +8,8 @@
   "required": ["format", "id", "edition", "release", "title", "language", "region", "license", "copyright", "pages"],
   "properties": {
     "format": {"const": 1},
+    "legacyManifest": {"$comment": "Set by unpack for byte-identical rebuilds of original v1 packages only.", "const": true},
+    "extensions": {"$ref": "manifest.schema.json#/properties/extensions"},
     "id": {"$ref": "common.schema.json#/$defs/formId"},
     "edition": {"$comment": "Which published edition of the clinical form this is, for example 2020. The same in every release of that edition. A form of your own takes the year in which it was made.", "$ref": "common.schema.json#/$defs/formId"},
     "release": {"$ref": "common.schema.json#/$defs/release"},

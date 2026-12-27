@@ -18,9 +18,10 @@
 # https://github.com/carlos-emr/carlos
 """Pack, check and unpack native form packages. Standard library only.
 
-  pack.py pack   AUTHORING_DIR PACKAGE_DIR [--replace]
-  pack.py check  DIR...
-  pack.py unpack PACKAGE_DIR AUTHORING_DIR
+  pack.py pack   AUTHORING_DIR PACKAGE_DIR_OR_ZIP [--replace]
+  pack.py check  DIR_OR_ZIP...
+  pack.py unpack PACKAGE_DIR_OR_ZIP AUTHORING_DIR
+  pack.py toolkit TOOLKIT_DIR_OR_ZIP
 
 An authoring directory holds readable JSON: form.json (identity and questions by page), layout.json, behaviour.json,
 registration.json, storage.json, reports.json, locale/<language>.json, media/ and LICENSE.md. Only form.json and
@@ -34,11 +35,14 @@ import hashlib
 import json
 import re
 import shutil
+import stat
 import sys
 import tempfile
+import zipfile
+import zlib
 from pathlib import Path
 
-from schema_check import Refused, Schemas, read_json
+from schema_check import SPEC, Refused, Schemas, read_json
 
 BASE = 'https://carlos-emr.github.io/native-forms/'
 PROFILE = BASE + 'StructureDefinition/native-questionnaire|1.0.0'
@@ -49,6 +53,7 @@ ALGORITHM = {'url': 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlg
 MAX_OCCURS = 'http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs'
 COMPANIONS = ('registration', 'behaviour', 'storage', 'reports')
 AUTHORED = re.compile(r'(?:alternates/[^/]+/)?(?:(form|layout|registration|behaviour|storage|reports)[.]json|(locale)/[^/]+[.]json)')
+STANDARD = {'type': 'carlos-modular', 'version': '1.0.0'}
 IDENTITY = ('id', 'edition', 'release', 'title', 'language', 'region', 'license')
 RIGHTS = ('LICENSE.md', 'NOTICE.md')
 IGNORED = ('authoring', 'review')
@@ -85,7 +90,7 @@ def digest(data):
 def read_tree(directory, authoring=False):
     """Every file below a directory by relative path. Links are refused. Notes and dot files of an author are left out."""
     files, total = {}, 0
-    if not directory.is_dir():
+    if directory.is_symlink() or not directory.is_dir():
         raise Refused(str(directory), '', 'is not a directory')
     waiting = [directory]
     while waiting:
@@ -98,7 +103,8 @@ def read_tree(directory, authoring=False):
             if entry.is_dir():
                 waiting.append(entry)
                 continue
-            data = files[name] = entry.read_bytes()
+            with entry.open('rb') as stream:
+                data = files[name] = stream.read(MAX_FILE + 1)
             total += len(data)
             if not data or len(data) > MAX_FILE or total > MAX_PACKAGE:
                 raise Refused(name, '', 'is empty or larger than 16 MiB, or the package is larger than 64 MiB')
@@ -182,7 +188,10 @@ class Build:
         alternates = {}
         for name in sorted({path.split('/')[1] for path in source if path.startswith('alternates/')}):
             path = f'alternates/{name}/form.json'
-            form = self.form | self.read(path)
+            override = self.read(path)
+            if {'legacyManifest', 'extensions'} & override.keys():
+                raise Refused(path, '', 'only the primary form can set manifest metadata')
+            form = self.form | override
             if (form['id'], form['release']) != (self.form['id'], self.form['release']):
                 raise Refused(path, '', 'must have the id and the release of the form')
             self.presentation(f'alternates/{name}/', name, form, shared)
@@ -203,6 +212,8 @@ class Build:
         return self.put(target, self.source[path])
 
     def put(self, target, data):
+        if target in self.package:
+            raise Refused(target, '', 'two inputs produce the same file')
         self.package[target] = data
         return {'path': target, 'sha256': digest(data)}
 
@@ -231,6 +242,10 @@ class Build:
 
     def manifest(self, alternates):
         manifest = {'format': 1, 'specification': '1.0.0'} | {name: self.form[name] for name in IDENTITY}
+        if not self.form.get('legacyManifest'):
+            manifest['formStandard'] = STANDARD
+        if 'extensions' in self.form:
+            manifest['extensions'] = self.form['extensions']
         manifest['questionnaire'] = 'assets/questionnaire.json'
         if alternates:
             manifest['alternates'] = alternates
@@ -273,6 +288,8 @@ def operations(package):
 
 def parts(package):
     """Manifest, and for every presentation its path, Questionnaire and attachment. Checks digests, file list and schemas."""
+    if any(len(data) > MAX_FILE for data in package.values()) or sum(map(len, package.values())) > MAX_PACKAGE:
+        raise Refused('manifest.json', '', 'a file exceeds 16 MiB or the package exceeds 64 MiB')
     if 'manifest.json' not in package:
         raise Refused('manifest.json', '', 'is missing')
     manifest = read_json(package['manifest.json'], 'manifest.json')
@@ -290,24 +307,46 @@ def parts(package):
     for kind in ('operations', 'settings'):
         if manifest['requires'].get(kind, []) != required.get(kind, []):
             raise Refused('manifest.json', f'/requires/{kind}', f'must be {compact(required.get(kind, []))}')
-    presentations, used = {}, {path for path in listed if not path.endswith('.json')}
+    presentations, used = {}, set(RIGHTS).intersection(listed)
     for name, path in ({'': manifest['questionnaire']} | manifest.get('alternates', {})).items():
         if path not in package:
             raise Refused(path, '', 'is missing')
         resource = read_json(package[path], path)
         attachment = decode(resource, path)
         SCHEMAS.require('attachment.schema.json', attachment, path + '!native-layout')
+        use_media(attachment['layout'], package, used, path + '!native-layout')
         for role, link in companion_links(attachment):
             if listed.get(link['path']) != link['sha256']:
                 raise Refused(path, '', f'binds {link["path"]} with a digest that the manifest does not have')
             schema = 'locale.schema.json' if '/' in role else role + '.schema.json'
-            SCHEMAS.require(schema, read_json(package[link['path']], link['path']), link['path'])
+            content = read_json(package[link['path']], link['path'])
+            SCHEMAS.require(schema, content, link['path'])
+            if role in ('reports', 'behaviour'):
+                use_media(content, package, used, link['path'])
             used.add(link['path'])
         used.add(path)
         presentations[name] = path, resource, attachment
     for path in sorted(listed.keys() - used):
         raise Refused(path, '', 'is not used')
     return manifest, presentations
+
+
+def use_media(node, package, used, file, pointer=''):
+    """Follow image, report background, help and link assets across all presentations."""
+    if isinstance(node, dict):
+        path = node.get('asset')
+        if isinstance(path, str) and (node.get('kind') == 'image' or node.get('do') == 'help'
+                                     or node.get('to') == 'asset' or pointer.endswith('/background')):
+            if path not in package or Path(path).suffix not in MEDIA:
+                raise Refused(file, pointer + '/asset', f'missing media file {path}')
+            if node.get('kind') == 'image' and path.endswith('.pdf'):
+                raise Refused(file, pointer + '/asset', 'must be a PNG or JPEG file')
+            used.add(path)
+        for key, child in node.items():
+            use_media(child, package, used, file, pointer + '/' + key)
+    elif isinstance(node, list):
+        for index, child in enumerate(node):
+            use_media(child, package, used, file, f'{pointer}/{index}')
 
 
 def companion_links(attachment):
@@ -344,6 +383,10 @@ def form_of(manifest, resource):
     lifecycle = ({'status': resource['status']} if resource.get('status', 'draft') != 'draft' else {}) \
         | ({'experimental': resource['experimental']} if resource.get('experimental', True) is not True else {})
     pages = [{'text': page['text']} | ({'items': [entry(item) for item in page['item']]} if 'item' in page else {}) for page in resource['item']]
+    if 'formStandard' not in manifest:
+        identity['legacyManifest'] = True
+    if 'extensions' in manifest:
+        identity['extensions'] = manifest['extensions']
     return {'format': 1} | identity | lifecycle | {'copyright': resource['copyright'], 'pages': pages}
 
 
@@ -378,6 +421,67 @@ def unbuild(package):
     return source
 
 
+# Package transport
+
+def read_package(source):
+    """Read ZIP members in memory. Never extract names supplied by an archive."""
+    if source.is_dir():
+        return read_tree(source)
+    if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_PACKAGE + (1 << 20):
+        raise Refused(str(source), '', 'expected a package directory or a regular ZIP file of at most 65 MiB')
+    files, total = {}, 0
+    try:
+        with zipfile.ZipFile(source) as archive:
+            if len(archive.infolist()) > 257:
+                raise Refused(str(source), '', 'more than 257 ZIP entries')
+            for entry in archive.infolist():
+                name = entry.filename
+                if (entry.orig_filename != name or name in files or not name or name.startswith('/')
+                        or '\\' in name or ':' in name or any(part in ('', '.', '..') for part in name.split('/'))
+                        or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG)):
+                    raise Refused(name, '', 'expected a unique relative path to a regular file')
+                total += entry.file_size
+                if not 0 < entry.file_size <= MAX_FILE or total > MAX_PACKAGE:
+                    raise Refused(name, '', 'empty or oversized ZIP member or package')
+                if entry.compress_type not in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED) or entry.flag_bits & 1:
+                    raise Refused(name, '', 'expected unencrypted stored or deflated ZIP content')
+                with archive.open(entry) as stream:
+                    data = stream.read(entry.file_size + 1)
+                if len(data) != entry.file_size:
+                    raise Refused(name, '', 'incomplete ZIP member')
+                files[name] = data
+    except (zipfile.BadZipFile, NotImplementedError, EOFError, UnicodeError, zlib.error) as error:
+        raise Refused(str(source), '', 'cannot read package ZIP') from error
+    return files
+
+
+def distribute(files, target, replace=False):
+    """Deterministic file-only ZIP with manifest at the root, or an unpacked directory."""
+    if target.suffix.lower() != '.zip':
+        return write(files, target, replace)
+    if target.exists() and not replace:
+        raise Refused(str(target), '', 'already exists')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix='.pack-') as staging:
+        staged = Path(staging) / 'new.zip'
+        with zipfile.ZipFile(staged, 'w') as archive:
+            for name in sorted(files):
+                info = zipfile.ZipInfo(name)
+                info.create_system = 3
+                info.external_attr = (stat.S_IFREG | 0o644) << 16
+                archive.writestr(info, files[name], compress_type=zipfile.ZIP_DEFLATED)
+        staged.replace(target)
+
+
+def toolkit(target):
+    """Ship only the generic authoring tools, licence and schemas, with their relative paths intact."""
+    here = Path(__file__).resolve().parent
+    root = here.parents[1]
+    sources = [root / 'LICENSES/AGPL-3.0-or-later.txt', here / 'pack.py', here / 'schema_check.py', here / 'form.schema.json', *SPEC.glob('*.schema.json')]
+    distribute({p.relative_to(root).as_posix(): p.read_bytes() for p in sources}, target)
+    return str(target)
+
+
 # Command line
 
 def write(files, directory, replace=False):
@@ -396,23 +500,30 @@ def write(files, directory, replace=False):
 
 
 def check(directory):
-    files = read_tree(directory, authoring=(directory / 'form.json').exists())
-    package = files if 'manifest.json' in files else Build(files).package
+    if (directory / 'form.json').exists() and not (directory / 'manifest.json').exists():
+        package = Build(read_tree(directory, authoring=True)).package
+    else:
+        package = read_package(directory)
     manifest, presentations = parts(package)
-    questions = sum(len(page.get('item', [])) for page in presentations[''][1]['item'])
+    try:
+        questions = sum(len(page.get('item', [])) for page in presentations[''][1]['item'])
+    except (TypeError, AttributeError, KeyError):
+        raise Refused(manifest['questionnaire'], '/item', 'expected Questionnaire pages') from None
+    standard = manifest.get('formStandard', STANDARD)
+    media = sum(Path(name).suffix in MEDIA for name in package)
     return (f'{manifest["id"]} {manifest["release"]}: {questions} questions, {len(presentations)} presentation(s), '
-            f'manifest {digest(package["manifest.json"])}')
+            f'{media} media file(s), {standard["type"]} {standard["version"]}, manifest {digest(package["manifest.json"])}')
 
 
 def pack(directory, target, replace):
     package = Build(read_tree(directory, authoring=True)).package
     parts(package)
-    write(package, target, replace)
+    distribute(package, target, replace)
     return f'{target}: manifest {digest(package["manifest.json"])}'
 
 
 def unpack(directory, target):
-    write(unbuild(read_tree(directory)), target)
+    write(unbuild(read_package(directory)), target)
     return str(target)
 
 
@@ -424,7 +535,8 @@ def main(arguments):
         command.add_argument('source', type=Path)
         command.add_argument('target', type=Path)
         if name == 'pack':
-            command.add_argument('--replace', action='store_true', help='replace an existing package directory')
+            command.add_argument('--replace', action='store_true', help='replace an existing package directory or ZIP')
+    commands.add_parser('toolkit', help='export a standalone authoring toolkit').add_argument('source', type=Path, metavar='target')
     commands.add_parser('check', help='digests and schemas of packages or authoring directories').add_argument('source', type=Path, nargs='+')
     options = parser.parse_args(arguments)
     failed = 0
@@ -433,6 +545,8 @@ def main(arguments):
             match options.command:
                 case 'pack':
                     print(pack(source, options.target, options.replace))
+                case 'toolkit':
+                    print(toolkit(source))
                 case 'unpack':
                     print(unpack(source, options.target))
                 case _:
