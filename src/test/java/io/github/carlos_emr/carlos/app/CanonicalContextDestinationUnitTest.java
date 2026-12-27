@@ -272,10 +272,9 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         RequestToken token = mock(RequestToken.class);
         when(provider.getRequestToken("tok-1")).thenReturn(token);
 
-        AuthorizeResource resource = new AuthorizeResource();
+        AuthorizeResource resource = new AuthorizeResource(provider, null, null);
         setField(resource, "request", request);
         setField(resource, "response", response);
-        setField(resource, "provider", provider);
 
         resource.showConsent("tok-1");
 

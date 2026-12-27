@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/AuthenticationOutWSS4JInterceptor.java",
   "kind": "floor",
   "floor": {
+    "lines": 72.22222222222223,
+    "instructions": 83.72093023255815,
+    "branches": 66.66666666666667,
     "executableLines": 18,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "b93628012e99252a5945d7c5d941c0ea0b316e5f"
+    "sourceBlob": "63377ee5f2e3ef117a021762034f39af6350e8a5"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

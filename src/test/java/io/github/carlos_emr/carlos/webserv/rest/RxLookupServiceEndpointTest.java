@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 
 /**
- * CXF local-transport endpoint tests for {@link RxLookupService} using CXF local transport.
+ * Jersey servlet endpoint tests for {@link RxLookupService}.
  *
  * @since 2026-03-31
  * @see CarlosRestTestBase
@@ -92,11 +92,13 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
     @DisplayName("POST /rxlookup/parse")
     class Parse {
 
-        @Test
-        void shouldPreserveFractionalWeeks_whenParsingJson() {
-            try (Response response = request().path("/rxlookup/parse")
+        @ParameterizedTest
+        @ValueSource(strings = {"application/json", "application/vnd.carlos.rx+json"})
+        void shouldPreserveFractionalWeeks_whenParsingJson(String mediaType) {
+            try (Response response = request().path("/rxlookup/parse").accept(mediaType)
                     .query("input", "Take 1 tablet BID for 1.5 weeks").post(null)) {
                 assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getMediaType().toString()).isEqualTo(mediaType);
                 var drug = responseJson(response).path("drug");
                 assertThat(drug.hasNonNull("duration")).isFalse();
                 assertThat(drug.path("durationText").textValue()).isEqualTo("1.5");
@@ -119,11 +121,13 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
             }
         }
 
-        @Test
-        void shouldPreserveFractionalWeeks_whenParsingXml() throws Exception {
-            try (Response response = request().path("/rxlookup/parse").replaceHeader("Accept", "application/xml")
+        @ParameterizedTest
+        @ValueSource(strings = {"application/xml", "text/xml", "application/vnd.carlos.rx+xml"})
+        void shouldPreserveFractionalWeeks_whenParsingXml(String mediaType) throws Exception {
+            try (Response response = request().path("/rxlookup/parse").accept(mediaType)
                     .query("input", "Take 1 tablet BID for .5 weeks").post(null)) {
                 assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getMediaType().toString()).isEqualTo(mediaType);
                 var document = XmlUtils.toDocument(response.readEntity(String.class));
                 assertThat(document.getElementsByTagName("duration").getLength()).isZero();
                 assertThat(document.getElementsByTagName("durationText").item(0).getTextContent()).isEqualTo("0.5");

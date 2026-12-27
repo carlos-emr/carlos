@@ -63,16 +63,14 @@ test('the combined profile renders external prescriptions only once so each Hide
     assert.match(list, /"external".equals\(location\) && !hasOutsideProvider\(drug\)/);
 });
 
-test('Active and Expired partition the profile even after a long-term course end date', () => {
-    assert.match(list, /"active".equals\(status\) && !activeInProfile\(drug\)/);
-    assert.match(list, /"inactive".equals\(status\) && activeInProfile\(drug\)/);
-    assert.match(list, /if \(!drug.isArchived\(\) && drug.getCdsCurrentness\(\) == null && !activeInProfile\(drug\)\) \{\s*sb.append\("expiredDrug /);
-    const expression = list.match(/boolean activeInProfile\(Drug drug\) \{\s*return ([^;]+);/)[1];
-    for (const [longTerm, current, active] of [[false, false, false], [false, true, true],
-        [true, false, true], [true, true, true]]) {
-        const drug = {isLongTerm: () => longTerm, isCurrent: () => current, isArchived: () => false, getCdsCurrentness: () => null};
-        assert.equal(vm.runInNewContext(expression, {drug}), active);
+test('both editors use the shared medication rules for Active, Inactive and the displayed regimen', () => {
+    for (const profile of [list, read('WEB-INF/jsp/rx/ListDrugs.jsp')]) {
+        assert.match(profile, /UniqueMedicationList\.isActive\(/);
+        assert.match(profile, /UniqueMedicationList\.displayText\(prescriptDrug\)/);
+        assert.doesNotMatch(profile, /\.isCurrent\(\)/);
     }
+    assert.match(list, /"active".equals\(status\) && !UniqueMedicationList.isActive\(drug\)/);
+    assert.match(list, /"inactive".equals\(status\) && UniqueMedicationList.isActive\(drug\)/);
 });
 
 test('profile sort keeps unknown expiry last and sorts prescriptions as text', () => {
@@ -87,17 +85,10 @@ test('profile sort keeps unknown expiry last and sorts prescriptions as text', (
     assert.deepEqual(sorted(['URSODIOL 10', 'furosemide 20'], false, false), ['furosemide 20', 'URSODIOL 10']);
 });
 
-test('long-term flags cannot make suspended, new, unknown or archived medications current', () => {
-    const expression = list.match(/boolean activeInProfile\(Drug drug\) \{\s*return ([^;]+);/)[1];
-    assert.match(list, /if \(activeInProfile\(drug\)\) \{\s*sb.append\("currentDrug /);
-    assert.match(list, /"SUSPENDED".equals\(importedStatus\).*WriteScript.msgRxStatus.Suspended/);
-    for (const status of ['SUSPENDED', 'NEW', 'UNKNOWN', 'CURRENT', null]) {
-        for (const archived of [true, false]) {
-            const drug = {isLongTerm: () => true, isCurrent: () => status === 'CURRENT',
-                isArchived: () => archived, getCdsCurrentness: () => status};
-            assert.equal(vm.runInNewContext(expression, {drug}), !archived && (!status || status === 'CURRENT'));
-        }
-    }
+test('the profile uses the shared active state for colours and still explains imported status', () => {
+    assert.match(list, /if \(UniqueMedicationList\.isActive\(drug\)\) \{[^]*?sb.append\("currentDrug /);
+    assert.match(list, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus.Suspended/);
+    assert.match(list, /else if \(drug\.isArchived\(\)\)[^]*?else if \(drug\.isExpired\(\)\)/);
 });
 
 test('external grouping accepts either prescriber field without displaying an OHIP number', () => {

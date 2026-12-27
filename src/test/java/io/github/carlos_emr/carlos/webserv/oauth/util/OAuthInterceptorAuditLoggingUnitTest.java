@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
 import static org.mockito.Mockito.times;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.concurrent.atomic.AtomicLong;
@@ -39,9 +40,6 @@ import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -91,9 +89,6 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     private OAuth1SignatureVerifier verifier;
 
     @Mock
-    private Message message;
-
-    @Mock
     private HttpServletRequest request;
 
     @InjectMocks
@@ -102,7 +97,6 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        when(message.get(AbstractHTTPDestination.HTTP_REQUEST)).thenReturn(request);
         when(request.getRemoteAddr()).thenReturn(REMOTE_IP);
         // Marks the request as an OAuth1 request without an Authorization header.
         when(request.getHeader("Authorization")).thenReturn(null);
@@ -156,7 +150,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(oauthDataProvider.findUnexpiredAccessToken(ACCESS_TOKEN, CONSUMER_KEY)).thenReturn(sat);
         when(providerDao.getProvider(PROVIDER_NO)).thenReturn(activeProvider());
 
-        interceptor.handleMessage(message);
+        interceptor.filter(request, null);
 
         OscarLog log = captureSingleLog();
         assertThat(log.getAction()).isEqualTo("OAUTH_LOGIN_SUCCESS");
@@ -182,9 +176,9 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         logActionMock.when(() -> LogAction.addLogSynchronous(any(OscarLog.class)))
             .thenThrow(new RuntimeException("audit store unavailable"));
 
-        // The already-authenticated request must not be denied: no Fault propagates and the
+        // The already-authenticated request must not be denied: no OAuth1Exception propagates and the
         // LoggedInInfo is still attached for downstream endpoints.
-        assertThatCode(() -> interceptor.handleMessage(message)).doesNotThrowAnyException();
+        assertThatCode(() -> interceptor.filter(request, null)).doesNotThrowAnyException();
         verify(request).setAttribute(anyString(), any());
     }
 
@@ -194,7 +188,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
         when(oauthDataProvider.getClient(CONSUMER_KEY)).thenReturn(null);
 
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         OscarLog log = captureSingleLog();
         assertThat(log.getAction()).isEqualTo("OAUTH_LOGIN_FAILURE");
@@ -208,7 +202,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     void shouldLogFailure_whenConsumerKeyMissing() {
         stubOAuthParameters(null, ACCESS_TOKEN);
 
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         OscarLog log = captureSingleLog();
         assertThat(log.getAction()).isEqualTo("OAUTH_LOGIN_FAILURE");
@@ -225,7 +219,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE)))
             .thenThrow(new IllegalArgumentException("bad signature"));
 
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         OscarLog log = captureSingleLog();
         assertThat(log.getAction()).isEqualTo("OAUTH_LOGIN_FAILURE");
@@ -241,7 +235,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE)))
             .thenThrow(new RuntimeException("database down"));
 
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         logActionMock.verifyNoInteractions();
     }
@@ -253,7 +247,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         // fail closed (#2798), auditing the rejection and throwing a 401 rather than passing through.
         when(request.getParameter("oauth_consumer_key")).thenReturn(null);
 
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         OscarLog log = captureSingleLog();
         assertThat(log.getAction()).isEqualTo("OAUTH_LOGIN_FAILURE");
@@ -265,11 +259,11 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("audits a login failure and rejects when no HTTP request is present")
     void shouldLogFailure_whenRequestIsNull() {
-        // A non-HTTP transport leaves no HttpServletRequest on the message: the OAuth-only surface
+        // Without an HttpServletRequest, the OAuth-only surface
         // must still fail closed (#2798), auditing the rejection (no IP available) and throwing 401.
-        when(message.get(AbstractHTTPDestination.HTTP_REQUEST)).thenReturn(null);
+        request = null;
 
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         OscarLog log = captureSingleLog();
         assertThat(log.getAction()).isEqualTo("OAUTH_LOGIN_FAILURE");
@@ -286,7 +280,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         int limit = OAuthInterceptor.FailureAuditBudget.PER_ADDRESS_LIMIT;
 
         for (int i = 0; i < limit + 5; i++) {
-            assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+            assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
         }
 
         ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
@@ -306,11 +300,11 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
                 new OAuthInterceptor.FailureAuditBudget(now::get));
         int limit = OAuthInterceptor.FailureAuditBudget.PER_ADDRESS_LIMIT;
         for (int i = 0; i < limit + 3; i++) {
-            assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+            assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
         }
 
         now.addAndGet(OAuthInterceptor.FailureAuditBudget.WINDOW_MILLIS);
-        assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
 
         ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
         logActionMock.verify(() -> LogAction.addLogSynchronous(captor.capture()), times(limit + 2));
@@ -334,7 +328,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         int calls = OAuthInterceptor.FailureAuditBudget.PER_ADDRESS_LIMIT + 5;
 
         for (int i = 0; i < calls; i++) {
-            assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+            assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
         }
 
         ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
@@ -353,7 +347,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("oauth_consumer_key")).thenReturn(null);
         int limit = OAuthInterceptor.FailureAuditBudget.PER_ADDRESS_LIMIT;
         for (int i = 0; i < limit + 5; i++) {
-            assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+            assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
         }
 
         stubOAuthParameters(CONSUMER_KEY, ACCESS_TOKEN);
@@ -362,7 +356,7 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(verifier.verifySignature(eq(request), any(AppOAuth1Config.class), eq(OAuth1Leg.RESOURCE)))
                 .thenThrow(new IllegalArgumentException("bad signature"));
         for (int i = 0; i < limit + 3; i++) {
-            assertThatThrownBy(() -> interceptor.handleMessage(message)).isInstanceOf(Fault.class);
+            assertThatThrownBy(() -> interceptor.filter(request, null)).isInstanceOf(OAuth1Exception.class);
         }
 
         ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);

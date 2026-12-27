@@ -701,8 +701,9 @@ test('Reprint sends one audited request and keeps an active preview until the mo
 
 test('printed long-term medications stay current with a separate end date after imported status checks', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    const status = profile.slice(profile.indexOf('carlosrx.print.archived'), profile.indexOf('carlosrx.print.ended'));
-    assert.match(status, /importedStatus != null[^]*else if \(drug.isLongTerm\(\)\).*SearchDrug.msgShowCurrent\S*\s*<% if \(statusDate != null\).*WriteScript.endDate/);
+    const status = profile.slice(profile.indexOf('carlosrx.print.archived'), profile.indexOf('carlosrx.print.until'));
+    assert.match(profile, /boolean active = UniqueMedicationList.isActive\(drug\)/);
+    assert.match(status, /importedStatus != null[^]*else if \(!active\).*SearchDrug.msgInactive[^]*else if \(drug.isLongTerm\(\)\).*SearchDrug.msgShowCurrent\S*\s*<% if \(statusDate != null\).*WriteScript.endDate/);
 });
 
 test('moving a pharmacy in either direction promotes the lower row in a single request', () => {
@@ -752,7 +753,7 @@ test('printable medication profiles show note text without a drug history link',
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
     const link = profile.split('\n').find(line => line.includes('/carlosrx/ViewStaticScript2?'));
     assert.match(link, /<a<% if \(!Boolean.TRUE.equals\(drug.isCustomNote\(\)\)\) \{ %> href=.*"<% \} %>>/);
-    assert.match(profile, /<% \} %>>\s*<carlos:encode value='<%= drug.getFullOutLine\(\)/);
+    assert.match(profile, /<% \} %>>\s*<carlos:encode value='<%= Drug.getFullOutLine\(UniqueMedicationList.displayText\(drug\)\)/);
 });
 
 test('pharmacy details open below the sticky selector and stay within the viewport', () => {

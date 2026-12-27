@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/Styles.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.62779156327544,
+    "branches": 93.93939393939394,
+    "missedLines": [],
+    "missedBranchLines": [
+      93,
+      94,
+      122,
+      135
+    ],
+    "executableLines": 69,
+    "sourceBlob": "f518a3bb5f287fde4c18ab3fc0599fc86e4aa8cd"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

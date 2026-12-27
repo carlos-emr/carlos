@@ -89,12 +89,12 @@
         msgSearchFailed: 'The allergy search did not complete: {0}. Nothing was saved.',
         msgRequestFailed: 'The allergy request did not complete: {0}. Reload this page before trying again.',
         msgRequestFailedReload: 'The allergy request did not complete. Reload this page before trying again.',
-        msgSaveRefused: 'Allergy NOT saved: {0}. Your entries are still in this form. Press "Add Allergy"'
+        msgSaveRefused: 'Allergy NOT saved: {0}. Your entries are still in this form. Press the save button'
             + ' to try again; if it is refused again, copy your entries, reload this page (logging in'
             + ' again if asked) and re-enter them.',
         msgSaveUnconfirmed: 'The allergy save could not be confirmed: {0}. Your entries are still in this'
             + ' form. It may or may not have been recorded. Check the patient\u2019s allergy list in'
-            + ' another window before pressing "Add Allergy" again, so it is not recorded twice.',
+            + ' another window before pressing the save button again, so it is not recorded twice.',
         msgSaveConflict: 'Allergy not saved. Copy your entries from this form, then reload the page'
             + ' and review the patient\u2019s current allergies before trying again.'
     };

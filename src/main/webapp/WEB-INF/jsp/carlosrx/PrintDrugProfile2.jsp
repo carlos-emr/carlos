@@ -33,6 +33,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
@@ -156,13 +157,13 @@
                                 <th scope="col"><fmt:message key="dms.documentList.msgStatus"/></th>
                             </tr>
                             <% boolean any = false;
-                               java.time.LocalDate today = java.time.LocalDate.now();
                                for (Drug drug : drugs) {
                                    if (!idFilter.isEmpty() && !idFilter.contains(drug.getId())) continue;
                                    any = true;
                                    String precision = partialDates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
                                    boolean partial = PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
                                    boolean unknownStart = drug.getRxDate() == null || (drug.getStartDateUnknown() && !partial);
+                                   boolean active = UniqueMedicationList.isActive(drug);
                                    String importedStatus = drug.getCdsCurrentness();
                                    // Deletion preserves the scheduled course end, which may still be in the future.
                                    java.util.Date statusDate = drug.isArchived() ? drug.getArchivedDate()
@@ -177,7 +178,7 @@
                                 </td>
                                 <td>
                                     <a<% if (!Boolean.TRUE.equals(drug.isCustomNote())) { %> href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=<%= bean.getDemographicNo() %>&amp;regionalIdentifier=<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= drug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= drug.getBrandName() %>' context="uriComponent"/>"<% } %>>
-                                        <carlos:encode value='<%= drug.getFullOutLine().replace(";", " ") %>' context="html"/>
+                                        <carlos:encode value='<%= Drug.getFullOutLine(UniqueMedicationList.displayText(drug)).replace(";", " ") %>' context="html"/>
                                     </a>
                                 </td>
                                 <td class="rx-term"><% if (drug.isLongTerm()) { %><fmt:message key="chartspace.chartSpace.medLongTerm"/><% } %></td>
@@ -187,11 +188,13 @@
                                     <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
                                     <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
                                     <% } else if (importedStatus != null) { %><fmt:message key="WriteScript.msgUnknown"/>
+                                    <% } else if (drug.isCustomNote()) { %>&mdash;
+                                    <% } else if (!active) { %><fmt:message key="SearchDrug.msgInactive"/>
+                                        <% if (statusDate != null) { %> · <fmt:message key="WriteScript.endDate"/><% } %>
                                     <% } else if (drug.isLongTerm()) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
                                         <% if (statusDate != null) { %> · <fmt:message key="WriteScript.endDate"/><% } %>
                                     <% } else if (unknownStart) { %>&mdash;
                                     <% } else if (statusDate == null) { %><fmt:message key="carlosrx.print.noDate"/>
-                                    <% } else if (new java.sql.Date(statusDate.getTime()).toLocalDate().isBefore(today)) { %><fmt:message key="carlosrx.print.ended"/>
                                     <% } else { %><fmt:message key="carlosrx.print.until"/><% } %>
                                     <% if (statusDate != null) { %><fmt:formatDate value="<%= statusDate %>" pattern="yyyy-MM-dd"/><% } %>
                                 </td>

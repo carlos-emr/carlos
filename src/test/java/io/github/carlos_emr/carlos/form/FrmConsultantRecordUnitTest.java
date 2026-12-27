@@ -22,12 +22,24 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
+import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
-import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -35,16 +47,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 
-import java.sql.ResultSet;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @DisplayName("FrmConsultantRecord Tests")
@@ -53,6 +60,26 @@ import static org.mockito.Mockito.when;
 class FrmConsultantRecordUnitTest extends CarlosUnitTestBase {
 
     private static final int TEST_DEMOGRAPHIC_NO = 123;
+
+    private DemographicDao demographicDao;
+    private ProviderDataDao providerDataDao;
+    private ProfessionalSpecialistDao specialistDao;
+    private ClinicalFormService service;
+
+    @BeforeEach
+    void setUpBeans() {
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
+        demographicDao = mock(DemographicDao.class);
+        providerDataDao = mock(ProviderDataDao.class);
+        specialistDao = mock(ProfessionalSpecialistDao.class);
+        service = new ClinicalFormService(
+                mock(ClinicalFormDao.class), mock(DemographicManager.class), mock(SecurityInfoManager.class),
+                mock(ClinicDAO.class), providerDataDao, specialistDao, demographicDao,
+                mock(ProgramDao.class), mock(AdmissionDao.class), mock(AllergyDao.class),
+                mock(CaseManagementIssueDAO.class), mock(DrugDao.class));
+        registerMock(ClinicalFormService.class, service);
+    }
 
     @Nested
     @DisplayName("getInitRefDoc")
@@ -81,21 +108,43 @@ class FrmConsultantRecordUnitTest extends CarlosUnitTestBase {
         }
 
         private Properties invokeGetInitRefDocWithFamilyDoctor(String familyDoctor) throws Exception {
-            registerMock(DemographicManager.class, mock(DemographicManager.class));
-            registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
-            registerMock(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class));
-            registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+            Demographic demo = new Demographic();
+            demo.setDemographicNo(TEST_DEMOGRAPHIC_NO);
+            demo.setFamilyDoctor(familyDoctor);
+            when(demographicDao.getDemographicById(TEST_DEMOGRAPHIC_NO)).thenReturn(demo);
 
-            ResultSet resultSet = mock(ResultSet.class);
-            when(resultSet.next()).thenReturn(true);
-            when(resultSet.getString("family_doctor")).thenReturn(familyDoctor);
-
-            try (MockedStatic<LegacyJdbcQuery> legacyJdbcQuery = mockStatic(LegacyJdbcQuery.class)) {
-                legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("family_doctor"), eq(TEST_DEMOGRAPHIC_NO)))
-                        .thenReturn(resultSet);
-
-                return new FrmConsultantRecord().getInitRefDoc(new Properties(), TEST_DEMOGRAPHIC_NO);
-            }
+            return new FrmConsultantRecord().getInitRefDoc(new Properties(), TEST_DEMOGRAPHIC_NO);
         }
+    }
+
+    @Test
+    @DisplayName("should format provider display name via JPA provider lookup")
+    void shouldFormatProviderName_whenProviderExists() throws Exception {
+        ProviderData provider = new ProviderData();
+        provider.setFirstName("FAKE-First");
+        provider.setLastName("FAKE-Last");
+        when(providerDataDao.findByProviderNo("999998")).thenReturn(provider);
+
+        assertThat(new FrmConsultantRecord().getProvName(999998)).isEqualTo("Dr. FAKE-First FAKE-Last");
+        assertThat(new FrmConsultantRecord().getProvName(111111)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should populate specialist fields via JPA specialist lookup")
+    void shouldPopulateSpecialistFields_whenReferralNumberMatches() {
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        specialist.setFirstName("FAKE-SpecFirst");
+        specialist.setLastName("FAKE-SpecLast");
+        specialist.setStreetAddress("123 Main St");
+        specialist.setPhoneNumber("555-0100");
+        specialist.setFaxNumber("555-0101");
+        when(specialistDao.getByReferralNo("123456")).thenReturn(specialist);
+
+        Properties props = new FrmConsultantRecord().getDocInfo(new Properties(), "123456");
+        assertThat(props)
+                .containsEntry("t_name", "Dr. FAKE-SpecFirst FAKE-SpecLast")
+                .containsEntry("t_address", "123 Main St")
+                .containsEntry("t_phone", "555-0100")
+                .containsEntry("t_fax", "555-0101");
     }
 }

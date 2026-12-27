@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormPageAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 216,
+    "lines": 95.37037037037037,
+    "instructions": 96.27367135003054,
+    "branches": 84.61538461538461,
+    "sourceBlob": "5908afbf93a2ba36a715882fcbd75b4ff314e345"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

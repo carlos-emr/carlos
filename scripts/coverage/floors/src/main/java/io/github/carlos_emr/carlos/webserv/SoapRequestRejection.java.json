@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestRejection.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5ffbb18fd3389214cf7be2c42adea1ea1de444af"
+  },
+  "evidenceSha256": "38573dbda16bcc59ad913c9146350ce805fa6c63e27fdb70fb6472e17c4fb50e"
+}

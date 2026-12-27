@@ -657,16 +657,13 @@
                                                 String trColour;
                                                 String strSOR;
                                                 int intSOR;
-                                                boolean hasDrugAllergy = false;
-                                                int iNKDA = 0;
+                                                Allergy[] records = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.history(
+                                                        allergyLoggedInInfo, patient.getDemographicNo(), patient.getAllergies(allergyLoggedInInfo));
+                                                var status = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(records);
+                                                boolean hasDrugAllergy = status.hasDrugAllergy();
+                                                int iNKDA = hasDrugAllergy ? 0 : status.nkdaId();
 
-                                                for (Allergy allergy : patient.getAllergies(LoggedInInfo.getLoggedInInfoFromSession(request))) {
-                                                    if (!allergy.getArchived()) {
-                                                        if (allergy.getTypeCode() > 0) hasDrugAllergy = true;
-                                                        if (allergy.getDescription().equals("No Known Drug Allergies"))
-                                                            iNKDA = allergy.getId();
-                                                    }
-
+                                                for (Allergy allergy : records) {
                                                     String title = "";
                                                     if (allergy.getRegionalIdentifier() != null && !allergy.getRegionalIdentifier().trim().equalsIgnoreCase("null") && !allergy.getRegionalIdentifier().trim().equals("")) {
                                                         title = " title=\"Din: " + SafeEncode.forHtmlAttribute(allergy.getRegionalIdentifier()) + "\" ";
@@ -727,12 +724,12 @@
                                                 </td>
                                                 <td <%=title%> ><carlos:encode value='<%= allergy.getDescription() %>' context="html"/>
                                                 </td>
-                                                <td><carlos:encode value='<%= allergy.getTypeDesc() %>' context="html"/>
+                                                <td><carlos:encode value='<%= allergy.getTypeCode() == null ? "" : allergy.getTypeDesc() %>' context="html"/>
                                                 </td>
 
-                                                <td><%=allergy.getTypeCode() == 0 && allergy.isNonDrug() == null ? "<i>&lt;Not Set&gt;</i>" : ""%><%=allergy.getTypeCode() == 0 && allergy.isNonDrug() != null && allergy.isNonDrug() ? "*" : "" %>
+                                                <td><%=Integer.valueOf(0).equals(allergy.getTypeCode()) && allergy.isNonDrug() == null ? "<i>&lt;Not Set&gt;</i>" : ""%><%=Integer.valueOf(0).equals(allergy.getTypeCode()) && allergy.isNonDrug() != null && allergy.isNonDrug() ? "*" : "" %>
                                                 </td>
-                                                <td bgcolor="<%=sevColour%>"><carlos:encode value='<%= allergy.getSeverityOfReactionDesc() %>' context="html"/>
+                                                <td bgcolor="<%=sevColour%>"<% if (intArchived == 0 && intSOR == 3) { %> style="color:white;font-weight:bold"<% } %>><carlos:encode value='<%= allergy.getSeverityOfReactionDesc() %>' context="html"/>
                                                 </td>
                                                 <td><carlos:encode value='<%= allergy.getOnSetOfReactionDesc() %>' context="html"/>
                                                 </td>
@@ -769,7 +766,6 @@
                                             </tr>
                                             <% }
                                             } //end of iterate
-                                                if (hasDrugAllergy) iNKDA = 0;
                                             %>
 					</table>
 

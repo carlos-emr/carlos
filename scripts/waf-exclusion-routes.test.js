@@ -20,8 +20,8 @@ const path = require('node:path');
  *
  * WHAT COUNTS AS RESOLVED. The exclusion's route, as the front door would deliver it
  * (/carlos/<route>, the context path stripped), must be one of:
- *   - for `/ws` and `/ws/*`: a registered CXF `<jaxrs:server>` `@Path` HTTP endpoint or
- *     `<jaxws:endpoint>` SOAP endpoint (the `/ws/*` `CXFServlet` catch-all is not accepted);
+ *   - for `/ws` and `/ws/*`: a registered Jersey resource `@Path` HTTP endpoint or
+ *     a Metro SOAP endpoint with an exact mapping in web.xml;
  *   - otherwise, a Struts action: an <action name="..."> in a
  *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
  *     (struts.action.extension is empty, so the action name IS the path); or
@@ -186,10 +186,11 @@ function wildcardMatches(actionPath, candidate) {
 }
 
 /** The url-pattern of every <servlet-mapping> in web.xml. Filters, the `/*` catch-all and `*.ext` are not routes. */
-function servletPatterns(file = WEB_XML) {
+function servletPatterns(file = WEB_XML, name) {
   const xml = withoutXmlComments(fs.readFileSync(file, 'utf8'));
   const patterns = [];
   for (const mapping of xml.matchAll(/<servlet-mapping>([\s\S]*?)<\/servlet-mapping>/g)) {
+    if (name && /<servlet-name>\s*([^<\s]+)\s*<\/servlet-name>/.exec(mapping[1])?.[1] !== name) continue;
     for (const pattern of mapping[1].matchAll(/<url-pattern>\s*([^<\s]+)\s*<\/url-pattern>/g)) {
       if (pattern[1] === '/*' || pattern[1] === '/' || pattern[1].startsWith('*.')) continue;
       patterns.push(pattern[1]);
@@ -592,7 +593,7 @@ function extractSpringComponentBeanId(classAnnotations, className) {
   return m ? unescapeJavaStringLiteral(m[1]) : javaBeansDecapitalize(className);
 }
 
-function registeredCxfTopology() {
+function registeredServiceRoutes() {
   const resourcesDir = path.join(ROOT, 'src', 'main', 'resources');
   const xmlFiles = ['spring_ws.xml', 'applicationContextREST.xml'].map((f) => ({
     file: f,
@@ -600,6 +601,28 @@ function registeredCxfTopology() {
   }));
   const xmlBeanClassById = new Map();
   const jaxwsPaths = new Set();
+  const restServlets = new Map();
+  const web = withoutXmlComments(fs.readFileSync(WEB_XML, 'utf8'));
+  for (const servlet of web.matchAll(/<servlet>([\s\S]*?)<\/servlet>/g)) {
+    const name = /<servlet-name>\s*([^<\s]+)\s*<\/servlet-name>/.exec(servlet[1])?.[1];
+    const cls = /<servlet-class>\s*([^<\s]+)\s*<\/servlet-class>/.exec(servlet[1])?.[1];
+    if (!name) continue;
+    if (cls === 'io.github.carlos_emr.carlos.webserv.MetroSoapServlet') {
+      for (const route of servletPatterns(WEB_XML, name)) {
+        assert.match(route, /^\/ws\/\w+Service\/?$/);
+        const contract = route.split('/')[2];
+        assert.ok(fs.existsSync(path.join(resourcesDir, 'wsdl', 'published', contract + '.wsdl')),
+          'Missing published SOAP contract for ' + route);
+        jaxwsPaths.add(route);
+      }
+    }
+    if (cls === 'io.github.carlos_emr.carlos.webserv.rest.RestServlet') {
+      const routes = servletPatterns(WEB_XML, name);
+      assert.equal(routes.length, 1);
+      assert.match(routes[0], /^\/ws\/\w+\/\*$/);
+      restServlets.set(name, routes[0].slice(0, -2));
+    }
+  }
   const scannedPackages = new Set([
     'io.github.carlos_emr.carlos.webserv',
     'io.github.carlos_emr.carlos.login',
@@ -612,10 +635,6 @@ function registeredCxfTopology() {
       const idMatch = /\bid\s*=\s*"([^"]+)"/.exec(bean[1]) || /\bname\s*=\s*"([^"]+)"/.exec(bean[1]);
       const clsMatch = /\bclass\s*=\s*"([^"]+)"/.exec(bean[1]);
       if (idMatch && clsMatch) xmlBeanClassById.set(idMatch[1], clsMatch[1]);
-    }
-    for (const ep of xml.matchAll(/<jaxws:endpoint\b([^>]*)\/?>/g)) {
-      const addr = /\baddress\s*=\s*"([^"]+)"/.exec(ep[1]);
-      if (addr) jaxwsPaths.add(`/ws/${addr[1].replace(/^\/+|\/+$/g, '')}`);
     }
   }
   const componentClassById = new Map();
@@ -636,15 +655,16 @@ function registeredCxfTopology() {
     busesByFqcn.get(fqcn).add(bus);
   };
   for (const { file, xml } of xmlFiles) {
-    for (const srv of xml.matchAll(/<jaxrs:server\b([^>]*)>([\s\S]*?)<\/jaxrs:server>/g)) {
-      const addr = /\baddress\s*=\s*"([^"]+)"/.exec(srv[1]);
-      const sb = /<jaxrs:serviceBeans>([\s\S]*?)<\/jaxrs:serviceBeans>/.exec(srv[2]);
-      if (!addr || !sb) continue;
-      const bus = `/ws/${addr[1].replace(/^\/+|\/+$/g, '')}`;
-      for (const bean of sb[1].matchAll(/<bean\b[^>]*\bclass\s*=\s*"([^"]+)"/g)) addBus(bean[1], bus);
-      for (const ref of sb[1].matchAll(/<ref\b[^>]*\bbean\s*=\s*"([^"]+)"/g)) {
+    // Each RestApplication has its list of resource beans as the first constructor argument.
+    for (const srv of xml.matchAll(/<bean\b([^>]*)>\s*<constructor-arg\b[^>]*\bname\s*=\s*"resources"[^>]*>([\s\S]*?)<\/constructor-arg>/g)) {
+      if (!/\bclass\s*=\s*"io\.github\.carlos_emr\.carlos\.webserv\.rest\.RestApplication"/.test(srv[1])) continue;
+      const id = /\bid\s*=\s*"([^"]+)"/.exec(srv[1])?.[1];
+      const bus = restServlets.get(id);
+      assert.ok(bus, file + ': missing matching servlet for RestApplication ' + id);
+      for (const bean of srv[2].matchAll(/<bean\b[^>]*\bclass\s*=\s*"([^"]+)"/g)) addBus(bean[1], bus);
+      for (const ref of srv[2].matchAll(/<ref\b[^>]*\bbean\s*=\s*"([^"]+)"/g)) {
         const resolved = xmlBeanClassById.get(ref[1]) || componentClassById.get(ref[1]);
-        assert.ok(resolved, `${file}: unresolved <jaxrs:serviceBeans> ref bean="${ref[1]}"`);
+        assert.ok(resolved, `${file}: unresolved REST resource ref bean="${ref[1]}"`);
         addBus(resolved, bus);
       }
     }
@@ -690,7 +710,7 @@ function extractJaxrsRoutesFromJavaSource(rawSource, buses, relativeFile) {
 }
 
 /** Concrete JAX-RS route regexes exposed on /ws/rs, /ws/services, and /ws/oauth. */
-function jaxrsRoutes(busesByFqcn = registeredCxfTopology().busesByFqcn) {
+function jaxrsRoutes(busesByFqcn = registeredServiceRoutes().busesByFqcn) {
   const routes = [];
   for (const [fqcn, busSet] of busesByFqcn.entries()) {
     const buses = [...busSet];
@@ -707,7 +727,7 @@ function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxw
   if (candidate === '/ws' || candidate.startsWith('/ws/')) {
     const endpoint = jaxrs.find((entry) => (!method || entry.method === method) && entry.pattern.test(candidate));
     if (endpoint) return { kind: 'jax-rs endpoint', via: endpoint.via };
-    if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (spring_ws.xml)` };
+    if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (web.xml)` };
     return null;
   }
   const action = actions.find((entry) => wildcardMatches(entry.path, candidate));
@@ -724,7 +744,7 @@ function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws 
     const rsUnder = jaxrs.find((entry) => entry.prefixPatterns.some((re) => re.test(base)));
     if (rsUnder) return { kind: 'jax-rs endpoint', via: rsUnder.via };
     const wsUnder = [...jaxws].find((soap) => soap === base || soap.startsWith(`${base}/`));
-    return wsUnder ? { kind: 'jax-ws endpoint', via: `${wsUnder} (spring_ws.xml)` } : null;
+    return wsUnder ? { kind: 'jax-ws endpoint', via: `${wsUnder} (web.xml)` } : null;
   }
   const under = actions.find((entry) => entry.path === base || entry.path.startsWith(`${base}/`));
   if (under) return { kind: 'struts action', via: `${under.path} (${under.file})` };
@@ -777,7 +797,7 @@ function resolvesRuleRoute(rule, candidate, routes) {
 }
 
 function loadedRoutes() {
-  const topology = registeredCxfTopology();
+  const topology = registeredServiceRoutes();
   return {
     actions: strutsActions(),
     servlets: servletPatterns(),
@@ -834,7 +854,7 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
     }
   }
   assert.equal(resolveRoute('/ws/services/efrom/json', routes), null,
-    'a misspelled /ws/services/* route must not resolve via CXFServlet /ws/*');
+    'a misspelled /ws/services/* route must not resolve via a servlet wildcard');
   assert.ok(resolveRoute('/ws/services/schedule/2026-01-01/999998/09:00/09:30/checkProvAvali', routes),
     'ScheduleService checkProvAvali must resolve on /ws/services');
   assert.equal(resolveRoute('/ws/services/recordUX/leftsideSummary', routes), null,
@@ -846,10 +866,10 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.ok(resolveRoute('/ws/services/demographics', routes) && resolveRoute('/ws/rs/demographics', routes),
     'class-root DemographicService endpoints must resolve alongside method-level @Path endpoints');
   for (const unserved of ['/ws/other/eform/json', '/ws/servcies/eform/json', '/ws/services', '/ws/FakeSoapService']) {
-    assert.equal(resolveRoute(unserved, routes), null, `${unserved} must not resolve via CXFServlet /ws/*`);
+    assert.equal(resolveRoute(unserved, routes), null, `${unserved} must not resolve via a servlet wildcard`);
   }
   assert.equal(resolvePrefix('ws/services/efrom', routes), null,
-    'a misspelled /ws/services prefix must not resolve via CXFServlet /ws/*');
+    'a misspelled /ws/services prefix must not resolve via a servlet wildcard');
   assert.equal(resolvePrefix('ws/services/providerService/nonexistent', routes), null,
     'an unserved multi-segment JAX-RS prefix must not resolve');
   assert.ok(resolvePrefix('ws/services/eform', routes),
@@ -859,7 +879,7 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.ok(resolvePrefix('ws/services/providerService/providers', routes),
     'a multi-segment class+method JAX-RS prefix must resolve against registered JAX-RS routes');
   assert.ok(resolveRoute('/ws/MeasurementService', routes),
-    'a declared <jaxws:endpoint> SOAP service must resolve on /ws/<address>');
+    'a mapped Metro SOAP service must resolve on /ws/<address>');
   assert.equal(javaBeansDecapitalize('EFormService'), 'EFormService');
   assert.equal(javaBeansDecapitalize('OscarRequestTokenService'), 'oscarRequestTokenService');
   assert.equal(javaBeansDecapitalize('X'), 'x');
@@ -955,6 +975,52 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
   }
 });
 
+test('shouldKeepFhirSearchTermsOutOfTheAuditLog_forEveryAddressForm', () => {
+  // Rule 1317 removes the audit log parts that hold the address, headers and body. A form of the address it
+  // misses writes the names in a patient search to the log, so the empty path after the slash counts too.
+  const rule = allRules().find((entry) => entry.id === '1317');
+  assert.ok(rule, 'missing rule 1317');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from the repository WAF exclusion rule
+  const pattern = new RegExp(`^${CONTEXT}${rule.route}${TERMINATOR}`);
+  for (const resource of ['Patient', 'ServiceRequest', 'Task', 'Appointment', 'Communication', 'QuestionnaireResponse',
+    'DocumentReference', 'Practitioner', 'Organization']) {
+    for (const rest of ['', '?name=FAKE', ';x=1?name=FAKE', '/', '/?name=FAKE', '/;x=1?name=FAKE', '//?name=FAKE',
+      '/_search', '/7', '/7?_format=json', '/7/_history/1']) {
+      assert.ok(pattern.test(`${CONTEXT}fhir/r4/${resource}${rest}`), `${resource}${rest} would reach the audit log`);
+    }
+    for (const rest of ['X', 'X?name=FAKE', '-list/7', 'X/7']) {
+      assert.equal(pattern.test(`${CONTEXT}fhir/r4/${resource}${rest}`), false, `${resource}${rest} is another address`);
+    }
+  }
+  for (const other of ['fhir/r4/metadata', 'fhir/r5/Patient/7', 'x/fhir/r4/Patient/7']) {
+    assert.equal(pattern.test(`${CONTEXT}${other}`), false, `${other} is another address`);
+  }
+});
+
+test('shouldKeepNativeFormEndpointsOutOfTheAuditLog_forEveryRoute', () => {
+  const rule = allRules().find((entry) => entry.id === '1410');
+  assert.ok(rule, 'missing rule 1410');
+  assert.equal(rule.shape, 'exact');
+  const expected = ['form/native', 'form/nativeSave', 'form/nativeDraft', 'form/nativeInvoke',
+    'form/nativeWindow', 'form/nativeReport', 'form/nativeExport', 'form/nativeHistory'];
+  assert.deepEqual(expandRoutePattern(rule.route).map((entry) => entry.text).sort(), [...expected].sort());
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository WAF exclusion rule
+  const pattern = new RegExp(`^${CONTEXT}${rule.route}${TERMINATOR}`);
+  for (const route of expected) {
+    for (const suffix of ['', '?form=fake&demographic_no=7', ';jsessionid=abc']) {
+      assert.ok(pattern.test(`${CONTEXT}${route}${suffix}`), `${route}${suffix} would reach the audit log`);
+    }
+    for (const suffix of ['Extra', '/Other', '/../../admin']) {
+      assert.equal(pattern.test(`${CONTEXT}${route}${suffix}`), false, `${route}${suffix} is another address`);
+    }
+    assert.equal(pattern.test(`/other/${route}`), false);
+    assert.equal(pattern.test(`${CONTEXT}${route.toUpperCase()}`), false);
+  }
+  for (const other of ['form/nativeAsset', 'form/nativeHandlers', 'form/formname']) {
+    assert.equal(pattern.test(`${CONTEXT}${other}`), false, `${other} is not covered by rule 1410`);
+  }
+});
+
 test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
   const required = (pattern) => expandRoutePattern(pattern).filter((route) => !route.optional).map((route) => route.text);
   assert.deepEqual(required('eform/addEForm'), ['eform/addEForm']);
@@ -992,7 +1058,8 @@ test('shouldReportRuleIdAndRoute_whenAnActionIsRenamed', () => {
 test('shouldNotTreatCatchAllFilterMappings_asRouteResolution', () => {
   const real = servletPatterns();
   assert.ok(!real.includes('/*'), 'the /* catch-all must never count as a route');
-  assert.ok(real.includes('/ws/*'), 'the CXF servlet mapping /ws/* is expected in web.xml');
+  assert.ok(!real.includes('/ws/*'), 'the service mappings must be scoped to their endpoints');
+  assert.ok(real.includes('/ws/rs/*') && real.includes('/ws/services/*') && real.includes('/ws/oauth/*'));
   // The PMMFilter is mapped on /PMmodule/*; being a filter it must not make an arbitrary route resolve.
   assert.ok(!real.includes('/PMmodule/*'), 'filter mappings are not servlet mappings');
   assert.equal(resolveRoute('/PMmodule/definitelyNotARoute', loadedRoutes()), null);

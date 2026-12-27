@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
@@ -57,6 +58,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.owasp.encoder.Encode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -245,7 +248,7 @@ public final class RxShowAllergy2Action extends ActionSupport {
         result.put("checkComplete", false);
         Allergy[] allergies = new Allergy[0];
         try {
-            if (!"false".equals(CarlosProperties.getInstance().getProperty("rx.disable_allergy_warnings", "false"))) {
+            if ("true".equals(CarlosProperties.getInstance().getProperty("rx.disable_allergy_warnings", "false"))) {
                 result.put("disabled", true);
             } else {
                 String demographicNo = request.getParameter("demographicNo");
@@ -262,14 +265,12 @@ public final class RxShowAllergy2Action extends ActionSupport {
                         request.getParameter("din"));
                 boolean highestOnly = systemPreferencesDao.isReadBooleanPreference(
                         SystemPreferences.RX_PREFERENCE_KEYS.rx_show_highest_allergy_warning);
-                Allergy highest = null;
-                for (Allergy allergy : matches) {
-                    if (!highestOnly) warnings.add(allergyJson(mapper, allergy));
-                    if (highest == null || severity(allergy) > severity(highest)) highest = allergy;
-                }
-                if (highestOnly && highest != null) {
+                if (highestOnly && matches.length > 0) {
+                    Allergy highest = Collections.min(Arrays.asList(matches), AllergyAlerts.DISPLAY_ORDER);
                     warnings.add(allergyJson(mapper, highest));
                     result.put("additionalMatches", matches.length - 1);
+                } else {
+                    for (Allergy allergy : matches) warnings.add(allergyJson(mapper, allergy));
                 }
                 // An unresolved allergen is not a negative allergy check. Keep every unresolved
                 // entry even when the preference limits confirmed matches to highest severity.
@@ -281,7 +282,9 @@ public final class RxShowAllergy2Action extends ActionSupport {
             result.put("checkFailed", true);
             result.put("checkComplete", false);
             unchecked.removeAll();
-            for (Allergy allergy : allergies) unchecked.add(allergyJson(mapper, allergy));
+            for (Allergy allergy : allergies) {
+                if (AllergyAlerts.needsDrugReview(allergy)) unchecked.add(allergyJson(mapper, allergy));
+            }
         }
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
@@ -295,15 +298,6 @@ public final class RxShowAllergy2Action extends ActionSupport {
         item.put("reaction", StringUtils.trimToEmpty(allergy.getReaction()));
         item.put("severity", StringUtils.trimToEmpty(allergy.getSeverityOfReactionDesc()));
         return item;
-    }
-
-    private static int severity(Allergy allergy) {
-        try {
-            int level = Integer.parseInt(allergy.getSeverityOfReaction());
-            return level >= 1 && level <= 3 ? level : 0; // 5 means No Reaction.
-        } catch (NumberFormatException _) {
-            return 0;
-        }
     }
 
     /**

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
@@ -55,6 +56,8 @@ import java.util.Set;
  */
 final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceReader {
     static final String KEY_NOT_UNIQUE = "CDS_EXPORT_DATA_SUMMARY_ROW_IDENTITY_NOT_UNIQUE";
+    /** A form of this chart continues a visit of another patient, so nobody can say whose answers it holds. */
+    static final String OTHER_CHART = "CDS_EXPORT_DATA_SUMMARY_FORM_CONTINUES_ANOTHER_CHART";
 
     private final CdsExportDataSummaryReadDao source;
     private final CdsExportDataSummaryReadDao.Plan plan;
@@ -65,8 +68,24 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     /** Whether the table is a legacy-format laboratory report table. */
     private final boolean laboratory;
 
+    @Override
+    public ReportRevision reportRevision(int patient) {
+        return source.reportRevision(plan, patient);
+    }
+
     CdsExportDataSummaryReadDao.Plan plan() {
         return plan;
+    }
+
+    /** Capture and replay each use one complete regional plan, never a subset or union. */
+    CdsExportDataSummarySourceReader forColumns(Set<String> required) throws IOException {
+        if (columns.equals(required)) return this;
+        try {
+            return new CdsExportDataSummarySourceReader(
+                    source, CdsExportDataSummaryReadDao.plan(table(), required), categories, laboratory);
+        } catch (IllegalStateException invalid) {
+            throw new IOException("CDS_EXPORT_CAPTURE_SCHEMA_MISMATCH", invalid);
+        }
     }
 
     CdsExportDataSummarySourceReader(
@@ -155,6 +174,7 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     @Override
     public void capture(int patient, CdsExportNativeCaptureComposer.Writer output)
             throws IOException {
+        if (source.continuesAnotherChart(plan, patient)) throw new CdsExportMappingReviewException(OTHER_CHART);
         long expected = count(patient);
         if (expected < 0) throw new IOException("CDS_EXPORT_CAPTURE_COUNT_INVALID");
         int limit = Math.max(1, Math.min(256, 4096 / plan.columns().size()));

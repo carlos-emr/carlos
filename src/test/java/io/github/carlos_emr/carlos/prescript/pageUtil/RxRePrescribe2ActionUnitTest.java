@@ -398,9 +398,11 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
         assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
-        // The legacy full-text editor owns the footer. The staged card rebuilds it on save.
-        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("represcribe".equals(method)
-                ? ownSource.getSpecial() : "Take as directed\nPharmacy: dispense weekly");
+        // All three paths now load the staged card. Save rebuilds a single footer
+        // from the recorded quantity, unit and repeats without losing pharmacy notes.
+        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("Take as directed\nPharmacy: dispense weekly");
+        assertThat(ownSource.getSpecial()).isEqualTo("SOURCE DRUG\nTake as directed\nPharmacy: dispense weekly\nQty:"
+                + quantity + " " + unit + " Repeats:2");
         assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }
@@ -1275,9 +1277,14 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         io.github.carlos_emr.carlos.commn.model.Drug longTerm = new io.github.carlos_emr.carlos.commn.model.Drug();
         longTerm.setId(42);
         longTerm.setLongTerm(true);
+        source.setLongTerm(true);
+        var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+        stopped.setId(43);
+        stopped.setLongTerm(true);
+        stopped.setRxStatus("Suspended");
         io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager caseManagementManager =
                 mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(longTerm));
+        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, longTerm));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
@@ -1306,6 +1313,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
 
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription staged = bean.getStashItem(bean.getStashSize() - 1);
+        if ("legacy".equals(mode)) assertThat(staged.getSpecial()).isEqualTo("Take 1 daily");
         assertThat(staged.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(staged.getUnitName()).isEqualTo(expectedUnit);
     }

@@ -11,21 +11,20 @@ import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Real CXF reader/writer dispatch, including no-header requests immediately after a profiled request. */
+/** Real Jersey reader/writer dispatch, including no-header requests immediately after a profiled request. */
 @Tag("integration")
 @Tag("xml")
 class XmlWireProfileIntegrationTest {
-    private static final String ADDRESS = "local://xml-wire-profiles";
-    private static Bus bus;
-    private static Server server;
+    private static final String ADDRESS = "http://localhost/xml-wire-profiles";
+    private static RestServlet server;
 
     @XmlRootElement(name = "value")
     @XmlAccessorType(XmlAccessType.FIELD)
@@ -82,33 +81,21 @@ class XmlWireProfileIntegrationTest {
     }
 
     @BeforeAll
-    static void start() {
-        bus = BusFactory.newInstance().createBus();
-        bus.getInInterceptors().add(new XmlProfileInInterceptor());
-        bus.getOutInterceptors().add(new XmlProfileOutInterceptor());
-        bus.getOutFaultInterceptors().add(new XmlProfileOutInterceptor());
-        var provider = new io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider();
-        var factory = new JAXRSServerFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(ADDRESS);
-        factory.setResourceClasses(Resource.class);
-        factory.setProviders(List.of(provider));
-        server = factory.create();
+    static void start() throws Exception {
+        server = new RestServlet(new RestApplication(List.of(new Resource()),
+                List.of(new io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider()), List.of()));
+        server.init(new MockServletConfig());
     }
 
     @AfterAll
     static void stop() {
         if (server != null) server.destroy();
-        if (bus != null) bus.shutdown(true);
     }
 
     private record Result(int status, String body, String profile, String vary) {}
 
     private static Result call(String profile, String input) {
-        var factory = new JAXRSClientFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(ADDRESS);
-        var client = factory.createWebClient();
+        var client = RestTestClient.local(ADDRESS, server, new MockHttpServletRequest(), List.of());
         try {
             client.path("/xml").accept("application/xml");
             if (profile != null) client.header(XmlWireProfile.HEADER, profile);
@@ -118,6 +105,16 @@ class XmlWireProfileIntegrationTest {
             }
         } finally {
             client.close();
+        }
+    }
+
+    @Test
+    void shouldAcceptXmlExtension_withoutExplicitAcceptHeader() {
+        try (var client = RestTestClient.local(ADDRESS, server, new MockHttpServletRequest(), List.of());
+             var response = client.path("/xml.xml").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getMediaType().getSubtype()).isEqualTo("xml");
+            assertThat(response.readEntity(String.class)).contains("<code>A</code>");
         }
     }
 

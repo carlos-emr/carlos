@@ -13,7 +13,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import org.apache.cxf.message.Message;
+import jakarta.xml.ws.handler.MessageContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,11 +35,11 @@ class ScheduleSyncEndpointTest extends CarlosSoapTestBase {
     }
     private ScheduleWs client(Map<String,List<String>> headers) {
         var proxy = createClient(ScheduleWs.class);
-        ((BindingProvider)proxy).getRequestContext().put(Message.PROTOCOL_HEADERS,headers); return proxy;
+        ((BindingProvider)proxy).getRequestContext().put(MessageContext.HTTP_REQUEST_HEADERS,headers); return proxy;
     }
     @SuppressWarnings("unchecked")
     private Map<String,List<String>> headers(ScheduleWs proxy) {
-        return (Map<String,List<String>>) ((BindingProvider)proxy).getResponseContext().get(Message.PROTOCOL_HEADERS);
+        return (Map<String,List<String>>) ((BindingProvider)proxy).getResponseContext().get(MessageContext.HTTP_RESPONSE_HEADERS);
     }
     @Test void shouldContinueWithinTheSameSecond_acrossRealSoapRequests_withoutChangingTheWsdlBody() {
         when(schedules.getAppointmentUpdatedPage(any(),eq(new Date(0)),eq(Integer.MAX_VALUE),eq(1)))

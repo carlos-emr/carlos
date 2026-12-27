@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/Growth0To36FormService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 53,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "94184ad92a5f7b80b4bf9d145750b5bd275f0c19"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 55,
+    "sourceBlob": "60a2d31b3c7beb18a80d228b33ba5aa3d98d8432"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

@@ -73,7 +73,7 @@ import static org.mockito.Mockito.when;
  * Unit tests for {@link EFormService}.
  *
  * <p>Tests eForm load, save, and update business logic using a testable subclass
- * that overrides {@code getLoggedInInfo()} to avoid requiring the CXF HTTP request
+ * that overrides {@code getLoggedInInfo()} to avoid requiring the servlet request
  * context at test time. Dependencies are injected via reflection.</p>
  *
  * @since 2026-03-14
@@ -96,7 +96,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
     private MockedStatic<CarlosProperties> oscarPropertiesMock;
 
     /**
-     * Testable subclass that overrides getLoggedInInfo() to bypass CXF context.
+     * Testable subclass that overrides getLoggedInInfo() to bypass the servlet request context.
      */
     private EFormService service;
 
@@ -279,10 +279,10 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         saved.setCurrent(true);
         when(instances.create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null)).thenReturn(saved);
 
-        try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+        try (var chain = mockStatic(RestRequestContext.class)) {
             if (hasMessage) {
-                chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage)
-                        .thenReturn(new org.apache.cxf.message.MessageImpl());
+                chain.when(RestRequestContext::current)
+                        .thenReturn(new org.springframework.mock.web.MockHttpServletRequest());
             }
             EFormInstanceTo1 result = service.createEFormInstance(input).getBody();
 
@@ -302,16 +302,14 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/carlos/ws/rs/eform/instance");
         request.setContextPath("/carlos");
         request.setAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED, false);
-        var message = new org.apache.cxf.message.MessageImpl();
-        message.put(org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST, request);
         var grantedScopes = new java.util.HashSet<>(
                 io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.EFORM_CHART_WRITE_SCOPES);
         grantedScopes.remove("consultation.write");
         when(instances.create(loggedInInfo, 7, 123, null, null, "/carlos", grantedScopes))
                 .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
 
-        try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        try (var chain = mockStatic(RestRequestContext.class)) {
+            chain.when(RestRequestContext::current).thenReturn(request);
             WebApplicationException denied = assertThrows(WebApplicationException.class, () -> service.createEFormInstance(input));
             assertThat(denied.getResponse().getStatus()).isEqualTo(403);
         }

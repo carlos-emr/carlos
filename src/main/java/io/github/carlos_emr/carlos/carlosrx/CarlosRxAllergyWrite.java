@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -101,6 +102,8 @@ public final class CarlosRxAllergyWrite {
         for (String child : merges.getTail(primary)) additional.add(Integer.valueOf(child));
         additional.remove(owner);
         additional.removeAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(owner));
+        // The DAO already applied the display order for the owner's entire result.
+        if (additional.isEmpty()) return visible;
         var entries = new ArrayList<>(Arrays.asList(visible));
         for (int chart : additional) {
             RxRequestedPatientAccess.requirePatient(SpringUtils.getBean(SecurityInfoManager.class),
@@ -109,6 +112,8 @@ public final class CarlosRxAllergyWrite {
             (includeArchived ? dao.findAllergies(chart) : dao.findActiveAllergies(chart)).stream()
                     .filter(entry -> entry.getDemographicNo() == chart).forEach(entries::add);
         }
+        // Each DAO result is ordered separately. Re-establish that order across the whole chart.
+        entries.sort(AllergyAlerts.DISPLAY_ORDER);
         return entries.toArray(Allergy[]::new);
     }
 }

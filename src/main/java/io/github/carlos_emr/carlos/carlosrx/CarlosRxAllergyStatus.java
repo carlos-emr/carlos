@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.carlosrx;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import org.apache.commons.lang3.StringUtils;
 
 /** Current chart entries relevant to recording no known drug allergies (NKDA). */
@@ -46,14 +47,11 @@ public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAl
 
     /** The legacy chooser stored the abbreviation, while the chart stored the full label. */
     public static boolean isNkdaLabel(String name) {
-        String label = StringUtils.normalizeSpace(name);
-        return "No Known Drug Allergies".equalsIgnoreCase(label) || "NKDA".equalsIgnoreCase(label);
+        return AllergyAlerts.isNkdaLabel(name);
     }
 
     public static boolean isNkda(Allergy entry) {
-        return Integer.valueOf(0).equals(entry.getTypeCode())
-                && isNkdaLabel(entry.getDescription())
-                && StringUtils.isBlank(entry.getAtc()) && StringUtils.isBlank(entry.getRegionalIdentifier());
+        return AllergyAlerts.isNoKnownDrugAllergies(entry);
     }
 
     private static boolean isDrug(Allergy entry) {

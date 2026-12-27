@@ -52,9 +52,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmBCAR2020Record" %>
@@ -72,7 +70,11 @@
     int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
     int formId = Integer.parseInt(request.getParameter("formId"));
     String provNo = (String) session.getAttribute("user");
-    String providerNo = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : loggedInInfo.getLoggedInProviderNo();
+    String providerNo = loggedInInfo.getLoggedInProviderNo();
+    UserProperty preference = SpringUtils.getBean(UserPropertyDAO.class)
+            .getProp(providerNo, UserProperty.CONSULTATION_REQ_PASTE_FMT);
+    String pasteFormat = preference == null ? null : preference.getValue();
+    request.setAttribute("clinicalSingleLine", pasteFormat == null || "single".equalsIgnoreCase(pasteFormat));
     String appointment = request.getParameter("appointmentNo") != null ? request.getParameter("appointmentNo") : "";
 
     FrmBCAR2020Record rec = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(formClass);
@@ -92,9 +94,8 @@
                 src="<%=request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-                type="text/javascript"></script>
+        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
+        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" type="text/javascript"></script>
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
         <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
@@ -126,7 +127,7 @@
                     var data = new Object();
                     var target = "#" + this.id.split("|")[1];
                     data.method = this.id.split("|")[0];
-                    data.demographicNo = <%= demoNo %>;
+                    data.demographicNo = document.getElementById('demographicNo').value;
                     getClinicalData(data, target)
                 });
 
@@ -168,110 +169,44 @@
             }
 
             function getClinicalData(data, target) {
+                const field = $(target)[0];
+                const expected = data.issueType || data.method.slice('fetch'.length);
+                const unavailable = () => window.alert('Chart information could not be imported. Check your access and try again.');
                 $.ajax({
                     method: "POST",
                     url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData",
                     data: data,
                     dataType: 'JSON',
-                    success: function (data) {
-                        var currentVal = $(target).val();
-                        $(target).val(currentVal + (currentVal === "" || currentVal.charAt(currentVal.length - 1) === "\n" ? "" : "\n") + data.note);
+                    timeout: 60000,
+                    error: unavailable,
+                    success: function (result) {
+                        if (!field || field.disabled || field.readOnly || !result || result.noteType !== expected ||
+                                typeof result.note !== 'string') return unavailable();
+                        let note = result.note.replace(/\r\n?/g, '\n');
+                        if (!note.trim()) return window.alert('No matching chart information was found.');
+                        if (data.issueType && document.getElementById('demographicNo').dataset.singleLine === 'true')
+                            note = note.replace(/[ \n]+/g, ' ').replace(/^ /, '');
+                        const existing = field.value;
+                        const separator = existing && !existing.endsWith('\n') ? '\n' : '';
+                        const combined = existing + separator + note;
+                        // A standard form POST transmits textarea line breaks as CRLF.
+                        if (new TextEncoder().encode(combined.replace(/\n/g, '\r\n')).length > 65535)
+                            return window.alert('The chart text would exceed the field size. No changes were made.');
+                        field.value = combined;
+                        $(field).trigger('change');
+                        field.scrollTop = field.scrollHeight;
+                        field.focus();
                     }
                 });
             }
 
-            function importFromEnct(reqInfo, txtArea) {
-                var info = "";
-                <%
-                    String value = ""; 
-                    String demoNoStr = String.valueOf(demoNo);
-                    CaseManagementManager cmgmtMgr = (CaseManagementManager)SpringUtils.getBean(CaseManagementManager.class);
-                    
-                    UserPropertyDAO userPropertyDAO = (UserPropertyDAO)SpringUtils.getBean(UserPropertyDAO.class);
-                    UserProperty fmtProperty = userPropertyDAO.getProp(providerNo, UserProperty.CONSULTATION_REQ_PASTE_FMT);
-                    String pasteFmt = fmtProperty != null?fmtProperty.getValue():null;
-                %>
-                switch (reqInfo) {
-                    case "MedicalHistory":
-                    <%
-                        value = cmgmtMgr.listNotes("MedHistory", providerNo, demoNoStr);
-
-                        if (pasteFmt == null || pasteFmt.equalsIgnoreCase("single"))
-                        {
-                            value = StringUtils.lineBreaks(value);
-                        }
-
-                        out.println("info = '" + SafeEncode.forJavaScript(value) + "'");
-                    %>
-                        break;
-                    case "ongoingConcerns":
-                    <%
-                        value = cmgmtMgr.listNotes("Concerns", providerNo, demoNoStr);
-
-                        if (pasteFmt == null || pasteFmt.equalsIgnoreCase("single"))
-                        {
-                            value = StringUtils.lineBreaks(value);
-                        }
-
-                        out.println("info = '" + SafeEncode.forJavaScript(value) + "'");
-                    %>
-                        break;
-                    case "FamilyHistory":
-                    <%
-                        value = cmgmtMgr.listNotes("FamHistory", providerNo, demoNoStr);
-
-                        if (pasteFmt == null || pasteFmt.equalsIgnoreCase("single"))
-                        {
-                            value = StringUtils.lineBreaks(value);
-                        }
-
-                        out.println("info = '" + SafeEncode.forJavaScript(value) + "'");
-                    %>
-                        break;
-                    case "SocialHistory":
-                    <%
-                        value = cmgmtMgr.listNotes("SocHistory", providerNo, demoNoStr);
-
-                        if (pasteFmt == null || pasteFmt.equalsIgnoreCase("single"))
-                        {
-                            value = StringUtils.lineBreaks(value);
-                        }
-
-                        out.println("info = '" + SafeEncode.forJavaScript(value) + "'");
-                    %>
-                        break;
-                    case "OtherMeds":
-                    <%
-                        value = cmgmtMgr.listNotes("OMeds", providerNo, demoNoStr);
-
-                        if (pasteFmt == null || pasteFmt.equalsIgnoreCase("single"))
-                        {
-                            value = StringUtils.lineBreaks(value);
-                        }
-
-                        out.println("info = '" + SafeEncode.forJavaScript(value) + "'");
-                    %>
-                        break;
-                    case "Reminders":
-                    <%
-                        value = cmgmtMgr.listNotes("Reminders", providerNo, demoNoStr);
-
-                        if (pasteFmt == null || pasteFmt.equalsIgnoreCase("single"))
-                        {
-                            value = StringUtils.lineBreaks(value);
-                        }
-
-                        out.println("info = '" + SafeEncode.forJavaScript(value) + "'");
-                    %>
-                        break;
-                }
-
-                if (txtArea.value.length > 0 && txtArea.value.charAt(txtArea.value.length - 1) !== "\n" && info.length > 0)
-                    txtArea.value += '\n';
-
-                txtArea.value += info;
-                txtArea.scrollTop = txtArea.scrollHeight;
-                txtArea.focus();
+            function importFromEnct(section, field) {
+                const sections = {
+                    MedicalHistory: 'MEDHISTORY', ongoingConcerns: 'CONCERNS', FamilyHistory: 'FAMHISTORY',
+                    SocialHistory: 'SOCHISTORY', OtherMeds: 'OMEDS', Reminders: 'REMINDERS'
+                };
+                getClinicalData({method: 'fetchIssueNote', issueType: sections[section],
+                    demographicNo: document.getElementById('demographicNo').value}, field);
             }
         </script>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
@@ -282,7 +217,7 @@
     <div id="maincontent">
         <div id="content_bar" class="innertube">
             <form action="${pageContext.request.contextPath}/form/BCAR2020" method="post">
-                <input type="hidden" id="demographicNo" name="demographicNo" value="<%=demoNo%>"/>
+                <input type="hidden" id="demographicNo" name="demographicNo" data-single-line="${clinicalSingleLine}" value="<%=demoNo%>"/>
                 <input type="hidden" id="formId" name="formId" value="<%=formId%>"/>
                 <input type="hidden" name="provider_no" value=<carlos:encode value='<%= providerNo %>' context="htmlUnquotedAttribute"/>/>
                 <input type="hidden" id="user" name="provNo" value=<%=provNo%>/>

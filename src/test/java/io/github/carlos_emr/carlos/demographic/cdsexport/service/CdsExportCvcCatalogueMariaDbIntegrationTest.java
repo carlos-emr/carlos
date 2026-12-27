@@ -31,7 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.context.annotation.*;
@@ -53,7 +53,7 @@ class CdsExportCvcCatalogueMariaDbIntegrationTest {
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {}
 
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -76,7 +76,7 @@ class CdsExportCvcCatalogueMariaDbIntegrationTest {
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?")
                 || !"true".equals(properties.getProperty("ownedDisposableDatabase")))
             throw new IllegalArgumentException("Owned CDS database required");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(properties.getProperty("jdbcUrl"));
         source.setUsername(properties.getProperty("jdbcUser"));

@@ -453,3 +453,25 @@ test('install tags followed Rx links and form submissions with the page patient'
     assert.equal(appended[0].name, 'demographicNo');
     assert.equal(appended[0].value, '1001');
 });
+
+test('drug chooser only stages in an open Rx window for the original patient', () => {
+    const chooser = require('node:fs').readFileSync(
+        path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp'), 'utf8');
+    const callback = chooser.slice(chooser.indexOf('function matchesDrugEditor('), chooser.indexOf('function popupDrugOfChoice('))
+        .replace('${carlos:forJavaScript(ctx)}', '/clinic');
+    const calls = [];
+    const window = {RxPatientContext: context.create('1001'), close: () => calls.push('closed')};
+    const select = require('node:vm').runInNewContext(callback + '\nsetDrugRx2',
+        {window, alert: () => calls.push('refused')});
+    const opener = {RxPatientContext: context.create('1001'), document: {
+        getElementById: id => id === 'drugForm' ? {getAttribute: () => '/clinic/rx/searchDrug'} : null
+    }, setSearchedDrug: (...args) => calls.push(args)};
+    for (window.opener of [null, {...opener, closed: true}, {...opener, RxPatientContext: context.create('1002')},
+        {get RxPatientContext() { throw new Error('different origin'); }}]) {
+        select('5', 'Synthetic drug');
+        assert.deepEqual(calls.splice(0), ['refused']);
+    }
+    window.opener = opener;
+    select('5', 'Synthetic drug');
+    assert.deepEqual(calls, [['5', 'Synthetic drug'], 'closed']);
+});

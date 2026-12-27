@@ -1,4 +1,4 @@
-OSCAR 19 -> CARLOS migration preflight (experimental)  [manifest o19map-11+88fa160d]
+OSCAR 19 -> CARLOS migration preflight (experimental)  [manifest o19map-13+11e82b0d]
 ========================================================================
 
 [BLOCKER] no enabled Facility row
@@ -44,6 +44,10 @@ OSCAR 19 -> CARLOS migration preflight (experimental)  [manifest o19map-11+88fa1
 
 ------------------------------------------------------------------------
 VERDICT: no-go
+needs correction first — no --accept clears:
+  - no enabled Facility row
+  - the clinic table is empty
+  - oscar.properties not provided
 
 NOT MEASURED HERE — a 'go' is silent about these, not a clearance of them:
   - column-level checks could not run without a CARLOS schema to compare against

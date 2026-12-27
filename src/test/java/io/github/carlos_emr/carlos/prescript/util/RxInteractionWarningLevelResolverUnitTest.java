@@ -91,7 +91,7 @@ class RxInteractionWarningLevelResolverUnitTest {
     @DisplayName("should show every interaction when nothing is configured")
     void shouldResolveNotSpecified_whenNoScopeSetsALevel() {
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.NOT_SPECIFIED);
-        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isNull();
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("clinic");
     }
 
     @Test
@@ -124,6 +124,17 @@ class RxInteractionWarningLevelResolverUnitTest {
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.LOW);
         assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("patient");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0,clinic", "4,0,prescriber", "4,4,patient", "invalid,invalid,clinic"})
+    void shouldIdentifyTheWinningSetting_evenWhenLevelsMatch(String provider, String patient, String source) {
+        clinicLevel(RxInteractionWarningLevelResolver.NONE);
+        providerLevel(provider);
+        patientLevel(patient);
+
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT))
+                .isEqualTo(new RxInteractionWarningLevelResolver.Setting(RxInteractionWarningLevelResolver.NONE, source));
     }
 
     @Test

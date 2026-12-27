@@ -255,14 +255,14 @@ async function checkCarlosRxAllergySave(context) {
   const web = path.join(__dirname, '../src/main/webapp');
   const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
   const probe = jsp.slice(jsp.indexOf('function checkAllergy('), jsp.indexOf('function checkIfInactive('));
-  const wiring = jsp.slice(jsp.indexOf('const {afterChecks: afterRxChecks'), jsp.indexOf('// Nothing staged:'));
+  const wiring = jsp.slice(jsp.indexOf('const rxSaveForm ='), jsp.indexOf('// Nothing staged:'));
   const page = await context.newPage();
   try {
     await page.setContent(`<form id="drugForm"><output id="rxSaveStatus"></output>
-      <table id="alleg_tbl_7"><tr><td><div id="alleg_7"></div></td></tr></table>
-      <table id="alleg_tbl_8"><tr><td><div id="alleg_8"></div></td></tr></table></form>`);
+      <table id="alleg_tbl_7" data-rx-allergy="7" data-atc="J01CA04" data-din="01234567"><tr><td><div id="alleg_7"></div></td></tr></table>
+      <table id="alleg_tbl_8" data-rx-allergy="8" data-atc="A01AB01" data-din="07654321"><tr><td><div id="alleg_8"></div></td></tr></table></form>`);
     for (const file of ['allergy-alerts.js', 'rx-save-checks.js']) {
-      await page.addScriptTag({ path: path.join(web, 'carlosrx/js', file) });
+      await page.addScriptTag({ path: path.join(web, 'share/javascript', file) });
     }
     await page.addScriptTag({ content: `const ctx = '/clinic'; ${probe.replace('<%=demoNo%>', '42')} ${wiring}` });
     const result = await page.evaluate(async () => {
@@ -278,15 +278,18 @@ async function checkCarlosRxAllergySave(context) {
       checkAllergy(8, 'A01AB01', '07654321');
       answer(requests[0], []);
       save();
-      if (requests.length !== 3) throw Error('Save must recheck only the settled allergy result');
+      if (requests.length !== 4) throw Error('Save must supersede both staging probes');
       const payload = new URLSearchParams(requests[2].postBody);
       answer(requests[2], [match]);
       answer(requests[1], []);
       await Promise.resolve();
+      if (document.getElementById('rxSaveStatus').dataset.state !== 'waiting') throw Error('Stale probe released Save');
+      answer(requests[3], []);
+      await Promise.resolve();
       const stopped = saves === 0 && document.getElementById('rxSaveStatus').dataset.state === 'review';
       save();
-      answer(requests[3], [match]);
-      answer(requests[4], []);
+      answer(requests[4], [match]);
+      answer(requests[5], []);
       await Promise.resolve();
       // A delayed callback from the first check must not clear the new alert.
       answer(requests[0], []);
@@ -294,13 +297,13 @@ async function checkCarlosRxAllergySave(context) {
       save();
       window.dispatchEvent(new Event('blur'));
       save();
-      if (requests.length !== 9) throw Error('Returning to Rx must refresh both pending allergy checks');
-      answer(requests[5], []);
+      if (requests.length !== 10) throw Error('Returning to Rx must refresh both pending allergy checks');
       answer(requests[6], []);
+      answer(requests[7], []);
       await Promise.resolve();
       if (saves !== 1) throw Error('Results from before switching windows must not resume Save');
-      answer(requests[7], []);
-      answer(requests[8], [match]);
+      answer(requests[8], []);
+      answer(requests[9], [match]);
       await Promise.resolve();
       if (saves !== 1 || !document.getElementById('alleg_8').textContent.includes('PENICILLINS')) {
         throw Error('A new warning in the other window must stop Save');
@@ -528,13 +531,36 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     // prescribe.jsp as the drug lands in the stash. Wait on the response so the
     // assertion below is not racing the fetch.
     cancellation.throwIfCancelled();
-    const [allergyDataResponse] = await Promise.all([
-      rxPage.waitForResponse(
-        (r) => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST',
-        { timeout: 60000 },
-      ),
-      drugItems.first().click(),
-    ]);
+    // Hold the answer while Save is pressed. A failed check must never write
+    // a prescription just to demonstrate that the warning arrived too late.
+    const savePosts = [];
+    await rxPage.route('**/rx/WriteScript?parameterValue=updateSaveAllDrugs*', route => {
+      savePosts.push(route.request().method());
+      return route.abort();
+    });
+    let releaseCheck;
+    const held = new Promise(resolve => { releaseCheck = resolve; });
+    await rxPage.route(url => url.pathname.endsWith('/rx/showAllergy'), async route => {
+      const answer = await route.fetch();
+      await held;
+      await route.fulfill({response: answer});
+    }, {times: 2}); // Staging and the fresh Save check.
+    const allergyReply = rxPage.waitForResponse(
+      r => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST', {timeout: 60000});
+    try {
+      await drugItems.first().click();
+      await rxPage.locator('[data-rx-allergy][data-check-status="pending"]').first().waitFor();
+      await rxPage.locator('#saveOnlyButton').click();
+      await rxPage.locator('#rxSaveStatus[data-state="waiting"]').waitFor();
+      assert(savePosts.length === 0, 'Save sent a request during the allergy check');
+    } finally {
+      releaseCheck();
+    }
+    const allergyDataResponse = await allergyReply;
+    await rxPage.locator('#rxSaveStatus[data-state="review"]').waitFor();
+    assert(savePosts.length === 0, 'Save did not pause for the new allergy warning');
+    assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${demographicNo}`) === '0',
+      'An allergy warning arrived after the prescription had been saved');
     assert(
       allergyDataResponse.status() < 400,
       `The allergy probe returned HTTP ${allergyDataResponse.status()}`,
@@ -554,10 +580,12 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
         `Prescribing "${drugTerm}" did not return a confirmed match for this run's free-text ${customAllergen} allergy`);
     }
 
-    const alertTable = rxPage.locator("table[id^='alleg_tbl_']").first();
+    const alertTable = rxPage.locator("[data-rx-allergy]").first();
     await alertTable.waitFor({ state: 'visible', timeout: 20000 });
     await alertTable.getByText(freeTextReaction, {exact:false}).waitFor({state:'visible'});
     const alertText = (await alertTable.innerText()).trim();
+    const displayed = (expectUnchecked ? payload.unchecked : payload.results).find(item => item.reaction === freeTextReaction);
+    assert(alertText.includes('Severity: ' + displayed.severity), 'The card must name the recorded allergy severity');
     if (expectUnchecked) assert(alertText.includes('Not checked:'), 'unresolved allergy is not visibly distinguished from a confirmed match');
     assert(
       /allergy/i.test(alertText) && alertText.toUpperCase().includes(customAllergen.toUpperCase()),
@@ -638,7 +666,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
           + 'returned; contents withheld because they carry the patient\'s own reactions).',
       );
 
-      const typedAlertTable = typedRxPage.locator("table[id^='alleg_tbl_']").first();
+      const typedAlertTable = typedRxPage.locator("[data-rx-allergy]").first();
       await typedAlertTable.waitFor({ state: 'visible', timeout: 20000 });
       await screenshot(typedRxPage, config.screenshotDir, 'allergy-rx-alert-typed');
       await typedRxPage.close();

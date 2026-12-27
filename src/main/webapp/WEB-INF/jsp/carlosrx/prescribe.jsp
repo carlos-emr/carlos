@@ -323,7 +323,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     </div>
     <% } %>
     <div class="rx-alerts" aria-live="polite">
-        <table role="presentation" id="alleg_tbl_${rxRowId}" style="display:none"><tr><td><div id="alleg_${rxRowId}"></div></td></tr></table>
+        <table role="presentation" id="alleg_tbl_${rxRowId}" style="display:none"
+               data-rx-allergy="${rxRowId}"
+               data-atc="<carlos:encode value='<%= rx.getAtcCode() %>' context="htmlAttribute"/>"
+               data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"><tr><td><div id="alleg_${rxRowId}"></div></td></tr></table>
         <span id="major_${rxRowId}" data-rx-interaction="major" style="display:none;background-color:#b71c1c;color:#fff;font-weight:bold;padding:0 4px;"></span>
         <span
             id="moderate_${rxRowId}" data-rx-interaction="moderate" style="display:none;background-color:#ffb74d;color:#000;padding:0 4px;"></span>

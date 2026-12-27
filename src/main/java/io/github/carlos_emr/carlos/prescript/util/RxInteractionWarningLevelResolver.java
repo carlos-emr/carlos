@@ -92,12 +92,21 @@ public class RxInteractionWarningLevelResolver {
         return resolveWithSource(loggedInInfo, demographicNo).level();
     }
 
-    /** The effective preference and its source, or null for the default with no preference. */
-    public record Resolution(int level, String source) {}
+    /** The effective level and the setting that selected it, read together for the Rx page. */
+    public record Setting(int level, String source) {
+    }
 
-    /** Resolves the threshold and the scope that set it in the same read of the preferences. */
-    public Resolution resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
-        Resolution selected = new Resolution(NOT_SPECIFIED, null);
+    /**
+     * Resolves the patient override first, then the prescriber preference, then the clinic default.
+     * {@link #NOT_SPECIFIED} falls through to the next scope. The source is {@code patient},
+     * {@code prescriber} or {@code clinic}, including clinic when no level is configured.
+     *
+     * @param loggedInInfo the prescribing user's session
+     * @param demographicNo the patient whose override to read
+     * @return the effective level and its source, or clinic with {@link #NOT_SPECIFIED} if none is set
+     */
+    public Setting resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
+        int level = NOT_SPECIFIED;
         SystemPreferencesDao prefs = this.systemPreferencesDao;
         if (prefs == null) {
             try {
@@ -110,23 +119,22 @@ public class RxInteractionWarningLevelResolver {
             int clinicLevel = prefs.getReadIntPreference(
                     SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level,
                     NOT_SPECIFIED, NOT_SPECIFIED, NONE);
-            if (isLevel(clinicLevel) && clinicLevel > NOT_SPECIFIED) {
-                selected = new Resolution(clinicLevel, "clinic");
+            if (isLevel(clinicLevel)) {
+                level = clinicLevel;
             }
         }
 
         UserProperty providerSetting = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), PROPERTY_NAME);
         int providerLevel = parse(providerSetting == null ? null : providerSetting.getValue());
-        if (providerLevel > NOT_SPECIFIED) {
-            selected = new Resolution(providerLevel, "prescriber");
-        }
-
         DemographicExt patientSetting = demographicExtDao.getLatestDemographicExt(demographicNo, PROPERTY_NAME);
         int patientLevel = parse(patientSetting == null ? null : patientSetting.getValue());
         if (patientLevel > NOT_SPECIFIED) {
-            selected = new Resolution(patientLevel, "patient");
+            return new Setting(patientLevel, "patient");
         }
-        return selected;
+        if (providerLevel > NOT_SPECIFIED) {
+            return new Setting(providerLevel, "prescriber");
+        }
+        return new Setting(level, "clinic");
     }
 
     /**

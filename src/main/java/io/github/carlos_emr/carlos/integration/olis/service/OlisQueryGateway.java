@@ -48,7 +48,7 @@ import java.util.UUID;
 /**
  * Unified dual-transport OntarioMD OLIS gateway facade routing clinician-initiated patient queries
  * over Transport A (FHIR R4 via {@link OlisFhirQueryClient} / {@code OneAccessGatewayClient}) and
- * HL7 v2.5.1 ({@code R01.32}) clinician and polling queries over Transport B (Apache CXF 4.1.9 +
+ * HL7 v2.5.1 ({@code R01.32}) clinician and polling queries over Transport B (Metro +
  * WSS4J SOAP 1.1 / mTLS via {@link OlisSoapTransport}).
  *
  * <p>Every dispatched query is guarded by {@link OlisFeatureAvailability}, enforces RBAC
@@ -81,7 +81,7 @@ public class OlisQueryGateway {
      * @param credentialVaultService     OlisCredentialVaultService encrypted vault service
      * @param fhirQueryClient            OlisFhirQueryClient Transport A FHIR R4 client
      * @param hl7QueryBuilder            OlisHl7QueryBuilder HL7 v2.5.1 R01.32 message builder
-     * @param soapTransport              OlisSoapTransport Transport B CXF SOAP client
+     * @param soapTransport              OlisSoapTransport Transport B Metro SOAP client
      * @param auditLogService            OlisAuditLogService REQUIRES_NEW audit logger
      * @param consentOverrideCoordinator OlisConsentOverrideCoordinator consent override auditor
      * @param securityInfoManager        SecurityInfoManager RBAC privilege evaluator

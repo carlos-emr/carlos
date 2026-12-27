@@ -32,7 +32,8 @@ import io.github.carlos_emr.carlos.webserv.rest.MeasurementService;
 import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
 import java.util.HashSet;
 import java.util.List;
-import org.apache.cxf.jaxws.support.JaxWsServiceFactoryBean;
+import com.sun.xml.ws.api.databinding.DatabindingConfig;
+import com.sun.xml.ws.model.RuntimeModeler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -115,20 +116,13 @@ class CdsEndpointProjectionInjectionUnitTest {
     @Test
     void shouldExcludeInfrastructureSetters_fromActualSoapOperationModels() {
         for (Class<?> endpoint : List.of(AllergyWs.class, MeasurementWs.class)) {
-            var bus = new org.apache.cxf.bus.extension.ExtensionManagerBus();
-            try {
-                var factory = new JaxWsServiceFactoryBean();
-                factory.setBus(bus);
-                factory.setServiceClass(endpoint);
-                var service = factory.create();
-                var operations =
-                        service.getServiceInfos().getFirst().getInterface().getOperations().stream()
-                                .map(operation -> operation.getName().getLocalPart())
-                                .toList();
-                assertThat(operations).isNotEmpty().doesNotContain("setCdsLegacyProjectionService");
-            } finally {
-                bus.shutdown(true);
-            }
+            var config = new DatabindingConfig();
+            config.setEndpointClass(endpoint);
+            var model = new RuntimeModeler(config).buildRuntimeModel();
+            var operations = model.getJavaMethods().stream()
+                    .map(method -> method.getOperationName()).toList();
+            assertThat(operations).isNotEmpty().doesNotContain("setCdsLegacyProjectionService");
+
         }
     }
 

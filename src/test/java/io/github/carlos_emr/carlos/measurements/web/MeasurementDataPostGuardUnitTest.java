@@ -84,7 +84,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "17"); addRequestParameter("dateObserved", "2026-09-30");
         addRequestParameter("type", "WT"); addRequestParameter("value", "5.5"); addRequestParameter("instruction", "kg");
         withAction(action -> {
-            assertThat(action.execute()).isNull(); assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(action.execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
             ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class); verify(measurements).persist(saved.capture());
             assertThat(saved.getValue().getDemographicId()).isEqualTo(123); assertThat(saved.getValue().getAppointmentNo()).isEqualTo(17);

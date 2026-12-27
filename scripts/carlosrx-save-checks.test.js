@@ -8,7 +8,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const web = path.join(__dirname, '../src/main/webapp');
-const gate = fs.readFileSync(path.join(web, 'carlosrx/js/rx-save-checks.js'), 'utf8');
+const gate = fs.readFileSync(path.join(web, 'share/javascript/rx-save-checks.js'), 'utf8');
 const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
 const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
 
@@ -84,7 +84,7 @@ function startSave({settled = false} = {}) {
         {id: 'longTermY_1', checked: false}
     ];
     const check = {dataset: {checkStatus: settled ? 'checked' : 'pending'}};
-    let blur, now = 0;
+    let blur;
     const form = {
         ownerDocument: {
             getElementById: id => id === 'Calcs' ? pharmacy : null,
@@ -95,7 +95,8 @@ function startSave({settled = false} = {}) {
             if (selector === '[data-check-status="pending"]') {
                 return check.dataset.checkStatus === 'pending' ? [check] : [];
             }
-            if (selector.includes('textarea')) return fields;
+            if (selector === '[data-rx-allergy]') return [];
+            if (selector.includes('textarea')) return fields.filter(field => !field.name);
             if (selector.includes('interactingDrugErrorMsg')) return [check];
             throw new Error(selector);
         },
@@ -104,7 +105,10 @@ function startSave({settled = false} = {}) {
     let onChange, timeout, saves = 0, refreshes = 0;
     const context = {
         window: {},
-        Date: {now: () => now},
+        URLSearchParams,
+        FormData: class {
+            constructor() { return fields.filter(field => field.name).map(field => [field.name, field.value]); }
+        },
         MutationObserver: class {
             constructor(callback) { onChange = callback; }
             observe() {}
@@ -114,25 +118,26 @@ function startSave({settled = false} = {}) {
         clearTimeout() { timeout = null; }
     };
     vm.runInNewContext(gate, context);
-    const {afterChecks, change} = context.window.RxSaveChecks.create(form, notice, () => {
+    const afterChecks = context.window.RxSaveChecks.create(form, notice, () => {
         refreshes++;
         check.dataset.checkStatus = 'pending';
     });
     const save = () => afterChecks(() => saves++);
     save();
     return {
-        notice, fields, pharmacy, save, change, saves: () => saves, expire: () => timeout(),
-        blur: () => blur(), advance(ms) { now += ms; }, refreshes: () => refreshes,
+        notice, fields, pharmacy, save, change: afterChecks.change, saves: () => saves, expire: () => timeout(),
+        blur: () => blur(), refreshes: () => refreshes,
         finish(warning = false) {
             check.dataset.checkStatus = 'checked';
             check.dataset.hasWarnings = String(warning);
-            onChange?.();
+            check.textContent = warning ? 'interaction' : '';
+            onChange?.([{target: check, oldValue: 'pending'}]);
         }
     };
 }
 
 test('Save rechecks settled interaction results after a preference change or a temporary failure', () => {
-    const {create} = require('../src/main/webapp/carlosrx/js/rx-save-checks.js');
+    const {create} = require('../src/main/webapp/share/javascript/rx-save-checks.js');
     for (const [checkStatus, status, text, warnings] of [
         ...['off', 'unavailable', 'too_many_codes', 'checked'].map(previous => [previous, 'checked', 'new interaction', 'true']),
         ['checked', 'off', 'Interaction warnings are off', 'false'],
@@ -141,18 +146,20 @@ test('Save rechecks settled interaction results after a preference change or a t
         const notice = {dataset: {}};
         const message = {dataset: {checkStatus}, textContent: 'previous status'};
         const form = {
+            ownerDocument: {getElementById: () => null},
             querySelector: () => message,
             querySelectorAll: selector => selector.includes('interactingDrugErrorMsg') ? [message] : []
         };
         const gate = create(form, notice, () => {
             message.textContent = text;
-            message.dataset = {checkStatus: status, hasWarnings: warnings};
+            message.dataset = {checkStatus: status, hasWarnings: warnings,
+                interactionLevel: status === 'off' ? '4' : text === 'High severity only' ? '3' : '1'};
         });
         let saves = 0;
-        gate.afterChecks(() => saves++);
+        gate(() => saves++);
         assert.equal(saves, 0, checkStatus);
         assert.equal(notice.dataset.state, 'review');
-        gate.afterChecks(() => saves++);
+        gate(() => saves++);
         assert.equal(saves, 1, 'the same warning has already been reviewed');
     }
 });
@@ -201,38 +208,44 @@ test('leaving the tab during checks cancels the save and any pending timeout con
     }
 });
 
-test('a manual retry while checks are outstanding is short-lived and needs a second click', () => {
-    for (const delay of [1, 60_000]) {
+test('retrying a timed-out save still waits for a terminal result', () => {
+    for (const warning of [true, false]) {
         const state = startSave();
         state.expire();
-        state.advance(delay);
-        assert.equal(state.saves(), 0);
         state.save();
-        assert.equal(state.saves(), delay === 1 ? 1 : 0);
+        assert.equal(state.saves(), 0);
+        assert.equal(state.notice.dataset.state, 'waiting');
+        state.finish(warning);
+        assert.equal(state.saves(), warning ? 0 : 1);
+        if (warning) assert.equal(state.notice.dataset.state, 'review');
     }
 });
 
-test('a slow recheck permits one explicit retry after it finishes, including a new warning', () => {
+test('a late warning needs review before a fresh save and a late clear never submits by itself', () => {
     for (const warning of [false, true]) {
         const state = startSave({settled: true});
         state.expire();
         assert.equal(state.notice.dataset.state, 'timeout');
         state.finish(warning);
-        assert.equal(state.saves(), 0, 'late checks never submit the draft automatically');
-        assert.equal(state.notice.dataset.state, 'review');
+        assert.equal(state.saves(), 0);
+        if (warning) {
+            assert.equal(state.notice.dataset.state, 'review');
+            state.save();
+            assert.equal(state.saves(), 0);
+            assert.equal(state.notice.dataset.state, 'review');
+        }
         state.save();
-        assert.equal(state.saves(), 1, 'the retry must not start an endless series of slow checks');
-        state.save();
-        assert.equal(state.saves(), 1);
         assert.equal(state.notice.dataset.state, 'waiting');
+        assert.equal(state.refreshes(), 2);
+        state.finish(warning);
+        assert.equal(state.saves(), 1);
     }
 });
 
-test('a late result expires on an edit, leaving the tab, or delaying the retry', () => {
+test('late results cannot be reused after an edit or switching tabs', () => {
     for (const invalidate of [
         state => { state.fields[1].value = 'changed after the response'; },
-        state => state.blur(),
-        state => state.advance(60_000)
+        state => state.blur()
     ]) {
         const state = startSave({settled: true});
         state.expire();

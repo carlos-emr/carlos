@@ -362,19 +362,19 @@
             </tr>
             <tr align="center">
                 <td class="column" rowspan="2"><a><fmt:message key="form.rourke.growth"/></a></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
-                <td><fmt:message key="form.rourke.weightShort"/></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small></td>
                 <td>Hd. Circ <small>(cm)<br>
                     av. 35cm</small></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
-                <td><fmt:message key="form.rourke.weightShort"/></td>
-                <td><fmt:message key="form.rourke.headCircumferenceShort"/></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
-                <td><fmt:message key="form.rourke.weightShort"/></td>
-                <td><fmt:message key="form.rourke.headCircumferenceShort"/></td>
-                <td><fmt:message key="form.rourke.heightShort"/></td>
-                <td><fmt:message key="form.rourke.weightShort"/></td>
-                <td><fmt:message key="form.rourke.headCircumferenceShort"/></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small></td>
+                <td><fmt:message key="form.rourke.headCircumferenceShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small></td>
+                <td><fmt:message key="form.rourke.headCircumferenceShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.heightShort"/> <small>(cm)</small></td>
+                <td><fmt:message key="form.rourke.weightShort"/> <small>(kg)</small></td>
+                <td><fmt:message key="form.rourke.headCircumferenceShort"/> <small>(cm)</small></td>
             </tr>
             <tr align="center">
                 <td><input type="text" class="wide" name="p1_ht1w" size="4"
@@ -898,7 +898,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" name="p1_sucks1m"
                                     <carlos:encode value='<%= props.getProperty("p1_sucks1m", "") %>' context="htmlAttribute"/>></td>
-                            <td>Sucks card card-body bg-body-tertiary on nipple</td>
+                            <td>Sucks well on nipple</td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox"

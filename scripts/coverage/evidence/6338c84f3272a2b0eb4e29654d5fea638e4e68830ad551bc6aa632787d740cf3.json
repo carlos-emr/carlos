@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2893f2208ba4ab214f08d65014c675663e0cbec2",
+  "comparisonSha256": "615b158c953f1f093ae877c74322be0174e6cc35a5ebc84b9c3f3f66e1083824",
+  "baselineCommit": "fcad81e9a57dd60d9704a2d30a2a9e6f403e1119",
+  "baselineSourceTree": "2893f2208ba4ab214f08d65014c675663e0cbec2",
+  "baselineReportSha256": "818dccce9d017ea43067bdc68555335610a0796e76cb94c40a7b9c2ec29b5997",
+  "baselineLane": "PR #7577 clinical form provider attribution, focused form and routing tests (327 passed, no skips), JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormService.java": {
+      "executableLines": 467,
+      "lines": 98.28693790149893,
+      "instructions": 99.01873327386262,
+      "branches": 75.81395348837209,
+      "sourceBlob": "8b728089420cbfea92dbc834515fa79535c570b9"
+    }
+  }
+}

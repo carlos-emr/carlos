@@ -37,7 +37,7 @@ import org.mockito.Mock;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Real local CXF SOAP fault/serialization boundary, including refusal before any report file read. */
+/** Real local Metro SOAP fault/serialization boundary, including refusal before any report file read. */
 @Tag("unit")
 class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     @Mock private DocumentManager documents;

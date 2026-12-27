@@ -6,8 +6,8 @@ both application REST servers use the same selection. They do not change JSON,
 authentication or authorization. Requests must continue to specify their media
 type and authentication normally.
 
-See [Testing WSDL providers with CARLOS EMR](soap-wsdl-provider.md) for the HTTP
-fixtures and the isolated EasyWSDL comparison.
+See [CARLOS SOAP and REST compatibility](soap-metro-comparison.md) for the HTTP
+fixtures and the packaged Metro comparison.
 
 | Header value | XML behavior |
 | --- | --- |

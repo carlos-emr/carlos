@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,8 +34,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.apache.logging.log4j.Level;
 import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.DisplayName;
@@ -92,26 +91,23 @@ class WebServiceLoggingAdviceUnitTest {
         return invocation;
     }
 
-    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest() {
+    private MockedStatic<RestRequestContext> stubCurrentRequest() {
         return stubCurrentRequest(mock(HttpServletRequest.class));
     }
 
-    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest(HttpServletRequest request) {
+    private MockedStatic<RestRequestContext> stubCurrentRequest(HttpServletRequest request) {
         return stubCurrentRequest(request, "https://emr.example/ws/rest/PharmacyService");
     }
 
-    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest(HttpServletRequest request, String url) {
+    private MockedStatic<RestRequestContext> stubCurrentRequest(HttpServletRequest request, String url) {
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
         when(request.getRequestURL()).thenReturn(new StringBuffer(url));
         // Parameter values may carry PHI; they belong only in the access-controlled audit store.
         when(request.getParameterMap())
                 .thenReturn(Collections.singletonMap("demographicNo", new String[] {"12345SECRET"}));
 
-        Message message = mock(Message.class);
-        when(message.get("HTTP.REQUEST")).thenReturn(request);
-
-        MockedStatic<PhaseInterceptorChain> chain = mockStatic(PhaseInterceptorChain.class);
-        chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var chain = mockStatic(RestRequestContext.class);
+        chain.when(RestRequestContext::current).thenReturn(request);
         return chain;
     }
 
@@ -125,7 +121,7 @@ class WebServiceLoggingAdviceUnitTest {
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
         try (LogCapture capture = LogCapture.forLogger(WebServiceLoggingAdvice.class);
-             MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
+             MockedStatic<RestRequestContext> _ = stubCurrentRequest();
              MockedStatic<LogAction> ignoredLog = mockStatic(LogAction.class)) {
 
             Object result = advice.invoke(invocation);
@@ -156,7 +152,7 @@ class WebServiceLoggingAdviceUnitTest {
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest();
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
             advice.invoke(invocation);
@@ -177,7 +173,7 @@ class WebServiceLoggingAdviceUnitTest {
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
         try (LogCapture capture = LogCapture.forLogger(WebServiceLoggingAdvice.class);
-             MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
+             MockedStatic<RestRequestContext> _ = stubCurrentRequest();
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
             assertThatThrownBy(() -> advice.invoke(invocation)).isSameAs(boom);
@@ -220,7 +216,7 @@ class WebServiceLoggingAdviceUnitTest {
         MethodInvocation invocation = mockInvocation();
         when(invocation.proceed()).thenReturn("ok");
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
             assertThat(new WebServiceLoggingAdvice().invoke(invocation)).isEqualTo("ok");
@@ -238,7 +234,7 @@ class WebServiceLoggingAdviceUnitTest {
         String prefix = base + "a".repeat(76 - base.length()) + "\uD83D\uDE00";
         for (String url : List.of(prefix + "123", prefix + "1234")) {
             MethodInvocation invocation = mockInvocation();
-            try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(mock(HttpServletRequest.class), url);
+            try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(mock(HttpServletRequest.class), url);
                  MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
                 new WebServiceLoggingAdvice().invoke(invocation);
                 ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
@@ -314,7 +310,7 @@ class WebServiceLoggingAdviceUnitTest {
         RuntimeException boom = new RuntimeException("boom");
         when(invocation.proceed()).thenThrow(boom);
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
             assertThatThrownBy(() -> new WebServiceLoggingAdvice().invoke(invocation)).isSameAs(boom);
@@ -361,7 +357,7 @@ class WebServiceLoggingAdviceUnitTest {
         when(invocation.proceed()).thenReturn("ok");
         HttpServletRequest request = mock(HttpServletRequest.class);
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
             // After stubCurrentRequest: the resource's transaction has committed by the time the
             // audit record is built, so this must not surface as a failed call.
@@ -382,7 +378,7 @@ class WebServiceLoggingAdviceUnitTest {
         when(invocation.proceed()).thenThrow(boom);
         HttpServletRequest request = mock(HttpServletRequest.class);
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> _ = mockStatic(LogAction.class)) {
             when(request.getParameterMap()).thenThrow(new IllegalStateException("synthetic request failure"));
 

@@ -31,6 +31,7 @@
 
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -196,8 +197,8 @@
             String term = request.getParameter("longTermOnly");
             String location = request.getParameter("drugLocation");
             prescriptDrugs.removeIf(drug ->
-                    ("active".equals(status) && !activeInProfile(drug))
-                    || ("inactive".equals(status) && activeInProfile(drug))
+                    ("active".equals(status) && !UniqueMedicationList.isActive(drug))
+                    || ("inactive".equals(status) && UniqueMedicationList.isActive(drug))
                     || ("true".equals(term) && !drug.isLongTerm())
                     || ("acute".equals(term) && drug.isLongTerm())
                     || ("internal".equals(location) && hasOutsideProvider(drug))
@@ -212,7 +213,7 @@
             for (int x = 0; x < prescriptDrugs.size(); x++) {
                 Drug prescriptDrug = prescriptDrugs.get(x);
                 String styleColor = getClassColour(prescriptDrug, now, month);
-                String outline = RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial());
+                String outline = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug));
                 int firstLine = outline.indexOf(';');
                 String headline = firstLine < 0 ? outline : outline.substring(0, firstLine);
                 String instructions = firstLine < 0 ? "" : outline.substring(firstLine);
@@ -272,6 +273,8 @@
                         <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
                         <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
                     </strong>
+                <% } else if (!noteRow && !prescriptDrug.isArchived() && !UniqueMedicationList.isActive(prescriptDrug)) { %>
+                    <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
                 <% } %>
                 <% if (hasOutsideProvider(prescriptDrug)) { %>
                     <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value='<%= prescriptDrug.getOutsideProviderName() %>'/></span>
@@ -415,28 +418,17 @@
                 || org.apache.commons.lang3.StringUtils.isNotBlank(drug.getOutsideProviderOhip());
     }
 
-    // A native long-term course can outlast its end date. Imported status takes precedence.
-    private static boolean activeInProfile(Drug drug) {
-        return !drug.isArchived() && (drug.isCurrent()
-                || (drug.getCdsCurrentness() == null && drug.isLongTerm()));
-    }
-
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();
 
-        if (!drug.isArchived() && !drug.isLongTerm() && (drug.isCurrent() && drug.getEndDate() != null && (drug.getEndDate().getTime() - referenceTime <= durationToSoon))) {
-            sb.append("expireInReference ");
-        }
-
-        if (activeInProfile(drug)) {
+        if (UniqueMedicationList.isActive(drug)) {
+            if (!drug.isLongTerm() && drug.getEndDate() != null && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
+                sb.append("expireInReference ");
+            }
             sb.append("currentDrug ");
-        }
-
-        if (drug.isArchived()) {
+        } else if (drug.isArchived()) {
             sb.append("archivedDrug ");
-        }
-
-        if (!drug.isArchived() && drug.getCdsCurrentness() == null && !activeInProfile(drug)) {
+        } else if (drug.isExpired()) {
             sb.append("expiredDrug ");
         }
 

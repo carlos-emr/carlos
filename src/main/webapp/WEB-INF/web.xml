@@ -327,7 +327,7 @@
     <!-- Multi-node Ontario ONE ID Direct Login grant enforcement filter:
          zero-SQL fast path when ONEID_PRIMARY_GRANT_HANDLE is absent (ordinary password sessions).
          Validates Direct ONE ID grants after CdsImportMaintenanceFilter and before
-         UserActivityFilter, Struts, servlets, and CXFServlet /ws/*. -->
+         UserActivityFilter, Struts, servlets, and web service routes. -->
     <filter>
         <filter-name>OneIdGrantEnforcementFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdGrantEnforcementFilter</filter-class>
@@ -393,6 +393,18 @@
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
+    <!-- Original addresses of the encounter forms that an installed native form takes over (form/engine/web). After
+         LoginFilter and LoggedInUserFilter so audit and locale see LoggedInInfo, and before struts2-execute so that
+         neither an old form page nor an old writer runs for such a form. -->
+    <filter>
+        <filter-name>nativeFormAddresses</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>nativeFormAddresses</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
     <filter>
         <filter-name>mobileStaff</filter-name>
         <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
@@ -448,7 +460,7 @@
         <filter-class>io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter</filter-class>
 		<init-param>
 			<param-name>exclusions</param-name>
-			<param-value>/messenger,/demographic/ViewDemographicEditDemographicJs,/demographic/ViewDemographicPrintDemographic,/demographic/DemographicPdfLabel,/provider/ViewSchedulePageJs</param-value>
+			<param-value>/messenger,/demographic/ViewDemographicEditDemographicJs,/demographic/ViewDemographicPrintDemographic,/demographic/DemographicPdfLabel,/provider/ViewSchedulePageJs,/form/native,/form/nativeHistory</param-value>
 		</init-param>
 	</filter>
 
@@ -604,30 +616,71 @@
         <url-pattern>/csrfguard</url-pattern>
     </servlet-mapping>
 
-  <!-- CXF -->
-	<servlet>
-		<servlet-name>CXFServlet</servlet-name>
-		<servlet-class>org.apache.cxf.transport.servlet.CXFServlet</servlet-class>
-		<!-- Do not serve CXF's HTML service-list catalog. /ws/** is exempt from
-		     the login filter (each service authenticates itself via OAuth 1.0a /
-		     WS-Security), so without this an unauthenticated client could GET
-		     /carlos/ws/ and enumerate every SOAP/REST endpoint in one request.
-		     This removes the INDEX only. It does NOT close per-service metadata:
-		     WSDLGetInterceptor runs at Phase.READ and WSS4JInInterceptor returns
-		     early for every GET, so `GET /carlos/ws/<Service>?wsdl` is still
-		     answered without authentication for anyone who knows (or guesses) a
-		     service name. Closing that needs the WSDL GET support itself to be
-		     removed or gated per endpoint, which would break clients that fetch
-		     their contract at runtime — deliberately not done here. -->
-		<init-param>
-			<param-name>hide-service-list-page</param-name>
-			<param-value>true</param-value>
-		</init-param>
-	</servlet>
-	<servlet-mapping>
-		<servlet-name>CXFServlet</servlet-name>
-		<url-pattern>/ws/*</url-pattern>
-	</servlet-mapping>
+    <!-- Only the published endpoints have servlet mappings. No service catalog. -->
+    <servlet>
+        <servlet-name>metro</servlet-name>
+        <servlet-class>io.github.carlos_emr.carlos.webserv.MetroSoapServlet</servlet-class>
+        <load-on-startup>2</load-on-startup>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>metro</servlet-name>
+        <url-pattern>/ws/AllergyService</url-pattern>
+        <url-pattern>/ws/AllergyService/</url-pattern>
+        <url-pattern>/ws/BookingService</url-pattern>
+        <url-pattern>/ws/BookingService/</url-pattern>
+        <url-pattern>/ws/DemographicService</url-pattern>
+        <url-pattern>/ws/DemographicService/</url-pattern>
+        <url-pattern>/ws/DocumentService</url-pattern>
+        <url-pattern>/ws/DocumentService/</url-pattern>
+        <url-pattern>/ws/LabUploadService</url-pattern>
+        <url-pattern>/ws/LabUploadService/</url-pattern>
+        <url-pattern>/ws/LoginService</url-pattern>
+        <url-pattern>/ws/LoginService/</url-pattern>
+        <url-pattern>/ws/MeasurementService</url-pattern>
+        <url-pattern>/ws/MeasurementService/</url-pattern>
+        <url-pattern>/ws/PrescriptionService</url-pattern>
+        <url-pattern>/ws/PrescriptionService/</url-pattern>
+        <url-pattern>/ws/PreventionService</url-pattern>
+        <url-pattern>/ws/PreventionService/</url-pattern>
+        <url-pattern>/ws/ProgramService</url-pattern>
+        <url-pattern>/ws/ProgramService/</url-pattern>
+        <url-pattern>/ws/ProviderService</url-pattern>
+        <url-pattern>/ws/ProviderService/</url-pattern>
+        <url-pattern>/ws/ScheduleService</url-pattern>
+        <url-pattern>/ws/ScheduleService/</url-pattern>
+        <url-pattern>/ws/SystemInfoService</url-pattern>
+        <url-pattern>/ws/SystemInfoService/</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
+        <servlet-name>jaxrServer</servlet-name>
+        <servlet-class>io.github.carlos_emr.carlos.webserv.rest.RestServlet</servlet-class>
+        <load-on-startup>2</load-on-startup>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>jaxrServer</servlet-name>
+        <url-pattern>/ws/rs/*</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
+        <servlet-name>oauthEndpoints</servlet-name>
+        <servlet-class>io.github.carlos_emr.carlos.webserv.rest.RestServlet</servlet-class>
+        <load-on-startup>2</load-on-startup>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>oauthEndpoints</servlet-name>
+        <url-pattern>/ws/oauth/*</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
+        <servlet-name>restServices</servlet-name>
+        <servlet-class>io.github.carlos_emr.carlos.webserv.rest.RestServlet</servlet-class>
+        <load-on-startup>2</load-on-startup>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>restServices</servlet-name>
+        <url-pattern>/ws/services/*</url-pattern>
+    </servlet-mapping>
 
     <!-- Security headers (X-Frame-Options, Permissions-Policy, etc.) are set by ResponseDefaultsFilter -->
     <!-- XforwardHeaderFilter declaration and mapping are in the WAF layer section above,

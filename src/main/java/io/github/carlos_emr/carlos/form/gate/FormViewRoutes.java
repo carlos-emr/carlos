@@ -225,6 +225,15 @@ public final class FormViewRoutes {
     }
 
     /**
+     * Whether CARLOS once had its own page for this form action, also when that page was removed after an installed form
+     * replaced it. Such an address gets an explanation instead of "not found".
+     */
+    public static boolean isOriginalView(String actionName) {
+        return actionName != null && actionName.startsWith(FORM_ACTION_PREFIX)
+                && ALLOWED_WILDCARD_FORM_VIEWS.contains(actionName.substring(FORM_ACTION_PREFIX.length()));
+    }
+
+    /**
      * Converts a legacy public form JSP/HTML path into the new action route.
      */
     public static String resolveActionPath(String legacyPath) {

@@ -225,6 +225,17 @@ test('the empty-placeholder anti-pattern gets its own message', () => {
   assert.match(verdict.reason, /CSRFGuard skips action-less forms/);
 });
 
+test('standalone pages can render a populated CSRFGuard input on the server', () => {
+  const binding = '<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>';
+  const token = '<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>';
+  const script = '<script>fetch("/x", {method:"POST",headers:{"CSRF-TOKEN":CarlosAjax.getCsrfToken()}})</script>';
+  const check = markup => auditSource('standalone.jsp', markup + script).satisfied;
+  assert.equal(check(binding + '<body>' + token), true);
+  assert.equal(check('<body>' + token), false);
+  assert.equal(check(binding + '<body>' + token.replace('<csrf:tokenvalue/>', '')), false);
+  assert.equal(check(binding + '<body><%--' + token + '--%>'), false);
+});
+
 test('a real POST form satisfies the rule, including one built from JSP expressions', () => {
   // The regression that reported the reference implementation as broken: a
   // CARLOS <form> tag spans lines and its attribute values contain ">".
@@ -283,10 +294,13 @@ test('a fragment is judged by the pages that render it, not on its own', () => {
   assert.equal(onItsOwn.satisfied, false, 'on its own it cannot satisfy the rule');
 
   const { applicable } = auditWebapp();
-  const attributed = applicable.find((entry) => entry.file.endsWith('rx/ListDrugs.jsp'));
+  const attributed = applicable.find((entry) => entry.file.endsWith('/rx/ListDrugs.jsp'));
   assert.ok(attributed, 'the fragment must still appear in the audit');
   assert.equal(attributed.satisfied, true);
   assert.match(attributed.reason, /rendered into .*SearchDrug3\.jsp/);
+  const optIn = applicable.find((entry) => entry.file.endsWith('/carlosrx/ListDrugs.jsp'));
+  assert.ok(optIn?.satisfied);
+  assert.match(optIn.reason, /rendered into .*SearchDrug\.jsp/);
 });
 
 test('a page that only mentions a fragment in a comment does not host it', () => {

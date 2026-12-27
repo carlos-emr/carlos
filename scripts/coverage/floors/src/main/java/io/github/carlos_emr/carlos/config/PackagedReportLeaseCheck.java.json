@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 354,
-    "lines": 99.43502824858757,
-    "instructions": 99.24395161290323,
-    "branches": 93.50649350649351,
-    "sourceBlob": "0febdb74fc94aab3317451f68f01c830af93cd06"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.java"
 }

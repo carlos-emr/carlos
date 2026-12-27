@@ -300,6 +300,19 @@ public class BillingmasterDAO {
         entityManager.persist(bm);
     }
 
+    /**
+     * Insert a validated report in the same transaction as the native release and command receipt.
+     * No date is inferred here. The existing save method has a legacy default for a missing injury date.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int appendReport(WCB report) {
+        if (report.getId() != 0 || report.getW_doi() == null || report.getW_servicedate() == null) {
+            throw new IllegalArgumentException("A new WCB report requires injury and service dates");
+        }
+        entityManager.persist(report);
+        return report.getId();
+    }
+
     public void save(WCB wcb) {
         if (wcb.getId() == 0 && wcb.getW_doi() == null) {
             wcb.setW_doi(new Date()); //Fixes SF ID : 2962864

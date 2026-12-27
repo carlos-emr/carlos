@@ -232,12 +232,12 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 data-chart-context="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>' context="htmlAttribute"/>"></script>
         <%-- Ontario DHDR, ODB Formulary and EAP links beside "Timeline Drug Profile" (#3983); after rx-patient-context.js. --%>
         <script src="${ctx}/share/javascript/dhdr/dhdr-rx-links.js" defer></script>
-        <script src="${ctx}/carlosrx/js/allergy-alerts.js"></script>
-        <script src="${ctx}/carlosrx/js/rx-interaction-warnings.js"></script>
-        <script src="${ctx}/carlosrx/js/rx-save-checks.js"></script>
+        <script src="${ctx}/share/javascript/allergy-alerts.js"></script>
+        <script src="${ctx}/share/javascript/rx-interaction-warnings.js"></script>
+        <script src="${ctx}/share/javascript/rx-save-checks.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
-        <script type="text/javascript" src="${ctx}/carlosrx/js/rx-input-validation.js"></script>
+        <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
         <script type="text/javascript" src="${ctx}/carlosrx/js/rx-hide-cpp.js"></script>
 
 
@@ -857,9 +857,9 @@ function renderRxStage() {
                 </div>
 
                 <div id="prescriptionStageSet" style="display:none">
-                    <fmt:message key="carlosrx.SearchDrug.checks.timeout" var="checks_timeout"/>
-                    <fmt:message key="carlosrx.SearchDrug.checks.changed" var="checks_changed"/>
-                    <fmt:message key="carlosrx.SearchDrug.checks.review" var="checks_review"/>
+                    <fmt:message key="SearchDrug.checks.timeout" var="checks_timeout"/>
+                    <fmt:message key="SearchDrug.checks.changed" var="checks_changed"/>
+                    <fmt:message key="SearchDrug.checks.review" var="checks_review"/>
                     <fmt:message key="carlosrx.SearchDrug.checks.waiting" var="checks_waiting"/>
                     <output id="rxSaveStatus" hidden aria-live="polite" class="fw-bold text-dark"
                         data-waiting="${carlos:forHtmlAttribute(checks_waiting)}"
@@ -1874,19 +1874,17 @@ function renderRxStage() {
      const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
      const target = document.getElementById('alleg_tbl_' + id);
      if (!target) return;
-     // Keep the exact drug identifiers for Save. Only the latest request for
-     // this rendered card may draw a result, even if a new card reuses its ID.
-     const refresh = () => checkAllergy(id, atcCode, din);
-     allergyChecks.set(target, refresh);
+     // Save supersedes staging probes even if a new card reuses its ID.
+     target._rxAllergyCheck = display;
      function display(result) {
-         if (document.getElementById('alleg_tbl_' + id) === target && allergyChecks.get(target) === refresh) {
+         if (document.getElementById('alleg_tbl_' + id) === target && target._rxAllergyCheck === display) {
              CarlosAllergyAlert.render(document, id, result);
          }
      }
      // Leave a known warning visible while waiting for the recheck.
      if (target.dataset?.checkStatus === 'review') target.dataset.checkStatus = 'pending';
      else display({pending: true});
-     CarlosAjax.request(url, {method: 'post', postBody: data,
+     CarlosAjax.request(url, {method: 'post', postBody: data, failureTimeoutMs: 15000,
        requestHeaders: {'Accept': 'application/json'},
        onSuccess: function(transport) {
          var result = null;
@@ -1896,7 +1894,6 @@ function renderRxStage() {
        onFailure: function() { display(null); }
      });
    }
-   const allergyChecks = new WeakMap();
 
    function checkIfInactive(id,dinNumber){
         var target = document.getElementById('inactive_' + id);
@@ -1909,7 +1906,7 @@ function renderRxStage() {
             target.dataset.checkStatus = 'review';
         }
         var data = 'method=inactiveDate&din=' + encodeURIComponent(dinNumber) + '&id=' + encodeURIComponent(id);
-        CarlosAjax.request(ctx + '/carlosrx/searchDrug', {method: 'post', postBody: data,
+        CarlosAjax.request(ctx + '/carlosrx/searchDrug', {method: 'post', postBody: data, failureTimeoutMs: 15000,
             onSuccess: function(transport) {
                 var result;
                 try { result = JSON.parse(transport.responseText); } catch (error) { unavailable(); return; }
@@ -2236,7 +2233,9 @@ function popForm2(scriptId, saveAndPrint){
     });
 
     function updateCurrentInteractions() {
-        document.getElementById('rxStageCount').textContent = countStagedMedications();
+        const staged = countStagedMedications();
+        document.getElementById('rxStageCount').textContent = staged;
+        if (!staged) afterRxChecks?.clearNotice();
         syncRenewals();
         rxInteractionCheck.schedule();
     }
@@ -3265,8 +3264,11 @@ function retryRxCalculation(button) {
         return changeDraft(tracked => CarlosAjax.updater({success: 'rxText'}, url, tracked), options);
     }
 
-    const {afterChecks: afterRxChecks, change: changeDraft} = RxSaveChecks.create(document.getElementById('drugForm'),
-        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), allergyChecks);
+    const rxSaveForm = document.getElementById('drugForm');
+    const afterRxChecks = rxSaveForm && RxSaveChecks.create(rxSaveForm,
+        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), checkAllergy);
+    // Read-only profiles have no prescribing form and can still open a reprint.
+    const changeDraft = afterRxChecks ? afterRxChecks.change : (send, options) => send(options);
 
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
     // intact so the prescriber can still stage it; the server also refuses an empty save, and
@@ -3278,7 +3280,7 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
-        afterRxChecks(() => showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue));
+        afterRxChecks(updateSaveAllDrugsPrintContinue, showUnstagedReRxConfirmation);
     }
 
     function updateSaveAllDrugsCheckContinue() {
@@ -3286,7 +3288,7 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
-        afterRxChecks(() => showUnstagedReRxConfirmation(updateSaveAllDrugsContinue));
+        afterRxChecks(updateSaveAllDrugsContinue, showUnstagedReRxConfirmation);
     }
 
     const CONFIRMATION_MESSAGE = {

@@ -59,6 +59,30 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldKeepSearchOnThePrescribingPage_afterFollowingGenericOrClassLinks() throws IOException {
+        assertThat(read("rx/SearchDrug3.jsp")).contains("/rx/searchDrug?rx2=true&demographicNo=", "encodeURIComponent(RxPatientContext.demographicNo)");
+        String chooser = read("rx/ChooseDrug.jsp");
+        assertThat(chooser.lines().filter(line -> line.contains("/rx/searchDrug?")).toList())
+                .hasSize(3).allSatisfy(link -> assertThat(link)
+                        .contains("demographicNo=<carlos:encode", "context=\"uriComponent\"", "rx2=${rxPopup}"));
+        assertThat(chooser).contains("name=\"rx2\" value=\"true\"", "matchesDrugEditor(editor)", "editor.setSearchedDrug(");
+    }
+
+    @Test
+    void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
+        String mappings = Files.readString(JSP_ROOT.resolve("../classes/struts-prescription.xml"));
+        assertThat(mappings).doesNotContain("/rx/WriteScript.jsp");
+        for (String route : new String[]{"chooseDrug", "WriteScript", "writeScript", "stash", "useFavorite",
+                "addFavoriteWriteScript", "rePrescribe"}) {
+            int start = mappings.indexOf("<action name=\"rx/" + route + "\"");
+            assertThat(start).as(route).isNotNegative();
+            String result = route.equalsIgnoreCase("writeScript") ? "refresh" : "success";
+            assertThat(mappings.substring(start, mappings.indexOf("</action>", start))).as(route)
+                    .contains("<result name=\"" + result + "\">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>");
+        }
+    }
+
+    @Test
     @DisplayName("should name the patient on every static-script link")
     void shouldNamePatient_onEveryStaticScriptLink() throws IOException {
         for (String jsp : new String[] {"casemgmt/prescriptions.jsp", "rx/PrintDrugProfile2.jsp", "rx/ListDrugs.jsp",
@@ -281,20 +305,21 @@ class RxPatientLinkJspRegressionUnitTest {
     @Test
     @DisplayName("should encode stored allergy and favourite text for each sidebar output context")
     void shouldEncodeStoredText_whenRenderingSidebar() throws IOException {
+        String fragment = read("rx/activeAllergies.jspf");
+        assertThat(fragment).contains("<carlos:encode value='<%= entry.getDescription() %>' context=\"html\"/>",
+                "<carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context=\"html\"/>",
+                "<carlos:encode value='<%= entry.getReaction()", "entry.getReaction() %>' context=\"html\"/>",
+                "None recorded", "AllergyAlerts.isNoKnownDrugAllergies(entry)");
         for (String name : new String[] {"rx/SideLinksEditFavorites2.jsp", "rx/SideLinksNoEditFavorites.jsp",
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             String jsp = read(name);
             assertThat(jsp).as(name).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-            for (String value : new String[] {"allergies[j].getDescription()", "allergies[j].getReaction()"}) {
-                assertThat(jsp).as(name + " attribute " + value)
-                        .contains("<carlos:encode value='<%= " + value + " %>' context=\"htmlAttribute\"/>");
-            }
+            assertThat(jsp).contains("<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
             String[] favoriteText = name.equals("rx/SideLinksEditFavorites2.jsp")
                     ? new String[] {"favorite.name() != null && favorite.name().length() > 13 ? favorite.name().substring(0, 10) + \"...\" : favorite.name()"}
                     : new String[] {"favorites[j].getFavoriteName()", "favorites[j].getFavoriteName().substring(0, 10) + \"...\""};
             String favoriteAttribute = name.equals("rx/SideLinksEditFavorites2.jsp") ? "favorite.name()" : "favorites[j].getFavoriteName()";
             assertThat(jsp).contains("<carlos:encode value='<%= " + favoriteAttribute + " %>' context=\"htmlAttribute\"/>");
-            assertThat(jsp).contains("<carlos:encode value='<%= allergies[j].getShortDesc(13, 8, \"...\") %>' context=\"html\"/>");
             for (String value : favoriteText) {
                 assertThat(jsp).as(name + " text " + value)
                         .contains("<carlos:encode value='<%= " + value + " %>'" + (name.equals("rx/SideLinksEditFavorites2.jsp") ? "/>" : " context=\"html\"/>"));
