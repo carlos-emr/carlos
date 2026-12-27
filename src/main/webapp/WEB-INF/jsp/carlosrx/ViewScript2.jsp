@@ -39,6 +39,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -357,13 +358,7 @@
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
 
         <script type="text/javascript">
-            /*
-             * CSRFGuard's client script populates the hidden CSRF-TOKEN input on
-             * DOMContentLoaded, after this block has already executed — a parse-time
-             * capture is therefore always empty/stale and every fetch() below gets
-             * rejected with 403. Read the token at call time instead (same pattern
-             * as labDisplay.jsp's getCsrfToken()).
-             */
+            // Read the preview workspace's own server-rendered token at request time.
             function getCsrfToken() {
                 var el = document.querySelector('input[name="CSRF-TOKEN"]');
                 if (!el) {
@@ -1578,6 +1573,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
         <script defer src="${pageContext.request.contextPath}/carlosrx/print/actions.js"></script>
     </head>
     <body>
+        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
         <header class="rx-title" id="standaloneTitle" hidden>
             <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
             <% } else { %><fmt:message key="ViewScript.section1Title"/><% } %>

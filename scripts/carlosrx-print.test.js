@@ -620,3 +620,13 @@ test('starting over from the saved preview reopens the patient without clearing 
     assert.equal(state.reopened, true);
     assert.doesNotMatch(view, /parameterValue=clearStash|\/carlosrx\/clearPending/);
 });
+
+test('preview requests read the workspace token independently of the embedded print form', () => {
+    assert.match(view, /<body>\s*<input type="hidden" name="<csrf:tokenname\/>" value="<csrf:tokenvalue\/>"/);
+    const field = {value: 'first'};
+    const state = {document: {querySelector: selector => selector === 'input[name="CSRF-TOKEN"]' && field}};
+    vm.runInNewContext(fromView('getCsrfToken'), state);
+    assert.equal(state.getCsrfToken(), 'first');
+    field.value = 'second';
+    assert.equal(state.getCsrfToken(), 'second');
+});
