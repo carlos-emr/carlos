@@ -68,7 +68,9 @@ test('a retry with a non-drug reaction leaves NKDA active and preserves the orig
     assert.equal(custom.save(), true);
     assert.equal(custom.archiveId(), '');
     assert.equal(custom.messages.length, 1);
-    assert.match(reaction, /else if \(Boolean\.TRUE\.equals\(nonDrug\)\)[^]*?<input type="hidden" name="nonDrug" value="on"/);
+    for (const page of [reaction, view('../rx/AddReaction2.jsp')]) {
+        assert.match(page, /else if \(Boolean\.TRUE\.equals\(nonDrug\)\)[^]*?<input type="hidden" name="nonDrug" value="on"/);
+    }
     const edit = editor({editing: '85', type: 14, nonDrug: 'on'});
     assert.equal(edit.save(), true);
     assert.equal(edit.archiveId(), '85');

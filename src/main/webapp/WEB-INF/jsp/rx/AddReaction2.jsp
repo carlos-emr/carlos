@@ -322,11 +322,10 @@
                                         </select>
                                     </td>
                                 </tr>
-
-
-                                <%} %>
-
-
+                                <% } else if (Boolean.TRUE.equals(nonDrug)) { %>
+                                <%-- Preserve a coded non-drug classification for the shared NKDA check. --%>
+                                <input type="hidden" name="nonDrug" value="on"/>
+                                <% } %>
                                 <% } %>
 
                                 <tr>
