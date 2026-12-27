@@ -3,27 +3,43 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.CopySource;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,10 +47,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-/** The patient and eForm must match before any lab identifiers can reach a delegate. */
+/** Patient and eForm ownership checks and packet rendering with saved attachment links. */
 @Tag("unit")
 @Tag("documentManager")
-class DocumentAttachmentManagerEFormAccessUnitTest {
+class DocumentAttachmentManagerEFormAccessUnitTest extends CarlosUnitTestBase {
     private final DocumentAttachmentManagerImpl manager = new DocumentAttachmentManagerImpl();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final EformDataManager forms = mock(EformDataManager.class);
@@ -56,6 +72,44 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
         owner.setCurrent(true);
         when(originals.lockForAttachmentSync(66)).thenReturn(owner);
         when(forms.findByFdid(user, 66)).thenReturn(owner);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePrimaryPdfOnlyForACompletePacket_whenResolvingFormLinks(boolean missing, @TempDir Path directory) throws Exception {
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        request.setAttribute("fdid", "66");
+        Path primary = Files.createFile(directory.resolve("primary.pdf"));
+        when(forms.createEformPdfWithCompleteness(user, 66, null))
+                .thenReturn(new EformDataManager.EformPdfRender(primary, EFormRenderCompletenessReport.complete()));
+        var failure = new PDFGenerationException("Missing attached form");
+        if (missing) {
+            when(forms.resolveFormsForPdf(user, "66", "123")).thenThrow(failure);
+        } else {
+            when(forms.resolveFormsForPdf(user, "66", "123")).thenReturn(List.of());
+        }
+
+        // CommonLabResultData requests these beans when the class is first loaded.
+        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        registerMock(SecurityInfoManager.class, security);
+        try (var eforms = mockStatic(EFormUtil.class);
+             var documents = mockStatic(EDocUtil.class);
+             var labs = mockConstruction(CommonLabResultData.class);
+             var paths = mockStatic(PathValidationUtils.class)) {
+            paths.when(() -> PathValidationUtils.isInApplicationTempDirectory(primary.toFile())).thenReturn(true);
+            if (missing) {
+                assertThatThrownBy(() -> manager.renderEFormWithAttachments(request, response)).isSameAs(failure);
+                assertThat(primary).doesNotExist();
+            } else {
+                assertThat(manager.renderEFormWithAttachments(request, response)).isEqualTo(primary);
+                assertThat(primary).exists();
+            }
+            verify(forms).resolveFormsForPdf(user, "66", "123");
+        }
     }
 
     private List<String> readLabs(boolean global, boolean patient) {
