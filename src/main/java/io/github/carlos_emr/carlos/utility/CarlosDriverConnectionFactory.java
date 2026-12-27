@@ -67,8 +67,15 @@ public record CarlosDriverConnectionFactory(
         Properties options = copyProperties(properties);
         String url = connectionString;
         if (connectLimitMillis > 0 && driver instanceof org.mariadb.jdbc.NonRegisteringDriver) {
-            // Explicit native drivers bypass connectPooled. Their last URL option wins over properties.
-            url += (url.contains("?") ? "&" : "?") + "forceTransactionEnd=true";
+            // Native Connector/J applies URL options over Properties and mutates its input.
+            // Read its effective greeting timeout without changing later query socket timeouts.
+            var config = org.mariadb.jdbc.Configuration.parse(url, copyProperties(options));
+            if (config == null || config.connectTimeout() < 0) {
+                throw new SQLException("Invalid native MariaDB URL or connect timeout", "08001");
+            }
+            int greeting = config.connectTimeout() == 0 ? config.socketTimeout() : config.connectTimeout();
+            int login = greeting > 0 ? Math.min(greeting, connectLimitMillis) : connectLimitMillis;
+            url += (url.contains("?") ? "&" : "?") + "forceTransactionEnd=true&connectTimeout=" + login;
         }
         Connection connection = connectLimitMillis > 0 && driver instanceof MariaDbCompatibilityDriver maria
                 ? maria.connectPooled(url, options, connectLimitMillis)

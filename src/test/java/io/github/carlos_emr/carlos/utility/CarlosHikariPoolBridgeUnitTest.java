@@ -117,8 +117,9 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldReplenishThePool_whenMariaDbAcceptsButNeverSendsItsGreeting() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReplenishThePool_whenMariaDbAcceptsButNeverSendsItsGreeting(boolean nativeDriver) throws Exception {
         var transport = new org.mariadb.jdbc.Driver();
         var opens = new AtomicInteger();
         // Script healthy sessions on either side of a real, stalled Connector/J handshake.
@@ -133,7 +134,9 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                      }));
              var pool = new CarlosDataSource()) {
             server.setSoTimeout(5000);
-            pool.setUrl("jdbc:mariadb://127.0.0.1:" + server.getLocalPort() + "/fixture");
+            if (nativeDriver) pool.setDriver(new org.mariadb.jdbc.Driver());
+            pool.setUrl("jdbc:mariadb://127.0.0.1:" + server.getLocalPort()
+                    + "/fixture?connectTimeout=0&socketTimeout=0");
             pool.setMaxTotal(1);
             pool.setMinIdle(1);
             pool.setMaxWaitMillis(500);
@@ -198,9 +201,40 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         var factory = new CarlosDriverConnectionFactory(driver, url, new Properties());
         when(driver.connect(any(), any())).thenAnswer(call -> healthySession());
         try (var pooled = factory.createConnection(750); var direct = factory.createConnection()) {
-            verify(driver).connect(eq(url + "?forceTransactionEnd=true"), any());
+            verify(driver).connect(eq(url + "?forceTransactionEnd=true&connectTimeout=750"), any());
             verify(driver).connect(eq(url), any());
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0,0,750", "0,150,150", "400,150,400", "2000,65000,750"
+    })
+    void shouldBoundNativeLoginOnly_whenUrlOverridesProperties(int connect, int socket, int expected)
+            throws SQLException {
+        var driver = mock(org.mariadb.jdbc.Driver.class);
+        var options = new Properties();
+        options.setProperty("connectTimeout", "100");
+        var url = "jdbc:mariadb://localhost/fixture?connectTimeout=" + connect
+                + "&socketTimeout=" + socket + "&forceTransactionEnd=false";
+        var factory = new CarlosDriverConnectionFactory(driver, url, options);
+        when(driver.connect(any(), any())).thenAnswer(call -> {
+            var config = org.mariadb.jdbc.Configuration.parse(call.getArgument(0), call.getArgument(1));
+            assertThat(config.connectTimeout()).isEqualTo(expected);
+            assertThat(config.socketTimeout()).isEqualTo(socket);
+            assertThat(config.nonMappedOptions()).containsEntry("forceTransactionEnd", "true");
+            return healthySession();
+        });
+        try (var ignored = factory.createConnection(750)) {
+            assertThat(factory.properties()).containsOnlyKeys("connectTimeout").containsEntry("connectTimeout", "100");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"jdbc:other:fixture", "jdbc:mariadb://localhost/fixture?connectTimeout=-1"})
+    void shouldRejectInvalidNativeSettings_beforePooledLogin(String url) {
+        var factory = new CarlosDriverConnectionFactory(new org.mariadb.jdbc.Driver(), url, new Properties());
+        assertThatThrownBy(() -> factory.createConnection(750)).isInstanceOf(SQLException.class);
     }
 
     @Test
