@@ -64,10 +64,15 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
             // Files can contain the same folios in different orders. Never wait on
             // another file while holding earlier folios or payment row locks.
             try (var acquire = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
+                uncertain = true;
                 int acquired = lockResult(acquire, key);
-                if (acquired == 0) throw new BusyException();
+                if (acquired == 0) {
+                    uncertain = false;
+                    throw new BusyException();
+                }
                 if (acquired != 1) throw new SQLException("Unconfirmed remittance lock");
                 held.add(key);
+                uncertain = false;
             }
         } catch (SQLException failure) {
             uncertain = true;
@@ -96,25 +101,28 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
             for (String key : held) {
                 if (lockResult(release, key) != 1) throw new SQLException("Unconfirmed remittance lock release");
             }
-        } catch (SQLException failure) {
+        } catch (SQLException | RuntimeException | Error failure) {
             MiscUtils.getLogger().error("Could not release remittance locks after transaction completion", failure);
             discard();
+            if (failure instanceof Error fatal) throw fatal;
         }
     }
 
     // Never return a session that might still own locks to the pool.
     private void discard() {
+        boolean evicted = false;
         try {
-            if (CarlosDataSource.tryEvictFromPool(source, connection)) {
-                return;
-            }
+            evicted = CarlosDataSource.tryEvictFromPool(source, connection);
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("Could not invalidate remittance connection", failure);
-        }
-        try {
-            connection.abort(Runnable::run);
-        } catch (SQLException | RuntimeException failure) {
-            MiscUtils.getLogger().error("Could not abort remittance connection", failure);
+        } finally {
+            if (!evicted) {
+                try {
+                    connection.abort(Runnable::run);
+                } catch (SQLException | RuntimeException failure) {
+                    MiscUtils.getLogger().error("Could not abort remittance connection", failure);
+                }
+            }
         }
     }
 }

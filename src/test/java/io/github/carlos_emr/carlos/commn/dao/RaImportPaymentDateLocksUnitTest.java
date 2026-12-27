@@ -117,6 +117,57 @@ class RaImportPaymentDateLocksUnitTest {
     }
 
     @Test
+    void shouldEvictTheSession_whenTheDriverFailsDuringLockOperations() throws Exception {
+        for (String operation : new String[]{"acquire", "verify", "release"}) {
+            var connection = mock(Connection.class);
+            var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+            var statement = mock(PreparedStatement.class);
+            var row = mock(ResultSet.class);
+            when(connection.getCatalog()).thenReturn("fake_ra_database");
+            when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+            when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+            when(row.next()).thenReturn(true);
+            when(row.getInt(1)).thenReturn(1);
+            var failure = new IllegalStateException("lost reply");
+            var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+            if (operation.equals("acquire")) {
+                when(statement.executeQuery()).thenThrow(failure);
+                assertThatThrownBy(() -> locks.acquire(Set.of("20261115"))).isSameAs(failure);
+            } else {
+                when(statement.executeQuery()).thenReturn(row).thenThrow(failure);
+                locks.acquire(Set.of("20261115"));
+                if (operation.equals("verify")) assertThatThrownBy(() -> locks.beforeCommit(false)).isSameAs(failure);
+            }
+            locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            verify(pool).invalidateConnection(connection);
+        }
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenMariaDbCannotConfirmOwnership() throws Exception {
+        for (boolean acquiring : new boolean[]{true, false}) {
+            var connection = mock(Connection.class);
+            var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+            var statement = mock(PreparedStatement.class);
+            var rows = mock(ResultSet.class);
+            when(connection.getCatalog()).thenReturn("fake_ra_database");
+            when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+            when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+            when(statement.executeQuery()).thenReturn(rows);
+            when(rows.next()).thenReturn(true, false);
+            when(rows.getInt(1)).thenReturn(1);
+            when(rows.wasNull()).thenReturn(acquiring);
+            var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+            assertThatThrownBy(() -> {
+                locks.acquire(Set.of("20261115"));
+                locks.beforeCommit(false);
+            }).isInstanceOf(RaImportLockException.class);
+            locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            verify(pool).invalidateConnection(connection);
+        }
+    }
+
+    @Test
     void shouldInvalidateCarlosDataSourceConnection_whenTransactionOutcomeIsUnknown() throws Exception {
         var connection = mock(Connection.class);
         var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);

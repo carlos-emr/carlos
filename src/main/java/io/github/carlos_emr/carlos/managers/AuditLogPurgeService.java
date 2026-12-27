@@ -136,9 +136,9 @@ public class AuditLogPurgeService {
             String witness = "carlos.audit-backup:" + UUID.randomUUID();
             try (PurgeSession session = new PurgeSession(connection, serialLock, witness)) {
                 if (!connection.getAutoCommit()) throw new IOException("Audit purge requires its own database transaction");
-                if (!lock(connection, serialLock)) throw new IOException("Another audit purge owns this database");
+                if (!session.lock(serialLock)) throw new IOException("Another audit purge owns this database");
                 session.serialized = true;
-                if (!lock(connection, witness)) throw new IOException("Audit backup identity could not be established");
+                if (!session.lock(witness)) throw new IOException("Audit backup identity could not be established");
                 session.witnessed = true;
                 long owner = scalar(connection, "SELECT CONNECTION_ID()");
                 long highWater = scalar(connection, "SELECT COALESCE(MAX(id), 0) FROM log");
@@ -458,14 +458,6 @@ public class AuditLogPurgeService {
         }
     }
 
-    private static boolean lock(Connection connection, String name) throws SQLException {
-        try (PreparedStatement query = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
-            query.setString(1, name);
-            query.setQueryTimeout(5);
-            try (ResultSet row = query.executeQuery()) { return row.next() && row.getInt(1) == 1; }
-        }
-    }
-
     private static void unlock(Connection connection, String name) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
             query.setString(1, name);
@@ -540,6 +532,7 @@ public class AuditLogPurgeService {
             try {
                 worker.join();
             } catch (CompletionException failure) {
+                if (failure.getCause() instanceof Error fatal) throw fatal;
                 throw new SQLException("Audit purge session heartbeat failed", failure.getCause());
             }
         }
@@ -555,6 +548,7 @@ public class AuditLogPurgeService {
         boolean witnessed;
         boolean transactional;
         boolean changedIsolation;
+        private boolean uncertain;
 
         PurgeSession(Connection connection, String serialLock, String witness) throws SQLException {
             this.connection = connection;
@@ -563,23 +557,43 @@ public class AuditLogPurgeService {
             this.isolation = connection.getTransactionIsolation();
         }
 
+        boolean lock(String name) throws SQLException {
+            // A lost reply can leave GET_LOCK active on the server. Only a
+            // confirmed 0 or 1 allows this session back into the pool.
+            uncertain = true;
+            int result;
+            try (PreparedStatement query = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
+                query.setString(1, name);
+                query.setQueryTimeout(5);
+                try (ResultSet row = query.executeQuery()) {
+                    if (!row.next()) throw new SQLException("Missing audit purge lock result");
+                    result = row.getInt(1);
+                    if (row.wasNull() || (result != 0 && result != 1))
+                        throw new SQLException("Unconfirmed audit purge lock result");
+                }
+            }
+            uncertain = false;
+            return result == 1;
+        }
+
         @Override public void close() throws SQLException {
             try {
+                if (uncertain) throw new SQLException("Audit purge lock ownership unknown");
                 if (transactional) connection.rollback();
                 if (witnessed) unlock(connection, witness);
                 if (serialized) unlock(connection, serialLock);
                 if (transactional) connection.setAutoCommit(true);
                 if (changedIsolation) connection.setTransactionIsolation(isolation);
-            } catch (SQLException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 // Never return a session still holding a purge lock to circulation.
                 try {
                     if (!io.github.carlos_emr.carlos.utility.CarlosDataSource.tryEvictFromPool(source, connection)) {
                         connection.abort(Runnable::run);
                     }
-                } catch (SQLException | RuntimeException invalidation) {
+                } catch (SQLException | RuntimeException | Error invalidation) {
                     if (invalidation != failure) failure.addSuppressed(invalidation);
                     try { connection.abort(Runnable::run); }
-                    catch (SQLException | RuntimeException abort) {
+                    catch (SQLException | RuntimeException | Error abort) {
                         if (abort != failure) failure.addSuppressed(abort);
                     }
                 }

@@ -137,6 +137,22 @@ class AuditLogPurgeServiceUnitTest {
     }
 
     @Test
+    void shouldPropagateDriverErrors_whenThePurgeHeartbeatFails() throws Exception {
+        var connection = mock(Connection.class);
+        var failure = new AssertionError("heartbeat failed");
+        var ping = new CountDownLatch(1);
+        when(connection.isValid(2)).thenAnswer(call -> {
+            ping.countDown();
+            throw failure;
+        });
+        assertThatThrownBy(() -> {
+            try (var heartbeat = new AuditLogPurgeService.PurgeHeartbeat(connection)) {
+                assertThat(ping.await(5, TimeUnit.SECONDS)).isTrue();
+            }
+        }).isSameAs(failure);
+    }
+
+    @Test
     void shouldReportInterruption_whenPurgeHeartbeatStopsUnexpectedly() throws Exception {
         Connection connection = mock(Connection.class);
         var ping = new CountDownLatch(1);
@@ -211,6 +227,48 @@ class AuditLogPurgeServiceUnitTest {
             Thread.interrupted();
             if (priorInterrupt) Thread.currentThread().interrupt();
         }
+    }
+
+    @Test
+    void shouldDiscardOnlyUncertainSessions_whenAcquiringThePurgeLock() throws Exception {
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var connection = mock(Connection.class);
+        var acquire = mock(java.sql.PreparedStatement.class);
+        var row = mock(java.sql.ResultSet.class);
+        when(connection.prepareStatement("SELECT GET_LOCK(?, 0)")).thenReturn(acquire);
+        var timeout = new java.sql.SQLTimeoutException("reply lost");
+        when(acquire.executeQuery()).thenReturn(row, row, row, row).thenThrow(timeout);
+        when(row.next()).thenReturn(true, true, true, false);
+        when(row.getInt(1)).thenReturn(0, 0, -1);
+        when(row.wasNull()).thenReturn(false, true, false);
+        var service = new AuditLogPurgeService(pool);
+        try (var session = service.new PurgeSession(connection, "serial", "witness")) {
+            assertThat(session.lock("serial")).isFalse();
+        }
+        verify(pool, never()).invalidateConnection(any());
+        for (int attempt = 0; attempt < 4; attempt++) {
+            var thrown = catchThrowable(() -> {
+                try (var session = service.new PurgeSession(connection, "serial", "witness")) {
+                    session.lock("serial");
+                }
+            });
+            assertThat(thrown).isInstanceOf(SQLException.class);
+            if (attempt == 3) assertThat(thrown).isSameAs(timeout);
+        }
+        verify(pool, times(4)).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldInvalidateTheSession_whenRollbackThrowsAnUncheckedFailure() throws Exception {
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var connection = mock(Connection.class);
+        var rollback = new IllegalStateException("rollback failed");
+        doThrow(rollback).when(connection).rollback();
+        var session = new AuditLogPurgeService(pool).new PurgeSession(connection, "serial", "witness");
+        session.transactional = true;
+        assertThatThrownBy(session::close).isSameAs(rollback);
+        verify(pool).invalidateConnection(connection);
+        verify(connection, never()).setAutoCommit(true);
     }
 
     @Test

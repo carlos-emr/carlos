@@ -84,15 +84,17 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
                     String key = prefix + date;
                     statement.setString(1, key);
                     statement.setInt(2, timeout);
+                    discardConnection = true;
                     int result = result(statement);
                     if (result == 0) {
+                        discardConnection = false;
                         throw RaImportLockException.busy();
                     }
                     if (result != 1) {
-                        discardConnection = true;
                         throw RaImportLockException.unavailable("MariaDB did not confirm the RA import lock.");
                     }
                     held.add(key);
+                    discardConnection = false;
                 }
             }
         } catch (SQLException exception) {
@@ -117,6 +119,9 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
         } catch (SQLException exception) {
             discardConnection = true;
             throw RaImportLockException.unavailable("Could not verify the RA import lock before commit.", exception);
+        } catch (RuntimeException | Error failure) {
+            discardConnection = true;
+            throw failure;
         }
     }
 
@@ -139,24 +144,27 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
                     throw new SQLException("MariaDB did not confirm release of the RA import lock.");
                 }
             }
-        } catch (SQLException exception) {
+        } catch (SQLException | RuntimeException | Error exception) {
             MiscUtils.getLogger().error("Could not release an RA import lock after transaction completion.", exception);
             discard();
+            if (exception instanceof Error fatal) throw fatal;
         }
     }
 
     private void discard() {
+        boolean evicted = false;
         try {
-            if (CarlosDataSource.tryEvictFromPool(dataSource, connection)) {
-                return;
-            }
+            evicted = CarlosDataSource.tryEvictFromPool(dataSource, connection);
         } catch (RuntimeException exception) {
             MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
-        }
-        try {
-            connection.abort(Runnable::run);
-        } catch (SQLException | RuntimeException abortFailure) {
-            MiscUtils.getLogger().error("Could not abort the RA import database connection.", abortFailure);
+        } finally {
+            if (!evicted) {
+                try {
+                    connection.abort(Runnable::run);
+                } catch (SQLException | RuntimeException abortFailure) {
+                    MiscUtils.getLogger().error("Could not abort the RA import database connection.", abortFailure);
+                }
+            }
         }
     }
 

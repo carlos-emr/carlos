@@ -146,6 +146,32 @@ class TeleplanRemittanceLocksUnitTest {
     }
 
     @Test
+    void shouldDiscardTheSession_whenTheDriverFailsDuringAcquisition() throws Exception {
+        var failure = new IllegalStateException("lost reply");
+        when(acquire.executeQuery()).thenThrow(failure);
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001")).isSameAs(failure);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenReleaseThrowsAnUncheckedFailure() throws Exception {
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        when(release.executeQuery()).thenThrow(new IllegalStateException("release failed"));
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldPropagateDriverErrors_afterDiscardingTheSession() throws Exception {
+        TeleplanRemittanceLocks.acquire(manager, source, "0000001");
+        var failure = new AssertionError("failed to release");
+        when(release.executeQuery()).thenThrow(failure);
+        assertThatThrownBy(() -> complete(TransactionSynchronization.STATUS_COMMITTED)).isSameAs(failure);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
     void shouldDiscardTheSession_whenReleaseIsUnconfirmed() throws Exception {
         TeleplanRemittanceLocks.acquire(manager, source, "0000001");
         when(result.getInt(1)).thenReturn(0);
