@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestServlet.java",
   "kind": "floor",
   "floor": {
-    "lines": 87.93103448275862,
-    "instructions": 85.99221789883268,
-    "branches": 63.333333333333336,
     "executableLines": 58,
-    "sourceBlob": "8ccd86e9463eb648bc2b63d66c01c7c8971ae12c"
+    "lines": 93.10344827586206,
+    "instructions": 91.82879377431907,
+    "branches": 66.66666666666667,
+    "sourceBlob": "6b0ba729d96e21386c3a9beb54da550e7aff924e"
   },
-  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
+  "evidenceSha256": "d4759a663cc96e4cf52e74de8e5decfe094890660c0e4f18cbef688ae7366cfb"
 }
