@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation file (package-info.java) has no executable Java bytecode; package behavior is exercised by the form engine test suite.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/expression/ExpressionFixtureUnitTest.java"
+    ]
+  },
+  "sourceBlob": "882111d7b89f48478c6f0ba91558c751bd4e67b0",
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

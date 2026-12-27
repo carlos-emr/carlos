@@ -540,21 +540,21 @@ class ClinicalFormServiceUnitTest {
         ClinicalFormDao dao = new ClinicalFormDao();
         jakarta.persistence.EntityManager entityManager = mock(jakarta.persistence.EntityManager.class);
         jakarta.persistence.metamodel.Metamodel metamodel = mock(jakarta.persistence.metamodel.Metamodel.class);
-        org.hibernate.Session session = mock(org.hibernate.Session.class);
-        java.sql.Connection connection = mock(java.sql.Connection.class);
-        java.sql.PreparedStatement statement = mock(java.sql.PreparedStatement.class);
-        java.sql.ResultSet rows = mock(java.sql.ResultSet.class);
+        var query = mock(jakarta.persistence.Query.class);
+        var row = mock(jakarta.persistence.Tuple.class);
         ReflectionTestUtils.setField(dao, "entityManager", entityManager);
         when(entityManager.getMetamodel()).thenReturn(metamodel);
-        when(entityManager.unwrap(org.hibernate.Session.class)).thenReturn(session);
-        when(connection.prepareStatement(anyString())).thenReturn(statement);
-        when(statement.executeQuery()).thenReturn(rows);
-        when(session.doReturningWork(any())).thenAnswer(invocation ->
-                invocation.<org.hibernate.jdbc.ReturningWork<?>>getArgument(0).execute(connection));
-
-        try (MockedStatic<io.github.carlos_emr.carlos.util.JDBCUtil> jdbcUtil =
-                     mockStatic(io.github.carlos_emr.carlos.util.JDBCUtil.class)) {
-            jdbcUtil.when(() -> io.github.carlos_emr.carlos.util.JDBCUtil.toDocument(rows))
+        when(entityManager.createNativeQuery(anyString(), eq(jakarta.persistence.Tuple.class))).thenReturn(query);
+        when(query.setParameter(1, PATIENT)).thenReturn(query);
+        when(query.setParameter(2, 7)).thenReturn(query);
+        when(query.getSingleResult()).thenReturn(row);
+        when(row.get("ID")).thenReturn("7");
+        String table = dao.tableOf(FormCounseling.class);
+        var columns = java.util.List.of(new LegacyFormColumns.Column("ID", "int", false));
+        try (var metadata = mockStatic(LegacyFormColumns.class);
+             var xml = mockStatic(io.github.carlos_emr.carlos.util.JDBCUtil.class)) {
+            metadata.when(() -> LegacyFormColumns.read(entityManager, table)).thenReturn(columns);
+            xml.when(() -> io.github.carlos_emr.carlos.util.JDBCUtil.formDocument(java.util.Map.of("ID", "7")))
                     .thenThrow(new javax.xml.parsers.ParserConfigurationException("simulated parser failure"));
             assertThatThrownBy(() -> dao.readArchive(FormCounseling.class, PATIENT, 7))
                     .isInstanceOf(IllegalStateException.class)

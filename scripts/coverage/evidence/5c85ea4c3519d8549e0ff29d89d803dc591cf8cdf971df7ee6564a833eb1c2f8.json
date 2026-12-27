@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3f79e4dc30194b93cc5c308ae856ed1fb4873e99",
+  "comparisonSha256": "780b82060276da9bdbee6c3fd1339c405009a5604dabb7f06c012d48f476678f",
+  "baselineCommit": "de118b3db672dd5e39c37d11f27dcbc87266a796",
+  "baselineSourceTree": "3f79e4dc30194b93cc5c308ae856ed1fb4873e99",
+  "baselineReportSha256": "32f1ff38e9440fb677fa4d751c10014388931b2bcd37c9dc02d8f132d11c04a7",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, Hibernate draft, revision and import tests with H2 and migrated ON and BC MariaDB 11.8 schemas. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterFormDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 98.18840579710145,
+      "branches": 94.64285714285714,
+      "missedLines": [],
+      "missedBranchLines": [
+        182,
+        192
+      ],
+      "executableLines": 76,
+      "sourceBlob": "6189e150d43c13e8bcb8efd1fb6c3024c9b68c86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/DraftDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 39,
+      "sourceBlob": "21de58706445c2ac46d450ccd663a74309a98a90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RevisionDao.java": {
+      "lines": 100.0,
+      "instructions": 99.47368421052632,
+      "branches": 96.15384615384616,
+      "missedLines": [],
+      "missedBranchLines": [
+        271,
+        279
+      ],
+      "executableLines": 103,
+      "sourceBlob": "6dbe5ef84db75bb059ae968742a64614a46a79f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/SourceInventory.java": {
+      "lines": 89.94082840236686,
+      "instructions": 88.56304985337243,
+      "branches": 81.74603174603175,
+      "missedLines": [
+        126,
+        127,
+        129,
+        130,
+        132,
+        133,
+        134,
+        135,
+        137,
+        139,
+        140,
+        141,
+        152,
+        174,
+        175,
+        365,
+        367
+      ],
+      "missedBranchLines": [
+        112,
+        125,
+        126,
+        130,
+        134,
+        151,
+        175,
+        189,
+        236,
+        245,
+        258,
+        283,
+        298,
+        315,
+        343
+      ],
+      "executableLines": 169,
+      "sourceBlob": "1e564d836ad9921ea5bd609d0f73c8ae38d2e596"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

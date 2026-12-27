@@ -52,15 +52,15 @@ public class FormCounseling extends StandardClinicalForm {
             new Text<FormCounseling>("comments", form -> form.comments, (form, value) -> form.comments = value),
             new Day<FormCounseling>("consultTime", form -> form.consultTime, (form, value) -> form.consultTime = value));
 
-    @Column(name = "doc_name", columnDefinition = "varchar(60)")
+    @Column(name = "doc_name", columnDefinition = "varchar(61)")
     private String docName;
-    @Column(name = "cl_name", columnDefinition = "varchar(60)")
+    @Column(name = "cl_name", columnDefinition = "varchar(100)")
     private String clName;
     @Column(name = "cl_address1", columnDefinition = "varchar(170)")
     private String clAddress1;
     @Column(name = "cl_address2", columnDefinition = "varchar(170)")
     private String clAddress2;
-    @Column(name = "cl_phone", columnDefinition = "varchar(40)")
+    @Column(name = "cl_phone", columnDefinition = "varchar(50)")
     private String clPhone;
     @Column(name = "cl_fax", columnDefinition = "varchar(40)")
     private String clFax;
@@ -78,7 +78,7 @@ public class FormCounseling extends StandardClinicalForm {
     private String tPhone;
     @Column(name = "t_fax", columnDefinition = "varchar(16)")
     private String tFax;
-    @Column(name = "p_name", columnDefinition = "varchar(60)")
+    @Column(name = "p_name", columnDefinition = "varchar(175)")
     private String pName;
     @Column(name = "p_address1", columnDefinition = "varchar(170)")
     private String pAddress1;

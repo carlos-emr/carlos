@@ -81,6 +81,21 @@ class TicklerList2ActionUnitTest {
                 .containsKey("id").doesNotContainKey("restricted");
     }
 
+    /** The page shows a link only with a name, and a marker without a link otherwise. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldSendFormWithoutName_whenItIsNotKnownWhichFormItIs() {
+        TicklerListDTO dto = new TicklerListDTO();
+        dto.setId(7);
+        dto.setDemographicNo(1001);
+        dto.setLinks(List.of(TicklerLinkDTO.fromTicklerDocs(new TicklerDocs(7, 12, TicklerDocs.DOCTYPE_FORM, "999998"))));
+
+        Map<String, Object> row = TicklerList2Action.buildTicklerRow(dto, 0, new SimpleDateFormat("yyyy-MM-dd"), Locale.CANADA, Map.of(), link -> true);
+
+        assertThat((List<Map<String, Object>>) row.get("links")).singleElement().satisfies(link -> assertThat(link)
+                .containsEntry("tableName", "FORM").containsEntry("tableId", 12L).doesNotContainKey("formName").doesNotContainKey("restricted"));
+    }
+
     @Test
     @DisplayName("should treat every link as restricted when tickler read is denied for the patient")
     void shouldMarkLinkUnreadable_whenTicklerReadDeniedForPatient() {

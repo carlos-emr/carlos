@@ -270,6 +270,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (owner == null || !patient.equals(owner.getDemographicId()) || !fid.equals(owner.getFormId())) {
             throw new SecurityException("Saved eForm does not match patient and template");
         }
+        requireShownFormLinks(info, source, patient, owner);
         var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.LAB.getType());
         if (source.visibleLabs().isEmpty() && rows.isEmpty()) return List.of();
         if (source.visibleLabs().isEmpty() || !canReadLabs(info, patient)
@@ -282,6 +283,22 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         }
         DocumentAttach.requireDistinctUnresolvedLinks(rows, Set.of());
         return retainedMarkers(source.fdid(), rows, selected);
+    }
+
+    /** Only a link actually offered on reopen can be deliberately omitted from the new revision. */
+    private void requireShownFormLinks(LoggedInInfo info, EFormSubmissionGuard.CopySource source, Integer patient, EFormData owner) {
+        var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.FORM.getType());
+        if (rows.isEmpty() && source.visibleForms().isEmpty()) return;
+        if (!securityInfoManager.hasPrivilege(info, "_form", SecurityInfoManager.READ, patient)
+                || !securityInfoManager.hasPrivilege(info, "_eform", SecurityInfoManager.READ, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("eForm attachment selection unavailable");
+        }
+        Set<String> stored = new HashSet<>();
+        for (EFormDocs row : rows) stored.add(Integer.toString(row.getDocumentNo()));
+        if (!owner.isCurrent() || stored.size() != rows.size() || !stored.equals(source.visibleForms())) {
+            throw new UnresolvedFormLinksException();
+        }
     }
 
     private List<RetainedLabMarker> retainedMarkers(int sourceFdid, List<EFormDocs> rows, String[] selected) {
@@ -327,6 +344,8 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
 
         List<EctFormData.PatientForm> attachedForms = new ArrayList<>();
         List<String> attachedFormIds = getEFormAttachments(loggedInInfo, fdid, documentType, demographicNo);
+        // Forms that cannot be read stop only an eForm that has some attached.
+        if (attachedFormIds.isEmpty()) return attachedForms;
         List<EctFormData.PatientForm> allForms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true);
         for (String formId : attachedFormIds) {
             for (EctFormData.PatientForm form : allForms) {
@@ -1013,7 +1032,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
             CommonLabResultData labResultData = new CommonLabResultData();
             List<LabResultData> attachedLabs = labResultData.populateLabResultsDataEForm(loggedInInfo, demographicId, fdid, CommonLabResultData.ATTACHED);
             ArrayList<HashMap<String, ? extends Object>> attachedHRMs = eformDataManager.getHRMDocumentsAttachedToEForm(loggedInInfo, fdid, demographicId);
-            List<EctFormData.PatientForm> attachedForms = eformDataManager.getFormsAttachedToEForm(loggedInInfo, fdid, demographicId);
+            List<EctFormData.PatientForm> attachedForms = eformDataManager.resolveFormsForPdf(loggedInInfo, fdid, demographicId);
             long attachmentsLocatedNanos = System.nanoTime();
 
             logger.debug("Rendering eForm with attachments: fdid={} eforms={} edocs={} labs={} hrms={} forms={}",

@@ -23,6 +23,21 @@ def native_family_selected(family, required_cases, selectors):
 
 
 class RequiredExecutionsTest(unittest.TestCase):
+    def test_form_export_skips_require_the_coordinated_export_suite(self):
+        checks = {check['id']: check for check in gate.load_plan()['checks']}
+        family = 'CdsExportDataSummaryMariaDbIntegrationTest'
+        suite = 'io.github.carlos_emr.carlos.demographic.cdsexport.service.' + family
+        route = checks['java-all']['routedSkips'][suite]
+        self.assertEqual(route['check'], 'java-cds-transfer-export')
+        self.assertIn({'name': 'shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision',
+                       'container': ''}, route['cases'])
+        self.assertIn({'name': 'shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart',
+                       'container': ''}, route['cases'])
+        self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
+        lane = checks[route['check']]
+        self.assertEqual(lane['command'][-2:], ['--coordinated-shard', 'export'])
+        self.assertGreaterEqual(lane['requiredFamilies'][family], 7)
+
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
         checks = {check['id']: check for check in plan['checks']}

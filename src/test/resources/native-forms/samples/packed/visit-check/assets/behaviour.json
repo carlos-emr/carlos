@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "prefill": [
+    {"item": "patientName", "value": {"fact": "patient.formattedName"}, "record": "always", "overflow": "ellipsis"},
+    {"item": "birthDate", "value": {"fact": "patient.birthDate"}, "record": "always", "missing": {"text": "noBirthDate"}},
+    {"item": "visitDate", "value": {"fact": "today"}, "record": "always"}
+  ],
+  "derived": {"ageAtVisit": {"value": {"age": [{"item": "birthDate"}, {"item": "visitDate"}, "years"]}, "type": "decimal"}},
+  "calculations": [{"item": "totalScore", "value": {"add": [{"item": "comfortScore"}, {"item": "mobilityScore"}]}, "override": "locked"}],
+  "choices": [{"members": ["tobaccoNever", "tobaccoFormer", "tobaccoCurrent"], "relation": "exclusive", "clearable": true, "label": "Tobacco"}],
+  "dependencies": [
+    {"items": ["changeNote"], "when": {"item": "medicineChanged"}, "effect": "enable", "otherwise": "keep"},
+    {"items": ["changeNote"], "when": {"item": "medicineChanged"}, "effect": "require", "on": ["save", "complete"], "message": {"text": "changeNoteNeeded"}}
+  ],
+  "checks": [
+    {
+      "id": "visitNotAfterToday", "valid": {"or": [{"missing": {"item": "visitDate"}}, {"le": [{"item": "visitDate"}, {"fact": "today"}]}]},
+      "items": ["visitDate"], "severity": "error", "on": ["save", "complete"], "message": {"text": "visitAfterToday"}
+    },
+    {
+      "id": "manyMedicines", "valid": {"lt": [{"countRows": ["medicines"]}, 10]}, "severity": "confirm", "on": ["complete"], "scope": "always",
+      "message": "There are ten or more medicines. Save the form?"
+    }
+  ],
+  "commands": {"setToday": {"arguments": {"target": "item"}, "steps": [{"do": "assign", "assign": [{"item": {"var": "target"}, "value": {"fact": "today"}}]}]}},
+  "lifecycle": {"autosave": {"mode": "draft", "seconds": 60}}
+}

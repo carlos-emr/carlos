@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f819996c3a48c91e06491915ac7757cd61962e86",
+  "comparisonSha256": "9048320cc38c45a11ea3b04749e0e3cefd035164b265176fe1ea2258214fc18a",
+  "baselineCommit": "7516804d7404433ab27217592bc01c15207637ea",
+  "baselineSourceTree": "f819996c3a48c91e06491915ac7757cd61962e86",
+  "baselineReportSha256": "19d3c197bb21a5ae9615c00473881a4ec04eb48d6b57df0fa0e9dcdfec67b16e",
+  "baselineLane": "Focused OpenJDK 25 H2 JaCoCo 0.8.16 run for PR 7414 merge and hygiene pass (52 test classes, 1102 cases, 0 failures)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 375,
+      "lines": 46.13333333333333,
+      "instructions": 46.3743676222597,
+      "branches": 57.38636363636363,
+      "sourceBlob": "42dfce78aabe44753a111d0c246e9671bcdbdfed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/ClientImage.java": {
+      "executableLines": 57,
+      "lines": 77.19298245614036,
+      "instructions": 78.82352941176471,
+      "branches": 81.81818181818181,
+      "sourceBlob": "33a6fb1855816073e6de72844c1184dfcc1827d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java": {
+      "executableLines": 135,
+      "lines": 90.37037037037037,
+      "instructions": 91.3563829787234,
+      "branches": 78.98550724637681,
+      "sourceBlob": "9b2e1a7655659cd7de3505543f646a9c345fd4b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManagerImpl.java": {
+      "executableLines": 473,
+      "lines": 59.830866807610995,
+      "instructions": 62.223187147199305,
+      "branches": 65.0375939849624,
+      "sourceBlob": "738b1496aee793f478541eeacdb4ba60208cfbbc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 444,
+      "lines": 93.01801801801801,
+      "instructions": 94.61457233368532,
+      "branches": 81.16883116883118,
+      "sourceBlob": "9784db11eabd5e4390f125126e8582137b32b836"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "04f600ca518693a64426032bd082d3f8e2dfb3b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java": {
+      "executableLines": 92,
+      "lines": 97.82608695652173,
+      "instructions": 98.46153846153847,
+      "branches": 93.05555555555556,
+      "sourceBlob": "e420029d5644fe221a9ea011e68615e539c58f5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectory.java": {
+      "executableLines": 23,
+      "lines": 47.82608695652174,
+      "instructions": 55.08474576271186,
+      "branches": 100.0,
+      "sourceBlob": "f9e1b8dca18998b0cb740bd57f218ac97c30ba96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectoryDao.java": {
+      "executableLines": 176,
+      "lines": 35.22727272727273,
+      "instructions": 24.1234221598878,
+      "branches": 27.272727272727273,
+      "sourceBlob": "984397ad639c593c1a07dcf49c980021240b6283"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 219,
+      "lines": 90.41095890410959,
+      "instructions": 94.8849104859335,
+      "branches": 86.62790697674419,
+      "sourceBlob": "bd952e91d7a489c9185600cd6ef9b73fe01109a1"
+    }
+  }
+}

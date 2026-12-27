@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/ContinuedStore.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "instructions": 95.34883720930233,
+    "branches": 89.58333333333333,
+    "missedLines": [
+      78,
+      79,
+      80,
+      88,
+      89
+    ],
+    "missedBranchLines": [
+      58,
+      148,
+      176,
+      205,
+      233
+    ],
+    "executableLines": 95,
+    "sourceBlob": "d2798ca6f22be101ad0d0d92a603efa1f00ae623"
+  },
+  "evidenceSha256": "19b04bf02117e4354c7594885bbe87ffc6c0bf57bcf53754826e11c7b04220f0"
+}

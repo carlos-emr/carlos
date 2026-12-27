@@ -34,30 +34,30 @@
 		</element>
 	</background>
 	<pageHeader height="155">
-		<element kind="textField" uuid="fca0c332-c58b-4cdb-8ecb-b709e167ed08" x="364" y="120" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="fca0c332-c58b-4cdb-8ecb-b709e167ed08" x="364" y="120" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientHIN}]]></expression>
 		</element>
-		<element kind="textField" uuid="ea9ef213-fbe3-45a3-b3a4-305660b04f5d" x="364" y="52" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="ea9ef213-fbe3-45a3-b3a4-305660b04f5d" x="364" y="52" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientAddress}]]></expression>
 		</element>
-		<element kind="textField" uuid="74e7a780-34a7-4b66-9717-0fb592adbf43" x="364" y="30" width="133" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="74e7a780-34a7-4b66-9717-0fb592adbf43" x="364" y="30" width="133" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientSurname}]]></expression>
 		</element>
-		<element kind="textField" uuid="134134cd-cd35-4336-a885-8c9db4cc0149" x="516" y="74" width="77" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="134134cd-cd35-4336-a885-8c9db4cc0149" x="516" y="74" width="77" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientPostal}]]></expression>
 		</element>
-		<element kind="textField" uuid="6066f107-3d55-46af-a69d-166b1458405b" x="364" y="74" width="76" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="6066f107-3d55-46af-a69d-166b1458405b" x="364" y="73" width="76" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientCity}]]></expression>
 		</element>
-		<element kind="textField" uuid="5536f392-afad-4d1f-982a-54fe028ba8dc" x="497" y="30" width="96" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="5536f392-afad-4d1f-982a-54fe028ba8dc" x="497" y="30" width="96" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientGivenName}]]></expression>
 		</element>
-		<element kind="textField" uuid="f01e786e-b329-45d7-94d1-be0749e32c28" x="364" y="97" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="f01e786e-b329-45d7-94d1-be0749e32c28" x="364" y="97" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[((StringUtils.isBlank($P{t_patientPhone}) ? "" : "H: " + $P{t_patientPhone} + " ")
 + (StringUtils.isBlank($P{t_patientPhoneWork}) ? "" : "W: " + $P{t_patientPhoneWork} + " ")
 + (StringUtils.isBlank($P{t_patientPhoneCell}) ? "" : "C: " + $P{t_patientPhoneCell} + " "))]]></expression>
 		</element>
-		<element kind="textField" uuid="3cb835c7-0c11-4643-8131-664402d16f3c" x="440" y="74" width="76" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="3cb835c7-0c11-4643-8131-664402d16f3c" x="440" y="73" width="76" height="15" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientProvince}]]></expression>
 		</element>
 		<element kind="line" uuid="6dcb6b5e-8745-4e01-bdf3-20fc1951784c" x="20" y="146" width="571" height="1">

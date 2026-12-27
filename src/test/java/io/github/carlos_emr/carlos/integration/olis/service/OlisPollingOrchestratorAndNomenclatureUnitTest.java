@@ -46,12 +46,18 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailabili
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryClient;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
@@ -60,16 +66,19 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisRequestNomenclature;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisResultNomenclature;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureImportResult;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingBootstrap;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -396,5 +405,86 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
             public void rollback(TransactionStatus status) {
             }
         };
+    }
+
+    @Test
+    void shouldRequireChartReadAndEnabledFhirBeforeSubmittingAQuery() {
+        var configDao = mock(OlisConfigDao.class);
+        var security = mock(SecurityInfoManager.class);
+        var audit = mock(OlisAuditLogService.class);
+        var client = mock(OlisFhirQueryClient.class);
+        var login = mock(LoggedInInfo.class);
+        var request = mock(HttpServletRequest.class);
+        var criteria = mock(OlisFhirQueryCriteria.class);
+        when(criteria.getDemographicNo()).thenReturn(555005);
+        var gateway = new OlisQueryGateway(new OlisFeatureAvailability(() -> "ON"), configDao,
+                mock(OlisCredentialVaultService.class), client, mock(OlisHl7QueryBuilder.class),
+                mock(OlisSoapTransport.class), audit, mock(OlisConsentOverrideCoordinator.class), security);
+
+        // Each right is needed: grant them one at a time and expect the next missing one to be named.
+        for (String missing : List.of("_lab", "_olis", "_demographic")) {
+            assertThatThrownBy(() -> gateway.executeFhirPatientQuery(request, login, criteria, null))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (" + missing + ")");
+            when(security.hasPrivilege(login, missing, "r", "555005")).thenReturn(true);
+        }
+        assertThatThrownBy(() -> gateway.executeFhirPatientQuery(request, login, criteria, null))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(configDao, client, audit);
+
+        when(security.isAllowedAccessToPatientRecord(login, 555005)).thenReturn(true);
+        OlisConfig disabled = new OlisConfig();
+        disabled.setEnabled(true);
+        disabled.setFhirEnabled(false);
+        when(configDao.findSingleton()).thenReturn(Optional.of(disabled));
+        assertThatThrownBy(() -> gateway.executeFhirPatientQuery(request, login, criteria, null))
+                .isInstanceOfSatisfying(OlisTransportException.class,
+                        error -> assertThat(error.getDiagnosticCode()).isEqualTo("FHIR_DISABLED"));
+        verifyNoInteractions(client, audit);
+    }
+
+    @Test
+    void shouldPreserveConsentBlocksAndAttachOnlyThePersistedTransactionId() {
+        var configDao = mock(OlisConfigDao.class);
+        var security = mock(SecurityInfoManager.class);
+        var audit = mock(OlisAuditLogService.class);
+        var client = mock(OlisFhirQueryClient.class);
+        var login = mock(LoggedInInfo.class);
+        var request = mock(HttpServletRequest.class);
+        var criteria = mock(OlisFhirQueryCriteria.class);
+        when(criteria.getDemographicNo()).thenReturn(555005);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        for (String right : List.of("_lab", "_olis", "_demographic")) {
+            when(security.hasPrivilege(login, right, "r", "555005")).thenReturn(true);
+        }
+        when(security.isAllowedAccessToPatientRecord(login, 555005)).thenReturn(true);
+        OlisConfig config = new OlisConfig();
+        config.setEnabled(true);
+        config.setFhirEnabled(true);
+        config.setFhirServiceCode("OLIS");
+        config.setFhirEndpointPath("/DiagnosticReport");
+        when(configDao.findSingleton()).thenReturn(Optional.of(config));
+        var block = new OlisFhirConsentDetector.ConsentDetectionResult(
+                true, false, List.of("320"), List.of("Synthetic consent notice"));
+        var outcome = OlisTransactionLog.Outcome.BLOCKED_320;
+        var response = new OlisFhirQueryResult(outcome, 200, List.of(), List.of(), block,
+                "FAKE-REQ", null, null, null, null, false, null, "320", 1, 0, 14L);
+        when(client.executeQuery(request, login, criteria, "OLIS", "/DiagnosticReport", null)).thenReturn(response);
+        var persisted = new OlisTransactionLog();
+        persisted.setId(89L);
+        when(audit.recordTransaction("999998", 555005, OlisTransactionLog.Transport.FHIR_R4,
+                OlisQueryGateway.FHIR_QUERY_PROFILE, outcome, 200, "FAKE-REQ", null, null, null,
+                "320", false, 0, 14L, null, "320")).thenReturn(persisted);
+        var gateway = new OlisQueryGateway(new OlisFeatureAvailability(() -> "ON"), configDao,
+                mock(OlisCredentialVaultService.class), client, mock(OlisHl7QueryBuilder.class),
+                mock(OlisSoapTransport.class), audit, mock(OlisConsentOverrideCoordinator.class), security);
+
+        OlisFhirQueryResult actual = gateway.executeFhirPatientQuery(request, login, criteria, null);
+
+        assertThat(actual.transactionLogId()).isEqualTo(89L);
+        assertThat(actual.consentDetection()).isEqualTo(block);
+        assertThat(actual.outcome()).isEqualTo(outcome);
+        assertThat(actual.diagnosticReports()).isEmpty();
+        assertThat(response.transactionLogId()).isNull();
     }
 }
