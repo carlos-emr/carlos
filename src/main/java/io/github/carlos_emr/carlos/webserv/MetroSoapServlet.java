@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import com.google.common.net.MediaType;
-import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
+import com.sun.xml.ws.transport.http.HttpAdapter;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
@@ -30,24 +30,32 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /** Synchronous Metro transport for the published CARLOS SOAP 1.1 contracts. */
 public final class MetroSoapServlet extends HttpServlet {
+    @FunctionalInterface
+    interface EndpointDispatcher {
+        void dispatch(HttpServletRequest request, HttpServletResponse response) throws IOException;
+    }
+
     private final SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
     private final LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
     private final SoapRequestGuardInInterceptor guard;
     private final transient BeanFactory services;
     private final transient OscarUsernameTokenValidator validator;
+    private final transient EndpointDispatcher customDispatcher;
     private transient Path spillDirectory;
     private transient MetroEndpoints publisher;
-    private transient WSServletDelegate delegate;
+    private transient Map<String, HttpAdapter> adapters;
 
     /** Container entry point. Spring owns the services, validator and transactional proxies. */
     public MetroSoapServlet() {
         services = null;
         validator = null;
+        customDispatcher = null;
         guard = new SoapRequestGuardInInterceptor();
     }
 
@@ -56,9 +64,15 @@ public final class MetroSoapServlet extends HttpServlet {
     }
 
     MetroSoapServlet(BeanFactory services, OscarUsernameTokenValidator validator, SoapRequestGuardInInterceptor guard) {
+        this(services, validator, guard, null);
+    }
+
+    MetroSoapServlet(BeanFactory services, OscarUsernameTokenValidator validator,
+                     SoapRequestGuardInInterceptor guard, EndpointDispatcher customDispatcher) {
         this.services = Objects.requireNonNull(services);
         this.validator = Objects.requireNonNull(validator);
         this.guard = Objects.requireNonNull(guard);
+        this.customDispatcher = customDispatcher;
     }
 
     @Override public void init() throws ServletException {
@@ -69,7 +83,7 @@ public final class MetroSoapServlet extends HttpServlet {
         spillDirectory = SoapAttachmentSpillDirectory.resolveOrCreate().toPath();
         var candidate = new MetroEndpoints(beans, tokens);
         try {
-            delegate = new WSServletDelegate(candidate.publish(context), context);
+            adapters = candidate.publish();
             publisher = candidate;
         } catch (ServletException | RuntimeException | Error failure) {
             try {
@@ -108,7 +122,7 @@ public final class MetroSoapServlet extends HttpServlet {
             if ("/ws/SystemInfoService".equals(request.getServletPath())
                     || "/ws/SystemInfoService/".equals(request.getServletPath())) loopback.handleMessage(request);
             if (metadata) {
-                delegate.doGet(metadataRequest(request), response, getServletContext());
+                dispatchEndpoint(metadataRequest(request), response);
                 return;
             }
             try (var body = SoapRequestBody.capture(guard.open(input), spillDirectory)) {
@@ -118,7 +132,7 @@ public final class MetroSoapServlet extends HttpServlet {
                 responseHeaders(input);
                 try (var replay = body.open()) {
                     SoapRequestContext.bind(input).call(() -> {
-                        delegate.doPost(replay(request, replay), response, getServletContext());
+                        dispatchEndpoint(replay(request, replay), response);
                         return null;
                     });
                 }
@@ -130,6 +144,22 @@ public final class MetroSoapServlet extends HttpServlet {
             responseHeaders(input);
             fault(response, 500, "Client", "Problems creating SAAJ object model");
         }
+    }
+
+    private void dispatchEndpoint(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (customDispatcher != null) {
+            customDispatcher.dispatch(request, response);
+            return;
+        }
+        String uri = Objects.requireNonNullElse(request.getRequestURI(), "");
+        String contextPath = Objects.requireNonNullElse(request.getContextPath(), "");
+        HttpAdapter adapter = uri.startsWith(contextPath)
+                ? adapters.get(uri.substring(contextPath.length())) : null;
+        if (adapter == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        adapter.handle(new MetroServletConnection(adapter, getServletContext(), request, response));
     }
 
     /** Write profile and paging metadata before Metro commits either a response or a fault. */
@@ -170,24 +200,10 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
-    // Metro prefers forwarded headers and ignores the separate port sent by nginx.
-    // Use the public origin already resolved by Tomcat's RemoteIpValve for WSDL addresses.
     private static HttpServletRequest metadataRequest(HttpServletRequest request) {
         String query = metadataQuery(request.getQueryString());
-        String host = request.getServerName();
-        if (host.indexOf(':') >= 0 && !host.startsWith("[")) host = "[" + host + "]";
-        int port = request.getServerPort();
-        boolean defaultPort = (port == 80 && "http".equalsIgnoreCase(request.getScheme()))
-                || (port == 443 && "https".equalsIgnoreCase(request.getScheme()));
-        String authority = defaultPort ? host : host + ":" + port;
         return new HttpServletRequestWrapper(request) {
             @Override public String getQueryString() { return query; }
-            @Override public String getHeader(String name) {
-                if (AsciiStrings.equalsIgnoreCase(name, "X-Forwarded-Host")
-                        || AsciiStrings.equalsIgnoreCase(name, "X-Forwarded-Proto")) return null;
-                if (AsciiStrings.equalsIgnoreCase(name, "Host")) return authority;
-                return super.getHeader(name);
-            }
         };
     }
 
@@ -269,8 +285,6 @@ public final class MetroSoapServlet extends HttpServlet {
 
     @Override public void destroy() {
         try {
-            if (delegate != null) delegate.destroy();
-        } finally {
             if (publisher != null) {
                 try {
                     publisher.close();
@@ -278,8 +292,9 @@ public final class MetroSoapServlet extends HttpServlet {
                     log("Could not dispose CARLOS SOAP endpoints", failure);
                 }
             }
+        } finally {
             publisher = null;
-            delegate = null;
+            adapters = null;
             super.destroy();
         }
     }

@@ -1389,7 +1389,9 @@
             <version>3.0.6</version>
         </dependency>
 
-        <!-- Servlet-hosted SOAP and REST. Use the shared GlassFish JAXB runtime. -->
+        <!-- Servlet-hosted SOAP and REST. Use the shared GlassFish JAXB runtime.
+             Exclude GlassFish HA clustering API (EPL-2.0 / GPL-2.0+CPE): CARLOS serves
+             SOAP endpoints directly through Metro HttpAdapter without HA clustering. -->
         <dependency>
             <groupId>com.sun.xml.ws</groupId>
             <artifactId>jaxws-rt</artifactId>
@@ -1397,6 +1399,7 @@
             <exclusions>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
+                <exclusion><groupId>org.glassfish.ha</groupId><artifactId>ha-api</artifactId></exclusion>
             </exclusions>
         </dependency>
         <dependency>
@@ -2779,6 +2782,23 @@
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
                                     <message>Use Metro and Jersey with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-glassfish-ha-api</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.glassfish.ha:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS serves Metro SOAP endpoints without GlassFish HA clustering. Keep org.glassfish.ha:ha-api (EPL-2.0 / GPL-2.0+CPE) excluded from every scope.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
