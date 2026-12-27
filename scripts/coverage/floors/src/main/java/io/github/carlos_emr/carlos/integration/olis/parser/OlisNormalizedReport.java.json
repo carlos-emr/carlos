@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisNormalizedReport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 359,
-    "lines": 94.98607242339833,
-    "instructions": 94.23431734317343,
-    "branches": 79.22077922077922,
-    "sourceBlob": "c6f3b6a4eaea76f21ce2b47ebdf811cae2577a6d"
+    "lines": 96.83377308707124,
+    "instructions": 95.12089810017271,
+    "branches": 82.99595141700405,
+    "sourceBlob": "2525fc0e29c9b0bad4c67f1f12d2e2757a04c99f"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }

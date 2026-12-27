@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisQueryGateway.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 196,
     "lines": 84.6938775510204,
     "instructions": 87.10725893824485,
     "branches": 80.20833333333333,
-    "sourceBlob": "df8ace030e8e30d59d1621c908eeb4e03ce3fd6f"
+    "sourceBlob": "af29150b5b7221e9e42d48f3855a8dc3c1a31a21"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }

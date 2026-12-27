@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirBundleParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 936,
-    "lines": 89.74358974358974,
-    "instructions": 90.05663939584645,
+    "lines": 89.87206823027718,
+    "instructions": 90.06470465456063,
     "branches": 73.05644302449414,
-    "sourceBlob": "6768f06364c5457be96f5bde369bd46f55600bc6"
+    "sourceBlob": "2774e6676af61ef1426ca08b159e7b8fdfee4aa7"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }

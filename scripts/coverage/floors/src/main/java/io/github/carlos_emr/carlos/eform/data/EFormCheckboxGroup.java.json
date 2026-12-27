@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormCheckboxGroup.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 46,
     "lines": 100.0,
     "instructions": 99.66442953020135,
     "branches": 90.625,
-    "sourceBlob": "0cdfd5ca44bbf869cfe62d8ae58ea888efd39d08"
+    "sourceBlob": "85ba104a5b232cb088d4cc30b2bd40979a01a069"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }
