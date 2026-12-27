@@ -45,7 +45,7 @@ import static org.mockito.Mockito.mockStatic;
 /** Verify the bytes sent by the actual Metro Dispatch, including signatures after SAAJ serialization. */
 @Tag("integration")
 class OlisSoapTransportIntegrationTest {
-    private static final int LIMIT = 1024;
+    private static final int LIMIT = 65_536; // Minimum supported OLIS configuration.
     private static final String SUCCESS = "<h:HIALResponse><h:ServerTransactionID>fixture-1</h:ServerTransactionID>"
             + "<h:Payload>MSH|fixture</h:Payload></h:HIALResponse>";
     private static final String FAULT = "<s:Fault><faultcode>s:Client</faultcode>"
@@ -53,8 +53,25 @@ class OlisSoapTransportIntegrationTest {
     private static final OlisSoapRequest QUERY = new OlisSoapRequest(
             "fixture-1", "fixture", "Test", "PRACTITIONER", "Test", "MSH|fixture");
 
-    private record Reply(int status, String content, boolean chunked, String type, Charset charset) { }
+    private record Reply(int status, String content, boolean chunked, String type, Charset charset) {
+        byte[] body() {
+            return ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
+                    + "<s:Body>" + content + "</s:Body></s:Envelope>").getBytes(charset);
+        }
+    }
     private record Request(Certificate peer, String action, byte[] body) { }
+
+    private static String sizedPayload(int bytes) {
+        var template = new Reply(200, SUCCESS, false, "text/xml; charset=UTF-8", UTF_8);
+        return "MSH|fixture" + "x".repeat(bytes - template.body().length);
+    }
+
+    private static Reply sizedSuccess(int bytes, boolean chunked) {
+        var reply = new Reply(200, SUCCESS.replace("MSH|fixture", sizedPayload(bytes)),
+                chunked, "text/xml; charset=UTF-8", UTF_8);
+        assertThat(reply.body()).hasSize(bytes);
+        return reply;
+    }
 
     @Test
     void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingMetroDispatch() throws Exception {
@@ -71,10 +88,14 @@ class OlisSoapTransportIntegrationTest {
                         "Text/Xml;; charset=\"ISO-8859-1\"; ; note=a", ISO_8859_1),
                 new Reply(500, FAULT, false, "TEXT/XML", UTF_8),
                 new Reply(200, SUCCESS, false, "text/html; charset=UTF-8", UTF_8),
-                new Reply(200, SUCCESS.replace("fixture</h:Payload>", "x".repeat(LIMIT) + "</h:Payload>"), false,
-                        "text/xml; charset=UTF-8", UTF_8),
+                new Reply(200, "<h:HIALResponse/>", false, "text/xml; charset=UTF-8", UTF_8),
+                sizedSuccess(LIMIT + 1, false),
+                sizedSuccess(LIMIT + 1, true),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true,
-                        "text/xml; charset=UTF-8", UTF_8)));
+                        "text/xml; charset=UTF-8", UTF_8),
+                sizedSuccess(65_500, false),
+                sizedSuccess(LIMIT, false),
+                sizedSuccess(LIMIT, true)));
         var https = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         https.setHttpsConfigurator(requireClientCertificate(server, certificate));
         https.createContext("/OLIS", exchange -> {
@@ -83,8 +104,7 @@ class OlisSoapTransportIntegrationTest {
                 requests.add(new Request(session.getPeerCertificates()[0], exchange.getRequestHeaders().getFirst("SOAPAction"),
                         exchange.getRequestBody().readAllBytes()));
                 Reply reply = replies.remove();
-                byte[] body = ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
-                        + "<s:Body>" + reply.content() + "</s:Body></s:Envelope>").getBytes(reply.charset());
+                byte[] body = reply.body();
                 exchange.getResponseHeaders().set("Content-Type", reply.type());
                 exchange.sendResponseHeaders(reply.status(), reply.chunked() ? 0 : body.length);
                 exchange.getResponseBody().write(body);
@@ -110,7 +130,9 @@ class OlisSoapTransportIntegrationTest {
             assertThat(fault.hl7ResponsePayload()).isNull();
             assertThatExceptionOfType(OlisTransportException.class).isThrownBy(() -> transport.send(QUERY, credentials))
                     .satisfies(error -> assertThat(error.getDiagnosticCode()).isEqualTo("SOAP_DISPATCH_FAILED"));
-            for (String response : List.of("fixed-length success", "chunked fault")) {
+            assertThatExceptionOfType(OlisTransportException.class).isThrownBy(() -> transport.send(QUERY, credentials))
+                    .satisfies(error -> assertThat(error.getDiagnosticCode()).isEqualTo("MISSING_PAYLOAD"));
+            for (String response : List.of("fixed-length success", "chunked success", "chunked fault")) {
                 // The adapter maps oversized responses to a local Server fault.
                 // A remote Client fault would survive if the chunked response were accepted.
                 var rejected = transport.send(QUERY, credentials);
@@ -120,7 +142,16 @@ class OlisSoapTransportIntegrationTest {
                 assertThat(rejected.faultCategory()).as(response).isEqualTo("SOAP_FAULT");
                 assertThat(rejected.hl7ResponsePayload()).as(response).isNull();
             }
-            assertThat(requests).hasSize(5);
+            // Metro can add a namespace and an empty Header when serializing this headerless response.
+            // Only the actual HTTP entity counts toward the configured limit.
+            for (String response : List.of("near limit", "fixed-length at limit", "chunked at limit")) {
+                String expected = sizedPayload(replies.element().body().length);
+                var accepted = transport.send(QUERY, credentials);
+                assertThat(accepted.success()).as(response).isTrue();
+                assertThat(accepted.serverTransactionId()).as(response).isEqualTo("fixture-1");
+                assertThat(accepted.hl7ResponsePayload()).as(response).isEqualTo(expected);
+            }
+            assertThat(requests).hasSize(10);
             for (Request request : requests) verifyRequest(request, certificate);
         } finally {
             https.stop(0);

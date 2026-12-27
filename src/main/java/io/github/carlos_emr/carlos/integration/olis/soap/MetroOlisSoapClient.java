@@ -44,7 +44,6 @@ import jakarta.xml.ws.Service;
 import jakarta.xml.ws.soap.SOAPBinding;
 import jakarta.xml.ws.soap.SOAPFaultException;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -138,11 +137,10 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             SOAPMessage soapRequest = messageFactory.createMessage(null, new ByteArrayInputStream(signedXml));
 
             SOAPMessage soapResponse = invoke(soapRequest, endpointUri, pinnedAddrs, credentials, effectiveCap);
-            ByteArrayOutputStream respOut = new ByteArrayOutputStream();
-            soapResponse.writeTo(respOut);
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
-            return OlisSoapEnvelopeCodec.parseSoap11Response(
-                    respOut.toByteArray(), effectiveCap, 200, durationMs);
+            // MetroHttpsTransport caps the actual HTTP body. Serializing the parsed
+            // envelope again can add namespaces and push a valid reply over that limit.
+            return OlisSoapEnvelopeCodec.readBoundedResponse(soapResponse.getSOAPPart(), 200, durationMs);
         } catch (SOAPFaultException faultEx) {
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
             String faultCode = extractSanitizedFaultCode(faultEx);

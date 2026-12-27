@@ -231,6 +231,19 @@ public class OlisHl7AndSoapUnitTest {
         assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Content", "HL7Message"})
+    void shouldPreserveHl7SegmentsAndTransactionId_whenResponseUsesFallbackElements(String field) {
+        String xml = "<s:Envelope xmlns:s=\"" + OlisSoapEnvelopeCodec.SOAP_11_NS + "\" xmlns:h=\""
+                + OlisSoapEnvelopeCodec.HIAL_NS + "\"><s:Body><h:HIALResponse>"
+                + "<h:TransactionID>fixture-2</h:TransactionID><h:" + field + ">"
+                + "MSH|&amp;&#13;PID|Québec&#13;</h:" + field + "></h:HIALResponse></s:Body></s:Envelope>";
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+        var reply = OlisSoapEnvelopeCodec.parseSoap11Response(bytes, bytes.length, 200, 10L);
+        assertThat(reply.serverTransactionId()).isEqualTo("fixture-2");
+        assertThat(reply.hl7ResponsePayload()).isEqualTo("MSH|&\rPID|Québec\r");
+    }
+
     @Test
     void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedMetroMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
