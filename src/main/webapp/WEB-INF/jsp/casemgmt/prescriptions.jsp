@@ -96,7 +96,7 @@ Prescriptions
                                           demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
                                           programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}">
                     <a <%= styleColor%> target="_blank"
-                                        href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}<%= SafeEncode.forHtmlAttribute(rxChartQuery) %>">
+                                        href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}<c:if test="${prescription.demographicId eq requestScope.demographicNo}"><%= SafeEncode.forHtmlAttribute(rxChartQuery) %></c:if>">
                         ${carlos:forHtml(prescription.special)}
                     </a>
                 </caisirole:SecurityAccess>
