@@ -96,7 +96,7 @@ test('both reaction forms confirm a custom drug replacement only after classific
     for (const page of [reaction, view('../rx/AddReaction2.jsp')]) {
         assert.match(page, /include file="\/WEB-INF\/jsp\/common\/rxAllergySubmit.jspf"/);
         assert.match(page, /onsubmit="return doSubmit\(this\)"/);
-        assert.match(page, /data-nkda-id=.*allergyStatus.nkdaId/);
+        assert.match(page, /data-nkda-id=.*localStatus.nkdaId/);
         assert.doesNotMatch(page, /allergyToArchive = nkdaId/);
     }
     const refused = editor({nonDrug: 'off', consent: false});
@@ -108,4 +108,25 @@ test('both reaction forms confirm a custom drug replacement only after classific
     accepted.form.elements.nonDrug.value = 'on';
     assert.equal(accepted.save(), true);
     assert.equal(accepted.archiveId(), '');
+});
+
+test('linked NKDA entries are reviewed on their own chart without retargeting the current form', () => {
+    for (const [form, records, route] of [
+        [reaction, view('allergyRecords.jspf'), '/carlosrx/allergies'],
+        [view('../rx/AddReaction2.jsp'), view('../rx/ShowAllergies2.jsp'), '/rx/showAllergy']
+    ]) {
+        assert.match(form, /filter\(entry -> entry.getDemographicNo\(\) == ownerNo\)/);
+        assert.match(form, /data-nkda-count=.*localStatus.nkdaCount/);
+        assert.match(form, /linked.getDemographicNo\(\) != ownerNo && CarlosRxAllergyStatus.isNkda\(linked\)/);
+        assert.match(records, /if \(allergy.getDemographicNo\(\) != patient.getDemographicNo\(\)\) [^]*?else if \(canChangeAllergyStatus\)/);
+        for (const page of [form, records]) {
+            const link = page.split('\n').find(line => line.includes('carlosrx.reviewOwner'));
+            assert.ok(link.includes(route + '?demographicNo='));
+            assert.match(link, /target="_blank".*(linked|allergy).getDemographicNo\(\)/);
+            assert.doesNotMatch(link, /chartContext/);
+        }
+    }
+    const add = editor({type: 14, count: 0});
+    assert.equal(add.save(), true);
+    assert.equal(add.archiveId(), '');
 });

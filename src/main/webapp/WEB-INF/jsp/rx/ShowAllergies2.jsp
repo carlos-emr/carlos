@@ -746,7 +746,9 @@
                                                 </td>
                                                 <td>
                                                     <%
-                                                        if (canChangeAllergyStatus) {
+                                                        if (allergy.getDemographicNo() != patient.getDemographicNo()) { %>
+                                                        <a target="_blank" rel="noopener" href="${pageContext.request.contextPath}/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(allergy.getDemographicNo()) %>' context="uriComponent"/>&amp;view=All"><fmt:message key="carlosrx.reviewOwner"/></a>
+                                                    <% } else if (canChangeAllergyStatus) {
                                                     %>
                                                     <%-- Inactivate for an active row, Reactivate (action=activate) for an inactive
                                                          one. Reactivate must not be the amendment dialogue: an amendment of an

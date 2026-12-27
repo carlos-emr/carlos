@@ -177,6 +177,34 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient, never()).addAllergy(any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRequireLinkedNkdaResolutionOnItsOwnChartBeforeAddingDrugAllergy(boolean carlosRx) throws Exception {
+        if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        var linked = new Allergy();
+        linked.setId(42);
+        linked.setDemographicNo(456);
+        linked.setTypeCode(0);
+        linked.setDescription("NKDA");
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{linked}, new Allergy[0]);
+        mockRequest.setParameter("type", "14");
+        mockRequest.setParameter("name", "Penicillin");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+
+        // The owner chart has since inactivated the linked entry. Retry on the original chart.
+        mockResponse = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        action = new RxAddAllergy2Action();
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.getDemographicNo()).isEqualTo(123);
+        verify(mockRxPatient).addAllergy(any(), any());
+        verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
+        assertThat(linked.getArchived()).isFalse();
+    }
+
     @Test
     void shouldRejectNkda_whenAnotherWindowAddedADrugAllergy() throws Exception {
         var patients = openCarlosRx();
