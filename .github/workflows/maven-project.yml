@@ -190,7 +190,7 @@ jobs:
           echo "requested=true" >> "$GITHUB_OUTPUT"
           docker exec carlos-tomcat-dev bash -euc '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
-            mvn -B -ntp -Dtest=OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,OlisSoapTransportIntegrationTest,WsdlModelContractUnitTest,PublishedWsdlContractUnitTest -Dtest.forkCount=1 -Dhapi.home="$PWD/target" surefire:test
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -Dtest=OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,OlisSoapTransportIntegrationTest,WsdlModelContractUnitTest,PublishedWsdlContractUnitTest -Dtest.forkCount=1 -Dhapi.home="$PWD/target" surefire:test
             bash scripts/ci/wsdl/metro/run.sh
           '
 
