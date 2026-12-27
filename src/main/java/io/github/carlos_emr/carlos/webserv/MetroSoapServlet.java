@@ -231,6 +231,17 @@ public final class MetroSoapServlet extends HttpServlet {
                 }
             };
             @Override public ServletInputStream getInputStream() { return stream; }
+
+            // Metro's SOAP 1.1 codec matches text/xml case-sensitively. HTTP media types
+            // are case-insensitive (RFC 9110 §8.3.1). Leave parameters and other types intact.
+            @Override public String getHeader(String name) {
+                String value = super.getHeader(name);
+                if (value == null || !AsciiStrings.equalsIgnoreCase(name, "Content-Type")) return value;
+                int separator = value.indexOf(';');
+                String type = separator < 0 ? value : value.substring(0, separator);
+                return AsciiStrings.equalsIgnoreCase(type.trim(), "text/xml")
+                        ? "text/xml" + value.substring(type.length()) : value;
+            }
         };
     }
 

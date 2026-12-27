@@ -87,6 +87,7 @@ final class CompatibilityProbe {
         login("no-action", "LoginService", UTF_8, null, 200);
         login("ws-action", "LoginService", UTF_8, ACTION, 200);
         login("wrong-action", "LoginService", UTF_8, "\"login\"", 500);
+        soapMediaTypes();
         legacyArguments();
         labUploadArguments();
         characterResponses();
@@ -268,6 +269,21 @@ final class CompatibilityProbe {
         request.POST(HttpRequest.BodyPublishers.ofString(xml, charset));
         exchange(key, "http", request, status, status == 200 ? LOGIN : null);
         if (status == 200) assertThat(received).as(key).isEqualTo(List.of("42", "école"));
+    }
+
+    private void soapMediaTypes() throws Exception {
+        var plain = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "TEXT/XML");
+        exchange("uppercase-media-type", "uncaptured", plain, 200, LOGIN);
+        assertThat(received).isEqualTo(List.of("42", "école"));
+
+        String xml = WireProbe.envelope(WireProbe.operation("login", LOGIN_ARGS), null);
+        var latin = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=\"ISO-8859-1\"")
+                .POST(HttpRequest.BodyPublishers.ofString(xml, ISO_8859_1));
+        exchange("mixed-case-media-type", "uncaptured", latin, 200, LOGIN);
+        assertThat(received).isEqualTo(List.of("42", "école"));
+
+        var unsupported = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "TEXT/XML-OTHER");
+        exchange("unsupported-media-type", "uncaptured", unsupported, 415, null);
     }
 
     private void legacyArguments() throws Exception {
