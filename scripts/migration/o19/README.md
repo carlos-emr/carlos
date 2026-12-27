@@ -93,7 +93,7 @@ the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
 o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (schema
-`"format": 8`, properties `"format": 1`, preflight `"format": 2`, which the
+`"format": 9`, properties `"format": 1`, preflight `"format": 2`, which the
 CLI's loader checks) and, with `--ctl-src`, the two
 marker-delimited blocks in the CLI's `o19_preflight.py` (the data block and
 the schema-patch block, below). Any O19 table
@@ -145,6 +145,28 @@ CLI refuses any other rule for them, so they take no value expression, no
 preserved input and no archive class. The generator compares the
 [Galaxy excerpt](fixtures/galaxy-native-tables.sql) with the `stable` excerpt
 and stops when a column, a type, a nullability or a primary key differs.
+
+### Rourke 2009 in Ontario and BC
+
+Schema map `o19map-14` (format 9) copies `formRourke2009` verbatim in both
+provinces. SQL NULL flags remain distinct from an explicit zero, even when
+the old Java entity uses a primitive. Original zero dates are preserved.
+Ontario retains its 1,227-column destination.
+
+In BC, migration `V1.0.59.113` adds the 288 BC-only flags under
+their original names on the reviewed 1,227-column CARLOS table. Each flag
+defaults to SQL NULL. The combined destination has 1,515 columns. A record
+from the 813-column BC edition keeps its own values, including explicit
+zeros. No value is inferred for an absent question.
+
+The migration leaves an already combined table, an adopted narrower
+table and local variations alone. Preflight the actual source and destination
+with a matching CLI before copying. If the pair fails the form checks,
+retain the original database and resolve the schema difference before
+continuing. A copy started with an earlier map requires its original package
+pair or a restore of the pre-import backup before starting over.
+
+### Shared answer flags
 
 Mixed Rourke editions share the same checkbox table and can reuse the same
 numeric IDs. The CLI therefore refuses a source whose `form_boolean_value`

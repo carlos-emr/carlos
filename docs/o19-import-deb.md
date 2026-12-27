@@ -9,9 +9,13 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Other OSCAR variants
+
+Check [the OSCAR Pro differences](native-forms/import-validation.md#oscar-pro-differences) before planning a transfer. A CARLOS form may open an existing record even when this OSCAR 19 importer cannot move the source into the live chart. A preflight stop for archive status, growth chart type or split or shared Rourke data requires a separate conversion and reconciliation. Keep the complete original database.
+
 ## Clinic settings
 
-Use `carlos-ctl` 1.6.1 or later with this package. After copying the OSCAR 19
+Use the matching `carlos-ctl` package with schema format 9 support. After copying the OSCAR 19
 facilities, the importer replaces four installation defaults in
 `SystemPreferences`. Digital signatures, group notes and encounter time are
 each enabled if any enabled facility used that feature. The drug interaction
@@ -127,45 +131,31 @@ for the reviewed column exceptions and the forward migrations for existing hosts
 
 The [native form migration and recovery checks](native-forms/import-validation.md)
 apply to Rourke 2017, BC-AR 2020 and the optional Personal Invoice in Ontario
-and BC. The format 8 schema map requires carlos-ctl 1.5.5 or later.
-The importer checks all six tables when present and blocks incomplete,
-conflicting or changed histories. A populated BC Rourke 2009 source with
-unmapped fields requires a compatible clinical destination before transfer.
-If an earlier import archived these rows, retain that archive and assess the
-old and live versions in isolation before any recovery.
+and BC. Use a matching importer that recognizes schema format 9. The
+importer checks the six tables when present and blocks incomplete,
+conflicting or changed histories. Retain any archive from an older import
+and assess old and live records in isolation before recovery.
 
-**Rourke 2009 from a BC database of OSCAR 19.** The table `formRourke2009` that
-the file `OscarBC19.sql` creates has 813 columns, and CARLOS has 1,227. 288
-columns of the source have no place in CARLOS. If this table has a saved visit,
-the import stops at its checks and copies nothing; keep the source database.
-702 answers of the form were never stored by OSCAR 19 in such a table, without a
-message, and no import can bring them back.
+**Rourke 2009 in Ontario and BC.** Both profiles preserve blank flags
+(SQL NULL), explicit zeros and original zero dates. Ontario keeps its
+existing 1,227 columns.
 
-**The dry run does not report this** up to carlos-ctl 1.5.5. Version 1.6.0
-names the table in the dry run, and its verdict is then `no-go`. With an older
-version, look at the OSCAR database yourself before you plan the change-over:
+The new BC destination combines the 813 columns of
+the OSCAR 19 BC edition with the 1,227 columns of the later edition. The
+two editions share 525 columns. Migration `V1.0.59.113` adds the 288 BC-only
+flags to the standard CARLOS table, preserving their names. The resulting
+1,515 columns can hold the answers of either edition. An existing visit
+keeps SQL NULL for each newly added field. An import cannot reconstruct
+answers that the source never stored.
 
-```sql
-SELECT COUNT(*) FROM formRourke2009;
-SELECT COUNT(*) FROM information_schema.columns
-WHERE table_schema = DATABASE() AND table_name = 'formRourke2009';
-```
-
-The first number is the number of saved visits, the second the number of columns.
-At least one visit and 813 columns mean that the import will stop. A database that
-went through the updates of 2011 has 1,227 columns and is not concerned.
-
-This was run on 22 December 2026 with a FAKE database made from `OscarBC19.sql`
-with one saved visit (carlos-ctl commit 75c75e9; version 1.5.5 has the same check,
-read). The dry run did not name the table. The import ended with
-`formRourke2009: source columns without a clinical destination: 288`, and nothing
-was copied. With the state of 1.6.0 (commit 05724477) the dry run named the table
-and ended with exit code 2, and CARLOS was not changed.
-
-The same database **without a saved visit** passed all checks of 1.6.0, and its
-tables were copied. That run stopped later, because files of the installed
-package were missing on the test computer. So a complete import of such a
-database has not been shown yet. Nothing was run with the database of a clinic.
+An adopted narrower or locally changed table is left untouched. Check
+the actual source and destination using the matching CLI dry run. A
+column count alone cannot establish compatibility. Keep a complete
+backup of the original, including blank answers and earlier versions.
+If a saved form cannot be represented, resolve the reported difference
+before copying. For a copy already begun with an older map, finish with
+the original package pair or restore the pre-import snapshot and start
+again.
 
 ### Beta8 package pair and a beta7 import already in progress
 
@@ -918,7 +908,7 @@ gate has no override.
 
 ## Tables from OSCAR stable
 
-With `o19map-13`, both provinces recognize 21 additional tables from OSCAR's
+Since `o19map-13`, both provinces recognize 21 additional tables from OSCAR's
 June 2026 `stable` schema, and the importer copies all of them. These include consultation
 history and its extensions, eForm document links, additional document
 reviewers, Rourke 2017 records with their answers, CVC vaccine data, DHIR submission logs,

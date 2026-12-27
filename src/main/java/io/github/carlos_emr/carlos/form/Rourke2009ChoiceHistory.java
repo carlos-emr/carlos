@@ -61,6 +61,7 @@ public final class Rourke2009ChoiceHistory {
     private static final DateTimeFormatter COMPACT_TIME = DateTimeFormatter.ofPattern("uuuuMMddHHmmss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     private static final String VACCINE_OK = "p1_hepatitisVaccine1mOk";
     private static final String VACCINE_NO = "p1_hepatitisVaccine1mNo";
+    private static final Set<String> FLAGS = mappedColumns(true);
     private static final Set<String> CONTROLS = formControls();
     // The combined JSP has no controls for these columns. The report can still read family history.
     private static final Set<String> UNRENDERED_TEXT = Set.of("c_famHistory", "c_lastVisited");
@@ -71,16 +72,51 @@ public final class Rourke2009ChoiceHistory {
     private Rourke2009ChoiceHistory() {}
 
     // Reuse the legacy entity's physical names without materializing nullable values as primitives.
-    // The BC-only flags and three columns with no editor must never be supplied by the browser.
-    private static Set<String> formControls() {
+    static Set<String> mappedColumns(boolean flagsOnly) {
         var result = new HashSet<String>();
         for (var method : FormRourke2009.class.getDeclaredMethods()) {
-            if (method.getReturnType() != byte.class || !method.getName().startsWith("get")) continue;
+            if (!method.getName().startsWith("get") || method.getReturnType() == void.class || method.getParameterCount() != 0) continue;
+            if (flagsOnly && method.getReturnType() != byte.class) continue;
             var column = method.getAnnotation(Column.class);
             result.add(column == null ? Introspector.decapitalize(method.getName().substring(3)) : column.name());
         }
+        return Set.copyOf(result);
+    }
+
+    // The BC-only flags and three columns with no editor must never be supplied by the browser.
+    private static Set<String> formControls() {
+        var result = new HashSet<>(FLAGS);
         result.removeAll(Set.of("p2_liquids6mNo", "p3_reachesNo", "p3_reachesOk"));
         return Set.copyOf(result);
+    }
+
+    // Add zero so JDBC cannot collapse a non-binary TINYINT(1) to true. Read just the
+    // latest revision per visit, as the legacy export does, before loading its primitive fields.
+    private static final String EXPORT_FLAGS = String.join(",", FLAGS.stream().sorted()
+            .map(name -> LegacyFormColumns.quote(name) + " + 0").toList());
+
+    /** The original XML builder loads the whole legacy entity. Some sites still have an older, narrower table. */
+    public static boolean missingExportColumns(EntityManager em) {
+        var names = new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        LegacyFormColumns.read(em, TABLE).forEach(column -> names.add(column.name()));
+        return !names.containsAll(mappedColumns(false));
+    }
+
+    public static boolean hasUnexportableVisit(EntityManager em, int patient) {
+        var rows = em.createNativeQuery("""
+                SELECT CAST(formCreated AS CHAR(10)), %s
+                FROM formRourke2009
+                WHERE demographic_no = ? AND (formCreated IS NULL OR ID IN (
+                      SELECT MAX(ID) FROM formRourke2009 WHERE demographic_no = ? GROUP BY formCreated))
+                """.formatted(EXPORT_FLAGS), Object[].class).setParameter(1, patient).setParameter(2, patient).getResultList();
+        for (Object row : rows) {
+            Object[] values = (Object[]) row;
+            if (values[0] == null || values[0].toString().startsWith("0000-")) return true;
+            for (int i = 1; i < values.length; i++) {
+                if (!(values[i] instanceof Number flag) || (flag.intValue() != 0 && flag.intValue() != 1)) return true;
+            }
+        }
+        return false;
     }
 
     /** Only the fixed relation's physical metadata and the read operation determine the SQL. */

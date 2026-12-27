@@ -100,14 +100,20 @@ function hostText(words, {kind, pages, statement}) {
     words.forEach((w, i) => { const key = kind === 'browser print' ? w.page : `${w.page} ${w.y}`; rows.set(key, [...rows.get(key) || [], i]); });
     if (kind !== 'browser print') for (const row of rows.values()) row.sort((a, b) => words[a].x - words[b].x);
     /** Takes the last such line of a page and says whether there was one. */
-    const line = (page, wanted, matches) => {
-        for (const row of [...rows.values()].filter(r => words[r[0]].page === page)) for (let i = row.length - wanted; i >= 0; i--) {
+    const line = (page, wanted, matches, wrap = false) => {
+        const samePage = [...rows.values()].filter(r => words[r[0]].page === page);
+        for (const row of wrap ? [samePage.flat()] : samePage) for (let i = row.length - wanted; i >= 0; i--) {
             const part = row.slice(i, i + wanted);
             if (matches(part.map(n => words[n].text).join(' ')) && !part.some(n => taken.has(n))) { part.forEach(n => taken.add(n)); return true; }
         }
         return false;
     };
-    const has = (page, text) => Boolean(text) && line(page, text.split(' ').length, found => found === text);
+    const has = (page, text) => {
+        if (!text) return false;
+        const count = text.split(' ').length, exact = found => found === text;
+        // Program PDFs can wrap the statement over several lines. It must still be complete on each page.
+        return line(page, count, exact) || text === statement && kind !== 'browser print' && line(page, count, exact, true);
+    };
     if (kind === 'browser print') {
         const closed = CLOSING.some(text => has(last, text)), stated = has(last, statement);
         return {words: words.filter((_, i) => !taken.has(i)), host: closed && stated ? 'complete' : [stated && 'statement', closed && 'closing line'].filter(Boolean).join(' and ') || 'none'};

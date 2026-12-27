@@ -405,6 +405,16 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
                       "by hand", printed)
         self.assertNotIn("puts back", printed)
 
+    def test_history_fixture_checks_the_exact_reviewed_manifest_and_all_other_content(self):
+        self.write_set(self.expected, "new")
+        name = "adaptation-ledger.txt"
+        (self.expected / name).write_text("manifest o19map-13+11e82b0d, province on\n")
+        for version, province, expected in (("o19map-14+6931ec59", "on", 0),
+                                             ("o19map-13+11e82b0d", "on", 1),
+                                             ("o19map-14+6931ec59", "bc", 1)):
+            (self.out / name).write_text(f"manifest {version}, province {province}\n")
+            self.assertEqual(self.quietly(self.reproduce.check_expected, self.out)[0], expected)
+
     def test_a_check_reports_a_difference_against_the_recorded_set(self):
         self.write_set(self.expected, "new")
         self.assertEqual(self.quietly(self.reproduce.check_expected,

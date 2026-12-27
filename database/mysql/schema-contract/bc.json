@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "4597e6262c0a1673a57dded8bf7594bddba5c043a5786c244f71afb13c4f9cf0",
+ "migration_sha256": "49b2025dede488c0d07548ae3476512c782e499d6d2938171cc0519684fb1c2a",
  "province": "bc",
  "schema": {
   "checks": [
@@ -126410,6 +126410,18 @@
    ],
    [
     "formRourke2009",
+    "p1_2ndSmokeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1245
+   ],
+   [
+    "formRourke2009",
     "p1_2ndSmokeNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -126467,6 +126479,18 @@
     null,
     null,
     20
+   ],
+   [
+    "formRourke2009",
+    "p1_altMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1246
    ],
    [
     "formRourke2009",
@@ -126539,6 +126563,18 @@
     null,
     null,
     24
+   ],
+   [
+    "formRourke2009",
+    "p1_bondingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1241
    ],
    [
     "formRourke2009",
@@ -126758,6 +126794,18 @@
    ],
    [
     "formRourke2009",
+    "p1_carSeatNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1231
+   ],
+   [
+    "formRourke2009",
     "p1_carSeatNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -126827,6 +126875,18 @@
     null,
     null,
     167
+   ],
+   [
+    "formRourke2009",
+    "p1_cribSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1233
    ],
    [
     "formRourke2009",
@@ -127130,6 +127190,18 @@
    ],
    [
     "formRourke2009",
+    "p1_famConflictNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1243
+   ],
+   [
+    "formRourke2009",
     "p1_famConflictNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -127238,6 +127310,18 @@
    ],
    [
     "formRourke2009",
+    "p1_feverNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1248
+   ],
+   [
+    "formRourke2009",
     "p1_feverNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -127271,6 +127355,18 @@
     null,
     null,
     93
+   ],
+   [
+    "formRourke2009",
+    "p1_firearmSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1234
    ],
    [
     "formRourke2009",
@@ -127778,6 +127874,18 @@
    ],
    [
     "formRourke2009",
+    "p1_hemoScreen1w",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1253
+   ],
+   [
+    "formRourke2009",
     "p1_hemoScreen1wNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -127814,6 +127922,18 @@
    ],
    [
     "formRourke2009",
+    "p1_hepatitisVaccine1m",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1255
+   ],
+   [
+    "formRourke2009",
     "p1_hepatitisVaccine1mNo",
     "tinyint(1)",
     "YES",
@@ -127835,6 +127955,18 @@
     null,
     null,
     183
+   ],
+   [
+    "formRourke2009",
+    "p1_hepatitisVaccine1w",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1254
    ],
    [
     "formRourke2009",
@@ -127970,6 +128102,18 @@
    ],
    [
     "formRourke2009",
+    "p1_homeVisitNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1240
+   ],
+   [
+    "formRourke2009",
     "p1_homeVisitNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128003,6 +128147,18 @@
     null,
     null,
     77
+   ],
+   [
+    "formRourke2009",
+    "p1_hotWaterNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1236
    ],
    [
     "formRourke2009",
@@ -128294,6 +128450,18 @@
    ],
    [
     "formRourke2009",
+    "p1_noCoughMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1249
+   ],
+   [
+    "formRourke2009",
     "p1_noCoughMedNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128450,6 +128618,18 @@
    ],
    [
     "formRourke2009",
+    "p1_pFatigueNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1242
+   ],
+   [
+    "formRourke2009",
     "p1_pFatigueNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128558,6 +128738,18 @@
    ],
    [
     "formRourke2009",
+    "p1_pacifierNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1247
+   ],
+   [
+    "formRourke2009",
     "p1_pacifierNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128591,6 +128783,18 @@
     null,
     null,
     91
+   ],
+   [
+    "formRourke2009",
+    "p1_pkuThyroid1w",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1252
    ],
    [
     "formRourke2009",
@@ -128666,6 +128870,18 @@
    ],
    [
     "formRourke2009",
+    "p1_safeToysNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1237
+   ],
+   [
+    "formRourke2009",
     "p1_safeToysNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128699,6 +128915,18 @@
     null,
     null,
     71
+   ],
+   [
+    "formRourke2009",
+    "p1_siblingsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1244
    ],
    [
     "formRourke2009",
@@ -128882,6 +129110,18 @@
    ],
    [
     "formRourke2009",
+    "p1_sleepCryNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1238
+   ],
+   [
+    "formRourke2009",
     "p1_sleepCryNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128915,6 +129155,18 @@
     null,
     null,
     73
+   ],
+   [
+    "formRourke2009",
+    "p1_sleepPosNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1232
    ],
    [
     "formRourke2009",
@@ -128954,6 +129206,18 @@
    ],
    [
     "formRourke2009",
+    "p1_smokeSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1235
+   ],
+   [
+    "formRourke2009",
     "p1_smokeSafetyNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -128987,6 +129251,18 @@
     null,
     null,
     67
+   ],
+   [
+    "formRourke2009",
+    "p1_soothabilityNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1239
    ],
    [
     "formRourke2009",
@@ -129062,6 +129338,18 @@
    ],
    [
     "formRourke2009",
+    "p1_stoolUrine1mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1230
+   ],
+   [
+    "formRourke2009",
     "p1_stoolUrine1mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129098,6 +129386,18 @@
    ],
    [
     "formRourke2009",
+    "p1_stoolUrine1wNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1228
+   ],
+   [
+    "formRourke2009",
     "p1_stoolUrine1wNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129131,6 +129431,18 @@
     null,
     null,
     45
+   ],
+   [
+    "formRourke2009",
+    "p1_stoolUrine2wNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1229
    ],
    [
     "formRourke2009",
@@ -129242,6 +129554,18 @@
    ],
    [
     "formRourke2009",
+    "p1_sunExposureNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1251
+   ],
+   [
+    "formRourke2009",
     "p1_sunExposureNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129347,6 +129671,18 @@
     null,
     null,
     157
+   ],
+   [
+    "formRourke2009",
+    "p1_tmpControlNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1250
    ],
    [
     "formRourke2009",
@@ -129494,6 +129830,18 @@
    ],
    [
     "formRourke2009",
+    "p2_2ndSmokeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1278
+   ],
+   [
+    "formRourke2009",
     "p2_2ndSmokeNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129527,6 +129875,18 @@
     null,
     null,
     261
+   ],
+   [
+    "formRourke2009",
+    "p2_2sucksNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1293
    ],
    [
     "formRourke2009",
@@ -129566,6 +129926,18 @@
    ],
    [
     "formRourke2009",
+    "p2_altMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1280
+   ],
+   [
+    "formRourke2009",
     "p2_altMedNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129602,6 +129974,18 @@
    ],
    [
     "formRourke2009",
+    "p2_bondingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1273
+   ],
+   [
+    "formRourke2009",
     "p2_bondingNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129635,6 +130019,18 @@
     null,
     null,
     251
+   ],
+   [
+    "formRourke2009",
+    "p2_bottle6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1256
    ],
    [
     "formRourke2009",
@@ -129818,6 +130214,18 @@
    ],
    [
     "formRourke2009",
+    "p2_carSeatNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1261
+   ],
+   [
+    "formRourke2009",
     "p2_carSeatNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129851,6 +130259,18 @@
     null,
     null,
     227
+   ],
+   [
+    "formRourke2009",
+    "p2_childCareNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1277
    ],
    [
     "formRourke2009",
@@ -129890,6 +130310,18 @@
    ],
    [
     "formRourke2009",
+    "p2_choking6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1260
+   ],
+   [
+    "formRourke2009",
     "p2_choking6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129923,6 +130355,18 @@
     null,
     null,
     225
+   ],
+   [
+    "formRourke2009",
+    "p2_coosNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1289
    ],
    [
     "formRourke2009",
@@ -129962,6 +130406,18 @@
    ],
    [
     "formRourke2009",
+    "p2_corneal2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1310
+   ],
+   [
+    "formRourke2009",
     "p2_corneal2mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -129995,6 +130451,18 @@
     null,
     null,
     328
+   ],
+   [
+    "formRourke2009",
+    "p2_corneal4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1317
    ],
    [
     "formRourke2009",
@@ -130034,6 +130502,18 @@
    ],
    [
     "formRourke2009",
+    "p2_corneal6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1323
+   ],
+   [
+    "formRourke2009",
     "p2_corneal6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130067,6 +130547,18 @@
     null,
     null,
     354
+   ],
+   [
+    "formRourke2009",
+    "p2_cuddledNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1292
    ],
    [
     "formRourke2009",
@@ -130190,6 +130682,18 @@
    ],
    [
     "formRourke2009",
+    "p2_egg6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1259
+   ],
+   [
+    "formRourke2009",
     "p2_egg6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130223,6 +130727,18 @@
     null,
     null,
     223
+   ],
+   [
+    "formRourke2009",
+    "p2_electricNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1265
    ],
    [
     "formRourke2009",
@@ -130262,6 +130778,18 @@
    ],
    [
     "formRourke2009",
+    "p2_eyes2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1309
+   ],
+   [
+    "formRourke2009",
     "p2_eyes2mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130295,6 +130823,18 @@
     null,
     null,
     326
+   ],
+   [
+    "formRourke2009",
+    "p2_eyes4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1316
    ],
    [
     "formRourke2009",
@@ -130334,6 +130874,18 @@
    ],
    [
     "formRourke2009",
+    "p2_eyes6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1322
+   ],
+   [
+    "formRourke2009",
     "p2_eyes6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130367,6 +130919,18 @@
     null,
     null,
     352
+   ],
+   [
+    "formRourke2009",
+    "p2_eyesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1288
    ],
    [
     "formRourke2009",
@@ -130406,6 +130970,18 @@
    ],
    [
     "formRourke2009",
+    "p2_fallsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1268
+   ],
+   [
+    "formRourke2009",
     "p2_fallsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130439,6 +131015,18 @@
     null,
     null,
     241
+   ],
+   [
+    "formRourke2009",
+    "p2_famConflictNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1275
    ],
    [
     "formRourke2009",
@@ -130478,6 +131066,18 @@
    ],
    [
     "formRourke2009",
+    "p2_feverNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1283
+   ],
+   [
+    "formRourke2009",
     "p2_feverNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130511,6 +131111,18 @@
     null,
     null,
     271
+   ],
+   [
+    "formRourke2009",
+    "p2_firearmSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1264
    ],
    [
     "formRourke2009",
@@ -130550,6 +131162,18 @@
    ],
    [
     "formRourke2009",
+    "p2_fontanelles2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1308
+   ],
+   [
+    "formRourke2009",
     "p2_fontanelles2mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130586,6 +131210,18 @@
    ],
    [
     "formRourke2009",
+    "p2_fontanelles4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1315
+   ],
+   [
+    "formRourke2009",
     "p2_fontanelles4mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130619,6 +131255,18 @@
     null,
     null,
     338
+   ],
+   [
+    "formRourke2009",
+    "p2_fontanelles6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1321
    ],
    [
     "formRourke2009",
@@ -130838,6 +131486,18 @@
    ],
    [
     "formRourke2009",
+    "p2_headSteadyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1298
+   ],
+   [
+    "formRourke2009",
     "p2_headSteadyNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130871,6 +131531,18 @@
     null,
     null,
     303
+   ],
+   [
+    "formRourke2009",
+    "p2_headUpTummyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1291
    ],
    [
     "formRourke2009",
@@ -130910,6 +131582,18 @@
    ],
    [
     "formRourke2009",
+    "p2_hearing2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1311
+   ],
+   [
+    "formRourke2009",
     "p2_hearing2mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -130943,6 +131627,18 @@
     null,
     null,
     330
+   ],
+   [
+    "formRourke2009",
+    "p2_hearing4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1318
    ],
    [
     "formRourke2009",
@@ -130982,6 +131678,18 @@
    ],
    [
     "formRourke2009",
+    "p2_hearing6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1324
+   ],
+   [
+    "formRourke2009",
     "p2_hearing6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131015,6 +131723,18 @@
     null,
     null,
     356
+   ],
+   [
+    "formRourke2009",
+    "p2_heart2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1312
    ],
    [
     "formRourke2009",
@@ -131054,6 +131774,18 @@
    ],
    [
     "formRourke2009",
+    "p2_hepatitisVaccine6m",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1328
+   ],
+   [
+    "formRourke2009",
     "p2_hepatitisVaccine6mNo",
     "tinyint(1)",
     "YES",
@@ -131075,6 +131807,18 @@
     null,
     null,
     365
+   ],
+   [
+    "formRourke2009",
+    "p2_hips2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1313
    ],
    [
     "formRourke2009",
@@ -131114,6 +131858,18 @@
    ],
    [
     "formRourke2009",
+    "p2_hips4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1319
+   ],
+   [
+    "formRourke2009",
     "p2_hips4mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131147,6 +131903,18 @@
     null,
     null,
     346
+   ],
+   [
+    "formRourke2009",
+    "p2_hips6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1325
    ],
    [
     "formRourke2009",
@@ -131186,6 +131954,18 @@
    ],
    [
     "formRourke2009",
+    "p2_holdsObjNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1299
+   ],
+   [
+    "formRourke2009",
     "p2_holdsObjNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131222,6 +132002,18 @@
    ],
    [
     "formRourke2009",
+    "p2_homeVisitNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1272
+   ],
+   [
+    "formRourke2009",
     "p2_homeVisitNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131255,6 +132047,18 @@
     null,
     null,
     249
+   ],
+   [
+    "formRourke2009",
+    "p2_hotWaterNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1267
    ],
    [
     "formRourke2009",
@@ -131342,6 +132146,18 @@
    ],
    [
     "formRourke2009",
+    "p2_iron6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1257
+   ],
+   [
+    "formRourke2009",
     "p2_iron6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131375,6 +132191,18 @@
     null,
     null,
     219
+   ],
+   [
+    "formRourke2009",
+    "p2_laughsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1297
    ],
    [
     "formRourke2009",
@@ -131462,6 +132290,18 @@
    ],
    [
     "formRourke2009",
+    "p2_makesSoundNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1303
+   ],
+   [
+    "formRourke2009",
     "p2_makesSoundNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131495,6 +132335,18 @@
     null,
     null,
     314
+   ],
+   [
+    "formRourke2009",
+    "p2_movingObjNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1301
    ],
    [
     "formRourke2009",
@@ -131534,6 +132386,18 @@
    ],
    [
     "formRourke2009",
+    "p2_muscleTone2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1314
+   ],
+   [
+    "formRourke2009",
     "p2_muscleTone2mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131567,6 +132431,18 @@
     null,
     null,
     336
+   ],
+   [
+    "formRourke2009",
+    "p2_muscleTone4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1320
    ],
    [
     "formRourke2009",
@@ -131606,6 +132482,18 @@
    ],
    [
     "formRourke2009",
+    "p2_muscleTone6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1326
+   ],
+   [
+    "formRourke2009",
     "p2_muscleTone6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131639,6 +132527,18 @@
     null,
     null,
     360
+   ],
+   [
+    "formRourke2009",
+    "p2_noCoughMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1287
    ],
    [
     "formRourke2009",
@@ -131678,6 +132578,18 @@
    ],
    [
     "formRourke2009",
+    "p2_noParentsConcerns2mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1295
+   ],
+   [
+    "formRourke2009",
     "p2_noParentsConcerns2mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131714,6 +132626,18 @@
    ],
    [
     "formRourke2009",
+    "p2_noParentsConcerns4mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1300
+   ],
+   [
+    "formRourke2009",
     "p2_noParentsConcerns4mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131747,6 +132671,18 @@
     null,
     null,
     307
+   ],
+   [
+    "formRourke2009",
+    "p2_noParentsConcerns6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1307
    ],
    [
     "formRourke2009",
@@ -131858,6 +132794,18 @@
    ],
    [
     "formRourke2009",
+    "p2_pFatigueNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1274
+   ],
+   [
+    "formRourke2009",
     "p2_pFatigueNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131894,6 +132842,18 @@
    ],
    [
     "formRourke2009",
+    "p2_pacifierNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1281
+   ],
+   [
+    "formRourke2009",
     "p2_pacifierNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -131927,6 +132887,18 @@
     null,
     null,
     267
+   ],
+   [
+    "formRourke2009",
+    "p2_pesticidesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1285
    ],
    [
     "formRourke2009",
@@ -132002,6 +132974,18 @@
    ],
    [
     "formRourke2009",
+    "p2_poisonsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1263
+   ],
+   [
+    "formRourke2009",
     "p2_poisonsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132074,6 +133058,18 @@
    ],
    [
     "formRourke2009",
+    "p2_reachesGraspsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1306
+   ],
+   [
+    "formRourke2009",
     "p2_reachesGraspsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132107,6 +133103,18 @@
     null,
     null,
     320
+   ],
+   [
+    "formRourke2009",
+    "p2_readingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1286
    ],
    [
     "formRourke2009",
@@ -132146,6 +133154,18 @@
    ],
    [
     "formRourke2009",
+    "p2_respondsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1290
+   ],
+   [
+    "formRourke2009",
     "p2_respondsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132179,6 +133199,18 @@
     null,
     null,
     286
+   ],
+   [
+    "formRourke2009",
+    "p2_rollsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1304
    ],
    [
     "formRourke2009",
@@ -132218,6 +133250,18 @@
    ],
    [
     "formRourke2009",
+    "p2_safeToysNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1269
+   ],
+   [
+    "formRourke2009",
     "p2_safeToysNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132251,6 +133295,18 @@
     null,
     null,
     243
+   ],
+   [
+    "formRourke2009",
+    "p2_siblingsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1276
    ],
    [
     "formRourke2009",
@@ -132326,6 +133382,18 @@
    ],
    [
     "formRourke2009",
+    "p2_sitsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1305
+   ],
+   [
+    "formRourke2009",
     "p2_sitsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132359,6 +133427,18 @@
     null,
     null,
     318
+   ],
+   [
+    "formRourke2009",
+    "p2_sleepCryNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1270
    ],
    [
     "formRourke2009",
@@ -132398,6 +133478,18 @@
    ],
    [
     "formRourke2009",
+    "p2_sleepPosNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1262
+   ],
+   [
+    "formRourke2009",
     "p2_sleepPosNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132431,6 +133523,18 @@
     null,
     null,
     229
+   ],
+   [
+    "formRourke2009",
+    "p2_smilesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1294
    ],
    [
     "formRourke2009",
@@ -132470,6 +133574,18 @@
    ],
    [
     "formRourke2009",
+    "p2_smokeSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1266
+   ],
+   [
+    "formRourke2009",
     "p2_smokeSafetyNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132503,6 +133619,18 @@
     null,
     null,
     237
+   ],
+   [
+    "formRourke2009",
+    "p2_soothabilityNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1271
    ],
    [
     "formRourke2009",
@@ -132542,6 +133670,18 @@
    ],
    [
     "formRourke2009",
+    "p2_sunExposureNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1284
+   ],
+   [
+    "formRourke2009",
     "p2_sunExposureNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132575,6 +133715,18 @@
     null,
     null,
     273
+   ],
+   [
+    "formRourke2009",
+    "p2_tb6m",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1327
    ],
    [
     "formRourke2009",
@@ -132614,6 +133766,18 @@
    ],
    [
     "formRourke2009",
+    "p2_teethingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1279
+   ],
+   [
+    "formRourke2009",
     "p2_teethingNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132647,6 +133811,18 @@
     null,
     null,
     263
+   ],
+   [
+    "formRourke2009",
+    "p2_tmpControlNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1282
    ],
    [
     "formRourke2009",
@@ -132686,6 +133862,18 @@
    ],
    [
     "formRourke2009",
+    "p2_turnsHeadNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1296
+   ],
+   [
+    "formRourke2009",
     "p2_turnsHeadNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132722,6 +133910,18 @@
    ],
    [
     "formRourke2009",
+    "p2_vegFruit6mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1258
+   ],
+   [
+    "formRourke2009",
     "p2_vegFruit6mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132755,6 +133955,18 @@
     null,
     null,
     221
+   ],
+   [
+    "formRourke2009",
+    "p2_vocalizesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1302
    ],
    [
     "formRourke2009",
@@ -132830,6 +134042,18 @@
    ],
    [
     "formRourke2009",
+    "p3_2ndSmokeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1356
+   ],
+   [
+    "formRourke2009",
     "p3_2ndSmokeNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132863,6 +134087,18 @@
     null,
     null,
     452
+   ],
+   [
+    "formRourke2009",
+    "p3_activeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1362
    ],
    [
     "formRourke2009",
@@ -132902,6 +134138,18 @@
    ],
    [
     "formRourke2009",
+    "p3_altMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1358
+   ],
+   [
+    "formRourke2009",
     "p3_altMedNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -132935,6 +134183,18 @@
     null,
     null,
     456
+   ],
+   [
+    "formRourke2009",
+    "p3_antiHB9m",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1411
    ],
    [
     "formRourke2009",
@@ -132974,6 +134234,18 @@
    ],
    [
     "formRourke2009",
+    "p3_appetite12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1336
+   ],
+   [
+    "formRourke2009",
     "p3_appetite12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133010,6 +134282,18 @@
    ],
    [
     "formRourke2009",
+    "p3_attention9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1376
+   ],
+   [
+    "formRourke2009",
     "p3_attention9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133043,6 +134327,18 @@
     null,
     null,
     493
+   ],
+   [
+    "formRourke2009",
+    "p3_bottle9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1329
    ],
    [
     "formRourke2009",
@@ -133226,6 +134522,18 @@
    ],
    [
     "formRourke2009",
+    "p3_carSeatNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1340
+   ],
+   [
+    "formRourke2009",
     "p3_carSeatNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133259,6 +134567,18 @@
     null,
     null,
     420
+   ],
+   [
+    "formRourke2009",
+    "p3_cereal9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1331
    ],
    [
     "formRourke2009",
@@ -133298,6 +134618,18 @@
    ],
    [
     "formRourke2009",
+    "p3_checkSerumNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1366
+   ],
+   [
+    "formRourke2009",
     "p3_checkSerumNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133331,6 +134663,18 @@
     null,
     null,
     472
+   ],
+   [
+    "formRourke2009",
+    "p3_childCareNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1355
    ],
    [
     "formRourke2009",
@@ -133370,6 +134714,18 @@
    ],
    [
     "formRourke2009",
+    "p3_choking12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1337
+   ],
+   [
+    "formRourke2009",
     "p3_choking12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133403,6 +134759,18 @@
     null,
     null,
     409
+   ],
+   [
+    "formRourke2009",
+    "p3_choking15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1338
    ],
    [
     "formRourke2009",
@@ -133442,6 +134810,18 @@
    ],
    [
     "formRourke2009",
+    "p3_choking9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1334
+   ],
+   [
+    "formRourke2009",
     "p3_choking9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133475,6 +134855,18 @@
     null,
     null,
     398
+   ],
+   [
+    "formRourke2009",
+    "p3_consonantNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1380
    ],
    [
     "formRourke2009",
@@ -133514,6 +134906,18 @@
    ],
    [
     "formRourke2009",
+    "p3_corneal12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1401
+   ],
+   [
+    "formRourke2009",
     "p3_corneal12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133547,6 +134951,18 @@
     null,
     null,
     546
+   ],
+   [
+    "formRourke2009",
+    "p3_corneal15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1407
    ],
    [
     "formRourke2009",
@@ -133586,6 +135002,18 @@
    ],
    [
     "formRourke2009",
+    "p3_corneal9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1396
+   ],
+   [
+    "formRourke2009",
     "p3_corneal9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133619,6 +135047,18 @@
     null,
     null,
     536
+   ],
+   [
+    "formRourke2009",
+    "p3_coughMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1361
    ],
    [
     "formRourke2009",
@@ -133658,6 +135098,18 @@
    ],
    [
     "formRourke2009",
+    "p3_crawlsStairsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1391
+   ],
+   [
+    "formRourke2009",
     "p3_crawlsStairsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133694,6 +135146,18 @@
    ],
    [
     "formRourke2009",
+    "p3_cup12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1335
+   ],
+   [
+    "formRourke2009",
     "p3_cup12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133727,6 +135191,18 @@
     null,
     null,
     405
+   ],
+   [
+    "formRourke2009",
+    "p3_cup15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1339
    ],
    [
     "formRourke2009",
@@ -133850,6 +135326,18 @@
    ],
    [
     "formRourke2009",
+    "p3_egg9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1333
+   ],
+   [
+    "formRourke2009",
     "p3_egg9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133883,6 +135371,18 @@
     null,
     null,
     396
+   ],
+   [
+    "formRourke2009",
+    "p3_electricNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1345
    ],
    [
     "formRourke2009",
@@ -133922,6 +135422,18 @@
    ],
    [
     "formRourke2009",
+    "p3_eyes12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1400
+   ],
+   [
+    "formRourke2009",
     "p3_eyes12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -133955,6 +135467,18 @@
     null,
     null,
     544
+   ],
+   [
+    "formRourke2009",
+    "p3_eyes15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1406
    ],
    [
     "formRourke2009",
@@ -133994,6 +135518,18 @@
    ],
    [
     "formRourke2009",
+    "p3_eyes9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1395
+   ],
+   [
+    "formRourke2009",
     "p3_eyes9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134027,6 +135563,18 @@
     null,
     null,
     534
+   ],
+   [
+    "formRourke2009",
+    "p3_fallsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1346
    ],
    [
     "formRourke2009",
@@ -134066,6 +135614,18 @@
    ],
    [
     "formRourke2009",
+    "p3_famConflictNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1353
+   ],
+   [
+    "formRourke2009",
     "p3_famConflictNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134099,6 +135659,18 @@
     null,
     null,
     446
+   ],
+   [
+    "formRourke2009",
+    "p3_feverNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1360
    ],
    [
     "formRourke2009",
@@ -134138,6 +135710,18 @@
    ],
    [
     "formRourke2009",
+    "p3_fingerFoodsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1388
+   ],
+   [
+    "formRourke2009",
     "p3_fingerFoodsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134171,6 +135755,18 @@
     null,
     null,
     520
+   ],
+   [
+    "formRourke2009",
+    "p3_firearmSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1342
    ],
    [
     "formRourke2009",
@@ -134210,6 +135806,18 @@
    ],
    [
     "formRourke2009",
+    "p3_followGazeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1385
+   ],
+   [
+    "formRourke2009",
     "p3_followGazeNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134243,6 +135851,18 @@
     null,
     null,
     512
+   ],
+   [
+    "formRourke2009",
+    "p3_fontanelles12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1399
    ],
    [
     "formRourke2009",
@@ -134282,6 +135902,18 @@
    ],
    [
     "formRourke2009",
+    "p3_fontanelles15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1405
+   ],
+   [
+    "formRourke2009",
     "p3_fontanelles15mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134318,6 +135950,18 @@
    ],
    [
     "formRourke2009",
+    "p3_fontanelles9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1394
+   ],
+   [
+    "formRourke2009",
     "p3_fontanelles9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134351,6 +135995,18 @@
     null,
     null,
     532
+   ],
+   [
+    "formRourke2009",
+    "p3_footwearNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1364
    ],
    [
     "formRourke2009",
@@ -134474,6 +136130,18 @@
    ],
    [
     "formRourke2009",
+    "p3_hearing12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1402
+   ],
+   [
+    "formRourke2009",
     "p3_hearing12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134507,6 +136175,18 @@
     null,
     null,
     548
+   ],
+   [
+    "formRourke2009",
+    "p3_hearing15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1408
    ],
    [
     "formRourke2009",
@@ -134546,6 +136226,18 @@
    ],
    [
     "formRourke2009",
+    "p3_hearing9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1397
+   ],
+   [
+    "formRourke2009",
     "p3_hearing9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134579,6 +136271,18 @@
     null,
     null,
     538
+   ],
+   [
+    "formRourke2009",
+    "p3_hemoglobin12m",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1413
    ],
    [
     "formRourke2009",
@@ -134618,6 +136322,18 @@
    ],
    [
     "formRourke2009",
+    "p3_hemoglobin9m",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1412
+   ],
+   [
+    "formRourke2009",
     "p3_hemoglobin9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134651,6 +136367,18 @@
     null,
     null,
     570
+   ],
+   [
+    "formRourke2009",
+    "p3_hiddenToyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1368
    ],
    [
     "formRourke2009",
@@ -134690,6 +136418,18 @@
    ],
    [
     "formRourke2009",
+    "p3_hips12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1404
+   ],
+   [
+    "formRourke2009",
     "p3_hips12mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134723,6 +136463,18 @@
     null,
     null,
     552
+   ],
+   [
+    "formRourke2009",
+    "p3_hips15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1410
    ],
    [
     "formRourke2009",
@@ -134762,6 +136514,18 @@
    ],
    [
     "formRourke2009",
+    "p3_hips9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1398
+   ],
+   [
+    "formRourke2009",
     "p3_hips9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -134795,6 +136559,18 @@
     null,
     null,
     540
+   ],
+   [
+    "formRourke2009",
+    "p3_homeVisitNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1350
    ],
    [
     "formRourke2009",
@@ -134930,6 +136706,18 @@
    ],
    [
     "formRourke2009",
+    "p3_hotWaterNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1344
+   ],
+   [
+    "formRourke2009",
     "p3_hotWaterNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135002,6 +136790,18 @@
    ],
    [
     "formRourke2009",
+    "p3_introCowMilk9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1332
+   ],
+   [
+    "formRourke2009",
     "p3_introCowMilk9mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135035,6 +136835,18 @@
     null,
     null,
     394
+   ],
+   [
+    "formRourke2009",
+    "p3_liquids9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1330
    ],
    [
     "formRourke2009",
@@ -135074,6 +136886,18 @@
    ],
    [
     "formRourke2009",
+    "p3_makeSoundsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1371
+   ],
+   [
+    "formRourke2009",
     "p3_makeSoundsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135107,6 +136931,18 @@
     null,
     null,
     483
+   ],
+   [
+    "formRourke2009",
+    "p3_noParentsConcerns12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1386
    ],
    [
     "formRourke2009",
@@ -135146,6 +136982,18 @@
    ],
    [
     "formRourke2009",
+    "p3_noParentsConcerns15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1393
+   ],
+   [
+    "formRourke2009",
     "p3_noParentsConcerns15mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135179,6 +137027,18 @@
     null,
     null,
     530
+   ],
+   [
+    "formRourke2009",
+    "p3_noParentsConcerns9mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1377
    ],
    [
     "formRourke2009",
@@ -135290,6 +137150,18 @@
    ],
    [
     "formRourke2009",
+    "p3_pFatigueNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1352
+   ],
+   [
+    "formRourke2009",
     "p3_pFatigueNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135323,6 +137195,18 @@
     null,
     null,
     444
+   ],
+   [
+    "formRourke2009",
+    "p3_pacifierNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1359
    ],
    [
     "formRourke2009",
@@ -135362,6 +137246,18 @@
    ],
    [
     "formRourke2009",
+    "p3_parentingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1351
+   ],
+   [
+    "formRourke2009",
     "p3_parentingNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135395,6 +137291,18 @@
     null,
     null,
     442
+   ],
+   [
+    "formRourke2009",
+    "p3_pesticidesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1367
    ],
    [
     "formRourke2009",
@@ -135470,6 +137378,18 @@
    ],
    [
     "formRourke2009",
+    "p3_playGamesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1375
+   ],
+   [
+    "formRourke2009",
     "p3_playGamesNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135503,6 +137423,18 @@
     null,
     null,
     491
+   ],
+   [
+    "formRourke2009",
+    "p3_poisonsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1341
    ],
    [
     "formRourke2009",
@@ -135578,6 +137510,18 @@
    ],
    [
     "formRourke2009",
+    "p3_pull2standNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1383
+   ],
+   [
+    "formRourke2009",
     "p3_pull2standNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135638,6 +137582,18 @@
    ],
    [
     "formRourke2009",
+    "p3_readingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1363
+   ],
+   [
+    "formRourke2009",
     "p3_readingNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135671,6 +137627,18 @@
     null,
     null,
     466
+   ],
+   [
+    "formRourke2009",
+    "p3_responds2peopleNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1370
    ],
    [
     "formRourke2009",
@@ -135710,6 +137678,18 @@
    ],
    [
     "formRourke2009",
+    "p3_respondsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1378
+   ],
+   [
+    "formRourke2009",
     "p3_respondsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135743,6 +137723,18 @@
     null,
     null,
     498
+   ],
+   [
+    "formRourke2009",
+    "p3_safeToysNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1347
    ],
    [
     "formRourke2009",
@@ -135782,6 +137774,18 @@
    ],
    [
     "formRourke2009",
+    "p3_says3wordsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1381
+   ],
+   [
+    "formRourke2009",
     "p3_says3wordsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135815,6 +137819,18 @@
     null,
     null,
     504
+   ],
+   [
+    "formRourke2009",
+    "p3_says5wordsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1387
    ],
    [
     "formRourke2009",
@@ -135854,6 +137870,18 @@
    ],
    [
     "formRourke2009",
+    "p3_showDistressNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1384
+   ],
+   [
+    "formRourke2009",
     "p3_showDistressNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135887,6 +137915,18 @@
     null,
     null,
     510
+   ],
+   [
+    "formRourke2009",
+    "p3_showsFearStrangersNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1390
    ],
    [
     "formRourke2009",
@@ -135926,6 +137966,18 @@
    ],
    [
     "formRourke2009",
+    "p3_shufflesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1382
+   ],
+   [
+    "formRourke2009",
     "p3_shufflesNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -135959,6 +138011,18 @@
     null,
     null,
     506
+   ],
+   [
+    "formRourke2009",
+    "p3_siblingsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1354
    ],
    [
     "formRourke2009",
@@ -136034,6 +138098,18 @@
    ],
    [
     "formRourke2009",
+    "p3_simpleRequestsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1379
+   ],
+   [
+    "formRourke2009",
     "p3_simpleRequestsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136067,6 +138143,18 @@
     null,
     null,
     500
+   ],
+   [
+    "formRourke2009",
+    "p3_sitsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1372
    ],
    [
     "formRourke2009",
@@ -136106,6 +138194,18 @@
    ],
    [
     "formRourke2009",
+    "p3_sleepCryNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1348
+   ],
+   [
+    "formRourke2009",
     "p3_sleepCryNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136139,6 +138239,18 @@
     null,
     null,
     436
+   ],
+   [
+    "formRourke2009",
+    "p3_smokeSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1343
    ],
    [
     "formRourke2009",
@@ -136178,6 +138290,18 @@
    ],
    [
     "formRourke2009",
+    "p3_soothabilityNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1349
+   ],
+   [
+    "formRourke2009",
     "p3_soothabilityNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136211,6 +138335,18 @@
     null,
     null,
     438
+   ],
+   [
+    "formRourke2009",
+    "p3_soundsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1369
    ],
    [
     "formRourke2009",
@@ -136250,6 +138386,18 @@
    ],
    [
     "formRourke2009",
+    "p3_squatsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1392
+   ],
+   [
+    "formRourke2009",
     "p3_squatsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136283,6 +138431,18 @@
     null,
     null,
     528
+   ],
+   [
+    "formRourke2009",
+    "p3_standsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1373
    ],
    [
     "formRourke2009",
@@ -136322,6 +138482,18 @@
    ],
    [
     "formRourke2009",
+    "p3_sunExposureNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1365
+   ],
+   [
+    "formRourke2009",
     "p3_sunExposureNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136355,6 +138527,18 @@
     null,
     null,
     470
+   ],
+   [
+    "formRourke2009",
+    "p3_teethingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1357
    ],
    [
     "formRourke2009",
@@ -136394,6 +138578,18 @@
    ],
    [
     "formRourke2009",
+    "p3_thumbNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1374
+   ],
+   [
+    "formRourke2009",
     "p3_thumbNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136427,6 +138623,18 @@
     null,
     null,
     489
+   ],
+   [
+    "formRourke2009",
+    "p3_tonsil12mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1403
    ],
    [
     "formRourke2009",
@@ -136466,6 +138674,18 @@
    ],
    [
     "formRourke2009",
+    "p3_tonsil15mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1409
+   ],
+   [
+    "formRourke2009",
     "p3_tonsil15mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136499,6 +138719,18 @@
     null,
     null,
     563
+   ],
+   [
+    "formRourke2009",
+    "p3_walksSidewaysNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1389
    ],
    [
     "formRourke2009",
@@ -136574,6 +138806,18 @@
    ],
    [
     "formRourke2009",
+    "p4_2directionsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1483
+   ],
+   [
+    "formRourke2009",
     "p4_2directionsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136607,6 +138851,18 @@
     null,
     null,
     740
+   ],
+   [
+    "formRourke2009",
+    "p4_2ndSmokeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1440
    ],
    [
     "formRourke2009",
@@ -136694,6 +138950,18 @@
    ],
    [
     "formRourke2009",
+    "p4_2wSentenceNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1469
+   ],
+   [
+    "formRourke2009",
     "p4_2wSentenceNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136727,6 +138995,18 @@
     null,
     null,
     712
+   ],
+   [
+    "formRourke2009",
+    "p4_3directionsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1477
    ],
    [
     "formRourke2009",
@@ -136766,6 +139046,18 @@
    ],
    [
     "formRourke2009",
+    "p4_4consonantsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1464
+   ],
+   [
+    "formRourke2009",
     "p4_4consonantsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136799,6 +139091,18 @@
     null,
     null,
     702
+   ],
+   [
+    "formRourke2009",
+    "p4_5ormoreWordsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1484
    ],
    [
     "formRourke2009",
@@ -136838,6 +139142,18 @@
    ],
    [
     "formRourke2009",
+    "p4_activeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1444
+   ],
+   [
+    "formRourke2009",
     "p4_activeNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136871,6 +139187,18 @@
     null,
     null,
     662
+   ],
+   [
+    "formRourke2009",
+    "p4_altMedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1442
    ],
    [
     "formRourke2009",
@@ -136910,6 +139238,18 @@
    ],
    [
     "formRourke2009",
+    "p4_asksQuestionsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1478
+   ],
+   [
+    "formRourke2009",
     "p4_asksQuestionsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -136943,6 +139283,18 @@
     null,
     null,
     730
+   ],
+   [
+    "formRourke2009",
+    "p4_bathSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1417
    ],
    [
     "formRourke2009",
@@ -136982,6 +139334,18 @@
    ],
    [
     "formRourke2009",
+    "p4_bikeHelmetsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1429
+   ],
+   [
+    "formRourke2009",
     "p4_bikeHelmetsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137015,6 +139379,18 @@
     null,
     null,
     632
+   ],
+   [
+    "formRourke2009",
+    "p4_bloodpressure24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1506
    ],
    [
     "formRourke2009",
@@ -137054,6 +139430,18 @@
    ],
    [
     "formRourke2009",
+    "p4_bloodpressure48mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1511
+   ],
+   [
+    "formRourke2009",
     "p4_bloodpressure48mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137087,6 +139475,18 @@
     null,
     null,
     796
+   ],
+   [
+    "formRourke2009",
+    "p4_bottle18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1414
    ],
    [
     "formRourke2009",
@@ -137174,6 +139574,18 @@
    ],
    [
     "formRourke2009",
+    "p4_carSeat18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1416
+   ],
+   [
+    "formRourke2009",
     "p4_carSeat18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137207,6 +139619,18 @@
     null,
     null,
     606
+   ],
+   [
+    "formRourke2009",
+    "p4_carSeat24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1428
    ],
    [
     "formRourke2009",
@@ -137246,6 +139670,18 @@
    ],
    [
     "formRourke2009",
+    "p4_checkSerumNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1452
+   ],
+   [
+    "formRourke2009",
     "p4_checkSerumNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137279,6 +139715,18 @@
     null,
     null,
     678
+   ],
+   [
+    "formRourke2009",
+    "p4_comfortNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1456
    ],
    [
     "formRourke2009",
@@ -137318,6 +139766,18 @@
    ],
    [
     "formRourke2009",
+    "p4_corneal18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1503
+   ],
+   [
+    "formRourke2009",
     "p4_corneal18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137351,6 +139811,18 @@
     null,
     null,
     780
+   ],
+   [
+    "formRourke2009",
+    "p4_corneal24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1508
    ],
    [
     "formRourke2009",
@@ -137390,6 +139862,18 @@
    ],
    [
     "formRourke2009",
+    "p4_corneal48mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1513
+   ],
+   [
+    "formRourke2009",
     "p4_corneal48mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137423,6 +139907,18 @@
     null,
     null,
     800
+   ],
+   [
+    "formRourke2009",
+    "p4_countsOutloudNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1492
    ],
    [
     "formRourke2009",
@@ -137498,6 +139994,18 @@
    ],
    [
     "formRourke2009",
+    "p4_dayCareNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1449
+   ],
+   [
+    "formRourke2009",
     "p4_dayCareNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137534,6 +140042,18 @@
    ],
    [
     "formRourke2009",
+    "p4_dentalCareNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1425
+   ],
+   [
+    "formRourke2009",
     "p4_dentalCareNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137567,6 +140087,18 @@
     null,
     null,
     624
+   ],
+   [
+    "formRourke2009",
+    "p4_dentalCleaningNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1441
    ],
    [
     "formRourke2009",
@@ -137666,6 +140198,18 @@
    ],
    [
     "formRourke2009",
+    "p4_discipline18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1420
+   ],
+   [
+    "formRourke2009",
     "p4_discipline18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137702,6 +140246,18 @@
    ],
    [
     "formRourke2009",
+    "p4_discipline24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1435
+   ],
+   [
+    "formRourke2009",
     "p4_discipline24mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137735,6 +140291,18 @@
     null,
     null,
     644
+   ],
+   [
+    "formRourke2009",
+    "p4_dressesUndressesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1496
    ],
    [
     "formRourke2009",
@@ -137798,6 +140366,18 @@
    ],
    [
     "formRourke2009",
+    "p4_encourageReading18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1427
+   ],
+   [
+    "formRourke2009",
     "p4_encourageReading18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137831,6 +140411,18 @@
     null,
     null,
     628
+   ],
+   [
+    "formRourke2009",
+    "p4_eyes18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1502
    ],
    [
     "formRourke2009",
@@ -137870,6 +140462,18 @@
    ],
    [
     "formRourke2009",
+    "p4_eyes24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1507
+   ],
+   [
+    "formRourke2009",
     "p4_eyes24mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137903,6 +140507,18 @@
     null,
     null,
     788
+   ],
+   [
+    "formRourke2009",
+    "p4_eyes48mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1512
    ],
    [
     "formRourke2009",
@@ -137942,6 +140558,18 @@
    ],
    [
     "formRourke2009",
+    "p4_famConflictNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1438
+   ],
+   [
+    "formRourke2009",
     "p4_famConflictNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -137975,6 +140603,18 @@
     null,
     null,
     650
+   ],
+   [
+    "formRourke2009",
+    "p4_feedsSelfNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1466
    ],
    [
     "formRourke2009",
@@ -138014,6 +140654,18 @@
    ],
    [
     "formRourke2009",
+    "p4_firearmSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1430
+   ],
+   [
+    "formRourke2009",
     "p4_firearmSafetyNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138047,6 +140699,18 @@
     null,
     null,
     634
+   ],
+   [
+    "formRourke2009",
+    "p4_fontanellesClosedNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1501
    ],
    [
     "formRourke2009",
@@ -138158,6 +140822,18 @@
    ],
    [
     "formRourke2009",
+    "p4_getAttnNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1458
+   ],
+   [
+    "formRourke2009",
     "p4_getAttnNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138218,6 +140894,18 @@
    ],
    [
     "formRourke2009",
+    "p4_hearing18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1504
+   ],
+   [
+    "formRourke2009",
     "p4_hearing18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138251,6 +140939,18 @@
     null,
     null,
     782
+   ],
+   [
+    "formRourke2009",
+    "p4_hearing24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1509
    ],
    [
     "formRourke2009",
@@ -138290,6 +140990,18 @@
    ],
    [
     "formRourke2009",
+    "p4_hearing48mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1514
+   ],
+   [
+    "formRourke2009",
     "p4_hearing48mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138326,6 +141038,18 @@
    ],
    [
     "formRourke2009",
+    "p4_highRisk18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1422
+   ],
+   [
+    "formRourke2009",
     "p4_highRisk18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138359,6 +141083,18 @@
     null,
     null,
     618
+   ],
+   [
+    "formRourke2009",
+    "p4_highRisk24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1436
    ],
    [
     "formRourke2009",
@@ -138494,6 +141230,18 @@
    ],
    [
     "formRourke2009",
+    "p4_hops1footNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1495
+   ],
+   [
+    "formRourke2009",
     "p4_hops1footNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138566,6 +141314,18 @@
    ],
    [
     "formRourke2009",
+    "p4_initSpeechNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1462
+   ],
+   [
+    "formRourke2009",
     "p4_initSpeechNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138599,6 +141359,18 @@
     null,
     null,
     698
+   ],
+   [
+    "formRourke2009",
+    "p4_listenMusikNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1490
    ],
    [
     "formRourke2009",
@@ -138638,6 +141410,18 @@
    ],
    [
     "formRourke2009",
+    "p4_looks4toyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1460
+   ],
+   [
+    "formRourke2009",
     "p4_looks4toyNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138671,6 +141455,18 @@
     null,
     null,
     694
+   ],
+   [
+    "formRourke2009",
+    "p4_lowerfatdiet24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1415
    ],
    [
     "formRourke2009",
@@ -138710,6 +141506,18 @@
    ],
    [
     "formRourke2009",
+    "p4_manageableNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1453
+   ],
+   [
+    "formRourke2009",
     "p4_manageableNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138746,6 +141554,18 @@
    ],
    [
     "formRourke2009",
+    "p4_matchesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1432
+   ],
+   [
+    "formRourke2009",
     "p4_matchesNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138779,6 +141599,18 @@
     null,
     null,
     638
+   ],
+   [
+    "formRourke2009",
+    "p4_newSkillsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1475
    ],
    [
     "formRourke2009",
@@ -138830,6 +141662,18 @@
    ],
    [
     "formRourke2009",
+    "p4_noCough24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1447
+   ],
+   [
+    "formRourke2009",
     "p4_noCough24mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138863,6 +141707,18 @@
     null,
     null,
     668
+   ],
+   [
+    "formRourke2009",
+    "p4_noPacifier24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1448
    ],
    [
     "formRourke2009",
@@ -138902,6 +141758,18 @@
    ],
    [
     "formRourke2009",
+    "p4_noParentsConcerns18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1468
+   ],
+   [
+    "formRourke2009",
     "p4_noParentsConcerns18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -138935,6 +141803,18 @@
     null,
     null,
     710
+   ],
+   [
+    "formRourke2009",
+    "p4_noParentsConcerns24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1476
    ],
    [
     "formRourke2009",
@@ -138974,6 +141854,18 @@
    ],
    [
     "formRourke2009",
+    "p4_noParentsConcerns36mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1491
+   ],
+   [
+    "formRourke2009",
     "p4_noParentsConcerns36mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139010,6 +141902,18 @@
    ],
    [
     "formRourke2009",
+    "p4_noParentsConcerns48mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1482
+   ],
+   [
+    "formRourke2009",
     "p4_noParentsConcerns48mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139043,6 +141947,18 @@
     null,
     null,
     738
+   ],
+   [
+    "formRourke2009",
+    "p4_noParentsConcerns60mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1500
    ],
    [
     "formRourke2009",
@@ -139118,6 +142034,18 @@
    ],
    [
     "formRourke2009",
+    "p4_obeysAdultNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1497
+   ],
+   [
+    "formRourke2009",
     "p4_obeysAdultNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139154,6 +142082,18 @@
    ],
    [
     "formRourke2009",
+    "p4_one2stepdirectionsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1470
+   ],
+   [
+    "formRourke2009",
     "p4_one2stepdirectionsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139187,6 +142127,18 @@
     null,
     null,
     714
+   ],
+   [
+    "formRourke2009",
+    "p4_otherChildrenNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1454
    ],
    [
     "formRourke2009",
@@ -139262,6 +142214,18 @@
    ],
    [
     "formRourke2009",
+    "p4_pFatigue18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1421
+   ],
+   [
+    "formRourke2009",
     "p4_pFatigue18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139295,6 +142259,18 @@
     null,
     null,
     616
+   ],
+   [
+    "formRourke2009",
+    "p4_pFatigue24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1437
    ],
    [
     "formRourke2009",
@@ -139334,6 +142310,18 @@
    ],
    [
     "formRourke2009",
+    "p4_parentChild18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1419
+   ],
+   [
+    "formRourke2009",
     "p4_parentChild18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139370,6 +142358,18 @@
    ],
    [
     "formRourke2009",
+    "p4_parentChild24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1434
+   ],
+   [
+    "formRourke2009",
     "p4_parentChild24mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139403,6 +142403,18 @@
     null,
     null,
     642
+   ],
+   [
+    "formRourke2009",
+    "p4_pesticidesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1451
    ],
    [
     "formRourke2009",
@@ -139478,6 +142490,18 @@
    ],
    [
     "formRourke2009",
+    "p4_playMakeBelieveNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1489
+   ],
+   [
+    "formRourke2009",
     "p4_playMakeBelieveNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139511,6 +142535,18 @@
     null,
     null,
     752
+   ],
+   [
+    "formRourke2009",
+    "p4_points2wantNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1459
    ],
    [
     "formRourke2009",
@@ -139550,6 +142586,18 @@
    ],
    [
     "formRourke2009",
+    "p4_pointsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1457
+   ],
+   [
+    "formRourke2009",
     "p4_pointsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139583,6 +142631,18 @@
     null,
     null,
     688
+   ],
+   [
+    "formRourke2009",
+    "p4_pretendsPlayNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1474
    ],
    [
     "formRourke2009",
@@ -139658,6 +142718,18 @@
    ],
    [
     "formRourke2009",
+    "p4_readingNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1446
+   ],
+   [
+    "formRourke2009",
     "p4_readingNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139691,6 +142763,18 @@
     null,
     null,
     666
+   ],
+   [
+    "formRourke2009",
+    "p4_recsNameNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1461
    ],
    [
     "formRourke2009",
@@ -139730,6 +142814,18 @@
    ],
    [
     "formRourke2009",
+    "p4_removesHatNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1467
+   ],
+   [
+    "formRourke2009",
     "p4_removesHatNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139763,6 +142859,18 @@
     null,
     null,
     708
+   ],
+   [
+    "formRourke2009",
+    "p4_retellsStoryNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1498
    ],
    [
     "formRourke2009",
@@ -139802,6 +142910,18 @@
    ],
    [
     "formRourke2009",
+    "p4_runsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1472
+   ],
+   [
+    "formRourke2009",
     "p4_runsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139835,6 +142955,18 @@
     null,
     null,
     718
+   ],
+   [
+    "formRourke2009",
+    "p4_safeToysNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1418
    ],
    [
     "formRourke2009",
@@ -139874,6 +143006,18 @@
    ],
    [
     "formRourke2009",
+    "p4_says20wordsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1463
+   ],
+   [
+    "formRourke2009",
     "p4_says20wordsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139907,6 +143051,18 @@
     null,
     null,
     700
+   ],
+   [
+    "formRourke2009",
+    "p4_separatesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1499
    ],
    [
     "formRourke2009",
@@ -139946,6 +143102,18 @@
    ],
    [
     "formRourke2009",
+    "p4_sharesSometimeNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1488
+   ],
+   [
+    "formRourke2009",
     "p4_sharesSometimeNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -139979,6 +143147,18 @@
     null,
     null,
     750
+   ],
+   [
+    "formRourke2009",
+    "p4_siblingsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1439
    ],
    [
     "formRourke2009",
@@ -140054,6 +143234,18 @@
    ],
    [
     "formRourke2009",
+    "p4_smallContainerNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1473
+   ],
+   [
+    "formRourke2009",
     "p4_smallContainerNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140087,6 +143279,18 @@
     null,
     null,
     720
+   ],
+   [
+    "formRourke2009",
+    "p4_smokeSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1431
    ],
    [
     "formRourke2009",
@@ -140126,6 +143330,18 @@
    ],
    [
     "formRourke2009",
+    "p4_socializing18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1423
+   ],
+   [
+    "formRourke2009",
     "p4_socializing18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140159,6 +143375,18 @@
     null,
     null,
     620
+   ],
+   [
+    "formRourke2009",
+    "p4_socializing24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1445
    ],
    [
     "formRourke2009",
@@ -140198,6 +143426,18 @@
    ],
    [
     "formRourke2009",
+    "p4_soothabilityNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1455
+   ],
+   [
+    "formRourke2009",
     "p4_soothabilityNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140231,6 +143471,18 @@
     null,
     null,
     684
+   ],
+   [
+    "formRourke2009",
+    "p4_speaksClearlyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1493
    ],
    [
     "formRourke2009",
@@ -140270,6 +143522,18 @@
    ],
    [
     "formRourke2009",
+    "p4_sunExposureNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1450
+   ],
+   [
+    "formRourke2009",
     "p4_sunExposureNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140303,6 +143567,18 @@
     null,
     null,
     674
+   ],
+   [
+    "formRourke2009",
+    "p4_throwsCatchesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1494
    ],
    [
     "formRourke2009",
@@ -140342,6 +143618,18 @@
    ],
    [
     "formRourke2009",
+    "p4_toiletLearning18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1426
+   ],
+   [
+    "formRourke2009",
     "p4_toiletLearning18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140375,6 +143663,18 @@
     null,
     null,
     626
+   ],
+   [
+    "formRourke2009",
+    "p4_toiletLearning24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1443
    ],
    [
     "formRourke2009",
@@ -140414,6 +143714,18 @@
    ],
    [
     "formRourke2009",
+    "p4_tonsil18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1505
+   ],
+   [
+    "formRourke2009",
     "p4_tonsil18mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140447,6 +143759,18 @@
     null,
     null,
     784
+   ],
+   [
+    "formRourke2009",
+    "p4_tonsil24mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1510
    ],
    [
     "formRourke2009",
@@ -140486,6 +143810,18 @@
    ],
    [
     "formRourke2009",
+    "p4_tonsil48mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1515
+   ],
+   [
+    "formRourke2009",
     "p4_tonsil48mNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140519,6 +143855,18 @@
     null,
     null,
     804
+   ],
+   [
+    "formRourke2009",
+    "p4_tries2comfortNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1481
    ],
    [
     "formRourke2009",
@@ -140558,6 +143906,18 @@
    ],
    [
     "formRourke2009",
+    "p4_turnsPagesNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1487
+   ],
+   [
+    "formRourke2009",
     "p4_turnsPagesNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140591,6 +143951,18 @@
     null,
     null,
     748
+   ],
+   [
+    "formRourke2009",
+    "p4_twistslidsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1486
    ],
    [
     "formRourke2009",
@@ -140630,6 +144002,18 @@
    ],
    [
     "formRourke2009",
+    "p4_undoesZippersNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1480
+   ],
+   [
+    "formRourke2009",
     "p4_undoesZippersNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140663,6 +144047,18 @@
     null,
     null,
     734
+   ],
+   [
+    "formRourke2009",
+    "p4_upDownStairsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1479
    ],
    [
     "formRourke2009",
@@ -140702,6 +144098,18 @@
    ],
    [
     "formRourke2009",
+    "p4_walksUpStairsNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1485
+   ],
+   [
+    "formRourke2009",
     "p4_walksUpStairsNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140735,6 +144143,18 @@
     null,
     null,
     744
+   ],
+   [
+    "formRourke2009",
+    "p4_walksbackNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1465
    ],
    [
     "formRourke2009",
@@ -140774,6 +144194,18 @@
    ],
    [
     "formRourke2009",
+    "p4_walksbackwardNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1471
+   ],
+   [
+    "formRourke2009",
     "p4_walksbackwardNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140810,6 +144242,18 @@
    ],
    [
     "formRourke2009",
+    "p4_waterSafetyNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1433
+   ],
+   [
+    "formRourke2009",
     "p4_waterSafetyNotDiscussed",
     "tinyint(1)",
     "YES",
@@ -140843,6 +144287,18 @@
     null,
     null,
     640
+   ],
+   [
+    "formRourke2009",
+    "p4_weanPacifier18mNo",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    1424
    ],
    [
     "formRourke2009",

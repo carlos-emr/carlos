@@ -49,7 +49,9 @@ archive-by-default).
 # BC-AR 2020 and the Personal Invoice) verbatim on either province, and the
 # tables below that OSCAR's stable branch added go to live tables. An earlier
 # import may already have archived some of these rows: do not resume one.
-SCHEMA_MAP_VERSION = "o19map-13"
+# Format 9 preserves nullable Rourke 2009 flags in both provinces. Never
+# resume a copy that substituted zeros or omitted the BC-only columns.
+SCHEMA_MAP_VERSION = "o19map-14"
 
 # Additional source tables from upstream stable (#7152). These have empty
 # live targets and are optional on older dumps. Keep SystemPreferences on
@@ -629,29 +631,6 @@ BY_PROVINCE = {
         # BC rehearsal. Tolerated here for the same reason `log` is: a
         # row count the deploy produces and no static count can predict.
         "PRISTINE_TOLERATED_TABLES": {"serviceSpecialists"},
-        # Requirement B puts every dropped column on the live table as
-        # `import_archived_<col>`. formRourke2009 is the one table where
-        # that is physically impossible: OSCAR 19's BC Rourke form
-        # (rourke2009_from_oscarinit_bc.sql) carries 288 columns CARLOS's
-        # does not, on a table CARLOS already defines with 1227 -- and a
-        # MyISAM table definition tops out well before 1515 columns
-        # ("ERROR 1117: Table definition is too large", measured on
-        # MariaDB 10.11, which took 169 of the 288 before refusing).
-        #
-        # So this table's dropped columns are preserved in o19_archive
-        # ONLY: the `<table>__dropped` shadow capture holds every row
-        # whose value is not the column default, with the row's
-        # identifying columns beside it, and the archive CSV export is
-        # rendered from it. A row where all 288 held their default
-        # carries nothing to preserve. Nothing is lost --
-        # what is lost is the convenience of reading those values beside
-        # the live row, and the import says so in its report rather than
-        # leaving the operator to notice the twins are missing.
-        #
-        # It is a RULING, not a fallback: the ETL probes the server
-        # before P4 and refuses any OTHER table whose twins will not fit,
-        # rather than quietly demoting it to shadow-only.
-        "ARCHIVE_TWINS_EXEMPT": {"formRourke2009"},
         # CARLOS ships these only in the Ontario migration set while
         # OSCAR 19 defines them in its COMMON schema, so a BC clinic's
         # dump carries them and the CARLOS BC schema has no home for

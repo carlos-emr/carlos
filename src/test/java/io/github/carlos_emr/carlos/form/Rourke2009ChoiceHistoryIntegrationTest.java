@@ -164,6 +164,31 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         keeper.close();
     }
 
+    @Test
+    void shouldCheckOnlyLatestVisitFlagsBeforeLegacyExport() {
+        var dao = SpringUtils.getBean(Rourke2009DAO.class);
+        assertThat(dao.missingExportColumns()).isTrue();
+        var columns = Rourke2009ChoiceHistory.mappedColumns(false).stream()
+                .filter(name -> !List.of("ID", "demographic_no", "formCreated").contains(name))
+                .map(name -> LegacyFormColumns.quote(name) + " TINYINT DEFAULT 0").toList();
+        jdbc.execute("ALTER TABLE formRourke2009 RENAME TO otherForm");
+        jdbc.execute("CREATE TABLE formRourke2009 (ID INT PRIMARY KEY, demographic_no INT, formCreated VARCHAR(10), " + String.join(",", columns) + ")");
+        assertThat(dao.missingExportColumns()).isFalse();
+        jdbc.update("""
+                INSERT INTO formRourke2009 (ID, demographic_no, formCreated, p1_2ndSmokeNotDiscussed) VALUES
+                    (1, 7, '2012-05-23', NULL), (2, 8, '2012-05-23', 1), (3, 9, '2012-05-23', 7)
+                """);
+        assertThat(dao.hasUnexportableVisit(7)).isTrue();
+        assertThat(dao.hasUnexportableVisit(8)).isFalse();
+        assertThat(dao.hasUnexportableVisit(9)).isTrue();
+        jdbc.update("INSERT INTO formRourke2009 (ID, demographic_no, formCreated) VALUES (4, 7, '2012-05-23')");
+        assertThat(dao.hasUnexportableVisit(7)).isFalse();
+        jdbc.update("INSERT INTO formRourke2009 (ID, demographic_no) VALUES (5, 7)");
+        assertThat(dao.hasUnexportableVisit(7)).isTrue();
+        jdbc.update("UPDATE formRourke2009 SET formCreated = '0000-00-00' WHERE ID = 5");
+        assertThat(dao.hasUnexportableVisit(7)).isTrue();
+    }
+
     private static Properties submitted() {
         var post = new Properties();
         post.setProperty(PATIENT, "7");

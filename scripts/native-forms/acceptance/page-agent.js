@@ -198,7 +198,39 @@ function installAgent(saveWording) {
         return found;
     };
     own.setOnePage = value => { own.onePage = value; };
-    own.press = index => buttons()[index].click();
+    // Native Save and Print ask in HTML rather than a browser dialog. Only answer the action just pressed.
+    let stopWatching;
+    own.press = index => {
+        stopWatching?.();
+        const button = buttons()[index], label = wording(button), saving = save.test(label);
+        if (document.getElementById('native-form-data') && (saving || /print|pdf/i.test(label))) {
+            const allowed = saving ? /^(save|continue|save anyway)$/i : /^(print|all pages|print anyway)$/i;
+            const answered = new Set();
+            const observer = new MutationObserver(() => {
+                const dialog = document.querySelector('dialog.nf-dialog[open]');
+                if (!dialog || answered.has(dialog)) return;
+                const primary = dialog.querySelector('.nf-dialog-buttons button.btn-primary');
+                if (!primary || !shown(primary) || !allowed.test(wording(primary))) return stopWatching();
+                if (/overwrite|replace|discard|delete|update the chart|send |fax |bill |referral|release change/i.test(dialog.innerText)) return stopWatching();
+                const panel = dialog.querySelector('.nf-dialog-body fieldset.nf-entry-section');
+                const fields = [...dialog.querySelectorAll('input,select,textarea')];
+                if (/^all pages$/i.test(wording(primary)) && ![...dialog.querySelectorAll('.nf-dialog-body p')].some(p => wording(p) === 'Which pages?')) return stopWatching();
+                if (fields.length) {
+                    if (!/^print$/i.test(wording(primary)) || !panel || tidy(panel.querySelector('legend')?.textContent) !== 'Which pages?') return stopWatching();
+                    if (!fields.every(el => panel.contains(el) && el.type === 'checkbox')) return stopWatching();
+                    fields.filter(el => !el.disabled && !el.checked).forEach(el => el.click());
+                }
+                if (primary.disabled) return stopWatching();
+                answered.add(dialog);
+                if (answered.size >= 3) stopWatching();
+                primary.click();
+            });
+            const timer = setTimeout(() => stopWatching(), 5000);
+            stopWatching = () => { observer.disconnect(); clearTimeout(timer); stopWatching = undefined; };
+            observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['open']});
+        }
+        button.click();
+    };
     /** Answers the page's own "what to print" dialog with everything it offers. */
     own.printDialog = () => {
         const dialog = [...document.querySelectorAll('.ui-dialog')].find(shown);

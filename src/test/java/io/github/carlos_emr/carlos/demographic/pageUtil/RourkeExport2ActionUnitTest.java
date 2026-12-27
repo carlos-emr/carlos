@@ -445,6 +445,28 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(archives()).isEqualTo(before);
     }
 
+    @Test
+    void shouldWriteNoArchive_whenImportedChoicesCannotBeRepresented(@TempDir Path tmpDir) throws Exception {
+        stubOneExportablePatient();
+        when(rourke2009Dao.hasUnexportableVisit(101)).thenReturn(true);
+        assertThatThrownBy(() -> new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString()))
+                .isInstanceOfSatisfying(RourkeExport2Action.VisitsMissing.class, refused -> assertThat(refused.patients).isEqualTo(1));
+        verify(rourke2009Dao, never()).findAllDistinctForms(101);
+        assertThat(archives()).isZero();
+    }
+
+    @Test
+    void shouldNotQueryMissingColumnsOnAnOlderLayout(@TempDir Path tmpDir) throws Exception {
+        stubOneExportablePatient();
+        when(rourke2009Dao.missingExportColumns()).thenReturn(true);
+        when(rourke2009Dao.latestRevision(101)).thenReturn(37);
+        assertThatThrownBy(() -> new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString()))
+                .isInstanceOf(RourkeExport2Action.VisitsMissing.class);
+        verify(rourke2009Dao, never()).hasUnexportableVisit(101);
+        verify(rourke2009Dao, never()).findAllDistinctForms(101);
+        assertThat(archives()).isZero();
+    }
+
     private static RecordSummary visit(int id) {
         return new RecordSummary(new RecordRef("visits", id), null, null, null, null, null, "unknown", null, false);
     }

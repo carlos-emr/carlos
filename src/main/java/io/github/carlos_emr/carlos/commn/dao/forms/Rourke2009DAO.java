@@ -100,6 +100,16 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
         return Map.copyOf(result);
     }
 
+    /** Check once per export, before any query that references the mapped columns. */
+    public boolean missingExportColumns() {
+        return Rourke2009ChoiceHistory.missingExportColumns(entityManager);
+    }
+
+    /** The legacy XML export can only represent visits with a date and binary choices. */
+    public boolean hasUnexportableVisit(int patient) {
+        return Rourke2009ChoiceHistory.hasUnexportableVisit(entityManager, patient);
+    }
+
     @SuppressWarnings("unchecked")
     public List<FormRourke2009> findAllDistinctForms(Integer demographicNo) {
         String sql = "select frm from FormRourke2009 frm where frm.demographicNo = ?1 and frm.id = (select max(frm2.id) from FormRourke2009 frm2 where frm2.formCreated = frm.formCreated and frm2.demographicNo = frm.demographicNo)";

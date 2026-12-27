@@ -253,6 +253,41 @@ test('the database reader keeps NULL, the word NULL and line ends apart', () => 
     assert.throws(() => identifier('a`; DROP'), /identifier/);
 });
 
+test('a page cannot replace a chart-supplied date even if its date format is known', async () => {
+    const date = {type: 'text', name: 'birth', key: 'birth', dateFormat: '%d/%m/%Y', readOnly: true, order: 0};
+    assert.deepEqual(inputs.planInputs([date], 'first', () => ['date']), {});
+    const runner = {controls: {}, planFor: () => ({plan: {birth: '01/01/2026'}})};
+    const view = {controls: async () => [date], fill: async values => assert.deepEqual(values, {}),
+        state: async () => ({birth: '15/06/2026'}), save: async () => ({id: 1})};
+    await Runner.prototype.enter.call(runner, view, 'first', 'form');
+});
+
+test('the BC Birth Summary gets a 24-hour time in each of its five time fields', () => {
+    const rules = workflows().find(w => w.id === 'F10').rules;
+    const boxes = Array.from({length: 5}, (_, n) => {
+        const name = 'birTimeHour' + (n + 1);
+        return {type: 'text', key: name, name, order: n, maxLength: 5};
+    });
+    const plan = scenario => inputs.planInputs(boxes, scenario, () => ['varchar(5)'], {}, rules);
+    for (const scenario of ['first', 'second', 'too-long', 'all']) {
+        const values = Object.values(plan(scenario));
+        assert.equal(new Set(values).size, 5);
+        for (const text of values) assert.match(text, /^(?:[01]\d|2[0-3]):[0-5]\d$/);
+    }
+    assert.equal(plan('zero').birTimeHour1, '00:00');
+    assert.equal(plan('limits').birTimeHour5, '23:59');
+    assert.equal(plan('cleared').birTimeHour3, '');
+});
+
+test('a PDF statement may wrap but cannot borrow words from another page', () => {
+    const footer = (text, page, y) => text.split(' ').map((word, x) => ({text: word, x, y, page}));
+    const verify = page => hostText([...footer('Clinical answer', 1, 1), ...footer('Keep this', 1, 3),
+        ...footer('statement private', page, 4), ...footer('Page 1 of 1', 1, 5)], {kind: 'program PDF', pages: 1, statement: 'Keep this statement private'});
+    assert.equal(verify(1).host, 'complete');
+    assert.deepEqual(verify(1).words, footer('Clinical answer', 1, 1));
+    assert.notEqual(verify(2).host, 'complete');
+});
+
 test('printed words are compared by text and by position', () => {
     const page = words => '<page width="612" height="792">' + words.map(([t, x]) => `<word xMin="${x}" yMin="10" xMax="1" yMax="2">${t}</word>`).join('') + '</page>';
     const a = {words: parseWords(page([['Weight', 10], ['3.2', 50], ['kg', 70], ['kg', 200]]))};

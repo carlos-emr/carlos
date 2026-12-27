@@ -12,7 +12,48 @@
 | Original cells changed | 0 | 0 |
 | Unexpected browser errors or mismatches | 0 | 0 |
 
-## What the importer does
+## BC Rourke 2009 with schema map format 9
+
+Use carlos-ctl 1.6.2 or later with the matching CARLOS database package. This number versions the **OSCAR database mapping**. The questionnaire ZIP remains at format 1. The form reader remains carlos-modular 1.0.0.
+
+The BC schema upgrade checks the existing table before adding 288 signed nullable flags with their exact original names. It preserves the 1,227 existing columns. The resulting 1,515 columns cover both the 813-column BC source and the later edition. An unexpected destination is left unchanged. If a source field has no safe destination, keep the complete source and resolve the mismatch before importing. See the [database import guide](../o19-import-deb.md).
+
+1. Keep all original revisions and the source schema. Run the matching import dry run. Reconcile keys, ownership and all columns, including blanks and SQL NULL. Never use an unreviewed positional INSERT across the two layouts.
+2. For a verbatim history the importer copies only columns present in the source. The BC rule requires nullable destinations with no value supplied for missing fields. An old checkbox value of zero, an absent column and an unknown code have different meanings. No client primitive default may supply a historical answer. Verification compares text after lossless character conversion and checks absent columns for fabricated values.
+3. Install Rourke 2009 release 3.0.2 with the reviewed inventory after importing the records. Reapply the inventory if the package preceded the transfer. Verify the high-water mark covers every original ID before editing. A source that has already allocated continuation IDs requires reconciliation before adding historical rows.
+4. Reopen an earlier record through the chart. Check the earlier BC codes under retained values. Unconfirmed meanings use the column identifiers. A SQL NULL carries no assertion. Check the original and an unrelated note edit separately, including the authorized FHIR export. New revisions use the transactional continuation store. The original MyISAM or Aria history stays frozen.
+
+The supplemental BC test used one synthetic 813-column record, including 72 occurrences each of NULL, 0, 1 and 7 among the 288 BC fields. The copy and reconciliation checks preserved the original values and left 702 absent fields NULL. The schema upgrade was also exercised twice on both MyISAM and Aria. These are selected tests. Complete the clinical and restore checks in [the worklist](engine-workflows.md#f52-integration-gate) before clinical cutover.
+
+### Retest with the 2026 Stable release
+
+Four synthetic records saved through the [Stable 19.5040 application](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/) were copied by name. All 498 values matched. In CARLOS, Playwright opened each original, downloaded its QuestionnaireResponse, edited one answer, saved a new revision and reopened both IDs. Only ID, formEdited and the selected answer differed in the new rows. The originals and their exports remained unchanged.
+
+| Table | Values compared | Edit |
+|---|---:|---|
+| form2MinWalk | 22 | Q1Cmt |
+| formAlpha | 48 | comments |
+| formBCBirthSumMo2008 | 218 | consultTo |
+| formBCBirthSumMo | 210 | consultTo |
+
+The separate 813-column Rourke test above also passed the browser sequence. Its note edit generated a continuation. Original flags stayed distinct, including unrecognized codes in the retained values of the FHIR response. The legacy Rourke 2009 XML export refuses histories it cannot represent before writing an archive. That includes a missing or zero visit date, an incomplete layout, missing choices and nonbinary values. The older XML format cannot express those differences.
+
+These tests used isolated MariaDB databases and the mapping, copy and verification functions directly. A clinic still needs a complete restore rehearsal and an end-to-end import.
+
+## OSCAR Pro differences
+
+Do not assume OSCAR 19 and OSCAR Pro have interchangeable backups. Check the actual source against its own schema. This comparison used the [public WELL snapshot of January 2025](https://bitbucket.org/oscaremr/oscarpro/src/b8950a3b4d7704002933d229eca58af7064e47bc/database/mysql/oscar.sql). A current hosted release may differ.
+
+* **Visibility.** The public snapshot adds archived to 42 of the 47 physical parent tables compared. CARLOS keeps an otherwise unmapped field in a preservation column where supported. That alone would leave an archived visit visible. The matching importer blocks a copied chart parent with nonzero or unknown archive status. Active Walk and ALPHA copy trials matched all 72 source values, including 57 SQL NULLs. Changing the status to archived stopped both trials.
+* **Growth.** A populated formGrowth0_36 with chart_type needs a separate migration for CDC and WHO charts. A default alone cannot establish which curve the clinician used.
+* **Rourke 2009.** Pro uses a base and four page tables with a joined view. A populated base or page stops this import, even if the view is missing. Reconcile every revision, archive status and orphan page before conversion.
+* **Rourke 2017 and 2020.** Parent IDs can overlap. The shared flag key includes the exact edition, record number and question. The public 2017 parent has an additional archive field and the flag table has a different character set. The OSCAR 19 map rejects this layout. A populated 2020 parent also stops the import. With no such parent, unmatched flags stay in the archive and are never attached by number alone.
+
+For the separate **already imported** case, all 162 published Rourke 2020 columns exist in the 348-column CARLOS table. Three synthetic visits loaded directly in CARLOS. The archived visit had no write token. Two active visits accepted separate revisions with all nine flags intact, including a NULL and a 7. Ten conflicting 2017 flags sharing the original IDs never replaced those answers. Original SQL rows and QuestionnaireResponses were unchanged. This checks chart behaviour after placement. It does not certify a Pro database transfer.
+
+If a previous conversion retained archive status only in a preservation column, reconcile chart visibility against the source before enabling access. Preserve the complete source. No acceptance flag can correct a missing link or an unrepresented status.
+
+## Earlier format 8 verification
 
 Use schema map `o19map-13` (format 8) with [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/tree/33df9914aad9ed783987454cd8776abfda1d7766). The CARLOS package supplies both province mappings. The CLI runs the [history checks](https://github.com/carlos-emr/carlos-ctl/blob/33df9914aad9ed783987454cd8776abfda1d7766/carlos_ctl/o19forms.py) in the usual `import-o19` workflow. No form activation command is required.
 

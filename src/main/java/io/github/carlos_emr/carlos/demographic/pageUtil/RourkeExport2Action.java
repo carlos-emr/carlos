@@ -304,7 +304,7 @@ public class RourkeExport2Action extends ActionSupport {
         try {
             filename = this.make(loggedInInfo, patientList, tmpDir);
         } catch (VisitsMissing refused) {
-            log.warn("Rourke 2009 export refused: visits of {} patient(s) have been continued outside the original table", refused.patients);
+            log.warn("Rourke 2009 export refused: visits of {} patient(s) cannot be represented in the original format", refused.patients);
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             request.setAttribute("visitsMissing", refused.patients);
             request.setAttribute("dataExportList", dataExportList);
@@ -384,20 +384,19 @@ public class RourkeExport2Action extends ActionSupport {
                         String.valueOf(demographicNo));
     }
 
-    /** The archive would leave out visits, or send an older version of them as the latest. */
+    /** The archive would omit or misrepresent visits. */
     static final class VisitsMissing extends Exception {
         private static final long serialVersionUID = 1L;
         final int patients;
 
         VisitsMissing(int patients) {
-            super("The original table does not have every visit");
+            super("The original format cannot represent every visit");
             this.patients = patients;
         }
     }
 
     /**
-     * @throws VisitsMissing before any file is written, when the installed form has continued visits of a patient of the set. This export
-     *         reads the original table only.
+     * @throws VisitsMissing before any file is written, if a visit was continued elsewhere or cannot be represented by the legacy export.
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
     String make(LoggedInInfo loggedInInfo, List patientList, String tmpDir) throws Exception {
@@ -405,6 +404,7 @@ public class RourkeExport2Action extends ActionSupport {
         Demographic demo;
         int skippedRestricted = 0;
         int incomplete = 0;
+        boolean missingColumns = frmRourke2009DAO.missingExportColumns();
         Set<Integer> includedPatients = new LinkedHashSet<>();
 
         PatientDocument patientDocument = LegacyXmlBeans.newInstance(PatientDocument.class, PatientDocument.type);
@@ -429,7 +429,14 @@ public class RourkeExport2Action extends ActionSupport {
                 continue;
             }
 
-            if (!SpringUtils.getBean(OriginalFormTable.class).hasEveryRevision(TABLE, demo.getDemographicNo())) {
+            int patientNo = demo.getDemographicNo();
+            boolean original = SpringUtils.getBean(OriginalFormTable.class).hasEveryRevision(TABLE, patientNo);
+            if (missingColumns) {
+                // Even an empty result would reference columns absent from an earlier edition.
+                if (!original || frmRourke2009DAO.latestRevision(patientNo) != null) incomplete++;
+                continue;
+            }
+            if (!original || frmRourke2009DAO.hasUnexportableVisit(patientNo)) {
                 incomplete++;
                 continue;
             }

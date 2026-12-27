@@ -195,7 +195,7 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
 
     def test_optional_galaxy_tables_copy_every_column_verbatim_on_supported_profiles(self):
         preflight = o19manifest.load("o19-preflight")
-        self.assertGreaterEqual(o19manifest.load("o19map-schema", include_format=True)["format"], 8)
+        self.assertGreaterEqual(o19manifest.load("o19map-schema", include_format=True)["format"], 9)
         sizes = {**self.COMMON, **self.ANTENATAL, **self.INVOICE}
         self.assertEqual({name: len(cols) for name, cols in self.galaxy.tables.items()}, sizes)
         self.assertIn("start_of_gestation", self.galaxy.tables["formRourke2017"])
@@ -205,7 +205,7 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
             checks = {**preflight, **preflight["PROFILES"].get(province, {})}
             # The format-8 contract preserves raw zero dates as well as NULL.
             marked = {table for table, entry in profile["TABLES"].items() if "native_form" in entry}
-            self.assertEqual(marked, set(sizes), province)
+            self.assertEqual(marked, set(sizes) | {"formRourke2009"}, province)
             for table in sizes:
                 with self.subTest(province=province, table=table):
                     self.assertNotIn(table, o19map_schema.REQUIRED_TABLES)
@@ -221,6 +221,17 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
                     self.assertEqual(entry["cols"], profile["CARLOS_COLUMNS"][table])
                     # No expressions, dropped columns, remapping or row exclusions.
                     self.assertLessEqual(set(entry), {"class", "cols", "native_form", "charset_scan"})
+
+    def test_generator_refuses_partial_or_transformed_rourke_2009_history(self):
+        table = "formRourke2009"
+        for province in ("on", "bc"):
+            columns = profile_data(province)["CARLOS_COLUMNS"][table]
+            target = SimpleNamespace(tables={table: dict.fromkeys(columns)})
+            for entry in ({"class": "copy", "cols": columns[:-1]},
+                          {"class": "copy", "cols": columns, "dropped": {"local": {}}}):
+                with self.subTest(province=province, partial=len(entry["cols"]) < len(columns)):
+                    with self.assertRaisesRegex(SystemExit, "formRourke2009"):
+                        self.generator.mark_rourke_2009_history({table: entry}, target, province)
 
     def test_matching_importer_accepts_absent_or_complete_families_but_rejects_partial_history(self):
         from carlos_ctl import o19forms
@@ -791,10 +802,10 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-13")
+                self.assertEqual(current.split("+", 1)[0], "o19map-14")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
                                   ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
-                                   "o19map-8", "o19map-9", "o19map-10", "o19map-11", "o19map-12")]
+                                   "o19map-8", "o19map-9", "o19map-10", "o19map-11", "o19map-12", "o19map-13")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
                     profile["O19_PROFILE"]])
@@ -818,6 +829,9 @@ class TestPreflightDriftLock(unittest.TestCase):
                     profile["O19_PROFILE"]])
                 # Native form copies without the stable tables and the adaptive columns.
                 prior_versions.append({"on": "o19map-12+9b55a721", "bc": "o19map-12+e0c38e8f"}[
+                    profile["O19_PROFILE"]])
+                # Previous copies replaced NULL flags in Ontario and omitted BC columns.
+                prior_versions.append({"on": "o19map-13+11e82b0d", "bc": "o19map-13+d7da9e71"}[
                     profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},

@@ -14,4 +14,4 @@ The pink suggestions retain the original value and require a user-initiated save
 
 The original JSP displays a historical warfarin maintenance table and links to `http://www.healthservices.gov.bc.ca/msp/protoguides/gps/overanticoag.pdf`. The table remains display-only. The module never calculates or proposes a dose, change, hold or repeat interval.
 
-The historical HTTP address is no longer a navigation target. A clinic may set the single CARLOS property `native_forms_inr_guidance` to an approved absolute HTTPS document address without credentials, a query or a fragment. The host binds only the `overanticoag` topic. Opening the document omits the referrer and opener. An absent, duplicated or invalid setting yields a visible warning when the clinician selects the reference. Verify the clinic's current guidance before using this historical form.
+The native questionnaire displays the historical address as a citation only. Release 3.0.1 has no control for navigating to it. Verify current guidance with the clinic before using this historical form.

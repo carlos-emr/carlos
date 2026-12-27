@@ -110,7 +110,7 @@ function scenariosFor(controls, columnsOf = () => []) {
  * @param controls     as the page agent reports them
  * @param columnsOf    control name -> column types of that name in each program's own table
  * @param kinds        control key -> kind that replaces the guess after a page refused it
- * @param rules        what the page demands without naming the field: {numbers: pattern of names, scale: decimal places, datesRequired}
+ * @param rules        what the page demands without naming the field: {numbers: pattern of names, scale: decimal places, times: HH:mm fields, datesRequired}
  * @return control key -> value; a tick is true or false, a radio group or list has the value of its option
  */
 function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
@@ -118,9 +118,10 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario in UNTOUCHED) return planInputs(controls, UNTOUCHED[scenario], columnsOf, kinds, rules);
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rules.numbers comes from repository-owned acceptance/workflows.json
     const demandsNumber = c => c.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
+    const demandsTime = c => c.type === 'time' || rules.times?.includes(c.name);
     if (scenario === 'too-long') {
         // A number that loses digits is worse than a text that loses letters. A page that counts its decimals accepts no longer one.
-        const lengths = controls.map(c => [c, !(rules.scale && demandsNumber(c)) && !['date', 'skip'].includes(kinds[c.key]) && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
+        const lengths = controls.map(c => [c, !demandsTime(c) && !(rules.scale && demandsNumber(c)) && !['date', 'skip'].includes(kinds[c.key]) && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
         const longer = (c, size) => {
             const start = demandsNumber(c) || (kinds[c.key] || kindOf(c, columnsOf(c.name)[0])) === 'number' ? '' : `${code(c.name, scenario)} FAKE ${c.name} `;
             return start.padEnd(size, '1234567890').slice(0, size);
@@ -131,7 +132,7 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     const option = scenario.startsWith('option-') ? Number(scenario.slice(7)) - 1 : step;
     let ticks = 0;
     for (const control of controls) {
-        if (control.type === 'hidden') continue;
+        if (control.type === 'hidden' || control.readOnly) continue;
         if (control.question) {
             const members = controls.filter(c => c.question === control.question);
             plan[control.key] = members.indexOf(control) === option % members.length;
@@ -141,7 +142,11 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
             else if (option === step && (!control.lone || turn === step)) plan[control.key] = scenario === 'all' || turn === step;
         } else if (control.options) {
             if (control.options.length) plan[control.key] = control.options[option % control.options.length].value;
-        } else if (option === step && (!control.readOnly || control.dateFormat)) {
+        } else if (option === step && demandsTime(control)) {
+            const pad = n => String(n).padStart(2, '0');
+            plan[control.key] = scenario === 'cleared' ? '' : scenario === 'zero' ? '00:00' : scenario === 'limits' ? '23:59' :
+                pad((control.order + step) % 24) + ':' + pad((control.order * 7 + step) % 60);
+        } else if (option === step) {
             const types = columnsOf(control.name), size = capacity(control, types.map(columnLength));
             const kind = kinds[control.key] || (demandsNumber(control) ? 'number' : kindOf(control, types[0]));
             plan[control.key] = kind === 'skip' ? '' : kind === 'date' ? dateFor(control, scenario, rules.datesRequired) :

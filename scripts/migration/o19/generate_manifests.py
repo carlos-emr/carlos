@@ -81,7 +81,9 @@ MANIFEST_FORMAT = 1
 # and validation of every revision, patient link and child answer.
 # Format 8 requires clinical Invoice verification and an Ontario BC-AR
 # destination. Older importers could silently archive personal invoices.
-SCHEMA_MANIFEST_FORMAT = 8
+# Format 9 preserves Rourke 2009 NULL answers and zero dates in Ontario
+# and BC, including the original answer columns of both BC editions.
+SCHEMA_MANIFEST_FORMAT = 9
 #: Preflight format 2 adds APPOINTMENT_STATUS_RULES to the inlined block.
 PREFLIGHT_MANIFEST_FORMAT = 2
 
@@ -3790,6 +3792,23 @@ def schema_objects(schema: Schema) -> frozenset:
     return frozenset(out)
 
 
+def mark_rourke_2009_history(tables: Dict, carlos: Schema, province: str) -> None:
+    """Preserve NULL answers even where the legacy entity uses Java primitives.
+
+    Ontario keeps its original columns. BC combines both editions under
+    their original names. The importer checks the actual source layout
+    before intersecting it with this list.
+    """
+    name = "formRourke2009"
+    history = tables[name]
+    columns = list(carlos.tables[name])
+    expected = {"on": 1227, "bc": 1515}[province]
+    if (history.get("class") != "copy" or len(columns) != expected
+            or history.get("cols") != columns or set(history) - {"class", "cols", "charset_scan"}):
+        raise SystemExit("Review the {} formRourke2009 column mapping".format(province))
+    history["native_form"] = "verbatim-v1"
+
+
 def build_profile(oscar: Path, province: str, ov_schema,
                   origins: Optional[Dict[str, str]] = None,
                   o19: Optional[Schema] = None,
@@ -3847,6 +3866,7 @@ def build_profile(oscar: Path, province: str, ov_schema,
     tables = build_tables(o19, carlos, ov_schema, province)
     for name in sorted(NATIVE_FORM_TABLES):
         tables[name]["native_form"] = "verbatim-v1"
+    mark_rourke_2009_history(tables, carlos, province)
     unknown = sorted(t for t, e in tables.items() if e["class"] == "unknown")
     if unknown:
         print("NOTE: {0} O19-only tables are UNCLASSIFIED (class 'unknown') "
