@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 186,
-    "lines": 92.47311827956989,
-    "instructions": 91.69054441260745,
-    "branches": 73.6842105263158,
-    "sourceBlob": "7d4f2a4fc59fe01c1d84c2c9ecc9ce661707a312"
+    "executableLines": 210,
+    "lines": 93.33333333333333,
+    "instructions": 92.1165381319623,
+    "branches": 73.75,
+    "sourceBlob": "dd324a3d2fea8a4af5fdcebbcc4c02d970a38925"
   },
-  "evidenceSha256": "971497cd422d0f2cac86f62b4c5d6c89b1ea815817ece8b17d00fe98b9269c4f"
+  "evidenceSha256": "d9dae7168b69b9235a9156e1c8e726e02487b50e6ec1bb4b44e41ba7921b3d23"
 }
