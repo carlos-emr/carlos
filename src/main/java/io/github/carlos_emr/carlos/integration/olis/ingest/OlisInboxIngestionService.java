@@ -811,9 +811,9 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             // Before joining a version chain, check the unmatched copy against the other copy's
             // chart. Duplicate delivery can link every unmatched version and file its measurements.
             if (incomingDemo != null && incomingDemo > 0
-                    && patientResolver.namesAnotherPatient(incomingDemo, copy.patient())) return null;
+                    && patientResolver.hasConflictingCard(incomingDemo, copy.patient())) return null;
             if (existingDemo != null && existingDemo > 0
-                    && patientResolver.namesAnotherPatient(existingDemo, incoming.patient())) return null;
+                    && patientResolver.hasConflictingCard(existingDemo, incoming.patient())) return null;
             return copy;
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return null;

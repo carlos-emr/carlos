@@ -93,9 +93,10 @@ public class OlisPatientResolver {
         return merges.chartsOf(chart);
     }
 
-    /** A second copy can omit a detail that contradicts the chart, such as the first copy's card issuer. */
-    boolean namesAnotherPatient(int chart, PatientSnapshot patient) {
-        return OlisPatientIdentity.compare(demographics.getDemographicById(chart), patient).namesAnotherPatient();
+    /** A second copy can omit a card number or issuer that contradicts the first copy's chart. */
+    boolean hasConflictingCard(int chart, PatientSnapshot patient) {
+        return OlisPatientIdentity.compare(demographics.getDemographicById(chart), patient)
+                .different().contains(OlisPatientIdentity.Element.HEALTH_NUMBER);
     }
 
     /**
