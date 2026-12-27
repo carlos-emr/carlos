@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4ffd5a27a3d283d2e5b058cafd1d80d1823ea720",
+  "comparisonSha256": "2b9ec61bb5275030bac8c51e3d43251576913f69a5ade61c7dfd03aeed11ed42",
+  "baselineCommit": "20707f2f538faff3f8e785182576200231b2a4c4",
+  "baselineSourceTree": "4ffd5a27a3d283d2e5b058cafd1d80d1823ea720",
+  "baselineReportSha256": "9fd6d3cac61ba9cbb65eea00d487d786bb2ae41e94429df98f78add69e4a11e2",
+  "baselineLane": "Rx stash isolation, audit and patient authorization",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxFilter.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "3a84baf9e720d0a7fdead749021e32e8acd3f7e9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "executableLines": 200,
+      "lines": 97.5,
+      "instructions": 98.47775175644028,
+      "branches": 96.47058823529412,
+      "sourceBlob": "cb9d968cb0b1b5b422d6e5a202cebd4e629a575b"
+    }
+  }
+}
