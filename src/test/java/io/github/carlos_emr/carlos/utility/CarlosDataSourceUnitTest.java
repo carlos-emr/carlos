@@ -1165,6 +1165,138 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetireCustomConnectionsOnce_whenShutdownSeesTheSameFailureTwice() throws Exception {
+        var source = mock(DataSource.class);
+        var first = mock(Connection.class);
+        var second = mock(Connection.class);
+        var failure = new SQLException("driver stopped");
+        when(source.getConnection()).thenReturn(first, second);
+        doThrow(failure).when(first).close();
+        doThrow(failure).when(second).close();
+        var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        };
+        try (var a = pool.getConnection(); var b = pool.getConnection()) {
+            assertThatThrownBy(pool::close).isSameAs(failure);
+            assertThatThrownBy(pool::close).isSameAs(failure);
+            assertThat(a.isClosed()).isTrue();
+            assertThat(b.isClosed()).isTrue();
+            assertThat(failure.getSuppressed()).isEmpty();
+            assertThat(pool.getDiscardFailureCount()).isEqualTo(2);
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+        verify(first).close();
+        verify(second).close();
+        var late = mock(Connection.class);
+        pool.returnOrEvict(late);
+        verify(late).close();
+    }
+
+    @Test
+    void shouldKeepDedicatedCdsSessionsIndependentOfPoolAndRejectAChangedSession() throws Exception {
+        var driver = mock(java.sql.Driver.class);
+        var maintenance = mock(Connection.class);
+        var ordinary = mock(Connection.class);
+        var statement = mock(java.sql.PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        when(driver.connect(anyString(), any())).thenReturn(maintenance, ordinary);
+        when(ordinary.prepareStatement("SELECT CONNECTION_ID(),@@autocommit")).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(rows);
+        when(rows.next()).thenReturn(true);
+        var session = new AtomicInteger(21);
+        when(rows.getLong(1)).thenAnswer(call -> (long) session.get());
+        try (var pool = new CarlosDataSource()) {
+            pool.setDriver(driver);
+            pool.setUrl("jdbc:mysql://localhost/fixture");
+            try (var dedicated = pool.openUnpooledCdsMaintenanceConnection();
+                 var admission = pool.acquireOrdinaryAdmissionLease()) {
+                assertThat(dedicated).isSameAs(maintenance);
+                assertThat(pool.isPoolInitialized()).isFalse();
+                assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+                admission.verify();
+                session.incrementAndGet();
+                assertThatThrownBy(admission::verify).isInstanceOfSatisfying(SQLException.class,
+                        failure -> assertThat(failure.getSQLState()).isEqualTo("08007"));
+                admission.close();
+                assertThatThrownBy(admission::verify).isInstanceOfSatisfying(SQLException.class,
+                        failure -> assertThat(failure.getSQLState()).isEqualTo("08003"));
+            }
+        }
+        verify(maintenance).close();
+        verify(ordinary).setAutoCommit(false);
+        verify(ordinary).rollback();
+        verify(ordinary, never()).commit();
+        verify(ordinary).close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepInitialCdsAdmissionFailure_whenDedicatedSessionCleanupFails(boolean same) throws Exception {
+        var driver = mock(java.sql.Driver.class);
+        var raw = mock(Connection.class);
+        var failure = new SQLException("admission failed");
+        var cleanup = same ? failure : new SQLException("rollback failed");
+        when(driver.connect(anyString(), any())).thenReturn(raw);
+        doThrow(failure).when(raw).setAutoCommit(false);
+        doThrow(cleanup).when(raw).rollback();
+        try (var pool = new CarlosDataSource()) {
+            pool.setDriver(driver);
+            pool.setUrl("jdbc:mariadb://localhost/fixture");
+            assertThatThrownBy(pool::acquireOrdinaryAdmissionLease).isSameAs(failure);
+            assertThat(pool.isPoolInitialized()).isFalse();
+        }
+        if (same) assertThat(failure.getSuppressed()).isEmpty();
+        else assertThat(failure.getSuppressed()).containsExactly(cleanup);
+        verify(raw).close();
+    }
+
+    @Test
+    void shouldRequireDrainedPoolForGuardSetupAndRejectDuplicateAdmission() throws Exception {
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:admission_" + UUID.randomUUID());
+            try (var lease = pool.getConnection()) {
+                assertThatThrownBy(pool::enableCdsMetadataGuard)
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("drained");
+                assertThatThrownBy(() -> pool.installCdsAdmissionState(new CdsJdbcAdmissionState("fixture")))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("drained");
+            }
+        }
+        try (var pool = new CarlosDataSource()) {
+            var state = new CdsJdbcAdmissionState("first");
+            pool.installCdsAdmissionState(state);
+            assertThatThrownBy(() -> pool.installCdsAdmissionState(new CdsJdbcAdmissionState("other")))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("already initialized");
+            assertThat(pool.getCdsAdmissionState()).isSameAs(state);
+        }
+    }
+
+    @Test
+    void shouldClearOptionalDriverSettingsBeforeTheFirstCheckout() throws Exception {
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:unused");
+            pool.setUrl(null);
+            assertThat(pool.getUrl()).isNull();
+            pool.setUrl("  ");
+            assertThatThrownBy(pool::createConnectionFactory)
+                    .isInstanceOf(SQLException.class).hasMessageContaining("URL is not configured");
+            pool.setDriverClassName("  ");
+            pool.setUrl("jdbc:h2:mem:cleared_" + UUID.randomUUID());
+            pool.addConnectionProperty(null, "ignored");
+            pool.setConnectionProperties("UNKNOWN_OPTION=1");
+            pool.setConnectionProperties("  ");
+            pool.addConnectionProperty("UNKNOWN_OPTION", "2");
+            pool.setConnectionProperties(null);
+            pool.setConnectionInitSqls(java.util.Arrays.asList(null, " ", " SELECT 1 "));
+            assertThat(pool.getConnectionInitSqls()).containsExactly("SELECT 1");
+            pool.setConnectionInitSqls(null);
+            assertThat(pool.getConnectionInitSqls()).isEmpty();
+            try (var lease = pool.getConnection()) {
+                assertThat(lease.isValid(1)).isTrue();
+            }
+        }
+    }
+
+    @Test
     void shouldRejectConfigurationChanges_whenInitializedOrClosed() throws Exception {
         try (var pool = new CarlosDataSource()) {
             pool.setDriverClassName("org.h2.Driver");
@@ -1908,6 +2040,29 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldExcludeImmediateTransientDriverFailuresFromTimeouts(boolean duringValidation) throws Exception {
+        var source = mock(DataSource.class);
+        var failure = new SQLTransientConnectionException("driver unavailable", "08006");
+        var candidate = mock(Connection.class);
+        if (duringValidation) {
+            when(source.getConnection()).thenReturn(candidate);
+            when(candidate.isValid(anyInt())).thenThrow(failure);
+        } else {
+            when(source.getConnection()).thenThrow(failure);
+        }
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }) {
+            pool.setMaxTotal(1);
+            pool.setTestOnBorrow(duringValidation);
+            assertThatThrownBy(pool::getConnection).isSameAs(failure);
+            assertThat(pool.getCheckoutTimeoutCount()).isZero();
+            verify(candidate, times(duringValidation ? 2 : 0)).close();
+        }
+    }
+
     @Test
     void shouldReportCheckoutFailure_whenValidationTimesOutBeforeAnyStatement() throws Exception {
         var source = mock(DataSource.class);
@@ -1922,7 +2077,21 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             pool.setTestOnBorrow(true);
             assertThatThrownBy(pool::getConnection).isInstanceOf(SQLTransientConnectionException.class)
                     .hasCause(timeout);
+            assertThat(pool.getCheckoutTimeoutCount()).isOne();
             verify(candidate, times(2)).close();
+        }
+    }
+
+    @Test
+    void shouldCountAnUnderlyingAcquisitionTimeoutOnce() throws Exception {
+        var source = mock(DataSource.class);
+        var failure = new SQLTimeoutException("driver timeout");
+        when(source.getConnection()).thenThrow(failure);
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }) {
+            assertThatThrownBy(pool::getConnection).isSameAs(failure);
+            assertThat(pool.getCheckoutTimeoutCount()).isOne();
         }
     }
 

@@ -28,6 +28,24 @@ final class CarlosConnectionCheckout {
 
     private final Semaphore startup = new Semaphore(1);
 
+    // Only a known wait or validation timeout should increment the caller's
+    // counter. A driver can also throw SQLTransientConnectionException immediately.
+    static final class CheckoutTimeout extends SQLTransientConnectionException {
+        private static final long serialVersionUID = 1L;
+        final SQLTransientConnectionException failure;
+
+        CheckoutTimeout(String message, Exception cause) {
+            super(message, SQL_STATE_CONNECTION_FAILURE, cause);
+            failure = this;
+        }
+
+        CheckoutTimeout(SQLTransientConnectionException poolWait) {
+            super(poolWait);
+            // Preserve Hikari's SQL state, vendor code and chained exceptions.
+            failure = poolWait;
+        }
+    }
+
     Connection borrow(CarlosDataSource owner, long maxWaitMillis, boolean validate, int validationSeconds)
             throws SQLException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMillis);
@@ -86,7 +104,7 @@ final class CarlosConnectionCheckout {
 
     private static SQLTransientConnectionException expired(Exception cause) {
         // CDS retries statement timeouts. No statement has been sent at checkout.
-        return new SQLTransientConnectionException(DEADLINE_EXCEEDED, SQL_STATE_CONNECTION_FAILURE, cause);
+        return new CheckoutTimeout(DEADLINE_EXCEEDED, cause);
     }
 
     private static Connection borrowFrom(CarlosDataSource owner, DataSource source, long deadline)
@@ -102,7 +120,13 @@ final class CarlosConnectionCheckout {
         }
         if (source instanceof HikariDataSource hikari
                 && hikari.getExceptionOverride() instanceof CarlosHikariPoolBridge.ReturnPolicy policy) {
-            return policy.borrowWarm(owner, hikari, deadline);
+            try {
+                return policy.borrowWarm(owner, hikari, deadline);
+            } catch (SQLTransientConnectionException poolWait) {
+                // Hikari reports slot exhaustion here. Driver validation during
+                // the extra ping below is outside this boundary.
+                throw new CheckoutTimeout(poolWait);
+            }
         }
         return source.getConnection();
     }
@@ -150,8 +174,7 @@ final class CarlosConnectionCheckout {
                 }
                 failure = new SQLException("JDBC connection failed checkout validation", SQL_STATE_CONNECTION_FAILURE);
             } catch (java.sql.SQLTimeoutException timeout) {
-                failure = new SQLTransientConnectionException(
-                        "JDBC checkout validation timed out", SQL_STATE_CONNECTION_FAILURE, timeout);
+                failure = new CheckoutTimeout("JDBC checkout validation timed out", timeout);
             } catch (SQLException invalid) {
                 failure = invalid;
             } catch (RuntimeException invalid) {

@@ -46,7 +46,6 @@ import java.sql.ResultSet;
 import java.sql.SQLClientInfoException;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
-import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.Arrays;
@@ -912,7 +911,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         try {
             pooled = checkout.borrow(
                     this, settings.connectionTimeoutMs(), settings.testOnBorrow(), settings.validationSeconds());
-        } catch (SQLTransientConnectionException | java.sql.SQLTimeoutException timeout) {
+        } catch (CarlosConnectionCheckout.CheckoutTimeout timeout) {
+            checkoutTimeouts.incrementAndGet();
+            throw timeout.failure;
+        } catch (java.sql.SQLTimeoutException timeout) {
             checkoutTimeouts.incrementAndGet();
             throw timeout;
         }
