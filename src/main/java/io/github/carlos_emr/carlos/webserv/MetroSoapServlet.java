@@ -165,7 +165,7 @@ public final class MetroSoapServlet extends HttpServlet {
         String query = request.getQueryString();
         if (query != null && !query.equals("wsdl")) {
             for (String parameter : query.split("&")) {
-                if ("wsdl".equalsIgnoreCase(parameter) || "wsdl=".equalsIgnoreCase(parameter)) {
+                if (AsciiStrings.equalsIgnoreCase("wsdl", parameter) || AsciiStrings.equalsIgnoreCase("wsdl=", parameter)) {
                     return new HttpServletRequestWrapper(request) {
                         @Override public String getQueryString() { return "wsdl"; }
                     };

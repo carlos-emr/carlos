@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapper;
@@ -85,7 +86,7 @@ public final class RestServlet extends HttpServlet {
         response.setHeader(name, value);
         boolean present = response.getHeaders("Vary").stream()
                 .flatMap(v -> java.util.Arrays.stream(v.split(",")))
-                .anyMatch(v -> v.trim().equalsIgnoreCase(name) || v.trim().equals("*"));
+                .anyMatch(v -> AsciiStrings.equalsIgnoreCase(v.trim(), name) || v.trim().equals("*"));
         if (!present) response.addHeader("Vary", name);
     }
 

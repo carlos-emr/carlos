@@ -28,8 +28,8 @@ public final class RestRequestContext {
 
     public static String queryParameter(String name) {
         HttpServletRequest request = current();
-        if (request == null || request.getQueryString() == null) return null;
-        return UriComponent.decodeQuery(request.getQueryString(), true, true).getFirst(name);
+        String query = request == null ? null : request.getQueryString();
+        return query == null ? null : UriComponent.decodeQuery(query, true, true).getFirst(name);
     }
 
     /** Preserve repeated lines and leave comma-separated values intact. */

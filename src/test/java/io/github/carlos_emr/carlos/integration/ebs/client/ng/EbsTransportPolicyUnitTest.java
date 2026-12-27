@@ -54,9 +54,23 @@ class EbsTransportPolicyUnitTest {
     }
 
     @Test
+    void shouldOfferBothOntarioProtocols_fromTheProductionSocketFactory() throws Exception {
+        var config = new EdtClientBuilderConfig();
+        config.setServiceUrl("https://localhost/ebs");
+        var port = new EdtClientBuilder(config).build(ca.ontario.health.hcv.HCValidation.class);
+        try (var client = (java.io.Closeable) port) {
+            var settings = ((jakarta.xml.ws.BindingProvider) port).getRequestContext();
+            var factory = (javax.net.ssl.SSLSocketFactory) settings.get(com.sun.xml.ws.developer.JAXWSProperties.SSL_SOCKET_FACTORY);
+            try (var socket = (javax.net.ssl.SSLSocket) factory.createSocket()) {
+                assertThat(socket.getEnabledProtocols()).containsExactlyInAnyOrder("TLSv1.2", "TLSv1.3");
+            }
+        }
+    }
+
+    @Test
     void shouldReportUnavailableTls_whenBuildingPort() throws Exception {
         try (var tls = org.mockito.Mockito.mockStatic(javax.net.ssl.SSLContext.class)) {
-            tls.when(() -> javax.net.ssl.SSLContext.getInstance("TLS"))
+            tls.when(() -> javax.net.ssl.SSLContext.getInstance("TLSv1.3"))
                     .thenThrow(new java.security.NoSuchAlgorithmException());
             assertThatThrownBy(() -> new EdtClientBuilder().build(ca.ontario.health.hcv.HCValidation.class))
                     .isInstanceOf(jakarta.xml.ws.WebServiceException.class)

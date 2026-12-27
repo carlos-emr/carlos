@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
@@ -167,12 +168,12 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         }
         checkAction(context, actual.getLocalPart());
         try {
-            schema.newValidator().validate(new DOMSource(input));
+            XmlUtils.createSecureValidator(schema).validate(new DOMSource(input));
         } catch (SAXException invalid) {
             Element compatible = legacyInputs.forValidation(input);
             if (compatible == null) throw validationFault(invalid);
             try {
-                schema.newValidator().validate(new DOMSource(compatible));
+                XmlUtils.createSecureValidator(schema).validate(new DOMSource(compatible));
             } catch (SAXException malformed) {
                 throw validationFault(malformed);
             }
