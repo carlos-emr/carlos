@@ -599,7 +599,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMixedCardAndRetiredEditorSelectors() throws Exception {
+    void shouldRejectRetiredEditorSelector_whenMixedWithCardAction() throws Exception {
         request.setParameter("parameterValue", "updateDrug");
         request.setParameter("action", "updateQty", "updateAndPrint");
         assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
@@ -621,7 +621,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"updateQty", "parseInstructions"})
-    void shouldStillDispatchCurrentCardCalculations(String operation) throws Exception {
+    void shouldDispatchCalculations_forCurrentCardActions(String operation) throws Exception {
         request.setParameter("parameterValue", "updateDrug");
         request.setParameter("action", operation);
         action = spy(action);

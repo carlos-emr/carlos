@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class CarlosRxArchitectureUnitTest {
     @Test
-    void shouldKeepSharedMedicationRulesIndependentOfLegacyRx() throws IOException {
+    void shouldKeepMedicationRulesIndependent_ofLegacyRx() throws IOException {
         Path source = Path.of("src/main/java/io/github/carlos_emr/carlos/medication");
         try (var files = Files.walk(source)) {
             for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {

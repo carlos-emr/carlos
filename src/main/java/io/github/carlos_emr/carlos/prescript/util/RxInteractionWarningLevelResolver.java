@@ -96,6 +96,13 @@ public class RxInteractionWarningLevelResolver {
     public record Setting(int level, String source) {
     }
 
+    /**
+     * Resolves the patient override first, then the prescriber preference, then the clinic default.
+     *
+     * @param loggedInInfo the prescribing user's session
+     * @param demographicNo the patient whose override to read
+     * @return the effective level and its source, or clinic with {@link #NOT_SPECIFIED} if none is set
+     */
     public Setting resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
         int level = NOT_SPECIFIED;
         SystemPreferencesDao prefs = this.systemPreferencesDao;

@@ -78,7 +78,7 @@ class RxSummaryUnitTest {
         verify(projection).requireSupported(11,Set.of("MedicationsAndTreatments"));
     }
 
-    @Test void shouldKeepUndatedNativeDrugs_andExcludeExpiredOrHiddenOnes() {
+    @Test void shouldKeepUndatedNativeDrugs_whenOtherDrugsAreExpiredOrHidden() {
         var manager = mock(PrescriptionManager.class);
         var user = new LoggedInInfo();
         var active = new Drug();

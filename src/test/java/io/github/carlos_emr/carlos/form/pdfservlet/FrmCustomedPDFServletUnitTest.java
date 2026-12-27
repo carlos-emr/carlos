@@ -352,7 +352,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"PageSize.A6", "PageSize.HALFLETTER", "PageSize.LETTER"})
-    void shouldPrintDecodableQrChunksInOrderAcrossPages(String paper) throws Exception {
+    void shouldPrintDecodableQrChunksInOrder_acrossPages(String paper) throws Exception {
         stubStoredSignature();
         String payload = "MSH|Synthetic prescription|\r" + "RXE|Synthetic medication|\r".repeat(100);
         byte[] qr = QrCodeUtils.toMultipleQrCodePngs(payload, ErrorCorrectionLevel.M,
@@ -386,7 +386,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCenterConfiguredDisclaimer() throws Exception {
+    void shouldCenterDisclaimer_whenConfigured() throws Exception {
         stubStoredSignature();
         MockHttpServletRequest request = createPreviewRequest();
         request.setParameter("rxPageSize", "PageSize.LETTER");

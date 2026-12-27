@@ -253,7 +253,7 @@ async function workflow(s) {
   };
 
   await s.step('names a current medication missing its ATC code without hiding interactions between the cards', async () => {
-    sql.execute(`UPDATE drugs SET ATC='' WHERE drugid=${seededDrug} AND demographic_no=${patient}`);
+    sql.execute('UPDATE drugs SET ATC=? WHERE drugid=? AND demographic_no=?', ['', seededDrug, patient]);
     try {
       const body = await reloadAt(0);
       h.assert(body.uncheckedCurrent.length === 1 && body.uncheckedCurrent[0] === THEOPHYLLINE.brand,
@@ -261,7 +261,7 @@ async function workflow(s) {
       await checkNotice(`Current medications not checked for interactions (no ATC code) — ${THEOPHYLLINE.brand}`);
       assertMarkers(await shownMarkers(rx), allThree().slice(1), 'with uncoded theophylline');
     } finally {
-      sql.execute(`UPDATE drugs SET ATC=${h.sqlString(THEOPHYLLINE.atc)} WHERE drugid=${seededDrug} AND demographic_no=${patient}`);
+      sql.execute('UPDATE drugs SET ATC=? WHERE drugid=? AND demographic_no=?', [THEOPHYLLINE.atc, seededDrug, patient]);
     }
   });
 

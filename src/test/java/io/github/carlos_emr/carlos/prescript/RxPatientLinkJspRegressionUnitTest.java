@@ -60,7 +60,7 @@ class RxPatientLinkJspRegressionUnitTest {
 
     @Test
     void shouldKeepSearchOnThePrescribingPage_afterFollowingGenericOrClassLinks() throws IOException {
-        assertThat(read("rx/SearchDrug3.jsp")).contains("/rx/searchDrug?rx2=true&demographicNo=<%=demoNo%>&searchString=");
+        assertThat(read("rx/SearchDrug3.jsp")).contains("/rx/searchDrug?rx2=true&demographicNo=", "encodeURIComponent(RxPatientContext.demographicNo)");
         String chooser = read("rx/ChooseDrug.jsp");
         assertThat(chooser.lines().filter(line -> line.contains("/rx/searchDrug?")).toList())
                 .hasSize(3).allSatisfy(link -> assertThat(link).contains("demographicNo=", "rx2=${rxPopup}"));
