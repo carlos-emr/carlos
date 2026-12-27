@@ -394,6 +394,8 @@ class FhirR4RestAndRetryUnitTest {
         // B2: null SecurityInfoManager fails closed (uniform 404 anti-oracle on DocumentReference)
         FhirR4RestService noSecRest = new FhirR4RestService(
                 referralPolicy(onAvail), demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
+        noSecRest.setPatientLabRoutingDao(mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
+        noSecRest.setQueueDocumentLinkDao(mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class));
         assertThatThrownBy(() -> noSecRest.readResource(pat1001, "DocumentReference", "501", "corr-nosec"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
@@ -453,6 +455,7 @@ class FhirR4RestAndRetryUnitTest {
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
         when(reqDao.findRecent(50)).thenReturn(List.of(rowAllowed, rowRestricted));
         when(reqDao.findByFhirServiceRequestId("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
+        when(reqDao.findByFhirServiceRequestIdForUpdate("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
 
         io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
         Provider prov = new Provider();
@@ -671,6 +674,7 @@ class FhirR4RestAndRetryUnitTest {
         reqRow.setRevoked(false);
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
         when(reqDao.findByFhirServiceRequestId("fake-sr-multi-comm")).thenReturn(Optional.of(reqRow));
+        when(reqDao.findByFhirServiceRequestIdForUpdate("fake-sr-multi-comm")).thenReturn(Optional.of(reqRow));
 
         java.util.List<io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication> persistedComms =
                 new java.util.ArrayList<>();

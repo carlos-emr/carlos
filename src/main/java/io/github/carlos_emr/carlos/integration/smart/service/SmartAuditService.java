@@ -113,6 +113,17 @@ public class SmartAuditService {
         return row.getCorrelationId();
     }
 
+    /** Writes a success event in the same transaction as the change it describes. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordSuccess(
+            String providerNo, Integer demographicNo, String operation, String actorRole,
+            String clientId, String correlationId, String targetProviderNo) {
+        SmartAuditLog row = buildAuditRow(clock.instant(), providerNo, demographicNo, operation,
+                actorRole, clientId, "SUCCESS", correlationId, null);
+        row.setTargetProviderNo(targetProviderNo);
+        auditLogDao.persist(row);
+    }
+
     /**
      * Writes a batch of PHIPA audit events in a single independent {@code REQUIRES_NEW} transaction
      * so multi-patient searches commit atomically without opening one transaction per patient row.

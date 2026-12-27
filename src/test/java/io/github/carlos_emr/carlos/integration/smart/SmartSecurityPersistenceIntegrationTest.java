@@ -26,14 +26,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
@@ -91,6 +94,7 @@ class SmartSecurityPersistenceIntegrationTest {
         keeper = ds.getConnection();
 
         Configuration cfg = new Configuration()
+                .addAnnotatedClass(SmartAuditLog.class)
                 .addAnnotatedClass(SmartAuthorization.class)
                 .addAnnotatedClass(SmartSigningKey.class)
                 .addAnnotatedClass(SmartJtiReplay.class)
@@ -465,6 +469,24 @@ class SmartSecurityPersistenceIntegrationTest {
     }
 
     @Test
+    void shouldRollBackSuccessAuditWithCaller_andKeepDistinctActorAndTarget() {
+        SmartAuditService audit = new SmartAuditService(wireDao(new SmartAuditLogDao(), em1),
+                Clock.fixed(T0, ZoneOffset.UTC));
+        em1.getTransaction().begin();
+        audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999991");
+        em1.flush();
+        em1.getTransaction().rollback();
+        assertThat(em2.createQuery("FROM SmartAuditLog", SmartAuditLog.class).getResultList()).isEmpty();
+        inTx(em1, () -> {
+            audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999992");
+            return null;
+        });
+        SmartAuditLog event = em2.createQuery("FROM SmartAuditLog", SmartAuditLog.class).getSingleResult();
+        assertThat(event.getProviderNo()).isEqualTo("999998");
+        assertThat(event.getTargetProviderNo()).isEqualTo("999992");
+    }
+
+    @Test
     void shouldDistinguishJtiReplayWithoutRollbackOnly_fromNonConstraintDatabaseErrors() {
         // MED-6: native INSERT IGNORE inserts fresh JTI and returns false on duplicate WITHOUT
         // triggering a ConstraintViolationException or marking the transaction rollbackOnly!
@@ -479,6 +501,11 @@ class SmartSecurityPersistenceIntegrationTest {
 
         assertThat(em1.createNativeQuery("SELECT lastUpdateUser FROM fhir_smart_jti_replay").getSingleResult())
                 .isEqualTo("SYSTEM");
+
+        Instant expiry = T0.plusSeconds(300);
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(expiry.minusMillis(1), 10))).isZero();
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(expiry, 10))).isZero();
+        assertThat(inTx(em1, () -> jtiReplayDao.deleteExpiredBeforeBatch(expiry.plusMillis(1), 10))).isOne();
 
         // L-6: non-constraint DB error (e.g. missing table / broken schema, SQLState 42S02) MUST propagate!
         inTx(em1, () -> em1.createNativeQuery("DROP TABLE fhir_smart_jti_replay").executeUpdate());

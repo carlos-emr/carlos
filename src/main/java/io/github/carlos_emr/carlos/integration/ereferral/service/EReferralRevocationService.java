@@ -162,21 +162,21 @@ public class EReferralRevocationService {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestIdForUpdate(fhirServiceRequestId);
         if (foundOpt.isEmpty()) {
-            foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
-        }
-        if (foundOpt.isEmpty()) {
             recordAudit(actorUser, null, clientId, "NOT_FOUND", correlationId, "SERVICE_REQUEST_NOT_FOUND");
             return new RevocationReceipt(fhirServiceRequestId, false, 0, 0, now);
         }
 
         EReferralRequest req = foundOpt.get();
         if (req.isRevoked()) {
+            // Repair late writes from earlier deployments without resending a revocation.
+            int communications = communicationDao.eraseMessageTextByRequestId(req.getId(), now, actorUser);
+            int responses = questionnaireResponseDao.erasePhiByRequestId(req.getId(), now, actorUser);
             recordAudit(actorUser, req.getDemographicNo(), clientId, "ALREADY_REVOKED", correlationId, null);
             return new RevocationReceipt(
                     fhirServiceRequestId,
                     true,
-                    0,
-                    0,
+                    communications,
+                    responses,
                     req.getRevokedAt() != null ? req.getRevokedAt() : now);
         }
         Long reqId = req.getId();

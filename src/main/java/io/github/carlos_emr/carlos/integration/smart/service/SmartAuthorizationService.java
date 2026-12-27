@@ -48,6 +48,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.LockModeType;
+import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpSessionBindingEvent;
+import jakarta.servlet.http.HttpSessionBindingListener;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -68,8 +71,6 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -261,6 +262,22 @@ public class SmartAuthorizationService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
+    // Only the session holds a live binding. Never retain the HTTP session, its ID or credentials.
+    private static final String SESSION_BINDING = SmartAuthorizationService.class.getName() + ".lifetime";
+
+    private static final class SessionLifetime implements HttpSessionBindingListener {
+        private volatile boolean ended;
+
+        @Override
+        public void valueUnbound(HttpSessionBindingEvent event) {
+            ended = true;
+        }
+    }
+
+    private final Cache<String, SessionLifetime> grantSessions = Caffeine.newBuilder()
+            .maximumSize(100_000)
+            .expireAfterWrite(AUTH_CODE_TTL.plusHours(1))
+            .build();
     private final Cache<String, PendingConsent> pendingConsents;
     private final Cache<Long, String> activeHandleByLaunchId;
     private AccountLivenessResolver accountLivenessResolver;
@@ -774,6 +791,7 @@ public class SmartAuthorizationService {
         String rawCode = SmartSecretHasher.generateOpaqueToken();
         SmartAuthorization auth = new SmartAuthorization();
         auth.setGrantId(UUID.randomUUID().toString());
+        bindGrantToSession(auth.getGrantId(), staff.getSession());
         auth.setClientId(staged.clientId());
         auth.setProviderNo(staged.providerNo());
         auth.setSecurityNo(staged.securityNo());
@@ -794,7 +812,7 @@ public class SmartAuthorizationService {
         auth.setLastUpdateDate(now);
         authorizationDao.persist(auth);
 
-        recordSuccessAuditAfterCommit(staged.providerNo(), staged.demographicNo(), "SMART_AUTHZ_CODE_ISSUED",
+        recordSuccessAudit(staged.providerNo(), staged.demographicNo(), "SMART_AUTHZ_CODE_ISSUED",
                 staged.clientId(), correlationId);
         return new ConsentOutcome(staged.redirectUri(), staged.state(), rawCode, null);
     }
@@ -926,6 +944,10 @@ public class SmartAuthorizationService {
                     auth.getClientId(), OUTCOME_DENIED, correlationId, REASON_ACCOUNT_NOT_LIVE);
             throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Clinician account is no longer active");
         }
+        // An issued offline family survives logout, even after a narrower refresh scope.
+        if ((isDirectOneId || auth.getRefreshFamilyId() == null) && !hasLiveSession(auth)) {
+            throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Clinician session ended");
+        }
         return new SmartPrincipal(
                 auth.getGrantId(),
                 auth.getClientId(),
@@ -937,6 +959,30 @@ public class SmartAuthorizationService {
                 auth.getGrantedScopes(),
                 auth.getOneIdBrowserGrantId(),
                 auth.getAuthMethod());
+    }
+
+    private void bindGrantToSession(String grantId, HttpSession session) {
+        if (session != null) {
+            try {
+                synchronized (session) {
+                    SessionLifetime lifetime = (SessionLifetime) session.getAttribute(SESSION_BINDING);
+                    if (lifetime == null) {
+                        lifetime = new SessionLifetime();
+                        session.setAttribute(SESSION_BINDING, lifetime);
+                    }
+                    grantSessions.put(grantId, lifetime);
+                    return;
+                }
+            } catch (IllegalStateException expired) {
+                // Concurrent logout invalidated the session before consent could be saved.
+            }
+        }
+        throw new SmartProtocolException(401, ERR_ACCESS_DENIED, "Clinician session ended");
+    }
+
+    private boolean hasLiveSession(SmartAuthorization auth) {
+        SessionLifetime lifetime = auth.getGrantId() == null ? null : grantSessions.getIfPresent(auth.getGrantId());
+        return lifetime != null && !lifetime.ended;
     }
 
     private Map<String, Object> handleAuthorizationCodeGrant(
@@ -1026,6 +1072,9 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Bound session lifetime exhausted");
         }
 
+        if (!hasLiveSession(auth)) {
+            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Clinician session ended");
+        }
         int claimed = replayProtectionService.consumeCodeAtomically(auth.getId(), now);
         if (claimed != 1) {
             revokeEntireGrant(auth, "AUTH_CODE_REPLAY", now);
@@ -1053,7 +1102,7 @@ public class SmartAuthorizationService {
                     "CONCURRENT_REVOCATION", "Authorization grant was concurrently revoked", now);
         }
 
-        recordSuccessAuditAfterCommit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
+        recordSuccessAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
                 client.getClientId(), correlationId);
         return buildTokenResponse(auth, fhirBaseUrl, rawAccessToken, rawRefreshToken, now, accessExp);
     }
@@ -1164,7 +1213,7 @@ public class SmartAuthorizationService {
                     "CONCURRENT_REVOCATION", "Refresh grant was concurrently revoked", now);
         }
 
-        recordSuccessAuditAfterCommit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
+        recordSuccessAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), correlationId);
         return buildTokenResponse(next, fhirBaseUrl, newAccessToken, newRefreshToken, now, accessExp);
     }
@@ -1312,25 +1361,11 @@ public class SmartAuthorizationService {
         }
     }
 
-    private void recordSuccessAuditAfterCommit(
-            String providerNo,
-            Integer demographicNo,
-            String op,
-            String clientId,
-            String corrId) {
-        if (auditService == null) {
-            return;
+    private void recordSuccessAudit(
+            String providerNo, Integer demographicNo, String op, String clientId, String corrId) {
+        if (auditService != null) {
+            auditService.recordSuccess(providerNo, demographicNo, op, "SMART_SERVER", clientId, corrId, null);
         }
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    recordAudit(providerNo, demographicNo, op, clientId, OUTCOME_SUCCESS, corrId, null);
-                }
-            });
-            return;
-        }
-        recordAudit(providerNo, demographicNo, op, clientId, OUTCOME_SUCCESS, corrId, null);
     }
 
     private static List<String> parseRedirectUris(String json) {

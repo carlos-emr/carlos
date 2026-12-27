@@ -137,6 +137,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         requestDao = mock(EReferralRequestDao.class);
+        when(requestDao.findByFhirServiceRequestIdForUpdate(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
         when(requestDao.findByFhirServiceRequestId(anyString())).thenAnswer(inv ->
                 Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
         when(requestDao.find(any(Long.class))).thenAnswer(inv -> {

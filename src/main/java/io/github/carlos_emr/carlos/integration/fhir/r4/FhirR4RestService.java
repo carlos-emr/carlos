@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.r4;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -58,6 +60,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Comparator;
@@ -69,6 +72,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
@@ -102,6 +106,21 @@ public class FhirR4RestService {
     private static final int MAX_COUNT = 100;
     private static final int SCAN_BATCH_SIZE = 200;
     private static final int MAX_UNSCOPED_SCAN = 2_000;
+    private static final String DOCUMENT_CURSOR = "_cursor";
+
+    // Keep the chart and the last inspected document (possibly inaccessible) out of links.
+    private record DocumentCursor(SmartAuthorizationService.SmartPrincipal principal,
+            int patient, int beforeDocument, int remainingOffset, int count) {
+        @Override
+        public String toString() {
+            return "DocumentCursor[redacted]";
+        }
+    }
+
+    private final Cache<String, DocumentCursor> documentCursors = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(Duration.ofMinutes(5))
+            .build();
     private static final int MAX_REFERRALS_PER_SEARCH = 500;
     private static final String DEFAULT_QUESTIONNAIRE_ID = "q-ontario-ereferral-intake";
     private static final String DEFAULT_QUESTIONNAIRE_URL =
@@ -410,8 +429,11 @@ public class FhirR4RestService {
             return executeReadOnly(() -> {
                 ScopeContext scopeCtx = evaluateScope(principal, resourceType, 's', op, correlationId, pendingAudits);
                 Map<String, String> safeParams = params != null ? params : Map.of();
-                int count = parseBoundedInt(safeParams.get("_count"), DEFAULT_COUNT, 1, MAX_COUNT);
-                int offset = parseBoundedInt(safeParams.get("_offset"), 0, 0, 10_000);
+                DocumentCursor cursor = resolveDocumentCursor(principal, resourceType, safeParams);
+                int count = cursor == null ? parseBoundedInt(safeParams.get("_count"), DEFAULT_COUNT, 1, MAX_COUNT)
+                        : cursor.count();
+                int offset = cursor == null ? parseBoundedInt(safeParams.get("_offset"), 0, 0, 10_000)
+                        : cursor.remainingOffset();
 
                 SearchPage searchPage = switch (resourceType) {
                     case "Patient" -> searchPatientsPage(
@@ -428,7 +450,7 @@ public class FhirR4RestService {
                     case "QuestionnaireResponse" -> searchQuestionnaireResponsesPage(
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
                     case "DocumentReference" -> searchDocumentReferencesPage(
-                            principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
+                            principal, scopeCtx, safeParams, cursor, offset, count, op, correlationId, pendingAudits);
                     case "Practitioner", "PractitionerRole" -> {
                         boolean roles = "PractitionerRole".equals(resourceType);
                         int before = pendingAudits.size();
@@ -451,19 +473,25 @@ public class FhirR4RestService {
 
                 Bundle bundle = new Bundle();
                 bundle.setType(Bundle.BundleType.SEARCHSET);
-                bundle.setTotal(total);
+                if (total >= 0) {
+                    bundle.setTotal(total);
+                }
                 String base = (fhirBaseUrl != null && !fhirBaseUrl.isBlank())
                         ? fhirBaseUrl : "https://carlos.local/fhir/r4";
                 if (postSearch) {
-                    // Never place POST _search form parameters (potential PHI such as HIN/DOB/name) into URLs.
+                    // POST form fields can include HIN, DOB or name. Never echo them into links.
                     bundle.addLink().setRelation("self").setUrl(base + "/" + resourceType + "/_search");
+                } else if (cursor != null) {
+                    bundle.addLink().setRelation("self").setUrl(documentLink(base, safeParams.get(DOCUMENT_CURSOR)));
                 } else {
                     bundle.addLink().setRelation("self")
                             .setUrl(buildSearchLink(base, resourceType, safeParams, count, offset));
-                    if (!page.isEmpty() && nextOffset < total) {
-                        bundle.addLink().setRelation("next")
-                                .setUrl(buildSearchLink(base, resourceType, safeParams, count, nextOffset));
-                    }
+                }
+                if (searchPage.nextCursor() != null) {
+                    bundle.addLink().setRelation("next").setUrl(documentLink(base, searchPage.nextCursor()));
+                } else if (!postSearch && !page.isEmpty() && nextOffset < total) {
+                    bundle.addLink().setRelation("next")
+                            .setUrl(buildSearchLink(base, resourceType, safeParams, count, nextOffset));
                 }
                 Set<Integer> accessedPatients = new LinkedHashSet<>();
                 for (Resource res : page) {
@@ -481,8 +509,8 @@ public class FhirR4RestService {
 
                 if (accessedPatients.isEmpty()) {
                     if (!searchPage.denialAudited()) {
-                        Integer fallbackDemo = null;
-                        if (isPatientScopedResourceType(resourceType)) {
+                        Integer fallbackDemo = cursor == null ? null : cursor.patient();
+                        if (fallbackDemo == null && isPatientScopedResourceType(resourceType)) {
                             fallbackDemo = parsePatientRefIdOrNull(safeParams.get(PARAM_PATIENT));
                             if (fallbackDemo == null && scopeCtx.patientScopedOnly() && principal != null
                                     && principal.demographicNo() != null && principal.demographicNo() > 0) {
@@ -517,7 +545,11 @@ public class FhirR4RestService {
             List<Resource> entries,
             int total,
             Set<Integer> matchedPatientIds,
-            boolean denialAudited) {
+            boolean denialAudited,
+            String nextCursor) {
+        private SearchPage(List<Resource> entries, int total, Set<Integer> matchedPatientIds, boolean denialAudited) {
+            this(entries, total, matchedPatientIds, denialAudited, null);
+        }
     }
 
     private static SearchPage emptyDeniedPage() {
@@ -1033,10 +1065,10 @@ public class FhirR4RestService {
             if (containsDisallowedLikeWildcard(trimmedFamily)) {
                 throw new SmartProtocolException(400, "invalid_request", "Invalid family search parameter");
             }
-            String providerNo = principal != null ? principal.providerNo() : null;
-            boolean outOfDomain = !SmartPrivileges.isProgramDomainEnforced();
+            // Program-domain authorization below also admits patients without an admission.
+            // The DAO's program join would silently exclude them before that check.
             List<Demographic> byName = demographicDao.searchDemographicByName(
-                    trimmedFamily, 50, 0, providerNo, outOfDomain);
+                    trimmedFamily, 50, 0, null, true);
             if (byName != null) {
                 candidates.addAll(byName);
             }
@@ -1331,17 +1363,43 @@ public class FhirR4RestService {
         return slicePage(out, offset, count);
     }
 
+    private static String documentLink(String base, String cursor) {
+        return base + "/DocumentReference?" + DOCUMENT_CURSOR + "=" + cursor;
+    }
+
+    private DocumentCursor resolveDocumentCursor(SmartAuthorizationService.SmartPrincipal principal,
+            String resourceType, Map<String, String> params) {
+        if (!params.containsKey(DOCUMENT_CURSOR)) {
+            return null;
+        }
+        String handle = params.get(DOCUMENT_CURSOR);
+        DocumentCursor cursor = handle == null ? null : documentCursors.getIfPresent(handle);
+        if (cursor == null || !"DocumentReference".equals(resourceType) || params.size() != 1
+                || !cursor.principal().equals(principal)) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid or expired document cursor");
+        }
+        return cursor;
+    }
+
+    private SearchPage documentContinuation(List<Resource> entries, DocumentCursor cursor) {
+        String handle = UUID.randomUUID().toString();
+        documentCursors.put(handle, cursor);
+        return new SearchPage(entries, -1, Set.of(cursor.patient()), false, handle);
+    }
+
     private SearchPage searchDocumentReferencesPage(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params,
+            DocumentCursor cursor,
             int offset,
             int count,
             String op,
             String correlationId,
             List<SmartAuditService.AuditEntry> pendingAudits) {
+        String patient = cursor == null ? params.get(PARAM_PATIENT) : String.valueOf(cursor.patient());
         Integer targetDemo = resolveSearchPatientFilter(
-                principal, scopeCtx, params.get(PARAM_PATIENT), op, correlationId, pendingAudits);
+                principal, scopeCtx, patient, op, correlationId, pendingAudits);
         LoggedInInfo syntheticInfo = buildSyntheticLoggedInInfo(principal);
         if (securityInfoManager == null || syntheticInfo == null
                 || !securityInfoManager.hasPrivilege(syntheticInfo, SmartPrivileges.EDOC, "r", (String) null)) {
@@ -1366,39 +1424,56 @@ public class FhirR4RestService {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
         List<Resource> out = new ArrayList<>();
-        Integer beforeDocNo = null;
+        Integer beforeDocNo = cursor == null ? null : cursor.beforeDocument();
+        int matches = 0;
         int scanned = 0;
-        while (scanned < MAX_UNSCOPED_SCAN) {
+        int lastReturned = 0;
+        // Explicit offsets consume authorized rows. Limit the additional scan for sparse charts.
+        int budget = MAX_UNSCOPED_SCAN + offset;
+        while (scanned < budget) {
             List<Document> batch = documentDao.findActiveByDemographicId(targetDemo, beforeDocNo, SCAN_BATCH_SIZE);
             if (batch == null || batch.isEmpty()) {
                 break;
             }
             Integer lowestDocNo = null;
             for (Document doc : batch) {
-                if (doc == null || doc.getDocumentNo() == null || doc.getDocumentNo() <= 0) {
+                if (doc == null || doc.getDocumentNo() == null || doc.getDocumentNo() <= 0
+                        || (beforeDocNo != null && doc.getDocumentNo() >= beforeDocNo)) {
                     continue;
                 }
-                lowestDocNo = (lowestDocNo == null || doc.getDocumentNo() < lowestDocNo)
-                        ? doc.getDocumentNo() : lowestDocNo;
+                int docNo = doc.getDocumentNo();
+                lowestDocNo = lowestDocNo == null ? docNo : Math.min(lowestDocNo, docNo);
                 if (isDocumentDeleted(doc)) {
                     continue;
                 }
-                DocumentOwnership ownership = resolveDocumentOwnership(doc.getDocumentNo());
-                // Match readDocumentReference policy: require a single unambiguous live owner.
-                if (ownership.liveOwners().size() != 1 || !ownership.liveOwners().contains(targetDemo)) {
+                DocumentOwnership ownership = resolveDocumentOwnership(docNo);
+                if (ownership.liveOwners().size() != 1 || !ownership.liveOwners().contains(targetDemo)
+                        || evaluateDocumentAuthorization(principal, scopeCtx, doc, ownership.allOwners()) != null) {
                     continue;
                 }
-                if (evaluateDocumentAuthorization(principal, scopeCtx, doc, ownership.allOwners()) == null) {
-                    out.add(ClinicalResourceMapper.toFhirDocumentReference(doc, targetDemo));
+                if (++matches <= offset) {
+                    continue;
                 }
+                if (out.size() == count) {
+                    // The extra match belongs on the next page, even within a partially read batch.
+                    return documentContinuation(out, new DocumentCursor(principal, targetDemo, lastReturned, 0, count));
+                }
+                out.add(ClinicalResourceMapper.toFhirDocumentReference(doc, targetDemo));
+                lastReturned = docNo;
             }
-            scanned += batch.size();
             if (batch.size() < SCAN_BATCH_SIZE || lowestDocNo == null) {
                 break;
             }
+            scanned += batch.size();
             beforeDocNo = lowestDocNo;
+            if (scanned >= budget) {
+                return documentContinuation(out, new DocumentCursor(
+                        principal, targetDemo, lowestDocNo, Math.max(0, offset - matches), count));
+            }
         }
-        return slicePage(out, offset, count);
+        // A cursor omits earlier results, so it cannot tell us the exact search total.
+        int total = cursor == null ? matches : -1;
+        return new SearchPage(out, total, matches > 0 ? Set.of(targetDemo) : Set.of(), false);
     }
 
     private SearchPage searchAppointmentsPage(

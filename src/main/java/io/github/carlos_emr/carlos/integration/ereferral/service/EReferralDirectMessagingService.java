@@ -583,7 +583,7 @@ public class EReferralDirectMessagingService {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         rejectRevokedOrErrorServiceRequestStatus(sr);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
@@ -631,7 +631,7 @@ public class EReferralDirectMessagingService {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         rejectRevokedOrErrorServiceRequestStatus(sr);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
@@ -676,14 +676,9 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, ERR_MISSING_SR,
                     "revoke-service-request requires a ServiceRequest resource or focus reference");
         }
-        Optional<EReferralRequest> before = requestDao.findByFhirServiceRequestId(srId);
+        Optional<EReferralRequest> before = requestDao.findByFhirServiceRequestIdForUpdate(srId);
         if (before.isPresent()) {
             authorizeOpaqueTargetForPatient(caller, before.get().getDemographicNo(), eventCode, correlationId);
-            if (before.get().isRevoked()) {
-                throw new EReferralMessageValidationException(
-                        409, ISSUE_CONFLICT, "SERVICE_REQUEST_REVOKED",
-                        "ServiceRequest is already revoked");
-            }
         } else if (caller.enforced()) {
             throw new EReferralMessageValidationException(
                     404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND);
@@ -723,8 +718,8 @@ public class EReferralDirectMessagingService {
         String routingSrId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         String originSrId = extractOriginServiceRequestId(sr, routingSrId);
 
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(originSrId)
-                .or(() -> requestDao.findByFhirServiceRequestId(routingSrId))
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(originSrId)
+                .or(() -> requestDao.findByFhirServiceRequestIdForUpdate(routingSrId))
                 .orElseThrow(() -> new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND,
                         "Originating ServiceRequest not found for Central Intake routing"));
@@ -779,7 +774,7 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS", "Task.focus must reference a ServiceRequest");
         }
 
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
@@ -846,7 +841,8 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_BASED_ON",
                     "Appointment.basedOn must reference a ServiceRequest");
         }
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        // Serialize child writes and PHI erasure on the same parent row.
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
@@ -911,7 +907,8 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_COMMUNICATION_BASED_ON",
                     "Communication.basedOn must reference a ServiceRequest");
         }
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        // Serialize child writes and PHI erasure on the same parent row.
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);

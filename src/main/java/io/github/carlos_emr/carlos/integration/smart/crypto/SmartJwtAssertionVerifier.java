@@ -63,6 +63,7 @@ import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuil
 import org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder;
 import org.apache.hc.client5.http.ssl.HostnameVerificationPolicy;
 import org.apache.hc.client5.http.ssl.HttpsSupport;
+import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.ssl.TLS;
 import org.apache.hc.core5.ssl.SSLContexts;
@@ -464,19 +465,20 @@ public class SmartJwtAssertionVerifier {
                 .build()) {
             HttpGet get = new HttpGet(endpoint.uri());
             get.setHeader("Accept", "application/jwk-set+json, application/json");
-            return client.execute(get, response -> {
-                if (response.getCode() != 200) {
-                    return null;
-                }
-                return readBoundedJwksBody(response.getEntity(), get, deadlineNanos);
-            });
+            return client.execute(get, response -> readBoundedJwksBody(response, get, deadlineNanos));
         } catch (IOException e) {
             return null;
         }
     }
 
-    private static String readBoundedJwksBody(HttpEntity entity, HttpGet request, long deadlineNanos)
+    private static String readBoundedJwksBody(ClassicHttpResponse response, HttpGet request, long deadlineNanos)
             throws IOException {
+        if (response.getCode() != 200) {
+            // HttpClient otherwise drains an unbounded error response on handler return.
+            request.cancel();
+            return null;
+        }
+        HttpEntity entity = response.getEntity();
         if (entity == null) {
             return null;
         }

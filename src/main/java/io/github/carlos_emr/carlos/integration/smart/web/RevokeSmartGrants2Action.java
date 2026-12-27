@@ -24,12 +24,11 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -37,7 +36,6 @@ import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code POST /admin/smart/revokeGrants}: POST-only admin mutator revoking active SMART-on-FHIR
@@ -50,32 +48,20 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartGrantRevocationCollaborator revocationCollaborator;
-    private transient SmartAuditService auditService;
+    private final transient SmartAdminService adminService;
 
     private String targetProviderNo;
     private String targetClientId;
+    private String scope;
 
-    public RevokeSmartGrants2Action(
-            SecurityInfoManager securityInfoManager,
-            SmartGrantRevocationCollaborator revocationCollaborator) {
+    public RevokeSmartGrants2Action(SecurityInfoManager securityInfoManager, SmartAdminService adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.revocationCollaborator = Objects.requireNonNull(revocationCollaborator, "revocationCollaborator");
-        this.auditService = resolveOptionalBean(SmartAuditService.class);
+        this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    /** Injects optional {@link SmartAuditService} for PHIPA administrative revocation auditing. */
-    @Autowired(required = false)
-    public void setAuditService(SmartAuditService auditService) {
-        this.auditService = auditService;
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+    @StrutsParameter
+    public void setScope(String scope) {
+        this.scope = scope;
     }
 
     @StrutsParameter
@@ -103,27 +89,30 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             return NONE;
         }
 
-        String actor = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-        if (targetClientId != null && !targetClientId.isBlank()) {
-            String trimmedClient = targetClientId.trim();
-            revocationCollaborator.revokeByClientId(trimmedClient, "ADMIN_SMART_CLIENT_REVOKE");
-            recordAudit(actor, "ADMIN_SMART_CLIENT_REVOKE", trimmedClient);
-        } else if (targetProviderNo != null && !targetProviderNo.isBlank()) {
-            revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
-            recordAudit(actor, "ADMIN_SMART_REVOKE", null);
-        } else {
-            revocationCollaborator.revokeAll("ADMIN_SMART_REVOKE_ALL");
-            recordAudit(actor, "ADMIN_SMART_REVOKE_ALL", null);
+        boolean hasClient = targetClientId != null || request.getParameterMap().containsKey("targetClientId");
+        boolean hasProvider = targetProviderNo != null || request.getParameterMap().containsKey("targetProviderNo");
+        boolean valid = switch (scope) {
+            case "provider" -> !hasClient && validTarget(targetProviderNo, 16);
+            case "client" -> !hasProvider && validTarget(targetClientId, 128);
+            case "all" -> !hasClient && !hasProvider;
+            case null, default -> false;
+        };
+        if (!valid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
-
+        try {
+            adminService.revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
+        } catch (SmartProtocolException ex) {
+            response.sendError(ex.getHttpStatus());
+            return NONE;
+        }
         redirectToClients(request, response);
         return NONE;
     }
 
-    private void recordAudit(String actorProviderNo, String operation, String clientId) {
-        if (auditService != null) {
-            auditService.record(actorProviderNo, null, operation, "ADMIN", clientId, "SUCCESS", null, null);
-        }
+    private static boolean validTarget(String value, int limit) {
+        return value != null && !value.trim().isBlank() && value.length() <= limit;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

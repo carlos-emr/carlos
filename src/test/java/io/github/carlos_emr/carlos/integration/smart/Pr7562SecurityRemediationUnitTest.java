@@ -510,14 +510,17 @@ class Pr7562SecurityRemediationUnitTest {
         revokeReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse revokeResp = new MockHttpServletResponse();
         withStrutsContext(revokeReq, revokeResp, () -> {
-            RevokeSmartGrants2Action action = new RevokeSmartGrants2Action(sec, revCollab);
-            action.setAuditService(audit);
+            SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
+                    mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                    null, sec, audit, FIXED_CLOCK);
+            service.setRevocationCollaborator(revCollab);
+            RevokeSmartGrants2Action action = new RevokeSmartGrants2Action(sec, service);
+            action.setScope("client");
             action.setTargetClientId(CLIENT_ID);
             action.execute();
         });
         assertThat(revokeResp.getStatus()).isEqualTo(303);
-        verify(audit).record(eq("999998"), isNull(), eq("ADMIN_SMART_CLIENT_REVOKE"),
-                eq("ADMIN"), eq(CLIENT_ID), eq("SUCCESS"), isNull(), isNull());
+        verify(audit).recordSuccess("999998", null, "ADMIN_SMART_CLIENT_REVOKE", "ADMIN", CLIENT_ID, null, null);
     }
 
     @Test
@@ -540,6 +543,16 @@ class Pr7562SecurityRemediationUnitTest {
         hugeAnswerQr.addItem().setLinkId("q-big").addAnswer().setValue(new StringType("A".repeat(70_000)));
         assertThatThrownBy(() -> sdc.extractAnswers(hugeAnswerQr))
                 .isInstanceOf(EReferralMessageValidationException.class);
+
+        QuestionnaireResponse groups = new QuestionnaireResponse();
+        for (int i = 0; i < 498; i++) {
+            groups.addItem().setLinkId("group-" + i);
+        }
+        var group = groups.addItem().setLinkId("parent");
+        group.addItem().setLinkId("nested");
+        assertThat(sdc.extractAnswers(groups)).isEmpty();
+        group.addAnswer().addItem().setLinkId("nested-in-answer");
+        assertThatThrownBy(() -> sdc.extractAnswers(groups)).isInstanceOf(EReferralMessageValidationException.class);
 
         // HIGH-7: Excessive total item count (> 500 items) rejected fail-closed.
         QuestionnaireResponse manyItemsQr = new QuestionnaireResponse();
@@ -631,7 +644,7 @@ class Pr7562SecurityRemediationUnitTest {
         completedReq.setDemographicNo(1001);
         completedReq.setStatus("completed");
         completedReq.setRevoked(false);
-        when(reqDao.findByFhirServiceRequestId("FAKE-sr-done")).thenReturn(Optional.of(completedReq));
+        when(reqDao.findByFhirServiceRequestIdForUpdate("FAKE-sr-done")).thenReturn(Optional.of(completedReq));
         String reopenJson = buildServiceRequestJson(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST,
                 "FAKE-sr-done", ServiceRequest.ServiceRequestStatus.ACTIVE, "1001", "9991112222");
         assertThatThrownBy(() -> svc.processInboundMessage(reopenJson, userPrincipal, "corr-reopen"))
@@ -645,7 +658,7 @@ class Pr7562SecurityRemediationUnitTest {
         activeReq.setDemographicNo(1001);
         activeReq.setStatus("active");
         activeReq.setRevoked(false);
-        when(reqDao.findByFhirServiceRequestId("FAKE-sr-active")).thenReturn(Optional.of(activeReq));
+        when(reqDao.findByFhirServiceRequestIdForUpdate("FAKE-sr-active")).thenReturn(Optional.of(activeReq));
         String mismatchUpdateJson = buildServiceRequestJson(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST,
                 "FAKE-sr-active", ServiceRequest.ServiceRequestStatus.ACTIVE, "1001", "7776665555");
         assertThatThrownBy(() -> svc.processInboundMessage(mismatchUpdateJson, userPrincipal, "corr-upd-hcn"))
@@ -662,19 +675,18 @@ class Pr7562SecurityRemediationUnitTest {
         assertThat(activeReq.isRevoked()).isFalse();
         assertThat(activeReq.getTaskStatus()).isEqualTo("cancelled");
 
-        // HIGH-8: Repeat revoke-service-request on already-revoked tombstone rejected with 409.
+        // HIGH-8: Repeat revoke-service-request on a tombstone rechecks child erasure.
         EReferralRequest alreadyRevoked = new EReferralRequest();
         alreadyRevoked.setId(79L);
         alreadyRevoked.setFhirServiceRequestId("FAKE-sr-tomb");
         alreadyRevoked.setDemographicNo(1001);
         alreadyRevoked.setStatus("revoked");
         alreadyRevoked.setRevoked(true);
-        when(reqDao.findByFhirServiceRequestId("FAKE-sr-tomb")).thenReturn(Optional.of(alreadyRevoked));
+        when(reqDao.findByFhirServiceRequestIdForUpdate("FAKE-sr-tomb")).thenReturn(Optional.of(alreadyRevoked));
         String repeatRevokeJson = buildServiceRequestJson(EReferralEventCode.REVOKE_SERVICE_REQUEST,
                 "FAKE-sr-tomb", ServiceRequest.ServiceRequestStatus.REVOKED, "1001", "9991112222");
-        assertThatThrownBy(() -> svc.processInboundMessage(repeatRevokeJson, userPrincipal, "corr-reprev"))
-                .isInstanceOf(EReferralMessageValidationException.class)
-                .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(409));
+        svc.processInboundMessage(repeatRevokeJson, userPrincipal, "corr-reprev");
+        verify(revSvc).revokeAndErasePhi("FAKE-sr-tomb", "999998", CLIENT_ID, "corr-reprev");
 
         // HIGH-8: Inbound Communication.c cannot overwrite an existing clinician OUTBOUND communication (409).
         EReferralCommunication existingOutbound = new EReferralCommunication();
@@ -983,7 +995,8 @@ class Pr7562SecurityRemediationUnitTest {
         SmartAuditService audit = mock(SmartAuditService.class);
 
         EReferralRetryWorkerService worker = new EReferralRetryWorkerService(
-                new SmartFeatureAvailability(() -> "ON"), cfgDao, logDao, audit, FIXED_CLOCK);
+                new SmartFeatureAvailability(() -> "ON"), cfgDao, logDao, audit,
+                Clock.fixed(NOW.plusNanos(123_456_789), ZoneOffset.UTC));
         worker.setRequestDao(reqDao);
 
         // MED-14: When completeInFlightAttempt CAS returns 0 (row cancelled concurrently), worker skips dead-lettering/audit.
@@ -1000,6 +1013,10 @@ class Pr7562SecurityRemediationUnitTest {
         worker.setRetryDeliveryHandler(entry -> new EReferralRetryWorkerService.RetryAttemptOutcome(false, 502, "UPSTREAM_502"));
 
         EReferralRetryWorkerService.RetrySweepSummary summary = worker.processDueRetries();
+        LocalDateTime lease = LocalDateTime.ofInstant(NOW.plusSeconds(300).plusMillis(123), ZoneOffset.UTC);
+        verify(logDao).claimForDelivery(eq(901L), any(), eq(lease));
+        verify(logDao).completeInFlightAttempt(eq(901L), eq(lease), anyInt(), anyInt(), anyString(),
+                anyBoolean(), any(), any(), any());
         assertThat(summary.processed()).isEqualTo(1);
         assertThat(summary.deadLettered()).isZero();
         assertThat(summary.rescheduled()).isZero();
@@ -1230,13 +1247,19 @@ class Pr7562SecurityRemediationUnitTest {
         tomb.setRevokedAt(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC));
         when(refReqDao.findByFhirServiceRequestIdForUpdate("FAKE-sr-tomb-2")).thenReturn(Optional.of(tomb));
         EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
+        EReferralCommunicationDao lateComms = mock(EReferralCommunicationDao.class);
+        EReferralQuestionnaireResponseDao lateResponses = mock(EReferralQuestionnaireResponseDao.class);
+        when(lateComms.eraseMessageTextByRequestId(eq(tomb.getId()), any(), eq("999998"))).thenReturn(1);
+        when(lateResponses.erasePhiByRequestId(eq(tomb.getId()), any(), eq("999998"))).thenReturn(2);
         EReferralRevocationService revSvc = new EReferralRevocationService(
-                refReqDao, mock(EReferralCommunicationDao.class),
-                mock(EReferralQuestionnaireResponseDao.class), mock(SmartAuditService.class), FIXED_CLOCK);
+                refReqDao, lateComms, lateResponses, mock(SmartAuditService.class), FIXED_CLOCK);
         revSvc.setMessageLogDao(msgLogDao);
         revSvc.setConsultationRequestDao(mock(ConsultationRequestDao.class));
         var receipt = revSvc.revokeAndErasePhi("FAKE-sr-tomb-2", "999998", CLIENT_ID, "corr-idemp", true);
         assertThat(receipt.found()).isTrue();
+        assertThat(receipt.communicationsErased()).isOne();
+        assertThat(receipt.questionnaireResponsesErased()).isEqualTo(2);
+        assertThat(receipt.revokedAt()).isEqualTo(tomb.getRevokedAt());
         verifyNoInteractions(msgLogDao);
 
         // 3. ViewEReferralDetail2Action & EConsult2Action & SendEReferralMessage2Action edge branches.
@@ -1592,7 +1615,7 @@ class Pr7562SecurityRemediationUnitTest {
             assertThat(ecAction.execute()).isEqualTo("stepUp");
         });
 
-        // SmartEhrLaunchService audit synchronization (active tx + non-tx) + clientDao + invalid demographicNo.
+        // Successful launch audit shares the launch transaction. Denials are written separately.
         SmartAuditService launchAudit = mock(SmartAuditService.class);
         var launchSvcWithAudit = new io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService(
                 cfgDao, mock(SmartLaunchContextDao.class), sec, launchAudit, FIXED_CLOCK);
@@ -1612,18 +1635,19 @@ class Pr7562SecurityRemediationUnitTest {
         assertThatThrownBy(() -> launchSvcWithAudit.createEhrLaunch(
                 staff, 1001, null, null, null, "corr-unk", "FAKE-unknown"))
                 .isInstanceOf(SmartProtocolException.class);
-        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
-        try {
-            launchSvcWithAudit.createEhrLaunch(staff, 1001, "enc-1", "sr-1", null, "corr-tx", CLIENT_ID);
-            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
-                sync.afterCommit();
-            }
-        } finally {
-            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
-        }
-        launchSvcWithAudit.createEhrLaunch(staff, 1001, null, null, null, "corr-notx", CLIENT_ID);
-        verify(launchAudit, org.mockito.Mockito.times(2)).record(eq("999998"), eq(1001), eq("SMART_LAUNCH_CREATE"),
-                eq("CLINICIAN"), isNull(), eq("SUCCESS"), anyString(), isNull());
+        var issued = launchSvcWithAudit.createEhrLaunch(staff, 1001, "enc-1", "sr-1", null, "corr-tx", CLIENT_ID);
+        assertThat(issued.toString()).doesNotContain(issued.launchToken());
+        verify(launchAudit).recordSuccess("999998", 1001, "SMART_LAUNCH_CREATE", "CLINICIAN", null, "corr-tx", null);
+        when(sec.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(false);
+        assertThatThrownBy(() -> launchSvcWithAudit.createEhrLaunch(staff, 1001, null, null, null, "corr-denied"))
+                .isInstanceOf(SmartProtocolException.class);
+        verify(launchAudit).record("999998", 1001, "SMART_LAUNCH_CREATE", "CLINICIAN", null,
+                "DENIED", "corr-denied", "CHART_ACCESS_DENIED");
+        when(sec.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(true);
+        cfg.setSmartEnabled(false);
+        assertThatThrownBy(launchSvcWithAudit::requireConfiguredIssuer)
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(404));
+        cfg.setSmartEnabled(true);
 
         // EReferralDirectMessagingService setters + inbound replay conflict & missing-target denial.
         EReferralConfigDao dmCfgDao = mock(EReferralConfigDao.class);

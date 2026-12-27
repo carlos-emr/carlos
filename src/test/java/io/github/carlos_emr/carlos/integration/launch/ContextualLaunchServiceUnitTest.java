@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextR
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
@@ -177,10 +178,18 @@ class ContextualLaunchServiceUnitTest {
         when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq("enc-1"), eq(null), eq(55L), eq("corr-1")))
                 .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180), "https://emr.example.test/carlos/fhir/r4"));
 
-        ContextualLaunchResult result = launchService.prepareLaunch(
-                req,
-                fakeClinician(42, "999998"),
-                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-1"));
+        var request = new ContextualLaunchRequest(
+                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, "enc-1", null, null, "corr-1");
+        when(ehrLaunchService.requireConfiguredIssuer())
+                .thenThrow(new SmartProtocolException(404, "not_found", "Disabled"))
+                .thenThrow(new SmartProtocolException(503, "temporarily_unavailable", "Missing issuer"))
+                .thenReturn("https://emr.example.test/carlos/fhir/r4");
+        assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), request).status())
+                .isEqualTo(ContextualLaunchResult.Status.DISABLED);
+        assertThat(launchService.prepareLaunch(req, fakeClinician(42, "999998"), request).status())
+                .isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
+        org.mockito.Mockito.verifyNoInteractions(cmsService);
+        ContextualLaunchResult result = launchService.prepareLaunch(req, fakeClinician(42, "999998"), request);
 
         assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.READY);
         assertThat(result.cmsHubTopic()).isEqualTo("fake-topic-99");

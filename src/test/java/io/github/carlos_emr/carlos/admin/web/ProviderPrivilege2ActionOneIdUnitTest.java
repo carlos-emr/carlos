@@ -84,7 +84,11 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(ADMIN_NO);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("w"), isNull())).thenReturn(true);
         when(providerPrivilegeService.addPrivileges(any(), anyString(), anyList(), any(), any()))
-                .thenReturn(new PrivilegeWriteResult("added", true));
+                .thenAnswer(inv -> {
+                    List<ProviderPrivilegeService.PrivilegeGrant> grants = inv.getArgument(2);
+                    return new PrivilegeWriteResult("added", true,
+                            grants.stream().map(ProviderPrivilegeService.PrivilegeGrant::objectName).toList());
+                });
         when(providerPrivilegeService.deletePrivilege(any(), any(), any(), any(), any()))
                 .thenReturn(new PrivilegeWriteResult("deleted", true));
         when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
@@ -304,6 +308,10 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
         request.setParameter("roleUserGroup", "_all");
         request.setParameter("object$Name1", "_demographic$12345");
         request.setParameter("privilege$Name1$o", "o");
+        request.setParameter("object$_edoc", "_edoc");
+        request.setParameter("privilege$_edoc$r", "r");
+        when(providerPrivilegeService.addPrivileges(any(), eq("_all"), anyList(), any(), any()))
+                .thenReturn(new PrivilegeWriteResult("added", true, List.of("_demographic$12345")));
         ProviderPrivilege2Action allAction = new ProviderPrivilege2Action(
                 securityInfoManager, providerPrivilegeService, () -> lifecycle, () -> smartRevocation,
                 roleName -> {

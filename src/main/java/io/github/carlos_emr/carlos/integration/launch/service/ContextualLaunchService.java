@@ -372,10 +372,6 @@ public class ContextualLaunchService {
         }
         OneIdLaunchContext oneIdContext = launchContextOpt.get();
 
-        // Synchronize OntarioMD CMS user + patient context when CMS toolbar endpoint is available.
-        String cmsHubTopic = synchronizeCmsContext(
-                httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
-
         // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
         // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
         // hybrid Direct ONE ID + Step-Up gateway sessions).
@@ -387,13 +383,24 @@ public class ContextualLaunchService {
             return ContextualLaunchResult.stepUpRequired(
                     OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
         }
-        SmartEhrLaunchService.IssuedLaunch issuedLaunch = ehrLaunchService.createEhrLaunch(
-                loggedInInfo,
-                demographicNo,
-                launchRequest.encounterId(),
-                launchRequest.serviceRequestId(),
-                grantResolution.grantId(),
-                launchRequest.correlationId());
+        SmartEhrLaunchService.IssuedLaunch issuedLaunch;
+        String cmsHubTopic;
+        try {
+            ehrLaunchService.requireConfiguredIssuer();
+            cmsHubTopic = synchronizeCmsContext(
+                    httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
+            issuedLaunch = ehrLaunchService.createEhrLaunch(
+                    loggedInInfo, demographicNo, launchRequest.encounterId(), launchRequest.serviceRequestId(),
+                    grantResolution.grantId(), launchRequest.correlationId());
+        } catch (SmartProtocolException failure) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
+                    launchRequest.correlationId(), "SMART_LAUNCH_REFUSED");
+            return switch (failure.getHttpStatus()) {
+                case 404 -> ContextualLaunchResult.disabled("SMART_DISABLED");
+                case 401, 403 -> ContextualLaunchResult.denied("SMART_LAUNCH_DENIED");
+                default -> ContextualLaunchResult.unavailable("SMART_LAUNCH_UNAVAILABLE");
+            };
+        }
 
         String fhirIssuer = resolveFhirIssuer(issuedLaunch.fhirBaseUrl(), httpRequest);
         String launchUrl = buildLaunchUrl(

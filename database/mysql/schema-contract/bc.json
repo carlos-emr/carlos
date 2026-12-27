@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "54cfcb84feca0968d0cec7c1f3ae492b2be5f505b322ffa3f40a30c179e1c520",
+ "migration_sha256": "611263a4aadca2c63fdd8f428e340076648b3d960edf92cd7a2fdcdfa7eea0a8",
  "province": "bc",
  "schema": {
   "checks": [
@@ -27891,7 +27891,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    6
+    7
    ],
    [
     "fhir_smart_audit_log",
@@ -27903,7 +27903,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    7
+    8
    ],
    [
     "fhir_smart_audit_log",
@@ -27915,7 +27915,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    9
+    10
    ],
    [
     "fhir_smart_audit_log",
@@ -27939,7 +27939,7 @@
     null,
     null,
     null,
-    4
+    5
    ],
    [
     "fhir_smart_audit_log",
@@ -27951,7 +27951,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    10
+    11
    ],
    [
     "fhir_smart_audit_log",
@@ -27975,7 +27975,7 @@
     null,
     null,
     null,
-    12
+    13
    ],
    [
     "fhir_smart_audit_log",
@@ -27987,7 +27987,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    11
+    12
    ],
    [
     "fhir_smart_audit_log",
@@ -27999,7 +27999,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    5
+    6
    ],
    [
     "fhir_smart_audit_log",
@@ -28011,7 +28011,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    8
+    9
    ],
    [
     "fhir_smart_audit_log",
@@ -28024,6 +28024,18 @@
     "utf8mb4_general_ci",
     null,
     3
+   ],
+   [
+    "fhir_smart_audit_log",
+    "target_provider_no",
+    "varchar(16)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
    ],
    [
     "fhir_smart_authorization",

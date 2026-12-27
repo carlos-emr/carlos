@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,8 +68,8 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
                                 + "VALUES (:clientId, :jtiHash, :expiresAt, :createdAt, 'SYSTEM', :createdAt)")
                 .setParameter("clientId", clientId)
                 .setParameter("jtiHash", jtiHash)
-                .setParameter("expiresAt", Timestamp.from(expiresAt))
-                .setParameter("createdAt", Timestamp.from(now))
+                .setParameter("expiresAt", expiresAt)
+                .setParameter("createdAt", now)
                 .executeUpdate();
         return inserted == 1;
     }

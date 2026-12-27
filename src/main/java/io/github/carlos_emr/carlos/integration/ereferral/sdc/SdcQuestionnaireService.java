@@ -187,7 +187,7 @@ public class SdcQuestionnaireService {
     public List<ExtractedAnswer> extractAnswers(QuestionnaireResponse response) {
         Objects.requireNonNull(response, "response");
         List<ExtractedAnswer> extracted = new ArrayList<>();
-        collectExtracted(response.getItem(), extracted, 0);
+        collectExtracted(response.getItem(), extracted, 0, new int[1]);
         return List.copyOf(extracted);
     }
 
@@ -360,12 +360,13 @@ public class SdcQuestionnaireService {
     private void collectExtracted(
             List<QuestionnaireResponse.QuestionnaireResponseItemComponent> items,
             List<ExtractedAnswer> out,
-            int depth) {
+            int depth,
+            int[] visited) {
         if (items == null || depth > MAX_NESTING_DEPTH) {
             return;
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
-            if (out.size() >= MAX_TOTAL_ITEMS) {
+            if (++visited[0] > MAX_TOTAL_ITEMS) {
                 throw new EReferralMessageValidationException(
                         422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
                         "QuestionnaireResponse exceeds maximum allowed item count");
@@ -388,10 +389,10 @@ public class SdcQuestionnaireService {
                 out.add(new ExtractedAnswer(item.getLinkId(), label, values));
             }
             if (!nestedAnswerItems.isEmpty()) {
-                collectExtracted(nestedAnswerItems, out, depth + 1);
+                collectExtracted(nestedAnswerItems, out, depth + 1, visited);
             }
             if (!item.getItem().isEmpty()) {
-                collectExtracted(item.getItem(), out, depth + 1);
+                collectExtracted(item.getItem(), out, depth + 1, visited);
             }
         }
     }

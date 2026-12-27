@@ -503,6 +503,10 @@ class SmartAuthorizationServerUnitTest {
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
         assertThat(get(filter, "/Patient/1001", bearer).getStatus()).isEqualTo(404);
+        // Simulate logout during a cleanup outage: the database still returns an active grant.
+        staff.getSession().invalidate();
+        assertThatThrownBy(() -> authService.authenticateBearerToken(bearer, "corr-ended"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
         org.mockito.Mockito.verifyNoInteractions(referralConfig, referrals, messaging, oneId);
     }
 
@@ -597,7 +601,8 @@ class SmartAuthorizationServerUnitTest {
         assertThat(parsedIdToken.getJWTClaimsSet().getStringClaim("fhirUser"))
                 .isEqualTo(BASE_FHIR_URL + "/Practitioner/999998");
 
-        // Bearer token works.
+        // The explicitly consented offline family remains valid after the session ends.
+        staff.getSession().invalidate();
         String accessToken = (String) tokenResp.get("access_token");
         var principal = authService.authenticateBearerToken(accessToken, "corr-2");
         assertThat(principal.demographicNo()).isEqualTo(1001);
@@ -925,6 +930,7 @@ class SmartAuthorizationServerUnitTest {
         prov.setFirstName("FAKE-Alex");
         prov.setLastName("FAKE-Clinician");
         LoggedInInfo info = new LoggedInInfo();
+        info.setSession(new org.springframework.mock.web.MockHttpSession());
         info.setLoggedInSecurity(sec);
         info.setLoggedInProvider(prov);
         return info;

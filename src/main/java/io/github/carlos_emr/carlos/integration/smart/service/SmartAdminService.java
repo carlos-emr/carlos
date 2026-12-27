@@ -160,10 +160,10 @@ public class SmartAdminService {
         }
 
         if (wasEnabled != enabled) {
-            recordAuditAfterCommit(actor, enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED", null);
+            recordAdminSuccess(actor, enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED", null);
         }
         if (issuerChanged) {
-            recordAuditAfterCommit(actor, "SMART_PLATFORM_ISSUER_UPDATED", null);
+            recordAdminSuccess(actor, "SMART_PLATFORM_ISSUER_UPDATED", null);
         }
     }
 
@@ -234,7 +234,6 @@ public class SmartAdminService {
             throw new SmartProtocolException(400, "invalid_scope", "System scopes are not supported for EHR launch");
         }
         String normalizedScopes = SmartScopeParser.format(parsedScopes);
-        String secretHash = resolveClientSecretHash(authMethod, rawClientSecret, jwksUri, jwksJson);
         String serializedRedirects = serializeRedirectUris(normalizedRedirects);
         boolean isPrivateKeyJwt = SmartClient.AUTH_PRIVATE_KEY_JWT.equals(authMethod);
         String normalizedJwksUri = isPrivateKeyJwt ? trimToNull(jwksUri) : null;
@@ -242,6 +241,8 @@ public class SmartAdminService {
 
         Instant now = clock.instant();
         SmartClient client = findClientForUpdate(clientId).orElseGet(SmartClient::new);
+        String secretHash = resolveClientSecretHash(
+                authMethod, rawClientSecret, jwksUri, jwksJson, client.getClientSecretHash());
         boolean isNew = client.getId() == null;
         boolean securityConfigChanged = !isNew && (client.isEnabled() != enabled
                 || !Objects.equals(client.getAuthMethod(), authMethod)
@@ -274,7 +275,7 @@ public class SmartAdminService {
             revocationCollaborator.revokeByClientId(clientId, "CLIENT_CONFIG_CHANGED");
         }
         invalidateClientJwksAfterCommit(clientId);
-        recordAuditAfterCommit(admin.getLoggedInProviderNo(), "SMART_CLIENT_REGISTER", clientId);
+        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_CLIENT_REGISTER", clientId);
         return client;
     }
 
@@ -303,7 +304,7 @@ public class SmartAdminService {
             revocationCollaborator.revokeByClientId(trimmed, "CLIENT_DISABLED");
         }
         invalidateClientJwksAfterCommit(trimmed);
-        recordAuditAfterCommit(
+        recordAdminSuccess(
                 admin.getLoggedInProviderNo(),
                 enabled ? "SMART_CLIENT_ENABLED" : "SMART_CLIENT_DISABLED",
                 trimmed);
@@ -334,12 +335,15 @@ public class SmartAdminService {
     }
 
     private String resolveClientSecretHash(
-            String authMethod, String rawClientSecret, String jwksUri, String jwksJson) {
+            String authMethod, String rawClientSecret, String jwksUri, String jwksJson, String existingHash) {
         if (SmartClient.AUTH_PRIVATE_KEY_JWT.equals(authMethod)) {
             validatePrivateKeyJwtMaterial(jwksUri, jwksJson);
             return null;
         }
         if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod)) {
+            if (existingHash != null && SmartSecretHasher.verifyClientSecret(rawClientSecret, existingHash)) {
+                return existingHash;
+            }
             return SmartSecretHasher.hashClientSecret(rawClientSecret);
         }
         throw new SmartProtocolException(400, "invalid_request", "Unsupported client auth_method");
@@ -422,7 +426,7 @@ public class SmartAdminService {
         SmartSigningKey created = envelopeService.generateSigningKey(algorithm, admin.getLoggedInProviderNo(), now);
         signingKeyDao.persist(created);
         signingKeyDao.markRetiredExcept(created.getKid(), now);
-        recordAuditAfterCommit(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_ROTATED", null);
+        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_ROTATED", null);
         return created;
     }
 
@@ -447,7 +451,7 @@ public class SmartAdminService {
         if (deactivated == 0) {
             throw new SmartProtocolException(404, "not_found", "Active signing key not found");
         }
-        recordAuditAfterCommit(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_DEACTIVATED", null);
+        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_SIGNING_KEY_DEACTIVATED", null);
         return deactivated;
     }
 
@@ -477,20 +481,35 @@ public class SmartAdminService {
         return envelopeService.exportPublicJwks(signingKeyDao.findActiveKeys());
     }
 
-    private void recordAuditAfterCommit(String actorProviderNo, String eventType, String clientId) {
-        if (auditService == null) {
-            return;
+    private void recordAdminSuccess(String actorProviderNo, String eventType, String clientId) {
+        if (auditService != null) {
+            auditService.recordSuccess(actorProviderNo, null, eventType, "ADMIN", clientId, null, null);
         }
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    auditService.record(actorProviderNo, null, eventType, "ADMIN", clientId, "SUCCESS", null, null);
-                }
-            });
-            return;
+    }
+
+    /** Revokes exactly one explicitly selected scope and audits the actor and target atomically. */
+    @Transactional
+    public void revokeGrants(LoggedInInfo admin, String clientId, String providerNo, boolean revokeAll) {
+        requireAdmin(admin, "w");
+        String client = trimToNull(clientId);
+        String provider = trimToNull(providerNo);
+        if ((clientId != null ? 1 : 0) + (providerNo != null ? 1 : 0) + (revokeAll ? 1 : 0) != 1
+                || (clientId != null && (client == null || client.isEmpty() || clientId.length() > 128))
+                || (providerNo != null && (provider == null || provider.isEmpty() || providerNo.length() > 16))) {
+            throw new SmartProtocolException(400, "invalid_request", "Select one revocation target");
         }
-        auditService.record(actorProviderNo, null, eventType, "ADMIN", clientId, "SUCCESS", null, null);
+        String operation;
+        if (client != null) {
+            operation = "ADMIN_SMART_CLIENT_REVOKE";
+            revocationCollaborator.revokeByClientId(client, operation);
+        } else if (provider != null) {
+            operation = "ADMIN_SMART_REVOKE";
+            revocationCollaborator.revokeByProviderNo(provider, operation);
+        } else {
+            operation = "ADMIN_SMART_REVOKE_ALL";
+            revocationCollaborator.revokeAll(operation);
+        }
+        auditService.recordSuccess(admin.getLoggedInProviderNo(), null, operation, "ADMIN", client, null, provider);
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {

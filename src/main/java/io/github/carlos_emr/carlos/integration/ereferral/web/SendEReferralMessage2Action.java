@@ -195,9 +195,6 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
     private Boolean persistLockedMessage(String providerNo) {
         Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId);
-        if (lockedOpt.isEmpty()) {
-            lockedOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        }
         if (lockedOpt.isEmpty() || isNonMessageable(lockedOpt.get())) {
             return Boolean.FALSE;
         }

@@ -53,6 +53,9 @@ public class SmartAuditLog extends AbstractModel<Long> implements Serializable {
     @Column(name = "provider_no", length = 16)
     private String providerNo;
 
+    @Column(name = "target_provider_no", length = 16)
+    private String targetProviderNo;
+
     @Column(name = "demographic_no")
     private Integer demographicNo;
 
@@ -108,6 +111,14 @@ public class SmartAuditLog extends AbstractModel<Long> implements Serializable {
 
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
+    }
+
+    public String getTargetProviderNo() {
+        return targetProviderNo;
+    }
+
+    public void setTargetProviderNo(String targetProviderNo) {
+        this.targetProviderNo = targetProviderNo;
     }
 
     public Integer getDemographicNo() {

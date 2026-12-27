@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -360,6 +362,13 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         existing.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
         when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
+        assertThat(service.addPrivileges(actor, "doctor", null, "192.0.2.50", null).changed()).isFalse();
+        assertThat(service.addPrivileges(actor, "doctor", List.of(), "192.0.2.50", null).changed()).isFalse();
+        var duplicate = service.addPrivileges(actor, "doctor",
+                List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50", null);
+        assertThat(duplicate.changed()).isFalse();
+        assertThat(duplicate.changedObjectNames()).isEmpty();
+
         // Existing row + null/blank grants + same-batch duplicate on a new object
         ProviderPrivilegeService.PrivilegeWriteResult result = service.addPrivileges(
                 actor,
@@ -367,9 +376,9 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 java.util.Arrays.asList(
                         null,
                         new PrivilegeGrant("   ", "r", "0"),
-                        new PrivilegeGrant("_demographic", "r", "0"),
+                        new PrivilegeGrant("_demographic", "r", "invalid"),
                         new PrivilegeGrant("_billing", "r", "0"),
-                        new PrivilegeGrant("_billing", "r", "0")),
+                        new PrivilegeGrant("_billing", "r", "")),
                 "192.0.2.50",
                 null);
 
@@ -377,6 +386,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         assertThat(result.message()).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
         // One new row (_billing) was written alongside the refused duplicates.
         assertThat(result.changed()).isTrue();
+        assertThat(result.changedObjectNames()).containsExactly("_billing");
 
         // Legacy whitespace-padded key looked up by exact key first, and trimmed fallback when exact absent
         SecObjPrivilege paddedRow = new SecObjPrivilege();

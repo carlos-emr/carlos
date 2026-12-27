@@ -149,6 +149,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -181,8 +182,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Security regression test suite pinning all 23 validated security audit defects remediated on
@@ -202,6 +201,88 @@ class SmartSecurityAuditRemediationUnitTest {
     private static final String CLIENT_ID = "FAKE-smart-client-sec";
     private static final Instant NOW = Instant.parse("2026-12-26T15:00:00Z");
     private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    @Test
+    void shouldPageAuthorizedDocumentsBeyondTwoThousand_withoutReportingAnIncompleteTotal() {
+        DocumentDao docs = mock(DocumentDao.class);
+        CtlDocumentDao links = mock(CtlDocumentDao.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), anyString(), eq("r"), org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        when(docs.findActiveByDemographicId(eq(1001), org.mockito.ArgumentMatchers.nullable(Integer.class), anyInt()))
+                .thenAnswer(call -> {
+                    Integer before = call.getArgument(1);
+                    int limit = call.getArgument(2);
+                    int high = before == null ? 2001 : before - 1;
+                    List<Document> batch = new ArrayList<>();
+                    for (int id = high; id > 0 && batch.size() < limit; id--) {
+                        batch.add(buildDoc(id, "lab", "FAKE report", 'A', false, null));
+                    }
+                    return batch;
+                });
+        when(links.findByDocumentNoAndModule(anyInt(), eq("demographic"))).thenAnswer(call -> {
+            CtlDocument link = new CtlDocument();
+            link.setId(new CtlDocumentPK("demographic", 1001, call.getArgument(0, Integer.class)));
+            link.setStatus("A");
+            return List.of(link);
+        });
+        var rest = new FhirR4RestService(new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
+                mock(DemographicDao.class), mock(ProviderDao.class), docs, links, mock(ClinicDAO.class), sec, null);
+        rest.setPatientLabRoutingDao(mock(PatientLabRoutingDao.class));
+        rest.setQueueDocumentLinkDao(mock(QueueDocumentLinkDao.class));
+        var principal = new SmartAuthorizationService.SmartPrincipal(
+                "g-doc", CLIENT_ID, "999998", 42, 1001, null, null,
+                "patient/DocumentReference.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        var first = rest.searchResources(principal, "DocumentReference", Map.of("_count", "2"),
+                BASE_FHIR_URL, "corr-first");
+        assertThat(first.hasTotal()).isFalse();
+        String prefix = BASE_FHIR_URL + "/DocumentReference?_cursor=";
+        String firstLink = first.getLink("next").getUrl();
+        assertThat(firstLink).startsWith(prefix).doesNotContain("_offset", "patient=", "_count");
+        var continuation = Map.of("_cursor", firstLink.substring(prefix.length()));
+        var next = rest.searchResources(principal, "DocumentReference", continuation, BASE_FHIR_URL, "corr-next");
+        assertThat(next.hasTotal()).isFalse();
+        assertThat(next.getLink("self").getUrl()).isEqualTo(firstLink);
+        assertThat(next.getEntry()).extracting(entry -> entry.getResource().getIdElement().getIdPart())
+                .containsExactly("1999", "1998");
+        var last = rest.searchResources(principal, "DocumentReference", Map.of("_offset", "2000"),
+                BASE_FHIR_URL, "corr-last");
+        assertThat(last.getTotal()).isEqualTo(2001);
+        assertThat(last.getEntry()).extracting(entry -> entry.getResource().getIdElement().getIdPart())
+                .containsExactly("1");
+        assertThat(last.getLink("next")).isNull();
+
+        var other = new SmartAuthorizationService.SmartPrincipal(
+                "another-grant", CLIENT_ID, "999998", 42, 1001, null, null,
+                "patient/DocumentReference.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        assertThatThrownBy(() -> rest.searchResources(other, "DocumentReference", continuation, BASE_FHIR_URL, "other"))
+                .isInstanceOf(SmartProtocolException.class);
+        for (var invalid : List.of(Map.of("_cursor", "invalid"),
+                Map.of("_cursor", continuation.get("_cursor"), "patient", "1002"))) {
+            assertThatThrownBy(() -> rest.searchResources(principal, "DocumentReference", invalid, BASE_FHIR_URL, "bad"))
+                    .isInstanceOf(SmartProtocolException.class);
+        }
+
+        // The newest 2,000 candidates have no active ownership link. Only document 1 remains eligible.
+        when(links.findByDocumentNoAndModule(org.mockito.ArgumentMatchers.intThat(id -> id > 1), eq("demographic")))
+                .thenReturn(List.of());
+        var empty = rest.searchResources(principal, "DocumentReference",
+                Map.of("patient", "Patient/1001", "_count", "1"), BASE_FHIR_URL, "sparse", true);
+        assertThat(empty.getEntry()).isEmpty();
+        assertThat(empty.hasTotal()).isFalse();
+        assertThat(empty.getLink("self").getUrl()).isEqualTo(BASE_FHIR_URL + "/DocumentReference/_search");
+        String sparseLink = empty.getLink("next").getUrl();
+        assertThat(sparseLink).startsWith(prefix).doesNotContain("patient", "Patient", "_count", "&");
+        var sparseCursor = Map.of("_cursor", sparseLink.substring(prefix.length()));
+        var eligible = rest.searchResources(principal, "DocumentReference", sparseCursor, BASE_FHIR_URL, "eligible");
+        assertThat(eligible.getEntry()).extracting(entry -> entry.getResource().getIdElement().getIdPart())
+                .containsExactly("1");
+        assertThat(eligible.hasTotal()).isFalse();
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
+        assertThat(rest.searchResources(principal, "DocumentReference", sparseCursor, BASE_FHIR_URL, "denied")
+                .getEntry()).isEmpty();
+    }
 
     @Test
     void shouldEnforceCanonicalDocumentAuthorizationForAllDocumentTypes_onReadAndSearch() {
@@ -626,7 +707,7 @@ class SmartSecurityAuditRemediationUnitTest {
         Demographic demo2002 = buildDemo(2002, "FAKE-Two", "9992223333", "BC", "AC");
         Demographic demo3003 = buildDemo(3003, "FAKE-Three", "9993334444", "BC", "AC");
         when(demoDao.getDemographicById(2002)).thenReturn(demo2002);
-        when(demoDao.searchDemographicByName(eq("FAKE"), anyInt(), anyInt(), eq("999998"), anyBoolean()))
+        when(demoDao.searchDemographicByName(eq("FAKE"), anyInt(), anyInt(), isNull(), eq(true)))
                 .thenReturn(List.of(demo2002, demo3003));
 
         ClinicDAO clinicDao = mock(ClinicDAO.class);
@@ -693,7 +774,7 @@ class SmartSecurityAuditRemediationUnitTest {
         existing.setFhirServiceRequestId("FAKE-sr-h7");
         existing.setDemographicNo(1001);
         existing.setStatus("active");
-        when(reqDao.findByFhirServiceRequestId("FAKE-sr-h7")).thenReturn(Optional.of(existing));
+        when(reqDao.findByFhirServiceRequestIdForUpdate("FAKE-sr-h7")).thenReturn(Optional.of(existing));
 
         DemographicDao demoDao = mock(DemographicDao.class);
         Demographic stored = buildDemo(1001, "FAKE-Stored", "9991112222", "ON", "AC");
@@ -926,7 +1007,8 @@ class SmartSecurityAuditRemediationUnitTest {
             ServletActionContext.setRequest(req);
             ServletActionContext.setResponse(resp);
 
-            RevokeSmartGrants2Action revokeAction = new RevokeSmartGrants2Action(sec, revoker);
+            RevokeSmartGrants2Action revokeAction = new RevokeSmartGrants2Action(sec, adminSvc);
+            revokeAction.setScope("client");
             revokeAction.setTargetClientId(CLIENT_ID);
             revokeAction.execute();
             verify(revoker).revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE");
@@ -1121,7 +1203,7 @@ class SmartSecurityAuditRemediationUnitTest {
         Demographic mergedDemo = buildDemo(1002, "FAKE-Smith", "9991112223", "BC", "AC");
         Demographic outOfDomainDemo = buildDemo(1003, "FAKE-Smith", "9991112224", "BC", "AC");
         when(demoDao.getDemographicById(1002)).thenReturn(mergedDemo);
-        when(demoDao.searchDemographicByName(eq("FAKE-Smith"), anyInt(), anyInt(), eq("999998"), anyBoolean()))
+        when(demoDao.searchDemographicByName(eq("FAKE-Smith"), anyInt(), anyInt(), isNull(), eq(true)))
                 .thenReturn(List.of(activeDemo, mergedDemo, outOfDomainDemo));
 
         DemographicMergedDao mergedDao = mock(DemographicMergedDao.class);
@@ -1175,7 +1257,7 @@ class SmartSecurityAuditRemediationUnitTest {
             props.setProperty("program_domain.show_echart", "false");
             Bundle results = rest.searchResources(
                     userPrincipal, "Patient", Map.of("family", "FAKE-Smith"), BASE_FHIR_URL, "corr-m5-ok");
-            verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(50), eq(0), eq("999998"), anyBoolean());
+            verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(50), eq(0), isNull(), eq(true));
             assertThat(results.getEntry())
                     .extracting(e -> e.getResource().getIdElement().getIdPart())
                     .doesNotContain("1002", "1003")
@@ -1430,7 +1512,53 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
-    void shouldAuditOnlyCommittedChanges_whenSavingPlatformSettings() {
+    void shouldCancelRemoteRequestBeforeConsumingRejectedJwksResponse() {
+        var response = mock(org.apache.hc.core5.http.ClassicHttpResponse.class);
+        var request = new org.apache.hc.client5.http.classic.methods.HttpGet("https://example.test/jwks");
+        when(response.getCode()).thenReturn(503);
+        String rejected = ReflectionTestUtils.invokeMethod(SmartJwtAssertionVerifier.class,
+                "readBoundedJwksBody", response, request, System.nanoTime() + 1_000_000_000L);
+        assertThat(rejected).isNull();
+        assertThat(request.isCancelled()).isTrue();
+        verify(response, never()).getEntity();
+
+        var accepted = new org.apache.hc.client5.http.classic.methods.HttpGet("https://example.test/jwks");
+        when(response.getCode()).thenReturn(200);
+        when(response.getEntity()).thenReturn(new org.apache.hc.core5.http.io.entity.StringEntity("FAKE-body"));
+        String body = ReflectionTestUtils.invokeMethod(SmartJwtAssertionVerifier.class,
+                "readBoundedJwksBody", response, accepted, System.nanoTime() + 1_000_000_000L);
+        assertThat(body).isEqualTo("FAKE-body");
+        assertThat(accepted.isCancelled()).isFalse();
+    }
+
+    @Test
+    void shouldRetainGrants_whenResubmittingSameBasicSecret() {
+        SmartClientDao clients = mock(SmartClientDao.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        LoggedInInfo admin = fakeClinician(42, "999998");
+        when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class), clients,
+                mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                new SmartOriginValidator(), sec, mock(SmartAuditService.class), FIXED_CLOCK);
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        service.setRevocationCollaborator(revoker);
+        String secret = "FAKE-client-secret-for-registration-tests";
+        var client = service.registerClient(admin, CLIENT_ID, "Name", SmartClient.AUTH_CLIENT_SECRET_BASIC,
+                secret, null, null, List.of(REDIRECT_URI), "launch patient/Patient.rs", true);
+        client.setId(42L);
+        when(clients.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
+        String stored = client.getClientSecretHash();
+        service.registerClient(admin, CLIENT_ID, "Rename", SmartClient.AUTH_CLIENT_SECRET_BASIC,
+                secret, null, null, List.of(REDIRECT_URI), "launch patient/Patient.rs", true);
+        assertThat(client.getClientSecretHash()).isEqualTo(stored);
+        verifyNoInteractions(revoker);
+        service.registerClient(admin, CLIENT_ID, "Rotate", SmartClient.AUTH_CLIENT_SECRET_BASIC,
+                secret + "-changed", null, null, List.of(REDIRECT_URI), "launch patient/Patient.rs", true);
+        verify(revoker).revokeByClientId(CLIENT_ID, "CLIENT_CONFIG_CHANGED");
+    }
+
+    @Test
+    void shouldAuditOnlyChangedFields_whenSavingPlatformSettings() {
         SmartPlatformConfigDao configs = mock(SmartPlatformConfigDao.class);
         SmartPlatformConfig config = new SmartPlatformConfig();
         config.setSmartEnabled(true);
@@ -1447,24 +1575,16 @@ class SmartSecurityAuditRemediationUnitTest {
         verifyNoInteractions(audit);
         assertThat(config.getLastUpdateDate()).isNull();
 
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            service.savePlatformConfig(admin, false, null);
-            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
-                sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-            }
-            verifyNoInteractions(audit);
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
-
+        service.savePlatformConfig(admin, false, null);
+        verify(audit).recordSuccess("999998", null, "SMART_PLATFORM_DISABLED", "ADMIN", null, null, null);
         service.savePlatformConfig(admin, true, BASE_FHIR_URL);
-        verify(audit).record("999998", null, "SMART_PLATFORM_ENABLED", "ADMIN", null, "SUCCESS", null, null);
-        verify(audit).record("999998", null, "SMART_PLATFORM_ISSUER_UPDATED", "ADMIN", null, "SUCCESS", null, null);
+        verify(audit).recordSuccess("999998", null, "SMART_PLATFORM_ENABLED", "ADMIN", null, null, null);
+        verify(audit, org.mockito.Mockito.times(2)).recordSuccess(
+                "999998", null, "SMART_PLATFORM_ISSUER_UPDATED", "ADMIN", null, null, null);
     }
 
     @Test
-    void shouldDeferAdminAuditsAndFallbackBaseUrl_whenConfigChanges() throws Exception {
+    void shouldWriteAdminAuditsAndFallbackBaseUrl_whenConfigChanges() throws Exception {
         SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
         SmartAuditService audit = mock(SmartAuditService.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
@@ -1482,7 +1602,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(503));
 
-        // L-2: Changing issuer while already enabled emits SMART_PLATFORM_ISSUER_UPDATED, deferred until afterCommit!
+        // L-2: Changing issuer while already enabled emits SMART_PLATFORM_ISSUER_UPDATED in the same transaction.
         SmartPlatformConfig cfg = new SmartPlatformConfig();
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl(BASE_FHIR_URL);
@@ -1490,22 +1610,9 @@ class SmartSecurityAuditRemediationUnitTest {
         SmartGrantRevocationCollaborator revoker = mock(SmartGrantRevocationCollaborator.class);
         adminSvc.setRevocationCollaborator(revoker);
 
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            adminSvc.savePlatformConfig(admin, true, "https://new-emr.example.test/carlos/fhir/r4");
-            verify(revoker).revokeAll("SMART_ISSUER_CHANGED");
-            // Audit MUST NOT fire before commit!
-            verifyNoInteractions(audit);
-
-            // Simulate commit -> afterCommit triggers SMART_PLATFORM_ISSUER_UPDATED!
-            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
-                sync.afterCommit();
-            }
-            verify(audit).record(eq("999998"), isNull(), eq("SMART_PLATFORM_ISSUER_UPDATED"),
-                    eq("ADMIN"), isNull(), eq("SUCCESS"), isNull(), isNull());
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
+        adminSvc.savePlatformConfig(admin, true, "https://new-emr.example.test/carlos/fhir/r4");
+        verify(revoker).revokeAll("SMART_ISSUER_CHANGED");
+        verify(audit).recordSuccess("999998", null, "SMART_PLATFORM_ISSUER_UPDATED", "ADMIN", null, null, null);
 
         // L-2: EReferralOutboundRetryDeliveryHandler falls back to SmartPlatformConfigDao.fhirBaseUrl!
         EReferralConfigDao refCfgDao = mock(EReferralConfigDao.class);

@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS `fhir_smart_audit_log` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `created_at` DATETIME(3) NOT NULL,
     `provider_no` VARCHAR(16) DEFAULT NULL,
+    `target_provider_no` VARCHAR(16) DEFAULT NULL,
     `demographic_no` INT DEFAULT NULL,
     `operation` VARCHAR(64) NOT NULL,
     `actor_role` VARCHAR(32) DEFAULT NULL,
@@ -225,17 +226,20 @@ SET @smart_backfill = IF(
         (id, smart_enabled, fhir_base_url, access_token_ttl_seconds,
          refresh_token_ttl_seconds, lastUpdateUser, lastUpdateDate)
      SELECT id,
-            CASE WHEN enabled <> 0 AND smart_enabled <> 0
-                      AND fhir_base_url IS NOT NULL
-                      AND TRIM(fhir_base_url) REGEXP ''^https://[^[:space:]/?#@]+(/[^[:space:]?#]*)?/fhir/r4/?$''
-                 THEN 1 ELSE 0 END,
-            NULLIF(TRIM(TRAILING ''/'' FROM TRIM(fhir_base_url)), ''''),
+            CASE WHEN enabled <> 0 AND smart_enabled <> 0 AND issuer IS NOT NULL THEN 1 ELSE 0 END,
+            issuer,
             access_token_ttl_seconds,
             refresh_token_ttl_seconds,
             COALESCE(NULLIF(TRIM(lastUpdateUser), ''''), ''SYSTEM''),
             COALESCE(lastUpdateDate, UTC_TIMESTAMP(3))
-     FROM ereferral_config WHERE id = 1
-       AND NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
+     FROM (
+        SELECT id, enabled, smart_enabled, access_token_ttl_seconds, refresh_token_ttl_seconds,
+               lastUpdateUser, lastUpdateDate,
+               CASE WHEN BINARY TRIM(fhir_base_url) REGEXP ''^https://[^[:space:]/?#@]+(/[^[:space:]?#]*)?/fhir/r4/?$''
+                    THEN TRIM(TRAILING ''/'' FROM TRIM(fhir_base_url)) ELSE NULL END AS issuer
+        FROM ereferral_config WHERE id = 1
+     ) AS legacy_config
+     WHERE NOT EXISTS (SELECT 1 FROM fhir_smart_config WHERE id = 1)',
     'DO 0');
 PREPARE smart_backfill FROM @smart_backfill;
 EXECUTE smart_backfill;

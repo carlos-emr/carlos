@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -22,6 +24,7 @@
 package io.github.carlos_emr.carlos.admin.service;
 
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -83,8 +86,16 @@ public class ProviderPrivilegeService {
      * @param message String HTML-safe status message for the page, possibly empty
      * @param changed boolean {@code true} when at least one row was created, updated or deleted;
      *                {@code false} when the write was refused or found nothing to change
+     * @param changedObjectNames object names inserted by a batch add, excluding refused duplicates
      */
-    public record PrivilegeWriteResult(String message, boolean changed) {
+    public record PrivilegeWriteResult(String message, boolean changed, List<String> changedObjectNames) {
+        public PrivilegeWriteResult {
+            changedObjectNames = List.copyOf(changedObjectNames);
+        }
+
+        public PrivilegeWriteResult(String message, boolean changed) {
+            this(message, changed, List.of());
+        }
     }
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -144,7 +155,7 @@ public class ProviderPrivilegeService {
         String actorProviderNo = actor.getLoggedInProviderNo();
         StringBuilder msg = new StringBuilder();
         Set<SecObjPrivilegePrimaryKey> seenInBatch = new HashSet<>();
-        boolean created = false;
+        List<String> created = new ArrayList<>();
 
         for (PrivilegeGrant grant : grants) {
             if (grant == null) {
@@ -178,7 +189,7 @@ public class ProviderPrivilegeService {
             sop.setProviderNo(actorProviderNo);
 
             secObjPrivilegeDao.persist(sop);
-            created = true;
+            created.add(objectName);
             msg.append(MessageFormat.format(
                     bundle.getString("admin.providerPrivilege.msgAdded"),
                     encodedGroup,
@@ -187,7 +198,7 @@ public class ProviderPrivilegeService {
             LogAction.addLogSynchronous(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
                     targetGroup + "|" + objectName + "|" + privilege, remoteIp);
         }
-        return new PrivilegeWriteResult(msg.toString(), created);
+        return new PrivilegeWriteResult(msg.toString(), !created.isEmpty(), created);
     }
 
     private void validateGrants(LoggedInInfo actor, String targetGroup, List<PrivilegeGrant> grants) {

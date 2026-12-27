@@ -93,6 +93,7 @@
                             </button>
                         </form>
                         <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">
+                            <input type="hidden" name="scope" value="client">
                             <input type="hidden" name="targetClientId" value="${carlos:forHtmlAttribute(client.clientId)}">
                             <button type="submit" class="btn btn-sm btn-outline-danger"><fmt:message key="smart.admin.btn.revokeClientGrants"/></button>
                         </form>
@@ -206,13 +207,15 @@
                 <button type="submit" class="btn btn-outline-secondary"><fmt:message key="smart.admin.btn.rotateKey"/></button>
             </form>
             <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" class="d-flex align-items-end gap-2">
+                <input type="hidden" name="scope" value="provider">
                 <div>
                     <label for="targetProviderNo" class="form-label mb-1"><fmt:message key="smart.admin.label.targetProviderNo"/></label>
-                    <input type="text" class="form-control form-control-sm" id="targetProviderNo" name="targetProviderNo" maxlength="16" required>
+                    <input type="text" class="form-control form-control-sm" id="targetProviderNo" name="targetProviderNo" maxlength="16" pattern=".*\S.*" required>
                 </div>
                 <button type="submit" class="btn btn-outline-warning"><fmt:message key="smart.admin.btn.revokeProviderGrants"/></button>
             </form>
             <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">
+                <input type="hidden" name="scope" value="all">
                 <button type="submit" class="btn btn-outline-danger"><fmt:message key="smart.admin.btn.revokeGrants"/></button>
             </form>
         </div>

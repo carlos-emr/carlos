@@ -41,8 +41,6 @@ import java.time.Instant;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Issues short-lived opaque EHR {@code launch} tokens bound to an authenticated clinician,
@@ -166,12 +164,7 @@ public class SmartEhrLaunchService {
             Long oneIdBrowserGrantId,
             String correlationId,
             String clientId) {
-        SmartPlatformConfig config = configDao.findSingleton().filter(SmartPlatformConfig::isSmartEnabled)
-                .orElseThrow(() -> new SmartProtocolException(404, "not_found", "SMART EHR launch is disabled"));
-        String configuredBaseUrl = trimToNull(config.getFhirBaseUrl(), 512);
-        if (configuredBaseUrl == null) {
-            throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
-        }
+        String configuredBaseUrl = requireConfiguredIssuer();
         if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
                 || loggedInInfo.getLoggedInProviderNo() == null
                 || loggedInInfo.getLoggedInProviderNo().isBlank()) {
@@ -227,8 +220,10 @@ public class SmartEhrLaunchService {
         ctx.setLastUpdateDate(now);
         launchContextDao.persist(ctx);
 
-        recordSuccessAuditAfterCommit(
-                loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE", correlationId);
+        if (auditService != null) {
+            auditService.recordSuccess(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
+                    "CLINICIAN", null, correlationId, null);
+        }
         return new IssuedLaunch(rawToken, expiresAt, configuredBaseUrl);
     }
 
@@ -244,24 +239,16 @@ public class SmartEhrLaunchService {
         }
     }
 
-    private void recordSuccessAuditAfterCommit(
-            String providerNo,
-            Integer demographicNo,
-            String op,
-            String corrId) {
-        if (auditService == null) {
-            return;
+    /** Checks the SMART switch and issuer before a contextual caller publishes CMS context. */
+    @Transactional(readOnly = true)
+    public String requireConfiguredIssuer() {
+        SmartPlatformConfig config = configDao.findSingleton().filter(SmartPlatformConfig::isSmartEnabled)
+                .orElseThrow(() -> new SmartProtocolException(404, "not_found", "SMART EHR launch is disabled"));
+        String configuredBaseUrl = trimToNull(config.getFhirBaseUrl(), 512);
+        if (configuredBaseUrl == null) {
+            throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
         }
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    auditService.record(providerNo, demographicNo, op, "CLINICIAN", null, "SUCCESS", corrId, null);
-                }
-            });
-            return;
-        }
-        auditService.record(providerNo, demographicNo, op, "CLINICIAN", null, "SUCCESS", corrId, null);
+        return configuredBaseUrl;
     }
 
     private static String trimToNull(String value, int maxLen) {

@@ -156,7 +156,8 @@ public class EReferralRetryWorkerService {
             }
             int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
             LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-            LocalDateTime leaseUntil = now.plusSeconds(IN_FLIGHT_LEASE_SECONDS);
+            LocalDateTime leaseUntil = now.plusSeconds(IN_FLIGHT_LEASE_SECONDS)
+                    .truncatedTo(java.time.temporal.ChronoUnit.MILLIS); // next_retry_at is DATETIME(3)
             List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(now, BATCH_LIMIT));
 
             int processed = 0;

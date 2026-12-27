@@ -28,7 +28,6 @@ import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.function.Function;
@@ -379,13 +378,9 @@ public class ProviderPrivilege2Action extends ActionSupport {
                 roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup1"));
             }
             List<PrivilegeGrant> grants = collectAddGrants(request);
-            List<String> objects = grants.stream()
-                    .map(PrivilegeGrant::objectName)
-                    .filter(Objects::nonNull)
-                    .toList();
-            return WriteOutcome.of(
-                    providerPrivilegeService.addPrivileges(loggedInInfo, roleUserGroup, grants, remoteIp, locale),
-                    roleUserGroup, objects);
+            PrivilegeWriteResult result =
+                    providerPrivilegeService.addPrivileges(loggedInInfo, roleUserGroup, grants, remoteIp, locale);
+            return WriteOutcome.of(result, roleUserGroup, result.changedObjectNames());
         }
 
         if ("Delete".equals(submit) || deleteLabel.equals(submit)) {
