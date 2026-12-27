@@ -340,6 +340,20 @@ class ClinicalFormServiceUnitTest {
     }
 
     @Test
+    void shouldKeepSavedStatutoryProvider_whenReopenedFormHasNoChartProvider() {
+        Properties saved = new Properties();
+        saved.setProperty("id", "31");
+        saved.setProperty("physicianName", "FAKE-Original, Alex");
+
+        Properties reopened = service.populateMentalHealthStatutoryProviders(saved, "000123");
+
+        assertThat(reopened).containsEntry("id", "31")
+                .containsEntry("physicianName", "FAKE-Original, Alex")
+                .doesNotContainKeys("provName", "reqProvName", "practitionerNo");
+        verifyNoInteractions(providerDataDao);
+    }
+
+    @Test
     void shouldPopulateMentalHealthReferredBy_fromProviderDataDao() {
         Properties props = service.populateMentalHealthReferredBy(new Properties(), PROVIDER_NO);
         assertThat(props).containsEntry("c_referredBy", "FAKE-Doc, Jane");
