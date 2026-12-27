@@ -960,6 +960,19 @@ public record OlisNormalizedReport(
     }
 
     /**
+     * Whether two reports for the same patient name the same order. A placer group number
+     * belongs to its assigning laboratory. Some older copies omit that identifier.
+     *
+     * @param other the other report for the patient
+     * @return true if the nonempty number matches and the assigning laboratories do not conflict
+     */
+    public boolean isSameOrder(OlisNormalizedReport other) {
+        return !placerGroupNumber.isEmpty() && placerGroupNumber.equals(other.placerGroupNumber())
+                && (placerGroupAssigner.isEmpty() || other.placerGroupAssigner().isEmpty()
+                    || placerGroupAssigner.equals(other.placerGroupAssigner()));
+    }
+
+    /**
      * Computes a deterministic SHA-256 content fingerprint over the canonical clinical report
      * identity, status, requests, observations, and notes to guarantee idempotent deduplication
      * across repeated OLIS polls or clinician FHIR imports.

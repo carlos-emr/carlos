@@ -72,6 +72,7 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisReportMeasurements;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -230,10 +231,10 @@ public class Hl7textResultsData {
         return currentVersion(versions, revisionOrdered, first != null && usesFirstDelivery(first.getType()));
     }
 
-    /** Whether a stored report came from OLIS and not from a laboratory's own feed. */
-    static boolean isOlisReport(int labNo) {
-        Hl7TextMessage report = currentMessageDao().find(labNo);
-        return report != null && OlisHl7DisplayHandler.MSG_TYPE.equals(report.getType());
+    /** Returns only readable OLIS reports. A direct laboratory feed can reuse the accession. */
+    private static OlisNormalizedReport olisReport(Hl7TextMessage message) {
+        if (message == null || !OlisHl7DisplayHandler.MSG_TYPE.equals(message.getType())) return null;
+        return Factory.getHandler(message) instanceof OlisHl7DisplayHandler olis ? olis.getNormalizedReport() : null;
     }
 
     /** Every chart of the patient. A copy that was filed before a merge has its readings in the old one. */
@@ -652,7 +653,13 @@ public class Hl7textResultsData {
         // Glucose tolerance reports can share a filler order number across different accessions.
         if (idList.size() == 1 && self != null && StringUtils.isNotBlank(self.getFillerOrderNum())) {
             for (Hl7TextInfo info : currentInfoDao().findByFillerOrderNumber(self.getFillerOrderNum())) {
-                if (matches.test(info, self)) idList.add(info.getLabNumber());
+                // A copy delivered by OLIS has its own corrections, even with the same filler number.
+                if (!matches.test(info, self)) continue;
+                if (info.getLabNumber() != self.getLabNumber()) {
+                    Hl7TextMessage message = currentMessageDao().find(info.getLabNumber());
+                    if (message != null && OlisHl7DisplayHandler.MSG_TYPE.equals(message.getType())) continue;
+                }
+                idList.add(info.getLabNumber());
             }
         }
 
@@ -808,6 +815,16 @@ public class Hl7textResultsData {
         Hl7TextMessage hl7Msg = currentMessageDao().find(Integer.parseInt(lab_no));
         if (hl7Msg != null && "CLS".equals(hl7Msg.getType())) {
             return getMatchingLabs_CLS(lab_no, includeReport, sourceMatches);
+        }
+
+        if (hl7Msg != null && OlisHl7DisplayHandler.MSG_TYPE.equals(hl7Msg.getType())) {
+            // Filing, matching and display must use the same order identity as the OLIS inbox.
+            OlisNormalizedReport order = olisReport(hl7Msg);
+            sourceMatches = sourceMatches.and((candidate, selected) -> {
+                if (candidate.getLabNumber() == selected.getLabNumber()) return true;
+                OlisNormalizedReport copy = olisReport(currentMessageDao().find(candidate.getLabNumber()));
+                return order != null && copy != null && order.isSameOrder(copy);
+            });
         }
 
         boolean gdml = hl7Msg != null && "GDML".equals(hl7Msg.getType());

@@ -387,7 +387,9 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 left join Hl7TextMessage ma on ma.id = a.labNumber
                 where b.labNumber = ?1 and a.accessionNumber <> '' and
                       (a.labNumber = b.labNumber or
-                       (coalesce(ma.type, '') not in ('ExcellerisON', 'GDML') and coalesce(mb.type, '') not in ('ExcellerisON', 'GDML')) or
+                       (ma.type = 'OLIS_HL7' and mb.type = 'OLIS_HL7') or
+                       (coalesce(ma.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7') and
+                        coalesce(mb.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7')) or
                        (ma.type = mb.type and ma.type in ('ExcellerisON', 'GDML') and
                         a.sendingFacility <> '' and a.sendingFacility = b.sendingFacility))
                 order by a.finalResultCount, a.obrDate, a.labNumber

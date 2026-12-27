@@ -784,12 +784,11 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         // order may inherit a label or send a correction to the earlier report's recipients.
         try {
             List<OlisNormalizedReport> reports = hl7Parser.parse(decode(stored)).reports();
-            if (reports.size() != 1 || incoming.placerGroupNumber().isEmpty()) {
+            if (reports.size() != 1) {
                 return false;
             }
             OlisNormalizedReport copy = reports.getFirst();
-            return copy.placerGroupNumber().equals(incoming.placerGroupNumber())
-                    && isNoConflict(copy.placerGroupAssigner(), incoming.placerGroupAssigner())
+            return copy.isSameOrder(incoming)
                     && (bothFiled || sameReportedPatient(copy.patient(), incoming.patient()));
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return false;

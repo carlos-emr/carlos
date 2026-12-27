@@ -445,9 +445,7 @@ public class LabMeasurementFilingService {
             if (!lockedReports.containsKey(version)) {
                 throw new IllegalStateException("The resolved lab chain extends beyond the locked reports");
             }
-            // A laboratory's own feed can carry the same number; its readings are not copies of the OLIS report.
-            return version == report || (dto.olis() == null || Hl7textResultsData.isOlisReport(version))
-                    && charts.stream().anyMatch(chart -> belongsToPatientChart(version, chart));
+            return version == report || charts.stream().anyMatch(chart -> belongsToPatientChart(version, chart));
         }).split(",");
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");

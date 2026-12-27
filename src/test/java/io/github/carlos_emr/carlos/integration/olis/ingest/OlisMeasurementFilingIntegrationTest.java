@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -48,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
@@ -57,7 +55,9 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.lab.ca.all.FiledMeasurementDto;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingDto;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
@@ -121,7 +121,6 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     @Autowired LabRoutingLookupDao lookups;
     @Autowired MrpRoutingService matching;
     @Autowired MeasurementDao measurements;
-    @Autowired MeasurementsExtDao extensions;
     @Autowired MeasurementMapDao measurementMap;
     @Autowired Hl7TextMessageDao messages;
     @Autowired Hl7TextInfoDao infos;
@@ -304,6 +303,23 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepBothLabsReadings_whenTheyUseTheSameAccessionOnTheSameDay() {
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"))
+                .replace("\"identifier\": [{", "\"identifier\": [{"
+                        + "\"system\": \"http://ehealthontario.ca/fhir/NamingSystem/ca-on-lab-license-4004\", ");
+        int first = importCopy(patient, original).labNumber();
+        var other = importCopy(patient, original.replace("license-4004", "license-5407").replace("9.1", "5.4"));
+
+        assertThat(other.priorVersionLabNumbers()).isEmpty();
+        assertThat(onChart()).containsExactly("5.4", "9.1");
+        var correction = importCopy(patient, original.replace("9.1", "6.8")
+                .replace("2025-03-05", "2025-03-06").replace("final", "corrected"));
+        assertThat(correction.priorVersionLabNumbers()).containsExactly(first);
+        assertThat(onChart()).containsExactly("5.4", "6.8");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
     void shouldRemoveTheValue_whenTheLaboratoryInvalidatesIt() {
         importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00",
                 result(A1C, "9.1", "final"), result(GLUCOSE, "5.1", "final")));
@@ -378,18 +394,18 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(onChart()).containsExactly("9.1");
     }
 
-    @Test
-    void shouldLeaveTheDirectFeedsReading_whenItsReportHasTheSameNumber() {
-        int direct = tx.execute(status -> {
+    /** Files a result from a direct feed with the same filler number as the OLIS report. */
+    private void fileDirectReading(String source, String accession, String value) {
+        var report = tx.execute(status -> {
             var message = new Hl7TextMessage();
-            message.setType("SYNTHETIC-GENERIC");
+            message.setType(source);
             message.setServiceName("Synthetic");
             message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString("FAKE".getBytes(StandardCharsets.UTF_8)));
             messages.persist(message);
             reports.add(message.getId());
             var info = new Hl7TextInfo();
             info.setLabNumber(message.getId());
-            info.setAccessionNumber(placerGroup);
+            info.setAccessionNumber(accession);
             info.setFillerOrderNum(placerGroup);
             info.setObrDate("2025-03-04 10:20:00");
             info.setReportStatus("F");
@@ -399,23 +415,38 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
             reading.setType("");
             reading.setDemographicId(patient);
             reading.setProviderNo("0");
-            reading.setDataField("7.7");
+            reading.setDataField(value);
             reading.setMeasuringInstruction("");
             reading.setComments("");
             reading.setDateObserved(new Date());
             reading.setAppointmentNo(0);
-            measurements.persist(reading);
-            var source = new MeasurementsExt(reading.getId());
-            source.setKeyVal("lab_no");
-            source.setVal(String.valueOf(message.getId()));
-            extensions.persist(source);
-            return message.getId();
+            String lab = message.getId().toString();
+            return new LabMeasurementFilingDto(lab, patient, false, accession, placerGroup,
+                    List.of(new FiledMeasurementDto(reading, Map.of("lab_no", lab))));
         });
-        assertThat(direct).isPositive();
+        filing.fileAfterCommit(report);
+    }
 
+    @Test
+    void shouldLeaveTheDirectFeedsReading_whenItsReportHasTheSameNumber() {
+        fileDirectReading("SYNTHETIC-GENERIC", placerGroup, "7.7");
         importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
 
         assertThat(onChart()).containsExactly("7.7", "9.1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SYNTHETIC-GENERIC, true", "CLS, true", "CLS, false"})
+    void shouldKeepTheOlisReading_whenADirectFeedReusesTheAccessionOrFiller(String source, boolean sameAccession) {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        String accession = sameAccession ? placerGroup : placerGroup + "-1";
+        fileDirectReading(source, accession, "7.7");
+        assertThat(onChart()).containsExactly("7.7", "9.1");
+
+        // CLS groups a glucose tolerance series by filler even across different accessions.
+        fileDirectReading(source, sameAccession ? accession : placerGroup + "-2", "6.8");
+        assertThat(onChart()).containsExactly("6.8", "9.1");
+        assertThat(archived()).isEqualTo(1);
     }
 
     private static final String CML = "OBX|1|ST|7010^FAKE GLUCOSE FASTING|H^CHEM|5.40|mmol/L|3.6-6.0|N|||F";
