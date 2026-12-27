@@ -127,6 +127,7 @@ Files: .github/workflows/package-smoke.yml
        src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java
        src/main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistence.java
+       src/main/java/io/github/carlos_emr/carlos/demographic/cds/jdbc/CdsStatementTimeouts.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSnapshotService.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportCoordinatorService.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java
