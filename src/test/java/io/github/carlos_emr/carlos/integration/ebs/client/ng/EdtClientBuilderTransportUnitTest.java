@@ -45,6 +45,7 @@ import com.sun.xml.ws.api.server.ThreadLocalContainerResolver;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import com.sun.xml.ws.developer.WSBindingProvider;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture.GatewayReply;
 import io.github.carlos_emr.carlos.integration.mchcv.HCValidator;
 import io.github.carlos_emr.carlos.integration.mchcv.OnlineHCValidator;
 import java.io.Closeable;
@@ -187,19 +188,56 @@ class EdtClientBuilderTransportUnitTest {
         assertReplaysReleased();
     }
 
-    @ParameterizedTest
-    @CsvSource({"unknown-alias, Client", "absent-alias, Server", "empty-alias, Server", "absent-token-password, Server",
-            "missing-properties, Client", "malformed-properties, Server",
-            "missing-store, Client", "malformed-store, Client", "wrong-password, Client", "encrypted-setting, Client"})
-    void shouldReturnHcvFault_whenSigningConfigurationIsUnusable(String scenario, String faultCode) throws Exception {
+    private OnlineHCValidator onlineValidator() {
         OnlineHCValidator validator;
         try (var properties = mockStatic(CarlosProperties.class)) {
             var configuration = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
             validator = new OnlineHCValidator();
         }
-        var config = builder(peer.address(), false).getConfig();
-        validator.getBuilder().setConfig(config);
+        validator.getBuilder().setConfig(builder(peer.address(), false).getConfig());
+        return validator;
+    }
+
+    @Test
+    void shouldReportTransportFailureWithoutInvalidatingTheCard_whenGatewayReturnsNonSoapData() throws Exception {
+        try (var restore = isolateTlsProperties()) {
+            System.setProperty("javax.net.ssl.trustStore", keyDirectory.resolve("client.p12").toString());
+            System.setProperty("javax.net.ssl.trustStoreType", "PKCS12");
+            System.setProperty("javax.net.ssl.trustStorePassword", EbsHttpsTestFixture.PASSWORD);
+            var validator = onlineValidator();
+            validator.getBuilder().setClientKeystoreFilename(keys.clientProperties().toUri().toString());
+
+            for (var reply : List.of(new GatewayReply(200, "text/plain", "Service unavailable"),
+                    new GatewayReply(500, "text/plain", "Service unavailable"),
+                    new GatewayReply(500, "text/xml", "<error>Service unavailable</error>"))) {
+                peer.gatewayReply = reply;
+                assertThatThrownBy(() -> validator.validate("1234567890", "AB")).as(reply.toString())
+                        .isInstanceOf(WebServiceException.class).isNotInstanceOf(SOAPFaultException.class)
+                        .hasMessage("Unable to read EBS SOAP envelope").hasNoCause();
+            }
+
+            peer.gatewayReply = new GatewayReply(500, "text/xml", "<s:Envelope");
+            var malformed = validator.validate("1234567890", "AB");
+            assertThat(malformed.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+            assertThat(malformed.getEbsFault().getCode()).endsWith(":Server");
+            peer.gatewayReply = null;
+            peer.mode = EbsHttpsTestFixture.Mode.ENCRYPTED_SOAP_FAULT;
+            var fault = validator.validate("1234567890", "AB");
+            assertThat(fault.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+            assertThat(fault.getEbsFault().getMessage()).isEqualTo("synthetic service fault");
+            peer.assertHealthy();
+            assertThat(peer.requests).hasSize(5);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"unknown-alias, Client", "absent-alias, Server", "empty-alias, Server", "absent-token-password, Server",
+            "missing-properties, Client", "malformed-properties, Server",
+            "missing-store, Client", "malformed-store, Client", "wrong-password, Client", "encrypted-setting, Client"})
+    void shouldReturnHcvFault_whenSigningConfigurationIsUnusable(String scenario, String faultCode) throws Exception {
+        var validator = onlineValidator();
+        var config = validator.getBuilder().getConfig();
         validator.getBuilder().setClientKeystoreFilename(signingProperties(scenario, config).toUri().toString());
 
         var result = validator.validate("0000000000", "ZZ");

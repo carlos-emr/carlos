@@ -221,9 +221,21 @@ final class MetroEbsClientBuilder {
             decode(Channels.newInputStream(input), type, packet);
         }
         @Override public void decode(InputStream input, String type, Packet packet) {
-            try (var replay = new BufferedInputStream(input); var streams = Closer.create()) {
+            try (var replay = new BufferedInputStream(input)) {
                 type = SoapMediaType.normalize(type);
                 var inspection = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
+                decodeEnvelope(inspection, type, packet);
+            } catch (IOException e) {
+                // OnlineHCValidator turns SOAP faults into code 05. A gateway response
+                // without a SOAP envelope cannot establish the validity of a card.
+                throw new WebServiceException("Unable to read EBS SOAP envelope");
+            } catch (XMLStreamException e) {
+                throw securityFault("Server");
+            }
+        }
+
+        private void decodeEnvelope(EbsEnvelope.Inspection inspection, String type, Packet packet) {
+            try (var streams = Closer.create()) {
                 MimeHeaders headers = new MimeHeaders();
                 if (type.regionMatches(true, 0, "multipart/", 0, 10)) {
                     type = multipartContentType(type);
