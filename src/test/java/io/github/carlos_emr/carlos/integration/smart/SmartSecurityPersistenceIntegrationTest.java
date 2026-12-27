@@ -57,8 +57,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Isolated H2/Hibernate JPA persistence integration tests verifying SMART-on-FHIR security
@@ -470,17 +477,29 @@ class SmartSecurityPersistenceIntegrationTest {
 
     @Test
     void shouldRollBackSuccessAuditWithCaller_andKeepDistinctActorAndTarget() {
-        SmartAuditService audit = new SmartAuditService(wireDao(new SmartAuditLogDao(), em1),
-                Clock.fixed(T0, ZoneOffset.UTC));
-        em1.getTransaction().begin();
-        audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999991");
-        em1.flush();
-        em1.getTransaction().rollback();
-        assertThat(em2.createQuery("FROM SmartAuditLog", SmartAuditLog.class).getResultList()).isEmpty();
-        inTx(em1, () -> {
-            audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999992");
-            return null;
+        var manager = new JpaTransactionManager(sessionFactory);
+        var tx = new TransactionTemplate(manager);
+        var em = SharedEntityManagerCreator.createSharedEntityManager(sessionFactory);
+        var target = new SmartAuditService(wireDao(new SmartAuditLogDao(), em), Clock.fixed(T0, ZoneOffset.UTC));
+        var proxy = new ProxyFactory(target);
+        var interceptor = new TransactionInterceptor();
+        interceptor.setTransactionManager(manager);
+        interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        proxy.addAdvice(interceptor);
+        SmartAuditService audit = (SmartAuditService) proxy.getProxy();
+
+        assertThatThrownBy(() ->
+                audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999990"))
+                .isInstanceOf(IllegalTransactionStateException.class);
+
+        tx.executeWithoutResult(status -> {
+            audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999991");
+            em.flush();
+            status.setRollbackOnly();
         });
+        assertThat(em2.createQuery("FROM SmartAuditLog", SmartAuditLog.class).getResultList()).isEmpty();
+        tx.executeWithoutResult(status ->
+                audit.recordSuccess("999998", null, "ADMIN_SMART_REVOKE", "ADMIN", null, null, "999992"));
         SmartAuditLog event = em2.createQuery("FROM SmartAuditLog", SmartAuditLog.class).getSingleResult();
         assertThat(event.getProviderNo()).isEqualTo("999998");
         assertThat(event.getTargetProviderNo()).isEqualTo("999992");
