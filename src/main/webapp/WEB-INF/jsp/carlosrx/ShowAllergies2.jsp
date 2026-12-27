@@ -90,7 +90,11 @@
     // still withhold them: only when a row names this login's role or provider number does it
     // need delete, as the former SecurityManager.hasDeleteAccess check required.
     SecurityInfoManager allergySecurity = SpringUtils.getBean(SecurityInfoManager.class);
-    boolean canAddAllergy = allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergy", "w", patient.getDemographicNo());
+    // Opening the reaction form requires Rx write. Saving requires both allergy checks.
+    boolean canAddAllergy = allergyLoggedInInfo != null
+            && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_rx", "w", null)
+            && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergy", "w", null)
+            && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergy", "w", patient.getDemographicNo());
     boolean canChangeAllergyStatus = allergyLoggedInInfo != null
             && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergy", SecurityInfoManager.UPDATE,
                     patient.getDemographicNo())
