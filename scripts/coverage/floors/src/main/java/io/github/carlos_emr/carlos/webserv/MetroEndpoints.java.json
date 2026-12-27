@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java",
   "kind": "floor",
   "floor": {
-    "lines": 94.73684210526316,
-    "instructions": 93.79652605459057,
-    "branches": 72.72727272727273,
-    "executableLines": 76,
-    "sourceBlob": "b6e73dbafc9d347dbd9a7b651074862bd779e9a9"
+    "executableLines": 92,
+    "lines": 95.65217391304348,
+    "instructions": 94.94949494949495,
+    "branches": 81.57894736842105,
+    "sourceBlob": "a021969d2a51c2de0dfa8a0e72287466aaec7d6c"
   },
-  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
+  "evidenceSha256": "971497cd422d0f2cac86f62b4c5d6c89b1ea815817ece8b17d00fe98b9269c4f"
 }

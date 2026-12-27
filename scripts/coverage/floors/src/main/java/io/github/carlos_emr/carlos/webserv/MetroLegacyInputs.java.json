@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 69,
-    "lines": 98.55072463768116,
-    "instructions": 97.76674937965261,
-    "branches": 81.48148148148148,
-    "sourceBlob": "8b681951dd759facbb762f6b886bc99bdde6ea66"
+    "executableLines": 86,
+    "lines": 98.83720930232558,
+    "instructions": 98.08795411089866,
+    "branches": 83.6734693877551,
+    "sourceBlob": "e5d6d364b0bc127de4968c7c5058dcb1fd2f5262"
   },
-  "evidenceSha256": "3955e932adda5c7cc83926640bb975a29cbfd5c43f8fcaa9e6af7afe42a33fee"
+  "evidenceSha256": "971497cd422d0f2cac86f62b4c5d6c89b1ea815817ece8b17d00fe98b9269c4f"
 }
