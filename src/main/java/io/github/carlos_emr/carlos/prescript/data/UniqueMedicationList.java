@@ -133,7 +133,8 @@ public final class UniqueMedicationList {
         String name = java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
                 drug.getRegionalIdentifier(), drug.getAtc())
                 .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
-        String doseUnit = doseUnit(drug.isCustom(), drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
+        String doseUnit = doseUnit(io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getCustomName()),
+                drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
         return recordedRegimen(name, drug.getDosage(), drug.getUnit(), doseUnit,
                 recordedDose(drug.getTakeMin(), drug.getTakeMax(), drug.getCdsDoseText(), doseUnit),
                 drug.getRoute(), drug.getFreqCode(), drug.isPrn());

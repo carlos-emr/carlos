@@ -431,10 +431,11 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.displayText(liquid)).doesNotContain("Dose:");
     }
 
-    @Test
-    void shouldNotUseTheCatalogueStrengthUnitForATabletCount() {
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "", " "})
+    void shouldNotUseTheCatalogueStrengthUnitForATabletCount(String storedName) {
         Drug tablet = drug(1, "Synthetic 25 mg");
-        tablet.setCustomName("null");
+        org.springframework.test.util.ReflectionTestUtils.setField(tablet, "customName", storedName);
         tablet.setDrugForm("TAB");
         tablet.setDosage(null);
         tablet.setSpecial(null);
