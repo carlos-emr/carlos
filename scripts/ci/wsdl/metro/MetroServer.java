@@ -33,6 +33,7 @@ final class MetroServer implements AutoCloseable {
     private final MetroEndpoints publisher = new MetroEndpoints(spring.getBeanFactory(), new FixtureTokenValidator());
     final Set<String> operations = new HashSet<>();
     final ConcurrentLinkedQueue<String> calls = new ConcurrentLinkedQueue<>();
+    final CompatibilityProbe samples = new CompatibilityProbe();
 
     String start(Path work) throws Exception {
         tomcat.setBaseDir(work.toString());
@@ -114,7 +115,7 @@ final class MetroServer implements AutoCloseable {
             return switch (name) {
                 case "getMaxListReturnSize", "getServerTimeGmtOffset" -> 1;
                 case "isAlive" -> "alive";
-                default -> null;
+                default -> samples.reply(name, Arrays.asList(call.getArguments()));
             };
         });
         spring.getBeanFactory().registerSingleton(bean, instance);

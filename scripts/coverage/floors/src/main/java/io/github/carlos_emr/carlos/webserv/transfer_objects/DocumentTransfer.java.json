@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DocumentTransfer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 113,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f137d494497dadf5aabe6cc90e6c36904dafb523"
+    "executableLines": 12,
+    "sourceBlob": "16aac401fe1fe7ee48336ae5954dfc45528da929"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
 }

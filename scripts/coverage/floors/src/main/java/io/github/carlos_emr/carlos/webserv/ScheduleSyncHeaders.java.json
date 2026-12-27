@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncHeaders.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 81,
     "lines": 92.5925925925926,
     "instructions": 92.7,
     "branches": 69.17,
-    "sourceBlob": "1ef3c5d6584896ae577064921d953dc9645b800b"
+    "executableLines": 81,
+    "sourceBlob": "d1aa6ad71b5bd240cdd6fe4ffe4a57d9af69f29f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAuthentication.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 47,
+    "sourceBlob": "155e2379cbab3775744269040d3b8e3d651adc86"
+  },
+  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
+}

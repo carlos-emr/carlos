@@ -100,16 +100,6 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
-import ca.ontario.health.edt.CommonResult;
-import ca.ontario.health.edt.DownloadData;
-import ca.ontario.health.edt.DownloadResponse;
-import ca.ontario.health.edt.DownloadResult;
-import ca.ontario.health.edt.ResourceResult;
-import ca.ontario.health.edt.ResponseResult;
-import ca.ontario.health.edt.UploadResponse;
-import ca.ontario.health.hcv.HcvResults;
-import ca.ontario.health.hcv.ValidateResponse;
-
 /** Independent loopback SOAP peer: real WSS4J verification, signing, encryption and MIME. */
 final class EbsHttpsTestFixture implements AutoCloseable {
     static final String SOAP = "http://schemas.xmlsoap.org/soap/envelope/";
@@ -117,7 +107,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     static final String IDP = "http://idp.ebs.health.ontario.ca/";
     static final String PASSWORD = "synthetic-keystore-password";
     static final String TOKEN_PASSWORD = "synthetic-token-password";
-    static final String AUDIT = "synthetic-audit";
+    static final String AUDIT = "00000000-0000-4000-8000-000000000001";
     static final String ATTACHMENT_ID = "synthetic-download";
     static final byte[] PAYLOAD = new byte[32 * 1024];
     static final byte[] SECOND_PAYLOAD = "second synthetic attachment\n".repeat(128).getBytes(StandardCharsets.UTF_8);
@@ -129,7 +119,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
 
     enum Mode { NORMAL, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT,
-        SOAP_FAULT, ENCRYPTED_SOAP_FAULT }
+        SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
                 SSLContext tlsServer, Merlin serverCrypto, Merlin rogueCrypto) { }
@@ -151,7 +141,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     EbsHttpsTestFixture(Keys keys, boolean requireClientIdentity) throws Exception {
         this.keys = keys;
         binding = JAXBContext.newInstance(ca.ontario.health.edt.ObjectFactory.class,
-                ca.ontario.health.hcv.ObjectFactory.class);
+                ca.ontario.health.hcv.ObjectFactory.class, ca.ontario.health.ebs.ObjectFactory.class);
         server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(keys.tlsServer()) {
             @Override public void configure(HttpsParameters parameters) {
@@ -230,7 +220,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
 
     private Request verifyRequest(byte[] input, String contentType) throws Exception {
         boolean multipart = contentType != null && contentType.startsWith("multipart/");
-        List<byte[]> binaries = new ArrayList<>();
+        Map<String, byte[]> binaries = new LinkedHashMap<>();
         Map<String, Attachment> attachments = new LinkedHashMap<>();
         byte[] envelope = input;
         if (multipart) {
@@ -239,9 +229,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             for (int i = 1; i < mime.getCount(); i++) {
                 var part = mime.getBodyPart(i);
                 byte[] data = part.getInputStream().readAllBytes();
-                binaries.add(data);
                 Attachment attachment = new Attachment();
                 String id = part.getHeader("Content-ID")[0].replace("<", "").replace(">", "");
+                if (binaries.putIfAbsent(id, data) != null) throw new IOException("Duplicate attachment ID");
                 attachment.setId(id);
                 attachment.setMimeType(part.getContentType());
                 attachment.setSourceStream(new ByteArrayInputStream(data));
@@ -280,7 +270,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
         if (!"fixture-conformance".equals(text(document, "", "SoftwareConformanceKey"))
                 || !"fixture-audit".equals(text(document, "", "AuditId"))
-                || !"fixture-service".equals(text(document, "", "ServiceUserMUID"))) {
+                || !"TEST0001".equals(text(document, "", "ServiceUserMUID"))) {
             throw new IOException("Synthetic EBS/IDP headers do not match the fixture contract");
         }
         Element body = (Element) document.getElementsByTagNameNS(SOAP, "Body").item(0);
@@ -289,14 +279,14 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             if (node instanceof Element element) { operation = element; break; }
         }
         if (operation == null) throw new IOException("Synthetic EBS request has no operation");
-        return new Request(operation.getLocalName(), multipart, binaries, Set.copyOf(signed));
+        EbsFixtureContracts.validateRequest(operation, new LinkedHashMap<>(binaries));
+        return new Request(operation.getLocalName(), multipart, List.copyOf(binaries.values()), Set.copyOf(signed));
     }
 
     private Wire response(String operation, Mode responseMode) throws Exception {
         Document doc = parse(("<s:Envelope xmlns:s='" + SOAP + "'><s:Header/><s:Body/></s:Envelope>")
                 .getBytes(StandardCharsets.UTF_8));
         Element body = (Element) doc.getElementsByTagNameNS(SOAP, "Body").item(0);
-        Object value;
         Map<String, Attachment> attachments = new LinkedHashMap<>();
         List<byte[]> payloads = responseMode == Mode.MULTIPLE_DOWNLOAD_FILES
                 ? List.of(PAYLOAD, SECOND_PAYLOAD) : List.of(PAYLOAD);
@@ -305,29 +295,12 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             Element code = doc.createElementNS(null, "faultcode"); code.setTextContent("s:Server");
             Element description = doc.createElementNS(null, "faultstring"); description.setTextContent("synthetic service fault");
             fault.appendChild(code); fault.appendChild(description); body.appendChild(fault);
-            value = null;
-        } else if (operation.equals("validate")) {
-            HcvResults result = new HcvResults(); result.setAuditUID(AUDIT);
-            ValidateResponse response = new ValidateResponse(); response.setResults(result);
-            value = new ca.ontario.health.hcv.ObjectFactory().createValidateResponse(response);
-        } else if (operation.equals("upload")) {
-            ResourceResult result = new ResourceResult(); result.setAuditID(AUDIT);
-            ResponseResult resource = new ResponseResult(); resource.setResourceID(BigInteger.ONE);
-            CommonResult common = new CommonResult(); common.setCode("SUCCESS"); common.setMsg("synthetic");
-            resource.setResult(common); result.getResponse().add(resource);
-            UploadResponse response = new UploadResponse(); response.setReturn(result);
-            value = new ca.ontario.health.edt.ObjectFactory().createUploadResponse(response);
-        } else if (operation.equals("download")) {
-            DownloadResult result = new DownloadResult(); result.setAuditID(AUDIT);
-            for (int i = 0; i < payloads.size(); i++) {
-                DownloadData data = new DownloadData(); data.setResourceID(BigInteger.valueOf(i + 1L));
-                data.setResourceType("fixture"); data.setDescription("synthetic"); data.setContent(payloads.get(i));
-                result.getData().add(data);
+            if (responseMode == Mode.DECLARED_FAULT) {
+                EbsFixtureContracts.declaredFault(binding, fault, operation);
             }
-            DownloadResponse response = new DownloadResponse(); response.setReturn(result);
-            value = new ca.ontario.health.edt.ObjectFactory().createDownloadResponse(response);
-        } else throw new IOException("Unexpected synthetic EBS operation");
-        if (value != null) binding.createMarshaller().marshal(value, body);
+        } else {
+            EbsFixtureContracts.respond(binding, body, operation, payloads);
+        }
         if (operation.equals("download")) {
             for (int i = 0; i < payloads.size(); i++) {
                 Element content;
@@ -411,7 +384,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     }
 
     private static boolean isSoapFault(Mode mode) {
-        return mode == Mode.SOAP_FAULT || mode == Mode.ENCRYPTED_SOAP_FAULT;
+        return mode == Mode.SOAP_FAULT || mode == Mode.ENCRYPTED_SOAP_FAULT || mode == Mode.DECLARED_FAULT;
     }
 
     private static final class Attachments implements CallbackHandler {
@@ -488,7 +461,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         factory.init(store, PASSWORD.toCharArray()); return factory.getKeyManagers();
     }
 
-    private static Document parse(byte[] bytes) throws Exception {
+    static Document parse(byte[] bytes) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
         factory.setNamespaceAware(true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);

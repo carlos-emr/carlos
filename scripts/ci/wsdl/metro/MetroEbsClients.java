@@ -6,7 +6,6 @@ import ca.ontario.health.edt.EDTService;
 import ca.ontario.health.edt.UploadData;
 import ca.ontario.health.hcv.HCValidation;
 import ca.ontario.health.hcv.HCValidationService;
-import ca.ontario.health.hcv.Requests;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.WebServiceException;
@@ -27,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 public final class MetroEbsClients {
 
     public static void verify(EDTService edtService, HCValidationService hcvService) throws Exception {
+        EbsOperationChecks.rejectMalformedXml();
         var dir = Files.createTempDirectory("metro-ebs");
         var keys = EbsHttpsTestFixture.createKeys(dir);
         try (var peer = new EbsHttpsTestFixture(keys, true)) {
@@ -42,12 +42,14 @@ public final class MetroEbsClients {
             context.put("attachment-directory", cache.toString());
             context.put("attachment-memory-threshold", 128);
             try {
-                assertThat(hcv.validate(new Requests(), "en").getAuditUID()).isEqualTo(AUDIT);
+                EbsOperationChecks.validation(hcv, peer);
+                EbsOperationChecks.validation(builder.build(hcvService, HCValidationService.HCValidationPort1,
+                        HCValidation.class, false), peer);
                 var upload = new UploadData();
                 upload.setContent(PAYLOAD);
                 upload.setDescription("synthetic");
                 upload.setResourceType("fixture");
-                assertThat(edt.upload(List.of(upload)).getAuditID()).isEqualTo(AUDIT);
+                EbsOperationChecks.receipt(edt.upload(List.of(upload)), ca.ontario.health.edt.ResourceStatus.UPLOADED);
                 var request = peer.requests.stream().filter(item -> "upload".equals(item.operation())).findFirst().orElseThrow();
                 assertThat(request.multipart()).isTrue();
                 assertThat(request.attachments()).hasSize(1);
@@ -55,7 +57,9 @@ public final class MetroEbsClients {
                 var download = edt.download(List.of(BigInteger.ONE));
                 assertThat(download.getAuditID()).isEqualTo(AUDIT);
                 assertThat(download.getData().getFirst().getContent()).containsExactly(PAYLOAD);
+                assertThat(download.getData().getFirst().getResult().getCode()).isEqualTo("IEDTS0001");
                 assertThat(peer.sentEncryptedAttachment).isTrue();
+                EbsOperationChecks.mailbox(edt, peer);
                 peer.mode = Mode.MULTIPLE_DOWNLOAD_FILES;
                 var multiple = edt.download(List.of(BigInteger.ONE, BigInteger.TWO));
                 assertThat(multiple.getData()).hasSize(2);
@@ -69,7 +73,7 @@ public final class MetroEbsClients {
                 }
                 for (Mode mode : List.of(Mode.SOAP_FAULT, Mode.ENCRYPTED_SOAP_FAULT)) {
                     peer.mode = mode;
-                    assertThatThrownBy(() -> hcv.validate(new Requests(), "en")).as(mode.name())
+                    assertThatThrownBy(() -> hcv.validate(EbsFixtureContracts.request(), "en")).as(mode.name())
                             .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
                             .hasMessageContaining("synthetic service fault");
                     assertThatThrownBy(() -> edt.download(List.of(BigInteger.ONE))).as(mode.name())
@@ -93,7 +97,7 @@ public final class MetroEbsClients {
                         .isInstanceOf(WebServiceException.class);
                 peer.mode = Mode.NORMAL;
                 assertThat(edt.download(List.of(BigInteger.ONE)).getData().getFirst().getContent()).containsExactly(PAYLOAD);
-                assertThat(peer.requests).hasSize(18);
+                assertThat(peer.requests).hasSize(28);
                 assertThat(cache).isEmptyDirectory();
                 peer.mode = Mode.PROGRESSING_BODY;
                 context.put(JAXWSProperties.REQUEST_TIMEOUT, 1000);
@@ -123,7 +127,7 @@ public final class MetroEbsClients {
                 } finally {
                     Files.deleteIfExists(unrelated);
                 }
-                assertThat(peer.requests).hasSize(27);
+                assertThat(peer.requests).hasSize(37);
                 assertThat(cache).isEmptyDirectory();
             } finally {
                 peer.assertHealthy();
@@ -134,7 +138,7 @@ public final class MetroEbsClients {
             Files.deleteIfExists(dir.resolve("attachments"));
             Files.deleteIfExists(dir);
         }
-        System.out.println("Snapshot port: Metro passed HCV, EDT MTOM, signed faults, five security rejections, timeouts, truncation, progressing and concurrent downloads with bounded caching");
+        System.out.println("Snapshot port: Metro passed both HCV ports, all 8 EDT operations, XSD checks, MTOM, typed and generic faults, five security rejections, timeouts, truncation, progressing and concurrent downloads with bounded caching");
     }
 
     private static EdtClientBuilderConfig configuration(EbsHttpsTestFixture peer) {
@@ -142,7 +146,7 @@ public final class MetroEbsClients {
         config.setServiceUrl(peer.address() + "/ebs");
         config.setConformanceKey("fixture-conformance");
         config.setAuditId("fixture-audit");
-        config.setServiceId("fixture-service");
+        config.setServiceId("TEST0001");
         config.setKeystoreUser("client");
         config.setKeystorePassword(PASSWORD);
         config.setUserNameTokenUser("synthetic-user");

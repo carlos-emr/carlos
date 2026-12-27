@@ -173,16 +173,20 @@ jobs:
           '
 
       - name: Compare SOAP contracts on relevant pull requests
+        id: soap-contracts
         if: github.event_name == 'pull_request'
         run: |
           # The first parent of the pull request merge commit is the base branch.
-          if git diff --quiet HEAD^1 HEAD -- pom.xml src/metro scripts/ci/wsdl \
-            src/main/resources/{spring_ws.xml,applicationContextREST.xml,wsdl} \
-            src/test/resources/wsdl src/main/webapp/WEB-INF/web.xml \
-            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/ebs,integration/olis/soap}; then
+          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json src/metro scripts/ci/wsdl \
+            .github/workflows/maven-project.yml archive/config/MCEDT-WSDL-SNAPSHOT \
+            src/main/resources/{spring_ws.xml,applicationContext.xml,applicationContextREST.xml,applicationContextOlis.xml,wsdl} \
+            src/test/resources/wsdl src/main/webapp/WEB-INF/web.xml src/main/java/ca/ontario/health \
+            src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java \
+            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/ebs,integration/mcedt,integration/mchcv,integration/olis/soap}; then
             echo "SOAP runtime and contract inputs unchanged"
             exit 0
           fi
+          echo "requested=true" >> "$GITHUB_OUTPUT"
           docker exec carlos-tomcat-dev bash -euc '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
             bash scripts/ci/wsdl/metro/run.sh
@@ -197,6 +201,19 @@ jobs:
         # before the post steps run.
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
+
+      - name: Preserve SOAP comparison summaries
+        if: always() && steps.soap-contracts.outputs.requested == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soap-contract-comparison
+          path: |
+            target/metro/comparison.*/libraries.txt
+            target/metro/comparison.*/*/cases.tsv
+            target/metro/comparison.*/*/comparison.tsv
+            target/metro/comparison.*/*/compatibility.tsv
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Preserve native XML compatibility evidence
         if: always()

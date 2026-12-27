@@ -18,11 +18,29 @@ class ComparisonTest(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         self.enterContext(patch.object(compare, "COUNTS", {"call": 1}))
+        self.enterContext(patch.object(compare, "COMPATIBILITY", {"http": 1}))
         self.enterContext(redirect_stdout(StringIO()))
         self.valid = {(side, "alive"): True for side in PROVIDERS}
         self.enterContext(patch.object(compare, "schema_results", return_value=self.valid))
         for provider in PROVIDERS:
             self.write(provider)
+            (self.root / provider / "compatibility.tsv").write_text(
+                "key\tgroup\tstatus\tprofile\tvary\tcontentType\n"
+                "login\thttp\t200\tpublished\tX-Carlos-XML-Profile\ttext/xml;charset=ISO-8859-1\n")
+            (self.root / provider / "login.body").write_bytes(b"<return>synthetic</return>")
+
+    def test_legacy_checks_require_same_charset_and_values(self):
+        self.assertTrue(compare.compare_compatibility(self.root, "trial"))
+        headers = self.root / "trial/compatibility.tsv"
+        original = headers.read_text()
+        headers.write_text(original.replace("ISO-8859-1", "UTF-8"))
+        self.assertFalse(compare.compare_compatibility(self.root, "trial"))
+        headers.write_text(original)
+        (self.root / "trial/login.body").write_bytes(b"<return/>")
+        self.assertFalse(compare.compare_compatibility(self.root, "trial"))
+        headers.write_text(original + original.splitlines(keepends=True)[1])
+        with self.assertRaisesRegex(ValueError, "Incomplete or repeated"):
+            compare.compare_compatibility(self.root, "trial")
 
     def write(self, provider, *, body=b'<s:body xmlns:s="urn:test"/>', status="200", group="call",
               dispatch="true", exact="true", profile="published", content="text/xml;charset=UTF-8"):

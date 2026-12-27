@@ -32,7 +32,7 @@ control="$stage/classes:target/test-classes:$web/classes:$web/lib/*:$(cat "$stag
 trial=$(python3 -B "$probe/classpath.py" "$web" "$stage")
 pkg=io.github.carlos_emr.carlos.webserv
 bash scripts/ci/wsdl/prepare-adapter.sh "$stage" "$control"
-javac -proc:none -cp "$control:$(cat "$stage/adapter.cp")" -d "$stage/classes" "$probe"/{WireProbe,CxfControl,LegacyClients}.java
+javac -proc:none -cp "$control:$(cat "$stage/adapter.cp")" -d "$stage/classes" "$probe"/{WireProbe,CompatibilityProbe,CxfControl,LegacyClients}.java
 mapfile -t runtime < <(find src/metro/java -name '*.java' -print | sort)
 javac -proc:none -cp "$trial" -d "$stage/classes" "${runtime[@]}" \
     "$probe"/{MetroProbe,MetroServer,FixtureTokenValidator,MetroIngressChecks,MetroProfileChecks,OntarioClients,MetroOlisFixture,MetroEbsClients}.java
@@ -47,6 +47,13 @@ run_probe() {
             tail -40 "$out/$name.log" >&2
             exit 1
         }
+    local replay
+    for replay in frozen live; do
+        if [[ $(grep -c "^Generated clients: $replay " "$out/$name.log") != 1 ]]; then
+            echo "Missing or duplicate $replay client replay for $name" >&2
+            exit 1
+        fi
+    done
 }
 run_probe control "$control" CxfControl
 run_probe trial "$trial" MetroProbe

@@ -8,6 +8,7 @@ import com.sun.xml.ws.api.server.Invoker;
 import com.sun.xml.ws.api.server.SDDocumentSource;
 import com.sun.xml.ws.api.server.WSEndpoint;
 import com.sun.xml.ws.api.server.WSWebServiceContext;
+import com.sun.xml.ws.transport.http.servlet.ServletAdapter;
 import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.servlet.ServletContext;
@@ -42,6 +43,8 @@ final class MetroEndpoints implements AutoCloseable {
         var paths = new HashSet<String>();
         var operations = new HashSet<String>();
         var adapters = new ServletAdapterList(context);
+        // Each list resolves WSDL port addresses independently. Both paths share one endpoint.
+        var trailingSlash = new ServletAdapterList(context);
         for (int i = 0; i < endpoints.getLength(); i++) {
             var endpoint = (Element) endpoints.item(i);
             String address = endpoint.getAttribute("address");
@@ -52,6 +55,8 @@ final class MetroEndpoints implements AutoCloseable {
             try {
                 var service = publish(endpoint, serviceClass(bean));
                 adapters.createAdapter(bean, "/ws" + address, service);
+                paths.add("/ws" + address + "/");
+                trailingSlash.createAdapter(bean, "/ws" + address + "/", service);
                 for (var method : service.getSEIModel().getJavaMethods()) {
                     if (!operations.add(address.substring(1) + "." + method.getOperationName())) {
                         throw new ServletException("Duplicate SOAP operation on " + address);
@@ -61,7 +66,9 @@ final class MetroEndpoints implements AutoCloseable {
                 throw new ServletException("Could not publish SOAP endpoint " + address, failure);
             }
         }
-        var registration = context.addServlet("metro", new MetroSoapServlet(adapters));
+        var mappings = new ArrayList<ServletAdapter>(adapters);
+        mappings.addAll(trailingSlash);
+        var registration = context.addServlet("metro", new MetroSoapServlet(mappings));
         if (registration == null || !registration.addMapping(paths.toArray(String[]::new)).isEmpty()) {
             throw new ServletException("Conflicting Metro servlet registration");
         }

@@ -13,29 +13,33 @@ import java.util.concurrent.TimeUnit;
 final class LegacyClients {
     static void verify(String authority, Queue<String> calls) throws Exception {
         String location = System.getProperty("metro.clients");
-        if (location == null) return;
+        if (location == null || location.isBlank()) throw new IllegalStateException("Missing -Dmetro.clients");
         Path work = Path.of(location);
         String cp = work.resolve("classes") + File.pathSeparator + Files.readString(work.resolve("runtime.cp")).strip();
         var java = Path.of(System.getProperty("java.home"), "bin", "java");
-        var child = new ProcessBuilder(java.toString(), "-Xmx512m", "-cp", cp, "ClientProbe", authority)
-                .inheritIO().start();
-        try {
-            if (!child.waitFor(3, TimeUnit.MINUTES) || child.exitValue() != 0) {
-                throw new IllegalStateException("Generated SOAP client checks failed or timed out");
-            }
-        } finally {
-            if (child.isAlive()) child.destroyForcibly();
-        }
         var fixtures = new Properties();
         try (var in = LegacyClients.class.getResourceAsStream("/wsdl/requests.properties")) {
             fixtures.load(in);
         }
         var expected = new java.util.ArrayList<>(fixtures.stringPropertyNames().stream().sorted().toList());
         expected.addAll(List.of("LoginService.login", "LoginService.login2"));
-        if (expected.size() != 78 || !expected.equals(List.copyOf(calls))) {
-            throw new IllegalStateException("Unexpected dispatch for generated SOAP clients: " + calls);
+        if (expected.size() != 78) throw new IllegalStateException("Incomplete client fixtures");
+        // A fresh JVM per pass rules out reusing client metadata cached during the first run.
+        for (String mode : List.of("frozen", "live")) {
+            var child = new ProcessBuilder(java.toString(), "-Xmx512m", "-cp", cp, "ClientProbe", authority, mode)
+                    .inheritIO().start();
+            try {
+                if (!child.waitFor(3, TimeUnit.MINUTES) || child.exitValue() != 0) {
+                    throw new IllegalStateException("Generated SOAP client checks failed or timed out for " + mode);
+                }
+            } finally {
+                if (child.isAlive()) child.destroyForcibly();
+            }
+            if (!expected.equals(List.copyOf(calls))) {
+                throw new IllegalStateException("Unexpected dispatch for " + mode + " clients: " + calls);
+            }
+            calls.clear();
+            System.out.println("Generated clients: " + mode + " WSDLs, 13 services, 76 operations and 2 typed login faults verified");
         }
-        calls.clear();
-        System.out.println("Generated clients: 13 services, 76 operations and 2 typed login faults verified");
     }
 }

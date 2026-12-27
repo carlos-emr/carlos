@@ -78,6 +78,8 @@ class PublishedSoapWireIntegrationTest {
     private final Tomcat tomcat = new Tomcat();
     private final Set<String> operations = new HashSet<>();
     private final ConcurrentLinkedQueue<String> invocations = new ConcurrentLinkedQueue<>();
+    // Optional synthetic responses for the independent HTTP comparison. Installed before Tomcat starts.
+    java.util.function.BiFunction<String, List<?>, Object> sample = (operation, arguments) -> null;
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final Map<String, String> observations = new TreeMap<>();
     private String authority;
@@ -119,7 +121,7 @@ class PublishedSoapWireIntegrationTest {
             Object value = switch (name) {
                 case "getMaxListReturnSize", "getServerTimeGmtOffset" -> 1;
                 case "isAlive" -> "alive";
-                default -> null;
+                default -> sample.apply(name, (List<?>) input);
             };
             return new MessageContentsList(value);
         };

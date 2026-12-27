@@ -42,7 +42,7 @@ final class WireProbe implements AutoCloseable {
         this.output = Files.createDirectories(output);
     }
 
-    void run(long started, Set<String> operations) throws Exception {
+    void run(long started, Set<String> operations, CompatibilityProbe samples) throws Exception {
         long ready = System.nanoTime();
         var requests = fixture("requests");
         if (operations.size() != 76 || !operations.equals(requests.stringPropertyNames())) {
@@ -83,6 +83,7 @@ final class WireProbe implements AutoCloseable {
         var heap = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
         System.out.printf("Observed startup %d ms, 76 sequential calls %d ms, used heap after replay %d MiB%n",
                 (ready - started) / 1_000_000, (callsEnded - callsStarted) / 1_000_000, heap.getUsed() / 1_048_576);
+        samples.run(authority, client, calls, output);
         LegacyClients.verify(authority, calls);
     }
 
@@ -129,11 +130,11 @@ final class WireProbe implements AutoCloseable {
         return values.isEmpty() ? "-" : String.join(",", values);
     }
 
-    private static String operation(String method, String args) {
+    static String operation(String method, String args) {
         return "<c:" + method + " xmlns:c=\"" + NS + "\">" + args + "</c:" + method + ">";
     }
 
-    private static String envelope(String body, String password) {
+    static String envelope(String body, String password) {
         String header = password == null ? "" : "<s:Header><w:Security xmlns:w=\"" + WSS4JConstants.WSSE_NS + "\">"
                 + "<w:UsernameToken><w:Username>42</w:Username><w:Password Type=\"" + WSS4JConstants.PASSWORD_TEXT + "\">"
                 + password + "</w:Password></w:UsernameToken></w:Security></s:Header>";

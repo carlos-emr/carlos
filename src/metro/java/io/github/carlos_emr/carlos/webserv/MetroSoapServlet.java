@@ -3,7 +3,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import com.ctc.wstx.api.WstxInputProperties;
 import com.ctc.wstx.stax.WstxInputFactory;
-import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
+import com.sun.xml.ws.transport.http.servlet.ServletAdapter;
 import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -34,14 +34,14 @@ import java.util.TreeMap;
 
 /** Synchronous Metro transport with the existing CARLOS ingress, profile and paging policies. */
 final class MetroSoapServlet extends HttpServlet {
-    private final ServletAdapterList adapters;
+    private final List<ServletAdapter> adapters;
     private final SoapEndpointSwitchInInterceptor endpoints = new SoapEndpointSwitchInInterceptor();
     private final SoapRequestGuardInInterceptor guard = new SoapRequestGuardInInterceptor();
     private final LoopbackOnlyInInterceptor loopback = new LoopbackOnlyInInterceptor();
     private final XmlProfileInInterceptor profiles = new XmlProfileInInterceptor();
     private WSServletDelegate delegate;
 
-    MetroSoapServlet(ServletAdapterList adapters) {
+    MetroSoapServlet(List<ServletAdapter> adapters) {
         this.adapters = adapters;
     }
 
@@ -73,16 +73,17 @@ final class MetroSoapServlet extends HttpServlet {
         try {
             profiles.handleMessage(input);
             endpoints.handleMessage(input);
-            if ("/ws/SystemInfoService".equals(request.getServletPath())) loopback.handleMessage(input);
+            if ("/ws/SystemInfoService".equals(request.getServletPath())
+                    || "/ws/SystemInfoService/".equals(request.getServletPath())) loopback.handleMessage(input);
             if (metadata) {
-                delegate.doGet(request, response, getServletContext());
+                delegate.doGet(metadataRequest(request), response, getServletContext());
                 return;
             }
             input.setContent(InputStream.class, request.getInputStream());
             guard.handleMessage(input);
             // Check parser limits before Metro or WSS4J can materialize a message.
             byte[] bytes = input.getContent(InputStream.class).readAllBytes();
-            checkEnvelope(bytes);
+            checkEnvelope(bytes, request.getCharacterEncoding());
             responseHeaders(input);
             SoapRequestContext.bind(input).call(() -> {
                 delegate.doPost(replay(request, bytes), response, getServletContext());
@@ -124,7 +125,23 @@ final class MetroSoapServlet extends HttpServlet {
         }
     }
 
-    private static void checkEnvelope(byte[] bytes) throws XMLStreamException {
+    // Metro recognizes only the literal query "wsdl" or "WSDL". CXF also reads an empty
+    // case-insensitive wsdl parameter alongside unrelated query parameters.
+    private static HttpServletRequest metadataRequest(HttpServletRequest request) {
+        String query = request.getQueryString();
+        if (query != null && !query.equals("wsdl")) {
+            for (String parameter : query.split("&")) {
+                if ("wsdl".equalsIgnoreCase(parameter) || "wsdl=".equalsIgnoreCase(parameter)) {
+                    return new HttpServletRequestWrapper(request) {
+                        @Override public String getQueryString() { return "wsdl"; }
+                    };
+                }
+            }
+        }
+        return request;
+    }
+
+    private static void checkEnvelope(byte[] bytes, String charset) throws XMLStreamException {
         var factory = new WstxInputFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
@@ -135,7 +152,10 @@ final class MetroSoapServlet extends HttpServlet {
         factory.setProperty(WstxInputProperties.P_MAX_ATTRIBUTE_SIZE, 65536);
         factory.setProperty(WstxInputProperties.P_MAX_TEXT_LENGTH, 67108864);
         factory.setProperty(WstxInputProperties.P_MAX_CHARACTERS, 67108864);
-        var reader = factory.createXMLStreamReader(new ByteArrayInputStream(bytes));
+        // Use the same HTTP encoding as Metro, falling back to the XML declaration or BOM.
+        var input = new ByteArrayInputStream(bytes);
+        var reader = charset == null ? factory.createXMLStreamReader(input)
+                : factory.createXMLStreamReader(input, charset);
         try {
             while (reader.hasNext()) {
                 if (reader.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");

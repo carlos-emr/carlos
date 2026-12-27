@@ -11,6 +11,8 @@ import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 
 import javax.xml.namespace.QName;
 import java.lang.reflect.Method;
+import java.net.URI;
+import java.net.URL;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -37,16 +39,32 @@ public final class ClientProbe {
     }
 
     public static void main(String[] args) throws Exception {
-        if (!args[0].matches("http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}")) throw new IllegalArgumentException("Loopback only");
+        if (args.length != 2 || !args[0].matches("http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}")) throw new IllegalArgumentException("Loopback only");
+        boolean live = switch (args[1]) {
+            case "frozen" -> false;
+            case "live" -> true;
+            default -> throw new IllegalArgumentException("Expected frozen or live client mode");
+        };
         var calls = new TreeMap<String, Call>();
         LoginWs login = null;
         for (String name : List.of("Allergy", "Booking", "Demographic", "Document", "LabUpload", "Login",
                 "Measurement", "Prescription", "Prevention", "Program", "Provider", "Schedule", "SystemInfo")) {
             String stub = "clients." + name.toLowerCase(Locale.ROOT) + "." + name + "Ws";
-            Object service = Class.forName(stub + "Service").getConstructor().newInstance();
+            String endpoint = args[0] + "/carlos/ws/" + name + "Service";
+            var serviceClass = Class.forName(stub + "Service");
+            Object service = live
+                    ? serviceClass.getConstructor(URL.class).newInstance(URI.create(endpoint + "?wsdl").toURL())
+                    : serviceClass.getConstructor().newInstance();
             Object port = service.getClass().getMethod("get" + name + "WsPort").invoke(service);
             var binding = (BindingProvider) port;
-            binding.getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, args[0] + "/carlos/ws/" + name + "Service");
+            if (live) {
+                // A consumer resolving the server's metadata must be able to use its advertised address.
+                if (!endpoint.equals(binding.getRequestContext().get(BindingProvider.ENDPOINT_ADDRESS_PROPERTY))) {
+                    throw new AssertionError("Wrong endpoint in live WSDL for " + name);
+                }
+            } else {
+                binding.getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint);
+            }
             if (port instanceof LoginWs client) login = client;
             else if (!name.equals("SystemInfo")) binding.getBinding().setHandlerChain(List.of(new Token()));
             for (Method method : Class.forName(stub).getDeclaredMethods()) {

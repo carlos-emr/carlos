@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServiceFaults.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 57.142857142857146,
+    "branches": 66.66666666666667,
+    "executableLines": 9,
+    "sourceBlob": "32d7eb389c6c71aa673c950769a10ddbea9c5aaf"
+  },
+  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
+}

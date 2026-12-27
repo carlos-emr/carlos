@@ -35,11 +35,20 @@ final class MetroIngressChecks {
             req.addHeader(XmlWireProfile.HEADER, "published");
         });
         reject(403, "Server", req -> req.setRemoteAddr("192.0.2.42"));
+        reject(403, "Server", req -> {
+            req.setServletPath("/ws/SystemInfoService/");
+            req.setRemoteAddr("192.0.2.42");
+        });
         var settings = mock(CarlosProperties.class);
         when(settings.getProperty(SoapEndpointSwitchInInterceptor.DISABLED_ENDPOINTS)).thenReturn("SystemInfoService");
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(settings);
             reject(404, "Server", req -> req.setMethod("GET"));
+            reject(404, "Server", req -> {
+                req.setMethod("GET");
+                req.setServletPath("/ws/SystemInfoService/");
+                req.setQueryString("Wsdl");
+            });
             reject(404, "Server", req -> req.setMethod("POST"));
         }
         var request = new MockHttpServletRequest();

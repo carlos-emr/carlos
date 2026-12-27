@@ -76,7 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Timeout(30)
 class EdtClientBuilderTransportUnitTest {
     private static final List<BigInteger> RESOURCE_IDS = List.of(BigInteger.ONE);
-    private final Requests hcvRequest = new Requests();
+    private final Requests hcvRequest = EbsFixtureContracts.request();
     @TempDir static Path keyDirectory;
     @TempDir Path temporaryDirectory;
     private static EbsHttpsTestFixture.Keys keys;
@@ -114,11 +114,16 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldRejectInvalidOntarioPayloads_againstArchivedSchemas() throws Exception {
+        EbsOperationChecks.rejectMalformedXml();
+    }
+
+    @Test
     void shouldValidateHcv_withSignedEncryptedSoap() throws Exception {
         HCValidation client = client(HCValidation.class);
-        assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+        EbsOperationChecks.validation(client, peer);
         peer.assertHealthy();
-        assertThat(peer.requests).hasSize(1);
+        assertThat(peer.requests).hasSize(2);
     }
 
     @Test
@@ -128,7 +133,7 @@ class EdtClientBuilderTransportUnitTest {
         upload.setContent(EbsHttpsTestFixture.PAYLOAD);
         upload.setDescription("synthetic");
         upload.setResourceType("fixture");
-        assertThat(client.upload(List.of(upload)).getAuditID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+        EbsOperationChecks.receipt(client.upload(List.of(upload)), ca.ontario.health.edt.ResourceStatus.UPLOADED);
         assertReplaysReleased();
         EbsHttpsTestFixture.Request request = peer.requests.element();
         assertThat(request.multipart()).isTrue();
@@ -138,7 +143,9 @@ class EdtClientBuilderTransportUnitTest {
         assertThat(result.getAuditID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         assertThat(result.getData()).hasSize(1);
         assertThat(result.getData().getFirst().getContent()).containsExactly(EbsHttpsTestFixture.PAYLOAD);
+        assertThat(result.getData().getFirst().getResult().getCode()).isEqualTo("IEDTS0001");
         assertThat(peer.sentEncryptedAttachment).isTrue();
+        EbsOperationChecks.mailbox(client, peer);
         peer.assertHealthy();
         assertReplaysReleased();
         assertThat(temporaryDirectory).as("response attachment caches are released").isEmptyDirectory();
@@ -410,7 +417,7 @@ class EdtClientBuilderTransportUnitTest {
         config.setServiceUrl(peer.address() + "/ebs");
         config.setConformanceKey("fixture-conformance");
         config.setAuditId("fixture-audit");
-        config.setServiceId("fixture-service");
+        config.setServiceId("TEST0001");
         config.setKeystoreUser("client");
         config.setKeystorePassword(EbsHttpsTestFixture.PASSWORD);
         config.setUserNameTokenUser("synthetic-user");

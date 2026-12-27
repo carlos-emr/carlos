@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 245,
-    "lines": 31.43,
-    "instructions": 28.24,
-    "branches": 5.43,
-    "sourceBlob": "a1c1c016183718bd288faf81ba1cc388dcb7bb08"
+    "lines": 67.88617886178862,
+    "instructions": 68.64014801110083,
+    "branches": 40.21739130434783,
+    "executableLines": 246,
+    "sourceBlob": "66979aaf3430ec67e808d2f8307599ec71d5e0ce"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
 }

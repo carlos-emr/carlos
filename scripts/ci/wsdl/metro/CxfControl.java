@@ -21,11 +21,13 @@ public final class CxfControl {
             throw new IllegalStateException("Unexpected WSDL provider " + factory);
         }
         var server = new PublishedSoapWireIntegrationTest();
+        var samples = new CompatibilityProbe();
+        server.sample = samples::reply;
         try {
             server.start(Files.createTempDirectory("cxf"));
             try (var probe = new WireProbe((String) ReflectionTestUtils.getField(server, "authority"),
                     (Queue<String>) ReflectionTestUtils.getField(server, "invocations"), Path.of(args[0]))) {
-                probe.run(started, (Set<String>) ReflectionTestUtils.getField(server, "operations"));
+                probe.run(started, (Set<String>) ReflectionTestUtils.getField(server, "operations"), samples);
             }
             if (easy && (EasyWsdlFactory.loaded.size() != 13 || !EasyWsdlFactory.written.equals(EasyWsdlFactory.loaded))) {
                 throw new IllegalStateException("Adapter did not read and write all 13 WSDLs");

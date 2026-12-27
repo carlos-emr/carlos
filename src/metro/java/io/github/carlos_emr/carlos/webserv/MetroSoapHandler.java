@@ -39,6 +39,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     private static final String WSDL = "http://schemas.xmlsoap.org/wsdl/";
     private final Schema schema;
     private final String namespace;
+    private final String portName;
     private final Set<String> operations = new HashSet<>();
     private final Authentication authentication;
 
@@ -87,7 +88,9 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         var types = wsdl.getElementsByTagNameNS(XMLConstants.W3C_XML_SCHEMA_NS_URI, "schema");
         var ports = wsdl.getElementsByTagNameNS(WSDL, "portType");
         if (types.getLength() != 1 || ports.getLength() != 1) throw new IllegalArgumentException("Unexpected WSDL");
-        var names = ((Element) ports.item(0)).getElementsByTagNameNS(WSDL, "operation");
+        var port = (Element) ports.item(0);
+        portName = port.getAttribute("name");
+        var names = port.getElementsByTagNameNS(WSDL, "operation");
         for (int i = 0; i < names.getLength(); i++) operations.add(((Element) names.item(i)).getAttribute("name"));
         if (operations.isEmpty()) throw new IllegalArgumentException("No operations");
         var factory = SchemaFactory.newDefaultInstance();
@@ -116,7 +119,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
                 var body = context.getMessage().getSOAPBody();
                 var payload = firstElement(body);
                 if (payload == null || hasSibling(payload)) throw SoapServiceFaults.client("Expected one SOAP operation");
-                validate(payload);
+                validate(context, payload);
             }
             return true;
         } catch (SOAPException | XMLStreamException | IOException failure) {
@@ -130,7 +133,21 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         if (header != null && !header.hasChildNodes() && !header.hasAttributes()) header.detachNode();
     }
 
-    private void validate(Element input) throws IOException {
+    /** The published SOAP 1.1 bindings have empty actions. CXF also accepts the default WS-A input URI. */
+    private void checkAction(SOAPMessageContext context, String operation) {
+        var request = (HttpServletRequest) context.get(MessageContext.SERVLET_REQUEST);
+        String action = request.getHeader("SOAPAction");
+        if (action == null) return;
+        if (action.length() >= 2 && ((action.startsWith("\"") && action.endsWith("\""))
+                || (action.startsWith("'") && action.endsWith("'")))) {
+            action = action.substring(1, action.length() - 1);
+        }
+        String expected = namespace + portName + "/" + operation;
+        if (action.isEmpty() || action.equals(expected) || action.equals(expected + "Request")) return;
+        throw SoapServiceFaults.server("The given SOAPAction " + action + " does not match an operation.");
+    }
+
+    private void validate(SOAPMessageContext context, Element input) throws IOException {
         var actual = new QName(input.getNamespaceURI(), input.getLocalName());
         var expected = new QName(namespace, actual.getLocalPart());
         if (!operations.contains(actual.getLocalPart())) {
@@ -140,17 +157,28 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         if (!actual.equals(expected)) {
             throw SoapServiceFaults.client("Unexpected wrapper element " + actual + " found.   Expected " + expected + ".");
         }
+        checkAction(context, actual.getLocalPart());
         try {
             schema.newValidator().validate(new DOMSource(input));
         } catch (SAXException invalid) {
-            // Match the JAXB integer conversion fault without reporting arbitrary parser diagnostics.
-            var error = invalid.getMessage();
-            var number = java.util.regex.Pattern.compile(
-                    "cvc-datatype-valid\\.1\\.2\\.1: '([^'\\r\\n]{1,64})' is not a valid value for '(?:integer|int|long)'\\.")
-                    .matcher(error == null ? "" : error);
-            if (number.matches()) throw SoapServiceFaults.client("Unmarshalling Error: Not a number: " + number.group(1) + " ");
-            throw SoapServiceFaults.client("Invalid SOAP request");
+            Element compatible = MetroLegacyInputs.forValidation(input);
+            if (compatible == null) throw validationFault(invalid);
+            try {
+                schema.newValidator().validate(new DOMSource(compatible));
+            } catch (SAXException malformed) {
+                throw validationFault(malformed);
+            }
         }
+    }
+
+    private static RuntimeException validationFault(SAXException invalid) {
+        // Match the JAXB integer conversion fault without reporting arbitrary parser diagnostics.
+        var error = invalid.getMessage();
+        var number = java.util.regex.Pattern.compile(
+                "cvc-datatype-valid\\.1\\.2\\.1: '([^'\\r\\n]{1,64})' is not a valid value for '(?:integer|int|long)'\\.")
+                .matcher(error == null ? "" : error);
+        if (number.matches()) return SoapServiceFaults.client("Unmarshalling Error: Not a number: " + number.group(1) + " ");
+        return SoapServiceFaults.client("Invalid SOAP request");
     }
 
     static void reorder(Element payload, XmlWireProfile profile) throws XMLStreamException {

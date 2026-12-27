@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentWs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 44,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b3d20a970f665069e849131150e778f45cb46d4b"
+    "executableLines": 35,
+    "sourceBlob": "4ff127ee2050fefed5da4a55e8251773b1e112c6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
 }
