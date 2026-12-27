@@ -898,17 +898,19 @@ public class EReferralDirectMessagingService {
 
         String previousStatus = entity.workflowStatus();
         entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
-        // A later status notification need not repeat the extension, and may still
-        // carry the original eConsult code even after conversion to an in-person visit.
-        if (!entity.isInPersonVisitRequired() && task.hasCode() && task.getCode().hasCoding()) {
+        boolean wasRequired = entity.isInPersonVisitRequired();
+        Extension visit = task.getExtensionByUrl(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL);
+        if (visit != null && visit.getValue() instanceof BooleanType flag && flag.hasValue()) {
+            entity.setInPersonVisitRequired(flag.booleanValue());
+        }
+        // A continuing visit can carry the original eConsult code. Once explicitly
+        // cleared, the incoming workflow applies immediately, including on completion.
+        boolean continuingVisit = wasRequired && entity.isInPersonVisitRequired();
+        if (!continuingVisit && task.hasCode() && task.getCode().hasCoding()) {
             String codeVal = task.getCode().getCodingFirstRep().getCode();
             if (codeVal != null && codeVal.toLowerCase(Locale.ROOT).contains("econsult")) {
                 entity.setWorkflowKind(EReferralRequest.WORKFLOW_ECONSULT);
             }
-        }
-        Extension visit = task.getExtensionByUrl(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL);
-        if (visit != null && visit.getValue() instanceof BooleanType flag && flag.hasValue()) {
-            entity.setInPersonVisitRequired(flag.booleanValue());
         }
         boolean convertedFromEconsult = entity.isInPersonVisitRequired()
                 && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind());
@@ -1849,10 +1851,12 @@ public class EReferralDirectMessagingService {
         if (taskStatus == null) {
             return currentStatus;
         }
+        // Finishing the eConsult neither completes nor resumes the outstanding referral.
+        if (taskStatus == Task.TaskStatus.COMPLETED && needToBeSeen) {
+            return "on-hold".equalsIgnoreCase(currentStatus) ? "on-hold" : "active";
+        }
         return switch (taskStatus) {
-            // The conversion may already have occurred on an earlier Task update.
-            // A completed Task that still requests an in-person visit needs an open referral.
-            case COMPLETED -> needToBeSeen ? "active" : "completed";
+            case COMPLETED -> "completed";
             // Never mark ServiceRequest status="revoked" via Task.status=cancelled; revocation
             // requires revoke-service-request (ServiceRequest.d) and mandatory atomic PHI erasure.
             case CANCELLED -> currentStatus != null && !currentStatus.isBlank() ? currentStatus : "on-hold";

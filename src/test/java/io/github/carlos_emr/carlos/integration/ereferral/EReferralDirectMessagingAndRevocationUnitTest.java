@@ -663,9 +663,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(msgLogStore).containsKey("mh-child");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRetainVisitRequestUntilExplicitlyCleared_whenCompletionArrivesSeparately(boolean clear) {
+    private EReferralRequest acceptEconsultWithVisit() {
         EReferralRequest request = addEconsult();
         Bundle accepted = EReferralMessageBundleBuilder.buildTaskBundle(
                 EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-accepted", null,
@@ -673,22 +671,59 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 "fake-sr", Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_ECONSULT, null, true);
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(accepted), "fake-client", "999998", 1001, "corr-accepted");
+        assertThat(request.isInPersonVisitRequired()).isTrue();
+        assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+        return request;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreservePartnerHold_whenCompletedEconsultStillNeedsVisit(boolean underReview) {
+        EReferralRequest request = acceptEconsultWithVisit();
+        if (underReview) {
+            submit(correction(new Reference("Patient/1001"), null));
+        }
+        updateServiceRequest(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        assertThat(request.workflowStatus()).isEqualTo("on-hold");
+
+        completeEconsult(false); // the builder omits the optional extension
+        assertThat(request.getTaskStatus()).isEqualTo("completed");
+        assertThat(request.isInPersonVisitRequired()).isTrue();
+        assertThat(request.getStatus()).isEqualTo(underReview ? "data-correction-pending" : "on-hold");
+        assertThat(request.workflowStatus()).isEqualTo("on-hold");
+
+        updateServiceRequest(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        assertThat(request.workflowStatus()).isEqualTo("active");
+        assertThat(request.awaitsCorrection()).isEqualTo(underReview);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, COMPLETED", "true, COMPLETED", "true, INPROGRESS"})
+    void shouldRetainVisitRequestUntilExplicitlyCleared_whenTaskChanges(boolean clear, Task.TaskStatus status) {
+        EReferralRequest request = acceptEconsultWithVisit();
         Bundle completion = EReferralMessageBundleBuilder.buildTaskBundle(
                 EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-completion", null,
                 "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
-                "fake-sr", Task.TaskStatus.COMPLETED, EReferralRequest.WORKFLOW_ECONSULT, null, false);
+                "fake-sr", status, EReferralRequest.WORKFLOW_ECONSULT, null, false);
         Task task = (Task) completion.getEntry().get(1).getResource();
         if (clear) {
             task.addExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(false));
         }
         var result = messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(completion), "fake-client", "999998", 1001, "corr-completion");
-        assertThat(request.getTaskStatus()).isEqualTo("completed");
-        assertThat(request.getStatus()).isEqualTo(clear ? "completed" : "active");
+        assertThat(request.getTaskStatus()).isEqualTo(status.toCode());
+        boolean closed = clear && status == Task.TaskStatus.COMPLETED;
+        assertThat(request.getStatus()).isEqualTo(closed ? "completed" : "active");
+        assertThat(request.getWorkflowKind()).isEqualTo(clear
+                ? EReferralRequest.WORKFLOW_ECONSULT : EReferralRequest.WORKFLOW_EREFERRAL);
         Task projected = FhirR4RestResourceMapper.toFhirTask(request);
-        assertThat(projected.hasExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL)).isEqualTo(!clear);
+        Task acknowledged = (Task) EReferralMessageBundleBuilder.parseBundle(result.responseJson())
+                .getEntry().get(1).getResource();
+        for (Task response : List.of(projected, acknowledged)) {
+            assertThat(response.getCode().getCodingFirstRep().getCode()).isEqualTo(clear ? "eConsult" : "eReferral");
+            assertThat(response.hasExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL)).isEqualTo(!clear);
+        }
         if (!clear) {
-            assertThat(request.getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
             assertThat(result.responseJson()).contains(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL);
             messagingService.processInboundMessage(
                     EReferralMessageBundleBuilder.encode(childMessage("Appointment", "Patient/1001")),
@@ -699,13 +734,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     @Test
     void shouldAcknowledgeStoredTaskAndVisit_withoutReapplyingRetriedCompletion() {
-        EReferralRequest request = addEconsult();
-        Bundle accepted = EReferralMessageBundleBuilder.buildTaskBundle(
-                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-accepted", null,
-                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
-                "fake-sr", Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_ECONSULT, null, true);
-        messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(accepted), "fake-client", "999998", 1001, "corr-accepted");
+        EReferralRequest request = acceptEconsultWithVisit();
         String completion = EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildTaskBundle(
                 EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-done", null,
                 "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
