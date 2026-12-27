@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7e06bb35206f524a17cd6d516b917c697f40f1fd",
+  "comparisonSha256": "689afbb7e8f542dcd578368f11a731d4af8d080b6d791e5afe2974180b2a68ee",
+  "baselineCommit": "09464ca05b6fd37be84641cc3819d22f5b36e272",
+  "baselineSourceTree": "7e06bb35206f524a17cd6d516b917c697f40f1fd",
+  "baselineReportSha256": "645b39e9983e6659c6e34c5696669ae6df0593c1fcd6ba31e97d7d151c6fdc6c",
+  "baselineLane": "Focused JaCoCo run of 18 SOAP, Metro, Ontario EBS, OLIS, and packaging test suites (187 tests, 0 failures) after excluding org.glassfish.ha:ha-api and switching MetroSoapServlet to HttpAdapter/MetroServletConnection.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "executableLines": 101,
+      "lines": 96.03960396039604,
+      "instructions": 95.58303886925795,
+      "branches": 87.5,
+      "sourceBlob": "777975c9e447ba7b7a53538c2170d12fe599ba68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroServletConnection.java": {
+      "executableLines": 100,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.0,
+      "sourceBlob": "aa97c5328719c30a13c3b4dadf8a441b6194f2a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 152,
+      "lines": 96.05263157894737,
+      "instructions": 96.10194902548726,
+      "branches": 87.5,
+      "sourceBlob": "fa4eac7f62f74aa101fca0e88979f1fe97622136"
+    }
+  }
+}
