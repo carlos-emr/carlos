@@ -3256,7 +3256,8 @@
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java"
+        "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
       "tests": [
@@ -3267,7 +3268,10 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummaryUnitTest.java"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -4360,7 +4364,8 @@
     "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged.",
     "PR #7368 reviewed immunization type selection after OSCAR catalogue import. The shared catalogue and alias rules participate in the import fingerprint. A CVC preference replaces a configured Health Canada type only through its matching vaccine. Native type overrides and retained source fields are unchanged. For callers supplying just one DAO, configured injections remain available without a catalogue and unambiguous generics remain available without clinic mappings. A generic picklist entry cannot overwrite a retained configured name when multiple names match a preferred SNOMED ID. Agreeing clinic aliases count as one mapping with the exact name preferred. A retired picklist cannot replace the current prevention type. When an unconfigured generic name has missing or conflicting codes, the chart and printout retain that name for historical lookup and flag the match for verification. The name cannot select a vaccine for a new dose or prove a generic fallback on re-export. When several names share one code, classic sets read the history for each name once. Disagreement between current and retired mappings on the code or preference keeps affected generic names available for historical review and prevents automatic selection. All generic labels of one uniquely configured code use that type for new chart entries. A reminder can count a historical generic dose under that type only when its saved label and code agree. Existing records and exact historical generic exports keep their recorded type.",
     "Removing the unused findNewDrugsSinceDemoKey query from DrugDaoImpl leaves readCdsExportDrugReferenceInputs and its CDS medication field mappings unchanged.",
-    "Reviewed the JDOM2 removal (#5482). CdsImmunizationPersister reads the clinic's prevention configuration with XmlUtils.createSecureXmlTreeParser() instead of the JDOM builder: a DTD or external entity is still refused, and a read or parse failure still raises IMMUNIZATION_PREVENTION_CONFIG_UNAVAILABLE. CdsRulesetFingerprint adds the CARLOS XML tree classes to its native class list. Immunization and phone field mappings, conversions and the CDS wire contract are unchanged."
+    "Reviewed the JDOM2 removal (#5482). CdsImmunizationPersister reads the clinic's prevention configuration with XmlUtils.createSecureXmlTreeParser() instead of the JDOM builder: a DTD or external entity is still refused, and a read or parse failure still raises IMMUNIZATION_PREVENTION_CONFIG_UNAVAILABLE. CdsRulesetFingerprint adds the CARLOS XML tree classes to its native class list. Immunization and phone field mappings, conversions and the CDS wire contract are unchanged.",
+    "Reviewed the prescribing changes for #7479. RxPrescriptionData and RxSummary now use UniqueMedicationList.isActive. Imported drugs still require CURRENT and an unarchived row. Only native courses use the new undated and inclusive end-date rules. The REST summary still checks legacy compatibility before filtering. RxManagerImpl drops blank medication lines. RxWriteScript2Action refuses retired editor writes and reads earlier receipts without changing the prescription. The dose, pharmacy instructions, supply, timing and original source fields retain their existing mappings."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4495,10 +4500,11 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "d4aad0610c69015ccb3f76eeedccf196613cd68fe172e782bc4389d6d8d329a6",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "ff8a64c6ed7197f3d1b756dada0ba049a751ccff5cd13ae31f45c6ef6fef11f7",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
-    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "16def77ade4cca2de1c450891e612d81ee7363a4b609af85530c234effc944a2",
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "697cf3a0ba12dd7cd8d316fa4ee06e1895a764c7ca4643086c4a85b58388d3c2",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d85c5a895e010b869f08bb73590c4ebdccbb9a407ce07c7cc22f0caa53237768",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "b6bbc8f99c8411f4f4f304e1ba1ff156bcbc86bb906d30754e18aa6e1ada4090",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "415db1f2ea258b531af29a7af4ca0638cd8e42cc7cce027aa955abf697b74831",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "4337761e66d12f208f1cba3dccf8e40aeb81e899336300de6e30b67f086ab1fe",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "f7d7d9be2a1cff07e40059378de756d10e8a2ce9b75cc5bdf366623f6d9bb806",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "5e747a42d55b618b544c32431ea260cd0585307c7fe1426232d642234b68b76c",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "4c892ea69b7400daf46433a930c6e05f03abccaa3d577d64628bc7d5108a75b1",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "b40545bc54d01abe41e08a19e2f4e1c1f996d2aab59f7c8d99d502a0dcd0b857",
@@ -4506,7 +4512,7 @@
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "476c42107e039898ffb64218e5c2329442ffce8c768eb373509e927ab6010c2f",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "1b8a929cfcfe52c31d15e79d6132522861d4e4913ad3b1547d4527d61009819a",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "c2bb0a5789800950ece496326b7852a0f58c3a3c9727dfdab6ef468af1a20683",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "c47fe1ab118f57d8a30cb7b13669f333272c3635096696a4cf58690b40c25972",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "afc2864580ae175a620bab6b70341cded5a02d3cf7b5c29697446cb4f6351398",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": "ae74e0ddce310929eaa03ce1920a7f9b8b9bbdb37c1a8ab041203bfcba704655",
     "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp": "74933d26237fef0ab126164251d0ba0b8d90d7265f8d80e33f85a8b419345e11"
   },
