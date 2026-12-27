@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "86dff1d381593a95a68ce5ab7c7c76b497f4cd78",
+  "comparisonSha256": "b1e6ff1b4e44057004f64d183642a525d30f3b1365d93d364a902a8637069aed",
+  "baselineCommit": "a3364b6eefe40efecb459436ee3b529aa44344f0",
+  "baselineSourceTree": "86dff1d381593a95a68ce5ab7c7c76b497f4cd78",
+  "baselineReportSha256": "c75fc55955d1a4c1d7a3b5d4aeafbd00338b306d83c6760ef07e6e5f8154adaa",
+  "baselineLane": "REST audit advice, service boundary, provider wiring, advice scope, transactional logging and service registration tests. JDK 25.0.3 and JaCoCo 0.8.16 REST utility XML report. No failures, skips or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java": {
+      "executableLines": 51,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3a78b3b489350a40f821e53b0702b60041569d52"
+    }
+  }
+}
