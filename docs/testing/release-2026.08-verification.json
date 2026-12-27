@@ -8781,6 +8781,10 @@
               "container": ""
             },
             {
+              "name": "shouldRetryOnlyRolledBackCounterConflicts_whenMariaDbRejectsALockingRead",
+              "container": ""
+            },
+            {
               "name": "shouldShareRelation_betweenDifferentFixedColumns",
               "container": ""
             },

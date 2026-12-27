@@ -92,7 +92,13 @@ public class NativeFormSource {
 
     /** Called while holding the write locks of every frozen source for the same table. */
     public int allocate(int tableNextId) {
-        int allocated = Math.max(nextId, tableNextId);
+        nextId = Math.max(nextId, tableNextId);
+        return allocate();
+    }
+
+    /** Requires the table's write locks and a counter already advanced to the table-wide maximum. */
+    public int allocate() {
+        int allocated = nextId;
         nextId = Math.incrementExact(allocated);
         return allocated;
     }

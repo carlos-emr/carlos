@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
@@ -168,6 +169,35 @@ class SourceInventoryIntegrationTest {
             }
         }
         assertThat(database.inventory.nextId("fakeA")).isEqualTo(12);
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            var claims = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int i = 0; i < 24; i++) {
+                String source = i % 2 == 0 ? "fakeA" : "fakeB";
+                claims.add(pool.submit(() -> database.inventory.nextId(source)));
+            }
+            var allocated = new java.util.TreeSet<Integer>();
+            for (var claim : claims) allocated.add(claim.get(60, TimeUnit.SECONDS));
+            assertThat(allocated).containsExactlyElementsOf(java.util.stream.IntStream.range(13, 37).boxed().toList());
+        }
+    }
+
+    @Test
+    void shouldRetryOnlyRolledBackCounterConflicts_whenMariaDbRejectsALockingRead() {
+        assertThat(apply("ON", source("fakeA", "formFakeOne", "frozen", ""))).isEmpty();
+        var counter = org.mockito.Mockito.spy(database.persistence);
+        var inventory = new SourceInventory(counter, database.tables, database.manager);
+        var changed = new jakarta.persistence.PersistenceException(new java.sql.SQLException("FAKE conflict", "HY000", 1020));
+        var unrelated = new jakarta.persistence.PersistenceException(new java.sql.SQLException("FAKE error", "HY000", 1000));
+        org.mockito.Mockito.doThrow(changed).doCallRealMethod().doThrow(unrelated).doThrow(changed)
+                .when(counter).rows(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(List.of("fakeA")));
+        assertThat(inventory.nextId("fakeA")).isOne();
+        assertThatThrownBy(() -> inventory.nextId("fakeA")).isInstanceOf(StoreRefusal.class).hasMessageContaining("1000");
+        assertThatThrownBy(() -> inventory.nextId("fakeA")).isInstanceOf(StoreRefusal.class).hasMessageContaining("1020");
+        org.mockito.Mockito.verify(counter, org.mockito.Mockito.times(8))
+                .rows(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(List.of("fakeA")));
+        assertThat(database.inventory.nextId("fakeA")).isEqualTo(2);
+        assertThatThrownBy(() -> database.inventory.nextId("fakeMissing")).isInstanceOfSatisfying(StoreRefusal.class,
+                failure -> assertThat(failure.code()).isEqualTo(StoreRefusal.Code.READ_ONLY));
     }
 
     private FormLedger.Receipt save(FormPlan plan, String source) {

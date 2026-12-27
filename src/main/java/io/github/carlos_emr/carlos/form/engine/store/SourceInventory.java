@@ -146,24 +146,40 @@ public class SourceInventory {
      * on {@code native_form_source} is released immediately rather than held across the caller's full save transaction.
      */
     int nextId(String key) {
-        return own.execute(status -> persistence.write(() -> {
-            // The ledger identifies a record by physical table, patient and id. Separate match clauses
-            // on that table must share the counter, even when both sources were frozen before this save.
-            // Lock in primary key order and use a locking read of each counter, never a cached snapshot.
-            int next = persistence.rows("""
-                    SELECT next_id FROM native_form_source
-                     WHERE write_mode = 'frozen' AND LOWER(JSON_VALUE(relations, '$.record.table')) =
-                           (SELECT LOWER(JSON_VALUE(s.relations, '$.record.table')) FROM native_form_source s WHERE s.source_key = ?)
-                     ORDER BY source_key FOR UPDATE
-                    """, List.of(key)).stream().mapToInt(row -> row.get(0, Number.class).intValue()).max().orElse(0);
-            NativeFormSource row = persistence.em.find(NativeFormSource.class, key, LockModeType.PESSIMISTIC_WRITE);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return own.execute(status -> persistence.write(() -> allocateLocked(key)));
+            } catch (StoreRefusal failure) {
+                // MariaDB can reject a locking read if a competing allocator just committed.
+                // Only retry that rolled-back counter transaction, never the caller's chart save.
+                if (attempt >= 5 || !failure.recordChanged()) throw failure;
+            }
+        }
+    }
+
+    private int allocateLocked(String key) {
+        // A source never changes tables or thaws. Discover keys without hydrating any counters,
+        // then lock by primary key in the same order for every partition of this physical table.
+        var keys = persistence.rows("""
+                SELECT source_key FROM native_form_source
+                 WHERE write_mode = 'frozen' AND LOWER(JSON_VALUE(relations, '$.record.table')) =
+                       (SELECT LOWER(JSON_VALUE(s.relations, '$.record.table')) FROM native_form_source s WHERE s.source_key = ?)
+                 ORDER BY source_key
+                """, List.of(key));
+        NativeFormSource selected = null;
+        int next = 0;
+        for (var result : keys) {
+            var row = persistence.em.find(NativeFormSource.class, result.get(0, String.class), LockModeType.PESSIMISTIC_WRITE);
             if (row == null || !"frozen".equals(row.writeMode()) || row.nextId() == null) {
                 throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
             }
-            int allocated = row.allocate(next);
-            persistence.em.flush();
-            return allocated;
-        }));
+            if (key.equals(row.sourceKey())) selected = row;
+            next = Math.max(next, row.nextId());
+        }
+        if (selected == null) throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
+        int allocated = selected.allocate(next);
+        persistence.em.flush();
+        return allocated;
     }
 
     /**

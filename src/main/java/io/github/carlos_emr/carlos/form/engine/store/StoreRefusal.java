@@ -97,6 +97,10 @@ public final class StoreRefusal extends RuntimeException {
         return databaseCode == 1684 || databaseCode == 1412;
     }
 
+    boolean recordChanged() {
+        return databaseCode == 1020;
+    }
+
     static StoreRefusal unavailable(StorageMismatch mismatch) {
         return new StoreRefusal(Code.UNAVAILABLE, mismatch.reason() + ": " + mismatch.getMessage());
     }
