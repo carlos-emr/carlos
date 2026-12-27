@@ -372,10 +372,14 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     }
 
     private OlisIngestionResult importWithCardSystem(String province, String bundle) {
+        return importWithCardSystem(patient, province, bundle);
+    }
+
+    private OlisIngestionResult importWithCardSystem(int chart, String province, String bundle) {
         var report = new OlisFhirBundleParser().parseJson(withCardSystem(province, bundle)).reports().getFirst();
         assertThat(report.placerGroupAssigner()).isEqualTo("2.16.840.1.113883.3.59.1:4004");
         assertThat(report.patient().hinProvince()).isEqualTo(province);
-        var imported = ingestion.importIntoChart(report, patient, patient, "999998");
+        var imported = ingestion.importIntoChart(report, chart, chart, "999998");
         reports.add(imported.labNumber());
         return imported;
     }
@@ -411,6 +415,52 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 () -> assertThat(olderWhenReviewed(correction.labNumber())).containsExactly(first),
                 () -> assertThat(onChart()).containsExactly("5.4", "6.8"),
                 () -> assertThat(archived()).isEqualTo(1));
+    }
+
+    private void setTwoCardsWithoutIssuers() {
+        setCardWithoutIssuer();
+        tx.executeWithoutResult(status -> {
+            remainingChart = chart("9999999997");
+            demographics.getDemographicById(remainingChart).setHcType("OT");
+        });
+    }
+
+    @Test
+    void shouldKeepAnotherChartsResultOutOfHistory_whenItIsTheOnlyCopyNamingAnIssuer() {
+        setTwoCardsWithoutIssuers();
+        String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int other = importWithCardSystem(remainingChart, "BC", original).labNumber();
+        var here = importWithCardSystem("", original);
+
+        assertThat(here.priorVersionLabNumbers()).isEmpty();
+        assertThat(here.labNumber()).isNotEqualTo(other);
+        assertThat(charts(other)).containsExactly(remainingChart);
+        assertThat(charts(here.labNumber())).containsExactly(patient);
+        String id = here.labNumber().toString();
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).isEqualTo(id);
+        assertThat(olderWhenReviewed(here.labNumber())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAnIssuerlessCorrectionSeparate_whenTwoChartsHoldTheSameNumberFromDifferentProvinces() {
+        setTwoCardsWithoutIssuers();
+        String original = fromLaboratory("4004", copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int on = importWithCardSystem("ON", original).labNumber();
+        int bc = importWithCardSystem(remainingChart, "BC", original.replace("9.1", "5.4")).labNumber();
+        var correction = importWithCardSystem("", fromLaboratory("4004",
+                copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected"))));
+
+        List<String> ids = List.of(String.valueOf(on), String.valueOf(bc), String.valueOf(correction.labNumber()));
+        assertAll(
+                () -> assertThat(correction.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(charts(correction.labNumber())).containsExactly(patient),
+                () -> assertThat(ids.stream().map(id -> Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).toList())
+                        .as("display histories").isEqualTo(ids),
+                () -> assertThat(ids.stream().map(Hl7textResultsData::getMatchingLabsForReview).toList())
+                        .as("review histories").isEqualTo(ids),
+                () -> assertThat(onChart()).containsExactly("6.8", "9.1"),
+                () -> assertThat(onChart(remainingChart)).containsExactly("5.4"),
+                () -> assertThat(archived()).isZero());
     }
 
     @Test

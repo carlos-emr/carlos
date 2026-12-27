@@ -809,7 +809,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 })
                 .map(Hl7TextInfo::getObrDate).filter(Objects::nonNull).min(String::compareTo).orElse(obrDate);
         Map<Integer, OlisNormalizedReport> patientReports = new LinkedHashMap<>();
-        Set<Integer> eligible = new HashSet<>();
+        Set<Integer> issuerOnly = new HashSet<>();
         Consumer<Collection<Hl7TextInfo>> loadForPatient = rows -> {
             for (var candidate : rows) {
                 if (!LabVersionChain.withinVersionWindow(candidate.getObrDate(), versionDate)) continue;
@@ -817,14 +817,14 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 var copy = orderCandidate(incomingDemographicNo, id, order);
                 if (copy == null) continue;
                 patientReports.put(id, copy.report());
-                if (copy.eligible() && candidates.containsKey(id)) eligible.add(id);
+                if (!copy.eligible()) issuerOnly.add(id);
             }
         };
         loadForPatient.accept(candidates.values());
         OlisOrderEvidence.checkIssuers(hl7TextInfoDao, order, accessionNum, fillerOrderNum,
                 candidates.values(), patientReports, loadForPatient);
-        return order.matchingOrderVersions(patientReports).stream()
-                .filter(eligible::contains).map(candidates::get).toList();
+        return order.matchingOrderVersions(patientReports, issuerOnly).stream()
+                .filter(candidates::containsKey).map(candidates::get).toList();
     }
 
     /** A conflicting card can rule out a link to a third copy without an issuer, but cannot itself be linked. */
@@ -842,16 +842,14 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 return null;
             }
             OlisNormalizedReport copy = reports.getFirst();
-            // Keep all issuer evidence until matchingOrderVersions checks the whole order, including
-            // copies without an issuer. Display, review and measurement filing use the same check.
-            if (OlisPatientIdentity.competingCardIssuers(copy.patient(), incoming.patient())) {
-                return new OrderCandidate(copy, false);
+            boolean samePatient = bothFiled
+                    ? incomingDemo.equals(existingDemo) || patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)
+                    : OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient());
+            if (!samePatient) {
+                return OlisPatientIdentity.suppliesCardIssuer(incoming.patient(), copy.patient())
+                        ? new OrderCandidate(copy, false) : null;
             }
-            if (bothFiled) {
-                return incomingDemo.equals(existingDemo) || patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)
-                        ? new OrderCandidate(copy, true) : null;
-            }
-            if (!OlisPatientIdentity.sameReportedPatient(copy.patient(), incoming.patient())) return null;
+            if (bothFiled) return new OrderCandidate(copy, true);
             // Before joining a version chain, check the unmatched copy against the other copy's
             // chart. Duplicate delivery can link every unmatched version and file its measurements.
             boolean conflict = (incomingDemo != null && incomingDemo > 0

@@ -710,7 +710,7 @@ public class Hl7textResultsData {
     /** Resolve the patient before counting assigning labs. Filing already checked its eligible
      * reports under lock, including a legacy unlink that left readings on this chart. */
     private static void retainOlisPatient(int selected, java.util.Map<Integer, OlisNormalizedReport> reports,
-                                          Set<Integer> confirmed) {
+                                          Set<Integer> confirmed, Set<Integer> issuerOnly) {
         if (reports.size() < 2 || confirmed.containsAll(reports.keySet())) return;
         var routes = SpringUtils.getBean(PatientLabRoutingDao.class).findRoutesByLabNos(reports.keySet());
         var patients = new HashMap<Integer, Integer>();
@@ -728,10 +728,13 @@ public class Hl7textResultsData {
             if (entry.getKey() == selected || confirmed.contains(entry.getKey())) return false;
             int other = patients.getOrDefault(entry.getKey(), PatientLabRoutingDao.UNMATCHED);
             if (patient < 0 || other < 0 || source == null) return true;
-            // An opposing issuer is evidence only. matchingOrderVersions always excludes that report.
-            if (OlisPatientIdentity.competingCardIssuers(source.patient(), entry.getValue().patient())) return false;
-            if (patient > 0 && other > 0) return !charts.contains(other);
-            return !OlisPatientIdentity.sameReportedPatient(source.patient(), entry.getValue().patient());
+            var candidate = entry.getValue().patient();
+            boolean samePatient = patient > 0 && other > 0 ? charts.contains(other)
+                    : OlisPatientIdentity.sameReportedPatient(source.patient(), candidate);
+            if (samePatient) return false;
+            if (!OlisPatientIdentity.suppliesCardIssuer(source.patient(), candidate)) return true;
+            issuerOnly.add(entry.getKey());
+            return false;
         });
     }
 
@@ -866,7 +869,7 @@ public class Hl7textResultsData {
     /** Other identifiers on an unnamed copy may disclose another issuer. These additional reports
      * never enter the eligible set: filing only locks the original accession and filler. */
     private static void checkOtherOlisIssuers(OlisNormalizedReport order, List<Object[]> candidates,
-                                             java.util.Map<Integer, OlisNormalizedReport> reports) {
+                                             java.util.Map<Integer, OlisNormalizedReport> reports, Set<Integer> issuerOnly) {
         if (reports.size() < 2) return;
         var selected = (Hl7TextInfo) candidates.getFirst()[1];
         var direct = candidates.stream().map(row -> (Hl7TextInfo) row[0]).toList();
@@ -878,7 +881,7 @@ public class Hl7textResultsData {
                         var copy = olisReport(currentMessageDao().find(other.getLabNumber()));
                         if (copy != null) reports.put(other.getLabNumber(), copy);
                     }
-                    retainOlisPatient(selected.getLabNumber(), reports, confirmed);
+                    retainOlisPatient(selected.getLabNumber(), reports, confirmed, issuerOnly);
                 });
     }
 
@@ -967,10 +970,12 @@ public class Hl7textResultsData {
         }
 
         if (olis) {
+            Set<Integer> issuerOnly = new java.util.HashSet<>();
             retainOlisPatient(Integer.parseInt(lab_no), olisVersions,
-                    scope == OlisPatientScope.FILING ? eligibleOlis : Set.of());
-            checkOtherOlisIssuers(order, candidates, olisVersions);
-            List<Integer> matches = order.matchingOrderVersions(olisVersions).stream().filter(eligibleOlis::contains).toList();
+                    scope == OlisPatientScope.FILING ? eligibleOlis : Set.of(), issuerOnly);
+            checkOtherOlisIssuers(order, candidates, olisVersions, issuerOnly);
+            List<Integer> matches = order.matchingOrderVersions(olisVersions, issuerOnly).stream()
+                    .filter(eligibleOlis::contains).toList();
             ret = OlisNormalizedReport.orderedOlisVersions(matches, id -> parseObservationDate(olisVersions.get(id).issuedTimestamp()))
                     .stream().map(String::valueOf).collect(Collectors.joining(","));
         } else if (cml) {

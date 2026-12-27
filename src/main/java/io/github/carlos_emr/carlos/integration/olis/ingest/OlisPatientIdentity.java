@@ -110,11 +110,10 @@ public final class OlisPatientIdentity {
                 && stored.dob().equals(incoming.dob()) && stored.sex().equals(incoming.sex());
     }
 
-    /** Two issuers for one number make an issuerless copy ambiguous even after routing to separate charts. */
-    public static boolean competingCardIssuers(PatientSnapshot stored, PatientSnapshot incoming) {
-        if (isNoConflict(stored.hinProvince(), incoming.hinProvince())) return false;
-        String number = healthNumber(stored.hin());
-        return !number.isEmpty() && number.equals(healthNumber(incoming.hin()));
+    /** Another chart can supply issuer evidence for this number even if the selected copy omits its province. */
+    public static boolean suppliesCardIssuer(PatientSnapshot selected, PatientSnapshot candidate) {
+        String number = healthNumber(selected.hin());
+        return !candidate.hinProvince().isEmpty() && !number.isEmpty() && number.equals(healthNumber(candidate.hin()));
     }
 
     private static boolean isNoConflict(String stored, String incoming) {

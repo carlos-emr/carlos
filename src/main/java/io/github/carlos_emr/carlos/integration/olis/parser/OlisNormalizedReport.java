@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -1004,17 +1005,21 @@ public record OlisNormalizedReport(
      * @return the matching lab numbers in their original order
      */
     public List<Integer> matchingOrderVersions(Map<Integer, OlisNormalizedReport> candidates) {
+        return matchingOrderVersions(candidates, Set.of());
+    }
+
+    /** Other charts may disambiguate a card, but cannot contribute a laboratory or a report version. */
+    public List<Integer> matchingOrderVersions(Map<Integer, OlisNormalizedReport> candidates, Set<Integer> issuerOnly) {
         if (placerGroupNumber.isEmpty()) return List.of();
         var sameNumber = candidates.entrySet().stream()
                 .filter(entry -> placerGroupNumber.equals(entry.getValue().placerGroupNumber())).toList();
         boolean conflictingProvinces = Stream.concat(Stream.of(patient.hinProvince()),
                         sameNumber.stream().map(entry -> entry.getValue().patient().hinProvince()))
                 .filter(province -> !province.isEmpty()).distinct().limit(2).count() > 1;
-        if (conflictingProvinces) {
-            sameNumber = sameNumber.stream()
-                    .filter(entry -> patient.hinProvince().equals(entry.getValue().patient().hinProvince()))
-                    .toList();
-        }
+        sameNumber = sameNumber.stream()
+                .filter(entry -> !issuerOnly.contains(entry.getKey()))
+                .filter(entry -> !conflictingProvinces || patient.hinProvince().equals(entry.getValue().patient().hinProvince()))
+                .toList();
         boolean ambiguous = Stream.concat(Stream.of(placerGroupAssigner),
                         sameNumber.stream().map(entry -> entry.getValue().placerGroupAssigner()))
                 .filter(assigner -> !assigner.isEmpty()).distinct().limit(2).count() > 1;
