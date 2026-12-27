@@ -31,14 +31,14 @@
  *      rx/updateFavorite, the favourite WRITE action, with no favourite to update; that action
  *      is POST-only now and the link goes through the rx/ViewEditFavorites2 read gate.
  *   2. Choosing a drug (here the custom-drug link on the results page) POSTs to rx/chooseDrug and
- *      lands on the write-script page. It used to be a GET link, staging a card outside CSRFGuard.
+ *      lands on the main prescribing page. It used to be a GET link, staging a card outside CSRFGuard.
  *   3. rx/chooseDrug, the legacy rx/rePrescribe2 reprint path, rx/hideCpp and rx/reorderDrug
  *      refuse GET with 405 rather than mutating the chart.
  *   4. rx/useFavorite stages only the caller's own favourite: another provider's favourite is
  *      403, an unknown id 404, a malformed id 400, and the caller's own favourite is staged.
  *
  * The check owns one synthetic patient, the favourites it inserts, and any drug row it stages
- * (legacy save coverage persists and cleans up its owned prescription). It needs no DrugRef lookup.
+ * (a stale legacy save must leave no prescription). It needs no DrugRef lookup.
  *
  * Environment (see docs/ui-tests/deb-install-validation.md section 6):
  *   BASE_URL, CHROME_PATH, TEST_USER, TEST_PASSWORD, TEST_PIN, MYSQL_*
@@ -47,7 +47,7 @@
 const h = require('./lib/playwright-harness');
 const { randomBytes } = require('node:crypto');
 const { runWorkflow } = require('./lib/workflow-session');
-const { stageCustomDrug, stageCustomDrugSettled, clearOwnedPrescriptionRows } = require('./rx-stash-patient-isolation-playwright-checks');
+const { stageCustomDrugSettled, clearOwnedPrescriptionRows } = require('./rx-stash-patient-isolation-playwright-checks');
 const { waitUntil } = require('./lib/concurrency-support');
 
 /** A provider number no real login owns: the favourites table takes six characters. */
@@ -103,8 +103,7 @@ function clinicalFieldDifferences(columns, actual, expected) {
 async function workflow(session) {
   const { sql, patient, provider, marker, config } = session;
   session.cleanup(() => sql.execute(`DELETE FROM favorites WHERE favoritename LIKE ${h.sqlString(`${marker}%`)}`));
-  // Legacy Print can stamp the saved prescription; remove its owned, unreferenced signature
-  // artifacts as well as prescription/drug rows before the synthetic patient is deleted.
+  // Clean up the owned rows even if a stale legacy form unexpectedly saves.
   session.cleanup(() => clearOwnedPrescriptionRows(sql, patient, marker));
 
   await session.step('the Edit favourites side link opens the favourites page', async () => {
@@ -313,7 +312,7 @@ async function workflow(session) {
     await page.close();
   });
 
-  await session.step('choosing a custom drug POSTs to rx/chooseDrug and opens the write-script page', async () => {
+  await session.step('choosing a custom drug POSTs to rx/chooseDrug and opens a card on the main Rx page', async () => {
     const page = await session.context.newPage();
     await h.gotoApp(page, config.baseUrl, `/rx/searchDrug?demographicNo=${patient}`
       + `&searchString=${encodeURIComponent(`${marker}-nosuchdrug`)}`);
@@ -336,229 +335,61 @@ async function workflow(session) {
     }, { accept: true });
     h.assert(response.request().method() === 'POST', `rx/chooseDrug was requested with ${response.request().method()}`);
     h.assert(response.status() < 400, `rx/chooseDrug answered HTTP ${response.status()}`);
-    // The chosen drug is a staged card and the write-script page ("Step 3") opens for it, with its
-    // form bound: the page's scripts named a form that does not exist and threw on every field
-    // (a page error fails this strict page). It used to bounce back to the Rx page with nothing
-    // staged, because DrugRef refused the blank id before the custom-drug fallback ran.
-    await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-    await h.assertNotErrorPage(page, 'write-script page');
-    await page.locator('form#frm textarea[name="customName"]').waitFor({ state: 'attached', timeout: 20000 });
-    h.assert(await page.locator('form#frm input[name="action"]').count() === 1,
-      'legacy editor contains multiple action fields; nested forms prevent Print from selecting its action');
-    h.assert(await page.locator('form#frm input[name="demographicNo"]').count() === 1,
-      'legacy editor contains multiple patient fields');
-    h.assert(await page.locator('form#RxStashForm[name="RxStashForm"]').count() === 1,
-      'legacy stash actions have no separate named form');
-    const cardKey = await page.locator('form#frm input[name="randomId"]').inputValue();
-    const revision = await page.locator('form#frm input[name="draftRevision"]').inputValue();
-    h.assert(/^[0-9]+$/.test(cardKey) && revision.length > 0,
-      'legacy editor did not bind a stable card identity and revision');
-    h.assert(await page.locator(`form#frm input[name="draftRevision_${cardKey}"]`).inputValue() === revision,
-      'legacy print did not bind the version of every displayed card');
-    h.assert(await page.evaluate(() => frm === document.forms.frm && typeof frm.quantity === 'object'),
-      'the write-script page did not bind its form');
-    const legacyName = `${marker}-legacy-save`;
-    const field = name => page.locator(`form#frm [name="${name}"]`);
-    h.assert(await field('GCN_SEQNO').inputValue() === '0', 'custom editor lost its drug identity');
-    const rxDate = await field('rxDate').inputValue();
-    const writtenDate = await field('writtenDate').inputValue();
-    h.assert(/^\d{4}-\d{2}-\d{2}$/.test(rxDate) && /^\d{4}-\d{2}-\d{2}$/.test(writtenDate),
-      'the editor did not render the prepared prescription dates');
-    // Exercise the actual controls, then Update and reload before Print. The old migration
-    // discarded every prepared value on rendering, silently replacing doses/flags/directions.
-    await field('customInstr').check();
-    await field('customName').fill(legacyName);
-    const frequencies = await field('frequencyCode').locator('option').evaluateAll(options => options.map(option => option.value));
-    const frequency = frequencies.includes('BID') ? 'BID' : frequencies.find(value => value && value !== 'OID');
-    h.assert(frequency, 'the fixture has no nonempty dosing frequency');
-    await field('frequencyCode').selectOption(frequency);
-    await field('method').selectOption('Apply');
-    await field('take').selectOption('1-2');
-    await field('unit').selectOption('mL');
-    await field('route').selectOption('TOP');
-    await field('cmbDuration').selectOption('Other');
-    await field('txtDuration').fill('2.0');
-    await field('durationUnit').selectOption('W');
-    await field('cmbRepeat').selectOption('3');
-    await field('quantity').fill('1/0');
-    await page.locator('input[onclick="submitForm(\'updateAndPrint\');"]').click();
-    h.assert(await page.locator('#quantityError').isVisible(), 'legacy editor hid an invalid dispense amount');
-    h.assert(await field('quantity').evaluate(input => input === document.activeElement), 'legacy quantity error lost keyboard focus');
-    await field('quantity').fill('2.5');
-    const unitLabel = input => input.labels[0]?.textContent.trim();
-    const dispensingUnit = await field('unitName').evaluate(unitLabel);
-    h.assert(dispensingUnit && !dispensingUnit.includes('???') && dispensingUnit !== await field('unit').evaluate(unitLabel),
-      'The dispensing unit needs its own translated label, distinct from the dose unit');
-    await page.locator('form#frm').getByRole('textbox', { name: dispensingUnit, exact: true }).fill(`mL's <&>`);
-    await field('prn').check();
-    await field('nosubs').check();
-    await field('longTermFlag').check();
-    await field('patientComplianceN').check();
-    await page.locator('#ocheck').check();
-    await field('outsideProviderName').fill(`Dr O'Fixture <&>`);
-    await field('outsideProviderOhip').fill('123456');
-    const instructions = 'Use 1-2 mL <literal &> per the written schedule.\nKeep this wording.';
-    await field('special').fill(instructions);
-    // Automatic instruction mode must also preserve wording on initial rendering; rewriting
-    // belongs to an explicit dosing edit, not the Update response's onload handler.
-    await field('customInstr').uncheck();
-    const updated = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/writeScript')
-      && response.request().method() === 'POST');
-    await page.locator('input[onclick="submitForm(\'update\');"]').click();
-    h.assert((await updated).ok(), 'legacy Update refused valid clinical fields');
-    await page.waitForLoadState('networkidle');
-    const expectedFields = {GCN_SEQNO: '0', customName: legacyName, rxDate, writtenDate, method: 'Apply',
-      unit: 'mL', route: 'TOP', frequencyCode: frequency, duration: '2', durationUnit: 'W', repeat: '3',
-      quantity: '2.5', unitName: `mL's <&>`, special: instructions, longTerm: 'true',
-      patientCompliance: 'false', outsideProviderName: `Dr O'Fixture <&>`, outsideProviderOhip: '123456'};
-    for (const [name, expected] of Object.entries(expectedFields)) {
-      h.assert(await field(name).inputValue() === expected, `legacy Update lost or rewrote ${name}`);
-    }
-    h.assert(Number(await field('takeMin').inputValue()) === 1 && Number(await field('takeMax').inputValue()) === 2,
-      'legacy Update lost the selected dose range');
-    h.assert(await field('prn').isChecked() && await field('nosubs').isChecked()
-      && await field('longTermFlag').isChecked() && await field('patientComplianceN').isChecked()
-      && !await field('patientComplianceY').isChecked() && !await field('customInstr').isChecked(),
-      'legacy Update lost the clinical flags');
-    const payload = await page.locator('form#frm').evaluate(form => Object.fromEntries(new FormData(form)));
-    payload.action = 'updateAndPrint';
-    h.assert(payload['CSRF-TOKEN'], 'the legacy editor has no CSRF token');
-    const postCapturedEditor = () => session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/writeScript`, {
-      headers: {'CSRF-TOKEN': payload['CSRF-TOKEN'], 'X-Requested-With': 'XMLHttpRequest'},
-      form: payload, maxRedirects: 0,
-    });
-    // Another window adding a card must not cause legacy Print to save an unseen medication.
-    const other = await openRx(session, patient);
-    const unseen = await stageCustomDrug(other, `${marker}-legacy-unseen`);
-    const refused = await postCapturedEditor();
-    h.assert(refused.status() === 409 && (await refused.json()).error === 'STALE_RX_STASH',
-      'the legacy editor saved a card added by another window without review');
-    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}
-      AND customName IN (${h.sqlString(legacyName)},${h.sqlString(`${marker}-legacy-unseen`)})`) === '0',
-      'refused legacy save persisted a medication');
-    await other.locator(`#set_${unseen} a[onclick^="removePrescribingDrug"]`).click();
-    await other.locator(`#set_${unseen}`).waitFor({state: 'detached'});
-    await other.close();
-    // The unchanged original form is now current again; exercise its actual Submit handler and
-    // Struts binding instead of constructing the successful save through an API call.
-    const saved = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/writeScript')
-      && response.request().method() === 'POST');
-    await page.locator('input[onclick="submitForm(\'updateAndPrint\');"]').click();
-    const savedResponse = await saved;
-    // The exact bytes the browser sent: only this body, sent again, is a replay of the save.
-    const savedBody = savedResponse.request().postData();
-    const submitted = new URLSearchParams(savedBody);
-    h.assert(JSON.stringify(submitted.getAll('action')) === JSON.stringify(['updateAndPrint']),
-      'legacy Print did not submit exactly one updateAndPrint action');
-    h.assert(savedResponse.ok(), `the current legacy editor was refused with HTTP ${savedResponse.status()}`);
-    await page.locator('iframe#preview').waitFor({state: 'attached'});
-    await h.assertNotErrorPage(page, 'saved legacy preview');
-    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}
-      AND customName=${h.sqlString(legacyName)}`) === '1', 'legacy Print did not save exactly one medication');
-    const clinical = sql.rows(`SELECT rx_date,written_date,takemin,takemax,freqcode,duration,durunit,
-      quantity,unit,unitName,method,route,\`repeat\`,prn,nosubs,long_term,patient_compliance,
-      outside_provider_name,outside_provider_ohip,special FROM drugs WHERE demographic_no=${patient}
-      AND customName=${h.sqlString(legacyName)}`);
-    const expectedClinical = [rxDate, writtenDate, '1', '2', frequency, '2', 'W', '2.5', 'mL', `mL's <&>`,
-      'Apply', 'TOP', '3', '1', '1', '1', '0', `Dr O'Fixture <&>`, '123456', instructions];
-    const clinicalColumns = ['rx_date', 'written_date', 'takemin', 'takemax', 'freqcode', 'duration',
-      'durunit', 'quantity', 'unit', 'unitName', 'method', 'route', 'repeat', 'prn', 'nosubs', 'long_term',
-      'patient_compliance', 'outside_provider_name', 'outside_provider_ohip', 'special'];
-    h.assert(clinical.length === 1, 'legacy Print did not persist exactly one clinical row');
-    const differences = clinicalFieldDifferences(clinicalColumns, clinical[0], expectedClinical);
-    if (differences.length === 0 && clinical[0][19] !== expectedClinical[19]) {
-      console.log(`  INFO textarea persistence differs only by CRLF serialization (${clinical[0][19].length} stored / ${expectedClinical[19].length} editor characters)`);
-    }
-    h.assert(differences.length === 0,
-      `legacy Print changed clinical field(s): ${differences.join(', ')}; values withheld`);
-    // The same request sent again, byte for byte, is the save that already happened: the action finds
-    // its receipt and answers 409 with a page a person can read (reportLegacyRecovery, since #6099),
-    // where it used to answer the stash refusal's JSON. The page says the prescription is saved
-    // and must not be entered again. It is the browser's own body that is repeated: a body rebuilt
-    // from the form (other line endings in the instructions, for one) is not the same request.
-    const writeScript = `${String(config.baseUrl).replace(/\/$/, '')}/rx/writeScript`;
-    const replayHeaders = {'CSRF-TOKEN': payload['CSRF-TOKEN'], 'X-Requested-With': 'XMLHttpRequest'};
-    const duplicate = await session.context.request.post(writeScript, {
-      headers: {...replayHeaders, 'content-type': 'application/x-www-form-urlencoded'}, data: savedBody, maxRedirects: 0,
-    });
-    const duplicateBody = await duplicate.text();
-    h.assert(duplicate.status() === 409, `duplicate legacy Print answered HTTP ${duplicate.status()}; expected the already-saved refusal`);
-    h.assert(/^text\/html\b/i.test(duplicate.headers()['content-type'] || ''), 'the already-saved refusal of a duplicate legacy Print is not an HTML page');
-    h.assert(/<p role="alert">This prescription was already saved\. [^<]*do not enter it again\.<\/p>/.test(duplicateBody),
-      'the refusal of a duplicate legacy Print does not say the prescription was already saved');
-    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}
-      AND customName=${h.sqlString(legacyName)}`) === '1', 'duplicate legacy Print created another medication');
-    // The same draft sent with a changed field is an edit the save never saw (#5751). Answering it
-    // "already saved" would drop the correction unnoticed, so it is told apart: the earlier version
-    // was saved, the changes were not, and nothing is written.
-    const editedFields = new URLSearchParams(savedBody);
-    editedFields.set('quantity', '38');
-    const edited = await session.context.request.post(writeScript, {
-      headers: {...replayHeaders, 'content-type': 'application/x-www-form-urlencoded'}, data: editedFields.toString(), maxRedirects: 0,
-    });
-    const editedBody = await edited.text();
-    h.assert(edited.status() === 409, `an edited re-save of the saved legacy Print answered HTTP ${edited.status()}; expected a refusal`);
-    h.assert(/<p role="alert">An earlier version of this prescription was already saved\. The changes you entered afterwards were NOT saved\./.test(editedBody),
-      'an edited re-save of a saved legacy Print is not told that its changes were not saved');
-    h.assert(sql.value(`SELECT CONCAT(COUNT(*), ':', MAX(quantity)) FROM drugs WHERE demographic_no=${patient}
-      AND customName=${h.sqlString(legacyName)}`) === `1:${expectedFields.quantity}`, 'the refused edited re-save changed or added a medication');
+    await page.locator('#drugForm [id^="drugName_"][data-custom-note="false"]').first().waitFor({state: 'visible'});
+    h.assert(await page.locator('form#frm').count() === 0, 'Choosing a drug opened the retired editor');
+    h.assert(await page.evaluate(() => RxPatientContext.demographicNo) === patient,
+      'The prescribing page changed patients');
     await page.close();
   });
 
-  await session.step('legacy stash Edit and Delete keep their card identity after another window shifts positions', async () => {
+  await session.step('stale editor POSTs cannot save or change the cards on the prescribing page', async () => {
     const pad = await openRx(session, patient);
-    const first = await stageCustomDrug(pad, `${marker}-legacy-first`);
-    const target = await stageCustomDrug(pad, `${marker}-legacy-target`);
-    const last = await stageCustomDrug(pad, `${marker}-legacy-last`);
-    const editors = [];
-    for (let i = 0; i < 2; i += 1) {
-      const editor = await session.context.newPage();
-      await h.gotoApp(editor, config.baseUrl, `/rx/stash?parameterValue=setStashIndex&randomId=${target}&demographicNo=${patient}`);
-      await editor.locator('form#frm input[name="randomId"]').waitFor({state: 'attached'});
-      h.assert(await editor.locator('form#frm input[name="randomId"]').inputValue() === target,
-        'legacy editor opened a different card');
-      editors.push(editor);
+    const target = await stageCustomDrugSettled(pad, `${marker}-first`);
+    const other = await stageCustomDrugSettled(pad, `${marker}-second`);
+    const token = await pad.locator('input[name="CSRF-TOKEN"]').first().inputValue();
+    const form = {demographicNo: patient, randomId: target, action: 'updateAndPrint',
+      draftRevision: await pad.locator(`#draftRevision_${target}`).inputValue(), special: 'Changed directions'};
+    for (const key of [target, other]) {
+      form[`draftRevision_${key}`] = await pad.locator(`#draftRevision_${key}`).inputValue();
+      form[`calculationAck_${key}`] = await pad.locator(`#calculationAck_${key}`).inputValue();
     }
-    // Both legacy lists retain their original positions while the modern pad removes an earlier
-    // card. An index-based legacy link would now target the following medication instead.
+    for (const route of ['writeScript', 'WriteScript']) {
+      const response = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/${route}`, {
+        headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'}, form, maxRedirects: 0,
+      });
+      h.assert(response.status() === 409 && (await response.text()).includes('NOT saved'),
+        `rx/${route} did not explicitly refuse a stale legacy submission`);
+    }
+    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0',
+      'A retired editor submission persisted a medication');
+    await h.gotoApp(pad, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
+    await pad.locator(`#drugName_${other}`).waitFor({state: 'attached'});
+    h.assert(await pad.locator(`#drugName_${target}`).inputValue() === `${marker}-first`
+      && await pad.locator(`#drugName_${other}`).inputValue() === `${marker}-second`
+      && await pad.locator(`#instructions_${target}`).inputValue() !== form.special,
+      'A stale submission changed the draft');
+    await pad.close();
+  });
+
+  await session.step('an old stash bookmark opens the main page and removal keeps its card identity', async () => {
+    const pad = await openRx(session, patient);
+    const first = await stageCustomDrugSettled(pad, `${marker}-earlier`);
+    const target = await stageCustomDrugSettled(pad, `${marker}-target`);
+    const last = await stageCustomDrugSettled(pad, `${marker}-last`);
+    const page = await session.context.newPage();
+    await h.gotoApp(page, config.baseUrl, `/rx/stash?parameterValue=setStashIndex&randomId=${target}&demographicNo=${patient}`);
+    await page.locator(`#drugName_${target}`).waitFor({state: 'attached'});
+    h.assert(await page.locator(`#drugName_${target}`).inputValue() === `${marker}-target`,
+      'The former stash link lost the selected card');
     await pad.locator(`#set_${first} a[onclick^="removePrescribingDrug"]`).click();
     await pad.locator(`#set_${first}`).waitFor({state: 'detached'});
-    const pendingLink = (editor, action) => editor.locator(
-      `a[href^="javascript:submitPending('${target}',"][href$=", '${action.toLowerCase()}');"]`).first();
-    const edited = editors[0].waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/stash')
-      && response.request().method() === 'POST');
-    await pendingLink(editors[0], 'Edit').click();
-    h.assert((await edited).ok(), 'legacy stable-card Edit was refused');
-    await editors[0].waitForLoadState('networkidle');
-    h.assert(await editors[0].locator('form#frm input[name="randomId"]').inputValue() === target,
-      'legacy Edit selected the following card after an earlier card disappeared');
-    h.assert(await editors[0].locator('form#frm textarea[name="customName"]').inputValue() === `${marker}-legacy-target`,
-      'legacy Edit displayed the wrong medication');
-    const deleted = editors[1].waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/stash')
-      && response.request().method() === 'POST');
-    await pendingLink(editors[1], 'Delete').click();
-    const deleteResponse = await deleted;
-    const deletedPayload = new URLSearchParams(deleteResponse.request().postData());
-    h.assert(deleteResponse.ok() && deletedPayload.get('randomId') === target
-      && deletedPayload.get('draftRevision') && !deletedPayload.has('stashId'),
-      'legacy Delete did not submit a stable card identity and revision');
-    await editors[1].waitForLoadState('networkidle');
+    await page.locator(`#set_${target} a[onclick^="removePrescribingDrug"]`).click();
+    await page.locator(`#set_${target}`).waitFor({state: 'detached'});
     const fresh = await openRx(session, patient);
-    h.assert(await fresh.locator(`#set_${first}`).count() === 0, 'removed first card reappeared');
-    h.assert(await fresh.locator(`#set_${target}`).count() === 0, 'legacy Delete retained the selected card');
-    h.assert(await fresh.locator(`#set_${last}`).count() === 1, 'legacy Delete removed the following card');
-    // A replay of the now-deleted row must report stale state, never fall back to its old index.
-    const replay = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/stash`, {
-      headers: {'CSRF-TOKEN': deletedPayload.get('CSRF-TOKEN'), 'X-Requested-With': 'XMLHttpRequest'},
-      form: Object.fromEntries(deletedPayload), maxRedirects: 0,
-    });
-    h.assert(replay.status() === 409 && (await replay.json()).error === 'STALE_RX_STASH',
-      'replayed legacy Delete did not refuse the missing card');
-    const verify = await openRx(session, patient);
-    h.assert(await verify.locator(`#set_${last}`).count() === 1, 'replayed Delete removed another card');
-    await verify.locator(`#set_${last} a[onclick^="removePrescribingDrug"]`).click();
-    await verify.locator(`#set_${last}`).waitFor({state: 'detached'});
-    for (const page of [...editors, pad, fresh, verify]) await page.close();
+    await fresh.locator(`#set_${last}`).waitFor({state: 'attached'});
+    h.assert(await fresh.locator(`#set_${first}`).count() === 0, 'The first card reappeared');
+    h.assert(await fresh.locator(`#set_${target}`).count() === 0, 'Delete retained the selected card');
+    for (const window of [page, pad, fresh]) await window.close();
   });
 
   // Exercise each distinct sidebar fragment on its actual page. Hold the initial stash read

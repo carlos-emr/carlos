@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import org.apache.struts2.ActionContext;
@@ -73,6 +74,37 @@ class RxWriteScript2ActionStrutsBindingIntegrationTest extends CarlosWebTestBase
         // global checks.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+    }
+
+    @Test
+    void shouldRefuseRetiredEditorPost_withoutSavingOrChangingTheMainDraft() throws Exception {
+        RxSessionBean bean = RxSessionBeanResolver.activate(mockRequest, 1001, "999998");
+        var selected = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        selected.setRandomId(1);
+        selected.setBrandName("SYNTHETIC PRODUCT");
+        var other = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        other.setRandomId(2);
+        other.setBrandName("OTHER PRODUCT");
+        other.setSpecial("Take one capsule daily");
+        bean.getStashList().add(selected);
+        bean.getStashList().add(other);
+
+        BindingResult result = bindThroughStruts(Map.of(
+                "action", new String[]{"updateAndPrint"},
+                "demographicNo", new String[]{"1001"},
+                "randomId", new String[]{"1"},
+                "draftRevision", new String[]{selected.getDraftRevision()},
+                "draftRevision_1", new String[]{selected.getDraftRevision()},
+                "draftRevision_2", new String[]{other.getDraftRevision()},
+                "special", new String[]{"Changed directions"}));
+
+        assertThat(result.failure()).isNull();
+        assertThat(((RxWriteScript2Action) result.action()).getAction()).isEmpty();
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getContentAsString()).contains("NOT saved", "/rx/choosePatient?demographicNo=1001");
+        assertThat(bean.getStashList()).containsExactly(selected, other);
+        assertThat(selected.getSpecial()).isNotEqualTo("Changed directions");
+        assertThat(other.getSpecial()).isEqualTo("Take one capsule daily");
     }
 
     @Test

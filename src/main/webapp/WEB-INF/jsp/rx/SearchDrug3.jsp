@@ -430,7 +430,8 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 
                var top = winY+70;
                var left = winX+110;
-                var url = ctx + "/rx/searchDrug?rx2=true&searchString=" + encodeURIComponent(document.getElementById('searchString').value);
+               var url = ctx + "/rx/searchDrug?rx2=true&demographicNo=<%=demoNo%>&searchString="
+                   + encodeURIComponent(document.getElementById('searchString').value);
                popup2(600, 800, top, left, url, 'windowNameRxSearch<%=demoNo%>');
 
            }
