@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation only; a package-info.java with no annotations has no executable Java bytecode.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/model/clinical/ClinicalFormEntitySchemaContractUnitTest.java"
+    ]
+  },
+  "sourceBlob": "1206f59dc1df28e88b08801efc5909399eb43822",
+  "evidenceSha256": "50da5c6991caa34fb2734b7e8b8673bfb49e5131883d622c8cf61d7d163cab04"
+}

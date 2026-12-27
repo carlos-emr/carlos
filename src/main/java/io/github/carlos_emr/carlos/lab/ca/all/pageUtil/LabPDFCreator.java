@@ -1190,7 +1190,9 @@ public class LabPDFCreator extends PdfPageEventHelper {
     private String getPageIdentifier() {
         // Use the same display values as page one, preserving any masking applied by the feed.
         String second = usableIdentifier(handler.getHealthNum());
-        if (second.isEmpty()) {
+        // Excelleris can append a version even to a placeholder (e.g. UNKNOWN + AB).
+        if (second.isEmpty() || (handler instanceof ExcellerisOntarioHandler ontario
+                && usableIdentifier(ontario.getHealthNumWithoutVersion()).isEmpty())) {
             second = usableIdentifier(handler.getDOB());
         }
         return StringUtils.normalizeSpace(StringUtils.trimToEmpty(handler.getPatientName()) + " " + second);
@@ -1198,7 +1200,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
     private static String usableIdentifier(String value) {
         String trimmed = StringUtils.normalizeSpace(value == null ? "" : value);
-        return Strings.CI.equalsAny(trimmed, "UNKNOWN", "N/A", "NULL", "NA") ? "" : trimmed;
+        return Strings.CI.equalsAny(trimmed, "UNKNOWN", "N/A", "NULL", "NA", "\"\"") ? "" : trimmed;
     }
 
 	public boolean isUnstructuredDoc() {

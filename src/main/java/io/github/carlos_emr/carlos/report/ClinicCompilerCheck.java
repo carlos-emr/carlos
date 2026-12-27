@@ -9,6 +9,7 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import net.sf.jasperreports.engine.JasperCompileManager;
 
@@ -23,23 +24,30 @@ public final class ClinicCompilerCheck {
 
     /**
      * Compiles each supplied {@code .jrxml}, {@code .xml}, or {@code .drl} file without filling
-     * reports or firing rules, writing {@code OK} or {@code FAIL} diagnostics to {@code System.err}.
-     * Exits {@code 0} when every file compiles, {@code 1} when any file fails or has an unsupported
-     * extension, and {@code 2} when no paths are given or {@code jdk.compiler} is unavailable.
+     * reports or firing rules, writing {@code OK} lines to {@code System.out} and {@code FAIL} or
+     * usage diagnostics to {@code System.err}. Exits {@code 0} when every file compiles, {@code 1}
+     * when any file fails or has an unsupported extension, and {@code 2} when no paths are given or
+     * {@code jdk.compiler} is unavailable.
      *
      * @param args file paths to check
      */
+    // CLI entrypoint intentionally writes operator results and diagnostics to standard streams.
+    @SuppressWarnings("java:S106")
     public static void main(String[] args) {
-        System.exit(check(args, System.err));
+        System.exit(check(args, System.out, System.err));
     }
 
-    static int check(String[] files, PrintStream output) {
+    static int check(String[] files, PrintStream out, PrintStream err) {
+        return check(files, out, err, ToolProvider.getSystemJavaCompiler());
+    }
+
+    static int check(String[] files, PrintStream out, PrintStream err, JavaCompiler compiler) {
         if (files.length == 0) {
-            output.println("Usage: ClinicCompilerCheck FILE.jrxml|FILE.xml|FILE.drl ...");
+            err.println("Usage: ClinicCompilerCheck FILE.jrxml|FILE.xml|FILE.drl ...");
             return 2;
         }
-        if (ToolProvider.getSystemJavaCompiler() == null) {
-            output.println("CARLOS requires Java 25 with jdk.compiler");
+        if (compiler == null) {
+            err.println("CARLOS requires Java 25 with jdk.compiler");
             return 2;
         }
         int status = 0;
@@ -53,11 +61,11 @@ public final class ClinicCompilerCheck {
                 } else {
                     throw new IllegalArgumentException("Expected a .drl, .jrxml or .xml file");
                 }
-                output.println("OK " + file);
+                out.println("OK " + file);
             } catch (Exception | LinkageError failure) {
-                output.println("FAIL " + file + ": " + failure.getMessage());
+                err.println("FAIL " + file + ": " + failure.getMessage());
                 for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
-                    output.println("  " + cause);
+                    err.println("  " + cause);
                 }
                 status = 1;
             }

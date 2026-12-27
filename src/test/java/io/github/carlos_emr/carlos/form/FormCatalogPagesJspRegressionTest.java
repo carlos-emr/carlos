@@ -80,6 +80,15 @@ class FormCatalogPagesJspRegressionTest {
         assertThat(missing).as("return links naming no page").isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"formConsultant.jsp", "formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp",
+            "formDischargeSummary.jsp", "formDischargeSummaryPrint.jsp"})
+    @DisplayName("should keep the session provider's leading zeros for clinical form lookups")
+    void shouldRetainProviderIdentifier_whenReadingSessionUser(String page) throws IOException {
+        assertThat(read(page)).contains("String provNo = (String) session.getAttribute(\"user\");")
+                .doesNotContain("Integer.parseInt(provNo)", "<%=provNo%>");
+    }
+
     @Test
     @DisplayName("should return CESD to its own page after Save")
     void shouldReturnToCesdPage_afterSave() throws IOException {
