@@ -87,8 +87,24 @@ final class MetroEbsClientBuilder {
     private final SSLSocketFactory tls;
 
     MetroEbsClientBuilder(EdtClientBuilderConfig config, Supplier<Crypto> crypto, SSLSocketFactory tls) {
-        this.security = new Security(crypto, config, config.isMtomEnabled());
+        this.security = new Security(crypto, snapshot(config));
         this.tls = tls;
+    }
+
+    /** Keep the endpoint, business headers and credentials together when the caller reuses the builder. */
+    private static EdtClientBuilderConfig snapshot(EdtClientBuilderConfig source) {
+        var copy = new EdtClientBuilderConfig();
+        copy.setServiceUrl(source.getServiceUrl());
+        copy.setServiceId(source.getServiceId());
+        copy.setAuditId(source.getAuditId());
+        copy.setConformanceKey(source.getConformanceKey());
+        copy.setUserNameTokenUser(source.getUserNameTokenUser());
+        copy.setUserNameTokenPassword(source.getUserNameTokenPassword());
+        copy.setKeystoreUser(source.getKeystoreUser());
+        copy.setKeystorePassword(source.getKeystorePassword());
+        copy.setMtomEnabled(source.isMtomEnabled());
+        copy.setLoggingRequired(source.isLoggingRequired());
+        return copy;
     }
 
     <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type) {
@@ -107,7 +123,7 @@ final class MetroEbsClientBuilder {
                 return responseCache(request.invocationProperties);
             }
         };
-        var mtom = new MTOMFeature(security.mtom(), 0);
+        var mtom = new MTOMFeature(security.config().isMtomEnabled(), 0);
         // Custom resolvers need not use Metro's thread-local container. Pass it explicitly in that case.
         T client = ContainerResolver.getInstance() == ContainerResolver.getDefault()
                 ? service(wsdl, serviceName, transport).getPort(name, type, mtom)
@@ -209,7 +225,7 @@ final class MetroEbsClientBuilder {
         }
     }
 
-    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config, boolean mtom)
+    private record Security(Supplier<Crypto> crypto, EdtClientBuilderConfig config)
             implements SOAPHandler<SOAPMessageContext> {
         @Override public Set<QName> getHeaders() {
             return Set.of(new QName(WSConstants.WSSE_NS, "Security"));
@@ -261,7 +277,7 @@ final class MetroEbsClientBuilder {
             ebs.addChildElement("AuditId").addTextNode(config.getAuditId());
             var idp = header.addHeaderElement(new QName(IDP, "IDP", "idp"));
             idp.addChildElement("ServiceUserMUID").addTextNode(config.getServiceId());
-            if (mtom) attachContents(message);
+            if (config.isMtomEnabled()) attachContents(message);
             var security = new WSSecHeader(message.getSOAPPart());
             security.insertSecurityHeader();
             var token = new WSSecUsernameToken(security);

@@ -121,6 +121,25 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldKeepPortIdentity_whenBuilderConfigurationChanges() throws Exception {
+        var builder = builder(peer.address(), false);
+        var client = configure(builder.build(HCValidation.class), keys);
+
+        var config = builder.getConfig();
+        config.setServiceId("TEST0002");
+        config.setAuditId("second-audit");
+        config.setConformanceKey("second-conformance");
+        config.setUserNameTokenUser("second-user");
+        config.setUserNameTokenPassword("second-password");
+        config.setKeystoreUser("second-alias");
+        config.setKeystorePassword("second-key-password");
+
+        // The peer requires the original business headers, account password and signing key.
+        EbsOperationChecks.validation(client, peer);
+        peer.assertHealthy();
+    }
+
+    @Test
     void shouldReuseHcvMetadata_withIndependentEndpointsAndSigningKeys() throws Exception {
         var previous = ContainerResolver.getDefault().getContainer();
         var first = client(HCValidation.class);
