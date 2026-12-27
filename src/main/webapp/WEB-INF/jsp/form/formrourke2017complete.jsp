@@ -312,10 +312,12 @@
                 return false;
             }
 
-            document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=rourke2017printCfgPg1&__cfgfile=rourke2017printCfgPg2&__cfgfile=rourke2017printCfgPg3&__cfgfile=rourke2017printCfgPg4&__template=rourke2017";
-            document.forms["frmP1"].action += "&submit=printAllJasperReport";
-            document.forms["frmP1"].target = "_blank";
+            // A save dialog can run while Print waits. Set the destination only when submitting.
+            const form = document.forms["frmP1"];
+            const printAction = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=rourke2017printCfgPg1&__cfgfile=rourke2017printCfgPg2&__cfgfile=rourke2017printCfgPg3&__cfgfile=rourke2017printCfgPg4&__template=rourke2017&submit=printAllJasperReport";
             if (!unsaved) {
+                form.action = printAction;
+                form.target = "_blank";
                 return true;
             }
 
@@ -324,11 +326,12 @@
             formsTimedAutosaver.saveThen(function () {
                 printWaiting = false;
                 // Browsers may block a new tab once the click is over. The PDF is a download, so this page stays open.
-                document.forms["frmP1"].target = "_self";
-                document.forms["frmP1"].submit();
+                form.action = printAction;
+                form.target = "_self";
+                form.submit();
             }, function () {
                 printWaiting = false;
-                alert('${carlos:forJavaScript(rourkePrintNotSavedMessage)}');
+                alert(findEntryError() || '${carlos:forJavaScript(rourkePrintNotSavedMessage)}');
             });
             return false;
         }
@@ -764,9 +767,9 @@
     function onSave() {
         const entryError = findEntryError();
         if (!entryError) {
-            reset();
-            document.getElementById("frmP1").action += "?submit=save";
             if (confirm("<fmt:message key='global.msgWannaSave'/>")) {
+                reset();
+                document.getElementById("frmP1").action += "?submit=save";
                 formsTimedAutosaver.setChangedFalse();
                 document.forms["frmP1"].submit();
             }
@@ -779,9 +782,9 @@
     function onSaveExit() {
         const entryError = findEntryError();
         if (!entryError) {
-            reset();
-            document.getElementById("frmP1").action += "?submit=exit";
             if (confirm("<fmt:message key='global.msgSaveExit'/>")) {
+                reset();
+                document.getElementById("frmP1").action += "?submit=exit";
                 formsTimedAutosaver.setChangedFalse();
                 document.forms["frmP1"].submit();
             }

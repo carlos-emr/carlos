@@ -146,7 +146,7 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
  * Print on the Rourke 2017 and 2020 pages. The server makes the PDF from the stored record named by the hidden formId, so
  * these tests run the pages' own script with the autosaver and look at which record each Print asks for.
  */
-function rourkePage(edition, { formId = '0', startOfPregnancy = '' } = {}) {
+function rourkePage(edition, { formId = '0', startOfPregnancy = '', confirmSave = true } = {}) {
   const jsp = fs.readFileSync(path.join(__dirname, `../src/main/webapp/WEB-INF/jsp/form/formrourke${edition}complete.jsp`), 'utf8');
   // A translated message reads as the name of its variable here.
   const script = (from, to) => {
@@ -190,7 +190,7 @@ function rourkePage(edition, { formId = '0', startOfPregnancy = '' } = {}) {
       getElementsByName: () => [banner], getElementsByClassName: () => [] },
     window: { addEventListener() {}, history: { replaceState() {} },
       open(_url, name) { const popup = { name, closed: false, document: { body: {} }, close() { this.closed = true; } }; popups.push(popup); return popup; } },
-    alert: message => alerts.push(message), confirm: () => true, setInterval() {}, Date, FormData: PageFormData, URLSearchParams, XMLHttpRequest: Request,
+    alert: message => alerts.push(message), confirm: () => confirmSave, setInterval() {}, Date, FormData: PageFormData, URLSearchParams, XMLHttpRequest: Request,
   });
   const dialog = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/demographicMeasurementModal.jsp'), 'utf8');
   for (const [name] of (dialog + jsp).matchAll(/share\/javascript\/forms\/[\w-]+\.js/g)) {
@@ -263,6 +263,39 @@ for (const edition of ['2017', '2020']) {
     assert.deepEqual(page.printed, [], 'record 9 does not hold edits typed while Print was saving');
     assert.equal(page.requests.length, 2);
     assert.equal(page.requests[1].sent.get('p2_pConcern2m'), 'FAKE edited while saving');
+    page.requests[1].answer(10);
+    assert.deepEqual(page.printed.map(print => print.formId), ['10']);
+  });
+
+  for (const save of ['pressSave', 'pressSaveAndExit']) {
+    test(`Rourke ${edition}: cancelling ${save} while Print waits preserves the print action and target`, () => {
+      const page = rourkePage(edition, { formId: '8', confirmSave: false });
+      page.type('p2_pConcern2m', 'FAKE before print');
+      page.pressPrint();
+      page[save]();
+      assert.deepEqual(page.printed, []);
+      page.requests[0].answer(9);
+      assert.deepEqual(page.printed, [{
+        formId: '9', submit: 'printAllJasperReport', target: edition === '2017' ? '_self' : page.popups[0].name,
+      }]);
+    });
+  }
+
+  test(`Rourke ${edition}: Print rejects an invalid measurement entered while saving and allows a corrected retry`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE before print');
+    page.pressPrint();
+    page.type('p1_ht1w', '50 cm');
+    page.requests[0].answer(9);
+    assert.equal(page.requests.length, 1, 'the invalid measurement must never be sent');
+    assert.deepEqual(page.printed, []);
+    assert.deepEqual(page.alerts, ['rourkeMeasurementError']);
+    assert.ok(page.popups.every(popup => popup.closed));
+    assert.match(page.banner.innerText, /Measurements must be numeric/);
+    page.type('p1_ht1w', '');
+    page.type('p2_pConcern2m', 'FAKE corrected');
+    page.pressPrint();
+    assert.equal(page.requests[1].sent.get('formId'), '9');
     page.requests[1].answer(10);
     assert.deepEqual(page.printed.map(print => print.formId), ['10']);
   });

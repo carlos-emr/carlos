@@ -118,6 +118,10 @@ class FormsTimedAutosave {
      * status banners when validation fails.
      */
     saveForm() {
+        // Only the outstanding request may finish a pending Print while it is saving.
+        if (this.saving) {
+            return;
+        }
         const isValid = typeof this.validationMethod === 'function' ? Boolean(this.validationMethod()) : true;
         if (isValid) {
             this.sendRequest();
@@ -126,6 +130,7 @@ class FormsTimedAutosave {
                 ? `${this.validationFailedMessage} Last autosaved at ${this.lastSavedTime}.`
                 : this.validationFailedMessage;
             this.setMessageDivs(detail);
+            this.requestFinished(false);
         }
     }
 
@@ -293,18 +298,15 @@ class FormsTimedAutosave {
             onStored();
             return;
         }
-        // A request that is already on its way may have left before the last edit, so look again.
-        const mayMissEdits = this.saving;
+        // The user may edit during any request. Recheck the entries and validate each new snapshot.
         this.afterRequest = (stored) => {
-            if (!stored) {
-                onFailure();
-            } else if (mayMissEdits || this.hasUnsavedEntries()) {
+            if (stored) {
                 this.saveThen(onStored, onFailure);
             } else {
-                onStored();
+                onFailure();
             }
         };
-        this.sendRequest();
+        this.saveForm();
     }
 
     /**
