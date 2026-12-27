@@ -155,13 +155,7 @@ public final class SoapRequestGuardInInterceptor {
                 return 0;
             }
             long remaining = maxInboundBodyBytes - bytesRead;
-            if (remaining <= 0) {
-                if (super.read() != -1) {
-                    throw tooLarge(context);
-                }
-                return -1;
-            }
-            // Read at most remaining + 1 bytes so we detect overflow without allocating extra buffers.
+            // Include the final byte or EOF probe at the limit in the lab receive budget.
             long limit = remaining == Long.MAX_VALUE ? Long.MAX_VALUE : remaining + 1L;
             int toRead = (int) Math.min(len, limit);
             checkTime();

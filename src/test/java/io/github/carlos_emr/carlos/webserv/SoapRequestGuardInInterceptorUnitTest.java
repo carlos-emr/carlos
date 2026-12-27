@@ -164,6 +164,23 @@ class SoapRequestGuardInInterceptorUnitTest {
                 rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
     }
 
+    @Test
+    void shouldCheckLabDeadlineWhenReadingEndOfStreamAtByteLimit() throws Exception {
+        var clock = new AtomicLong();
+        var timed = new SoapRequestGuardInInterceptor(4, clock::get);
+        var chunked = new MockHttpServletRequest() {
+            @Override public long getContentLengthLong() { return -1; }
+        };
+        chunked.setServletPath("/ws/LabUploadService");
+        chunked.setContent(new byte[4]);
+        var stream = timed.open(new SoapRequestContext(chunked, response));
+        var buffer = new byte[8];
+        assertThat(stream.read(buffer)).isEqualTo(4);
+        clock.set(SoapRequestGuardInInterceptor.LAB_RECEIVE_TIMEOUT.toNanos());
+        assertThatThrownBy(() -> stream.read(buffer)).isInstanceOfSatisfying(SoapRequestRejection.class,
+                rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {20, SoapRequestBody.MEMORY_LIMIT, SoapRequestBody.MEMORY_LIMIT + 1})
     void shouldReplayTheOriginalBytesAndReleaseTheSpillOnClose(int size, @TempDir Path directory) throws Exception {
