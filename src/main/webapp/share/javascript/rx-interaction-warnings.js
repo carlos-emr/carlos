@@ -198,17 +198,22 @@
                 var message = options.document.getElementById('interactingDrugErrorMsg');
                 if (request === latest && message) showMessage(message, message.dataset.pending);
             }, 1000);
+            var deadline;
             function show(result) {
+                clearTimeout(deadline);
                 if (request !== latest) return;
                 cancel(timer);
                 timer = null;
                 render(options.document, result);
             }
             try {
+                // Keep the deadline through response.json(), including browsers without AbortSignal.timeout.
+                var controller = new AbortController();
+                deadline = setTimeout(function () { controller.abort(); }, 15000);
                 options.fetch(options.url, {
                     credentials: 'same-origin',
                     cache: 'no-store',
-                    signal: AbortSignal.timeout(15000),
+                    signal: controller.signal,
                     headers: {Accept: 'application/json'}
                 }).then(function (response) {
                     // An expired session follows a redirect to the login page: not JSON, so unavailable.
