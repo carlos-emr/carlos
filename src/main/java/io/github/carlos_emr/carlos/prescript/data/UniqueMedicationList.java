@@ -116,12 +116,20 @@ public final class UniqueMedicationList {
 
     /**
      * An archive takes effect immediately, even on the last day of a course.
-     * Native medications without an end date do not expire. Imported rows use their CDS status.
+     * Imported rows use their CDS status. An absent end date alone does not imply expiry.
      */
     public static boolean isActive(Drug drug) {
-        if (drug.isArchived()) return false;
+        if (drug.isArchived() || drug.isCustomNote()) return false;
         if (drug.getCdsCurrentness() != null) return drug.isCurrent();
-        if (drug.isLongTerm() || drug.getEndDate() == null) return true;
+        if (drug.isLongTerm()) return true;
+        if (drug.getEndDate() == null) {
+            // Do not infer an open-ended course from an explicitly historical or stopped entry.
+            if (drug.isPastMed()) return false;
+            return switch (StringUtils.defaultString(drug.getRxStatus())) {
+                case "Suspended", "Aborted", "Completed", "Obsolete", "Nullified" -> false;
+                default -> true;
+            };
+        }
         // Compare calendar days, including the whole last day of the course.
         return !DateUtils.truncate(new Date(), Calendar.DATE).after(drug.getEndDate());
     }

@@ -369,6 +369,24 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepNotesAndUndatedHistoryOutOfCurrentMedications_withoutLosingHistory() {
+        Drug note = drug(1, "Synthetic note");
+        note.setCustomNote(true);
+        Drug past = drug(2, "Synthetic past");
+        past.setEndDate(null);
+        past.setPastMed(true);
+        Drug stopped = drug(3, "Synthetic stopped");
+        stopped.setEndDate(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(note, past, stopped));
+        for (String status : List.of("Completed", "Aborted", "Suspended", "Obsolete", "Nullified")) {
+            stopped.setRxStatus(status);
+            assertThat(new RxInformation().getCurrentMedication("1001")).as(status).isEmpty();
+            assertThat(data.getActivePrescriptionsByPatient(1001)).as(status).isEmpty();
+        }
+        assertThat(uniqueIds(note, past, stopped)).containsExactly(3, 2, 1);
+    }
+
+    @Test
     void shouldKeepConcurrentRegimensAndActiveCourses_inCurrentMedicationText() {
         Drug lastDay = drug(1, "Synthetic concurrent");
         lastDay.setEndDate(daysFromToday(0));
