@@ -17,8 +17,9 @@
  *
  * Asserted:
  *  - a throwaway login holding exactly the seeded doctor role opens the page from the nav, sees the
- *    flowsheet list and an Edit link per row, and is offered NO enable/disable link and NO upload
- *    form (a control the login cannot use is not shown);
+ *    flowsheet list and an Edit link per flowsheet of the clinic (one made for a single patient or
+ *    provider has none here), and is offered NO enable/disable link and NO upload form (a control
+ *    the login cannot use is not shown);
  *  - a doctor role that also carries an explicit no-rights (`o`) row on _admin.misc still gets the
  *    list: the page defers to the action's per-object decision instead of a second, combined check;
  *  - the same login's direct POST of enable and of disable (a valid CSRF token, so the action's own
@@ -107,7 +108,10 @@ async function workflow(s) {
       rowCount = await frame.locator('table.table tbody tr').count();
       h.assert(rowCount > 0, 'Manage Flowsheets listed no flowsheet to a read-only doctor');
       const edits = frame.locator('a[href*="/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?"]');
-      h.assert(await edits.count() === rowCount, 'The list does not offer an Edit link on every row');
+      // The clinic-wide editor cannot open a flowsheet made for one patient or provider, so its row has no Edit link.
+      const scoped = Number(sql.value(`SELECT COUNT(*) FROM FlowSheetUserCreated
+        WHERE archived=0 AND scope IN ('patient','provider','providers')`));
+      h.assert(await edits.count() === rowCount - scoped, 'The list does not offer an Edit link on every flowsheet of the clinic');
       const href = await edits.first().getAttribute('href');
       flowsheet = new URL(href, config.baseUrl).searchParams.get('flowsheet');
       h.assert(flowsheet, 'The first Edit link names no flowsheet');

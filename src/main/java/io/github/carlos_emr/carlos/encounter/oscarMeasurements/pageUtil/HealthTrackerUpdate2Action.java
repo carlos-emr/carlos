@@ -270,7 +270,8 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
         }
         List<FlowSheetCustomization> customizations =
                 flowSheetCustomizationDao.getFlowSheetCustomizations(template, providerNo, demographicNo);
-        return MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(template, customizations);
+        return MeasurementTemplateFlowSheetConfig.getInstance()
+                .getFlowSheet(template, providerNo, demographicNo, customizations);
     }
 
     /** This patient's own current appointment, or {@code 0} when there is none. */

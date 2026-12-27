@@ -60,6 +60,7 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDCheckBox;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfStamper;
 import org.openpdf.text.pdf.BaseFont;
@@ -69,6 +70,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 
 /**
  * Unit tests for {@link PDFController}.
@@ -82,6 +84,7 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 @Tag("unit")
 @Tag("form")
 @DisplayName("PDFController unit tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class PDFControllerUnitTest {
 
     private PDFController pdfController;

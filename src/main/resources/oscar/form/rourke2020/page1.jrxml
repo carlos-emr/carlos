@@ -397,6 +397,14 @@
 			<element kind="image" uuid="dcfb4393-8d65-48b6-92e0-d04adddaf3ce" x="1372" y="793" width="20" height="24">
 				<expression><![CDATA[$P{p1_supplementationOtherFluids1mOk} != null ? $P{check_image} : ($P{p1_supplementationOtherFluids1mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
+			<!-- The form asks about solids here; the paper has no circle or word for them. -->
+			<element kind="image" uuid="5b1f3f0e-6a5c-4c0e-9a53-8f0f5f2b7a11" x="1490" y="793" width="20" height="24">
+				<expression><![CDATA[$P{p1_supplementationSolids1mOk} != null ? $P{check_image} : ($P{p1_supplementationSolids1mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
+			</element>
+			<element kind="staticText" uuid="c2a4d1b7-0f3e-4b86-8d27-3a9e61c5d402" x="1514" y="797" width="70" height="22" vTextAlign="Middle">
+				<printWhenExpression><![CDATA[$P{p1_supplementationSolids1mOk} != null || $P{p1_supplementationSolids1mOkConcerns} != null]]></printWhenExpression>
+				<text><![CDATA[solids]]></text>
+			</element>
 			<element kind="image" uuid="78218a8b-9278-4bde-ae7c-758a288c7b0f" x="73" y="896" width="20" height="24">
 				<expression><![CDATA[$P{p1_carSeatOk} != null ? $P{check_image} : ($P{p1_carSeatOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>

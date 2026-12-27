@@ -21,14 +21,11 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {existsSync} = require('node:fs');
-const {chromium} = require('playwright');
+const {launchTestChromium} = require('./lib/test-chromium');
 const {installAgent} = require('./native-forms/acceptance/page-agent');
 
 test('the native acceptance driver answers only routine prompts for the action it pressed', async t => {
-    const executablePath = process.env.CHROMIUM || chromium.executablePath();
-    if (!existsSync(executablePath)) return t.skip('Install Playwright Chromium or set CHROMIUM to its executable');
-    const browser = await chromium.launch({executablePath});
+    const browser = await launchTestChromium();
     t.after(() => browser.close());
     const page = await browser.newPage();
     await page.setContent('<script id="native-form-data" type="application/json">{}</script><button id="save">Save</button><button id="print">Print</button>');
