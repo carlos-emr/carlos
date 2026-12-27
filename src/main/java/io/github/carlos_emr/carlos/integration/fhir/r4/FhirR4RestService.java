@@ -996,15 +996,16 @@ public class FhirR4RestService {
         if (demographicDao == null) {
             return new SearchPage(List.of(), 0, Set.of(), false);
         }
+        Integer boundDemo = null;
         if (scopeCtx.patientScopedOnly()) {
-            int boundDemo = requireBoundPatient(principal, op, correlationId, pendingAudits);
+            boundDemo = requireBoundPatient(principal, op, correlationId, pendingAudits);
             if (!isUserChartAuthorized(principal, boundDemo)) {
                 queueAudit(pendingAudits, principal, boundDemo, op, OUTCOME_DENIED, correlationId,
                         "CHART_ACCESS_DENIED");
                 return emptyDeniedPage();
             }
         }
-        List<Demographic> candidates = loadPatientCandidates(principal, scopeCtx, params, op, correlationId, pendingAudits);
+        List<Demographic> candidates = loadPatientCandidates(principal, boundDemo, params);
         String identifier = params.get(PARAM_IDENTIFIER);
         String filterHin = extractPatientHinValue(identifier);
         int separator = identifier == null ? -1 : identifier.indexOf('|');
@@ -1044,20 +1045,23 @@ public class FhirR4RestService {
 
     private List<Demographic> loadPatientCandidates(
             SmartAuthorizationService.SmartPrincipal principal,
-            ScopeContext scopeCtx,
-            Map<String, String> params,
-            String op,
-            String correlationId,
-            List<SmartAuditService.AuditEntry> pendingAudits) {
-        List<Demographic> candidates = new ArrayList<>();
-        if (scopeCtx.patientScopedOnly()) {
-            int boundDemo = requireBoundPatient(principal, op, correlationId, pendingAudits);
-            Demographic d = demographicDao.getDemographicById(boundDemo);
-            if (d != null && !isMergedDemographic(d)) {
-                candidates.add(d);
+            Integer boundDemo,
+            Map<String, String> params) {
+        Integer target = boundDemo;
+        if (params.containsKey(PARAM_ID)) {
+            String id = Objects.toString(params.get(PARAM_ID), "").trim();
+            Integer requested = parsePositiveIntOrNull(id);
+            if (requested == null || !requested.toString().equals(id)
+                    || (target != null && !target.equals(requested))) {
+                return List.of();
             }
-            return candidates;
+            target = requested;
         }
+        if (target != null) {
+            Demographic patient = demographicDao.getDemographicById(target);
+            return patient == null ? List.of() : List.of(patient);
+        }
+        List<Demographic> candidates = new ArrayList<>();
         String identifier = params.get(PARAM_IDENTIFIER);
         String family = params.get("family");
         if (identifier != null && !identifier.isBlank()) {

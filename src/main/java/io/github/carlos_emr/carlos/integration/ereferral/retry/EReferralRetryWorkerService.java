@@ -155,10 +155,9 @@ public class EReferralRetryWorkerService {
                 return new RetrySweepSummary(0, 0, 0, 0);
             }
             int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
-            LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-            LocalDateTime leaseUntil = now.plusSeconds(IN_FLIGHT_LEASE_SECONDS)
-                    .truncatedTo(java.time.temporal.ChronoUnit.MILLIS); // next_retry_at is DATETIME(3)
-            List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(now, BATCH_LIMIT));
+            // Keep the eligibility cutoff fixed so another worker's rescheduled rows stay out of this sweep.
+            LocalDateTime cutoff = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+            List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(cutoff, BATCH_LIMIT));
 
             int processed = 0;
             int delivered = 0;
@@ -166,8 +165,11 @@ public class EReferralRetryWorkerService {
             int deadLettered = 0;
 
             for (EReferralMessageLog entry : due) {
+                LocalDateTime leaseUntil = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
+                        .plusSeconds(IN_FLIGHT_LEASE_SECONDS)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MILLIS); // next_retry_at is DATETIME(3)
                 if (entry.getId() != null) {
-                    int claimed = inShortTx(() -> messageLogDao.claimForDelivery(entry.getId(), now, leaseUntil));
+                    int claimed = inShortTx(() -> messageLogDao.claimForDelivery(entry.getId(), cutoff, leaseUntil));
                     if (claimed != 1) {
                         continue;
                     }
@@ -182,7 +184,9 @@ public class EReferralRetryWorkerService {
                     outcome = new RetryAttemptOutcome(false, 502, "DELIVERY_HANDLER_ERROR");
                 }
                 RetryAttemptOutcome finalOutcome = outcome;
-                int outcomeCode = inShortTx(() -> persistAttemptOutcome(entry, finalOutcome, maxRetries, now, leaseUntil));
+                LocalDateTime completedAt = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+                int outcomeCode = inShortTx(() ->
+                        persistAttemptOutcome(entry, finalOutcome, maxRetries, completedAt, leaseUntil));
                 if (outcomeCode == 1) {
                     delivered++;
                 } else if (outcomeCode == 2) {

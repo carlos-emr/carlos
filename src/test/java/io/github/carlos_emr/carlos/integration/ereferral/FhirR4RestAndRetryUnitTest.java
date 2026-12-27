@@ -61,6 +61,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -169,6 +170,34 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("FAKE-PatientA")
                 .doesNotContain("FAKE-PatientB");
 
+        // A matching health card cannot override a different logical ID.
+        postSearch.setParameter("_id", "2002");
+        var mismatch = new MockHttpServletResponse();
+        dispatcher.handle(postSearch, mismatch, patientAToken, "/Patient/_search", "corr-id");
+        assertThat(mismatch.getStatus()).isEqualTo(200);
+        assertThat(mismatch.getContentAsString()).containsIgnoringWhitespaces("\"total\":0").doesNotContain("FAKE-PatientA");
+
+        assertThat(restService.searchResources(patientAToken, "Patient", Map.of("_id", "1001"),
+                null, "corr-bound-id", false).getEntry()).hasSize(1);
+        for (String invalid : List.of("01001", "fake", "0", "999999999999")) {
+            assertThat(restService.searchResources(patientAToken, "Patient", Map.of("_id", invalid),
+                    null, "corr-invalid-id", false).getEntry()).isEmpty();
+        }
+        verify(demoDao, never()).getDemographicById(2002);
+
+        var userToken = new SmartAuthorizationService.SmartPrincipal(
+                "g-2", "smart-app", "999998", 1, 2002, null, null,
+                "user/Patient.rs", null, "NATIVE_MFA");
+        assertThat(restService.searchResources(userToken, "Patient", Map.of("_id", "1001"),
+                null, "corr-user-id", false).getEntry()).hasSize(1);
+        assertThat(restService.searchResources(userToken, "Patient", Map.of("_id", "1001", "family", "Other"),
+                null, "corr-family", false).getEntry()).isEmpty();
+
+        assertThat(restService.searchResources(userToken, "Patient", Map.of("_id", "3003"),
+                null, "corr-missing", false).getEntry()).isEmpty();
+        assertThat(restService.searchResources(userToken, "Patient", Map.of("_id", "2002"),
+                null, "corr-unavailable", false).getEntry()).isEmpty();
+
         // 2. Cross-patient isolation: Patient A token MUST NOT read Patient B (2002)
         MockHttpServletRequest crossRead = new MockHttpServletRequest("GET", "/carlos/fhir/r4/Patient/2002");
         assertThatThrownBy(() -> dispatcher.handle(
@@ -259,6 +288,44 @@ class FhirR4RestAndRetryUnitTest {
         assertThat(pending.isDeadLettered()).isFalse();
         assertThat(pending.getRetryCount()).isZero();
         assertThat(pending.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+    }
+
+    @Test
+    void shouldStartEachLeaseAtClaimAndBackoffAfterDelivery() {
+        var availability = mock(SmartFeatureAvailability.class);
+        when(availability.isOntarioBillingRegion()).thenReturn(true);
+        var config = new EReferralConfig();
+        config.setEnabled(true);
+        config.setDirectMessagingEnabled(true);
+        config.setMaxRetryAttempts(3);
+        var configs = mock(EReferralConfigDao.class);
+        when(configs.findSingleton()).thenReturn(Optional.of(config));
+        var first = new EReferralMessageLog();
+        first.setId(1L);
+        var second = new EReferralMessageLog();
+        second.setId(2L);
+        var messages = mock(EReferralMessageLogDao.class);
+        when(messages.findDueRetries(any(), anyInt())).thenReturn(List.of(first, second));
+        when(messages.claimForDelivery(any(), any(), any())).thenReturn(1);
+        when(messages.completeInFlightAttempt(any(), any(), anyInt(), anyInt(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any())).thenReturn(1);
+
+        var clock = mock(Clock.class);
+        when(clock.withZone(ZoneOffset.UTC)).thenReturn(clock);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        var time = new java.util.concurrent.atomic.AtomicReference<>(fixedClock.instant());
+        when(clock.instant()).thenAnswer(invocation -> time.get());
+        var worker = new EReferralRetryWorkerService(availability, configs, messages, null, clock);
+        worker.setRetryDeliveryHandler(entry -> {
+            time.updateAndGet(now -> now.plusSeconds(40));
+            return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "UPSTREAM_503");
+        });
+
+        assertThat(worker.processDueRetries().rescheduled()).isEqualTo(2);
+        var start = LocalDateTime.now(fixedClock);
+        verify(messages).claimForDelivery(eq(2L), any(), eq(start.plusSeconds(340)));
+        assertThat(first.getNextRetryAt()).isEqualTo(start.plusSeconds(100));
+        assertThat(second.getNextRetryAt()).isEqualTo(start.plusSeconds(140));
     }
 
     @Test
