@@ -128,9 +128,16 @@ REQUIRED_CASES = {
     },
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+        "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
-        "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
-        "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
+        "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
+        "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",
+        "shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool",
+        "shouldCloseAnOutstandingLease_whenThePoolHasShutDown",
+        "shouldRetireDirtyLoans_whenPoolStops",
+        "shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState",
+        "shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection",
+        "shouldHonorConfiguredLeakDetection_andCheckoutValidation",
     },
     "BillingOnOutputFilenamesIntegrationTest": {
         "shouldReserveEveryHistoricalName_acrossBothGeneratorsAndImportEvidence",
@@ -202,7 +209,16 @@ REQUIRED_CASES = {
         "shouldWriteNothing_whenTheProviderDoesNotExist",
         "shouldReadTheLatestCommittedOverride_afterEachReplacement",
     },
-    "AuditLogPurgeMariaDbIntegrationTest": {'shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword', 'shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay', 'shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows', 'shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns', 'shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete', 'shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails', 'shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible'},
+    "AuditLogPurgeMariaDbIntegrationTest": {
+        "shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword",
+        "shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay",
+        "shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows",
+        "shouldKeepThePurgeLock_whenDumpAndAuditOutlastSessionIdleTimeout",
+        "shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns",
+        "shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete",
+        "shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails",
+        "shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible",
+    },
     "EncounterFormDaoGroupedHistoryIntegrationTest": {
         "shouldGroupPhysicalHistory_onTheNativeTable",
         "shouldRejectUnregisteredTableBeforeHistorySql_whenIdentifierIsOtherwiseValid",
@@ -234,6 +250,8 @@ REQUIRED_CASES = {
         for index in (1, 2, 3)
     },
     "JdbcConnectorMariaDbIntegrationTest": {
+        "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+        "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
         "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
@@ -473,12 +491,13 @@ REQUIRED_CASES = {
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
-                         "AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
+                         "AppointmentFieldAuditTransactionIntegrationTest": 3,
+                         "AuditLogPurgeMariaDbIntegrationTest": len(REQUIRED_CASES["AuditLogPurgeMariaDbIntegrationTest"]),
                           "BilledProviderReportDaoIntegrationTest": 2,
                           "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
-                          "JdbcConnectorMariaDbIntegrationTest": 47,
+                          "JdbcConnectorMariaDbIntegrationTest": 49,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
                           "AbstractDaoFindAllOrderingIntegrationTest": 6,
                           "CaseManagementIssueDAOIntegrationTest": 21,

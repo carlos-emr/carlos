@@ -8,7 +8,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -147,7 +147,7 @@ class SiteRenameClockMariaDbIntegrationTest {
             assertThat(clinicOffset).isNotEqualTo("+00:00");
             var database = ownedDatabase;
             var original = (DriverManagerDataSource) database.dataSource();
-            var pool = new OscarTrackingBasicDataSource();
+            var pool = new CarlosDataSource();
             try {
                 context.registerBean(IsolatedJpaTestDatabase.class, () -> database, definition -> definition.setDestroyMethodName(""));
                 // LOCAL is a supported explicit operator override and uses the clinic JVM zone.

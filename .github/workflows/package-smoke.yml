@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 name: Debian build and installed smoke
 
 on:
@@ -214,9 +214,30 @@ jobs:
             nginx -t
             /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
           '
-      - name: Verify the installed report lease upgrade
-        if: ${{ !inputs.beta10_upgrade }}
-        run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
+      - name: Verify the installed JDBC pool defaults
+        run: |
+          docker exec -i "$CONTAINER" python3 - <<'PY'
+          import pathlib
+          import re
+          import xml.etree.ElementTree as ET
+          share = pathlib.Path("/usr/share/carlos-emr")
+          web_inf = share / "webapp/carlos/WEB-INF"
+          jars = [jar.name for jar in (web_inf / "lib").glob("*.jar")]
+          hikari = [name for name in jars if name.startswith("HikariCP-")]
+          legacy = [name for name in jars if name.startswith(("commons-dbcp", "commons-pool2-"))]
+          assert len(hikari) == 1, f"Expected one HikariCP jar, found {hikari}"
+          assert not legacy, f"Legacy pool libraries in the installed WAR: {legacy}"
+          classes = web_inf / "classes"
+          pool = ET.parse(classes / "spring_jpa.xml").find("{*}bean[@id='dataSource']")
+          assert pool.get("class") == "io.github.carlos_emr.carlos.utility.CarlosDataSource"
+          properties = {item.get("name") for item in pool.findall("{*}property")}
+          assert {"minIdle", "maxLifetimeMillis", "keepaliveTimeMillis", "leakDetectionThresholdMillis"} <= properties
+          assert properties.isdisjoint({"maxIdle", "validationQuery"})
+          assert not any("abandoned" in name.lower() for name in properties)
+          retired = re.compile(rb"(?m)^\s*db_(remove_abandoned(_timeout)?|log_abandoned|max_idle|validationQuery)\b")
+          for defaults in (share / "skel/carlos.properties", classes / "carlos.properties"):
+              assert not retired.search(defaults.read_bytes()), f"Retired pool setting in {defaults}"
+          PY
       - name: Verify migration diagnostics on fresh install
         if: ${{ !inputs.beta10_upgrade }}
         run: |

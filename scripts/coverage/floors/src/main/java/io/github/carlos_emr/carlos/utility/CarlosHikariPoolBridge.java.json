@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 288,
+    "lines": 98.61111111111111,
+    "instructions": 99.18367346938776,
+    "branches": 96.57534246575342,
+    "sourceBlob": "39b585a11fce5cec557aecde51c55698c041bc2b"
+  },
+  "evidenceSha256": "205e681c38c5234cf0da41197bfa284c817d7ae72524ebd5afba4aa055c510a2"
+}
