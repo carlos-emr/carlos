@@ -80,6 +80,19 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldLimitApplicationWildcardToXmlReadersAndWriters() {
+        var vendorXml = MediaType.valueOf("application/vnd.carlos.rx+XML;charset=UTF-8");
+        assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
+        assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
+        for (String type : List.of("application/json", "application/vnd.carlos.rx+json",
+                "application/octet-stream", "application/pdf", "application/nonxml", "text/example+xml")) {
+            var media = MediaType.valueOf(type);
+            assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, media)).as(type).isFalse();
+            assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, media)).as(type).isFalse();
+        }
+    }
+
+    @Test
     void shouldAcceptOnlyListsWithKnownXmlItemTypes() {
         var media = MediaType.APPLICATION_XML_TYPE;
         assertThat(provider.isReadable(List.class, DRUGS.getType(), NO_ANNOTATIONS, media)).isTrue();

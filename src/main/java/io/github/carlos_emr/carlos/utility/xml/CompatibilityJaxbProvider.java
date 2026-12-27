@@ -47,8 +47,8 @@ import org.apache.logging.log4j.Logger;
  * Rejects explicit compatibility-value failures while retaining legacy REST XML reader behavior
  * and redacting XML/JAXB parser diagnostics from client error responses.
  */
-@Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*+xml"})
-@Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*+xml"})
+@Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*"})
+@Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML, "application/*"})
 public final class CompatibilityJaxbProvider implements MessageBodyReader<Object>, MessageBodyWriter<Object> {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -115,9 +115,18 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
         return contexts.computeIfAbsent(type, this::createContext);
     }
 
+    // Jersey matches only a whole subtype wildcard. Check the structured suffix here so
+    // vendor XML reaches JAXB and other application media types remain with their own providers.
+    private static boolean supportsXml(MediaType mediaType) {
+        return mediaType.isCompatible(MediaType.APPLICATION_XML_TYPE)
+                || mediaType.isCompatible(MediaType.TEXT_XML_TYPE)
+                || ("application".equalsIgnoreCase(mediaType.getType())
+                    && mediaType.getSubtype().toLowerCase(java.util.Locale.ROOT).endsWith("+xml"));
+    }
+
     @Override
     public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-        return readType(type, genericType).isAnnotationPresent(XmlRootElement.class);
+        return supportsXml(mediaType) && readType(type, genericType).isAnnotationPresent(XmlRootElement.class);
     }
 
     private static Class<?> readType(Class<?> type, Type genericType) {
@@ -183,6 +192,7 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
 
     @Override
     public boolean isWriteable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
+        if (!supportsXml(mediaType)) return false;
         return JAXBElement.class.isAssignableFrom(type)
                 || itemType(type, genericType).isAnnotationPresent(XmlRootElement.class);
     }
