@@ -240,6 +240,30 @@ class HttpMethodGuardFilterUnitTest {
         verify(response, never()).sendError(anyInt(), anyString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/smart/launch", "/carlos/admin/smart/saveConfig"})
+    void shouldBlockSmartPostOnlyRoutes_forGet(String uri) throws Exception {
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getRequestURI()).thenReturn(uri);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(eq(HttpServletResponse.SC_METHOD_NOT_ALLOWED), anyString());
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/smart/launch", "/carlos/admin/smart/saveConfig"})
+    void shouldAllowSmartPostOnlyRoutes_forPost(String uri) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getRequestURI()).thenReturn(uri);
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt(), anyString());
+    }
+
     @Nested
     @DisplayName("GET requests to read-only actions")
     class ReadOnlyActions {

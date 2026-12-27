@@ -42,6 +42,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeGrant;
 import io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -49,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -82,6 +85,8 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     private SecRoleDao secRoleDao;
     private RecycleBinDao recycleBinDao;
     private UserAdminTargetValidator targetValidator;
+    private SecUserRoleDao roleAssignments;
+    private SmartGrantRevocationCollaborator smartRevocation;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo actor;
     private ProviderPrivilegeService service;
@@ -101,7 +106,10 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
 
-        service = new ProviderPrivilegeService(secObjPrivilegeDao, secRoleDao, recycleBinDao, targetValidator);
+        roleAssignments = mock(SecUserRoleDao.class);
+        smartRevocation = mock(SmartGrantRevocationCollaborator.class);
+        service = new ProviderPrivilegeService(secObjPrivilegeDao, secRoleDao, recycleBinDao, targetValidator,
+                roleAssignments, smartRevocation);
 
         request = new MockHttpServletRequest("POST", "/admin/ProviderPrivilege");
         request.setRemoteAddr("192.0.2.50");
@@ -267,6 +275,125 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         ProviderPrivilege2Action deleteAction = new ProviderPrivilege2Action(securityInfoManager, service);
         assertThat(deleteAction.execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(secObjPrivilegeDao).remove(existing.getId());
+        verify(smartRevocation, org.mockito.Mockito.times(3))
+                .revokeByProviderNos(List.of("doctor"), "PROVIDER_OR_ROLE_CHANGED");
+    }
+
+    @Test
+    @DisplayName("should preserve grants when a global privilege is resubmitted and withdraw them on a priority change")
+    void shouldRevokeOnlyOnChange_whenUpdatingGlobalPrivilege() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        SecObjPrivilege existing = new SecObjPrivilege();
+        existing.setId(new SecObjPrivilegePrimaryKey("_all", "_edoc"));
+        existing.setPrivilege("r");
+        existing.setPriority(0);
+        existing.setProviderNo("999997");
+        when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
+
+        var unchanged = service.updatePrivilege(actor, "_all", "_edoc", "r", "", "192.0.2.50", Locale.ENGLISH);
+
+        assertThat(unchanged.changed()).isFalse();
+        assertThat(unchanged.message()).contains("_all/_edoc/r");
+        assertThat(existing.getProviderNo()).isEqualTo("999997");
+        verify(secObjPrivilegeDao, never()).merge(any());
+        verifyNoInteractions(recycleBinDao, roleAssignments, smartRevocation);
+
+        var updated = service.updatePrivilege(actor, "_all", "_edoc", "r", "1", "192.0.2.50", Locale.ENGLISH);
+
+        assertThat(updated.changed()).isTrue();
+        assertThat(updated.message()).isEqualTo(unchanged.message());
+        assertThat(existing.getPriority()).isEqualTo(1);
+        verify(recycleBinDao).persist(any(RecycleBin.class));
+        verify(secObjPrivilegeDao).merge(existing);
+        verify(smartRevocation).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+    }
+
+    @Test
+    @DisplayName("should batch the direct target with each distinct active holder in provider order")
+    void shouldRevokeOnlyActiveRoleHolders_whenRoleChanges() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        SecUserRole active = new SecUserRole();
+        active.setActive(true);
+        active.setProviderNo(" 101 ");
+        SecUserRole another = new SecUserRole();
+        another.setActive(true);
+        another.setProviderNo("103");
+        SecUserRole inactive = new SecUserRole();
+        inactive.setActive(false);
+        inactive.setProviderNo("102");
+        SecUserRole blank = new SecUserRole();
+        blank.setActive(true);
+        blank.setProviderNo(" ");
+        when(roleAssignments.getSecUserRolesByRoleName("doctor"))
+                .thenReturn(java.util.Arrays.asList(another, active, inactive, active, null, blank));
+
+        service.addPrivileges(actor, " doctor ", List.of(new PrivilegeGrant("_edoc", "r", "0")),
+                "192.0.2.50", Locale.ENGLISH);
+
+        verify(smartRevocation).revokeByProviderNos(List.of("101", "103", "doctor"), "PROVIDER_OR_ROLE_CHANGED");
+        org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
+    }
+
+    @Test
+    @DisplayName("should restrict wildcard withdrawal to patients whose privileges actually changed")
+    void shouldRevokeAffectedPatients_whenGlobalEntryIsDuplicate() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        when(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("_all", "_edoc")))
+                .thenReturn(new SecObjPrivilege());
+        service.addPrivileges(actor, "_all", List.of(new PrivilegeGrant("_edoc", "r", "0"),
+                new PrivilegeGrant("_demographic$12345", "r", "0"),
+                new PrivilegeGrant("_edoc$12345", "r", "0"),
+                new PrivilegeGrant("_demographic$54321", "r", "0"),
+                new PrivilegeGrant("_eChart$1000000000", "r", "0"),
+                new PrivilegeGrant("_edoc$2147483647", "r", "0")), "192.0.2.50", Locale.ENGLISH);
+
+        verify(smartRevocation).revokeByDemographicNo(12345, "PATIENT_LOCKOUT_CHANGED");
+        verify(smartRevocation).revokeByDemographicNo(54321, "PATIENT_LOCKOUT_CHANGED");
+        verify(smartRevocation).revokeByDemographicNo(1_000_000_000, "PATIENT_LOCKOUT_CHANGED");
+        verify(smartRevocation).revokeByDemographicNo(Integer.MAX_VALUE, "PATIENT_LOCKOUT_CHANGED");
+        org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
+        verifyNoInteractions(roleAssignments);
+    }
+
+    @Test
+    @DisplayName("should revoke globally once for mixed patient and global wildcard changes")
+    void shouldRevokeAll_whenGlobalPrivilegeChanges() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        service.addPrivileges(actor, "_ALL", List.of(new PrivilegeGrant("_demographic$12345", "r", "0"),
+                new PrivilegeGrant("_edoc", "r", "0")), "192.0.2.50", Locale.ENGLISH);
+        verify(smartRevocation).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+        org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
+        verifyNoInteractions(roleAssignments);
+    }
+
+    @Test
+    @DisplayName("should avoid partial withdrawal when a wildcard object has a malformed patient suffix")
+    void shouldRevokeGlobally_whenWildcardObjectHasInvalidPatientSuffix() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        for (String object : List.of("_edoc$", "_edoc$0", "_edoc$invalid", "_edoc$2147483648", "_edoc$0123")) {
+            service.addPrivileges(actor, "_all", List.of(new PrivilegeGrant(object, "r", "0")),
+                    "192.0.2.50", Locale.ENGLISH);
+        }
+        verify(smartRevocation, org.mockito.Mockito.times(5)).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+        org.mockito.Mockito.verifyNoMoreInteractions(smartRevocation);
+    }
+
+    @Test
+    @DisplayName("should fail the write when active role membership cannot be resolved")
+    void shouldPropagateFailure_whenRoleLookupFails() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        when(roleAssignments.getSecUserRolesByRoleName("doctor")).thenThrow(new IllegalStateException("roles"));
+
+        assertThatThrownBy(() -> service.addPrivileges(actor, "doctor",
+                List.of(new PrivilegeGrant("_edoc", "r", "0")), "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(IllegalStateException.class).hasMessage("roles");
+        verifyNoInteractions(smartRevocation);
     }
 
     @Test
@@ -307,6 +434,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).thenReturn(true);
         when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).thenReturn(false);
         when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).thenReturn(false);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "o")).thenReturn(true);
 
         // Overwriting explicit NORIGHTS ('o') row without full 'x' ceiling -> refused
         SecObjPrivilege denyRow = new SecObjPrivilege();
@@ -317,6 +445,10 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> service.updatePrivilege(
                 actor, "doctor", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        assertThatThrownBy(() -> service.updatePrivilege(
+                actor, "doctor", "_demographic", "o", "5", "192.0.2.50", Locale.ENGLISH))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         verify(secObjPrivilegeDao, never()).merge(any());
@@ -362,6 +494,13 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         existing.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
         when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
+        assertThat(service.addPrivileges(actor, "doctor", null, "192.0.2.50", null).changed()).isFalse();
+        assertThat(service.addPrivileges(actor, "doctor", List.of(), "192.0.2.50", null).changed()).isFalse();
+        var duplicate = service.addPrivileges(actor, "doctor",
+                List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50", null);
+        assertThat(duplicate.changed()).isFalse();
+        verifyNoInteractions(roleAssignments, smartRevocation);
+
         // Existing row + null/blank grants + same-batch duplicate on a new object
         ProviderPrivilegeService.PrivilegeWriteResult result = service.addPrivileges(
                 actor,
@@ -369,9 +508,9 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 java.util.Arrays.asList(
                         null,
                         new PrivilegeGrant("   ", "r", "0"),
-                        new PrivilegeGrant("_demographic", "r", "0"),
+                        new PrivilegeGrant("_demographic", "r", "invalid"),
                         new PrivilegeGrant("_billing", "r", "0"),
-                        new PrivilegeGrant("_billing", "r", "0")),
+                        new PrivilegeGrant("_billing", "r", "")),
                 "192.0.2.50",
                 null);
 
@@ -379,6 +518,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         assertThat(result.message()).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
         // One new row (_billing) was written alongside the refused duplicates.
         assertThat(result.changed()).isTrue();
+        verify(smartRevocation).revokeByProviderNos(List.of("doctor"), "PROVIDER_OR_ROLE_CHANGED");
 
         // Legacy whitespace-padded key looked up by exact key first, and trimmed fallback when exact absent
         SecObjPrivilege paddedRow = new SecObjPrivilege();

@@ -114,9 +114,8 @@ public class AccountAccessRevocationService {
         this.smartGrantRevocationProvider = provider;
     }
 
-    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
-        if (smartGrantRevocationProvider == null
-                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocation() {
+        if (smartGrantRevocationProvider == null) {
             return null;
         }
         return smartGrantRevocationProvider.getIfAvailable();
@@ -417,7 +416,7 @@ public class AccountAccessRevocationService {
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
         if (mobile != null && securityNo != null) mobile.withdrawLogin(securityNo);
-        var smart = resolveSmartRevocationIfOntario();
+        var smart = resolveSmartRevocation();
         if (smart != null && securityNo != null) {
             smart.revokeBySecurityNo(securityNo, "ACCOUNT_LOGIN_REVOKED");
         }
@@ -471,7 +470,7 @@ public class AccountAccessRevocationService {
         List<Security> logins = null;
         try {
             if (mobile != null) mobile.withdrawProvider(providerNo);
-            var smart = resolveSmartRevocationIfOntario();
+            var smart = resolveSmartRevocation();
             if (smart != null) {
                 smart.revokeByProviderNo(providerNo, reason.name());
             }

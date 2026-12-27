@@ -23,16 +23,18 @@
 package io.github.carlos_emr.carlos.integration.ereferral.retry;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,27 +60,45 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
     private static final String DEFAULT_PARTNER_CREDENTIAL_KEY = "ereferral.partner.bearer";
 
     private final EReferralOutboundTransport outboundTransport;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final EReferralRequestDao requestDao;
     private final EReferralCommunicationDao communicationDao;
+    private final EReferralDirectMessagingService messagingService;
 
     /**
      * Constructs the outbound retry delivery handler.
      *
      * @param outboundTransport EReferralOutboundTransport HTTPS/PCCG outbound transport
-     * @param configDao         SmartPlatformConfigDao platform configuration DAO
+     * @param configDao         EReferralConfigDao platform configuration DAO
      * @param requestDao        EReferralRequestDao eReferral request DAO
      * @param communicationDao  EReferralCommunicationDao communication DAO
+     * @param messagingService  verifies partner-supplied patient identifiers for reconciliation
      */
     public EReferralOutboundRetryDeliveryHandler(
             EReferralOutboundTransport outboundTransport,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralRequestDao requestDao,
-            EReferralCommunicationDao communicationDao) {
+            EReferralCommunicationDao communicationDao,
+            EReferralDirectMessagingService messagingService) {
         this.outboundTransport = Objects.requireNonNull(outboundTransport, "outboundTransport");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = communicationDao;
+        this.messagingService = Objects.requireNonNull(messagingService, "messagingService");
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao smartPlatformConfigDao;
+
+    /**
+     * Injects the shared {@code SmartPlatformConfigDao} so Ontario outbound retries use the
+     * clinic's SMART FHIR base URL when {@code ereferral_config.fhir_base_url} is blank.
+     *
+     * @param smartPlatformConfigDao SmartPlatformConfigDao optional shared platform config DAO
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartPlatformConfigDao(
+            io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao smartPlatformConfigDao) {
+        this.smartPlatformConfigDao = smartPlatformConfigDao;
     }
 
     @Override
@@ -86,15 +106,16 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         if (entry == null || entry.getServiceRequestRef() == null || entry.getServiceRequestRef().isBlank()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 400, "INVALID_MESSAGE_LOG");
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = configDao.findSingleton();
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "DIRECT_MESSAGING_DISABLED");
         }
-        SmartPlatformConfig config = configOpt.get();
-        String targetUrl = resolveDirectPartnerEndpoint(config);
-        if (targetUrl == null) {
+        EReferralConfig config = configOpt.get();
+        Optional<String> endpoint = config.directPartnerEndpoint();
+        if (endpoint.isEmpty()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "PARTNER_ENDPOINT_UNCONFIGURED");
         }
+        String targetUrl = endpoint.get();
         Optional<EReferralEventCode> eventOpt = EReferralEventCode.fromCode(entry.getEventCode());
         if (eventOpt.isEmpty()) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "UNSUPPORTED_EVENT_CODE");
@@ -110,10 +131,14 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 410, "SERVICE_REQUEST_REVOKED");
         }
 
-        String sourceEndpoint = (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank())
-                ? config.getFhirBaseUrl().trim()
-                : "https://carlos.local/fhir/r4";
-        Bundle bundle = rebuildOutboundBundle(entry, eventCode, req, sourceEndpoint, targetUrl);
+        String sourceEndpoint = resolveSourceEndpoint(config);
+        Bundle bundle;
+        try {
+            bundle = rebuildOutboundBundle(entry, eventCode, req, config, sourceEndpoint, targetUrl);
+        } catch (EReferralMessageValidationException invalid) {
+            return new EReferralRetryWorkerService.RetryAttemptOutcome(
+                    false, invalid.getHttpStatus(), invalid.getErrorCategory());
+        }
         if (bundle == null) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "OUTBOUND_BUNDLE_UNAVAILABLE");
         }
@@ -131,6 +156,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             EReferralMessageLog entry,
             EReferralEventCode eventCode,
             EReferralRequest req,
+            EReferralConfig config,
             String sourceEndpoint,
             String targetUrl) {
         String headerId = entry.getMessageHeaderId();
@@ -143,20 +169,34 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             if (target == null || target.isPayloadRedacted()) {
                 return null;
             }
-            Communication comm = FhirR4RestResourceMapper.toFhirCommunication(target, req);
+            // The partner knows the shared ServiceRequest, but its local Patient ID may differ.
+            // Let the bundle builder supply basedOn and omit the optional local chart reference.
+            Communication comm = FhirR4RestResourceMapper.toFhirCommunication(target, null);
             return EReferralMessageBundleBuilder.buildCommunicationBundle(
                     eventCode, headerId, sourceEndpoint, targetUrl, req.getFhirServiceRequestId(), comm, null);
         }
         if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
-            if (req.getPayloadJson() != null && !req.getPayloadJson().isBlank()
-                    && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST) {
+            // A locally staged reconciliation is a status update. The incoming correction
+            // carries the partner's header, clinical notes and potentially an obsolete status.
+            boolean reconciliation = entry.isReconciliationNotification();
+            if (!reconciliation && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST
+                    && req.getPayloadJson() != null && !req.getPayloadJson().isBlank()) {
                 return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
             }
             ServiceRequest srStub = new ServiceRequest();
             srStub.setId(req.getFhirServiceRequestId());
-            srStub.setStatus(eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST
-                    ? ServiceRequest.ServiceRequestStatus.REVOKED
-                    : ServiceRequest.ServiceRequestStatus.ACTIVE);
+            if (eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST) {
+                srStub.setStatus(ServiceRequest.ServiceRequestStatus.REVOKED);
+            } else if (reconciliation) {
+                if (!req.allowsReconciliationNotification()) {
+                    throw new EReferralMessageValidationException(409, "conflict", "RECONCILIATION_SUPERSEDED",
+                            "The referral has closed or requires a new correction review");
+                }
+                srStub.setSubject(messagingService.verifiedReconciliationSubject(req, config, headerId));
+                srStub.setStatus(FhirR4RestResourceMapper.parseServiceRequestStatus(req.getStatus()));
+            } else {
+                srStub.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+            }
             srStub.setIntent(ServiceRequest.ServiceRequestIntent.ORDER);
             return EReferralMessageBundleBuilder.buildServiceRequestBundle(
                     eventCode, headerId, sourceEndpoint, targetUrl, srStub, null, null);
@@ -179,7 +219,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 taskStatus,
                 req.getWorkflowKind(),
                 "Outbound status delivery",
-                false);
+                req.isInPersonVisitRequired());
     }
 
     private EReferralCommunication resolveOutboundCommunication(String headerId, Long requestId) {
@@ -210,13 +250,20 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         return null;
     }
 
-    private static String resolveDirectPartnerEndpoint(SmartPlatformConfig config) {
-        // Only route server-to-server PHI + partner bearer credentials to an explicitly configured
-        // HTTPS messaging endpoint; never fall back to browser launch allowed_partner_origins.
-        String pccg = config.getPccgEndpointUrl();
-        if (pccg != null && pccg.trim().startsWith("https://")) {
-            return pccg.trim();
+    private String resolveSourceEndpoint(EReferralConfig config) {
+        if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
+            return config.getFhirBaseUrl().trim();
         }
-        return null;
+        if (smartPlatformConfigDao != null) {
+            String shared = smartPlatformConfigDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig::getFhirBaseUrl)
+                    .filter(url -> url != null && !url.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+            if (shared != null) {
+                return shared;
+            }
+        }
+        return "https://carlos.local/fhir/r4";
     }
 }

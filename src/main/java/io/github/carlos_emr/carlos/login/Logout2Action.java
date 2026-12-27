@@ -244,6 +244,13 @@ public class Logout2Action extends ActionSupport {
             if (info != null && info.getLoggedInSecurity() != null) {
                 actorSecurityNo = info.getLoggedInSecurity().getSecurityNo();
             }
+            if (actorSecurityNo == null) {
+                Object secObj = session.getAttribute(
+                        io.github.carlos_emr.carlos.utility.SessionConstants.LOGGED_IN_SECURITY);
+                if (secObj instanceof io.github.carlos_emr.carlos.commn.model.Security sec) {
+                    actorSecurityNo = sec.getSecurityNo();
+                }
+            }
 
             PendingMfaChallenges.clearFromSession(session);
             // ALWAYS invalidate local session immediately before any DB or broker calls.

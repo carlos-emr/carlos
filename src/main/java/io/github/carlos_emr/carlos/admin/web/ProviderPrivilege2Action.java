@@ -130,8 +130,8 @@ public class ProviderPrivilege2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
+        if (loggedInInfo == null || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null))) {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
@@ -176,7 +176,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
      *
      * <p>A privilege row belongs to one provider, named by provider number (the page's
      * {@code roleUserGroup1}), or to a role, named by role name ({@code roleUserGroup}). Both
-     * readings are sent: the value as a provider number, and every provider who holds a role of that
+     * readings are sent: the value as a provider number, and every provider who actively holds a role of that
      * name. A value that names no linked provider changes nothing in ONE ID. Only Ontario billing
      * regions with the lifecycle service wired take part.</p>
      *
@@ -190,7 +190,8 @@ public class ProviderPrivilege2Action extends ActionSupport {
      */
     private void notifyOneIdLifecycle(String roleUserGroup, LoggedInInfo loggedInInfo, String remoteIp) {
         String target = StringUtils.trimToNull(roleUserGroup);
-        if (target == null) {
+        if (target == null || com.google.common.base.Ascii.equalsIgnoreCase(
+                io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.EVERYONE, target)) {
             return;
         }
         OneIdLifecycleInvalidationService oneIdLifecycle;
@@ -210,7 +211,8 @@ public class ProviderPrivilege2Action extends ActionSupport {
             List<SecUserRole> holders = roleHolders.apply(target);
             if (holders != null) {
                 for (SecUserRole holder : holders) {
-                    String holderNo = holder != null ? StringUtils.trimToNull(holder.getProviderNo()) : null;
+                    String holderNo = holder != null && holder.getActive()
+                            ? StringUtils.trimToNull(holder.getProviderNo()) : null;
                     if (holderNo != null) {
                         providerNos.add(holderNo);
                     }
@@ -221,7 +223,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
             LOG.error("Privilege change saved, but the providers holding its role could not be read for ONE ID: {}",
                     failure.getClass().getName());
         }
-        String actorProviderNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        String actorProviderNo = loggedInInfo.getLoggedInProviderNo();
         for (String providerNo : providerNos) {
             try {
                 oneIdLifecycle.onProviderOrRoleChanged(providerNo, actorProviderNo, remoteIp);

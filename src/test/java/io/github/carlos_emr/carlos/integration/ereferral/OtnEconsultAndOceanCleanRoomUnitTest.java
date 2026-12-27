@@ -176,10 +176,15 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         action.setDemographicNo("1001");
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
 
-        // Granted _con r + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP (POST /oneId/connect)
+        // Granted _con r (global + per-patient) + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        // Per-patient _con$1001 denied -> throws SecurityException (HIGH-6)
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
         String stepUpResult = action.execute();
@@ -198,6 +203,14 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
                         Instant.parse("2026-12-21T07:10:00Z"), "topic-1", "uao-1"));
         action.execute();
         assertThat(readyResp.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/econsult?launch=opaque");
+
+        // Unsupported HTTP method PUT -> 405 Method Not Allowed
+        MockHttpServletRequest putReq = new MockHttpServletRequest("PUT", "/carlos/econsult");
+        MockHttpServletResponse putResp = new MockHttpServletResponse();
+        ServletActionContext.setRequest(putReq);
+        ServletActionContext.setResponse(putResp);
+        action.execute();
+        assertThat(putResp.getStatus()).isEqualTo(405);
     }
 
     @Test

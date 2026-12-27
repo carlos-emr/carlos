@@ -20,7 +20,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.integration.smart.model;
+package io.github.carlos_emr.carlos.integration.ereferral.model;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import jakarta.persistence.Column;
@@ -39,7 +39,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "ereferral_credential_vault")
-public class SmartCredentialVaultEntry extends AbstractModel<Long> implements Serializable {
+public class EReferralCredentialVaultEntry extends AbstractModel<Long> implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
@@ -146,7 +146,7 @@ public class SmartCredentialVaultEntry extends AbstractModel<Long> implements Se
 
     @Override
     public String toString() {
-        return "SmartCredentialVaultEntry[id=" + id + ", credentialKey=" + credentialKey
+        return "EReferralCredentialVaultEntry[id=" + id + ", credentialKey=" + credentialKey
                 + ", credentialType=" + credentialType + ", active=" + active + "]";
     }
 }

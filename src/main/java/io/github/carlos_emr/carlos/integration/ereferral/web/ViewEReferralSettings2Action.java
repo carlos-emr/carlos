@@ -26,8 +26,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLog
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,21 +52,21 @@ public class ViewEReferralSettings2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient SmartPlatformConfigDao configDao;
+    private final transient EReferralConfigDao configDao;
     private final transient EReferralMessageLogDao messageLogDao;
 
     public ViewEReferralSettings2Action() {
         this(
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(SmartPlatformConfigDao.class),
+                SpringUtils.getBean(EReferralConfigDao.class),
                 SpringUtils.getBean(EReferralMessageLogDao.class));
     }
 
     public ViewEReferralSettings2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralMessageLogDao messageLogDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
@@ -93,7 +93,7 @@ public class ViewEReferralSettings2Action extends ActionSupport {
             return NONE;
         }
 
-        SmartPlatformConfig config = configDao.findSingleton().orElseGet(SmartPlatformConfig::new);
+        EReferralConfig config = configDao.findSingleton().orElseGet(EReferralConfig::new);
         List<EReferralMessageLog> deadLetters = messageLogDao.findDeadLettered(50);
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
