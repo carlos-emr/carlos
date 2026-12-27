@@ -54,6 +54,10 @@ class OlisSoapTransportIntegrationTest {
 
     @Test
     void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingCxfDispatch() throws Exception {
+        verifyTransport(new CxfOlisSoapClient(Clock.systemUTC(), false));
+    }
+
+    static void verifyTransport(OlisSoapTransport transport) throws Exception {
         var client = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), false);
         var server = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), true);
         var certificate = store(client).getCertificate("fake-olis-alias");
@@ -87,7 +91,6 @@ class OlisSoapTransportIntegrationTest {
                      5, 10, LIMIT, client.pkcs12Bytes(), client.password().toCharArray(),
                      client.pkcs12Bytes(), client.password().toCharArray(), server.certPem())) {
             routes.when(() -> OlisSoapEndpointValidator.validateEndpointUrl(endpoint)).thenReturn(loopback);
-            var transport = new CxfOlisSoapClient(Clock.systemUTC(), false);
             var success = transport.send(QUERY, credentials);
             assertThat(success.success()).isTrue();
             assertThat(success.serverTransactionId()).isEqualTo("fixture-1");

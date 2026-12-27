@@ -1,61 +1,55 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 <!-- Copyright (c) 2026 CARLOS Contributors -->
 
-# Can Metro replace CXF SOAP in CARLOS?
+# Preserving CARLOS SOAP contracts on Metro
 
-**Keep CXF for SOAP and REST.** The Metro 4.0.5 trial published all 13 services and dispatched all 76 operations. It also changed faults, lost XML profile handling and could not use the current Ontario client configuration. A migration would require maintaining new request, serialization and transport code. The risk extends beyond WSDL publication.
+**Metro passed all 106 synthetic HTTP cases with the CARLOS compatibility layer.** The candidate runs Metro 4.0.5 for SOAP and CXF 4.1.9 for REST without wsdl4j, the JSR 110 API or the CXF SOAP runtime. It consumes the same 13 published WSDLs. This gives [#7432](https://github.com/carlos-emr/carlos/issues/7432) a path that avoids developing and maintaining a second WSDL provider.
 
-For [#7432](https://github.com/carlos-emr/carlos/issues/7432), keep the change inside CXF's WSDL provider. The [EasyWSDL adapter](soap-wsdl-provider.md) preserved every measured interaction. It still takes the JSR 110 API from wsdl4j and requires about 1,400 lines of translation and layout code. Neither trial is ready to ship. Before choosing a provider, record an approved API source and development process, then compare maintenance costs against a focused independent provider. Keep the existing dependencies and fixtures until a replacement passes the release checks.
+The application POM, dependency lock and release wiring still use CXF SOAP and wsdl4j 1.6.3. The [candidate sources](../src/metro/java/io/github/carlos_emr/carlos/) compile only in the isolated comparison. Deploying the existing WAR does not enable Metro.
 
-## What callers observed
+## What passed
 
-The control used CXF 4.1.9 and wsdl4j 1.6.3 from the packaged WAR. The other JVMs used the same application classes and HTTP client. Each replay sent 106 synthetic requests through embedded Tomcat 11 on loopback. CXF with EasyWSDL matched the control in every column. The table shows the Metro SOAP trial with CXF still serving REST.
+Each server uses the same application classes and Tomcat 11 loopback harness. The CXF control must match the frozen release fixtures. The [EasyWSDL trial](soap-wsdl-provider.md) retains its exact checks. Metro must match the following contracts.
 
-| Requests | HTTP status | Dispatch or rejection | Exact body | Selected headers | Normalized XML |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| WSDL downloads | 13/13 | 13/13 | 0/13 | 0/13 | 13/13 |
-| Successful SOAP calls | 76/76 | 76/76 | 0/76 | 0/76 | 76/76 |
-| SOAP faults | 8/8 | 8/8 | 0/8 | 0/8 | 2/8 |
-| Anonymous REST requests | 3/3 | 3/3 | 3/3 | 3/3 | — |
-| XML profiles on `isAlive` | 5/6 | 5/6 | 0/6 | 0/6 | 5/6 |
+| Case | Passed | Checked behavior |
+| --- | ---: | --- |
+| Published WSDLs | 13/13 | Endpoint address, operations, message references, bindings and inline schemas |
+| Successful SOAP calls | 76/76 | Status, selected headers, exact service and operation, request and response schema and XML |
+| Faults | 8/8 | Rejection before invocation or declared login fault, status, code, text and detail |
+| Anonymous REST requests | 3/3 | Same HTTP 401, selected headers and exact response bytes on the three CXF REST servers |
+| XML profiles | 6/6 | All five supported profiles on `isAlive` and HTTP 400 before invocation for an unknown profile |
 
-Dispatch checks require exactly the expected service and method or zero calls for a rejection, WSDL or anonymous REST request. WSDL comparisons check the advertised endpoint and replace only the ephemeral server authority. The header check compares the literal values of `Content-Type`, `X-Carlos-XML-Profile` and `Vary`. Normalized XML helps explain differences. Only exact bytes count toward acceptance.
+[WireSchema](../scripts/ci/wsdl/metro/WireSchema.java) runs in a separate JDK process. It resolves each port operation to its WSDL messages, parts and global schema elements. A payload valid for another operation fails. Invalid inputs must fail validation. The [comparator](../scripts/ci/wsdl/metro/compare.py) independently compares XML structure, including element order, qualified names, QName references, values and fault text. It checks `Content-Type`, `X-Carlos-XML-Profile` and `Vary`. It accepts equivalent UTF-8 media type spelling. Only the ephemeral loopback authority is replaced in WSDL addresses.
 
-- Metro adds a version comment to WSDLs and changes serialization, including SOAP envelope prefixes and XML declarations. The WSDL content type differs only in the case of the charset name.
-- The fixture handler reproduces the missing and incorrect credential statuses and both rejections. The other four rejections change fault content. For malformed XML, Metro returns a server fault containing parser details where CXF returns a generic client fault. Both declared login faults add a `message` element in the detail.
-- CXF's interceptors attach the profile and cache variation headers on SOAP responses, including faults. The Metro trial omits them. An unknown profile reaches the synthetic method and returns HTTP 200. CXF rejects it with HTTP 400 before dispatch. Testing five supported profiles on a string response cannot establish compatibility for dates, characters or legacy drug orders.
+**Wire bytes still differ.** Metro adds a WSDL comment and changes XML declarations, namespace prefixes and serialization. None of the 13 WSDLs, 76 successful envelopes, eight faults or six profile bodies matched the control byte for byte. Reports retain exact comparisons for identifying consumers that compare raw bytes. The release fixtures have not changed.
 
-## Integration and maintenance costs
+The [independent client](../scripts/ci/wsdl/metro/clients/) generates and compiles Jakarta XML Web Services 4.0.3 ports once from the 13 unchanged repository WSDLs. A separate JVM uses those same classes against each server. All 76 operations and both typed login faults passed. This test caught an optional login fault message that an XSD check permits but an existing caller can observe. These are regenerated consumers of the published contracts. They do not cover every third-party client binary.
 
-[MetroServer](../scripts/ci/wsdl/metro/MetroServer.java) reads the published endpoints from `spring_ws.xml`, maps exact SOAP paths ahead of CXF's REST servlet, uses the existing WSDLs, enables inbound schema validation and invokes Spring-registered test doubles. [FixtureTokenHandler](../scripts/ci/wsdl/metro/FixtureTokenHandler.java) validates the single synthetic UsernameToken with WSS4J. Production account lookup, auditing and clinical methods are outside this experiment. One resource per REST server checks anonymous access.
+## How the candidate works
 
-Loading the endpoint classes without CXF SOAP required isolating five direct fault constructors in [SoapServiceFaults](../src/main/java/io/github/carlos_emr/carlos/webserv/SoapServiceFaults.java). Production still throws the same CXF faults with the same codes, messages and causes. Running those clinical error paths on Metro would require a separate implementation.
+- [MetroEndpoints](../src/metro/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java) registers exact SOAP paths before the CXF REST wildcard, checks the configured endpoint policies, and invokes Spring beans through their proxies. The harness supplies synthetic service instances and one resource per REST server. It replaces account lookup and audit storage. No clinical operation runs.
+- [MetroSoapServlet](../src/metro/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java) reuses the endpoint switch, loopback check, body limits, XML profiles and paging headers. A JDK 25 scoped value binds the exchange during synchronous servlet dispatch. Additional checks cover populated JAXB character values, legacy drug and appointment ordering, document options, schedule cursors, a proxied request and early rejections.
+- [MetroSoapHandler](../src/metro/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java) uses the shared restricted WSS4J UsernameToken configuration, CARLOS validator, audit budget and HTTP failure mapping. It validates document/literal inputs against the published inline schema and preserves the observed client faults and login fault shape.
+- [Ontario clients](../scripts/ci/wsdl/metro/OntarioClients.java) use local HTTPS peers and synthetic credentials. The generated HCV and EDT ports use archived Ministry metadata. Metro reports unrecognized policy assertions, so the adapter applies WSS4J explicitly. The 27 exchanges cover HCV validation, EDT MTOM upload, signed and encrypted downloads, multiple attachments, signed and encrypted faults, rejection of invalid responses, timeouts, truncation, size limits, spill cleanup, recovery, a progressing response and four concurrent clients. The secondary HCV binding has a construction check only.
+- The [OLIS adapter](../src/metro/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java) reuses CARLOS signing and credential handling. Four local exchanges verify mutual TLS, SOAPAction, signature verification by the peer, success, remote fault and oversized fixed-length and chunked responses. No Ministry system is contacted.
 
-[OntarioClients](../scripts/ci/wsdl/metro/OntarioClients.java) checks local client construction only. No Ministry service is contacted.
+## Reproduce
 
-- **EDT and HCV** use CXF's class and address proxy builder. Metro's equivalent attempt with a service interface and address fails for lack of WSDL metadata. The archived WSDLs construct one EDT port and two HCV ports, with warnings about unrecognized policy assertions. This leaves signing, encryption, attachments and rejection handling unverified on Metro.
-- **OLIS** receives a Metro `SOAPMessageDispatch`. [CxfOlisSoapClient](../src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java) requires CXF's `DispatchImpl` and `HTTPConduit` to configure mutual TLS, timeouts and response size limits. Preserving those controls requires a transport implementation and local peer tests.
-
-The Metro trial removes 10 CXF modules and wsdl4j and adds 10 runtime JARs. It retains CXF REST, shared JAXB and WSS4J libraries. The roughly 230 lines of server and token handler code cover only the synthetic path. They omit the missing compatibility and client work, so their size cannot establish a maintenance advantage.
-
-One JDK 25 run measured the following values. Startup includes the test harness. Requests ran sequentially in separate JVMs with a 2 GiB heap limit. JVM warmup, caching and garbage collection were uncontrolled. Use these figures only to reproduce the experiment.
-
-| Runtime | Startup | 76 SOAP calls | Used heap after replay |
-| --- | ---: | ---: | ---: |
-| CXF with wsdl4j | 10.2 s | 5.0 s | 101 MiB |
-| CXF with EasyWSDL | 13.4 s | 4.2 s | 112 MiB |
-| Metro with CXF REST | 12.6 s | 3.8 s | 69 MiB |
-
-## Reproduce and inspect
-
-Use Linux, Bash, Python 3.11 or newer, JDK 25 and the project's Maven settings. From a clean checkout, build a single fresh WAR with compiled tests. The first command also runs the existing CXF provider and local Ontario transport suites. Both scripts accept Maven options such as `-s path/to/settings.xml`.
+Use Linux, Bash, Python 3.11 or newer, JDK 25 and the project's Maven settings. Build one fresh WAR with test classes. The first command also runs the CXF control and EasyWSDL suites. The scripts accept Maven options such as `-s path/to/settings.xml`.
 
 ```sh
 scripts/ci/wsdl/run.sh
-scripts/ci/wsdl/metro/run.sh --report-only
+scripts/ci/wsdl/metro/run.sh
 python3 -B scripts/ci/wsdl/metro/test_compare.py
 ```
 
-The [runner](../scripts/ci/wsdl/metro/run.sh) prints the comparison directory under `target/metro/`. Inspect `libraries.txt`, the JVM logs and each provider's `cases.tsv` and response bodies. The `easy/` and `trial/` directories contain `comparison.tsv` for EasyWSDL and Metro respectively. The temporary classpaths are deleted on exit. The application POM, WAR and frozen responses stay unchanged.
+The [runner](../scripts/ci/wsdl/metro/run.sh) prints its output directory under `target/metro/`. Inspect `libraries.txt`, the JVM logs and each server's `cases.tsv`, synthetic request and response files. The `easy/` and `trial/` directories contain `comparison.tsv`. Startup, sequential request time and heap samples are single-run diagnostics. The runner deletes its temporary classes and libraries. Use `--report-only` only for investigating Metro HTTP differences. Baseline, generated client, transport and incomplete-run failures remain fatal.
 
-Omit `--report-only` to fail on any Metro HTTP mismatch. The current trial fails this check. Both modes fail on an invalid control, an EasyWSDL regression or an incomplete run. The offline Ontario observations require separate review. An HTTP pass alone cannot qualify a provider for release.
+The Maven PR workflow runs the strict comparison when the runtime or contract inputs change. The installed Ontario and BC package jobs continue to compare all 13 WSDLs from the release stack against the existing digests.
+
+## Before switching the release
+
+1. Assemble the Metro WAR with the real Spring application. Replace the CXF JAX-WS beans and placeholder web service context, register the Metro servlet, and connect the Ontario adapters to the configured production factories. Keep CXF REST. Verify startup failure for a missing contract and rollback to the existing WAR.
+2. Run the complete database-backed suite, populated clinical DTOs, real account and audit integration, and both installed package profiles. Validate long lab uploads with the existing five-minute policy, concurrent request isolation and memory use for maximum-size requests and attachment batches. The candidate currently buffers an inbound envelope for bounded XML preflight.
+3. Qualify the Ontario integrations in the authorized conformance environment and verify consumers with any byte-sensitive requirements. Keep strict installed checks for the release baseline until those requirements are resolved.
+4. At cutover, update dependency checksums and lock, exclude the CXF SOAP modules and wsdl4j, and enforce their absence on the release and test paths. The current `--require-replacement` inventory targets the alternative CXF provider design and expects one JSR 110 implementation. Metro requires zero. Keep the two inventory policies separate.

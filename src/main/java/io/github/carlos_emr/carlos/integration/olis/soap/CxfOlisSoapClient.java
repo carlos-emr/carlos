@@ -149,13 +149,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             MessageFactory messageFactory = MessageFactory.newInstance(SOAPConstants.SOAP_1_1_PROTOCOL);
             SOAPMessage soapRequest = messageFactory.createMessage(null, new ByteArrayInputStream(signedXml));
 
-            Service service = Service.create(SERVICE_QNAME);
-            service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpointUri.toString());
-            Dispatch<SOAPMessage> dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
-
-            configureBindingAndConduit(dispatch, endpointUri, pinnedAddrs, credentials, effectiveCap);
-
-            SOAPMessage soapResponse = dispatch.invoke(soapRequest);
+            SOAPMessage soapResponse = invoke(soapRequest, endpointUri, pinnedAddrs, credentials, effectiveCap);
             ByteArrayOutputStream respOut = new ByteArrayOutputStream();
             soapResponse.writeTo(respOut);
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
@@ -176,6 +170,18 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             LOGGER.warn("OLIS CXF SOAP transport invocation failed: {}", ex.getClass().getSimpleName());
             throw classifyTransportException(ex);
         }
+    }
+
+    /** Keep signed request generation and response processing common to transport comparisons. */
+    SOAPMessage invoke(SOAPMessage soapRequest, URI endpointUri, InetAddress[] pinnedAddrs,
+            OlisDecryptedSoapCredentials credentials, int effectiveCap) {
+        Service service = Service.create(SERVICE_QNAME);
+        service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpointUri.toString());
+        Dispatch<SOAPMessage> dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
+
+        configureBindingAndConduit(dispatch, endpointUri, pinnedAddrs, credentials, effectiveCap);
+
+        return dispatch.invoke(soapRequest);
     }
 
     /**
@@ -245,7 +251,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
         return buildTlsClientParameters(credentials, null, null);
     }
 
-    private TLSClientParameters buildTlsClientParameters(
+    TLSClientParameters buildTlsClientParameters(
             OlisDecryptedSoapCredentials credentials, String pinnedHost, InetAddress[] pinnedAddrs) {
         Objects.requireNonNull(credentials, "credentials");
         byte[] mtlsBytes = credentials.getMtlsKeystoreBytes();

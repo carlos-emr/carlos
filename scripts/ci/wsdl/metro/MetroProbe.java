@@ -18,6 +18,8 @@ public final class MetroProbe {
              var probe = new WireProbe(server.start(Files.createTempDirectory("metro")), server.calls, Path.of(args[0]))) {
             probe.run(started, server.operations);
         }
+        new MetroIngressChecks().verify();
+        MetroProfileChecks.verify();
         OntarioClients.check();
     }
 }

@@ -104,6 +104,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Start dev container (Maven cache restore + save)
@@ -169,6 +170,22 @@ jobs:
             wars=(target/*.war)
             test "${#wars[@]}" -eq 1
             bash scripts/compile-edit-appointment-jsp.sh "${wars[0]%.war}"
+          '
+
+      - name: Compare SOAP contracts on relevant pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          # The first parent of the pull request merge commit is the base branch.
+          if git diff --quiet HEAD^1 HEAD -- pom.xml src/metro scripts/ci/wsdl \
+            src/main/resources/{spring_ws.xml,applicationContextREST.xml,wsdl} \
+            src/test/resources/wsdl src/main/webapp/WEB-INF/web.xml \
+            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/ebs,integration/olis/soap}; then
+            echo "SOAP runtime and contract inputs unchanged"
+            exit 0
+          fi
+          docker exec carlos-tomcat-dev bash -euc '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            bash scripts/ci/wsdl/metro/run.sh
           '
 
       - name: Fix workspace ownership for cache save

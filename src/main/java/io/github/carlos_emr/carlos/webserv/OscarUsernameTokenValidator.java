@@ -32,7 +32,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.cxf.binding.soap.SoapMessage;
+import org.apache.cxf.message.Message;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 import org.apache.wss4j.common.ext.WSSecurityException;
@@ -73,7 +73,7 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
             Security security = securityDao.find(securityUserId);
 
             // if it's all good just return
-            SoapMessage soapMessage = (SoapMessage) data.getMsgContext();
+            Message soapMessage = (Message) data.getMsgContext();
             HttpServletRequest request = (HttpServletRequest) soapMessage.get(AbstractHTTPDestination.HTTP_REQUEST);
             if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security, usernameToken.getPassword())) return;
         } catch (NumberFormatException e) {

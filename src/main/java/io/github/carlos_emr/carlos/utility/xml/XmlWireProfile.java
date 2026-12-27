@@ -2,7 +2,7 @@
 package io.github.carlos_emr.carlos.utility.xml;
 
 import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
+import io.github.carlos_emr.carlos.webserv.SoapRequestContext;
 
 /** Explicit, request-scoped exceptions to the published XML contract. Never guesses from a value. */
 public enum XmlWireProfile {
@@ -48,6 +48,6 @@ public enum XmlWireProfile {
 
     /** CXF owns the message lifecycle, including async output; no application ThreadLocal can leak. */
     public static XmlWireProfile current() {
-        return selected(PhaseInterceptorChain.getCurrentMessage());
+        return selected(SoapRequestContext.current());
     }
 }

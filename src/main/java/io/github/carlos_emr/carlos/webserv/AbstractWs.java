@@ -68,6 +68,10 @@ public abstract class AbstractWs {
     private SecurityInfoManager securityInfoManager;
 
     protected HttpServletRequest getHttpServletRequest() {
+        if (SoapRequestContext.servletDispatch()) {
+            return (HttpServletRequest) SoapRequestContext.current().get(
+                    org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST);
+        }
         MessageContext messageContext = context.getMessageContext();
         HttpServletRequest request = (HttpServletRequest) messageContext.get(MessageContext.SERVLET_REQUEST);
         return (request);

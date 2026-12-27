@@ -32,13 +32,11 @@ package io.github.carlos_emr.carlos.webserv;
 
 import java.util.HashMap;
 import java.util.Set;
-
 import javax.security.auth.callback.Callback;
 import javax.security.auth.callback.CallbackHandler;
 import javax.xml.namespace.QName;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 import org.apache.cxf.binding.soap.SoapFault;
 import org.apache.cxf.binding.soap.SoapMessage;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
@@ -51,15 +49,10 @@ import org.apache.wss4j.dom.engine.WSSConfig;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
 import org.apache.wss4j.dom.handler.WSHandlerConstants;
 import org.apache.wss4j.dom.processor.UsernameTokenProcessor;
-import org.apache.wss4j.dom.validate.NoOpValidator;
 import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.annotation.PostConstruct;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAuditBudget;
-
-import io.github.carlos_emr.carlos.log.LogAction;
 
 /**
  * Inbound WS-Security interceptor enforcing UsernameToken authentication on CARLOS SOAP
@@ -79,37 +72,8 @@ import io.github.carlos_emr.carlos.log.LogAction;
 public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor implements CallbackHandler {
     private static final Logger logger = MiscUtils.getLogger();
 
-    private static final String WS_LOGIN_SUCCESS = "WS_LOGIN_SUCCESS";
-    private static final String WS_LOGIN_FAILURE = "WS_LOGIN_FAILURE";
-    private static final String WS_LOGIN_FAILURES_SUPPRESSED = "WS_LOGIN_FAILURES_SUPPRESSED";
-
-    /**
-     * All default WSS4J 4.0.2 security-header processors disabled on CARLOS SOAP endpoints. Only
-     * {@link WSConstants#USERNAME_TOKEN} is permitted by the CARLOS SOAP authentication contract.
-     * Note: Kerberos tokens in WS-Security arrive as {@code wsse:BinarySecurityToken}
-     * ({@link WSConstants#BINARY_TOKEN}), which is explicitly disabled below.
-     */
-    static final Set<QName> DISABLED_PROCESSORS = Set.of(
-            WSConstants.SAML_TOKEN,
-            WSConstants.SAML2_TOKEN,
-            WSConstants.ENCRYPTED_ASSERTION,
-            WSConstants.ENCRYPTED_KEY,
-            WSConstants.SIGNATURE,
-            WSConstants.TIMESTAMP,
-            WSConstants.REFERENCE_LIST,
-            WSConstants.SIGNATURE_CONFIRMATION,
-            WSConstants.DERIVED_KEY_TOKEN_05_02,
-            WSConstants.DERIVED_KEY_TOKEN_05_12,
-            WSConstants.SECURITY_CONTEXT_TOKEN_05_02,
-            WSConstants.SECURITY_CONTEXT_TOKEN_05_12,
-            WSConstants.BINARY_TOKEN,
-            WSConstants.ENCRYPTED_DATA);
-
-    static final Set<QName> DISABLED_VALIDATORS = Set.of(
-            WSConstants.SAML_TOKEN,
-            WSConstants.SAML2_TOKEN,
-            WSConstants.SIGNATURE,
-            WSConstants.TIMESTAMP);
+    static final Set<QName> DISABLED_PROCESSORS = SoapAuthentication.DISABLED_PROCESSORS;
+    static final Set<QName> DISABLED_VALIDATORS = SoapAuthentication.DISABLED_VALIDATORS;
 
     /**
      * Lazily initializes and caches the two immutable-in-use restricted {@link WSSConfig}
@@ -117,14 +81,14 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
      * {@code synchronized WSSConfig.init()} inside {@link WSSConfig#getNewInstance()}.
      */
     private static final class RestrictedWssConfigHolder {
-        static final WSSConfig WITH_CALLBACKS = buildRestrictedWssConfig(true);
-        static final WSSConfig WITHOUT_CALLBACKS = buildRestrictedWssConfig(false);
+        static final WSSConfig WITH_CALLBACKS = SoapAuthentication.buildRestrictedWssConfig(true);
+        static final WSSConfig WITHOUT_CALLBACKS = SoapAuthentication.buildRestrictedWssConfig(false);
 
         private RestrictedWssConfigHolder() {
         }
     }
 
-    private final FailureAuditBudget failureAuditBudget;
+    private final SoapAuthentication audit;
 
     @Autowired
     private OscarUsernameTokenValidator oscarUsernameTokenValidator;
@@ -141,7 +105,7 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
      */
     AuthenticationInWSS4JInterceptor(FailureAuditBudget failureAuditBudget) {
         // Properties will be set in initialize() after dependency injection
-        this.failureAuditBudget = failureAuditBudget;
+        audit = new SoapAuthentication(failureAuditBudget);
     }
 
     @PostConstruct
@@ -180,22 +144,7 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
      * @return WSSConfig restricted configuration for pre-auth SOAP security processing
      */
     static WSSConfig createRestrictedWssConfig() {
-        return buildRestrictedWssConfig(true);
-    }
-
-    private static WSSConfig buildRestrictedWssConfig(boolean utWithCallbacks) {
-        WSSConfig wssConfig = WSSConfig.getNewInstance();
-        for (QName disabled : DISABLED_PROCESSORS) {
-            wssConfig.setProcessor(disabled, (Class<?>) null);
-        }
-        for (QName disabledValidator : DISABLED_VALIDATORS) {
-            wssConfig.setValidator(disabledValidator, (Class<?>) null);
-        }
-        wssConfig.setProcessor(WSConstants.USERNAME_TOKEN, UsernameTokenProcessor.class);
-        if (!utWithCallbacks) {
-            wssConfig.setValidator(WSConstants.USERNAME_TOKEN, new NoOpValidator());
-        }
-        return wssConfig;
+        return SoapAuthentication.buildRestrictedWssConfig(true);
     }
 
     @Override
@@ -210,18 +159,11 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
         try {
             performSecurityCheck(message);
 
-            // if it gets here that means it succeeded
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromRequest(request);
-
-            OscarLog oscarLog = new OscarLog();
-            oscarLog.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-            oscarLog.setAction(WS_LOGIN_SUCCESS);
-            oscarLog.setIp(ip);
-            LogAction.addLogSynchronous(oscarLog);
+            audit.success(request);
         } catch (SoapFault e) {
             logger.debug("exception thrown", e);
 
-            auditAuthFailure(ip);
+            audit.failure(ip);
 
             // Map the WS-Security failure to the most appropriate HTTP status so the
             // Soap*FaultOutInterceptor propagates it as the response code; otherwise CXF
@@ -231,33 +173,6 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
             e.setStatusCode(resolveFaultStatusCode(e));
 
             throw e;
-        }
-    }
-
-    private void auditAuthFailure(String ip) {
-        FailureAuditBudget.Decision decision = failureAuditBudget.admit(ip);
-        if (decision == FailureAuditBudget.Decision.SUPPRESS) {
-            return;
-        }
-        // Guard the audit write so a logging failure cannot replace the mapped 401/400 fault status.
-        try {
-            OscarLog oscarLog = new OscarLog();
-            oscarLog.setIp(ip);
-            if (decision == FailureAuditBudget.Decision.AUDIT) {
-                oscarLog.setAction(WS_LOGIN_FAILURE);
-            } else {
-                String scope = decision == FailureAuditBudget.Decision.SUPPRESS_ADDRESS_FROM_NOW
-                        ? "per-address limit reached"
-                        : "server-wide limit reached";
-                oscarLog.setAction(WS_LOGIN_FAILURES_SUPPRESSED);
-                oscarLog.setContent(scope);
-                logger.warn("Failed SOAP WS-Security authentications exceeded the audit budget ({}); "
-                        + "further WS_LOGIN_FAILURE rows are suppressed for up to {}s",
-                        scope, FailureAuditBudget.WINDOW_MILLIS / 1000);
-            }
-            LogAction.addLogSynchronous(oscarLog);
-        } catch (Exception auditFailure) {
-            logger.error("Failed to write SOAP WS_LOGIN_FAILURE audit entry", auditFailure);
         }
     }
 
@@ -286,21 +201,7 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
         if (wss == null) {
             return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
         }
-        return switch (wss.getErrorCode()) {
-            case FAILED_AUTHENTICATION, SECURITY_TOKEN_UNAVAILABLE ->
-                    HttpServletResponse.SC_UNAUTHORIZED;
-            // FAILED_CHECK is "the signature or decryption was invalid" -- i.e. inbound
-            // verification of client-supplied data failed. Mapped to 400 (not 401)
-            // deliberately: it avoids disclosing whether the credentials were structurally
-            // invalid versus recognized-but-wrong.
-            case MESSAGE_EXPIRED, INVALID_SECURITY, INVALID_SECURITY_TOKEN,
-                 UNSUPPORTED_SECURITY_TOKEN, UNSUPPORTED_ALGORITHM, FAILED_CHECK ->
-                    HttpServletResponse.SC_BAD_REQUEST;
-            // FAILED_SIGNATURE ("Signature creation failed"), FAILED_ENCRYPTION, FAILURE,
-            // SECURITY_ERROR and anything else are server-side or not reliably attributable
-            // to the request -> treat as an unexpected server error.
-            default -> HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-        };
+        return SoapAuthentication.status(wss);
     }
 
     private static WSSecurityException findWssCause(Throwable t) {

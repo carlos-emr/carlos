@@ -11,9 +11,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import org.apache.cxf.binding.soap.SoapFault;
 import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 
 /** Stateless query positions, bound to the caller and complete query context. They grant no access. */
 public final class ScheduleSyncHeaders {
@@ -50,7 +48,7 @@ public final class ScheduleSyncHeaders {
         if (initial == null || limit < 0 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
             throw client("Invalid schedule update timestamp or page size");
         }
-        Message message = PhaseInterceptorChain.getCurrentMessage();
+        Message message = SoapRequestContext.current();
         String profile = header(message, PROFILE), cursor = header(message, CURSOR);
         boolean keyset = "timestamp-id".equals(profile);
         if (profile != null && !keyset && !"legacy-timestamp".equals(profile)) throw client("Unsupported schedule sync profile");
@@ -99,7 +97,7 @@ public final class ScheduleSyncHeaders {
             next = Base64.getUrlEncoder().withoutPadding().encodeToString(
                     ByteBuffer.allocate(45).put((byte) 1).putLong(time).putInt(id).put(selection.context()).array());
         }
-        Message message = PhaseInterceptorChain.getCurrentMessage();
+        Message message = SoapRequestContext.current();
         if (message != null && message.getExchange() != null) message.getExchange().put(RESULT, new Result(page.hasMore(), next));
     }
 
@@ -138,5 +136,5 @@ public final class ScheduleSyncHeaders {
         }
         return result;
     }
-    private static SoapFault client(String message) { return new SoapFault(message, SoapFault.FAULT_CODE_CLIENT); }
+    private static RuntimeException client(String message) { return SoapServiceFaults.client(message); }
 }

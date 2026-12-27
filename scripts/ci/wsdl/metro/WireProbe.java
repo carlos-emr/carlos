@@ -83,6 +83,7 @@ final class WireProbe implements AutoCloseable {
         var heap = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
         System.out.printf("Observed startup %d ms, 76 sequential calls %d ms, used heap after replay %d MiB%n",
                 (ready - started) / 1_000_000, (callsEnded - callsStarted) / 1_000_000, heap.getUsed() / 1_048_576);
+        LegacyClients.verify(authority, calls);
     }
 
     private void reject(String key, String body, String password, int status) throws Exception {
@@ -94,6 +95,7 @@ final class WireProbe implements AutoCloseable {
         var request = HttpRequest.newBuilder(URI.create(authority + "/carlos/ws/" + path)).timeout(Duration.ofSeconds(30));
         if (group.equals("profile")) request.header(PROFILE, key);
         if (xml != null) {
+            Files.writeString(output.resolve(key.replace('/', '_') + ".request"), xml, UTF_8);
             request.header("Content-Type", "text/xml; charset=UTF-8").header("SOAPAction", "\"\"")
                     .POST(HttpRequest.BodyPublishers.ofString(xml));
         } else if ("oauth/authorize".equals(path)) {
@@ -104,10 +106,10 @@ final class WireProbe implements AutoCloseable {
         String body = new String(bytes, UTF_8);
         boolean exact;
         if (group.equals("wsdl")) {
-            boolean address = body.contains(authority + "/carlos/ws/" + key);
+            if (!body.contains(authority + "/carlos/ws/" + key)) throw new IllegalStateException("Bad address for " + key);
             bytes = body.replace(authority, "http://localhost").getBytes(UTF_8);
             String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-            exact = address && digest.equals(expected.getProperty(key));
+            exact = digest.equals(expected.getProperty(key));
         } else {
             String fixture = group.equals("profile") ? "SystemInfoService.isAlive" : key;
             exact = key.equals("unknown") ? body.equals(UNKNOWN_PROFILE_FAULT)
@@ -117,9 +119,14 @@ final class WireProbe implements AutoCloseable {
         calls.clear();
         Files.write(output.resolve(key.replace('/', '_') + ".body"), bytes);
         report.append(String.join("\t", key, group, String.valueOf(status), String.valueOf(response.statusCode()),
-                String.valueOf(exact), String.valueOf(dispatched), response.headers().firstValue(PROFILE).orElse("-"),
+                String.valueOf(exact), String.valueOf(dispatched), header(response, PROFILE),
                 String.join(",", response.headers().allValues("Vary")),
-                response.headers().firstValue("Content-Type").orElse("-"))).append('\n');
+                header(response, "Content-Type"))).append('\n');
+    }
+
+    private static String header(HttpResponse<?> response, String name) {
+        var values = response.headers().allValues(name);
+        return values.isEmpty() ? "-" : String.join(",", values);
     }
 
     private static String operation(String method, String args) {

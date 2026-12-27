@@ -1,25 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
-import com.sun.xml.ws.api.BindingID;
-import com.sun.xml.ws.api.message.Packet;
-import com.sun.xml.ws.api.server.Container;
-import com.sun.xml.ws.api.server.Invoker;
-import com.sun.xml.ws.api.server.SDDocumentSource;
-import com.sun.xml.ws.api.server.WSEndpoint;
-import com.sun.xml.ws.api.server.WSWebServiceContext;
-import com.sun.xml.ws.developer.SchemaValidationFeature;
-import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
-import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
 import io.github.carlos_emr.carlos.webserv.rest.StatusService;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.cxf.Bus;
 import org.apache.cxf.transport.servlet.CXFNonSpringServlet;
@@ -29,8 +15,6 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.w3c.dom.Element;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -46,6 +30,7 @@ import static org.mockito.Mockito.mockStatic;
 final class MetroServer implements AutoCloseable {
     private final Tomcat tomcat = new Tomcat();
     private final GenericApplicationContext spring = new GenericApplicationContext();
+    private final MetroEndpoints publisher = new MetroEndpoints(spring.getBeanFactory(), new FixtureTokenValidator());
     final Set<String> operations = new HashSet<>();
     final ConcurrentLinkedQueue<String> calls = new ConcurrentLinkedQueue<>();
 
@@ -72,29 +57,17 @@ final class MetroServer implements AutoCloseable {
             var document = parser.newDocumentBuilder().parse(input);
             var endpoints = document.getElementsByTagNameNS("http://cxf.apache.org/jaxws", "endpoint");
             if (endpoints.getLength() != 13) throw new IllegalStateException("Unexpected endpoint count");
-            var adapters = new ServletAdapterList(context.getServletContext());
+            for (int i = 0; i < endpoints.getLength(); i++) {
+                registerFixture((Element) endpoints.item(i));
+            }
+            context.addServletContainerInitializer((classes, app) ->
+                    operations.addAll(publisher.register(app, document)), Set.of());
+            tomcat.start();
+            if (!context.getState().isAvailable()) throw new IllegalStateException("Metro deployment failed");
             while (endpoints.getLength() > 0) {
-                var endpoint = (Element) endpoints.item(0);
-                String path = "/ws" + endpoint.getAttribute("address");
-                var published = publish(endpoint);
-                adapters.createAdapter(endpoint.getAttribute("implementor").substring(1), path, published);
+                var endpoint = endpoints.item(0);
                 endpoint.getParentNode().removeChild(endpoint);
             }
-            Tomcat.addServlet(context, "metro", new HttpServlet() {
-                private WSServletDelegate delegate;
-                @Override public void init() {
-                    delegate = new WSServletDelegate(adapters, getServletContext());
-                }
-                @Override protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException {
-                    delegate.doGet(req, res, getServletContext());
-                }
-                @Override protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException {
-                    delegate.doPost(req, res, getServletContext());
-                }
-                @Override public void destroy() { delegate.destroy(); }
-            }).setLoadOnStartup(2);
-            for (var adapter : adapters) context.addServletMapping(adapter.urlPattern, "metro");
-            tomcat.start();
             var definitions = new DefaultListableBeanFactory();
             var reader = new XmlBeanDefinitionReader(definitions);
             reader.registerBeanDefinitions(document, config);
@@ -126,11 +99,11 @@ final class MetroServer implements AutoCloseable {
         }
     }
 
-    private WSEndpoint<?> publish(Element element) throws Exception {
+    private void registerFixture(Element element) throws Exception {
         String service = element.getAttribute("address").substring(1);
         String bean = element.getAttribute("implementor").substring(1);
         if (!bean.matches("[a-z][a-zA-Z]+Ws")) throw new IllegalArgumentException(bean);
-        Class<?> type = Class.forName(getClass().getPackageName() + "." + Character.toUpperCase(bean.charAt(0)) + bean.substring(1));
+        Class<?> type = MetroEndpoints.serviceClass(bean);
         // Match the frozen CXF synthetic results. No clinical method may execute.
         var instance = mock(type, call -> {
             String name = call.getMethod().getName();
@@ -145,32 +118,10 @@ final class MetroServer implements AutoCloseable {
             };
         });
         spring.getBeanFactory().registerSingleton(bean, instance);
-        Invoker invoker = new Invoker() {
-            @Override public void start(WSWebServiceContext context, WSEndpoint endpoint) { }
-            @Override public Object invoke(Packet packet, Method method, Object... args)
-                    throws InvocationTargetException, IllegalAccessException {
-                return method.invoke(spring.getBean(bean, type), args);
-            }
-        };
-        String wsdl = element.getAttribute("wsdlLocation");
-        if (!wsdl.equals("classpath:wsdl/published/" + service + ".wsdl")) throw new IllegalArgumentException(wsdl);
-        var source = SDDocumentSource.create(new ClassPathResource(wsdl.substring(10)).getURL());
-        var binding = BindingID.SOAP11_HTTP.createBinding(new SchemaValidationFeature(true, false));
-        if (!Set.of("SystemInfoService", "LoginService").contains(service)) {
-            binding.setHandlerChain(List.of(new FixtureTokenHandler()));
-        }
-        var endpoint = WSEndpoint.create(type, false, invoker, null, null, Container.NONE,
-                binding, source, List.of(source), null, true);
-        for (var method : endpoint.getSEIModel().getJavaMethods()) {
-            if (!operations.add(service + "." + method.getOperationName())) throw new IllegalStateException(service);
-        }
-        return endpoint;
     }
 
     @Override public void close() throws Exception {
-        try {
-            spring.close();
-        } finally {
+        try (spring; publisher) {
             try { tomcat.stop(); } finally { tomcat.destroy(); }
         }
     }

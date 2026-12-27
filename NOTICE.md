@@ -92,7 +92,9 @@ BasicJAXB files are redistributed by the comparison.
 
 The optional [Metro SOAP comparison](docs/soap-metro-comparison.md) resolves
 [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
-through a separate Maven project. The comparison uses a temporary classpath.
+and [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)
+through separate Maven projects. The comparison generates temporary clients
+from the CARLOS WSDLs and uses isolated server and client classpaths.
 No Metro binaries are vendored or added to the CARLOS WAR.
 
 ## Images

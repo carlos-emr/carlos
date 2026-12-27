@@ -4,9 +4,7 @@ package io.github.carlos_emr.carlos.webserv;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import java.util.List;
 import java.util.Map;
-import org.apache.cxf.binding.soap.SoapFault;
 import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 
 /**
  * What the three bulk {@code DocumentWs} operations put in a page.
@@ -53,7 +51,7 @@ public enum DocumentListProfile {
     /**
      * @param values the header's values, or {@code null} when the request did not carry the header
      * @return the header-less default for {@code null}; otherwise the one named profile
-     * @throws SoapFault (Client) for a blank, unknown, combined or repeated value
+     * @throws RuntimeException SOAP client fault for a blank, unknown, combined or repeated value
      */
     public static DocumentListProfile parse(List<String> values) {
         if (values == null) return PUBLISHED_DEFAULT;
@@ -62,11 +60,11 @@ public enum DocumentListProfile {
                 if (profile.wireName != null && profile.wireName.equals(values.getFirst())) return profile;
             }
         }
-        throw new SoapFault("Unsupported document list profile", SoapFault.FAULT_CODE_CLIENT);
+        throw SoapServiceFaults.client("Unsupported document list profile");
     }
 
     public static DocumentListProfile current() {
-        Message message = PhaseInterceptorChain.getCurrentMessage();
+        Message message = SoapRequestContext.current();
         if (message == null) return PUBLISHED_DEFAULT;
         @SuppressWarnings("unchecked")
         Map<String, List<String>> headers = (Map<String, List<String>>) message.get(Message.PROTOCOL_HEADERS);

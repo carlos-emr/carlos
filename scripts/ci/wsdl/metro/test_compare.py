@@ -9,6 +9,9 @@ from unittest.mock import patch
 import compare
 
 
+PROVIDERS = ("control", "easy", "trial")
+
+
 class ComparisonTest(unittest.TestCase):
     def setUp(self):
         work = TemporaryDirectory()
@@ -16,31 +19,69 @@ class ComparisonTest(unittest.TestCase):
         self.root = Path(work.name)
         self.enterContext(patch.object(compare, "COUNTS", {"call": 1}))
         self.enterContext(redirect_stdout(StringIO()))
-        for provider in ("control", "easy", "trial"):
+        self.valid = {(side, "alive"): True for side in PROVIDERS}
+        self.enterContext(patch.object(compare, "schema_results", return_value=self.valid))
+        for provider in PROVIDERS:
             self.write(provider)
 
-    def write(self, provider, *, body=b'<s:body xmlns:s="urn:test"/>', status="200",
-              dispatch="true", exact="true", profile="published"):
+    def write(self, provider, *, body=b'<s:body xmlns:s="urn:test"/>', status="200", group="call",
+              dispatch="true", exact="true", profile="published", content="text/xml;charset=UTF-8"):
         path = self.root / provider
         path.mkdir(exist_ok=True)
         (path / "alive.body").write_bytes(body)
+        (path / "alive.request").write_bytes(b"<request/>")
         (path / "cases.tsv").write_text(
             "key\tgroup\texpected\tstatus\texact\tdispatch\tprofile\tvary\tcontentType\n"
-            f"alive\tcall\t200\t{status}\t{exact}\t{dispatch}\t{profile}\tX-Carlos-XML-Profile\ttext/xml\n")
+            f"alive\t{group}\t200\t{status}\t{exact}\t{dispatch}\t{profile}\tX-Carlos-XML-Profile\t{content}\n")
+
+    def matches(self, provider="trial"):
+        return compare.compare(self.root, provider, self.valid)
 
     def test_matching_responses_pass(self):
-        self.assertTrue(compare.compare(self.root, "trial"))
+        self.assertTrue(self.matches())
 
-    def test_equivalent_xml_cannot_hide_changed_bytes(self):
-        self.write("trial", body=b'<m:body xmlns:m="urn:test"/>')
-        self.assertFalse(compare.compare(self.root, "trial"))
-        self.assertIn("False\tTrue\tTrue", (self.root / "trial/comparison.tsv").read_text())
+    def test_equivalent_xml_keeps_bytes_diagnostic_only_for_metro(self):
+        for provider in ("trial", "easy"):
+            self.write(provider, body=b'<m:body xmlns:m="urn:test"/>', exact="false")
+        self.assertTrue(self.matches())
+        self.assertFalse(self.matches("easy"))
+        self.assertIn("False\tTrue\tTrue\tTrue\tTrue", (self.root / "trial/comparison.tsv").read_text())
 
-    def test_status_invocation_fixture_and_headers_are_independent(self):
-        for change in (dict(status="500"), dict(dispatch="false"), dict(exact="false"), dict(profile="-")):
+    def test_rest_still_requires_exact_bytes(self):
+        with patch.object(compare, "COUNTS", {"rest": 1}):
+            self.write("control", group="rest")
+            self.write("trial", group="rest", body=b'<m:body xmlns:m="urn:test"/>', exact="false")
+            self.assertFalse(self.matches())
+
+    def test_status_invocation_payload_and_headers_are_independent(self):
+        self.write("trial", content='text/xml; charset="utf-8"')
+        self.assertTrue(self.matches())
+        for change in (dict(status="500"), dict(dispatch="false"), dict(body=b"<other/>"),
+                       dict(profile="-"), dict(content="text/xml;charset=latin1"), dict(body=b"<broken>")):
             with self.subTest(change):
                 self.write("trial", **change)
-                self.assertFalse(compare.compare(self.root, "trial"))
+                self.assertFalse(self.matches())
+
+    def test_schema_or_request_drift_is_not_hidden_by_matching_responses(self):
+        self.valid["trial", "alive"] = False
+        self.assertFalse(self.matches())
+        (self.root / "trial/alive.request").write_bytes(b"<different/>")
+        with self.assertRaisesRegex(ValueError, "Different SOAP requests"):
+            self.matches()
+        self.valid["control", "alive"] = False
+        with self.assertRaisesRegex(ValueError, "Control failed WSDL"):
+            self.matches()
+
+    def test_fault_and_wsdl_references_resolve_namespaces(self):
+        for group, template in (
+                ("fault", '<faultcode xmlns:{0}="{1}">{0}:Client</faultcode>'),
+                ("wsdl", '<part xmlns:{0}="{1}" element="{0}:operation"/>')):
+            with self.subTest(group):
+                expected = compare.xml(template.format("a", "urn:test").encode(), group)
+                self.assertEqual(expected, compare.xml(template.format("other", "urn:test").encode(), group))
+                self.assertNotEqual(expected, compare.xml(template.format("a", "urn:wrong").encode(), group))
+        self.assertNotEqual(compare.xml(b"<return> value </return>", "call"),
+                            compare.xml(b"<return>value</return>", "call"))
 
     def test_report_only_tolerates_only_metro_differences(self):
         self.write("trial", profile="-")
@@ -54,17 +95,40 @@ class ComparisonTest(unittest.TestCase):
     def test_bad_baseline_or_incomplete_replay_is_an_error(self):
         self.write("control", profile="-")
         with self.assertRaisesRegex(ValueError, "control XML profile"):
-            compare.compare(self.root, "trial")
+            self.matches()
         self.write("control", exact="false")
         with self.assertRaisesRegex(ValueError, "Invalid control"):
-            compare.compare(self.root, "trial")
+            self.matches()
         self.write("control")
         path = self.root / "trial/cases.tsv"
         header, row = path.read_text().splitlines(keepends=True)
         for rows in (header, header + row + row):
             path.write_text(rows)
             with self.assertRaisesRegex(ValueError, "Incomplete or repeated"):
-                compare.compare(self.root, "trial")
+                self.matches()
+
+
+class WireSchemaTest(unittest.TestCase):
+    def test_published_schema_rejects_wrong_operation_and_wrong_type(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            wsdl = Path(__file__).resolve().parents[4] / "src/main/resources/wsdl/published/SystemInfoService.wsdl"
+            key = "SystemInfoService.getServerTimeGmtOffset"
+            envelope = ('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+                        'xmlns:c="http://ws.oscarehr.org/"><s:Body>{}</s:Body></s:Envelope>')
+            request = envelope.format("<c:getServerTimeGmtOffset/>")
+            result = envelope.format("<c:getServerTimeGmtOffsetResponse><return>1</return>"
+                                     "</c:getServerTimeGmtOffsetResponse>")
+            for provider in PROVIDERS:
+                path = root / provider
+                path.mkdir()
+                (path / (key + ".request")).write_text(request if provider != "easy"
+                                                      else envelope.format("<c:isAlive/>"))
+                (path / (key + ".body")).write_text(result if provider != "trial" else result.replace(">1<", ">x<"))
+            (root / "control/SystemInfoService.body").write_bytes(wsdl.read_bytes())
+            (root / "control/cases.tsv").write_text(f"key\tgroup\nSystemInfoService\twsdl\n{key}\tcall\n")
+            self.assertEqual(compare.schema_results(root), {
+                ("control", key): True, ("easy", key): False, ("trial", key): False})
 
 
 if __name__ == "__main__":

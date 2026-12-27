@@ -5,7 +5,7 @@
 
 [Issue #7432](https://github.com/carlos-emr/carlos/issues/7432) asks whether CARLOS can keep CXF and replace wsdl4j. **The tested endpoints work without the IBM implementation.** The trial uses an EasyWSDL 2.9.0 reader and writer, a CARLOS factory, mutable model and SOAP extensions. It still uses the existing `javax.wsdl` API, including the extension registry. The release WAR and Maven build still contain wsdl4j 1.6.3.
 
-The [three-way HTTP comparison](soap-metro-comparison.md) also evaluated replacing CXF SOAP with Metro while retaining CXF REST. Keep CXF on both paths. Only the provider-level change preserved all 106 observed interactions.
+The [Metro comparison](soap-metro-comparison.md) also passed all 106 measured interactions using a CARLOS compatibility layer and CXF REST. It validates XML contracts and typed clients while preserving exact byte checks on this CXF provider path. Metro is the preferred candidate for further release qualification.
 
 ## Reproduce the comparison
 
