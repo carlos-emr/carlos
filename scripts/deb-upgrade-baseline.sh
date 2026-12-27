@@ -139,13 +139,13 @@ if mode in ("status", "active", "chart-defaults"):
         print("cfg.carlos.properties.active.sha=" + digest())
         # Predict only the overrides PackagedConfigurationPreflight must append.
         # Keep every prior definition in the digest, including shadowed ones.
-        for key, minimum, default in (("db_max_active", 1, 32), ("db_max_wait", 250, 20000)):
+        for key, minimum, default, bits in (("db_max_active", 1, 32, 32), ("db_max_wait", 250, 20000, 64)):
             if key not in active:
                 continue
-            raw = active[key][-1].strip(" \t\n\r\f\v")
+            raw = active[key][-1].strip(''.join(chr(n) for n in range(33)))  # Java String.trim()
             if re.fullmatch(r"[+-]?\d+", raw):
                 value = int(raw)
-                if -(1 << 63) <= value < minimum:
+                if -(1 << (bits - 1)) <= value < minimum:
                     active[key].append(str(default if value <= 0 else minimum))
         print("cfg.carlos.properties.afterPoolMigration.sha=" + digest())
     elif mode == "chart-defaults":

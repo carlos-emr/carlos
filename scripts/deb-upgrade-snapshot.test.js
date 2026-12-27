@@ -699,7 +699,7 @@ exit 0
 test('upgrade verifier accepts only the expected pool overrides and preserves earlier definitions', t => {
   const fixture = setup(t);
   const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
-  const original = 'db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49 \ndb_max_idle=11\n';
+  const original = 'db_max_active=4\ndb_max_\\u0061ctive : \\u001f-1\\u0001\ndb_max_wait=2\\\n 49 \ndb_max_idle=11\n';
   fs.writeFileSync(props, original);
   fixture.baseline();
   const result = fixture.run('deb-upgrade-verify.sh');
@@ -720,7 +720,7 @@ test('upgrade verifier accepts only the expected pool overrides and preserves ea
 test('upgrade verifier rejects a skipped pool migration even with an unchanged file', t => {
   const fixture = setup(t);
   const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
-  fs.writeFileSync(props, 'AbandonOldChart=true\ndb_max_wait=0\ndb_max_active=48\n');
+  fs.writeFileSync(props, 'AbandonOldChart=true\ndb_max_wait=0\ndb_max_active=-3000000000\n');
   fixture.baseline();
   const skipped = fixture.run('deb-upgrade-verify.sh', { TEST_SKIP_CUTOVER: '1' });
   assert.equal(skipped.status, 1, skipped.stdout + skipped.stderr);

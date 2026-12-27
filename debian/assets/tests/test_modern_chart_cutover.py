@@ -5,6 +5,8 @@
 import base64
 import os
 import re
+import resource
+import signal
 import stat
 import subprocess
 import shlex
@@ -102,6 +104,8 @@ class TestModernChartCutover(unittest.TestCase):
             (b"db_max_active=-2\ndb_max_wait=250\n", b"db_max_active=32\n"),
             (b"db_max_active=1\ndb_max_wait=1\n", b"db_max_wait=250\n"),
             (b"db_max_wait=0\n", b"db_max_wait=20000\n"),
+            (b"db_max_active=-3000000000\ndb_max_wait=-9223372036854775809\n", b""),
+            (b"db_max_active=\\u001f-1\\u0001\n", b"db_max_active=32\n"),
             (b"db_max_active=-1\ndb_max_active=45\ndb_max_wait=90000\n", b""),
             (b"# db_max_active=-1\ndb_max_wait=invalid\n", b""),
         ):
@@ -114,6 +118,22 @@ class TestModernChartCutover(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(self.properties.read_bytes(), original + (POOL + expected if expected else b""))
                     self.assertEqual(self.properties.stat().st_ino, inode)
+
+    def test_partial_pool_append_restores_original_bytes_before_retry(self):
+        original = self.write_properties(b"AbandonOldChart=true\ndb_max_active=-1\n")
+        command, env = self.command()
+        limit = len(original + POOL + b"db_max_active=3")
+
+        def limit_append():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
+        failed = subprocess.run(command, env=env, capture_output=True, preexec_fn=limit_append)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(self.started.exists())
+        self.assertEqual(self.properties.read_bytes(), original)
+        self.assertEqual(self.run_block().returncode, 0)
+        self.assertEqual(self.properties.read_bytes(), original + POOL + b"db_max_active=32\n")
 
     def test_public_preflight_refuses_untrusted_pool_changes_and_verifies_overrides_read_only(self):
         command = [str(self.java), f"-Duser.home={self.root / 'unused-home'}", "-cp", str(self.classes),
@@ -231,7 +251,8 @@ class TestModernChartCutover(unittest.TestCase):
         self.assertEqual(self.properties.read_bytes(), key + b"AbandonOldChart=true\n")
 
     def test_invalid_or_missing_key_refuses_without_creating_one(self):
-        for key in (b"", b"encryption.util.secret.key=FAKE-invalid-secret\n"):
+        for key in (b"", b"encryption.util.secret.key=\n", b"encryption.util.secret.key=FAKE-invalid-secret\n",
+                    b"encryption.util.secret.key=AQID\n"):
             with self.subTest(key=key):
                 original = key + b"AbandonOldChart=true\n"
                 self.properties.write_bytes(original)
@@ -262,6 +283,9 @@ class TestModernChartCutover(unittest.TestCase):
         refused = subprocess.run([*command, str(different)], capture_output=True, text=True)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("packaged encryption key changed during startup", refused.stderr)
+        missing = subprocess.run([*command, str(self.properties)], capture_output=True, text=True)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("packaged encryption key changed during startup", missing.stderr)
 
     def test_parallel_configures_append_one_complete_entry(self):
         original = self.write_properties(b"AbandonOldChart=false\ndb_max_wait=100\n")

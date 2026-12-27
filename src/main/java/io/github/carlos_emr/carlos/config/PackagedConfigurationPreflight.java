@@ -155,13 +155,26 @@ public final class PackagedConfigurationPreflight {
                     }
                     // Append under the same POSIX record lock used by Java startup.
                     // Never rename: an existing key writer may be waiting on this inode.
-                    channel.position(channel.size());
+                    long originalSize = channel.size();
+                    channel.position(originalSize);
                     String entries = (chart ? CHART_ENTRY : "") + pool;
                     ByteBuffer entry = ByteBuffer.wrap(entries.getBytes(StandardCharsets.ISO_8859_1));
-                    while (entry.hasRemaining()) {
-                        channel.write(entry);
+                    try {
+                        while (entry.hasRemaining()) {
+                            channel.write(entry);
+                        }
+                        channel.force(true);
+                    } catch (IOException failure) {
+                        // An incomplete value can parse as a valid limit on the next start.
+                        // Restore the original bytes before releasing the exclusive lock.
+                        try {
+                            channel.truncate(originalSize);
+                            channel.force(true);
+                        } catch (IOException rollback) {
+                            if (failure != rollback) failure.addSuppressed(rollback);
+                        }
+                        throw failure;
                     }
-                    channel.force(true);
                 }
                 if (sameFile(configured, identity)) {
                     return;
@@ -190,7 +203,7 @@ public final class PackagedConfigurationPreflight {
         String value = stored.getProperty(key);
         if (value != null) {
             try {
-                return Long.parseLong(value.trim());
+                return "db_max_active".equals(key) ? Integer.parseInt(value.trim()) : Long.parseLong(value.trim());
             } catch (NumberFormatException invalid) {
                 // Leave non-numeric values for normal application validation.
             }
