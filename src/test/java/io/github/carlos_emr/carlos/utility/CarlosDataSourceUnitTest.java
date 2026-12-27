@@ -1062,8 +1062,14 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         var driver = new AtomicReference<Connection>();
         var resetting = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
-        try (var pool = singleSlotPool(driver); var executor = Executors.newSingleThreadExecutor()) {
-            var lease = pool.getConnection();
+        try (var pool = singleSlotPool(driver); var executor = Executors.newSingleThreadExecutor();
+             var owner = Executors.newSingleThreadExecutor();
+             var request = DriverManager.getConnection(pool.getUrl());
+             var report = DriverManager.getConnection(pool.getUrl())) {
+            var lease = owner.submit(() -> pool.getConnection()).get(5, TimeUnit.SECONDS);
+            owner.submit(() -> track(request)).get(5, TimeUnit.SECONDS);
+            var detached = owner.submit(() -> track(report)).get(5, TimeUnit.SECONDS);
+            CarlosDataSource.detachFromRequestCleanup(detached);
             var physical = driver.get().unwrap(Connection.class);
             startTransaction(lease);
             doAnswer(call -> {
@@ -1079,6 +1085,19 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                         .hasMessageContaining("shutdown incomplete");
                 assertThat(physical.isClosed()).isFalse();
                 assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+
+                // Skip only the pool-owned return. Other leases still follow their own lifetimes.
+                owner.submit(CarlosDataSource::releaseThreadConnections).get(3, TimeUnit.SECONDS);
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+                assertThat(request.isClosed()).isTrue();
+                try (var statement = detached.prepareStatement("SELECT 1"); var rows = statement.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                }
+                owner.submit(CarlosDataSource::clearTrackingState).get(3, TimeUnit.SECONDS);
+                assertThat(report.isClosed()).isTrue();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+                assertThat(physical.isClosed()).isFalse();
+                assertThat(returning.isDone()).isFalse();
             } finally {
                 resume.countDown();
             }

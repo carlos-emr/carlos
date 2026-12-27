@@ -859,6 +859,11 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     private static void closeConnections(Iterable<Connection> leases, String errorMessage) {
         for (Connection c : leases) {
+            // The pool drain owns outstanding leases even after close() times out.
+            // Re-entering a stalled return here would block webapp shutdown on closeLock.
+            if (c instanceof TrackingJdbcConnection lease && lease.ownerPool != null && lease.ownerPool.closed) {
+                continue;
+            }
             // JDBC close is idempotent. An isClosed() probe can fail and prevent cleanup.
             try {
                 c.close();
