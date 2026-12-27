@@ -5,6 +5,8 @@
 
 [Issue #7432](https://github.com/carlos-emr/carlos/issues/7432) asks whether CARLOS can keep CXF and replace wsdl4j. **The tested endpoints work without the IBM implementation.** The trial uses an EasyWSDL 2.9.0 reader and writer, a CARLOS factory, mutable model and SOAP extensions. It still uses the existing `javax.wsdl` API, including the extension registry. The release WAR and Maven build still contain wsdl4j 1.6.3.
 
+The [three-way HTTP comparison](soap-metro-comparison.md) also evaluated replacing CXF SOAP with Metro while retaining CXF REST. Keep CXF on both paths. Only the provider-level change preserved all 106 observed interactions.
+
 ## Reproduce the comparison
 
 Use JDK 25, the project's Maven settings, Python 3 and Bash on Linux. Run from the repository root with only one CARLOS WAR in `target`. The script accepts Maven options such as `-s path/to/settings.xml`.
@@ -23,7 +25,7 @@ The [standalone POM](../scripts/ci/wsdl/pom.xml) resolves EasyWSDL independently
 
 ## Baseline and results
 
-The [fixtures](../src/test/resources/wsdl/) record `release/2026.08` at `0515b16562c` with JDK 25, Tomcat 11.0.29, CXF 4.1.9 and wsdl4j 1.6.3. The Maven run, WAR control and trial each passed 109 tests. Credentials, requests and responses are synthetic.
+The [fixtures](../src/test/resources/wsdl/) record `release/2026.08` at `0515b16562c` with JDK 25, Tomcat 11.0.29, CXF 4.1.9 and wsdl4j 1.6.3. The Maven run, WAR control and trial each passed 110 tests. Credentials, requests and responses are synthetic.
 
 | Check | Results in both JVMs |
 | --- | --- |

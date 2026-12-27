@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.DocumentListProfile;
+import io.github.carlos_emr.carlos.webserv.SoapServiceFaults;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.BeanUtils;
 
@@ -355,8 +356,7 @@ public final class DocumentTransfer {
                 results.add(transfer);
             } catch (IOException e) {
                 if (profile.faultsOnUnreadableContent()) {
-                    throw new org.apache.cxf.binding.soap.SoapFault("Document content could not be read",
-                            org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+                    throw SoapServiceFaults.server("Document content could not be read");
                 }
                 // Published header-less behaviour: the page is still answered, without this document.
                 // The failure names a stored file, so only its type and location are logged; the
@@ -371,9 +371,8 @@ public final class DocumentTransfer {
 
     private static void requireLegacyProjection(Document document) {
         if (document != null && document.getCdsContentPrecision()!=null) {
-            throw new org.apache.cxf.binding.soap.SoapFault(
-                    new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException().getMessage(),
-                    org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT);
+            throw SoapServiceFaults.client(
+                    new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException().getMessage());
         }
     }
 

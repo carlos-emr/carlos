@@ -47,23 +47,9 @@ done
 # SOAP, logging and IO libraries and add just the EasyWSDL-specific dependencies.
 launcher=$(tr ':' '\n' < "$stage/easy.cp" | grep '/junit-platform-launcher-.*[.]jar$')
 cp="$stage/classes:target/test-classes:$web/classes:$web/lib/*:$(cat "$stage/extras.cp"):$launcher"
-# EasyWSDL's JAXB model needs BasicJAXB's runtime interfaces. Keep its unrelated
-# explorer and image resources off the test path without changing the Maven artifact.
-basic=$(tr ':' '\n' < "$stage/easy.cp" | grep '/hisrc-basicjaxb-runtime-.*[.]jar$')
-mkdir "$stage/basic"
-jar --extract --file "$basic" --dir "$stage/basic" org/jvnet/basicjaxb
-easy=$(tr ':' '\n' < "$stage/easy.cp" | grep -E '/(easywsdl-|easycommons-)[^/]*[.]jar$' | paste -sd ':' -)
-easy="$easy:$stage/basic"
 pkg=io.github.carlos_emr.carlos.webserv
-# Keep the provider separate from the JUnit launcher and linkage checks. Resolve
-# it via the standard factory service file only on the trial classpath.
-adapter="$stage/adapter"
-mkdir -p "$adapter/META-INF/services"
-printf '%s\n' "$pkg.EasyWsdlFactory" > "$adapter/META-INF/services/javax.wsdl.factory.WSDLFactory"
-javac -proc:none -cp "$cp:$easy" -d "$adapter" \
-    scripts/ci/wsdl/{ContractModel,EasyWsdlFactory,EasyWsdlReader,EasyWsdlWriter,PublishedLayout,SoapExtensions}.java
-jar --create --file "$stage/adapter.jar" -C "$adapter" .
-javac -proc:none -cp "$cp:$easy:$stage/adapter.jar" -d "$stage/classes" \
+bash scripts/ci/wsdl/prepare-adapter.sh "$stage" "$cp"
+javac -proc:none -cp "$cp:$(cat "$stage/adapter.cp")" -d "$stage/classes" \
     scripts/ci/wsdl/{EasyWsdlProbe,ProviderLinkage}.java
 jvm=(-Djava.io.tmpdir="$stage" -Dhapi.home="$stage" -XX:+EnableDynamicAgentLoading -Djdk.attach.allowAttachSelf=true
      -Djava.awt.headless=true -Duser.language=en -Duser.country=CA -Xmx2048m
@@ -71,22 +57,8 @@ jvm=(-Djava.io.tmpdir="$stage" -Dhapi.home="$stage" -XX:+EnableDynamicAgentLoadi
 java "${jvm[@]}" -cp "$cp" "$pkg.ProviderLinkage" --control
 java "${jvm[@]}" -cp "$cp" "$pkg.EasyWsdlProbe" --control "${classes[@]}"
 
-# This is a temporary test classpath. Never package or publish the extracted API.
-# Leave the WAR intact and remove the upstream implementation from the trial entirely.
-legacy=("$web"/lib/wsdl4j-*.jar)
-if (( ${#legacy[@]} != 1 )); then
-    echo 'Expected a single reference wsdl4j JAR in the control WAR' >&2
-    exit 1
-fi
-mv "${legacy[0]}" "$stage/reference.jar"
-if [[ -n "${WSDL_API_JAR:-}" ]]; then
-    api="$WSDL_API_JAR"
-else
-    api="$stage/api"
-    mkdir "$api"
-    jar --extract --file "$stage/reference.jar" --dir "$api" javax/wsdl
-    echo 'Using the existing javax.wsdl API from the control for this local trial only'
-fi
-trial="$cp:$api:$easy:$stage/adapter.jar"
+# Remove the original provider from the temporary directory only.
+mv "$web"/lib/wsdl4j-*.jar "$stage/reference.jar"
+trial="$cp:$(cat "$stage/api.cp"):$(cat "$stage/adapter.cp")"
 java "${jvm[@]}" -cp "$trial" "$pkg.ProviderLinkage" --trial
 java "${jvm[@]}" -cp "$trial" "$pkg.EasyWsdlProbe" --trial "${classes[@]}"

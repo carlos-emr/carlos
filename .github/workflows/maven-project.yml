@@ -131,6 +131,7 @@ jobs:
 
       - name: Report WSDL providers in the WAR and test classpath
         run: |
+          python3 -B scripts/ci/wsdl/metro/test_compare.py
           docker exec carlos-tomcat-dev bash -euc '
             shopt -s nullglob
             wars=(target/*.war)

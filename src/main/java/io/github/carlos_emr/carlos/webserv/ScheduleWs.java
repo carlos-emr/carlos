@@ -251,7 +251,7 @@ public class ScheduleWs extends AbstractWs {
         try { return read.get(); }
         catch (RuntimeException failure) {
             logger.error("Schedule synchronization failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
-            throw new org.apache.cxf.binding.soap.SoapFault("Schedule synchronization failed", org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Schedule synchronization failed");
         }
     }
 
