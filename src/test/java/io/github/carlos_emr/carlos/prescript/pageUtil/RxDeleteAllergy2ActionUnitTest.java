@@ -27,6 +27,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -97,6 +98,9 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(AllergyDao.class, mock(AllergyDao.class));
 
         mocks = MockitoAnnotations.openMocks(this);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123);
+        registerMock(DemographicMergeResolver.class, merges);
         mockRequest = new MockHttpServletRequest();
         // Deleting or re-activating an allergy is POST-only (#3908).
         mockRequest.setMethod("POST");
@@ -224,6 +228,82 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).activateAllergy(anyInt());
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRequireAccessToPrimaryBeforeReadingMergedAllergies() throws Exception {
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(456);
+        registerMock(DemographicMergeResolver.class, merges);
+        var patients = mock(DemographicDao.class);
+        when(patients.findForUpdate(456)).thenReturn(new Demographic());
+        registerMock(DemographicDao.class, patients);
+        var allergies = mock(AllergyDao.class);
+        registerMock(AllergyDao.class, allergies);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 456)).thenReturn(false);
+        openRxForPatient();
+        mockRequest.setParameter("ID", "42");
+        mockRequest.setParameter("demographicNo", "123");
+        mockRequest.setParameter("action", "activate");
+        when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verify(allergies, never()).findActiveAllergies(456);
+        verify(mockRxPatient, never()).activateAllergy(anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLockPrimaryAndCheckMergedListBeforeReactivatingLinkedNkda(boolean conflict) throws Exception {
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(456);
+        registerMock(DemographicMergeResolver.class, merges);
+        var patients = mock(DemographicDao.class);
+        when(patients.findForUpdate(456)).thenReturn(new Demographic());
+        registerMock(DemographicDao.class, patients);
+        var allergies = mock(AllergyDao.class);
+        registerMock(AllergyDao.class, allergies);
+        var drug = new Allergy();
+        drug.setDemographicNo(456);
+        drug.setTypeCode(14);
+        drug.setArchived(false);
+        var child = new Allergy();
+        child.setDemographicNo(123);
+        child.setNonDrug(true);
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{child});
+        when(allergies.findActiveAllergies(456)).thenReturn(conflict
+                ? java.util.List.of(child, drug) : java.util.List.of(child));
+        openRxForPatient();
+        mockRequest.setParameter("ID", "42");
+        mockRequest.setParameter("demographicNo", "123");
+        mockRequest.setParameter("action", "activate");
+        when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
+        when(mockAllergy.getTypeCode()).thenReturn(0);
+        when(mockAllergy.getDescription()).thenReturn("NKDA");
+        when(mockRxPatient.activateAllergy(42)).thenReturn(true);
+
+        action.execute();
+        var order = org.mockito.Mockito.inOrder(patients, allergies);
+        order.verify(patients).findForUpdate(456);
+        order.verify(allergies).findActiveAllergies(456);
+        assertThat(mockResponse.getStatus()).isEqualTo(conflict ? 409 : 200);
+        verify(mockRxPatient, org.mockito.Mockito.times(conflict ? 0 : 1)).activateAllergy(42);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseReactivationWhenMergeIsAmbiguousOrChangesDuringLock(boolean ambiguous) throws Exception {
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(ambiguous ? null : Integer.valueOf(123), 456);
+        registerMock(DemographicMergeResolver.class, merges);
+        openRxForPatient();
+        mockRequest.setParameter("ID", "42");
+        mockRequest.setParameter("demographicNo", "123");
+        mockRequest.setParameter("action", "activate");
+        when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockRxPatient, never()).activateAllergy(anyInt());
     }
 
     @Test

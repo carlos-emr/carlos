@@ -292,7 +292,8 @@ public final class RxAddAllergy2Action extends ActionSupport {
         demographicNo = patient.getDemographicNo();
         allergy.setArchived(false);
 
-        boolean saved = CarlosRxAllergyWrite.apply(patient, allergy, archiveId, () -> {
+        boolean saved = CarlosRxAllergyWrite.apply(LoggedInInfo.getLoggedInInfoFromSession(request),
+                patient, allergy, archiveId, () -> {
             if (archiveId != null) return patient.amendActiveAllergy(RxUtil.Today(), allergy, archiveId);
             patient.addAllergy(RxUtil.Today(), allergy);
             return true;
