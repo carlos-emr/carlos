@@ -52,6 +52,7 @@ Files: .github/workflows/secret-scan.yml
        scripts/fixtures/native-form/*
        scripts/form-bc-newborn-labels.test.js
        scripts/form-choice-history.test.js
+       scripts/migration/o19/tests/test_rourke_2009.py
        scripts/native-chf-egfr.test.js
        scripts/native-form-age.test.js
        scripts/native-form-browser/*
