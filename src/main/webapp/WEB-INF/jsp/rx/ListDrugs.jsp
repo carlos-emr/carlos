@@ -186,6 +186,8 @@
             ? String.valueOf(patient.getDemographicNo()) : null;
     boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
+    boolean hasRxUpdateAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.UPDATE, rxDemoNo);
     PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
 
     boolean showall = false;
@@ -240,7 +242,6 @@
             DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
 
             List<String> reRxDrugList = bean.getReRxDrugIdList();
-            Collections.sort(prescriptDrugs, Drug.START_DATE_COMPARATOR);
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
@@ -399,10 +400,10 @@
 			</td>
 			
 			<td nowrap="nowrap" >
-				<%if(!(prescriptDrugs.get(prescriptDrugs.size()-1) == prescriptDrug)) {%>
+				<% if (hasRxUpdateAccess && x + 1 < prescriptDrugs.size() && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x + 1))) { %>
 				<img border="0" src="<%=request.getContextPath()%>/images/icon_down_sort_arrow.png" onclick="moveDrugDown(<%=prescriptDrug.getId() %>,<%=prescriptDrugs.get(x+1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
 				<% } %>
-				<%if(!(prescriptDrugs.get(0) == prescriptDrug)) {%>
+				<% if (hasRxUpdateAccess && x > 0 && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x - 1))) { %>
 				<img border="0" src="<%=request.getContextPath()%>/images/icon_up_sort_arrow.png" onclick="moveDrugUp(<%=prescriptDrug.getId() %>,<%=prescriptDrugs.get(x-1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
 				<%} %>
 			</td>

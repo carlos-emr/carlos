@@ -142,6 +142,15 @@ public class RxPatientData {
         return rows;
     }
 
+    /** Each linked chart has its own order. A swap needs two distinct positions in the open chart. */
+    public static boolean canSwapPositions(int demographicNo, Drug current, Drug neighbor) {
+        Integer owner = demographicNo;
+        return current != null && neighbor != null
+                && owner.equals(current.getDemographicId()) && owner.equals(neighbor.getDemographicId())
+                && current.getPosition() != null && neighbor.getPosition() != null
+                && !current.getPosition().equals(neighbor.getPosition());
+    }
+
     /** Imported prescribers can have just a name or just an identifier. */
     public static boolean hasOutsideProvider(Drug drug) {
         return StringUtils.isNotBlank(drug.getOutsideProviderName())

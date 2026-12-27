@@ -749,26 +749,24 @@ function renderRxStage() {
     }
 
 
-    function moveDrugDown(drugId,swapDrugId,demographicNo) {
-    	CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
-  		  method: 'post',
-  		  parameters: {method: 'update', direction: 'down', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
-  		  onSuccess: function(transport) {
-            refreshDrugProfile();
-            resetStash();
-  		  }
-  		});
+    function moveDrug(direction, drugId, swapDrugId, demographicNo) {
+        CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
+            method: 'post',
+            parameters: {method: 'update', direction, drugId, swapDrugId, demographicNo},
+            onSuccess: function (transport) {
+                if (transport.responseText?.trim() === 'ok') refreshDrugProfile();
+                else reportRefusedRequest(transport);
+            },
+            onFailure: reportRefusedRequest
+        });
     }
 
-    function moveDrugUp(drugId,swapDrugId,demographicNo) {
-    	CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
-    		  method: 'post',
-    		  parameters: {method: 'update', direction: 'up', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
-    		  onSuccess: function(transport) {
-                  refreshDrugProfile();
-                  resetStash();
-    		  }
-    		});
+    function moveDrugDown(drugId, swapDrugId, demographicNo) {
+        moveDrug('down', drugId, swapDrugId, demographicNo);
+    }
+
+    function moveDrugUp(drugId, swapDrugId, demographicNo) {
+        moveDrug('up', drugId, swapDrugId, demographicNo);
     }
 
 	function showPreviousPrints(scriptNo) {

@@ -12,39 +12,50 @@ const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
 const list = read('WEB-INF/jsp/carlosrx/ListDrugs.jsp');
 
 test('moving a medication only refreshes the saved profile and leaves staged prescriptions intact', () => {
-    const requests = [];
-    let refreshes = 0;
-    let refusals = 0;
-    const context = {
-        CarlosAjax: {request: (url, options) => requests.push({url, ...options})},
-        resetStash() { assert.fail('reordering must not discard drafts'); },
-        refreshDrugProfile() { refreshes++; },
-        reportRefusedRequest() { refusals++; }
-    };
-    vm.runInNewContext(page.slice(page.indexOf('function moveDrug('), page.indexOf('function showPreviousPrints(')), context);
-    for (const direction of ['up', 'down']) {
-        context.moveDrug(direction, 12, 42, 13);
-        const request = requests.shift();
-        assert.ok(request.url.endsWith('/carlosrx/reorderDrug'));
-        assert.equal(request.method, 'post');
-        assert.deepEqual({...request.parameters}, {method: 'update', direction, drugId: 12, swapDrugId: 42, demographicNo: 13});
-        request.onSuccess({responseText: 'ok\n'});
-        assert.equal(requests.length, 0);
+    for (const [source, route] of [[page, '/carlosrx'], [read('WEB-INF/jsp/rx/SearchDrug3.jsp'), '/rx']]) {
+        const requests = [];
+        let refreshes = 0;
+        let refusals = 0;
+        const context = {
+            CarlosAjax: {request: (url, options) => requests.push({url, ...options})},
+            resetStash() { assert.fail('reordering must not discard drafts'); },
+            refreshDrugProfile() { refreshes++; },
+            reportRefusedRequest() { refusals++; }
+        };
+        vm.runInNewContext(source.slice(source.indexOf('function moveDrug('), source.indexOf('function showPreviousPrints(')), context);
+        for (const direction of ['up', 'down']) {
+            if (route === '/rx') {
+                const move = direction === 'up' ? context.moveDrugUp : context.moveDrugDown;
+                move(12, 42, 13);
+            } else {
+                context.moveDrug(direction, 12, 42, 13);
+            }
+            const request = requests.shift();
+            assert.ok(request.url.endsWith(route + '/reorderDrug'));
+            assert.equal(request.method, 'post');
+            assert.deepEqual({...request.parameters}, {method: 'update', direction, drugId: 12, swapDrugId: 42, demographicNo: 13});
+            request.onSuccess({responseText: 'ok\n'});
+            assert.equal(requests.length, 0);
+        }
+        context.moveDrug('up', 12, 42, 13);
+        requests.shift().onFailure({status: 409});
+        context.moveDrug('down', 12, 42, 13);
+        requests.shift().onSuccess({responseText: '<html>Expired session</html>'});
+        assert.equal(refreshes, 2);
+        assert.equal(refusals, 2);
     }
-    context.moveDrug('up', 12, 42, 13);
-    requests.shift().onFailure({status: 409});
-    context.moveDrug('down', 12, 42, 13);
-    requests.shift().onSuccess({responseText: '<html>Expired session</html>'});
-    assert.equal(refreshes, 2);
-    assert.equal(refusals, 2);
 });
 
 test('manual reordering uses neighboring rows in the filtered position order', () => {
-    assert.doesNotMatch(list, /START_DATE_COMPARATOR/);
+    for (const profile of [list, read('WEB-INF/jsp/rx/ListDrugs.jsp')]) {
+        assert.doesNotMatch(profile, /START_DATE_COMPARATOR/);
+        assert.match(profile, /SecurityInfoManager.UPDATE, rxDemoNo\)/);
+        assert.match(profile, /x \+ 1 < prescriptDrugs.size\(\) && RxPatientData.canSwapPositions\(patient.getDemographicNo\(\), prescriptDrug, prescriptDrugs.get\(x \+ 1\)\)/);
+        assert.match(profile, /x > 0 && RxPatientData.canSwapPositions\(patient.getDemographicNo\(\), prescriptDrug, prescriptDrugs.get\(x - 1\)\)/);
+    }
     assert.match(list, /prescriptDrugs = RxPatientData\.getMedicationProfile\([\s\S]+?for \(int x = 0; x < prescriptDrugs\.size\(\)/);
     assert.match(list, /moveDrug\('down',.*prescriptDrugs\.get\(x\+1\)\.getId\(\)/);
     assert.match(list, /moveDrug\('up',.*prescriptDrugs\.get\(x-1\)\.getId\(\)/);
-    assert.match(list, /current\.getPosition\(\) != null && neighbor\.getPosition\(\) != null/);
     assert.match(read('carlosrx/workspace.css'), /:has\(\.sortarrow\[sortdir\]\) \.rx-reorder button \{ display: none/);
 });
 
@@ -125,7 +136,6 @@ test('merged profile rows direct edits to the owning chart and cannot be renewed
     }
     assert.match(list, /if \(!canWriteRow\) \{%> disabled/);
     assert.equal(list.match(/if \(canUpdateRow && .*canSwapPositions/g).length, 2);
-    assert.match(list, /Objects.equals\(current.getDemographicId\(\), neighbor.getDemographicId\(\)\)/);
 });
 
 test('update-only providers can reorder and hide medications without the prescribing form', () => {

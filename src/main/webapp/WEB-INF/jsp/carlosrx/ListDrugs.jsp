@@ -341,11 +341,11 @@
             </td>
             <% if (hasRxUpdateAccess) { %>
             <td class="rx-extra rx-reorder">
-                <% if (canUpdateRow && x + 1 < prescriptDrugs.size() && canSwapPositions(prescriptDrug, prescriptDrugs.get(x + 1))) { %>
+                <% if (canUpdateRow && x + 1 < prescriptDrugs.size() && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x + 1))) { %>
                     <button type="button" aria-label="<fmt:message key="carlosrx.moveDown"/>"
                             onclick="moveDrug('down',${profileDrugId},<%=prescriptDrugs.get(x+1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&darr;</button>
                 <% } %>
-                <% if (canUpdateRow && x > 0 && canSwapPositions(prescriptDrug, prescriptDrugs.get(x - 1))) { %>
+                <% if (canUpdateRow && x > 0 && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x - 1))) { %>
                     <button type="button" aria-label="<fmt:message key="carlosrx.moveUp"/>"
                             onclick="moveDrug('up',${profileDrugId},<%=prescriptDrugs.get(x-1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&uarr;</button>
                 <% } %>
@@ -394,13 +394,6 @@
 </script>
 <!-- carlosrx-profile-complete -->
 <%!
-    private static boolean canSwapPositions(Drug current, Drug neighbor) {
-        return java.util.Objects.equals(current.getDemographicId(), neighbor.getDemographicId())
-                && current.getPosition() != null && neighbor.getPosition() != null
-                && !current.getPosition().equals(neighbor.getPosition());
-    }
-
-
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();
 

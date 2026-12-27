@@ -210,6 +210,25 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectTwoRowsFromTheSameLinkedChart() throws Exception {
+        first.setDemographicId(DEMOGRAPHIC_NO + 1);
+        second.setDemographicId(DEMOGRAPHIC_NO + 1);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verifyNoInteractions(mockDrugDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1", ",2", "1,"})
+    void shouldRejectMissingOrEqualPositions(Integer from, Integer to) throws Exception {
+        first.setPosition(from);
+        second.setPosition(to);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verifyNoInteractions(mockDrugDao);
+    }
+
+    @Test
     @DisplayName("should change nothing when a drug id is not among the patient's prescriptions")
     void shouldMergeNothing_whenDrugNotOwnedByPatient() throws Exception {
         // Another patient's drug id: it is never looked up outside this patient's list.

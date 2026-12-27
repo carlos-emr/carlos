@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -55,7 +56,7 @@ import org.apache.struts2.ServletActionContext;
  * changes the patient's medication list, so the action is POST-only (CSRFGuard does not check GET),
  * needs the global {@code _rx} update privilege, and needs patient-level {@code _rx} update plus
  * record access for the named patient before that patient's drugs are loaded (#3908). Both drugs
- * are looked up only among that patient's prescriptions, so another patient's drug id is ignored.
+ * must have distinct positions in the open chart. Missing or linked rows return HTTP 409.
  * Malformed ids are a 400; the legacy code parsed them unchecked.
  *
  * @since 2011-06-27
@@ -115,8 +116,6 @@ public class RxReorder2Action extends ActionSupport {
         Drug swapDrug = null;
 
         for (Drug drug : drugs) {
-            // The display query also returns linked charts, each with a separate order.
-            if (!patient.equals(drug.getDemographicId())) continue;
             if (drug.getId().intValue() == drugId) {
                 myDrug = drug;
             }
@@ -125,7 +124,7 @@ public class RxReorder2Action extends ActionSupport {
             }
         }
 
-        if (myDrug == null || swapDrug == null) {
+        if (!RxPatientData.canSwapPositions(patient, myDrug, swapDrug)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
