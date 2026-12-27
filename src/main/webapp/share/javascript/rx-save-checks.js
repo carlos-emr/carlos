@@ -17,15 +17,15 @@
         let attempt = 0;
         let timedOut = null;
         let retryDraft = null;
-        let removalVersion = 0;
-        let pendingRemovals = 0;
+        let changeVersion = 0;
+        let pendingChanges = 0;
 
-        // The card stays visible until the server confirms deletion. Invalidate a
-        // previous click immediately, even if the removal subsequently fails.
-        afterChecks.beginRemoval = function () {
-            removalVersion++;
-            pendingRemovals++;
-            return () => { pendingRemovals--; };
+        // A removal or profile edit can change interaction inputs before the
+        // response updates the page. Invalidate an earlier save immediately.
+        afterChecks.beginProfileChange = afterChecks.beginRemoval = function () {
+            changeVersion++;
+            pendingChanges++;
+            return () => { pendingChanges--; };
         };
 
         // A second click cannot switch between Save and Save & Print during a check.
@@ -50,12 +50,13 @@
         function snapshot() {
             const fields = new URLSearchParams(new FormData(form));
             fields.delete('searchString');
+            fields.delete('wildcard');
             // Dose, PRN and special instructions are saved separately on blur or change.
             // FormData omits these unnamed fields even while the prescriber is editing them.
             const inline = form.querySelectorAll('#rxText :is(input, textarea):not([name]):not([type="button"])');
             // The pharmacy selector is outside the form. Its hidden ID is only set at submission.
             const pharmacy = form.ownerDocument.getElementById('Calcs');
-            return JSON.stringify([removalVersion, fields.toString(), Array.from(inline, field => [field.id, field.value]),
+            return JSON.stringify([changeVersion, fields.toString(), Array.from(inline, field => [field.id, field.value]),
                 pharmacy?.value ?? '']);
         }
 
@@ -75,7 +76,7 @@
         }
 
         function afterChecks(proceed, confirmSelection) {
-            if (pendingRemovals) return message('changed');
+            if (pendingChanges) return message('changed');
             if (waiting) return;
             const request = ++attempt;
 

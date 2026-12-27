@@ -1402,9 +1402,15 @@ function renderRxStage() {
             const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
                 + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
             const url = ctx + "/rx/WriteScript?parameterValue=updateLongTermStatus";
+            const finishChange = typeof afterRxChecks === 'function' && afterRxChecks.beginProfileChange();
             CarlosAjax.request(url, {
                 method: 'post',
                 parameters: data,
+                failureTimeoutMs: 15000,
+                onComplete: function () {
+                    if (finishChange) finishChange();
+                    updateCurrentInteractions();
+                },
                 onSuccess: function (transport) {
                     var json = null;
                     try { json = JSON.parse(transport.responseText); } catch(e) { checkboxRevertStatus(element); return; }
