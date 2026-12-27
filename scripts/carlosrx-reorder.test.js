@@ -119,3 +119,22 @@ test('update-only providers can reorder and hide medications without the prescri
     const updateOnly = page.slice(page.indexOf('id="previewForm"'), page.indexOf('key="carlosrx.readOnly"'));
     assert.match(updateOnly, /else if [^;]+SecurityInfoManager.UPDATE[^;]+<csrf:tokenname\/>[^;]+<csrf:tokenvalue\/>/);
 });
+
+test('a failed profile insertion clears partial results even on HTTP success and allows retry', () => {
+    const loader = require('../src/main/webapp/carlosrx/js/rx-profile-loader.js');
+    const requests = [];
+    const events = [];
+    const profile = loader.create({
+        loading: value => events.push(value),
+        failed: () => events.push('failed'),
+        updater(target, url, options) { requests.push(options); }
+    });
+    profile.select('combined');
+    requests[0].onComplete({status: 200, updateSucceeded: true});
+    requests[1].onComplete({status: 200, updateSucceeded: false});
+    assert.deepEqual(events, [true, 'failed', false]);
+    assert.equal(requests.length, 2);
+    profile.select('current');
+    requests[2].onComplete({status: 200, updateSucceeded: true});
+    assert.deepEqual(events, [true, 'failed', false, true, false]);
+});

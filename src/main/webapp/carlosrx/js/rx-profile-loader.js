@@ -45,7 +45,7 @@ var RxProfileLoader = (function () {
                     next();
                     return;
                 }
-                if (!(transport && transport.status >= 200 && transport.status < 300)) {
+                if (!(transport && transport.status >= 200 && transport.status < 300) || transport.updateSucceeded === false) {
                     pending = [];
                     options.failed();
                     options.loading(false);
