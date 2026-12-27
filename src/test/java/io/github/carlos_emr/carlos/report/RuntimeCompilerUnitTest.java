@@ -10,13 +10,12 @@ import jakarta.servlet.ServletContextEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +23,9 @@ import org.springframework.mock.web.MockServletContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * Unit tests for {@link ClinicCompilerCheck}, {@link JdkReportCompiler}, and
@@ -119,9 +121,9 @@ class RuntimeCompilerUnitTest {
 
     @Test
     void shouldContinueSweepingStaleArchives_whenDeletionFails(@TempDir Path work) throws Exception {
-        Path readOnlyWork = Files.createDirectory(work.resolve("readonly-work"));
-        Files.writeString(readOnlyWork.resolve("carlos-rules-first.jar"), "old1");
-        Files.writeString(readOnlyWork.resolve("carlos-rules-second.jar"), "old2");
+        var stale = List.of(
+                Files.writeString(work.resolve("carlos-rules-first.jar"), "old1"),
+                Files.writeString(work.resolve("carlos-rules-second.jar"), "old2"));
         List<String> logged = new ArrayList<>();
         var context = new MockServletContext() {
             @Override
@@ -134,22 +136,20 @@ class RuntimeCompilerUnitTest {
                 logged.add(message);
             }
         };
-        context.setAttribute(ServletContext.TEMPDIR, readOnlyWork.toFile());
+        context.setAttribute(ServletContext.TEMPDIR, work.toFile());
         var listener = new CompilerStartupListener();
         var event = new ServletContextEvent(context);
-        Files.setPosixFilePermissions(readOnlyWork, PosixFilePermissions.fromString("r-xr-xr-x"));
-        try {
-            Assumptions.assumeFalse(Files.isWritable(readOnlyWork),
-                    "requires non-root filesystem permissions");
-            assertThatThrownBy(() -> listener.contextInitialized(event))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("jdk.compiler");
-            assertThat(logged)
-                    .anyMatch(msg -> msg.contains("carlos-rules-first.jar"))
-                    .anyMatch(msg -> msg.contains("carlos-rules-second.jar"));
+        try (var files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            // Directory iteration order is unspecified. Fail only the first stale deletion.
+            files.when(() -> Files.deleteIfExists(argThat(stale::contains)))
+                    .thenThrow(new AccessDeniedException("synthetic deletion failure"))
+                    .thenCallRealMethod();
+            listener.contextInitialized(event);
         } finally {
-            Files.setPosixFilePermissions(readOnlyWork, PosixFilePermissions.fromString("rwxr-xr-x"));
+            listener.contextDestroyed(event);
         }
+        assertThat(stale).filteredOn(Files::exists).singleElement().satisfies(remaining ->
+                assertThat(logged).singleElement().asString().contains(remaining.getFileName().toString()));
     }
 
     @Test
