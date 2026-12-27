@@ -371,6 +371,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         Allergy imported = new Allergy();
         imported.setTypeCode(0);
         imported.setDescription("Latex");
+        imported.setRegionalIdentifier("12345678");
         imported.setNonDrug(true);
         when(mockRxPatient.getAllergy(42)).thenReturn(imported);
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
@@ -387,6 +388,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
         assertThat(replacement.getValue().getReaction()).isEqualTo("Hives");
         assertThat(replacement.getValue().isNonDrug()).isEqualTo(expected);
+        assertThat(replacement.getValue().getRegionalIdentifier()).isEqualTo("12345678");
     }
 
     @ParameterizedTest
@@ -396,6 +398,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         Allergy original = new Allergy();
         original.setTypeCode(priorType);
         original.setDescription(priorName);
+        original.setRegionalIdentifier("12345678");
         original.setNonDrug(null);
         when(mockRxPatient.getAllergy(42)).thenReturn(original);
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
@@ -408,6 +411,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
         assertThat(replacement.getValue().isNonDrug()).isFalse();
+        assertThat(replacement.getValue().getRegionalIdentifier()).isEmpty();
     }
 
     @ParameterizedTest(name = "type {0}")

@@ -215,9 +215,9 @@ public final class RxAddAllergy2Action extends ActionSupport {
         } else if (typeCode == AllergyAtcClass.TYPE_CODE && atc != null) {
             allergy.setAtc(AllergyAtcClass.classCode(atc));
         }
-            allergy.setDrugrefId(id);
-        // regionalIdentifier is exported as a DIN (CDS export, REST), so it is set only from a resolved
-        // brand lookup below; the DrugRef search id stays in drugrefId and is never passed off as a DIN.
+        allergy.setDrugrefId(id);
+        // A DrugRef search id is not a DIN. Only retain codes from the original
+        // type-zero record or use resolved brand identifiers below.
         allergy.setDescription(name);
         allergy.setTypeCode(typeCode);
         allergy.setReaction(description);
@@ -236,10 +236,16 @@ public final class RxAddAllergy2Action extends ActionSupport {
         allergy.setOnsetOfReaction(onSetOfReaction);
         allergy.setLifeStage(lifeStage);
 
+        boolean sameFreeTextAllergen = original != null && typeCode == 0 && Integer.valueOf(0).equals(original.getTypeCode())
+                && java.util.Objects.equals(name, original.getDescription());
+        if (sameFreeTextAllergen) {
+            // CDS can identify an allergen without a DrugRef catalogue entry.
+            allergy.setRegionalIdentifier(StringUtils.trimToNull(original.getRegionalIdentifier()));
+            allergy.setAtc(StringUtils.trimToNull(original.getAtc()));
+        }
         if ("on".equals(nonDrug) || "off".equals(nonDrug)) {
             allergy.setNonDrug("on".equals(nonDrug));
-        } else if (original != null && typeCode == 0 && Integer.valueOf(0).equals(original.getTypeCode())
-                && java.util.Objects.equals(name, original.getDescription())) {
+        } else if (sameFreeTextAllergen) {
             // Older forms omitted this field for imported free-text allergies without a DrugRef ID.
             // A different allergen can replace an NKDA row and must not inherit its classification.
             allergy.setNonDrug(original.isNonDrug());

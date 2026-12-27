@@ -106,10 +106,12 @@
             String onsetOfReaction = "";
             Boolean nonDrug = null;
 
+            boolean isNKDA = "0".equals(type) && "No Known Drug Allergies".equals(name);
             boolean editing = allergyToArchive != null && !allergyToArchive.isEmpty();
             if (editing) {
                 Allergy a = patient.getAllergy(Integer.parseInt(allergyToArchive));
                 if (a != null) {
+                    isNKDA = CarlosRxAllergyStatus.isNkda(a);
                     reaction = a.getReaction() != null ? a.getReaction() : "";
                     startDate = a.getStartDateFormatted() != null ? a.getStartDateFormatted() : "";
                     ageOfOnset = a.getAgeOfOnset() != null ? a.getAgeOfOnset() : "";
@@ -121,7 +123,6 @@
                 }
             }
 
-            boolean isNKDA = "0".equals(type) && "No Known Drug Allergies".equals(name);
         %>
 
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
