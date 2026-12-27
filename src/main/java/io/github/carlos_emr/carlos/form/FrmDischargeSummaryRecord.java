@@ -48,6 +48,10 @@ public class FrmDischargeSummaryRecord extends ClinicalForm {
 
     @Override
     public Properties getCaisiFormRecord(int demographicNo, int existingID, int providerNo, int programNo) {
+        return getCaisiFormRecord(demographicNo, existingID, Integer.toString(providerNo), programNo);
+    }
+
+    public Properties getCaisiFormRecord(int demographicNo, int existingID, String providerNo, int programNo) {
         return service().loadDischargeSummaryCaisi(demographicNo, existingID, providerNo, programNo);
     }
 

@@ -291,7 +291,7 @@ class ClinicalFormServiceUnitTest {
         d2.setSpecial("Drug B 20mg");
         when(drugDao.findByDemographicIdOrderByDate(PATIENT, Boolean.FALSE)).thenReturn(List.of(d1, d2));
 
-        Properties props = service.loadDischargeSummaryCaisi(PATIENT, 0, 999998, 12);
+        Properties props = service.loadDischargeSummaryCaisi(PATIENT, 0, PROVIDER_NO, 12);
         assertThat(props)
                 .containsEntry("programName", "FAKE Mental Health Program")
                 .containsEntry("demographic_no", String.valueOf(PATIENT))
@@ -312,22 +312,39 @@ class ClinicalFormServiceUnitTest {
         ReflectionTestUtils.setField(saved, "id", 19L);
         when(forms.findForPatient(FormDischargeSummary.class, PATIENT, 19)).thenReturn(saved);
 
-        Properties loaded = service.loadDischargeSummaryCaisi(PATIENT, 19, 999998, 0);
+        Properties loaded = service.loadDischargeSummaryCaisi(PATIENT, 19, PROVIDER_NO, 0);
         assertThat(loaded).containsEntry("id", "19").containsEntry("demographic_no", String.valueOf(PATIENT));
 
-        assertThatThrownBy(() -> service.loadDischargeSummaryCaisi(PATIENT, 999, 999998, 0))
+        assertThatThrownBy(() -> service.loadDischargeSummaryCaisi(PATIENT, 999, PROVIDER_NO, 0))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
-        assertThatThrownBy(() -> service.loadDischargeSummaryCaisi(0, 0, 999998, 0))
+        assertThatThrownBy(() -> service.loadDischargeSummaryCaisi(0, 0, PROVIDER_NO, 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
+    void shouldKeepLeadingZeros_whenLookingUpTheSessionProviderForNewForms() {
+        ProviderData padded = new ProviderData();
+        padded.setFirstName("Alex");
+        padded.setLastName("FAKE-Padded");
+        when(providerDataDao.findByProviderNo("000123")).thenReturn(padded);
+
+        try (MockedStatic<SpringUtils> ignored = mockStatic(SpringUtils.class)) {
+            assertThat(new FrmConsultantRecord(service).getProvName("000123"))
+                    .isEqualTo("Dr. Alex FAKE-Padded");
+            assertThat(new FrmMentalHealthRecord(service).getFormCustRecord(new Properties(), "000123"))
+                    .containsEntry("c_referredBy", "FAKE-Padded, Alex");
+            assertThat(new FrmDischargeSummaryRecord(service).getCaisiFormRecord(PATIENT, 0, "000123", 0))
+                    .containsEntry("providerName", "FAKE-Padded, Alex");
+        }
+    }
+
+    @Test
     void shouldPopulateMentalHealthReferredBy_fromProviderDataDao() {
-        Properties props = service.populateMentalHealthReferredBy(new Properties(), 999998);
+        Properties props = service.populateMentalHealthReferredBy(new Properties(), PROVIDER_NO);
         assertThat(props).containsEntry("c_referredBy", "FAKE-Doc, Jane");
 
-        Properties missing = service.populateMentalHealthReferredBy(new Properties(), 123456);
+        Properties missing = service.populateMentalHealthReferredBy(new Properties(), "123456");
         assertThat(missing).doesNotContainKey("c_referredBy");
     }
 
@@ -422,10 +439,10 @@ class ClinicalFormServiceUnitTest {
         ClinicalFormService mockService = mock(ClinicalFormService.class);
         Properties sample = new Properties();
         when(mockService.populateConsultantSpecialist(sample, "5")).thenReturn(sample);
-        when(mockService.findConsultantProviderName(999998)).thenReturn("FAKE-Doc, Jane");
+        when(mockService.findConsultantProviderName(PROVIDER_NO)).thenReturn("FAKE-Doc, Jane");
         when(mockService.populateConsultantInitialRefDoc(sample, PATIENT)).thenReturn(sample);
-        when(mockService.loadDischargeSummaryCaisi(PATIENT, 0, 999998, 2)).thenReturn(sample);
-        when(mockService.populateMentalHealthReferredBy(sample, 999998)).thenReturn(sample);
+        when(mockService.loadDischargeSummaryCaisi(PATIENT, 0, PROVIDER_NO, 2)).thenReturn(sample);
+        when(mockService.populateMentalHealthReferredBy(sample, PROVIDER_NO)).thenReturn(sample);
         when(mockService.populateMentalHealthStatutoryProviders(sample, "999998")).thenReturn(sample);
 
         try (MockedStatic<SpringUtils> ignored = mockStatic(SpringUtils.class)) {

@@ -45,7 +45,11 @@ public class FrmConsultantRecord extends ClinicalForm {
     }
 
     public String getProvName(int provider_no) throws SQLException {
-        return service().findConsultantProviderName(provider_no);
+        return getProvName(Integer.toString(provider_no));
+    }
+
+    public String getProvName(String providerNo) {
+        return service().findConsultantProviderName(providerNo);
     }
 
     public Properties getInitRefDoc(Properties props, int demo_no) throws SQLException {

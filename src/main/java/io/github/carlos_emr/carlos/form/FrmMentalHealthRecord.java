@@ -35,7 +35,7 @@ import java.util.Properties;
 
 /**
  * JPA-backed form record for the Mental Health referral/assessment/outcome form
- * ({@code formMentalHealth}), retaining {@link #getFormCustRecord} for the Mental Health JSPs.
+ * ({@code formMentalHealth}), retaining {@link #getFormCustRecord(Properties, String)} for the Mental Health JSPs.
  */
 public class FrmMentalHealthRecord extends ClinicalForm {
 
@@ -48,6 +48,10 @@ public class FrmMentalHealthRecord extends ClinicalForm {
     }
 
     public Properties getFormCustRecord(Properties props, int provNo) throws SQLException {
+        return getFormCustRecord(props, Integer.toString(provNo));
+    }
+
+    public Properties getFormCustRecord(Properties props, String provNo) {
         return service().populateMentalHealthReferredBy(props, provNo);
     }
 }

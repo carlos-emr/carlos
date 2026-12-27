@@ -52,11 +52,9 @@ public class ClinicalFormDao {
         var query = builder.createQuery(type);
         var form = query.from(type);
         var demoPath = form.get("demographicNo");
-        Object patientKey = Long.class.equals(demoPath.getJavaType())
-                ? Long.valueOf(patient) : Integer.valueOf(patient);
+        Number patientKey = FormVersionEdits.keyFor(demoPath.getJavaType(), patient);
         var idPath = form.get("id");
-        Object idKey = Long.class.equals(idPath.getJavaType())
-                ? Long.valueOf(id) : Integer.valueOf(id);
+        Number idKey = FormVersionEdits.keyFor(idPath.getJavaType(), id);
         query.select(form).where(builder.equal(demoPath, patientKey), builder.equal(idPath, idKey));
         // Typed JPA CriteriaQuery (not a SQL string); patientKey and idKey are Criteria bind parameters.
         // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep

@@ -185,14 +185,14 @@ public class ClinicalFormService {
      *
      * @param demographicNo the positive patient demographic number
      * @param existingId    the saved version ID, or a non-positive value for a new form
-     * @param providerNo    the active provider number
+     * @param providerNo    the active provider identifier including any leading zeros
      * @param programNo     the active CAISI program number, or {@code <= 0} when none is active
      * @return the Discharge Summary properties
      * @throws SecurityException        if a positive {@code existingId} is missing or belongs to another patient
      * @throws IllegalArgumentException if {@code demographicNo} is not positive
      */
     @Transactional(readOnly = true)
-    public Properties loadDischargeSummaryCaisi(int demographicNo, int existingId, int providerNo, int programNo) {
+    public Properties loadDischargeSummaryCaisi(int demographicNo, int existingId, String providerNo, int programNo) {
         if (demographicNo <= 0) {
             throw new IllegalArgumentException("A positive patient identifier is required");
         }
@@ -220,7 +220,7 @@ public class ClinicalFormService {
             props.setProperty("ohip", concatNullable(demo.getHin(), demo.getVer()));
         }
 
-        ProviderData provider = providerDataDao.findByProviderNo(String.valueOf(providerNo));
+        ProviderData provider = providerDataDao.findByProviderNo(providerNo);
         if (provider != null) {
             props.setProperty("providerName", concatLastFirst(provider.getLastName(), provider.getFirstName()));
         }
@@ -275,12 +275,12 @@ public class ClinicalFormService {
     /**
      * Resolves the {@code "Dr. <first> <last>"} display name used by {@code formConsultant.jsp}.
      *
-     * @param providerNo the provider number
+     * @param providerNo the provider identifier including any leading zeros
      * @return the formatted provider name, or {@code ""} when not found
      */
     @Transactional(readOnly = true)
-    public String findConsultantProviderName(int providerNo) {
-        ProviderData provider = providerDataDao.findByProviderNo(String.valueOf(providerNo));
+    public String findConsultantProviderName(String providerNo) {
+        ProviderData provider = providerDataDao.findByProviderNo(providerNo);
         if (provider == null) {
             return "";
         }
@@ -334,12 +334,12 @@ public class ClinicalFormService {
      * {@code formmhassessment.jsp}, and {@code formmhoutcome.jsp}.
      *
      * @param props      the target form properties
-     * @param providerNo the referring provider number
+     * @param providerNo the referring provider identifier including any leading zeros
      * @return {@code props}
      */
     @Transactional(readOnly = true)
-    public Properties populateMentalHealthReferredBy(Properties props, int providerNo) {
-        ProviderData provider = providerDataDao.findByProviderNo(String.valueOf(providerNo));
+    public Properties populateMentalHealthReferredBy(Properties props, String providerNo) {
+        ProviderData provider = providerDataDao.findByProviderNo(providerNo);
         if (provider != null) {
             props.setProperty("c_referredBy", concatLastFirst(provider.getLastName(), provider.getFirstName()));
         }
