@@ -17,13 +17,20 @@
     }
 
     function create(form, notice, refreshInteractions, allergyChecks) {
-        let waiting = false;
+        let stopWatching = null;
         let timedOut = null;
+        let leftWindow = false;
         let revision = 0;
         const editing = new Set();
+        // Another window can change this patient's allergies or medications.
+        // Cancel this save even if the outstanding checks finish while away.
         // Read-only profiles omit the prescribing form.
         form?.ownerDocument?.defaultView?.addEventListener('blur', () => {
-            if (timedOut && !timedOut.observer) timedOut = null;
+            leftWindow = true;
+            if (!stopWatching && !timedOut) return;
+            stopWatching?.();
+            timedOut = null;
+            message('review');
         });
 
         // A card stays visible until the server acknowledges its removal. A
@@ -68,35 +75,37 @@
         const pending = () => Array.from(form.querySelectorAll('[data-check-status="pending"]'));
 
         function afterChecks(proceed) {
-            if (waiting) return;
+            if (stopWatching && !timedOut) return;
             if (editing.size) return message('changed');
             message('');
             if (timedOut) {
                 const previous = timedOut;
                 timedOut = null;
-                previous.observer?.disconnect();
-                if ((!previous.expires || Date.now() < previous.expires) && previous.draft === snapshot() &&
+                stopWatching?.();
+                if (Date.now() < previous.expires && previous.draft === snapshot() &&
                     pending().every(check => previous.checks.includes(check))) return proceed();
             }
 
             // Another window may have changed the patient's medications or allergies
-            // since staging. Reuse in-flight checks and compare each refreshed result
-            // with the warning the prescriber already saw on that card.
+            // since staging. Never reuse an in-flight check across a window change.
+            const refreshPending = leftWindow;
+            leftWindow = false;
             const interaction = form.querySelector('#interactingDrugErrorMsg');
             const prior = new Map();
             const result = check => check === interaction ? visibleInteractions() : check.textContent;
             const newWarning = check => needsReview(check) &&
                 (!prior.has(check) || prior.get(check) !== result(check));
             const status = interaction?.dataset.checkStatus;
-            if (status && status !== 'idle' && status !== 'pending') {
-                prior.set(interaction, result(interaction));
+            if (status && status !== 'idle' && (status !== 'pending' || refreshPending)) {
+                prior.set(interaction, status === 'pending' ? null : result(interaction));
                 refreshInteractions();
             }
             if (allergyChecks) {
                 for (const table of form.querySelectorAll('[id^="alleg_tbl_"]')) {
                     const refresh = allergyChecks.get(table);
-                    if (!refresh || table.dataset.checkStatus === 'pending') continue;
-                    prior.set(table, result(table));
+                    const outstanding = table.dataset.checkStatus === 'pending';
+                    if (!refresh || (outstanding && !refreshPending)) continue;
+                    prior.set(table, outstanding ? null : result(table));
                     refresh();
                 }
             }
@@ -108,11 +117,15 @@
             if (!checks.length) return proceed();
             const draft = snapshot();
 
-            waiting = true;
             message('waiting');
             const observer = new MutationObserver(() => finish(false));
             observer.observe(form, {subtree: true, attributes: true, attributeFilter: ['data-check-status']});
             const timer = setTimeout(() => finish(true), 4000);
+            stopWatching = () => {
+                observer.disconnect();
+                clearTimeout(timer);
+                stopWatching = null;
+            };
 
             function finish(expired) {
                 const remaining = pending();
@@ -120,17 +133,14 @@
                 const changed = snapshot() !== draft || checks.some(check => !form.contains(check));
                 if (expired && remaining.length && !changed) {
                     // Keep watching for a late warning but never auto-save after a timeout.
-                    waiting = false;
-                    timedOut = {draft, checks: remaining, observer};
+                    timedOut = {draft, checks: remaining, expires: Date.now() + RETRY_WINDOW_MS};
                     return message('timeout');
                 }
-                observer.disconnect();
-                clearTimeout(timer);
-                const resume = waiting;
-                waiting = false;
+                stopWatching();
+                const late = Boolean(timedOut);
                 timedOut = null;
                 if (changed) return message('changed');
-                if (!resume) {
+                if (late) {
                     // The timer already asked for a second click. Starting the same
                     // slow request again on that click would prevent saving forever.
                     timedOut = {draft, checks: [], expires: Date.now() + RETRY_WINDOW_MS};

@@ -39,7 +39,7 @@ function startSave({settled = false} = {}) {
         },
         contains: node => node === check
     };
-    let onChange, timeout, saves = 0;
+    let onChange, timeout, saves = 0, refreshes = 0;
     const context = {
         window: {},
         Date: {now: () => now},
@@ -53,13 +53,14 @@ function startSave({settled = false} = {}) {
     };
     vm.runInNewContext(gate, context);
     const {afterChecks, change} = context.window.RxSaveChecks.create(form, notice, () => {
+        refreshes++;
         check.dataset.checkStatus = 'pending';
     });
     const save = () => afterChecks(() => saves++);
     save();
     return {
         notice, fields, pharmacy, save, change, saves: () => saves, expire: () => timeout(),
-        blur: () => blur(), advance(ms) { now += ms; },
+        blur: () => blur(), advance(ms) { now += ms; }, refreshes: () => refreshes,
         finish(warning = false) {
             check.dataset.checkStatus = 'checked';
             check.dataset.hasWarnings = String(warning);
@@ -116,6 +117,33 @@ test('timeout confirmation does not carry over to an edited special instruction'
     state.finish(true);
     assert.equal(state.saves(), 0);
     assert.equal(state.notice.dataset.state, 'review');
+});
+
+test('leaving the tab during checks cancels the save and any pending timeout confirmation', () => {
+    for (const when of ['waiting', 'timeout']) {
+        for (const settled of [false, true]) {
+            const state = startSave({settled: true});
+            if (when === 'timeout') state.expire();
+            state.blur();
+            if (settled) state.finish();
+            assert.equal(state.saves(), 0);
+            state.save();
+            assert.equal(state.saves(), 0, 'switching tabs could have changed allergies');
+            assert.equal(state.refreshes(), 2, 'do not accept an answer to a pre-blur request');
+            assert.equal(state.notice.dataset.state, 'waiting');
+        }
+    }
+});
+
+test('a manual retry while checks are outstanding is short-lived and needs a second click', () => {
+    for (const delay of [1, 60_000]) {
+        const state = startSave();
+        state.expire();
+        state.advance(delay);
+        assert.equal(state.saves(), 0);
+        state.save();
+        assert.equal(state.saves(), delay === 1 ? 1 : 0);
+    }
 });
 
 test('a slow recheck permits one explicit retry after it finishes, including a new warning', () => {

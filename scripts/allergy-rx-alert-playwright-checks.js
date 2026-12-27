@@ -290,7 +290,22 @@ async function checkCarlosRxAllergySave(context) {
       await Promise.resolve();
       // A delayed callback from the first check must not clear the new alert.
       answer(requests[0], []);
-      return { stopped, saves, warning: document.getElementById('alleg_7').textContent,
+      const warning = document.getElementById('alleg_7').textContent;
+      save();
+      window.dispatchEvent(new Event('blur'));
+      save();
+      if (requests.length !== 9) throw Error('Returning to Rx must refresh both pending allergy checks');
+      answer(requests[5], []);
+      answer(requests[6], []);
+      await Promise.resolve();
+      if (saves !== 1) throw Error('Results from before switching windows must not resume Save');
+      answer(requests[7], []);
+      answer(requests[8], [match]);
+      await Promise.resolve();
+      if (saves !== 1 || !document.getElementById('alleg_8').textContent.includes('PENICILLINS')) {
+        throw Error('A new warning in the other window must stop Save');
+      }
+      return { stopped, saves, warning,
         binding: ['demographicNo', 'id', 'atcCode', 'din'].map(key => payload.get(key)).join('/') };
     });
     assert(result.binding === '42/7/J01CA04/01234567', 'Allergy recheck lost the patient or drug');
