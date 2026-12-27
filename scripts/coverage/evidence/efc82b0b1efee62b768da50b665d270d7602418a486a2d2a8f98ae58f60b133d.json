@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8ee00027c533f79da7c22818a8b18def804e2a8a",
+  "comparisonSha256": "7d77d9aaa8215e347b4e1475107198ada15e5c58a461fb85537872435ed95965",
+  "baselineCommit": "85d31e981ca18b55fdd449a555bb24865e1351a3",
+  "baselineSourceTree": "8ee00027c533f79da7c22818a8b18def804e2a8a",
+  "baselineReportSha256": "ca4774f87a57645862e5227933465f37d833936a402e1f116742091fac491f59",
+  "baselineLane": "allergy action and status",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java": {
+      "executableLines": 152,
+      "lines": 93.42105263157895,
+      "instructions": 92.86640726329442,
+      "branches": 88.59649122807018,
+      "sourceBlob": "14cd7e5545f7a1711cb7b6d768d443632e5cbfa4"
+    }
+  }
+}
