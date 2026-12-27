@@ -284,7 +284,7 @@
         "scripts/native-form-browser/native-form-browser-checks.js"
       ],
       "source": "scripts/native-form-browser/native-form-browser-checks.js",
-      "sourceSha256": "cb9df1b38f55290acab1bbe8e29436470efc1fbf64bc06a3bcc50028d03a45a0",
+      "sourceSha256": "d6ba2bc6947e79f7bd08929a51ae75702020074a3a68d5c2ed992879a632dc2a",
       "timeoutSeconds": 600,
       "minimumAssertions": 500,
       "requiredCases": [
@@ -529,6 +529,7 @@
         "stands below the line of its answer, so that no field gets narrower and no unit loses its number",
         "names a suggested answer without a visible field, and does not count one as the answer of a required question",
         "keeps unsaved answers privately and offers them again",
+        "keeps the draft pending without applying any answers when a question is gone",
         "keeps a reverted answer again after a lost draft response",
         "keeps a re-entered answer again after a lost draft discard response",
         "keeps what was entered since then before it is examined, drafts draft",
