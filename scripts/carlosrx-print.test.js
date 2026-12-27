@@ -770,3 +770,28 @@ test('pharmacy details open below the sticky selector and stay within the viewpo
     assert.equal(panel.style.left, '52px');
     assert.equal(panel.style.top, '12px');
 });
+
+test('closing a reprint or reopening prescribing respects unsaved parent drafts', () => {
+    const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+    let consent = false, closed = 0;
+    const parent = {
+        window: {close() { closed++; }, location: {href: 'original'}, confirm: () => consent},
+        selectedReRxIDs: new Set(), document: {querySelector: () => ({})},
+        RxPatientContext: {withPatient: url => url}, ctx: '', jsMsg: {}
+    };
+    const reopen = page.indexOf('function reopenRxPage(');
+    vm.runInNewContext(page.slice(page.indexOf('function confirmLeavingDraft('), page.indexOf("document.addEventListener('click', confirmDraftNavigation)"))
+        + page.slice(reopen, page.indexOf('/**', reopen)), parent);
+    const state = {parent, canLeavePreview: () => true};
+    vm.runInNewContext(fromView('closePrescriptionWindow') + '\n' + fromView('startNewPrescription'), state);
+    assert.match(view, /onclick="closePrescriptionWindow\(\)"/);
+    state.closePrescriptionWindow();
+    state.startNewPrescription();
+    assert.equal(closed, 0);
+    assert.equal(parent.window.location.href, 'original');
+    consent = true;
+    state.closePrescriptionWindow();
+    state.startNewPrescription();
+    assert.equal(closed, 1);
+    assert.equal(parent.window.location.href, '/carlosrx/prescribe');
+});

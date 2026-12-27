@@ -369,6 +369,13 @@
                 return el.value;
             }
 
+            function closePrescriptionWindow() {
+                if (!canLeavePreview()) return;
+                // Reprints can be opened over unrelated cards and pending renewals.
+                if (typeof parent.confirmLeavingDraft === 'function' && !parent.confirmLeavingDraft()) return;
+                parent.window.close();
+            }
+
             function startNewPrescription() {
                 if (!canLeavePreview()) return;
                 // Activating the patient retires persisted cards only. A different
@@ -1736,7 +1743,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% if (canWriteScript && reprintEntry == null) { %>
                         <button type="button" onclick="startNewPrescription()"><fmt:message key="ViewScript.msgCreateNewRx"/></button>
                     <% } %>
-                    <button type="button" onclick="if (canLeavePreview()) parent.window.close()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
+                    <button type="button" onclick="closePrescriptionWindow()"><fmt:message key="ViewScript.msgBackToOscar"/></button>
                 </div>
             </aside>
         </main>

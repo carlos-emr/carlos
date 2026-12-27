@@ -377,8 +377,12 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 const link = event.target.closest('a[href]');
                 if (!link || (link.target && link.target !== '_self') || !/^https?:$/.test(link.protocol)
                         || link.getAttribute('href').startsWith('#')) return;
-                if ((selectedReRxIDs.size || document.querySelector('#rxText fieldset.rx-card'))
-                        && !window.confirm(jsMsg.leaveDraft)) event.preventDefault();
+                if (!confirmLeavingDraft()) event.preventDefault();
+            }
+
+            function confirmLeavingDraft() {
+                return (!selectedReRxIDs.size && !document.querySelector('#rxText fieldset.rx-card'))
+                        || window.confirm(jsMsg.leaveDraft);
             }
             document.addEventListener('click', confirmDraftNavigation);
 
@@ -3427,6 +3431,7 @@ function retryRxCalculation(button) {
 
     /** Reopens prescribing for this patient: the server drops saved cards and renders current drafts. */
     function reopenRxPage() {
+        if (!confirmLeavingDraft()) return;
         window.location.href = RxPatientContext.withPatient(ctx + "/carlosrx/prescribe");
     }
 
