@@ -42,7 +42,9 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     if (/^javascript:/i.test(href)) new vm.Script(href.slice('javascript:'.length));
     const selected = {value: '1 tab daily '}, control = {value: 'control directions'};
     const elements = {instructions_selected: selected, instructions_control: control};
+    const parsed = [];
     const context = vm.createContext({
+      parseIntr(field) { assert.equal(field, selected); parsed.push(field.value); },
       frm: {special: selected, control},
       document: {getElementById(id) {
         assert.ok(Object.hasOwn(elements, id), 'LU selection must target an existing medication');
@@ -69,6 +71,9 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     assert.equal(control.value, 'control directions');
     if (page === 'WriteScript.jsp') {
       assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);
+    } else {
+      assert.equal(parsed.length, 3);
+      assert.equal(parsed.at(-1), selected.value);
     }
   });
 }

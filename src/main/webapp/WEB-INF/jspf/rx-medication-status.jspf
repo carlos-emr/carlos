@@ -1,0 +1,18 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors.
+    SPDX-License-Identifier: AGPL-3.0-or-later
+
+    Both medication tables show the recorded status independently of row colour.
+--%>
+<% if (prescriptDrug.isArchived()) { %>
+    <strong class="rx-import-status"><fmt:message key="carlosrx.print.archived"/></strong>
+<% } else if (importedStatus != null) { %>
+    <strong class="rx-import-status">
+        <% if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
+        <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
+        <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
+        <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
+    </strong>
+<% } else if (!noteRow && !UniqueMedicationList.isActive(prescriptDrug)) { %>
+    <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
+<% } %>

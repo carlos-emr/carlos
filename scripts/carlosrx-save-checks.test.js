@@ -56,6 +56,38 @@ test('favourites use the displayed substitution choice and refresh only the list
     assert.deepEqual(lists, ['updated', 'updated']);
 });
 
+test('a favourite uses the reviewed dosage form and stops if it changes during calculations', () => {
+    const {fields, editor, requests, notices, add} = favoriteEditor();
+    const form = {value: 'capsule'};
+    const card = fields.set_42;
+    card.querySelector = selector => selector === 'select[name^="drugForm_"]' ? form : null;
+    add();
+    const post = requests.shift();
+    assert.equal(new URLSearchParams(post.parameters).get('favoriteDrugForm'), 'capsule');
+    post.onComplete();
+    let resume;
+    editor.window.setTimeout = callback => { resume = callback; };
+    card._rxCalculationPending = true;
+    add();
+    form.value = 'tablet';
+    card._rxCalculationPending = false;
+    resume();
+    assert.deepEqual(notices, ['refused']);
+    assert.equal(requests.length, 0);
+});
+
+test('a limited use code updates the staged instructions before they can become a favourite', () => {
+    for (const source of [page, fs.readFileSync(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8')]) {
+        const field = {value: 'Once daily'};
+        const parsed = [];
+        const scope = {document: {getElementById: () => field}, parseIntr: element => parsed.push(element.value)};
+        const start = source.indexOf('function addLuCode(');
+        vm.runInNewContext(source.slice(start, source.indexOf('function getRenalDosingInformation(', start)), scope);
+        scope.addLuCode('instructions_42', '123');
+        assert.deepEqual(parsed, ['Once daily LU Code: 123']);
+    }
+});
+
 test('a late or failed favourite refresh leaves the newest list and draft in place', () => {
     const {add, requests, lists, notices} = favoriteEditor();
     function save() {

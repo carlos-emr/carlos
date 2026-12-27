@@ -2465,6 +2465,8 @@ function addFav(randomId, brandName) {
     if (!card || !revision || !noSubs) { reportRefusedRequest({status: 409}); return; }
     const favoriteNoSubstitutions = noSubs.checked;
     if (card._rxSavingFavorite || card.inert) return;
+    const formChoice = card.querySelector('select[name^="drugForm_"]');
+    const favoriteDrugForm = formChoice?.value;
     card._rxSavingFavorite = true;
     // Wait for the reviewed edits only. A later quantity change could otherwise
     // supersede the pending calculation while keeping the same draft revision.
@@ -2472,6 +2474,7 @@ function addFav(randomId, brandName) {
     function saveReviewedCard() {
         if (document.getElementById('set_' + randomId) !== card
                 || noSubs.checked !== favoriteNoSubstitutions
+                || formChoice?.value !== favoriteDrugForm
                 || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
                 || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
                 || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
@@ -2489,6 +2492,7 @@ function addFav(randomId, brandName) {
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
         const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name, favoriteNoSubstitutions,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});
+        if (formChoice) data.set('favoriteDrugForm', favoriteDrugForm);
         CarlosAjax.request(ctx + "/carlosrx/addFavorite2", {method: 'post', parameters: data.toString(),
             onFailure: reportRefusedRequest,
             onSuccess: refreshFavorites,
@@ -3005,7 +3009,11 @@ function retryRxCalculation(button) {
 }
 
     function addLuCode(eleId,luCode){
-        document.getElementById(eleId).value = document.getElementById(eleId).value +" LU Code: "+luCode;
+        const instructions = document.getElementById(eleId);
+        if (!instructions) return;
+        instructions.value += " LU Code: " + luCode;
+        // A programmatic value change does not fire the textarea's change handler.
+        parseIntr(instructions);
     }
 
          function getRenalDosingInformation(divId,atcCode){

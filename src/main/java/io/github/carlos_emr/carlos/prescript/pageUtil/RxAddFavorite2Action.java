@@ -257,16 +257,28 @@ public final class RxAddFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
-        // The editor normally posts this checkbox only on prescription save. Apply its
-        // current value to the template without changing the shared draft in other tabs.
+        // These controls normally post only on prescription save. Apply the reviewed
+        // values to a copy so adding a favourite cannot edit a draft in another tab.
         String[] noSubs = request.getParameterValues("favoriteNoSubstitutions");
-        if (noSubs == null) return saveFavorite(() -> card.AddToFavorites(provider, name));
-        if (noSubs.length != 1 || !("true".equals(noSubs[0]) || "false".equals(noSubs[0]))) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return false;
+        String[] forms = request.getParameterValues("favoriteDrugForm");
+        if (noSubs == null && forms == null) return saveFavorite(() -> card.AddToFavorites(provider, name));
+        var template = card.copyForCalculation();
+        if (noSubs != null) {
+            if (noSubs.length != 1 || !("true".equals(noSubs[0]) || "false".equals(noSubs[0]))) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            template.setNosubs(Boolean.parseBoolean(noSubs[0]));
         }
-        RxPrescriptionData.Prescription template = card.copyForCalculation();
-        template.setNosubs(Boolean.parseBoolean(noSubs[0]));
+        if (forms != null) {
+            String allowed = card.getDrugFormList();
+            if (forms.length != 1 || forms[0].isBlank() || allowed == null
+                    || java.util.Arrays.stream(allowed.split(",")).map(String::strip).noneMatch(forms[0].strip()::equals)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            template.setDrugForm(forms[0].strip());
+        }
         return saveFavorite(() -> template.AddToFavorites(provider, name));
     }
 

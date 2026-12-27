@@ -2644,10 +2644,16 @@ function addFav(randomId, brandName) {
     const card = document.getElementById('set_' + randomId);
     const revision = document.getElementById('draftRevision_' + randomId)?.value;
     if (!card || !revision) { reportRefusedRequest({status: 409}); return; }
+    const noSubs = document.getElementById('nosubs_' + randomId);
+    const favoriteNoSubstitutions = noSubs?.checked;
     if (card._rxSavingFavorite) return;
+    const formChoice = card.querySelector('select[name^="drugForm_"]');
+    const favoriteDrugForm = formChoice?.value;
     card._rxSavingFavorite = true;
     function saveReviewedCard() {
         if (document.getElementById('set_' + randomId) !== card
+                || noSubs?.checked !== favoriteNoSubstitutions
+                || formChoice?.value !== favoriteDrugForm
                 || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
                 || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
                 || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
@@ -2663,6 +2669,8 @@ function addFav(randomId, brandName) {
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
         const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});
+        if (noSubs) data.set('favoriteNoSubstitutions', String(favoriteNoSubstitutions));
+        if (formChoice) data.set('favoriteDrugForm', favoriteDrugForm);
         CarlosAjax.request(ctx + "/rx/addFavorite2", {method: 'post', parameters: data.toString(),
             onFailure(transport) { card._rxSavingFavorite = false; reportRefusedRequest(transport); },
             onSuccess() { window.location.href = RxPatientContext.withPatient(ctx + "/rx/choosePatient"); }
@@ -3356,7 +3364,11 @@ function retryRxCalculation(button) {
 }
 
     function addLuCode(eleId,luCode){
-        document.getElementById(eleId).value = document.getElementById(eleId).value +" LU Code: "+luCode;
+        const instructions = document.getElementById(eleId);
+        if (!instructions) return;
+        instructions.value += " LU Code: " + luCode;
+        // A programmatic value change does not fire the textarea's change handler.
+        parseIntr(instructions);
     }
 
          function getRenalDosingInformation(divId,atcCode){

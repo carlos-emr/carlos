@@ -256,6 +256,7 @@
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and
                 // colour (the page's scripts find them by id) but get no href.
                 boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());
+                String importedStatus = prescriptDrug.getCdsCurrentness();
         %>
         <tr>
 
@@ -299,7 +300,9 @@
 			}
 			
 			%>
-            <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(";", " ") %>'/></a></td>
+            <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(";", " ") %>'/></a>
+                <%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>
+            </td>
 			<%            			
 	           	if(hasRxWriteAccess) {            		
            	%>
@@ -308,6 +311,7 @@
                 <div style="display: flex; align-items: center;">
                     <% String cbxId = "reRxCheckBox_" + prescriptIdInt; %>
                     <input id="<%=cbxId%>" type=CHECKBOX
+                           <% if (importedStatus != null && !"CURRENT".equals(importedStatus)) { %>disabled<% } %>
                            onclick="updateReRxStatusForPrescribedDrug(this, <%=prescriptIdInt%>)"
                            <%if(reRxDrugList.contains(prescriptIdInt.toString())){%>checked<%}%>
                            name="checkBox_<%=prescriptIdInt%>">
@@ -469,7 +473,6 @@
         }
 
         if (RxPatientData.hasOutsideProvider(drug)) {
-            sb = new StringBuilder("class=\"");
             sb.append("external ");
         }
         String retval = sb.toString();

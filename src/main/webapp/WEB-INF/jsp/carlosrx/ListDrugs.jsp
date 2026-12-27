@@ -218,6 +218,7 @@
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and
                 // colour (the page's scripts find them by id) but get no href.
                 boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());
+                String importedStatus = prescriptDrug.getCdsCurrentness();
         %>
         <tr>
 
@@ -258,17 +259,7 @@
                     <a class="rx-external" target="_blank" rel="noopener"
                        href="${pageContext.request.contextPath}/carlosrx/prescribe?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
                 <% } %>
-                <% String importedStatus = prescriptDrug.getCdsCurrentness();
-                   if (importedStatus != null && !prescriptDrug.isArchived()) { %>
-                    <strong class="rx-import-status">
-                        <% if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
-                        <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
-                        <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
-                        <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
-                    </strong>
-                <% } else if (!noteRow && !prescriptDrug.isArchived() && !UniqueMedicationList.isActive(prescriptDrug)) { %>
-                    <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
-                <% } %>
+                <%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>
                 <% if (RxPatientData.hasOutsideProvider(prescriptDrug)) { %>
                     <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value='<%= prescriptDrug.getOutsideProviderName() %>'/></span>
                 <% } %>
@@ -284,6 +275,7 @@
                     <div style="display: flex; align-items: center;">
                         <% String cbxId = "reRxCheckBox_" + prescriptIdInt; %>
                         <input id="<%=cbxId%>" type=CHECKBOX
+                           <% if (importedStatus != null && !"CURRENT".equals(importedStatus)) { %>disabled<% } %>
                                onclick="updateReRxStatusForPrescribedDrug(this, ${profileDrugId})"
                                <%if(reRxDrugList.contains(prescriptIdInt.toString())){%>checked<%}%>
                                name="checkBox_${profileDrugId}">

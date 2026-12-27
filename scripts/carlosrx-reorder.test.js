@@ -91,7 +91,16 @@ test('profile sort keeps unknown expiry last and sorts prescriptions as text', (
 
 test('the profile uses the shared active state for colours and still explains imported status', () => {
     assert.match(list, /if \(UniqueMedicationList\.isActive\(drug\)\) \{[^]*?sb.append\("currentDrug /);
-    assert.match(list, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus.Suspended/);
+    const status = read('WEB-INF/jspf/rx-medication-status.jspf');
+    assert.match(status, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus.Suspended/);
+    assert.match(status, /"NEW"\.equals\(importedStatus\).*WriteScript\.msgRxStatus.New/);
+    assert.match(status, /"CURRENT"\.equals\(importedStatus\).*SearchDrug.msgShowCurrent/);
+    for (const profile of [list, read('WEB-INF/jsp/rx/ListDrugs.jsp')]) {
+        assert.ok(profile.includes('<%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>'));
+        assert.match(profile, /String importedStatus = prescriptDrug.getCdsCurrentness\(\)/);
+        assert.match(profile, /type=CHECKBOX\s*<% if \(importedStatus != null && !"CURRENT".equals\(importedStatus\)\) \{ %>disabled/);
+        assert.match(profile, /if \(RxPatientData.hasOutsideProvider\(drug\)\) \{\s*sb.append\("external /);
+    }
     assert.match(list, /else if \(drug\.isArchived\(\)\)[^]*?else if \(drug\.isExpired\(\)\)/);
 });
 

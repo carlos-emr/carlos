@@ -894,6 +894,45 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"capsule, 200", "tablet, 200", "vial, 400", "duplicate, 400", "blank, 400", "missing, 400"})
+    void shouldUseOnlyAFormOfferedOnTheReviewedCard(String choice, int status) throws Exception {
+        var bean = openRxForWrite(1001);
+        var data = new RxPrescriptionData();
+        var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
+        card.setRandomId(42L);
+        card.setCustomName("Synthetic medication");
+        card.setDrugForm("tablet");
+        card.setDrugFormList("missing".equals(choice) ? null : "tablet, capsule");
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "42");
+        request.setParameter("favoriteName", "Reviewed medication");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        if ("duplicate".equals(choice)) {
+            request.setParameter("favoriteDrugForm", new String[] {"tablet", "capsule"});
+        } else {
+            request.setParameter("favoriteDrugForm", "blank".equals(choice) ? " " : " " + choice);
+        }
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            Favorite favorite = call.getArgument(0);
+            favorite.setId(44);
+            return favorite;
+        });
+
+        new RxAddFavorite2Action().addFav2();
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(card.getDrugForm()).isEqualTo("tablet");
+        if (status == 200) {
+            var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+            verify(favoriteDao).createOrFind(saved.capture());
+            assertThat(saved.getValue().getDrugForm()).isEqualTo(choice);
+        } else {
+            verify(favoriteDao, never()).createOrFind(any());
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"true, false, 200", "false, true, 200", "omitted, true, 200", "invalid, true, 400",
             "duplicate, true, 400", "false, true, 409"})
     void shouldCopySubstitutionChoiceWithoutEditingTheDraft_whenAddingFavorite(
