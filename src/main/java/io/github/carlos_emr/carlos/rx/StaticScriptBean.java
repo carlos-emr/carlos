@@ -63,6 +63,13 @@ public class StaticScriptBean {
                 .thenComparing(row -> row.localDrugId, Comparator.nullsLast(Comparator.naturalOrder()));
 
         public Integer localDrugId = null;
+        public Integer ownerDemographicNo;
+
+        /** Locally stored history can include drugs belonging to a linked chart. */
+        public boolean belongsTo(int demographicNo) {
+            return Integer.valueOf(demographicNo).equals(ownerDemographicNo);
+        }
+
         public String providerName = null;
         public String startDate = null;
         protected Date dateStartDate = null;
@@ -114,6 +121,7 @@ public class StaticScriptBean {
         DrugDisplayData drugDisplayData = new DrugDisplayData();
 
         drugDisplayData.localDrugId = drug.getId();
+        drugDisplayData.ownerDemographicNo = drug.getDemographicId();
 
         if (drug.getCdsCurrentness() != null) {
             drugDisplayData.providerName = drug.getOutsideProviderName() == null

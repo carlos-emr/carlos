@@ -207,9 +207,8 @@
                         if (!response.ok || response.redirected) throw new Error('Favourite was not saved');
                         return response.text();
                     }).then(function() {
-                        <c:set var="__enc_1"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(regionalIdentifier) %>' context="uriComponent"/></c:set>
-                        <c:set var="__enc_2"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(cn) %>' context="uriComponent"/></c:set>
-                        window.location.href = RxPatientContext.withPatient("${carlos:forJavaScript(ctx)}" + "/carlosrx/ViewStaticScript2?regionalIdentifier=" + '<carlos:encode value='${__enc_1}' context="javaScriptBlock"/>' + "&cn=" + '<carlos:encode value='${__enc_2}' context="javaScriptBlock"/>' + "&demographicNo=" + staticScriptDemographicNo);
+                        // Keep the ATC, brand, DIN, custom name and patient context of this history.
+                        window.location.reload();
                     }).catch(function() {
                         alert('${carlos:forJavaScript(staticScriptRequestError)}');
                     });
@@ -336,12 +335,12 @@
                                         <% } %>
                                     </td>
                                     <td>
-                                        <%if (drug.localDrugId != null) { %>
+                                        <%if (drug.localDrugId != null && drug.belongsTo(currentDemographicNo)) { %>
                                         <button type="button" class="rx-link"
                                            onclick="popup(600, 425,'<%= request.getContextPath() %>/carlosrx/ViewDisplayRxRecord?id=<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="uriComponent"/>','displayRxWindow')">
                                             <%}%>
                                             <carlos:encode value='<%= drug.prescriptionDetails %>' context="html"/>
-                                            <%if (drug.localDrugId != null) { %>
+                                            <%if (drug.localDrugId != null && drug.belongsTo(currentDemographicNo)) { %>
                                         </button>
                                         <%}%>
 
@@ -398,7 +397,13 @@
                         <%if (hasRxWriteAccess) {%>
                         <td>
                             <%
-                                if (drug.isLocal) {
+                                if (drug.isLocal && !drug.belongsTo(currentDemographicNo)) {
+                                    if (drug.ownerDemographicNo != null) { %>
+                                        <a target="_blank" rel="noopener"
+                                           href="${pageContext.request.contextPath}/carlosrx/prescribe?demographicNo=<carlos:encode value='<%= String.valueOf(drug.ownerDemographicNo) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
+                                    <% }
+                                } else if (drug.isLocal) {
+                                    if (drug.cdsCurrentness == null || "CURRENT".equals(drug.cdsCurrentness)) {
                             %>
                             <input type="button" value="Represcribe" style="width: 100px"
                                    class="ControlPushButton"
@@ -409,7 +414,8 @@
 
 
                             <%
-                            } else {
+                                }
+                                } else {
                             %>
                             <form action="<%=request.getContextPath()%>/carlosrx/searchDrug" method="post">
                                 <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="htmlAttribute"/>"/>

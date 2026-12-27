@@ -58,6 +58,7 @@ class StaticScriptBeanClinicalSafetyUnitTest {
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(mock(DrugDao.class));
             Drug source = new Drug();
             source.setId(7);
+            source.setDemographicId(123);
             source.setCdsCurrentness("SUSPENDED");
             source.setImportedPrescriberNo(null);
             source.setOutsideProviderName("External source clinician");
@@ -70,6 +71,8 @@ class StaticScriptBeanClinicalSafetyUnitTest {
             StaticScriptBean.DrugDisplayData view = ReflectionTestUtils.invokeMethod(
                     StaticScriptBean.class, "getDrugDisplayData", source);
             assertNotNull(view);
+            assertTrue(view.belongsTo(123));
+            assertFalse(view.belongsTo(456));
             assertEquals("External source clinician", view.providerName);
             assertEquals("Unknown", view.startDate);
             assertEquals("Unknown", view.endDate);

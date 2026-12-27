@@ -269,6 +269,18 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldKeepTheFullHistoryAndOfferWritesOnlyInTheOwningChart() throws IOException {
+        for (String workspace : new String[]{"rx", "carlosrx"}) {
+            String jsp = read(workspace + "/StaticScript2.jsp");
+            assertThat(jsp).contains("window.location.reload();")
+                    .doesNotContain("/ViewStaticScript2?regionalIdentifier=")
+                    .contains("if (drug.isLocal && !drug.belongsTo(currentDemographicNo))")
+                    .contains("String.valueOf(drug.ownerDemographicNo)", "carlosrx.reviewOwner")
+                    .contains("drug.cdsCurrentness == null || \"CURRENT\".equals(drug.cdsCurrentness)");
+        }
+    }
+
+    @Test
     @DisplayName("should open the static-script page only for an explicitly named patient")
     void shouldRefuseFallbackPatient_onStaticScriptPage() throws IOException {
         String jsp = read("rx/StaticScript2.jsp");
