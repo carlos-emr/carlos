@@ -20,7 +20,7 @@ open-osp/Open-O pull request #196 by Deval Italiya.
 | **HL7 upload** (`MessageUploader`): the message names providers that match | Routed to those providers | Also routed to the matched patient's MRP |
 | **HL7 upload**: no provider in the message matches | Routed to the MRP, or to the unassigned inbox (`0`) when no patient matched | Same as off |
 | **Lab Patient Match** (`oscarMDS/PatientMatch`): a lab is matched or corrected from the Patient Search popup | Patient link and removal of obsolete automatic access | Every version of the lab is also routed to the MRP, and the unassigned (`0`) rows are dropped |
-| **HRM assign patient** (`hospitalReportManager/Modify`, `method=assignDemographic`) | Patient link and removal of obsolete automatic access | Also routed to the MRP, the MRP's HRM forwarding rules are applied, and the unclaimed (`-1`) rows are removed. The viewer updates its provider list in place |
+| **HRM assign patient** (`hospitalReportManager/Modify`, `method=assignDemographic`) | Patient link and removal of obsolete automatic access | Also routed to the MRP, the MRP's HRM forwarding rules are applied, and the unclaimed (`-1`) rows are removed, unless the report names a [recipient CARLOS does not know](hrm-mutation-deployment.md#recipients-carlos-does-not-know). The viewer updates its provider list in place |
 | **eDocuments** (scanned or uploaded documents) | Not affected | Not affected |
 
 Upload matching uses each source's provider identifier: MEDITECH and ExcellerisON match
