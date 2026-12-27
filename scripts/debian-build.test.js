@@ -20,20 +20,20 @@ test('source Debian build clears stale versioned WARs before selecting its outpu
 // here. The recipe is run against a tree of manifests, good and bad.
 for (const [label, name, body] of [
   ['the shipped manifests', null, null],
-  ['the previous schema format', 'o19map_schema.json', '{"format":7,"kind":"o19map-schema"}'],
-  ['a newer schema format', 'o19map_schema.json', '{"format":9,"kind":"o19map-schema"}'],
-  ['a string format', 'o19map_schema.json', '{"format":"8","kind":"o19map-schema"}'],
-  ['a floating-point format', 'o19map_schema.json', '{"format":8.0,"kind":"o19map-schema"}'],
+  ['the previous schema format', 'o19map_schema.json', '{"format":8,"kind":"o19map-schema"}'],
+  ['a newer schema format', 'o19map_schema.json', '{"format":10,"kind":"o19map-schema"}'],
+  ['a string format', 'o19map_schema.json', '{"format":"9","kind":"o19map-schema"}'],
+  ['a floating-point format', 'o19map_schema.json', '{"format":9.0,"kind":"o19map-schema"}'],
   ['a boolean format', 'o19map_schema.json', '{"format":true,"kind":"o19map-schema"}'],
-  ['a duplicate format', 'o19map_schema.json', '{"format":7,"format":8,"kind":"o19map-schema"}'],
+  ['a duplicate format', 'o19map_schema.json', '{"format":8,"format":9,"kind":"o19map-schema"}'],
   ['a props manifest with the preflight format', 'o19map_props.json', '{"format":2,"kind":"o19map-props"}'],
   ['the older preflight format', 'o19_preflight.json', '{"format":1,"kind":"o19-preflight"}'],
-  ['a preflight manifest with the schema format', 'o19_preflight.json', '{"format":8,"kind":"o19-preflight"}'],
-  ['an unknown kind', 'o19map_schema.json', '{"format":8,"kind":"unknown"}'],
-  ['a manifest with no kind', 'o19map_schema.json', '{"format":8}'],
+  ['a preflight manifest with the schema format', 'o19_preflight.json', '{"format":9,"kind":"o19-preflight"}'],
+  ['an unknown kind', 'o19map_schema.json', '{"format":9,"kind":"unknown"}'],
+  ['a manifest with no kind', 'o19map_schema.json', '{"format":9}'],
   ['a file that is not JSON', 'o19map_schema.json', '{not json'],
   ['a missing manifest', 'o19map_schema.json', null],
-  ['an unregistered payload', 'zz_bad.json', '{"format":8,"kind":"o19map-schema"}'],
+  ['an unregistered payload', 'zz_bad.json', '{"format":9,"kind":"o19map-schema"}'],
 ]) {
   test(`dh_auto_test validates every shipped OSCAR 19 manifest (${label})`, () => {
     const os = require('node:os');

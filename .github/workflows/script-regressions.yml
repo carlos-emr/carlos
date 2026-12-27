@@ -84,6 +84,8 @@ jobs:
             sudo apt-get "${apt_sources[@]}" update
             sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils fonts-dejavu-core fonts-liberation python3-pil python3-defusedxml
           fi
+      - name: Install Chromium for isolated browser fixtures
+        run: npx --no-install playwright install --with-deps chromium
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
       - name: Verify the CARLOS EMR 2026.08 Node case inventory
@@ -116,8 +118,6 @@ jobs:
             --start scripts/native-forms/report-tools --output "$RUNNER_TEMP/native-forms-report-tools-tests.json"
       - name: Validate all configured Struts action classes
         run: bash scripts/validate_struts_actions.sh
-      - name: Install Chromium for isolated browser fixtures
-        run: npx --no-install playwright install --with-deps chromium
       - name: Check chart geometry and dashed grids in Chromium
         env:
           CHART_SCREENSHOT_DIR: target/chart-fixtures
