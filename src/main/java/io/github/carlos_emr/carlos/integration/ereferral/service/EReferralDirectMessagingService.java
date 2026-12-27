@@ -692,6 +692,12 @@ public class EReferralDirectMessagingService {
         String workflowKind = before.map(EReferralRequest::getWorkflowKind)
                 .orElse(EReferralRequest.WORKFLOW_EREFERRAL);
 
+        if (before.isPresent()) {
+            // Focus-only revocations can still carry a Patient entry.
+            ServiceRequest request = bundle.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                    .filter(ServiceRequest.class::isInstance).map(ServiceRequest.class::cast).findFirst().orElse(null);
+            verifyReferralPatient(bundle, request, demographicNo);
+        }
         revocationService.revokeAndErasePhi(srId, actor, caller.clientId(), correlationId);
 
         Bundle response = EReferralMessageBundleBuilder.buildTaskBundle(
@@ -731,6 +737,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot route a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot route a terminal ServiceRequest");
+        verifyReferralPatient(bundle, sr, entity.getDemographicNo());
 
         entity.setCentralIntakeRoutingId(truncate(routingSrId, MAX_ID_LEN));
         if (sr.hasStatus()) {
@@ -1179,7 +1186,7 @@ public class EReferralDirectMessagingService {
         }
     }
 
-    private record ReferralPatient(Integer demographicNo, String hcn) {
+    private record ReferralPatient(Integer demographicNo, String hcn, String id, String fullUrl) {
         @Override
         public String toString() {
             return "ReferralPatient[redacted]";
@@ -1211,29 +1218,18 @@ public class EReferralDirectMessagingService {
 
         String id = extractResourceId(patient);
         Integer demographicNo = parsePatientNumber(id);
-        if (sr.hasSubject() && sr.getSubject().hasReference()) {
-            String raw = sr.getSubject().getReference().trim();
-            IdType reference = new IdType(raw);
-            Integer subjectNo = "Patient".equals(reference.getResourceType())
-                    ? parsePatientNumber(reference.getIdPart()) : null;
-            if (subjectNo != null) {
-                if (demographicNo != null && !demographicNo.equals(subjectNo)) {
-                    throw subjectMismatch();
-                }
-                demographicNo = subjectNo;
-            } else if (!raw.equals(fullUrl) && (id == null || !raw.equals("Patient/" + id))) {
-                throw subjectMismatch();
+        String hcn = patient == null ? null : extractOntarioHcn(patient);
+        if (sr != null && sr.hasSubject()) {
+            demographicNo = reconcilePatientReference(sr.getSubject(), demographicNo, id, fullUrl);
+            if (!adding || hcn != null) {
+                hcn = reconcileSubjectHcn(sr.getSubject(), hcn);
             }
         }
-        String hcn = patient == null ? null : extractOntarioHcn(patient);
         if (hcn == null && (adding || (patient != null && demographicNo == null))) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN", "Patient must include an Ontario HCN identifier");
         }
-        if (sr.hasSubject()) {
-            hcn = reconcileSubjectHcn(sr.getSubject(), hcn);
-        }
-        return new ReferralPatient(demographicNo, hcn);
+        return new ReferralPatient(demographicNo, hcn, id, fullUrl);
     }
 
     private void verifyReferralPatient(Bundle bundle, ServiceRequest sr, Integer expectedDemographicNo) {
@@ -1245,6 +1241,27 @@ public class EReferralDirectMessagingService {
         if (patient.hcn() != null && expectedDemographicNo != null && expectedDemographicNo > 0) {
             verifyExplicitDemographicMatchesHcn(expectedDemographicNo, patient.hcn());
         }
+    }
+
+    private static Integer reconcilePatientReference(
+            Reference subject, Integer expected, String id, String fullUrl) {
+        if (!subject.hasReference()) {
+            return expected;
+        }
+        String raw = subject.getReference().trim();
+        IdType reference = new IdType(raw);
+        Integer number = "Patient".equals(reference.getResourceType())
+                ? parsePatientNumber(reference.getIdPart()) : null;
+        if (number != null) {
+            if (expected != null && !expected.equals(number)) {
+                throw subjectMismatch();
+            }
+            return number;
+        }
+        if (!raw.equals(fullUrl) && (id == null || !raw.equals("Patient/" + id))) {
+            throw subjectMismatch();
+        }
+        return expected;
     }
 
     private static String reconcileSubjectHcn(Reference subject, String expected) {
@@ -1269,14 +1286,22 @@ public class EReferralDirectMessagingService {
             if (patient.hcn() == null && hcn != null && target != null) {
                 verifyExplicitDemographicMatchesHcn(target, hcn);
             }
-            if (subject.hasReference()) {
-                IdType reference = new IdType(subject.getReference());
-                if ("Patient".equals(reference.getResourceType())) {
-                    Integer number = parsePatientNumber(reference.getIdPart());
-                    if (number != null && !number.equals(target)) {
-                        throw subjectMismatch();
-                    }
+            if (subject.hasReference() && subject.getReference().startsWith("#")) {
+                // A contained subject is stripped before storage. Check its identity first.
+                Patient contained = qr.getContained().stream()
+                        .filter(Patient.class::isInstance).map(Patient.class::cast)
+                        .filter(p -> subject.getReference().equals("#" + extractResourceId(p)))
+                        .findFirst().orElseThrow(EReferralDirectMessagingService::subjectMismatch);
+                // The contained id (e.g. #1) is local to the questionnaire, never a chart number.
+                String containedHcn = extractOntarioHcn(contained);
+                if (containedHcn == null || (hcn != null && !containedHcn.equals(hcn))) {
+                    throw subjectMismatch();
                 }
+                if (hcn == null && target != null) {
+                    verifyExplicitDemographicMatchesHcn(target, containedHcn);
+                }
+            } else {
+                reconcilePatientReference(subject, target, patient.id(), patient.fullUrl());
             }
         }
     }

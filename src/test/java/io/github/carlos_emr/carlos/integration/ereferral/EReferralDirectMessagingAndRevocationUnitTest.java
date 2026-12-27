@@ -312,12 +312,40 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
     }
 
-    @Test
-    void shouldRejectAnotherPatientsQuestionnaire_beforeSavingReferral() {
+    @ParameterizedTest
+    @ValueSource(strings = {"Patient/2002", "Patient/other", "urn:uuid:4638a72b-2562-45be-8edf-640956dad624"})
+    void shouldRejectAnotherPatientsQuestionnaire_beforeSavingReferral(String subject) {
         Bundle bundle = addMessage(buildFakePatient("1001"));
-        bundle.addEntry().setResource(buildFakeQr("other-qr").setSubject(new Reference("Patient/2002")));
+        bundle.addEntry().setResource(buildFakeQr("other-qr").setSubject(new Reference(subject)));
         assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
         assertThat(qrStore).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveReferral_whenFocusOnlyRevocationNamesAnotherPatient() {
+        addReferralForPatient("1001");
+        Bundle revoke = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-revoke",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr", "eReferral"), buildFakePatient("2002"), List.of());
+        revoke.getEntry().removeIf(entry -> entry.getResource() instanceof ServiceRequest);
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(revoke), "fake-client", "999998", 1001, "corr-revoke"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex ->
+                        assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH"));
+        assertThat(requestStore.get("fake-sr").isRevoked()).isFalse();
+        assertThat(msgLogStore).doesNotContainKey("mh-revoke");
+    }
+
+    @Test
+    void shouldValidateContainedQuestionnairePatient_byCardInsteadOfLocalAnchor() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        QuestionnaireResponse qr = buildFakeQr("contained-qr");
+        qr.addContained(buildFakePatient("1"));
+        qr.setSubject(new Reference("#1"));
+        bundle.addEntry().setResource(qr);
+        submit(bundle);
+        assertThat(qrStore).containsKey("contained-qr");
     }
 
     @Test
@@ -419,6 +447,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     @ParameterizedTest
     @CsvSource({
+        "NOTIFY_ADD_SERVICE_RECORD, Patient/2002, false",
+        "NOTIFY_UPDATE_SERVICE_RECORD, Patient/2002, true",
+        "REVOKE_SERVICE_REQUEST, Patient/2002, false",
         "NOTIFY_UPDATE_SERVICE_REQUEST, Patient/2002, false",
         "NOTIFY_UPDATE_SERVICE_REQUEST, Patient/2002, true",
         "NOTIFY_DATA_CORRECTION, https://emr.example.test/fhir/r4/Patient/2002, false",
