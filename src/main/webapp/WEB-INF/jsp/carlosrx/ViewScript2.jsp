@@ -633,6 +633,7 @@
                         resetFailedFaxSubmission(previousUnloadHandler);
                     });
                 } else {
+                    previewForm.elements.previewSignatureId.value = frame.contentDocument.getElementById('signature').dataset.signatureId;
                     previewForm.action = action;
                     previewForm.target = "_blank";
                     previewForm.submit();
@@ -857,10 +858,9 @@
                                 }
                             }
                         }
-                        <% if (props.isPropertyActive("rx_paste_asterisk")) {
-                                if(prefPharmacy!=null && prefPharmacy.trim()!=""){ %>
-                        text += "<carlos:encode value='<%= prefPharmacy %>' context="javaScript"/>\n"
-                        <% } %>
+                        <% if (props.isPropertyActive("rx_paste_asterisk")) { %>
+                        const pharmacyName = encounterPharmacyName();
+                        if (pharmacyName) text += pharmacyName + "\n";
                         text += "****<carlos:encode value='<%= ProviderData.getProviderName(bean.getProviderNo()) %>' context="javaScript"/>********************************************************************************\n";
                         <% } %>
                     }
@@ -925,10 +925,15 @@
             && ((form.elements.chartContext && form.elements.chartContext.value) || '')
                 === '<%= SafeEncode.forJavaScript(viewScriptChartContext) %>';
     }
+    function encounterPharmacyName() {
+        if (document.getElementById('removePharmacy')?.checked) return '';
+        return "<%=prefPharmacy != null ? SafeEncode.forJavaScriptBlock(prefPharmacy) : ""%>";
+    }
+
     function writeToEncounter(print, text) {
         try {
             var url = "<%=request.getContextPath() %>/carlosrx/WriteToEncounter";
-            var prefPharmacy = "<%=prefPharmacy != null ? SafeEncode.forJavaScriptBlock(prefPharmacy) : ""%>";
+            var prefPharmacy = encounterPharmacyName();
             var options = {
                 method: 'POST',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': getCsrfToken()},

@@ -169,7 +169,7 @@ test('both Rx modules paste into the matching ChartSpace editor without advancin
       .replace(/<%= SafeEncode.forJavaScript\(viewScriptChartContext\) %>/g, 'ctx')
       .replace(/<%[\s\S]*?%>/g, '2').replace(/<carlos:encode\b[^>]*\/>/g, 'provider');
     const state = {
-      window: { parent: { opener: window } }, notesConflict: false, hasPreview: true, isReprint: false,
+      document: doc, window: { parent: { opener: window } }, notesConflict: false, hasPreview: true, isReprint: false,
       faxQueued: false, faxSubmissionPending: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
       frames: { preview: { document: { getElementById: () => ({}) } } }, matchesFaxPreview: () => true,
       printIframe: () => calls.push('print'), writeToEncounter: () => calls.push('server append'),

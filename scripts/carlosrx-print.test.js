@@ -811,3 +811,25 @@ test('retrying Print only repeats an encounter append after a definite refusal',
         assert.deepEqual(calls, ['append', outcome === 'not-written' ? 'append' : ['print']], outcome);
     }
 });
+
+test('Half Letter PDF submits the displayed signature including an unsigned preview', () => {
+    const { controls, state, form, preview, calls } = workspace();
+    controls.preview.contentWindow = state.frames.preview;
+    form.elements.previewSignatureId = { value: 'old' };
+    form.submit = () => calls.push(form.elements.previewSignatureId.value);
+    vm.runInContext(fromView('onPrint2').replace(/<% if\(vecAddressName[\s\S]*?let action =/, 'let action ='), state);
+    state.printHalfLetter('print', '24');
+    preview.signature.dataset.signatureId = '';
+    state.printHalfLetter('rePrint', '24');
+    assert.deepEqual(calls, ['8', '']);
+});
+
+test('removing pharmacy information also omits the name from encounter notes', () => {
+    const { controls, state } = workspace();
+    vm.runInContext(fromView('encounterPharmacyName').replace(/<%=prefPharmacy.*?%>/, 'Main Street'), state);
+    assert.equal(state.encounterPharmacyName(), 'Main Street');
+    controls.removePharmacy.checked = true;
+    assert.equal(state.encounterPharmacyName(), '');
+    assert.match(fromView('printPaste2Parent'), /const pharmacyName = encounterPharmacyName\(\)/);
+    assert.match(fromView('writeToEncounter'), /var prefPharmacy = encounterPharmacyName\(\)/);
+});

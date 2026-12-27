@@ -345,6 +345,34 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"same", "unsigned", "changed", "added", "removed", "missing"})
+    void shouldPrintCarlosRxPdfOnlyWithReviewedSignature(String scenario) throws Exception {
+        var request = createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        var response = new MockHttpServletResponse();
+        stubStoredSignature();
+        var record = prescriptionDao.find(SCRIPT_ID);
+        int original = record.getDigitalSignatureId();
+        if (scenario.equals("unsigned") || scenario.equals("removed")) record.setDigitalSignatureId(null);
+        if (!scenario.equals("missing")) {
+            request.setParameter("previewSignatureId", switch (scenario) {
+                case "unsigned", "added" -> "";
+                case "changed" -> Integer.toString(original + 1);
+                default -> Integer.toString(original);
+            });
+        }
+        serviceWithQrCode(request, response, qrCodes -> {
+            if (scenario.equals("same") || scenario.equals("unsigned")) {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                assertThat(response.getContentType()).isEqualTo("application/pdf");
+            } else {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+                qrCodes.verifyNoInteractions();
+            }
+        });
+    }
+
     @Test
     @DisplayName("should print a prescription with its QR code for a caller who may read its patient")
     void shouldPrintPrescription_whenCallerMayReadPrescriptionPatient() throws Exception {

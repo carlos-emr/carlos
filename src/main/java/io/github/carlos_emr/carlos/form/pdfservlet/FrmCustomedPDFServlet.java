@@ -371,6 +371,19 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 return null;
             }
 
+            // Half Letter renders a fresh PDF, unlike browser printing of the displayed page.
+            // Never put a later signature on the earlier preview, even if it was unsigned.
+            if (!isFax && "/carlosrx/createcustomedpdf".equals(req.getServletPath())) {
+                Integer signatureId = prescription.getDigitalSignatureId();
+                String expected = signatureId == null ? "" : signatureId.toString();
+                if (!expected.equals(req.getParameter("previewSignatureId"))) {
+                    res.setStatus(HttpServletResponse.SC_CONFLICT);
+                    res.setContentType("text/plain;charset=UTF-8");
+                    res.getWriter().println("Prescription signature changed. Reopen the prescription before printing.");
+                    return null;
+                }
+            }
+
             // Resolve the prescriber's signature before touching the document: a fax is an outbound
             // legal copy and must never leave unsigned, whatever the page's Fax button gating said.
             byte[] signatureImage = resolveSignatureImage(req, loggedInInfo, prescription);
