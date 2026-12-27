@@ -38,6 +38,7 @@ import org.apache.wss4j.dom.message.WSSecTimestamp;
 import org.apache.wss4j.dom.message.WSSecUsernameToken;
 import org.w3c.dom.Element;
 
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 import javax.security.auth.callback.UnsupportedCallbackException;
 import javax.xml.XMLConstants;
@@ -87,6 +88,11 @@ final class MetroEbsClientBuilder {
     <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type) {
         URI endpoint = URI.create(security.config().getServiceUrl());
         var transport = new MetroHttpsTransport(endpoint, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES) {
+            @Override protected HttpsURLConnection openHttpsConnection(URL url) throws IOException {
+                // HCV and MCEDT deployments can require the JVM-selected HTTPS proxy.
+                return (HttpsURLConnection) url.openConnection();
+            }
+
             @Override protected Codec codec(Codec original) {
                 return new VerifiedCodec(original, security);
             }

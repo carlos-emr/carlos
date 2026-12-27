@@ -23,7 +23,10 @@ package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.net.Proxy;
+import java.net.ProxySelector;
 import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -58,6 +61,10 @@ import ca.ontario.health.hcv.Requests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Real builder, TLS, WS-Security and MTOM exchanges with an independent synthetic peer. */
 @Tag("unit")
@@ -324,6 +331,21 @@ class EdtClientBuilderTransportUnitTest {
         context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         assertThat(peer.negotiatedProtocol).isEqualTo(protocol);
+        peer.assertHealthy();
+    }
+
+    @Test
+    void shouldConsultJvmProxySelector_forConfiguredEbsEndpoint() throws Exception {
+        var client = client(HCValidation.class);
+        var endpoint = URI.create(peer.address() + "/ebs");
+        var selector = mock(ProxySelector.class);
+        when(selector.select(endpoint)).thenReturn(List.of(Proxy.NO_PROXY));
+        // Keep the selector scoped to this invocation and send only to the loopback peer.
+        try (var defaults = mockStatic(ProxySelector.class)) {
+            defaults.when(ProxySelector::getDefault).thenReturn(selector);
+            assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
+        }
+        verify(selector).select(endpoint);
         peer.assertHealthy();
     }
 

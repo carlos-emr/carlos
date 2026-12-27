@@ -60,6 +60,11 @@ public class MetroHttpsTransport extends Container {
         return original;
     }
 
+    /** OLIS connects directly to its previously validated destination addresses. */
+    protected HttpsURLConnection openHttpsConnection(URL url) throws IOException {
+        return (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
+    }
+
     @Override public <S> S getSPI(Class<S> type) {
         if (type != TransportTubeFactory.class) return super.getSPI(type);
         return type.cast(new TransportTubeFactory() {
@@ -85,7 +90,7 @@ public class MetroHttpsTransport extends Container {
                             throw new WebServiceException("Cannot override the configured HTTPS service URL");
                         }
                         try {
-                            connection = (HttpsURLConnection) endpoint.toURL().openConnection(Proxy.NO_PROXY);
+                            connection = openHttpsConnection(endpoint.toURL());
                             connection.setInstanceFollowRedirects(false);
                             return connection;
                         } catch (IOException e) {
