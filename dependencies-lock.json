@@ -577,6 +577,14 @@
     "integrity" : "sha512:rDccMEYjqfu5S9MOTop+ovqjAbjdfAlxpaExxibGChTjORGqNP5HfN67u3CmDS9PkOZy+NY9q4CsCnFbDT3ugQ=="
   }, {
     "groupId" : "com.zaxxer",
+    "artifactId" : "HikariCP",
+    "version" : "7.0.2",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:+raUQOz5ZoesnNadGVA6gk977HTZcynub4VomBIAeZoVA99VF7ngMiqNE5/HHWrxkzFIkHFv+PD9UhY9rW8MbA=="
+  }, {
+    "groupId" : "com.zaxxer",
     "artifactId" : "SparseBitSet",
     "version" : "1.3",
     "scope" : "test",
