@@ -206,6 +206,7 @@ class DomXmlUnitTest {
             {"\ud800&<", "\u2426&lt;"},
             {"\ud800&\r", "\u2426&#xD;"},
             {"\ud800&\u2028", "\u2426&#x2028;"},
+            {"\ud800&\0&\0&", "\u2426&&amp;"},
             {"A&B \ud800<", "A&amp;B \u243c"},
             {"\ud800<tag>&tail", "\u243ctag&gt;&amp;tail"},
             {"\ud800\0&", "\u2400&amp;"}
