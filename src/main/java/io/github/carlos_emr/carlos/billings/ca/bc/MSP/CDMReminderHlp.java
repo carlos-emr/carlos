@@ -29,6 +29,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.tickler.TicklerCreator;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.LegacyReadResult;
 
 public class CDMReminderHlp {
@@ -50,13 +52,15 @@ public class CDMReminderHlp {
      * the name of the patient's doctor, and it may have been handed to anybody.
      */
     private static final Pattern REMINDER_TEXT =
-            Pattern.compile("SERVICE CODE \\S+ - (Last Billed On: \\S+|Never billed for this patient)");
+            Pattern.compile("SERVICE CODE (?<code>\\S+) - (?:Last Billed On: \\S+|Never billed for this patient)");
 
     /** The services are paid once in twelve months, so a reminder that a user completed is made again after a year. */
     private static final int DAYS_OF_A_PERIOD = 365;
 
     public CDMReminderHlp() {
     }
+
+    private record PatientService(String patientNo, String serviceCode) {}
 
     /** A reminder that is due now. It is made in the name of the patient's doctor and assigned to that doctor. */
     private record Reminder(String patientNo, String doctorNo, String text) {
@@ -99,6 +103,7 @@ public class CDMReminderHlp {
         List cdmPatients = this.getCDMPatients(createCDMCodeArray(cdmServiceCodes));
         List cdmPatientNos = extractPatientNos(cdmPatients);
         Set<Reminder> due = new LinkedHashSet<>();
+        Set<PatientService> unreadable = new HashSet<>();
 
         for (Iterator iter = cdmPatients.iterator(); iter.hasNext(); ) {
             MiscUtils.checkShutdownSignaled();
@@ -116,21 +121,21 @@ public class CDMReminderHlp {
                 String cdmServiceCode = cdmRecord[1]; //The associated service code for the specified cdm
                 //if the specified patient has one one the specified chronic diseases
                 if (cdmCode.equals(dxcode)) {
-                    /**
-                     * Check If the associated service code was billed in the past calendar year
-                     */
-                    int daysPast = lgc.daysSinceCodeLastBilled(demoNo, cdmServiceCode);
-                    if (daysPast > DAYS_OF_A_PERIOD) {
+                    var history = lgc.billingHistory(demoNo, cdmServiceCode);
+                    Date dateLastBilled = history.latestDate();
+                    if (!history.hasBills()) {
+                        String message = remString + " " + cdmServiceCode + " - Never billed for this patient";
+                        due.add(new Reminder(demoNo, provNo, message));
+                    } else if (dateLastBilled == null) {
+                        // Leave existing reminders for this service alone until a date can be read.
+                        unreadable.add(new PatientService(demoNo, cdmServiceCode));
+                    } else if (ConversionUtils.toDays(System.currentTimeMillis() - dateLastBilled.getTime())
+                            > DAYS_OF_A_PERIOD) {
                         // Not counted back from now: across a change of the clock that names the day after the bill
                         // for one hour of every night, and each change of the text replaces the reminder.
-                        Date dateLastBilled = lgc.dateCodeLastBilled(demoNo, cdmServiceCode);
                         SimpleDateFormat formatter = new SimpleDateFormat("dd-MMM-yy");
                         String newfmt = formatter.format(dateLastBilled);
                         String message = remString + " " + cdmServiceCode + " - Last Billed On: " + newfmt;
-                        due.add(new Reminder(demoNo, provNo, message));
-                    } else if (daysPast < 0) {
-                        String message =
-                                remString + " " + cdmServiceCode + " - Never billed for this patient";
                         due.add(new Reminder(demoNo, provNo, message));
                     }
                 }
@@ -138,8 +143,12 @@ public class CDMReminderHlp {
         }
 
         // A tickler that only mentions a service code, or goes on after it, is somebody's own note.
-        crt.resolveTicklersExcept(loggedInInfo, providerNo, cdmPatientNos, remString,
-                tickler -> !REMINDER_TEXT.matcher(tickler.getMessage()).matches() || due.contains(Reminder.of(tickler)));
+        crt.resolveTicklersExcept(loggedInInfo, providerNo, cdmPatientNos, remString, tickler -> {
+            var match = REMINDER_TEXT.matcher(tickler.getMessage());
+            return !match.matches() || due.contains(Reminder.of(tickler))
+                    || unreadable.contains(new PatientService(
+                            String.valueOf(tickler.getDemographicNo()), match.group("code")));
+        });
         Date periodStart = Date.from(ZonedDateTime.now().minusDays(DAYS_OF_A_PERIOD).toInstant());
         for (Reminder reminder : due) {
             MiscUtils.checkShutdownSignaled();

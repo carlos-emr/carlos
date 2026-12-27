@@ -182,18 +182,16 @@ public class ServiceCodeValidationLogic {
         return result;
     }
 
-    /**
-     * The service date of the patient's latest bill for this code.
-     *
-     * @param demoNo String the patient
-     * @param code String the service code
-     * @return Date the service date, or {@code null} when the code was never billed for the patient
-     */
-    public Date dateCodeLastBilled(String demoNo, String code) {
+    /** A legacy bill can have an unreadable service date even when the service was billed. */
+    record BillingHistory(boolean hasBills, Date latestDate) {}
+
+    BillingHistory billingHistory(String demoNo, String code) {
         BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
-        return dao.findByDemoNoCodeAndStatuses(ConversionUtils.fromIntString(demoNo), code, List.of("D", "R", "F"))
-                .stream().map(Billingmaster::getServiceDateAsDate).filter(Objects::nonNull)
+        List<Billingmaster> bills = dao.findByDemoNoCodeAndStatuses(
+                ConversionUtils.fromIntString(demoNo), code, List.of("D", "R", "F"));
+        Date latest = bills.stream().map(Billingmaster::getServiceDateAsDate).filter(Objects::nonNull)
                 .max(Comparator.naturalOrder()).orElse(null);
+        return new BillingHistory(!bills.isEmpty(), latest);
     }
 
     /**

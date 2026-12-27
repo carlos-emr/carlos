@@ -22,6 +22,7 @@ import jakarta.persistence.PersistenceContext;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -107,6 +108,12 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
         return Date.from(day.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant());
     }
 
+    private static Billingmaster legacyBill(String serviceDate) {
+        Billingmaster line = new Billingmaster();
+        line.setServiceDate(serviceDate);
+        return line;
+    }
+
     /** Every reminder ever made for the two patients, oldest first. */
     private List<Tickler> reminders() {
         return entityManager.createQuery("select t from Tickler t where t.demographicNo in (:patients) order by t.id",
@@ -138,6 +145,47 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
 
         assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
                 tuple(DIABETES_DUE, Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a malformed service date leaves the latest readable bill and the next patient in the poll")
+    void shouldUseTheLatestReadableBill_whenOneDateIsMalformed() throws Exception {
+        LocalDate lastBilled = LocalDate.now().minusDays(400);
+        Billingmaster last = legacyBill(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE));
+        Billingmaster older = legacyBill(lastBilled.minusDays(30).format(DateTimeFormatter.BASIC_ISO_DATE));
+        Billingmaster today = legacyBill(LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE));
+        when(bills.findByDemoNoCodeAndStatuses(eq(DIABETIC), eq("14050"), any()))
+                .thenReturn(List.of(legacyBill("bad-date"), last, older))
+                .thenReturn(List.of(today, legacyBill(""), last));
+
+        poll("250", "428");
+        assertThat(reminders()).extracting(Tickler::getMessage)
+                .containsExactly(lastBilledOn(lastBilled), HEART_FAILURE_DUE);
+
+        poll("250", "428");
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(lastBilledOn(lastBilled), Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("bills without a usable date neither close a reminder nor trigger a never-billed reminder")
+    void shouldLeaveRemindersAlone_whenNoBillHasAReadableDate() throws Exception {
+        LocalDate lastBilled = LocalDate.now().minusDays(400);
+        registry.add(new CdmPatientRow(String.valueOf(DIABETIC), DOCTOR, "428"));
+        when(bills.findByDemoNoCodeAndStatuses(eq(CARDIAC), eq("14051"), any()))
+                .thenReturn(List.of(legacyBill("bad-date")));
+        bill(DIABETIC, "14050", at(lastBilled, 0, 0));
+        poll("250", "428");
+        int made = reminders().getFirst().getId();
+
+        bill(DIABETIC, "14050", null);
+        bill(DIABETIC, "14051", at(LocalDate.now(), 0, 0));
+        poll("250", "428");
+
+        assertThat(reminders().getFirst().getId()).isEqualTo(made);
+        assertThat(reminders()).extracting(Tickler::getDemographicNo, Tickler::getMessage, Tickler::getStatus)
+                .containsExactly(tuple(DIABETIC, lastBilledOn(lastBilled), Tickler.STATUS.A),
+                        tuple(DIABETIC, HEART_FAILURE_DUE, Tickler.STATUS.D));
     }
 
     @Test
