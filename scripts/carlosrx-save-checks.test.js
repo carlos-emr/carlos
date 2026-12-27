@@ -59,6 +59,28 @@ function startSave() {
     };
 }
 
+test('Save rechecks settled interaction results after a preference change or a temporary failure', () => {
+    const {create} = require('../src/main/webapp/carlosrx/js/rx-save-checks.js');
+    for (const checkStatus of ['off', 'unavailable', 'too_many_codes', 'checked']) {
+        const notice = {dataset: {}};
+        const message = {dataset: {checkStatus}, textContent: 'previous status'};
+        const form = {
+            querySelector: () => message,
+            querySelectorAll: selector => selector.includes('interactingDrugErrorMsg') ? [message] : []
+        };
+        const gate = create(form, notice, () => {
+            message.textContent = 'new interaction';
+            message.dataset = {checkStatus: 'checked', hasWarnings: 'true'};
+        });
+        let saves = 0;
+        gate.afterChecks(() => saves++);
+        assert.equal(saves, 0, checkStatus);
+        assert.equal(notice.dataset.state, 'review');
+        gate.afterChecks(() => saves++);
+        assert.equal(saves, 1, 'the same warning has already been reviewed');
+    }
+});
+
 test('save requires fresh consent for edits made during checks, including unposted clinical fields', () => {
     for (const edit of [
         s => { s.fields[0].value = 'twice daily'; },
@@ -192,7 +214,8 @@ test('only a confirmed deletion or discontinuation withdraws that drug from pend
     const selectedReRxIDs = new Set([12, 31, 99]);
     let request;
     const context = {
-        ctx: '', jsMsg: {}, selectedReRxIDs, confirm: () => true,
+        ctx: '', jsMsg: {discontinueIncomplete: 'Note failed'}, selectedReRxIDs, confirm: () => true,
+        alert: message => assert.equal(message, 'Note failed'),
         CarlosAjax: {request(url, options) { request = options; }},
         document: {getElementById: () => ({value: '99'})},
         reportRefusedDelete() {}, reportRefusedRequest() {}, refreshDrugProfile() {}, updateCurrentInteractions() {}
@@ -209,6 +232,12 @@ test('only a confirmed deletion or discontinuation withdraws that drug from pend
     assert.deepEqual([...selectedReRxIDs], [31, 99]);
     request.onSuccess({responseText: '{"id":31}'});
     assert.deepEqual([...selectedReRxIDs], [99]);
+    for (const error of ['STALE_RX_DISCONTINUE', 'INCOMPLETE_RX_DISCONTINUE']) {
+        selectedReRxIDs.add(31);
+        context.Discontinue2('31', 'reason', '', 'medication');
+        request.onFailure({status: error.startsWith('STALE') ? 409 : 500, responseJSON: {error}});
+        assert.deepEqual([...selectedReRxIDs], [99]);
+    }
 });
 
 test('a pending product status check holds Save until the result is displayed', () => {

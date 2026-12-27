@@ -827,6 +827,8 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse with 409 and audit nothing when another session archives the original first (issue #4410)")
     void shouldRefuseAmendment_whenOriginalIsArchivedConcurrently() throws Exception {
+        when(openCarlosRx().findForUpdate(123)).thenReturn(new Demographic());
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
         mockRequest.setParameter("allergyToArchive", "42");
         when(mockRxPatient.getAllergy(42)).thenReturn(new Allergy());
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(false);

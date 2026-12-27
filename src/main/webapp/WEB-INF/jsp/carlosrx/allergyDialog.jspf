@@ -45,13 +45,13 @@
 <fmt:message key="rx.allergyDialog.msgReasonRefused" var="rxAllergyMsgReasonRefused"/>
 <fmt:message key="rx.allergyDialog.msgReasonHttpStatus" var="rxAllergyMsgReasonHttpStatus"/>
 <fmt:message key="rx.allergyDialog.msgOpenFormFailed" var="rxAllergyMsgOpenFormFailed"/>
-<fmt:message key="rx.allergyDialog.msgInactivateFailed" var="rxAllergyMsgInactivateFailed"/>
+<fmt:message key="carlosrx.rx.allergyDialog.msgStatusChangeFailed" var="rxAllergyMsgStatusChangeFailed"/>
 <fmt:message key="rx.allergyDialog.msgSearchFailed" var="rxAllergyMsgSearchFailed"/>
 <fmt:message key="rx.allergyDialog.msgRequestFailed" var="rxAllergyMsgRequestFailed"/>
 <fmt:message key="rx.allergyDialog.msgRequestFailedReload" var="rxAllergyMsgRequestFailedReload"/>
 <fmt:message key="carlosrx.rx.allergyDialog.msgSaveRefused" var="rxAllergyMsgSaveRefused"/>
 <fmt:message key="carlosrx.rx.allergyDialog.msgSaveUnconfirmed" var="rxAllergyMsgSaveUnconfirmed"/>
-<fmt:message key="rx.allergyDialog.msgSaveConflict" var="rxAllergyMsgSaveConflict"/>
+<fmt:message key="carlosrx.rx.allergyDialog.msgSaveConflict" var="rxAllergyMsgSaveConflict"/>
 <script type="text/javascript">
     window.CarlosAllergyDialogMessages = {
         msgReasonUnreachable: '${carlos:forJavaScript(rxAllergyMsgReasonUnreachable)}',
@@ -59,7 +59,7 @@
         msgReasonRefused: '${carlos:forJavaScript(rxAllergyMsgReasonRefused)}',
         msgReasonHttpStatus: '${carlos:forJavaScript(rxAllergyMsgReasonHttpStatus)}',
         msgOpenFormFailed: '${carlos:forJavaScript(rxAllergyMsgOpenFormFailed)}',
-        msgInactivateFailed: '${carlos:forJavaScript(rxAllergyMsgInactivateFailed)}',
+        msgStatusChangeFailed: '${carlos:forJavaScript(rxAllergyMsgStatusChangeFailed)}',
         msgSearchFailed: '${carlos:forJavaScript(rxAllergyMsgSearchFailed)}',
         msgRequestFailed: '${carlos:forJavaScript(rxAllergyMsgRequestFailed)}',
         msgRequestFailedReload: '${carlos:forJavaScript(rxAllergyMsgRequestFailedReload)}',

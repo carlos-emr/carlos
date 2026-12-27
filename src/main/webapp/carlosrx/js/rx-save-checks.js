@@ -80,7 +80,8 @@
             const result = check => check === interaction ? visibleInteractions() : check.textContent;
             const newWarning = check => needsReview(check) &&
                 (!prior.has(check) || prior.get(check) !== result(check));
-            if (interaction && interaction.dataset.checkStatus === 'checked') {
+            const status = interaction?.dataset.checkStatus;
+            if (status && status !== 'idle' && status !== 'pending') {
                 prior.set(interaction, result(interaction));
                 refreshInteractions();
             }

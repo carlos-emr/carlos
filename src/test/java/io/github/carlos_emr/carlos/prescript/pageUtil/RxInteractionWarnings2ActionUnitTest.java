@@ -49,6 +49,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -242,6 +244,27 @@ class RxInteractionWarnings2ActionUnitTest {
         assertThat(json.get("unchecked")).hasSize(1);
         assertThat(json.get("unchecked").get(0).asText()).isEqualTo("515151");
         assertThat(json.get("warnings").get(0).get("randomId").asText()).isEqualTo("424242");
+    }
+
+    @Test
+    void shouldReadTheNamedPatientsActiveDrugs_whenStrutsCreatesTheAction() throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        Prescription custom = medication(null);
+        custom.setCustomName("Current custom drug");
+        var patientPreferences = mock(DemographicExtDao.class);
+        var clinicPreferences = mock(SystemPreferencesDao.class);
+        try (var spring = mockStatic(SpringUtils.class);
+             var medications = mockConstruction(RxPrescriptionData.class, (data, context) ->
+                     when(data.getActivePrescriptionsByPatient(PATIENT)).thenReturn(new Prescription[]{custom}))) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(patientPreferences);
+            spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(clinicPreferences);
+            new RxInteractionWarnings2Action().execute();
+            assertThat(medications.constructed()).hasSize(1);
+            assertThat(json().path("uncheckedCurrent").path(0).asText()).isEqualTo("Current custom drug");
+        }
     }
 
     @Test

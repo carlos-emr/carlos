@@ -68,6 +68,25 @@ function workspace(patient = '11', script = '24', delayed = false, withPad = fal
     return { controls, calls, state, preview, form };
 }
 
+test('a fax freezes the signature until submission is definitively refused', () => {
+    const {controls, state} = workspace('11', '24', false, true);
+    const pad = [controls.signatureFrame.parentElement, controls.signatureChoices];
+    for (const flag of ['faxSubmissionPending', 'faxPreviewReloading', 'faxSubmissionUncertain', 'faxQueued']) {
+        state[flag] = true;
+        state.setFaxControlsDisabled(state.shouldDisableFaxControls());
+        assert.ok(pad.every(element => element.inert), flag);
+        state[flag] = false;
+    }
+    state.setFaxControlsDisabled(state.shouldDisableFaxControls());
+    assert.ok(pad.every(element => !element.inert));
+});
+
+test('missing and blank page sizes default to Letter while explicit choices stay selected', () => {
+    assert.match(view, /if \(!vecPageSizeValues\.contains\(rxPageSize\)\) rxPageSize = "PageSize.Letter"/);
+    const supported = Array.from(view.matchAll(/vecPageSizeValues\.add\("([^"]+)"\)/g), match => match[1]);
+    assert.deepEqual(supported, ['PageSize.A4', 'PageSize.A6', 'PageSize.Letter', 'PageSize.HALFLETTER']);
+});
+
 test('the same print and fax controls respect the encounter note choice', async () => {
     const { controls, calls } = workspace();
     await controls.printButton.click();

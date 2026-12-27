@@ -353,6 +353,7 @@
              in JavaScript string literals using OWASP forJavaScript() encoding --%>
                 <fmt:message key="ViewScript.js.msieNotPermitted"  var="msg_msieNotPermitted"/>
         <fmt:message key="ViewScript.js.signatureSent"     var="msg_signatureSent"/>
+        <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
         <fmt:message key="SearchDrug.js.removeRefused" var="msg_removeRefused"/>
@@ -881,6 +882,7 @@
                             faxPasteCanRetry = false;
                             if (window.parent.opener.pasteToEncounterNote(text) === false) {
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
+                                if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
                                 return Promise.resolve(false);
                             }
                             if (print) {
@@ -1147,6 +1149,12 @@
                 const button = document.getElementById('faxButton');
                 if (button) button.disabled = disabled;
                 const frozen = printPending || !hasPreview || faxSubmissionPending || faxQueued || faxSubmissionUncertain || faxPreviewReloading;
+                // A fax binds the signature. Do not accept a replacement stroke that
+                // cannot be associated with the submitted prescription.
+                const pad = document.getElementById('signatureFrame')?.parentElement;
+                const choices = document.getElementById('signatureChoices');
+                if (pad) pad.inert = frozen;
+                if (choices) choices.inert = frozen;
                 for (const id of ['addToNote', 'faxNumber', 'removePharmacy', 'addressSel']) {
                     const control = document.getElementById(id);
                     if (control) control.disabled = frozen;
@@ -1708,7 +1716,8 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                         <% } %>
                         <label for="printPageSize"><fmt:message key="ViewScript.msgPageSize"/></label>
                         <select name="printPageSize" id="printPageSize">
-                            <% String rxPageSize = Objects.toString(session.getAttribute("rxPageSize"), "PageSize.Letter");
+                            <% String rxPageSize = Objects.toString(session.getAttribute("rxPageSize"), "");
+                                if (!vecPageSizeValues.contains(rxPageSize)) rxPageSize = "PageSize.Letter";
                                for (int i = 0; i < vecPageSizes.size(); i++) {
                                    String tf = (String) vecPageSizeValues.get(i); %>
                                 <option value="<%=tf%>" <%=rxPageSize.equals(tf) ? "selected" : ""%>><%=vecPageSizes.get(i)%></option>
