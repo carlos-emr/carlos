@@ -645,15 +645,19 @@ public class SmartAuthorizationService {
                 expectedAud,
                 now,
                 now.plus(CONSENT_STAGE_TTL));
-        // Enforce at most one active pending consent entry per launch handle so replaying one
-        // unconsumed launch token cannot evict other clinicians' in-flight consent entries.
-        if (launchCtx.getId() != null) {
-            String previousHandle = activeHandleByLaunchId.asMap().put(launchCtx.getId(), handle);
-            if (previousHandle != null) {
-                pendingConsents.invalidate(previousHandle);
-            }
+        if (staged.launchContextId() == null) {
+            pendingConsents.put(handle, staged);
+        } else {
+            // Publish before releasing the per-launch update. A concurrent replacement must
+            // always be able to invalidate the entry indexed by the preceding request.
+            activeHandleByLaunchId.asMap().compute(staged.launchContextId(), (id, previousHandle) -> {
+                if (previousHandle != null) {
+                    pendingConsents.invalidate(previousHandle);
+                }
+                pendingConsents.put(handle, staged);
+                return handle;
+            });
         }
-        pendingConsents.put(handle, staged);
         recordAudit(launchCtx.getProviderNo(), launchCtx.getDemographicNo(), OP_AUTHORIZE_STAGE,
                 clientId, OUTCOME_SUCCESS, correlationId, null);
         return staged;

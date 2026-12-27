@@ -98,6 +98,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -105,6 +106,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -567,6 +572,37 @@ class SmartAuthorizationServerUnitTest {
         assertThat(CanadianIdentifierSystems.forPractitionerType(" MD ", false)).isEmpty();
         assertThat(CanadianIdentifierSystems.forPractitionerType("CPSBC", false))
                 .contains("https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-license-physician");
+    }
+
+    @Test
+    void shouldKeepOnlyOnePendingConsent_whenRequestsStageTheSameLaunchConcurrently() throws Exception {
+        var staff = fakeClinician(42, "999998");
+        var launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-launch");
+        String challenge = s256Challenge("FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789");
+        int requests = 8;
+        var ready = new CyclicBarrier(requests);
+        var results = new ArrayList<Future<SmartAuthorizationService.PendingConsent>>();
+        try (var pool = Executors.newFixedThreadPool(requests)) {
+            for (int i = 0; i < requests; i++) {
+                String state = "state-" + i;
+                results.add(pool.submit(() -> {
+                    ready.await(10, TimeUnit.SECONDS);
+                    return authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                            "launch patient/Patient.rs", state, BASE_FHIR_URL, launch.launchToken(),
+                            challenge, "S256", BASE_FHIR_URL, "corr-" + state);
+                }));
+            }
+            var staged = new ArrayList<SmartAuthorizationService.PendingConsent>();
+            for (var result : results) {
+                staged.add(result.get(15, TimeUnit.SECONDS));
+            }
+            assertThat(staged).filteredOn(c -> authService.getPendingConsent(c.handle()).isPresent())
+                    .singleElement().satisfies(active -> {
+                        assertThat(authService.abandonPendingConsent(active.handle())).contains(active);
+                        assertThat(authService.abandonPendingConsent(active.handle())).isEmpty();
+                    });
+            assertThat(staged).noneMatch(c -> authService.getPendingConsent(c.handle()).isPresent());
+        }
     }
 
     @Test
