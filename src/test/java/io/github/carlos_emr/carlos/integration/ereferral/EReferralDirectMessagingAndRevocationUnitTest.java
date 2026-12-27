@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicat
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
@@ -79,6 +80,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -229,6 +232,71 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, null, null,
                 securityInfoManager, null, fixedClock);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectLocalAnswerReferences_whenTargetIsStrippedOrMissing(boolean includeTarget) {
+        QuestionnaireResponse qr = buildFakeQr("fake-qr-local");
+        if (includeTarget) {
+            qr.addContained(buildFakePatient("fake-target"));
+        }
+        qr.getItemFirstRep().getAnswerFirstRep().addItem().setLinkId("follow-up")
+                .addItem().setLinkId("contact").addAnswer().setValue(new Reference("#fake-target"));
+        String message = buildQuestionnaireMessage(qr);
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                message, "fake-client", "999998", 1001, "corr-local"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error -> {
+                    assertThat(error.getHttpStatus()).isEqualTo(422);
+                    assertThat(error.getErrorCategory()).isEqualTo("QR_LOCAL_REFERENCE");
+                    assertThat(error.getMessage()).doesNotContain("fake-target");
+                });
+        assertThat(qrStore).isEmpty();
+        assertThat(msgLogStore).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveNonLocalReferences_whenReplacingContainedSubject() {
+        QuestionnaireResponse qr = buildFakeQr("fake-qr-valid");
+        qr.addContained(buildFakePatient("fake-subject"));
+        qr.setSubject(new Reference("#fake-subject"));
+        qr.setAuthor(new Reference("Practitioner/fake-author"));
+        String external = "https://partner.example.test/fhir/Practitioner/fake-consultant";
+        qr.addItem().setLinkId("consultant").addAnswer().setValue(new Reference(external));
+        messagingService.processInboundMessage(buildQuestionnaireMessage(qr), "fake-client", "999998", 1001, "corr-valid");
+
+        EReferralQuestionnaireResponse row = qrStore.get("fake-qr-valid");
+        assertThat(row.getResponseJson()).doesNotContain("fake-subject", "contained");
+        QuestionnaireResponse projected = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(
+                row, requestStore.get("fake-sr-qr"));
+        assertThat(projected.getSubject().getReference()).isEqualTo("Patient/1001");
+        assertThat(projected.getAuthor().getReference()).isEqualTo("Practitioner/fake-author");
+        assertThat(projected.getItem().get(1).getAnswerFirstRep().getValueReference().getReference())
+                .isEqualTo(external);
+    }
+
+    @Test
+    void shouldReturnEnteredInError_whenLegacyResponseHasLocalAuthor() {
+        QuestionnaireResponse qr = buildFakeQr("fake-partner-id");
+        qr.setAuthor(new Reference("#fake-author"));
+        EReferralQuestionnaireResponse row = new EReferralQuestionnaireResponse();
+        row.setFhirQrId("fake-qr-authoritative");
+        row.setResponseJson(EReferralMessageBundleBuilder.encode(qr));
+        EReferralRequest parent = new EReferralRequest();
+        parent.setDemographicNo(1001);
+        QuestionnaireResponse projected = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(row, parent);
+        assertThat(projected.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
+        assertThat(projected.hasAuthor()).isFalse();
+        assertThat(projected.hasItem()).isFalse();
+        assertThat(projected.getIdElement().getIdPart()).isEqualTo("fake-qr-authoritative");
+        assertThat(projected.getSubject().getReference()).isEqualTo("Patient/1001");
+    }
+
+    private static String buildQuestionnaireMessage(QuestionnaireResponse qr) {
+        return EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "fake-mh-qr",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr-qr", "eConsult"), buildFakePatient("1001"), List.of(qr)));
     }
 
     @Test

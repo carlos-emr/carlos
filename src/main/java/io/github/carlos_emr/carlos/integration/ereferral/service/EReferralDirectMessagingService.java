@@ -1227,16 +1227,16 @@ public class EReferralDirectMessagingService {
                                 "Cannot resurrect an erased QuestionnaireResponse tombstone");
                     }
                 }
-                // Normalize ingested QuestionnaireResponse id/subject and strip untrusted narrative/contained
-                // before persistence so downstream FHIR reads and PHIPA audit attribution stay authoritative.
+                if (SdcQuestionnaireService.stripPartnerContent(qr).isEmpty()) {
+                    throw new EReferralMessageValidationException(
+                            422, "not-supported", "QR_LOCAL_REFERENCE",
+                            "QuestionnaireResponse references to contained resources are not supported");
+                }
+                // Rebind id and subject to the authoritative referral for reads and audit attribution.
                 qr.setId(qrId);
                 if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
                     qr.setSubject(new Reference("Patient/" + entity.getDemographicNo()));
-                } else {
-                    qr.setSubject(null);
                 }
-                qr.setText(null);
-                qr.getContained().clear();
 
                 EReferralQuestionnaireResponse row = existingQr.orElseGet(EReferralQuestionnaireResponse::new);
                 row.setFhirQrId(qrId);

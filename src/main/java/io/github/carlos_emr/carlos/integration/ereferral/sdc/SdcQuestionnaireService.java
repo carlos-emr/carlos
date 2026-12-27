@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.hl7.fhir.r4.model.BooleanType;
@@ -150,6 +151,23 @@ public class SdcQuestionnaireService {
             throw new EReferralMessageValidationException(
                     422, "required", "EMPTY_QR_ITEMS", "QuestionnaireResponse must include at least one item");
         }
+    }
+
+    /**
+     * Removes partner narrative, contained resources and the subject that CARLOS will replace.
+     * Every remaining local reference would be dangling, even if it resolved on input.
+     *
+     * @param response parsed partner response, modified in place
+     * @return the stripped response, or empty if a retained field needs a contained target
+     */
+    public static Optional<QuestionnaireResponse> stripPartnerContent(QuestionnaireResponse response) {
+        response.setText(null);
+        response.setSubject(null);
+        response.getContained().clear();
+        // Traverse typed FHIR fields, including nested item and answer references and extensions.
+        boolean local = FHIR_R4.newTerser().getAllPopulatedChildElementsOfType(response, Reference.class)
+                .stream().anyMatch(ref -> ref.hasReference() && ref.getReference().strip().startsWith("#"));
+        return local ? Optional.empty() : Optional.of(response);
     }
 
     /**

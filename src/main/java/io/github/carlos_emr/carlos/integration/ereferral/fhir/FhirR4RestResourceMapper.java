@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMess
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper;
 import java.time.ZoneOffset;
 import java.util.Date;
@@ -159,15 +160,14 @@ public final class FhirR4RestResourceMapper {
 
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
             EReferralQuestionnaireResponse row, EReferralRequest parent) {
-        QuestionnaireResponse qr;
+        QuestionnaireResponse qr = null;
         if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-            qr = EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
+            QuestionnaireResponse parsed = EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
                     .parseResource(QuestionnaireResponse.class, row.getResponseJson());
-            // Strip untrusted partner HTML narratives and contained resources, then rebind id/subject
-            // to the authoritative CARLOS DB parent so audit attribution cannot be spoofed.
-            qr.setText(null);
-            qr.getContained().clear();
-        } else {
+            qr = SdcQuestionnaireService.stripPartnerContent(parsed).orElse(null);
+        }
+        if (qr == null) {
+            // Older rows can contain a reference whose target was removed at ingestion.
             qr = new QuestionnaireResponse();
             qr.setQuestionnaire(row.getQuestionnaireUrl());
             qr.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
