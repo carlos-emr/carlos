@@ -141,11 +141,20 @@ public final class OlisLaboratoryCopy {
         boolean statesCorrection = false;
         for (int i = 0; i < report.getOBRCount(); i++) {
             if (report instanceof CMLHandler cml && !cml.canCompareOrderWithOlis(i)) return Map.of();
+            // A cancelled or incomplete OLIS request can still contain final observations.
+            // The report status alone does not describe every request in a panel.
+            boolean correctedRequest = false;
+            if (report instanceof OlisHl7DisplayHandler olis) {
+                String status = olis.getNormalizedReport().testRequests().get(i).resultStatus();
+                if (!Set.of("", "F", "C").contains(status)) return Map.of();
+                correctedRequest = "C".equals(status);
+            }
             List<String> orderNotes = new ArrayList<>();
             for (int k = 0; k < report.getOBRCommentCount(i); k++) {
                 orderNotes.add(comment(report.getOBRComment(i, k)));
             }
             boolean hasResult = false;
+            boolean correctedResult = false;
             for (int j = 0; j < report.getOBXCount(i); j++) {
                 String status = StringUtils.trimToEmpty(
                         StringUtils.defaultIfBlank(report.getOBXResultStatus(i, j), report.getOrderStatus()));
@@ -170,13 +179,15 @@ public final class OlisLaboratoryCopy {
                 for (int k = 0; k < report.getOBXCommentCount(i, j); k++) {
                     resultNotes.add(comment(report.getOBXComment(i, j, k)));
                 }
-                statesCorrection |= isCorrection;
+                correctedResult |= isCorrection;
                 hasResult = true;
                 Result result = new Result(value(report.getOBXResult(i, j)), plain(report.getOBXUnits(i, j)),
                         plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection, orderNotes, resultNotes);
                 results.computeIfAbsent(name, key -> new ArrayList<>())
                         .add(new Reading(observed.toInstant(), time.length() == 10, result));
             }
+            if (correctedRequest && !correctedResult) return Map.of();
+            statesCorrection |= correctedResult;
             if (!hasResult && !orderNotes.isEmpty()) {
                 return Map.of(); // No observation to compare these order comments against.
             }

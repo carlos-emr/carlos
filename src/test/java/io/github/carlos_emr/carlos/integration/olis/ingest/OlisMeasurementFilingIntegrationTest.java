@@ -754,6 +754,27 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"final, DUPLICATE_SKIPPED", "cancelled, INGESTED", "corrected, INGESTED"})
+    void shouldKeepAnOlisOrderChange_whenItsFinalObservationMatchesTheDirectReport(
+            String requestStatus, OlisIngestionResult.Status expected) {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304",
+                "OBX|1|NM|4548-4^FAKE 4548-4|1|9.1|mmol/L|||||F");
+        // The report and observation remain final. Only the ServiceRequest extension changes.
+        String bundle = copyWithFinalRequest("final", "2025-03-05T08:00:00-05:00")
+                .replace("\"code\": \"final\"", "\"code\": \"" + requestStatus + "\"");
+
+        var imported = importCopy(patient, bundle);
+
+        assertThat(imported.status()).isEqualTo(expected);
+        if (expected == OlisIngestionResult.Status.DUPLICATE_SKIPPED) {
+            assertThat(imported.labNumber()).isEqualTo(own);
+        } else {
+            assertThat(imported.labNumber()).isNotEqualTo(own);
+            assertThat(inbox(imported.labNumber())).contains("999998:N");
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             "true; 20250304; F; 5.40; 5.41; ;",
             "true; 20250304; F; mmol/L; mg/dL; ;",
