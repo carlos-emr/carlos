@@ -382,7 +382,9 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         ownSource.setQuantity(quantity);
         ownSource.setUnitName(unit);
         ownSource.setRepeat(2);
-        ownSource.setSpecial("SOURCE DRUG\nTake as directed\nPharmacy: dispense weekly\nQty:" + quantity + " " + unit + " Repeats:2");
+        String directions = "Take as directed\nPharmacy: dispense weekly";
+        String original = "SOURCE DRUG\n" + directions + "\nQty:" + quantity + " " + unit + " Repeats:2";
+        ownSource.setSpecial(original);
         try (var _ = stagingData(ownSource)) {
             if ("represcribe2".equals(method)) {
                 action.represcribe2();
@@ -396,12 +398,15 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
-        assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
-        assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
-        // The legacy full-text editor owns the footer. The staged card rebuilds it on save.
-        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("represcribe".equals(method)
-                ? ownSource.getSpecial() : "Take as directed\nPharmacy: dispense weekly");
-        assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
+        // The legacy form also renders the staged card. Saving it rebuilds the heading and footer.
+        var staged = bean.getStashItem(0);
+        assertThat(staged.getRecordedQuantity()).isEqualTo(quantity);
+        assertThat(staged.getRecordedUnitName()).isEqualTo(unit);
+        assertThat(staged.getRecordedRepeat()).isEqualTo(2);
+        assertThat(staged.getDispenseQuantityText()).isEqualTo(quantity + " " + unit);
+        assertThat(staged.getSpecial()).isEqualTo(directions);
+        assertThat(ownSource.getSpecial()).isEqualTo(original);
+        assertThat(staged.getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }
 
