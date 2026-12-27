@@ -551,6 +551,8 @@
         <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.CdsImportCoordinatorDao"/>
         <!-- The storage of the native forms engine needs MariaDB and the rest of the engine; its own integration tests build it there. -->
         <context:exclude-filter type="regex" expression="io\.github\.carlos_emr\.carlos\.form\.engine\..*"/>
+        <!-- ClinicalFormDao needs the engine's table ownership check. test-context-clinical-forms.xml wires both. -->
+        <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao"/>
     </context:component-scan>
 
     <!--
