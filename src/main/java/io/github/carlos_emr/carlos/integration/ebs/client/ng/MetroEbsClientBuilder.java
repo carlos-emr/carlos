@@ -286,6 +286,11 @@ final class MetroEbsClientBuilder {
         }
 
         private void sign(SOAPMessage message) throws WSSecurityException, SOAPException {
+            // HCV distinguishes missing local settings (Server) from a configured but unknown alias (Client).
+            String alias = config.getKeystoreUser();
+            if (alias == null || alias.isEmpty() || config.getUserNameTokenPassword() == null) {
+                throw securityFault("Server");
+            }
             var envelope = message.getSOAPPart().getEnvelope();
             var header = envelope.getHeader() == null ? envelope.addHeader() : envelope.getHeader();
             var ebs = header.addHeaderElement(new QName(EBS, "EBS", "ebs"));
@@ -305,7 +310,7 @@ final class MetroEbsClientBuilder {
             timestamp.setTimeToLive(600);
             timestamp.build();
             var signature = new WSSecSignature(security);
-            signature.setUserInfo(config.getKeystoreUser(), config.getKeystorePassword());
+            signature.setUserInfo(alias, config.getKeystorePassword());
             signature.setKeyIdentifierType(WSConstants.BST_DIRECT_REFERENCE);
             signature.getParts().addAll(List.of(new WSEncryptionPart("EBS", EBS, "Element"),
                     new WSEncryptionPart("IDP", IDP, "Element"),

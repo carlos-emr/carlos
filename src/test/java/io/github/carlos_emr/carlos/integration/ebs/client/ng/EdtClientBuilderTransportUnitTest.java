@@ -176,7 +176,8 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"missing-alias, Client", "missing-properties, Client", "malformed-properties, Server",
+    @CsvSource({"unknown-alias, Client", "absent-alias, Server", "empty-alias, Server", "absent-token-password, Server",
+            "missing-properties, Client", "malformed-properties, Server",
             "missing-store, Client", "malformed-store, Client", "wrong-password, Client", "encrypted-setting, Client"})
     void shouldReturnHcvFault_whenSigningConfigurationIsUnusable(String scenario, String faultCode) throws Exception {
         OnlineHCValidator validator;
@@ -186,9 +187,8 @@ class EdtClientBuilderTransportUnitTest {
             validator = new OnlineHCValidator();
         }
         var config = builder(peer.address(), false).getConfig();
-        if (scenario.equals("missing-alias")) config.setKeystoreUser("missing-fixture-alias");
         validator.getBuilder().setConfig(config);
-        validator.getBuilder().setClientKeystoreFilename(signingProperties(scenario).toUri().toString());
+        validator.getBuilder().setClientKeystoreFilename(signingProperties(scenario, config).toUri().toString());
 
         var result = validator.validate("0000000000", "ZZ");
 
@@ -204,7 +204,7 @@ class EdtClientBuilderTransportUnitTest {
         assertThat(peer.requests).isEmpty();
     }
 
-    private Path signingProperties(String scenario) throws IOException {
+    private Path signingProperties(String scenario, EdtClientBuilderConfig config) throws IOException {
         Path file = temporaryDirectory.resolve("signing.properties");
         var properties = new Properties();
         try (var input = Files.newInputStream(keys.clientProperties())) {
@@ -213,7 +213,10 @@ class EdtClientBuilderTransportUnitTest {
         String prefix = "org.apache.wss4j.crypto.merlin.keystore.";
         Path store = temporaryDirectory.resolve("synthetic.p12");
         switch (scenario) {
-            case "missing-alias" -> { return keys.clientProperties(); }
+            case "unknown-alias" -> config.setKeystoreUser("missing-fixture-alias");
+            case "absent-alias" -> config.setKeystoreUser(null);
+            case "empty-alias" -> config.setKeystoreUser("");
+            case "absent-token-password" -> config.setUserNameTokenPassword(null);
             case "missing-properties" -> { return file; }
             case "malformed-properties" -> { return Files.writeString(file, "key=\\uZZZZ"); }
             case "missing-store", "malformed-store" -> {
