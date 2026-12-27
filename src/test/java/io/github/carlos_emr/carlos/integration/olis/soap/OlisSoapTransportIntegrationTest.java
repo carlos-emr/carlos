@@ -25,6 +25,7 @@ import javax.xml.crypto.dsig.dom.DOMValidateContext;
 import java.io.ByteArrayInputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.Charset;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.time.Clock;
@@ -34,6 +35,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.HIAL_NS;
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.SOAP_11_NS;
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
@@ -49,7 +51,7 @@ class OlisSoapTransportIntegrationTest {
     private static final OlisSoapRequest QUERY = new OlisSoapRequest(
             "fixture-1", "fixture", "Test", "PRACTITIONER", "Test", "MSH|fixture");
 
-    private record Reply(int status, String content, boolean chunked) { }
+    private record Reply(int status, String content, boolean chunked, String type, Charset charset) { }
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
@@ -63,10 +65,13 @@ class OlisSoapTransportIntegrationTest {
         var certificate = store(client).getCertificate("fake-olis-alias");
         var requests = new ConcurrentLinkedQueue<Request>();
         var replies = new ConcurrentLinkedQueue<>(List.of(
-                new Reply(200, SUCCESS, false),
-                new Reply(500, FAULT, false),
-                new Reply(200, SUCCESS.replace("fixture</h:Payload>", "x".repeat(LIMIT) + "</h:Payload>"), false),
-                new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true)));
+                new Reply(200, SUCCESS.replace("MSH|fixture", "MSH|Québec"), false,
+                        "Text/Xml; charset=\"ISO-8859-1\"", ISO_8859_1),
+                new Reply(500, FAULT, false, "TEXT/XML", UTF_8),
+                new Reply(200, SUCCESS.replace("fixture</h:Payload>", "x".repeat(LIMIT) + "</h:Payload>"), false,
+                        "text/xml; charset=UTF-8", UTF_8),
+                new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true,
+                        "text/xml; charset=UTF-8", UTF_8)));
         var https = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         https.setHttpsConfigurator(requireClientCertificate(server, certificate));
         https.createContext("/OLIS", exchange -> {
@@ -76,8 +81,8 @@ class OlisSoapTransportIntegrationTest {
                         exchange.getRequestBody().readAllBytes()));
                 Reply reply = replies.remove();
                 byte[] body = ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
-                        + "<s:Body>" + reply.content() + "</s:Body></s:Envelope>").getBytes(UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "text/xml; charset=UTF-8");
+                        + "<s:Body>" + reply.content() + "</s:Body></s:Envelope>").getBytes(reply.charset());
+                exchange.getResponseHeaders().set("Content-Type", reply.type());
                 exchange.sendResponseHeaders(reply.status(), reply.chunked() ? 0 : body.length);
                 exchange.getResponseBody().write(body);
             }
@@ -94,7 +99,7 @@ class OlisSoapTransportIntegrationTest {
             var success = transport.send(QUERY, credentials);
             assertThat(success.success()).isTrue();
             assertThat(success.serverTransactionId()).isEqualTo("fixture-1");
-            assertThat(success.hl7ResponsePayload()).isEqualTo("MSH|fixture");
+            assertThat(success.hl7ResponsePayload()).isEqualTo("MSH|Québec");
             var fault = transport.send(QUERY, credentials);
             assertThat(fault.success()).isFalse();
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");

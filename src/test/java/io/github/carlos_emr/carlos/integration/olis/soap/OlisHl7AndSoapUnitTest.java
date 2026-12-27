@@ -287,6 +287,18 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
+    void shouldNormalizeOnlySoap11MediaType_whenDecodingOlisReplies() {
+        String parameters = "; charset=\"ISO-8859-1\"; profile=\"Case;Sensitive\"";
+        assertThat(MetroOlisSoapClient.responseContentType("Text/Xml" + parameters))
+                .isEqualTo("text/xml" + parameters);
+        assertThat(MetroOlisSoapClient.responseContentType("TEXT/XML")).isEqualTo("text/xml");
+        assertThat(MetroOlisSoapClient.responseContentType(null)).isNull();
+        for (String type : List.of("TEXT/XML-OTHER", "text/html", "application/soap+xml", "multipart/related")) {
+            assertThat(MetroOlisSoapClient.responseContentType(type + parameters)).isEqualTo(type + parameters);
+        }
+    }
+
+    @Test
     void shouldEnforceInboundResponseByteCapBeforeSaaj_whenStreamExceedsLimit() {
         byte[] oversized = new byte[128];
         var cache = new io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache(64, 64, null);

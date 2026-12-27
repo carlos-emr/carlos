@@ -25,7 +25,11 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.pipe.Codec;
+import com.sun.xml.ws.api.pipe.ContentType;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
@@ -42,10 +46,14 @@ import jakarta.xml.ws.soap.SOAPFaultException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
@@ -157,7 +165,9 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         if ((addresses == null || addresses.length == 0) && !"127.0.0.1".equals(endpoint.getHost())) {
             throw new IllegalArgumentException("Expected the loopback OLIS test peer");
         }
-        var container = new MetroHttpsTransport(endpoint, cap);
+        var container = new MetroHttpsTransport(endpoint, cap) {
+            @Override protected Codec codec(Codec original) { return new OlisCodec(original); }
+        };
         var service = container.create(null, SERVICE_QNAME);
         service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
         var dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
@@ -181,6 +191,33 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             } catch (SOAPException e) {
                 throw new WebServiceException(e);
             }
+        }
+    }
+
+    /** Metro's SOAP 1.1 decoder matches text/xml case-sensitively. Retain the gateway's charset. */
+    static String responseContentType(String value) {
+        if (value == null) return null;
+        int separator = value.indexOf(';');
+        String type = separator < 0 ? value : value.substring(0, separator);
+        return AsciiStrings.equalsIgnoreCase(type.trim(), "text/xml")
+                ? "text/xml" + value.substring(type.length()) : value;
+    }
+
+    private record OlisCodec(Codec delegate) implements Codec {
+        @Override public Codec copy() { return new OlisCodec(delegate.copy()); }
+        @Override public String getMimeType() { return delegate.getMimeType(); }
+        @Override public ContentType getStaticContentType(Packet packet) { return delegate.getStaticContentType(packet); }
+        @Override public ContentType encode(Packet packet, OutputStream output) throws IOException {
+            return delegate.encode(packet, output);
+        }
+        @Override public ContentType encode(Packet packet, WritableByteChannel output) {
+            return delegate.encode(packet, output);
+        }
+        @Override public void decode(InputStream input, String type, Packet packet) throws IOException {
+            delegate.decode(input, responseContentType(type), packet);
+        }
+        @Override public void decode(ReadableByteChannel input, String type, Packet packet) {
+            delegate.decode(input, responseContentType(type), packet);
         }
     }
 
