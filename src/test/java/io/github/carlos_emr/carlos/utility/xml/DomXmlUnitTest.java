@@ -57,6 +57,20 @@ class DomXmlUnitTest {
     }
 
     @Test
+    void shouldKeepDefaultNamespaceReset_whenReplacingIndentation() throws Exception {
+        var doc = parse("<r xmlns='urn:r'> \t\n&#xD;<x xmlns=''><y/></x> </r>", true);
+        assertThat(DomXml.serialize(doc, true)).isEqualTo(XML + """
+
+                <r xmlns="urn:r">
+                   <x xmlns="">
+                      <y/>
+                   </x>
+                </r>
+                """);
+        assertThat(DomXml.serialize(parse("<r xmlns=''/>", true), false)).isEqualTo(XML + "<r/>");
+    }
+
+    @Test
     void shouldIndentAroundMixedContent_whenSpacePreserveIsSet() throws Exception {
         var doc = parse("<!--a--><?input data?><r><!--first--><e>left<b/>right</e>"
                 + "<p xml:space='preserve'>  <a/> <b/>  </p><!--last--></r><?end?>", true);
@@ -87,6 +101,11 @@ class DomXmlUnitTest {
     @Test
     void shouldRefuseSerialization_whenSourceOrSurrogateIsUnsupported() throws Exception {
         var doc = parse("<r><a/>before</r>", false);
+        assertThatThrownBy(() -> DomXml.serialize(null, false)).isInstanceOf(TransformerException.class);
+        var entity = doc.createEntityReference("unresolved");
+        doc.getDocumentElement().appendChild(entity);
+        assertThatThrownBy(() -> DomXml.serialize(doc, false)).isInstanceOf(TransformerException.class);
+        doc.getDocumentElement().removeChild(entity);
         assertThatThrownBy(() -> DomXml.serialize(doc.createDocumentFragment(), false))
                 .isInstanceOf(TransformerException.class);
         assertThatThrownBy(() -> DomXml.serialize(parse("<html/>", true), false))
@@ -184,6 +203,9 @@ class DomXmlUnitTest {
     static String[][] recoveredText() {
         return new String[][]{
             {"\ud800&&", "\u2426&amp;"},
+            {"\ud800&<", "\u2426&lt;"},
+            {"\ud800&\r", "\u2426&#xD;"},
+            {"\ud800&\u2028", "\u2426&#x2028;"},
             {"A&B \ud800<", "A&amp;B \u243c"},
             {"\ud800<tag>&tail", "\u243ctag&gt;&amp;tail"},
             {"\ud800\0&", "\u2400&amp;"}
@@ -203,7 +225,7 @@ class DomXmlUnitTest {
 
     static String[][] malformedText() {
         return new String[][]{
-            {"<", "&lt;"}, {"&", "&amp;"}, {">", "&gt;"}, {"\r", "&#xD;"},
+            {"<", "&lt;"}, {"&", "&amp;"}, {"&\t\n", "&amp;\t\n"}, {">", "&gt;"}, {"\r", "&#xD;"},
             {"\001", "&#x1;"}, {"\u007f", "&#x7f;"}, {"\u0085", "&#x85;"}, {"\u2028", "&#x2028;"},
             {"\0", ""}, {"\n", "\n"}, {"\t", "\t"}, {"\"", "\""}
         };
