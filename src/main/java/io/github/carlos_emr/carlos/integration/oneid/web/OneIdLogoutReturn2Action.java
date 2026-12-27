@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -32,9 +33,10 @@ import jakarta.servlet.http.HttpServletResponse;
  * wrapped in {@code SessionCreationForbiddenRequestWrapper}, excluded from
  * {@code LogoutBroadcastFilter} and {@code CsrfGuardScriptInjectionFilter}).
  *
- * <p>Never creates a session, never writes DB state, and displays Local CARLOS Logout, Token
- * Revocation, and ONE ID Broker Logout statuses separately (noting external federated hospital
- * IdPs may retain their own session per {@code DC_GR_14}).</p>
+ * <p>Never creates a session, never writes DB state, gates on an active ONE ID profile so
+ * disabled Ontario installations return {@code 503} without querying logout-return rows, and
+ * displays Local CARLOS Logout, Token Revocation, and ONE ID Broker Logout statuses separately
+ * (noting external federated hospital IdPs may retain their own session per {@code DC_GR_14}).</p>
  *
  * @since 2026-12-05
  */
@@ -44,18 +46,28 @@ public class OneIdLogoutReturn2Action extends OneIdActionSupport {
 
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdLogoutService logoutService;
+    private final transient OneIdProfileRuntimeLoader profileLoader;
 
     /** Default Struts constructor using lazy Spring bean resolution. */
     public OneIdLogoutReturn2Action() {
-        this(new OneIdFeatureAvailability(), null);
+        this(new OneIdFeatureAvailability(), null, null);
     }
 
-    /** Constructor for deterministic unit testing. */
+    /** Constructor for deterministic unit testing without explicit profile loader. */
     public OneIdLogoutReturn2Action(
             OneIdFeatureAvailability availability,
             OneIdLogoutService logoutService) {
+        this(availability, logoutService, null);
+    }
+
+    /** Constructor for deterministic unit testing with explicit profile loader. */
+    public OneIdLogoutReturn2Action(
+            OneIdFeatureAvailability availability,
+            OneIdLogoutService logoutService,
+            OneIdProfileRuntimeLoader profileLoader) {
         this.availability = availability != null ? availability : new OneIdFeatureAvailability();
         this.logoutService = logoutService;
+        this.profileLoader = profileLoader;
     }
 
     @Override
@@ -71,7 +83,15 @@ public class OneIdLogoutReturn2Action extends OneIdActionSupport {
             return sendUnavailable(resp, availability);
         }
 
+        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        if (loader == null || loader.loadActiveProfile().isEmpty()) {
+            return sendUnavailable(resp, availability);
+        }
+
         OneIdLogoutService svc = resolveBean(logoutService, OneIdLogoutService.class);
+        if (svc == null) {
+            return sendUnavailable(resp, availability);
+        }
         OneIdLogoutService.LogoutReturnState state = svc.inspectLogoutReturn(req.getParameter("state"));
         req.setAttribute("oneIdLogoutState", state);
         return SUCCESS;

@@ -98,11 +98,16 @@ class ExpiredOneIdLoginPageIntegrationTest {
                 .bean(CdsImportMaintenanceService.class, mock(CdsImportMaintenanceService.class))
                 .bean(OneIdDeploymentTrustRoots.class, roots)
                 .bean(OneIdProfileConfigDao.class, profiles)
+                .bean("oneIdKeyring", new io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring(
+                        1, Map.of(1, new byte[]{
+                                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                                17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32})))
                 .start();
     }
 
     @AfterAll
     static void stop() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
         if (server != null) {
             server.close();
         }
@@ -154,6 +159,7 @@ class ExpiredOneIdLoginPageIntegrationTest {
     @Test
     @DisplayName("should say in the user's language that the page was open too long, beside a button that works")
     void shouldExplainWhatHappened_onTheFreshLoginPage() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
         profile.setDirectLoginEnabled(true);
         Set<String> texts = new HashSet<>();
         List<String> languages = List.of("en", "fr", "es", "pl", "pt-BR");
@@ -165,7 +171,7 @@ class ExpiredOneIdLoginPageIntegrationTest {
             assertThat(text).as(language).contains(html.getElementById("oneIdSignInBtn").text())
                     .doesNotContain("???");
             texts.add(text);
-            assertThat(html.select("form[name=oneIdLoginForm] input[name=CSRF-TOKEN]").val()).isNotBlank();
+            assertThat(html.select("form[name=oneIdLoginForm] input[name=oneIdLaunchToken]").val()).isNotBlank();
             assertThat(html.select(".is-invalid")).as("nothing typed was wrong").isEmpty();
         }
         assertThat(texts).as("one translation for each language").hasSameSizeAs(languages);
@@ -174,9 +180,11 @@ class ExpiredOneIdLoginPageIntegrationTest {
     @Test
     @DisplayName("should not mention an expired page on an ordinary login page or where the button is not offered")
     void shouldShowNoMessage_whenNoOneIdSignInExpired() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
         profile.setDirectLoginEnabled(true);
         assertThat(loginPage("somethingElse", "en").select(".login-error")).isEmpty();
         profile.setDirectLoginEnabled(false);
+        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
         Document withoutOneId = loginPage("oneIdExpired", "en");
         assertThat(withoutOneId.select(".login-error")).isEmpty();
         assertThat(withoutOneId.getElementById("oneIdSignInBtn")).isNull();

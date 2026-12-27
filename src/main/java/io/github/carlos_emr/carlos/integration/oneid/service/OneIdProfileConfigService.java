@@ -465,6 +465,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedBySecurityNo(actorSecurityNo);
         cfg.setUpdatedAt(now);
         configDao.merge(cfg);
+        invalidateLocalCaches();
 
         String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_KEY_WITHDRAWN", "SUCCESS", "KEY_WITHDRAWN",
@@ -583,6 +584,7 @@ public class OneIdProfileConfigService {
         } else {
             configDao.merge(cfg);
         }
+        invalidateLocalCaches();
 
         Map<String, String> changes = draftChanges(
                 previousDraftJson, cfg.getDraftProfileJson(), currentDraftSecrets, mergedDraftSecrets);
@@ -882,6 +884,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedBySecurityNo(actorSecurityNo);
         cfg.setUpdatedAt(now);
         configDao.merge(cfg);
+        invalidateLocalCaches();
 
         strictAuditWriter.writeStrict(
                 actorProviderNo != null ? actorProviderNo : "",
@@ -991,6 +994,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedBySecurityNo(actorSecurityNo);
         cfg.setUpdatedAt(now);
         configDao.merge(cfg);
+        invalidateLocalCaches();
 
         strictAuditWriter.writeStrict(
                 actorProviderNo != null ? actorProviderNo : "",
@@ -1040,6 +1044,11 @@ public class OneIdProfileConfigService {
             }
         });
         return changes;
+    }
+
+    private void invalidateLocalCaches() {
+        keystoreAccess.invalidateCachedMaterials();
+        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
     }
 
     private static String valueText(JsonNode value) {

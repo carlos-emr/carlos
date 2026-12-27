@@ -596,7 +596,7 @@ public class OneIdDirectLoginService {
         int remaining = Math.max(0, NativeLocalAuthBridge.MAX_PENDING_MFA_ATTEMPTS - usedAttempts);
         return new ChallengeViewState(
                 true,
-                security.getUserName(),
+                maskUserName(security.getUserName()),
                 reqs.forcedReset(),
                 reqs.mfaCode(),
                 reqs.mfaEnrollment(),
@@ -606,6 +606,17 @@ public class OneIdDirectLoginService {
                 reqs.auaRequired(),
                 remaining,
                 null);
+    }
+
+    static String maskUserName(String userName) {
+        if (userName == null || userName.isBlank()) {
+            return "";
+        }
+        String trimmed = userName.trim();
+        if (trimmed.length() <= 2) {
+            return "*".repeat(trimmed.length());
+        }
+        return trimmed.charAt(0) + "***" + trimmed.charAt(trimmed.length() - 1);
     }
 
     /**
@@ -1248,11 +1259,10 @@ public class OneIdDirectLoginService {
         boolean mfaEnrollment = mfaRequired && !mfaEnrolled && !mfaUnreadable;
         boolean pin = NativeLocalAuthBridge.requiresPin(security, remoteIp);
         boolean freshPhishingResistant = OneIdStepUpService.evaluateFreshAuthEvidence(profile, grant, now);
-        // Require local password on shared/unclassified workstations whenever neither MFA nor PIN
-        // applies unless registration explicitly attests fresh phishing-resistant auth_time+acr+amr,
-        // and always require local password proof before first-time MFA enrollment.
-        boolean localPassword = (!forcedReset && !mfaCode && !pin && !freshPhishingResistant)
-                || (!forcedReset && mfaEnrollment);
+        // Require local password during initial MFA enrollment (unless a forced reset already
+        // verifies the current password) and on shared/unclassified workstations whenever neither
+        // MFA nor PIN applies unless registration attests fresh phishing-resistant auth evidence.
+        boolean localPassword = !forcedReset && (mfaEnrollment || (!mfaCode && !pin && !freshPhishingResistant));
         boolean auaRequired = auaRequiredSupplier.getAsBoolean();
         return new ProofRequirements(
                 forcedReset, mfaCode, mfaEnrollment, mfaUnreadable, pin, localPassword, auaRequired);
@@ -1266,6 +1276,21 @@ public class OneIdDirectLoginService {
         }
         String secret = readMfaSecretFailClosed(security);
         return secret == null || secret.isBlank();
+    }
+
+    /**
+     * Verifies a {@code PENDING_UAO} Direct ONE ID grant held in the pre-auth session before
+     * rendering or processing {@code /oneId/uaoSelect}, enforcing {@code FLOW_MODE_DIRECT},
+     * {@code GRANT_STATUS_PENDING_UAO}, active mode/profile generations, expiry, and live
+     * account link + security epoch generations.
+     *
+     * @param request HttpServletRequest current pre-auth request
+     * @param config  OneIdProfileConfig active deployment config
+     * @return Optional&lt;OneIdBrowserGrant&gt; verified pending-UAO direct grant, or empty
+     */
+    public Optional<OneIdBrowserGrant> verifyPendingUaoGrant(
+            HttpServletRequest request, OneIdProfileConfig config) {
+        return findGrantAwaitingOrganisation(request, config);
     }
 
     private String readMfaSecretFailClosed(Security security) {
@@ -1288,7 +1313,28 @@ public class OneIdDirectLoginService {
      */
     public Optional<OneIdBrowserGrant> findGrantAwaitingOrganisation(
             HttpServletRequest request, OneIdProfileConfig config) {
-        return resolveGrantAwaitingOrganisation(request, config).map(PendingGrantContext::grant);
+        if (request == null || config == null || !config.isDirectLoginEnabled()) {
+            return Optional.empty();
+        }
+        Optional<OneIdBrowserGrant> grantOpt = resolveGrantAwaitingOrganisation(request, config)
+                .map(PendingGrantContext::grant);
+        if (grantOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        OneIdBrowserGrant grant = grantOpt.get();
+        Optional<OneIdAccountLink> linkOpt = accountLinkDao.findByDeploymentAndSecurityNo(
+                config.getDeploymentId(), grant.getSecurityNo());
+        if (linkOpt.isEmpty()
+                || !Objects.equals(linkOpt.get().getExpectedProviderNo(), grant.getExpectedProviderNo())
+                || linkOpt.get().getLinkGeneration() != grant.getLinkGeneration()) {
+            return Optional.empty();
+        }
+        OneIdSecurityEpoch epoch = securityEpochDao.findBySecurityNo(grant.getSecurityNo()).orElse(null);
+        long liveAccountGen = epoch != null ? epoch.getAccountGeneration() : 1L;
+        if (liveAccountGen != grant.getAccountGeneration()) {
+            return Optional.empty();
+        }
+        return Optional.of(grant);
     }
 
     private Optional<PendingGrantContext> resolveGrantAwaitingOrganisation(

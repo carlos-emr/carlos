@@ -162,4 +162,23 @@ class OneIdBackchannelLogout2ActionUnitTest {
         assertThat(OneIdBackchannelLogout2Action.parseLogoutTokenFromFormBody(
                 "barekey&other=val".getBytes(StandardCharsets.UTF_8))).isNull();
     }
+
+    @Test
+    @DisplayName("should return 429 with Retry-After header and rate_limited error JSON when throttled")
+    void shouldReturnTooManyRequests_whenRateLimited() throws Exception {
+        OneIdFeatureAvailability availability = new OneIdFeatureAvailability(() -> "ON");
+        OneIdLogoutService service = mock(OneIdLogoutService.class);
+        when(service.handleBackchannelLogout(eq("tok"), any()))
+                .thenReturn(new OneIdLogoutService.BackchannelLogoutOutcome(429, "rate_limited"));
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        req.setParameter("logout_token", "tok");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        newAction(availability, service, req, resp).execute();
+
+        assertThat(resp.getStatus()).isEqualTo(429);
+        assertThat(resp.getHeader("Retry-After")).isEqualTo("60");
+        assertThat(resp.getContentAsString()).isEqualTo("{\"error\":\"rate_limited\"}");
+    }
 }

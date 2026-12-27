@@ -22,13 +22,17 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.protocol;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
@@ -39,6 +43,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.Key;
 import java.security.KeyStore;
@@ -51,10 +56,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Loads server-owned PKCS#12 keystores strictly within {@link OneIdDeploymentTrustRoots#getKeystoreDir()},
@@ -70,9 +79,44 @@ public class OneIdKeystoreAccess {
     public static final int MIN_RSA_KEY_BITS = 2048;
 
     private static final Logger logger = MiscUtils.getLogger();
+    private static final Duration PUBLIC_JWKS_CACHE_TTL = Duration.ofSeconds(20);
+    private static final Duration KEYSTORE_MATERIAL_CACHE_TTL = Duration.ofMinutes(5);
+    private static final String PUBLIC_JWKS_CACHE_KEY = "active";
 
     private final OneIdDeploymentTrustRoots trustRoots;
     private final Clock clock;
+
+    private record KeystoreMaterialCacheKey(
+            String deploymentId,
+            long profileGeneration,
+            String keystorePath,
+            long fileLastModifiedMillis,
+            long fileSize,
+            String selector) {
+    }
+
+    private record CachedPublicJwksSnapshot(
+            boolean published,
+            String jwksJson,
+            String keystorePath,
+            long fileLastModifiedMillis,
+            long fileSize) {
+    }
+
+    private final Cache<String, CachedPublicJwksSnapshot> publicJwksCache = Caffeine.newBuilder()
+            .expireAfterWrite(PUBLIC_JWKS_CACHE_TTL)
+            .maximumSize(4)
+            .build();
+
+    private final Cache<KeystoreMaterialCacheKey, Map<String, RSAPrivateKey>> decryptionKeyCache = Caffeine.newBuilder()
+            .expireAfterWrite(KEYSTORE_MATERIAL_CACHE_TTL)
+            .maximumSize(16)
+            .build();
+
+    private final Cache<KeystoreMaterialCacheKey, SSLContext> mtlsSslContextCache = Caffeine.newBuilder()
+            .expireAfterWrite(KEYSTORE_MATERIAL_CACHE_TTL)
+            .maximumSize(16)
+            .build();
 
     /**
      * Constructs keystore access bound to server trust roots and an injectable clock.
@@ -157,6 +201,148 @@ public class OneIdKeystoreAccess {
             }
         }
         return keys;
+    }
+
+    /**
+     * Evicts all locally cached public JWKS snapshots, decryption keys, and mTLS {@link SSLContext}
+     * instances (called upon admin profile save, activation, mode update, or keystore install).
+     */
+    public void invalidateCachedMaterials() {
+        publicJwksCache.invalidateAll();
+        decryptionKeyCache.invalidateAll();
+        mtlsSslContextCache.invalidateAll();
+    }
+
+    /**
+     * Returns the cached serialized public client JWKS JSON for {@code GET/HEAD /oneId/jwks}
+     * without hitting the database or PKCS#12 keystore on warm cache hits, while refreshing
+     * automatically after {@link #PUBLIC_JWKS_CACHE_TTL}, on file mtime/size change, or on explicit
+     * invalidation.
+     *
+     * @param loader OneIdProfileRuntimeLoader active profile loader
+     * @return Optional&lt;String&gt; serialized JWK Set JSON when active and publishing is enabled
+     */
+    public Optional<String> getOrLoadPublishedJwksJson(OneIdProfileRuntimeLoader loader) {
+        CachedPublicJwksSnapshot cached = publicJwksCache.getIfPresent(PUBLIC_JWKS_CACHE_KEY);
+        if (cached != null && isFileMetadataUnchanged(cached.keystorePath(), cached.fileLastModifiedMillis(), cached.fileSize())) {
+            return cached.published() ? Optional.of(cached.jwksJson()) : Optional.empty();
+        }
+        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
+        if (loadedOpt.isEmpty() || !loadedOpt.get().profile().isPublishClientJwks()) {
+            publicJwksCache.put(PUBLIC_JWKS_CACHE_KEY, new CachedPublicJwksSnapshot(false, "", null, -1L, -1L));
+            return Optional.empty();
+        }
+        OneIdRegistrationProfile profile = loadedOpt.get().profile();
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets = loader.decryptSecrets(loadedOpt.get().config());
+        char[] ksPass = secrets.signingKeystorePassword() != null
+                ? secrets.signingKeystorePassword().toCharArray() : new char[0];
+        try {
+            long[] meta = readFileMetadata(profile.getSigningKeystorePath());
+            KeyStore ks = loadPkcs12(profile.getSigningKeystorePath(), ksPass);
+            JWKSet publicJwks = buildPublicSigningJwkSet(
+                    ks, profile.getActiveSigningKeyAlias(), profile.getPreviousPublicKeyAliases());
+            String body = publicJwks.toString(true);
+            publicJwksCache.put(PUBLIC_JWKS_CACHE_KEY,
+                    new CachedPublicJwksSnapshot(true, body, profile.getSigningKeystorePath(), meta[0], meta[1]));
+            return Optional.of(body);
+        } finally {
+            Arrays.fill(ksPass, '\0');
+        }
+    }
+
+    /**
+     * Loads and caches optional JWE decryption RSA private keys keyed by deployment, profile
+     * generation, keystore path, file mtime, file size, and active/overlap aliases so in-place
+     * keystore overwrites never serve stale key material.
+     *
+     * @param deploymentId      String deployment identifier
+     * @param profileGeneration long active profile generation
+     * @param profile           OneIdRegistrationProfile active profile
+     * @param secretsSupplier   Supplier&lt;ProfileSecrets&gt; lazy decrypted profile secrets
+     * @return Map&lt;String, RSAPrivateKey&gt; immutable map of alias to decryption key
+     */
+    public Map<String, RSAPrivateKey> loadCachedDecryptionKeys(
+            String deploymentId,
+            long profileGeneration,
+            OneIdRegistrationProfile profile,
+            Supplier<OneIdProfileRuntimeLoader.ProfileSecrets> secretsSupplier) {
+        if (profile.getJweMode() != OneIdJweMode.REQUIRED) {
+            return Map.of();
+        }
+        String path = profile.getDecryptionKeystorePath();
+        long[] meta = readFileMetadata(path);
+        String selector = String.valueOf(profile.getActiveDecryptionKeyAlias()) + "|"
+                + String.join(",", profile.getPreviousDecryptionKeyAliases());
+        KeystoreMaterialCacheKey cacheKey = new KeystoreMaterialCacheKey(
+                deploymentId, profileGeneration, path, meta[0], meta[1], selector);
+        return decryptionKeyCache.get(cacheKey, k -> {
+            OneIdProfileRuntimeLoader.ProfileSecrets secrets = secretsSupplier.get();
+            char[] ksPass = secrets.decryptionKeystorePassword() != null
+                    ? secrets.decryptionKeystorePassword().toCharArray() : new char[0];
+            char[] keyPass = secrets.decryptionKeyPassword() != null
+                    ? secrets.decryptionKeyPassword().toCharArray() : Arrays.copyOf(ksPass, ksPass.length);
+            try {
+                return Collections.unmodifiableMap(loadDecryptionKeys(profile, ksPass, keyPass));
+            } finally {
+                Arrays.fill(ksPass, '\0');
+                Arrays.fill(keyPass, '\0');
+            }
+        });
+    }
+
+    /**
+     * Loads and caches an optional OIDC mTLS {@link SSLContext} keyed by deployment, profile
+     * generation, keystore path, file mtime, file size, and alias.
+     *
+     * @param deploymentId      String deployment identifier
+     * @param profileGeneration long active profile generation
+     * @param profile           OneIdRegistrationProfile active profile
+     * @param secretsSupplier   Supplier&lt;ProfileSecrets&gt; lazy decrypted profile secrets
+     * @return SSLContext cached mTLS context, or {@code null} when OIDC mTLS is disabled
+     */
+    public SSLContext loadCachedOidcMtls(
+            String deploymentId,
+            long profileGeneration,
+            OneIdRegistrationProfile profile,
+            Supplier<OneIdProfileRuntimeLoader.ProfileSecrets> secretsSupplier) {
+        if (!profile.isOidcMtlsEnabled()) {
+            return null;
+        }
+        String path = profile.getOidcMtlsKeystorePath();
+        long[] meta = readFileMetadata(path);
+        KeystoreMaterialCacheKey cacheKey = new KeystoreMaterialCacheKey(
+                deploymentId, profileGeneration, path, meta[0], meta[1], String.valueOf(profile.getOidcMtlsKeyAlias()));
+        return mtlsSslContextCache.get(cacheKey, k -> {
+            OneIdProfileRuntimeLoader.ProfileSecrets secrets = secretsSupplier.get();
+            char[] ksPass = secrets.oidcMtlsKeystorePassword() != null
+                    ? secrets.oidcMtlsKeystorePassword().toCharArray() : new char[0];
+            try {
+                return buildMtlsSslContext(path, ksPass, profile.getOidcMtlsKeyAlias(), null);
+            } finally {
+                Arrays.fill(ksPass, '\0');
+            }
+        });
+    }
+
+    private long[] readFileMetadata(String keystorePath) {
+        if (keystorePath == null || keystorePath.isBlank()) {
+            return new long[]{-1L, -1L};
+        }
+        try {
+            File validated = trustRoots.resolveValidatedKeystoreFile(keystorePath);
+            Path path = validated.toPath();
+            return new long[]{Files.getLastModifiedTime(path).toMillis(), Files.size(path)};
+        } catch (IOException | RuntimeException e) {
+            return new long[]{-1L, -1L};
+        }
+    }
+
+    private boolean isFileMetadataUnchanged(String keystorePath, long expectedMtime, long expectedSize) {
+        if (keystorePath == null) {
+            return true;
+        }
+        long[] current = readFileMetadata(keystorePath);
+        return current[0] == expectedMtime && current[1] == expectedSize;
     }
 
     /**

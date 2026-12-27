@@ -151,6 +151,13 @@ class OneIdUaoSelect2ActionUnitTest {
         OneIdBrowserGrant grant = grant(STEP_UP_HANDLE, OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
         scenario.request.getSession(true).setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
         when(grantDao.findByGrantHandleSha256(grant.getGrantHandleSha256())).thenReturn(Optional.of(grant));
+        when(stepUpService.verifyPendingUaoGrant(scenario.request, config, profile)).thenAnswer(inv -> {
+            Instant now = Instant.now();
+            boolean insideLimits = (grant.getIdleExpiresAt() == null || now.isBefore(grant.getIdleExpiresAt()))
+                    && (grant.getAbsoluteExpiresAt() == null || now.isBefore(grant.getAbsoluteExpiresAt()))
+                    && (grant.getBrokerExpiresAt() == null || now.isBefore(grant.getBrokerExpiresAt()));
+            return insideLimits ? Optional.of(grant) : Optional.empty();
+        });
         return grant;
     }
 
@@ -550,10 +557,12 @@ class OneIdUaoSelect2ActionUnitTest {
 
     /** A ONE ID sign-in whose local proof is done, found through the handle in the session. */
     private OneIdBrowserGrant pendingDirectGrant(OneIdActionScenario scenario) {
+        config.setDirectLoginEnabled(true);
         OneIdBrowserGrant grant = grant(DIRECT_HANDLE, "PENDING_UAO");
         grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
         grant.setProfileGeneration(config.getProfileGeneration());
         grant.setModeGeneration(config.getDirectModeGeneration());
+        grant.setAccountGeneration(1L);
         grant.setCreatedAt(Instant.now().minusSeconds(60));
         grant.setBrokerExpiresAt(Instant.now().plusSeconds(3600));
         scenario.request.getSession(true)
@@ -564,8 +573,15 @@ class OneIdUaoSelect2ActionUnitTest {
 
     /** The service that decides which pending sign-in may go on, over the mocked grants of this test. */
     private OneIdDirectLoginService realDirectLoginService() {
+        OneIdAccountLinkDao linkDao = mock(OneIdAccountLinkDao.class);
+        io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink link =
+                new io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink();
+        link.setExpectedProviderNo(OneIdActionScenario.PROVIDER_NO);
+        link.setLinkGeneration(0L);
+        when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), OneIdActionScenario.SECURITY_NO))
+                .thenReturn(Optional.of(link));
         return new OneIdDirectLoginService(
-                mock(OneIdAccountLinkDao.class), mock(OneIdSecurityEpochDao.class), grantDao,
+                linkDao, mock(OneIdSecurityEpochDao.class), grantDao,
                 mock(OneIdTokenCleanupQueueDao.class), mock(OneIdTokenCleanupService.class), uaoService,
                 new OneIdRateLimiter(), mock(OneIdSecurityAuditService.class), mock(SecurityDao.class),
                 mock(ProviderDao.class), mock(SecUserRoleDao.class), mock(SecurityManager.class),

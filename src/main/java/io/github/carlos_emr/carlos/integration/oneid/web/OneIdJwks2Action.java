@@ -22,18 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import com.nimbusds.jose.jwk.JWKSet;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
-import java.util.Arrays;
 import java.util.Optional;
 
 /**
@@ -41,8 +38,10 @@ import java.util.Optional;
  * {@code carlosBasicStack} in {@code struts-integration.xml}), publishing strictly public RSA
  * signing keys ONLY when Ontario, profile is {@code ACTIVE}, and {@code publishClientJwks == true}.
  *
- * <p>Never exposes private key parameters, never allocates an {@code HttpSession}, and responds
- * with controlled off-state status ({@code 404} non-ON / {@code 503} ON) when disabled.</p>
+ * <p>Never exposes private key parameters, never allocates an {@code HttpSession}, enforces
+ * per-IP rate limiting before DB/keystore access, serves cached serialized JWKS via the Spring
+ * singleton {@link OneIdKeystoreAccess}, and responds with controlled off-state status
+ * ({@code 404} non-ON / {@code 503} ON) when disabled.</p>
  *
  * @since 2026-12-05
  */
@@ -53,21 +52,31 @@ public final class OneIdJwks2Action extends OneIdActionSupport {
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdProfileRuntimeLoader profileLoader;
     private final transient OneIdKeystoreAccess keystoreAccess;
+    private final transient OneIdRateLimiter rateLimiter;
 
     /**
      * Default Struts constructor using lazy Spring resolution.
      */
     public OneIdJwks2Action() {
-        this(null, null, null);
+        this(null, null, null, null);
     }
 
     OneIdJwks2Action(
             OneIdFeatureAvailability availability,
             OneIdProfileRuntimeLoader profileLoader,
             OneIdKeystoreAccess keystoreAccess) {
+        this(availability, profileLoader, keystoreAccess, new OneIdRateLimiter());
+    }
+
+    OneIdJwks2Action(
+            OneIdFeatureAvailability availability,
+            OneIdProfileRuntimeLoader profileLoader,
+            OneIdKeystoreAccess keystoreAccess,
+            OneIdRateLimiter rateLimiter) {
         this.availability = availability;
         this.profileLoader = profileLoader;
         this.keystoreAccess = keystoreAccess;
+        this.rateLimiter = rateLimiter;
     }
 
     // FindSecBugs XSS_SERVLET: response writes application/jwk-set+json serialized by Nimbus JWKSet.toString(true), never HTML.
@@ -87,28 +96,24 @@ public final class OneIdJwks2Action extends OneIdActionSupport {
             return sendUnavailable(resp, avail);
         }
 
+        OneIdRateLimiter limiter = resolveBean(rateLimiter, OneIdRateLimiter.class);
+        if (limiter != null && !limiter.tryAcquirePerMinute(
+                "jwks", OneIdRateLimiter.hashRateLimitIp(resolveClientIp(req)), OneIdRateLimiter.JWKS_PER_IP_PER_MINUTE)) {
+            return sendTooManyRequests(resp);
+        }
+
         OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
-        if (loadedOpt.isEmpty() || !loadedOpt.get().profile().isPublishClientJwks()) {
+        OneIdKeystoreAccess ksAccess = resolveBean(keystoreAccess, OneIdKeystoreAccess.class);
+        if (loader == null || ksAccess == null) {
             return sendUnavailable(resp, avail);
         }
 
-        OneIdRegistrationProfile profile = loadedOpt.get().profile();
-        OneIdProfileRuntimeLoader.ProfileSecrets secrets = loader.decryptSecrets(loadedOpt.get().config());
-        char[] ksPass = secrets.signingKeystorePassword() != null
-                ? secrets.signingKeystorePassword().toCharArray() : new char[0];
-
-        OneIdKeystoreAccess ksAccess = resolveBean(keystoreAccess, OneIdKeystoreAccess.class);
-        KeyStore ks;
-        try {
-            ks = ksAccess.loadPkcs12(profile.getSigningKeystorePath(), ksPass);
-        } finally {
-            Arrays.fill(ksPass, '\0');
+        Optional<String> bodyOpt = ksAccess.getOrLoadPublishedJwksJson(loader);
+        if (bodyOpt.isEmpty()) {
+            return sendUnavailable(resp, avail);
         }
-        JWKSet publicJwks = ksAccess.buildPublicSigningJwkSet(
-                ks, profile.getActiveSigningKeyAlias(), profile.getPreviousPublicKeyAliases());
 
-        String body = publicJwks.toString(true);
+        String body = bodyOpt.get();
         resp.setStatus(HttpServletResponse.SC_OK);
         resp.setContentType("application/jwk-set+json; charset=UTF-8");
         resp.setHeader("Cache-Control", "public, max-age=300");

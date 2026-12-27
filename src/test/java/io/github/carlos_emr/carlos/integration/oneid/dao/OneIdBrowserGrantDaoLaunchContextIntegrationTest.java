@@ -240,6 +240,38 @@ class OneIdBrowserGrantDaoLaunchContextIntegrationTest extends CarlosTestBase {
         assertThat(grantDao.find(id).getStatus()).isEqualTo("REVOKED");
     }
 
+    @Test
+    @Tag("read")
+    @DisplayName("should return active and pending grants when looking up by broker sid or identity for backchannel logout")
+    void shouldReturnActiveAndPendingGrants_whenFindingByBrokerSidOrIdentity() {
+        byte[] sid = "synthetic-broker-sid".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] issuer = "https://issuer.example.invalid".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] subject = "synthetic-subject".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        OneIdBrowserGrant active = OneIdBrowserGrantFixture.newGrant("ACTIVE", 10, NOW);
+        active.setBrokerSidExact(sid);
+        OneIdBrowserGrant pendingUao = OneIdBrowserGrantFixture.newGrant("PENDING_UAO", 11, NOW);
+        pendingUao.setBrokerSidExact(sid);
+        OneIdBrowserGrant pendingLocal = OneIdBrowserGrantFixture.newGrant("PENDING_LOCAL_PROOF", 12, NOW);
+        pendingLocal.setBrokerSidExact(sid);
+        OneIdBrowserGrant revoked = OneIdBrowserGrantFixture.newGrant("REVOKED", 13, NOW);
+        revoked.setBrokerSidExact(sid);
+
+        grantDao.persist(active);
+        grantDao.persist(pendingUao);
+        grantDao.persist(pendingLocal);
+        grantDao.persist(revoked);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(grantDao.findActiveByBrokerSid(DEPLOYMENT, sid))
+                .extracting(OneIdBrowserGrant::getStatus)
+                .containsExactlyInAnyOrder("ACTIVE", "PENDING_UAO", "PENDING_LOCAL_PROOF");
+        assertThat(grantDao.findActiveByIdentity(DEPLOYMENT, issuer, subject))
+                .extracting(OneIdBrowserGrant::getStatus)
+                .containsExactlyInAnyOrder("ACTIVE", "PENDING_UAO", "PENDING_LOCAL_PROOF");
+    }
+
     private void assertCleared(String status, ToIntFunction<Long> statement) {
         Long id = persistGrant(status);
 

@@ -88,6 +88,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -323,14 +324,23 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
         when(profileLoader.decryptSecrets(cfg)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
 
-        // Disabled by default -> 404.
-        assertThat(logoutService.handleBackchannelLogout("jwt-logout", "127.0.0.1").httpStatus()).isEqualTo(404);
+        String validLogoutJws = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + ".e30.c2ln";
 
-        // Enabled -> validates logout_token and revokes active grant matching broker_sid.
+        // Disabled by default -> 404.
+        assertThat(logoutService.handleBackchannelLogout(validLogoutJws, "127.0.0.1").httpStatus()).isEqualTo(404);
+
+        // Enabled -> malformed token is rejected before touching keystore/decryptSecrets.
         profile.setInboundBackchannelLogoutEnabled(true);
+        assertThat(logoutService.handleBackchannelLogout("not-a-jwt", "127.0.0.1").httpStatus()).isEqualTo(400);
+        verify(profileLoader, never()).decryptSecrets(any());
+
+        // Valid compact JWS -> validates logout_token and revokes active grant matching broker_sid.
         byte[] sid = OneIdExactBytes.toUtf8Bytes("broker-sid-77");
         byte[] iss = OneIdExactBytes.toUtf8Bytes(profile.getIssuer());
-        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq("jwt-logout"), any(), any()))
+        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq(validLogoutJws), any(), any()))
                 .thenReturn(new OneIdVerifiedLogoutToken(iss, null, sid, "jti-bcl-1", NOW, NOW.plusSeconds(300)));
 
         OneIdBrowserGrant active = new OneIdBrowserGrant();
@@ -340,7 +350,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         active.setEncryptedAccessToken("{ONEID1}secret");
         when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of(active));
 
-        OneIdLogoutService.BackchannelLogoutOutcome ok = logoutService.handleBackchannelLogout("jwt-logout", "127.0.0.1");
+        OneIdLogoutService.BackchannelLogoutOutcome ok = logoutService.handleBackchannelLogout(validLogoutJws, "127.0.0.1");
         assertThat(ok.httpStatus()).isEqualTo(200);
         assertThat(active.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
         assertThat(active.getEncryptedAccessToken()).isNull();
@@ -1149,10 +1159,13 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
         when(profileLoader.decryptSecrets(cfg)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
 
+        String structuralLogoutJwt = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}".getBytes(StandardCharsets.UTF_8))
+                + ".e30.c2ln";
         byte[] sid = OneIdExactBytes.toUtf8Bytes("broker-sid-only");
         byte[] sub = OneIdExactBytes.toUtf8Bytes("broker-sub-both");
         byte[] iss = OneIdExactBytes.toUtf8Bytes(profile.getIssuer());
-        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq("jwt-both"), any(), any()))
+        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq(structuralLogoutJwt), any(), any()))
                 .thenReturn(new OneIdVerifiedLogoutToken(iss, sub, sid, "jti-both", NOW, NOW.plusSeconds(300)));
 
         OneIdBrowserGrant active = new OneIdBrowserGrant();
@@ -1161,10 +1174,10 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         active.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
         when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of(active));
 
-        assertThat(logoutService.handleBackchannelLogout("jwt-both", "127.0.0.1").httpStatus()).isEqualTo(200);
+        assertThat(logoutService.handleBackchannelLogout(structuralLogoutJwt, "127.0.0.1").httpStatus()).isEqualTo(200);
 
         InOrder order = inOrder(tokenValidator, txManager, grantDao);
-        order.verify(tokenValidator).validateLogoutToken(eq(profile), eq(1L), eq("jwt-both"), any(), any());
+        order.verify(tokenValidator).validateLogoutToken(eq(profile), eq(1L), eq(structuralLogoutJwt), any(), any());
         order.verify(txManager).getTransaction(any());
         order.verify(grantDao).findActiveByBrokerSid(cfg.getDeploymentId(), sid);
         verify(grantDao, never()).findActiveByIdentity(any(), any(), any());

@@ -317,6 +317,23 @@ public class OneIdAuthorizationFlowService {
         if (flowType == null || !VALID_FLOW_TYPES.contains(flowType)) {
             return new LaunchOutcome(false, null, "UNSUPPORTED_FLOW_TYPE", null);
         }
+        if (profileLoader.getAvailability() != null && !profileLoader.getAvailability().isOntarioBillingRegion()) {
+            return new LaunchOutcome(false, null, "ONEID_UNAVAILABLE", null);
+        }
+        String clientIpRateKey = OneIdRateLimiter.hashRateLimitIp(remoteIp);
+        if (!rateLimiter.tryAcquireLaunch(clientIpRateKey, intendedSecurityNo)) {
+            String ref = OneIdSecurityAuditService.newSupportRef();
+            if (rateLimiter.tryAcquireAuditLogSlot("launch_rate_limit", clientIpRateKey)) {
+                String deployId = profileLoader.getTrustRoots() != null
+                        ? profileLoader.getTrustRoots().getDeploymentId() : null;
+                if (deployId != null) {
+                    ref = auditService.record(deployId, "ONEID_LAUNCH_RATE_LIMITED", "DENIED",
+                            "RATE_LIMITED", intendedSecurityNo, intendedSecurityNo, null, remoteIp, null,
+                            "launch rate limit exceeded");
+                }
+            }
+            return new LaunchOutcome(false, null, "RATE_LIMITED", ref);
+        }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
             return new LaunchOutcome(false, null, "ONEID_UNAVAILABLE", null);
@@ -334,14 +351,6 @@ public class OneIdAuthorizationFlowService {
         }
         if (FLOW_LINK.equals(flowType) && !config.isDirectLoginEnabled() && !config.isStepUpEnabled()) {
             return new LaunchOutcome(false, null, "IDENTITY_FLOWS_DISABLED", null);
-        }
-
-        String clientIpSha = OneIdSecurityAuditService.hashClientIp(remoteIp);
-        if (!rateLimiter.tryAcquireLaunch(clientIpSha, intendedSecurityNo)) {
-            String ref = auditService.record(deploymentId, "ONEID_LAUNCH_RATE_LIMITED", "DENIED",
-                    "RATE_LIMITED", intendedSecurityNo, intendedSecurityNo, null, remoteIp, null,
-                    "launch rate limit exceeded");
-            return new LaunchOutcome(false, null, "RATE_LIMITED", ref);
         }
 
         // With the gateway on, CARLOS settles the organisation before the user leaves for ONE ID
@@ -426,6 +435,7 @@ public class OneIdAuthorizationFlowService {
         attempt.setStatus(STATUS_LAUNCHED);
         attempt.setCorrelationCookieSha256(corrSha);
         attempt.setStateSha256(stateSha);
+        String clientIpSha = OneIdSecurityAuditService.hashClientIp(remoteIp);
         attempt.setClientIpSha256(clientIpSha != null ? clientIpSha : OneIdTokenValidator.sha256Hex(new byte[0]));
         attempt.setIntendedSecurityNo(intendedSecurityNo);
         attempt.setIntendedProviderNo(intendedProviderNo);
@@ -526,6 +536,15 @@ public class OneIdAuthorizationFlowService {
      */
     public CallbackOutcome handleCallback(
             HttpServletRequest request, HttpServletResponse response, String remoteIp) {
+        if (profileLoader.getAvailability() != null && !profileLoader.getAvailability().isOntarioBillingRegion()) {
+            return failureOutcome(request, null, null, "ONEID_UNAVAILABLE", remoteIp, "inactive profile");
+        }
+        String ipRateKey = OneIdRateLimiter.hashRateLimitIp(remoteIp);
+        if (!rateLimiter.tryAcquireCallback(ipRateKey)) {
+            String deployId = profileLoader.getTrustRoots() != null
+                    ? profileLoader.getTrustRoots().getDeploymentId() : null;
+            return failureOutcome(request, deployId, null, "RATE_LIMITED", remoteIp, "callback rate limit");
+        }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
             return failureOutcome(request, null, null, "ONEID_UNAVAILABLE", remoteIp, "inactive profile");
@@ -533,10 +552,6 @@ public class OneIdAuthorizationFlowService {
         OneIdProfileConfig config = loadedOpt.get().config();
         OneIdRegistrationProfile profile = loadedOpt.get().profile();
         String deploymentId = config.getDeploymentIdAsString();
-
-        if (!rateLimiter.tryAcquireCallback(OneIdSecurityAuditService.hashClientIp(remoteIp))) {
-            return failureOutcome(request, deploymentId, null, "RATE_LIMITED", remoteIp, "callback rate limit");
-        }
 
         // Reject duplicate security cookie names (JSESSIONID / CARLOS_ONEID_CORR_* / ASSURANCE_*).
         if (OneIdCorrelationCookie.hasDuplicateSecurityCookies(request)) {
@@ -672,6 +687,16 @@ public class OneIdAuthorizationFlowService {
             HttpServletResponse response,
             String continuationToken,
             String remoteIp) {
+        if (profileLoader.getAvailability() != null && !profileLoader.getAvailability().isOntarioBillingRegion()) {
+            return failureOutcome(request, null, null, "ONEID_UNAVAILABLE", remoteIp, "inactive profile");
+        }
+        String ipRateKey = OneIdRateLimiter.hashRateLimitIp(remoteIp);
+        if (!rateLimiter.tryAcquireCallback(ipRateKey)) {
+            String deployId = profileLoader.getTrustRoots() != null
+                    ? profileLoader.getTrustRoots().getDeploymentId() : null;
+            return failureOutcome(request, deployId, null, "RATE_LIMITED", remoteIp,
+                    "callback continuation rate limit");
+        }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
             return failureOutcome(request, null, null, "ONEID_UNAVAILABLE", remoteIp, "inactive profile");
@@ -679,11 +704,6 @@ public class OneIdAuthorizationFlowService {
         OneIdProfileConfig config = loadedOpt.get().config();
         OneIdRegistrationProfile profile = loadedOpt.get().profile();
         String deploymentId = config.getDeploymentIdAsString();
-
-        if (!rateLimiter.tryAcquireCallback(OneIdSecurityAuditService.hashClientIp(remoteIp))) {
-            return failureOutcome(request, deploymentId, null, "RATE_LIMITED", remoteIp,
-                    "callback continuation rate limit");
-        }
 
         if (continuationToken == null || !continuationToken.matches("^[0-9a-f]{64}$")) {
             return failureOutcome(request, deploymentId, null, "INVALID_CONTINUATION_TOKEN", remoteIp,
@@ -1514,10 +1534,22 @@ public class OneIdAuthorizationFlowService {
             String reasonCode,
             String remoteIp,
             String detail) {
-        String ref = deploymentId != null
-                ? auditService.record(deploymentId, "ONEID_CALLBACK_REJECTED", "DENIED",
-                        reasonCode, securityNo, securityNo, null, remoteIp, null, detail)
-                : OneIdSecurityAuditService.newSupportRef();
+        String ref;
+        if (deploymentId != null) {
+            boolean coalesce = securityNo == null || "RATE_LIMITED".equals(reasonCode);
+            if (!coalesce
+                    || rateLimiter.tryAcquireAuditLogSlot(
+                            "cb_reject",
+                            OneIdRateLimiter.hashRateLimitIp(remoteIp) + ":"
+                                    + (reasonCode != null ? reasonCode : "UNKNOWN"))) {
+                ref = auditService.record(deploymentId, "ONEID_CALLBACK_REJECTED", "DENIED",
+                        reasonCode, securityNo, securityNo, null, remoteIp, null, detail);
+            } else {
+                ref = OneIdSecurityAuditService.newSupportRef();
+            }
+        } else {
+            ref = OneIdSecurityAuditService.newSupportRef();
+        }
         return statusRedirectOutcome(request, reasonCode, ref);
     }
 

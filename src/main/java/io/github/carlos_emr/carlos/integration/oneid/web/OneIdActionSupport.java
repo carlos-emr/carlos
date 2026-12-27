@@ -115,6 +115,20 @@ public abstract class OneIdActionSupport extends ActionSupport {
     }
 
     /**
+     * Emits HTTP {@code 429 Too Many Requests} with {@code Retry-After: 60} and no-store headers.
+     *
+     * @param response HttpServletResponse servlet response
+     * @return String {@link #NONE}
+     * @throws IOException if writing error response fails
+     */
+    protected static String sendTooManyRequests(HttpServletResponse response) throws IOException {
+        applySensitiveHeaders(response);
+        response.setHeader("Retry-After", "60");
+        response.sendError(429, "Too Many Requests");
+        return NONE;
+    }
+
+    /**
      * Emits an explicit {@code 303 See Other} redirect with {@code Cache-Control: no-store} and
      * {@code Referrer-Policy: no-referrer}.
      *

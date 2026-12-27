@@ -347,7 +347,11 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
                 mock(OneIdKeystoreAccess.class), new OneIdFederatedDenyLatch(), auditService, securityDao,
                 securityManager, null, Clock.fixed(NOW, ZoneOffset.UTC)));
 
-        assertThat(logout.handleBackchannelLogout("synthetic-notice", REMOTE_IP).httpStatus()).isEqualTo(200);
+        String syntheticLogoutJwt = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + ".e30.c2ln";
+        assertThat(logout.handleBackchannelLogout(syntheticLogoutJwt, REMOTE_IP).httpStatus()).isEqualTo(200);
 
         OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, null, null));
         assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);

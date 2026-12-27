@@ -202,12 +202,16 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
         OneIdTokenValidator validator = mock(OneIdTokenValidator.class);
         when(validator.validateLogoutToken(any(), anyLong(), any(), any(), any())).thenReturn(
                 new OneIdVerifiedLogoutToken(new byte[0], null, null, "FAKE-jti", Instant.now(), Instant.now()));
+        String syntheticJweNotice = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RSA-OAEP-256\",\"enc\":\"A256GCM\",\"cty\":\"JWT\",\"kid\":\"key-2026\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + ".ZWs.aXY.Y3Q.dGc";
         new OneIdLogoutService(active, mock(OneIdBrowserGrantDao.class), mock(OneIdTokenCleanupQueueDao.class),
                 mock(OneIdTokenCleanupService.class), mock(OneIdAccountLinkService.class), validator,
                 new OneIdKeystoreAccess(trustRoots, Clock.systemUTC()), new OneIdFederatedDenyLatch(),
                 mock(OneIdSecurityAuditService.class), mock(SecurityDao.class), mock(SecurityManager.class), null,
-                Clock.systemUTC()).handleBackchannelLogout("FAKE-notice", "127.0.0.1");
-        verify(validator).validateLogoutToken(any(), anyLong(), eq("FAKE-notice"),
+                Clock.systemUTC()).handleBackchannelLogout(syntheticJweNotice, "127.0.0.1");
+        verify(validator).validateLogoutToken(any(), anyLong(), eq(syntheticJweNotice),
                 argThat(keys -> keys.keySet().equals(Set.of("key-2026", "key-2025"))), any());
 
         // The key in use is not passed over.

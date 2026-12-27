@@ -269,6 +269,7 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(configDao);
 
         // Ontario but directLoginEnabled=false: zero session
+        OneIdLoginPageBootstrap.invalidateCache();
         MockHttpServletRequest onOffReq = new MockHttpServletRequest("GET", "/carlos/index");
         OneIdProfileConfig offConfig = activeConfig(false, false, false);
         when(configDao.findByDeploymentId(any())).thenReturn(Optional.of(offConfig));
@@ -276,6 +277,33 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
                 onOffReq, new OneIdFeatureAvailability(() -> "ON"), roots, configDao);
         assertThat(onOffState.directLoginEnabled()).isFalse();
         assertThat(onOffReq.getSession(false)).isNull();
+
+        // Ontario with directLoginEnabled=true: zero HttpSession, stateless HMAC launch nonce, and cached DB lookup
+        OneIdLoginPageBootstrap.invalidateCache();
+        byte[] rawKey = new byte[32];
+        for (int i = 0; i < rawKey.length; i++) {
+            rawKey[i] = (byte) (i + 7);
+        }
+        OneIdKeyring testKeyring = new OneIdKeyring(1, Map.of(1, rawKey));
+        OneIdProfileConfig onConfig = activeConfig(true, false, false);
+        when(configDao.findByDeploymentId(any())).thenReturn(Optional.of(onConfig));
+        MockHttpServletRequest onReq1 = new MockHttpServletRequest("GET", "/carlos/index");
+        OneIdLoginPageBootstrap.State onState1 = OneIdLoginPageBootstrap.prepareWithDependencies(
+                onReq1, new OneIdFeatureAvailability(() -> "ON"), roots, configDao, testKeyring, CLOCK);
+        assertThat(onState1.directLoginEnabled()).isTrue();
+        assertThat(onReq1.getSession(false)).isNull();
+        assertThat(onState1.csrfTokenName()).isEqualTo(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM);
+        assertThat(testKeyring.verifyLaunchNonce(
+                DEPLOY_ID, onState1.csrfTokenValue(), NOW, OneIdLoginPageBootstrap.LAUNCH_TOKEN_TTL)).isTrue();
+
+        // Second anonymous GET uses cached enabled state without repeating the DB query
+        MockHttpServletRequest onReq2 = new MockHttpServletRequest("GET", "/carlos/index");
+        OneIdLoginPageBootstrap.State onState2 = OneIdLoginPageBootstrap.prepareWithDependencies(
+                onReq2, new OneIdFeatureAvailability(() -> "ON"), roots, configDao, testKeyring, CLOCK);
+        assertThat(onState2.directLoginEnabled()).isTrue();
+        assertThat(onReq2.getSession(false)).isNull();
+        verify(configDao, org.mockito.Mockito.times(2)).findByDeploymentId(any());
+        OneIdLoginPageBootstrap.invalidateCache();
     }
 
     @Test

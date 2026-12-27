@@ -25,7 +25,11 @@ package io.github.carlos_emr.carlos.integration.oneid.service;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Objects;
@@ -55,12 +59,19 @@ public class OneIdRateLimiter {
     /** Maximum callback / continuation submissions per IP per minute. */
     public static final int CALLBACK_PER_IP_PER_MINUTE = 45;
 
+    /** Maximum public JWKS fetches per IP per minute. */
+    public static final int JWKS_PER_IP_PER_MINUTE = 120;
+
+    /** Maximum back-channel logout requests per IP per minute. */
+    public static final int BACKCHANNEL_LOGOUT_PER_IP_PER_MINUTE = 60;
+
     /** Maximum local challenge failures per account before temporary lockout (matches native 5-attempt lockout). */
     public static final int MAX_LOCAL_PROOF_FAILURES = 5;
 
     /** Maximum broker-refusal strikes per account within the lockout window. */
     public static final int MAX_BROKER_REFUSALS = 10;
 
+    private static final String UNKNOWN_KEY = "unknown";
     private static final long MAX_CACHE_ENTRIES = 50_000L;
 
     private final Cache<String, AtomicInteger> minuteBuckets;
@@ -96,6 +107,47 @@ public class OneIdRateLimiter {
     }
 
     /**
+     * Normalizes a client IP literal (collapsing IPv6 addresses to their {@code /64} prefix to
+     * prevent address-rotation rate-limit evasion, and mapping missing/unparseable values to a
+     * shared fallback bucket) before computing its SHA-256 hex digest.
+     *
+     * @param rawIp String raw remote address
+     * @return String non-null 64-char SHA-256 hex key for rate limiting
+     */
+    public static String hashRateLimitIp(String rawIp) {
+        String normalized = normalizeRateLimitIp(rawIp);
+        String hashed = OneIdSecurityAuditService.hashClientIp(normalized);
+        return hashed != null ? hashed : UNKNOWN_KEY;
+    }
+
+    static String normalizeRateLimitIp(String rawIp) {
+        if (rawIp == null || rawIp.isBlank()) {
+            return UNKNOWN_KEY;
+        }
+        String candidate = rawIp.trim();
+        if (candidate.startsWith("[") && candidate.endsWith("]") && candidate.length() > 2) {
+            candidate = candidate.substring(1, candidate.length() - 1);
+        }
+        int zoneIdx = candidate.indexOf('%');
+        if (zoneIdx >= 0) {
+            candidate = candidate.substring(0, zoneIdx);
+        }
+        try {
+            InetAddress addr = InetAddress.ofLiteral(candidate);
+            if (addr instanceof Inet6Address) {
+                byte[] bytes = addr.getAddress();
+                for (int i = 8; i < bytes.length; i++) {
+                    bytes[i] = 0;
+                }
+                return InetAddress.getByAddress(bytes).getHostAddress() + "/64";
+            }
+            return addr.getHostAddress();
+        } catch (IllegalArgumentException | UnknownHostException e) {
+            return UNKNOWN_KEY;
+        }
+    }
+
+    /**
      * Checks and consumes one launch permit for {@code clientIpHash} and optional {@code securityNo}.
      *
      * @param clientIpHash String SHA-256 hex of client IP
@@ -103,7 +155,8 @@ public class OneIdRateLimiter {
      * @return boolean {@code true} if within budget; {@code false} if rate-limited
      */
     public boolean tryAcquireLaunch(String clientIpHash, Integer securityNo) {
-        if (clientIpHash != null && !tryIncrement(minuteBuckets, "launch:ip:" + clientIpHash, LAUNCH_PER_IP_PER_MINUTE)) {
+        String ipKey = (clientIpHash == null || clientIpHash.isBlank()) ? UNKNOWN_KEY : clientIpHash;
+        if (!tryIncrement(minuteBuckets, "launch:ip:" + ipKey, LAUNCH_PER_IP_PER_MINUTE)) {
             return false;
         }
         if (securityNo != null && !tryIncrement(minuteBuckets, "launch:sec:" + securityNo, LAUNCH_PER_ACCOUNT_PER_MINUTE)) {
@@ -119,10 +172,8 @@ public class OneIdRateLimiter {
      * @return boolean {@code true} if within budget; {@code false} if rate-limited
      */
     public boolean tryAcquireCallback(String clientIpHash) {
-        if (clientIpHash == null) {
-            return true;
-        }
-        return tryIncrement(minuteBuckets, "cb:ip:" + clientIpHash, CALLBACK_PER_IP_PER_MINUTE);
+        String ipKey = (clientIpHash == null || clientIpHash.isBlank()) ? UNKNOWN_KEY : clientIpHash;
+        return tryIncrement(minuteBuckets, "cb:ip:" + ipKey, CALLBACK_PER_IP_PER_MINUTE);
     }
 
     /**
@@ -134,10 +185,20 @@ public class OneIdRateLimiter {
      * @return boolean {@code true} if permitted
      */
     public boolean tryAcquirePerMinute(String bucket, String key, int limit) {
-        if (key == null || key.isBlank()) {
-            return true;
-        }
-        return tryIncrement(minuteBuckets, bucket + ":" + key, limit);
+        String effectiveKey = (key == null || key.isBlank()) ? UNKNOWN_KEY : key;
+        return tryIncrement(minuteBuckets, bucket + ":" + effectiveKey, limit);
+    }
+
+    /**
+     * Returns {@code true} at most once per minute per {@code (bucket, key)} so repeated unauthenticated
+     * rejection or rate-limit floods coalesce into a single audit row per window.
+     *
+     * @param bucket String logical audit bucket
+     * @param key    String scoped key (typically hashed client IP + reason)
+     * @return boolean {@code true} if an audit row should be persisted for this window
+     */
+    public boolean tryAcquireAuditLogSlot(String bucket, String key) {
+        return tryAcquirePerMinute("audit:" + bucket, key, 1);
     }
 
     /**

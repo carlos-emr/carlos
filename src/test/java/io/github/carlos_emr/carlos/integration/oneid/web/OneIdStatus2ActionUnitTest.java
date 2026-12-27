@@ -249,19 +249,24 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
                         "FAKE-passphrase", null, null, null, null, null, null));
 
         java.util.concurrent.atomic.AtomicReference<char[]> capturedPass = new java.util.concurrent.atomic.AtomicReference<>();
-        var keystoreAccess = org.mockito.Mockito.mock(
-                io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess.class);
-        org.mockito.Mockito.when(keystoreAccess.loadPkcs12(org.mockito.ArgumentMatchers.eq("keys.p12"),
-                org.mockito.ArgumentMatchers.any(char[].class))).thenAnswer(inv -> {
+        var trustRoots = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots.class);
+        var keystoreAccess = org.mockito.Mockito.spy(
+                new io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess(
+                        trustRoots, java.time.Clock.systemUTC()));
+        org.mockito.Mockito.doAnswer(inv -> {
             capturedPass.set(inv.getArgument(1));
             throw new IllegalStateException("FAKE keystore failure");
-        });
+        }).when(keystoreAccess).loadPkcs12(org.mockito.ArgumentMatchers.eq("keys.p12"),
+                org.mockito.ArgumentMatchers.any(char[].class));
 
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             OneIdJwks2Action action = new OneIdJwks2Action(
-                    OneIdActionScenario.ontario(), loader, keystoreAccess);
+                    OneIdActionScenario.ontario(), loader, keystoreAccess,
+                    new io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter());
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("FAKE keystore failure");
         }
 
         assertThat(capturedPass.get()).isNotNull();

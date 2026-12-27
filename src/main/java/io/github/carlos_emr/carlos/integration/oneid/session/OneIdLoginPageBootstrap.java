@@ -22,9 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.session;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
@@ -33,44 +36,51 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
-import org.owasp.csrfguard.CsrfGuard;
-import org.owasp.csrfguard.session.LogicalSession;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Optional;
 
 /**
  * Pre-flush login-page bootstrap for Direct ONE ID Login on {@code /WEB-INF/jsp/login/index.jsp}.
  *
- * <p>Strictly enforces zero-session and zero-SQL off-state contracts:</p>
+ * <p>Strictly enforces zero-session contracts for anonymous {@code GET /} traffic:</p>
  * <ul>
  *   <li>Outside Ontario ({@code billregion != ON}), before {@link ClinicalStartupCoordinator}
  *       readiness, or during an active {@link CdsImportMaintenanceService} hold, returns
  *       {@link State#DISABLED} immediately with zero {@code HttpSession} creation and zero
  *       {@code oneid_*} SQL queries.</li>
  *   <li>When Ontario, ready, unblocked, and the persisted profile is {@code ACTIVE} with
- *       {@code directLoginEnabled == true}, creates a bounded {@code 300s} pre-auth
- *       {@code HttpSession} and generates the OWASP CSRFGuard master token <em>before any HTML
- *       output is written</em> so first visits to both {@code /} and {@code /index} emit
- *       {@code Set-Cookie: JSESSIONID} cleanly.</li>
+ *       {@code directLoginEnabled == true} (cached briefly to avoid per-GET DB hits), mints a
+ *       stateless HMAC-SHA256 launch nonce from the cluster-shared {@link OneIdKeyring} without
+ *       allocating an {@code HttpSession}.</li>
  * </ul>
  *
  * @since 2026-12-05
  */
 public final class OneIdLoginPageBootstrap {
 
-    /** Pre-auth anonymous login-page session TTL in seconds when Direct ONE ID is active. */
-    public static final int PRE_AUTH_SESSION_TIMEOUT_SECONDS = 300;
+    /** Hidden form parameter name carrying the stateless HMAC-SHA256 launch nonce. */
+    public static final String LAUNCH_TOKEN_PARAM = "oneIdLaunchToken";
 
+    /** Maximum accepted age of a stateless launch nonce on {@code POST /oneId/login}. */
+    public static final Duration LAUNCH_TOKEN_TTL = Duration.ofMinutes(15);
+
+    private static final Duration DIRECT_LOGIN_CACHE_TTL = Duration.ofSeconds(20);
     private static final Logger LOGGER = MiscUtils.getLogger();
+
+    private static final Cache<String, Boolean> DIRECT_LOGIN_ENABLED_CACHE = Caffeine.newBuilder()
+            .expireAfterWrite(DIRECT_LOGIN_CACHE_TTL)
+            .maximumSize(16)
+            .build();
 
     /**
      * Immutable render state passed to {@code index.jsp}.
      *
      * @param directLoginEnabled boolean {@code true} only when Direct ONE ID button should render
-     * @param csrfTokenName      String OWASP CSRFGuard hidden input name
-     * @param csrfTokenValue     String master CSRF token bound to the pre-auth session
+     * @param csrfTokenName      String hidden input parameter name for the stateless launch nonce
+     * @param csrfTokenValue     String stateless HMAC-SHA256 launch nonce value
      */
     public record State(boolean directLoginEnabled, String csrfTokenName, String csrfTokenValue) {
         /** Disabled singleton creating zero sessions and rendering no ONE ID form. */
@@ -81,8 +91,16 @@ public final class OneIdLoginPageBootstrap {
     }
 
     /**
+     * Clears the short-lived local {@code directLoginEnabled} cache (invoked on admin profile
+     * updates and unit test setup).
+     */
+    public static void invalidateCache() {
+        DIRECT_LOGIN_ENABLED_CACHE.invalidateAll();
+    }
+
+    /**
      * Evaluates Direct ONE ID Login availability for {@code index.jsp} using live Spring beans
-     * and bootstraps the {@code 300s} pre-auth CSRF session prior to HTML output when active.
+     * and mints a stateless HMAC launch nonce without creating an {@code HttpSession}.
      *
      * @param request HttpServletRequest incoming login-page request
      * @return State render state (never {@code null})
@@ -114,10 +132,11 @@ public final class OneIdLoginPageBootstrap {
         try {
             OneIdDeploymentTrustRoots trustRoots = SpringUtils.getBean(OneIdDeploymentTrustRoots.class);
             OneIdProfileConfigDao profileConfigDao = SpringUtils.getBean(OneIdProfileConfigDao.class);
-            if (trustRoots == null || profileConfigDao == null) {
+            OneIdKeyring keyring = resolveKeyring();
+            if (trustRoots == null || profileConfigDao == null || keyring == null) {
                 return State.DISABLED;
             }
-            return prepareWithDependencies(request, availability, trustRoots, profileConfigDao);
+            return prepareWithDependencies(request, availability, trustRoots, profileConfigDao, keyring, Clock.systemUTC());
         } catch (RuntimeException failure) {
             LOGGER.debug("Direct ONE ID login bootstrap disabled due to unavailable profile state");
             return State.DISABLED;
@@ -125,7 +144,7 @@ public final class OneIdLoginPageBootstrap {
     }
 
     /**
-     * Testable entrypoint accepting injected dependencies.
+     * Testable entrypoint accepting injected dependencies (resolving the keyring lazily when enabled).
      *
      * @param request          HttpServletRequest incoming login-page request
      * @param availability     OneIdFeatureAvailability Ontario/mode availability evaluator
@@ -138,41 +157,56 @@ public final class OneIdLoginPageBootstrap {
             OneIdFeatureAvailability availability,
             OneIdDeploymentTrustRoots trustRoots,
             OneIdProfileConfigDao profileConfigDao) {
-        if (request == null || !availability.isOntarioBillingRegion()) {
+        return prepareWithDependencies(request, availability, trustRoots, profileConfigDao, null, Clock.systemUTC());
+    }
+
+    /**
+     * Testable entrypoint accepting explicit {@link OneIdKeyring} and {@link Clock}.
+     *
+     * @param request          HttpServletRequest incoming login-page request
+     * @param availability     OneIdFeatureAvailability Ontario/mode availability evaluator
+     * @param trustRoots       OneIdDeploymentTrustRoots server-owned deployment trust roots
+     * @param profileConfigDao OneIdProfileConfigDao profile configuration DAO
+     * @param keyring          OneIdKeyring cluster-shared HMAC keyring
+     * @param clock            Clock UTC clock
+     * @return State stateless Direct ONE ID render state (never allocates an {@code HttpSession})
+     */
+    public static State prepareWithDependencies(
+            HttpServletRequest request,
+            OneIdFeatureAvailability availability,
+            OneIdDeploymentTrustRoots trustRoots,
+            OneIdProfileConfigDao profileConfigDao,
+            OneIdKeyring keyring,
+            Clock clock) {
+        if (request == null || availability == null || !availability.isOntarioBillingRegion()
+                || trustRoots == null || profileConfigDao == null) {
             return State.DISABLED;
         }
-        Optional<OneIdProfileConfig> configOpt = profileConfigDao.findByDeploymentId(
-                OneIdExactBytes.toUtf8Bytes(trustRoots.getDeploymentId()));
-        if (configOpt.isEmpty() || !availability.isDirectLoginAvailable(configOpt.get())) {
+        String deploymentId = trustRoots.getDeploymentId();
+        boolean enabled = Boolean.TRUE.equals(DIRECT_LOGIN_ENABLED_CACHE.get(deploymentId, id -> {
+            Optional<OneIdProfileConfig> configOpt =
+                    profileConfigDao.findByDeploymentId(OneIdExactBytes.toUtf8Bytes(id));
+            return configOpt.isPresent() && availability.isDirectLoginAvailable(configOpt.get());
+        }));
+        if (!enabled) {
             return State.DISABLED;
         }
 
-        // Only create pre-auth session + master CSRF token when Direct ONE ID Login is active.
-        HttpSession session = request.getSession(true);
-        if (session.getAttribute("user") == null) {
-            session.setMaxInactiveInterval(PRE_AUTH_SESSION_TIMEOUT_SECONDS);
+        OneIdKeyring effectiveKeyring = keyring != null ? keyring : resolveKeyring();
+        if (effectiveKeyring == null) {
+            return State.DISABLED;
         }
+        Clock effectiveClock = clock != null ? clock : Clock.systemUTC();
+        String nonce = effectiveKeyring.mintLaunchNonce(deploymentId, effectiveClock.instant());
+        return new State(true, LAUNCH_TOKEN_PARAM, nonce);
+    }
 
-        String tokenName = "CSRF-TOKEN";
-        String tokenValue = "";
+    private static OneIdKeyring resolveKeyring() {
         try {
-            CsrfGuard csrfGuard = CsrfGuard.getInstance();
-            if (csrfGuard != null && csrfGuard.isEnabled()) {
-                tokenName = csrfGuard.getTokenName();
-                LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extractOrCreate(request);
-                if (logicalSession != null) {
-                    csrfGuard.getTokenService().generateTokensIfAbsent(
-                            logicalSession.getKey(), request.getMethod(), request.getRequestURI());
-                    String masterToken = csrfGuard.getTokenService().getMasterToken(logicalSession.getKey());
-                    if (masterToken != null) {
-                        tokenValue = masterToken;
-                    }
-                }
-            }
-        } catch (RuntimeException csrfFailure) {
-            LOGGER.warn("Unable to bootstrap pre-flush CSRF token for Direct ONE ID login form", csrfFailure);
-            return State.DISABLED;
+            Object bean = SpringUtils.getBean("oneIdKeyring");
+            return bean instanceof OneIdKeyring kr ? kr : null;
+        } catch (RuntimeException unavailable) {
+            return null;
         }
-        return new State(true, tokenName, tokenValue);
     }
 }

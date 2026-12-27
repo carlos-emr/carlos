@@ -61,6 +61,10 @@ class OneIdBackchannelLogoutIntegrationTest extends CarlosTestBase {
     private static final byte[] ISSUER = OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid");
     private static final byte[] SUBJECT = OneIdExactBytes.toUtf8Bytes("synthetic-subject");
     private static final String HELD = "HELD_BY_ACTIVE_GRANT";
+    private static final String SYNTHETIC_LOGOUT_JWT = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            + ".e30.c2ln";
 
     @Autowired private OneIdBrowserGrantDao grantDao;
     @Autowired private OneIdTokenCleanupQueueDao queueDao;
@@ -99,7 +103,7 @@ class OneIdBackchannelLogoutIntegrationTest extends CarlosTestBase {
         OneIdTokenCleanupQueue token = heldTokenOf(named);
         noticeNames(null, SID);
 
-        assertThat(service.handleBackchannelLogout("synthetic-notice", "203.0.113.7").httpStatus()).isEqualTo(200);
+        assertThat(service.handleBackchannelLogout(SYNTHETIC_LOGOUT_JWT, "203.0.113.7").httpStatus()).isEqualTo(200);
 
         assertThat(stored(named).getStatus()).isEqualTo("REVOKED");
         assertThat(stored(named).getEncryptedAccessToken()).isNull();
@@ -119,7 +123,7 @@ class OneIdBackchannelLogoutIntegrationTest extends CarlosTestBase {
         grantDao.persist(otherUser);
         noticeNames(SUBJECT, null);
 
-        assertThat(service.handleBackchannelLogout("synthetic-notice", "203.0.113.7").httpStatus()).isEqualTo(200);
+        assertThat(service.handleBackchannelLogout(SYNTHETIC_LOGOUT_JWT, "203.0.113.7").httpStatus()).isEqualTo(200);
 
         assertThat(stored(first).getStatus()).isEqualTo("REVOKED");
         assertThat(stored(withoutSession).getStatus()).isEqualTo("REVOKED");
@@ -134,7 +138,7 @@ class OneIdBackchannelLogoutIntegrationTest extends CarlosTestBase {
         OneIdBrowserGrant ended = saved(status, 1, SID);
         noticeNames(SUBJECT, SID);
 
-        assertThat(service.handleBackchannelLogout("synthetic-notice", "203.0.113.7").httpStatus()).isEqualTo(200);
+        assertThat(service.handleBackchannelLogout(SYNTHETIC_LOGOUT_JWT, "203.0.113.7").httpStatus()).isEqualTo(200);
 
         assertThat(stored(ended).getStatus()).isEqualTo(status);
         assertAuditedCount(0);
@@ -143,7 +147,7 @@ class OneIdBackchannelLogoutIntegrationTest extends CarlosTestBase {
     private void noticeNames(byte[] subject, byte[] sid) {
         entityManager.flush();
         entityManager.clear();
-        when(validator.validateLogoutToken(any(), anyLong(), eq("synthetic-notice"), any(), any())).thenReturn(
+        when(validator.validateLogoutToken(any(), anyLong(), eq(SYNTHETIC_LOGOUT_JWT), any(), any())).thenReturn(
                 new OneIdVerifiedLogoutToken(ISSUER, subject, sid, "synthetic-jti", NOW, NOW.plusSeconds(300)));
     }
 

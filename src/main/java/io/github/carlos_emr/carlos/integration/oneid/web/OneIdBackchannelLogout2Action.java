@@ -84,6 +84,9 @@ public class OneIdBackchannelLogout2Action extends OneIdActionSupport {
                 svc.handleBackchannelLogout(extractLogoutToken(req), req.getRemoteAddr());
 
         resp.setStatus(outcome.httpStatus());
+        if (outcome.httpStatus() == 429) {
+            resp.setHeader("Retry-After", "60");
+        }
         resp.setCharacterEncoding(StandardCharsets.UTF_8.name());
         resp.setContentType("application/json;charset=UTF-8");
         resp.setHeader("X-Content-Type-Options", "nosniff");
@@ -160,6 +163,7 @@ public class OneIdBackchannelLogout2Action extends OneIdActionSupport {
             case "maintenance_active" -> "{\"error\":\"maintenance_active\"}";
             case "backchannel_logout_disabled" -> "{\"error\":\"backchannel_logout_disabled\"}";
             case "invalid_logout_token" -> "{\"error\":\"invalid_logout_token\"}";
+            case "rate_limited" -> "{\"error\":\"rate_limited\"}";
             default -> "{\"error\":\"invalid_request\"}";
         };
     }
