@@ -207,8 +207,9 @@ function rourkePage(edition, { formId = '0', startOfPregnancy = '', confirmSave 
     type(name, value) { fields[name].value = value; listeners.input(); },
     // The Print buttons are submit buttons whose onclick is "return onPrint();": the browser submits unless it answers false.
     pressPrint() { if (context.onPrint() !== false) form.submit(); },
-    pressSave() { context.onSave(); },
-    pressSaveAndExit() { context.onSaveExit(); },
+    pressSave() { if (context.onSave() !== false) form.submit(); },
+    pressSaveAndExit() { if (context.onSaveExit() !== false) form.submit(); },
+    hasPendingEdits() { return vm.runInContext('formsTimedAutosaver.changed', context); },
     autosave() { vm.runInContext('formsTimedAutosaver.timerIncrement(); formsTimedAutosaver.timerIncrement()', context); },
   };
 }
@@ -268,7 +269,44 @@ for (const edition of ['2017', '2020']) {
   });
 
   for (const save of ['pressSave', 'pressSaveAndExit']) {
-    test(`Rourke ${edition}: cancelling ${save} while Print waits preserves the print action and target`, () => {
+    test(`Rourke ${edition}: ${save} during Print cannot submit pending edits a second time`, () => {
+      const page = rourkePage(edition, { formId: '8' });
+      page.type('p2_pConcern2m', 'FAKE before print');
+      page.pressPrint();
+      page.type('p2_pConcern2m', 'FAKE edited while saving');
+      page[save]();
+      assert.deepEqual(page.printed, [], 'Print is already saving these entries');
+      assert.equal(page.hasPendingEdits(), true);
+      assert.equal(page.banner.innerText, 'rourkePreparingPrintMessage');
+      page.requests[0].answer(9);
+      assert.equal(page.requests.length, 2);
+      assert.equal(page.requests[1].sent.get('p2_pConcern2m'), 'FAKE edited while saving');
+      assert.equal(page.requests[1].sent.get('formId'), '9');
+      page.requests[1].answer(10);
+      assert.deepEqual(page.printed, [{
+        formId: '10', submit: 'printAllJasperReport', target: edition === '2017' ? '_self' : page.popups[0].name,
+      }]);
+      assert.equal(page.hasPendingEdits(), false);
+      page.type('p2_pConcern2m', 'FAKE after print');
+      page[save]();
+      assert.equal(page.printed[1].submit, save === 'pressSave' ? 'save' : 'exit');
+    });
+
+    test(`Rourke ${edition}: ${save} can retry after Print fails to store the entries`, () => {
+      const page = rourkePage(edition, { formId: '8' });
+      page.type('p2_pConcern2m', 'FAKE before print');
+      page.pressPrint();
+      page[save]();
+      page.requests[0].refuse();
+      assert.equal(page.hasPendingEdits(), true);
+      assert.ok(page.popups.every(popup => popup.closed));
+      page[save]();
+      assert.deepEqual(page.printed, [{
+        formId: '8', submit: save === 'pressSave' ? 'save' : 'exit', target: '',
+      }]);
+    });
+
+    test(`Rourke ${edition}: ${save} leaves the print destination intact and can still be cancelled afterwards`, () => {
       const page = rourkePage(edition, { formId: '8', confirmSave: false });
       page.type('p2_pConcern2m', 'FAKE before print');
       page.pressPrint();
@@ -278,6 +316,10 @@ for (const edition of ['2017', '2020']) {
       assert.deepEqual(page.printed, [{
         formId: '9', submit: 'printAllJasperReport', target: edition === '2017' ? '_self' : page.popups[0].name,
       }]);
+      page.type('p2_pConcern2m', 'FAKE after print');
+      page[save]();
+      assert.equal(page.printed.length, 1);
+      assert.equal(page.hasPendingEdits(), true);
     });
   }
 

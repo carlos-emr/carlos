@@ -306,7 +306,6 @@
                 alert(entryError);
                 return false;
             }
-            // A save dialog can run while Print waits. Set the destination only when submitting.
             const form = document.forms["frmP1"];
             const printAction = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020&submit=printAllJasperReport";
             const printTarget = 'rourke2020Print' + Date.now();
@@ -787,35 +786,29 @@
     }, validationFailedMessage, 'saveMessageDiv', true);
 
     function onSave() {
-        const entryError = findEntryError();
-        if (!entryError) {
-            if (confirm("<fmt:message key='global.msgWannaSave'/>")) {
-                reset();
-                document.getElementById("frmP1").action += "?submit=save";
-                document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
-                document.getElementById('frmP1').setAttribute('aria-busy', 'true');
-                formsTimedAutosaver.setChangedFalse();
-                document.forms["frmP1"].submit();
-            }
-        } else {
-            alert(entryError);
-        }
-        return false;
+        return saveRourkeForm("?submit=save", "<fmt:message key='global.msgWannaSave'/>");
     }
 
     function onSaveExit() {
+        return saveRourkeForm("?submit=exit", "<fmt:message key='global.msgSaveExit'/>");
+    }
+
+    function saveRourkeForm(action, confirmation) {
+        // Print already saves edits made while it waits. A second POST would create another record.
+        if (printWaiting) {
+            formsTimedAutosaver.setMessageDivs('${carlos:forJavaScript(rourkePreparingPrintMessage)}');
+            return false;
+        }
         const entryError = findEntryError();
-        if (!entryError) {
-            if (confirm("<fmt:message key='global.msgSaveExit'/>")) {
-                reset();
-                document.getElementById("frmP1").action += "?submit=exit";
-                document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
-                document.getElementById('frmP1').setAttribute('aria-busy', 'true');
-                formsTimedAutosaver.setChangedFalse();
-                document.forms["frmP1"].submit();
-            }
-        } else {
+        if (entryError) {
             alert(entryError);
+        } else if (confirm(confirmation)) {
+            reset();
+            document.getElementById("frmP1").action += action;
+            document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
+            document.getElementById('frmP1').setAttribute('aria-busy', 'true');
+            formsTimedAutosaver.setChangedFalse();
+            document.forms["frmP1"].submit();
         }
         return false;
     }
