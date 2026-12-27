@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportO19ArchiveReadSupport;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -244,7 +245,7 @@ public final class CdsExportSourceSchemaValidator {
 
     /**
      * Every schema digest a capture of this scope may legitimately carry. A data-summary table has
-     * one per pinned profile that has it (the legacy formRourke2009 differs only by engine) and
+     * one per pinned profile with that exact set of columns and
      * one for its absence from a profile that lacks it; any other scope has exactly one.
      */
     public Set<String> acceptedSha256(String table, Set<String> columns) throws IOException {
@@ -260,8 +261,11 @@ public final class CdsExportSourceSchemaValidator {
     private Set<String> deriveAcceptedSha256(String table, Set<String> columns) throws IOException {
         if (!dataSummary(table)) return Set.of(expectedSha256(table, columns));
         var accepted = new java.util.TreeSet<String>();
-        for (var candidate : dataSummaryCandidates(table))
+        for (var candidate : dataSummaryCandidates(table)) {
+            if (CdsExportSourceReadLock.TABLE.equals(table) && !allColumns(candidate, columns)) continue;
             accepted.add(verifyDataSummary(table, candidate, columns));
+        }
+        if (accepted.isEmpty()) invalid();
         return Set.copyOf(accepted);
     }
 
@@ -318,6 +322,11 @@ public final class CdsExportSourceSchemaValidator {
         return java.util.List.copyOf(result);
     }
 
+    private static boolean allColumns(CdsExportTableSchemaDto schema, Set<String> columns) {
+        return columns != null && columns.size() == schema.columns().size()
+                && schema.columns().stream().allMatch(c -> columns.contains(c.name()));
+    }
+
     private static String verifyDataSummary(
             String table, CdsExportTableSchemaDto actual, Set<String> columns) throws IOException {
         var candidates = dataSummaryCandidates(table);
@@ -326,14 +335,13 @@ public final class CdsExportSourceSchemaValidator {
                         .current()
                         .physical(table)
                         .orElse(null);
+        // Rourke 2009 has two exact sets of columns. Its engine and complete
+        // column definitions must belong to the same pinned profile.
+        if (CdsExportSourceReadLock.TABLE.equals(table)) physical = actual;
         if (actual == null
                 || !candidates.contains(actual)
                 || physical == null
-                || !columns.equals(
-                        Set.copyOf(
-                                physical.columns().stream()
-                                        .map(CdsExportTableSchemaDto.Column::name)
-                                        .toList()))) invalid();
+                || !allColumns(physical, columns)) invalid();
         try {
             return HexFormat.of()
                     .formatHex(

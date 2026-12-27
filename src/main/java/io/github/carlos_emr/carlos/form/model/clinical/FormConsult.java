@@ -52,25 +52,25 @@ public class FormConsult extends StandardClinicalForm {
             new Text<FormConsult>("comments", form -> form.comments, (form, value) -> form.comments = value),
             new Day<FormConsult>("consultTime", form -> form.consultTime, (form, value) -> form.consultTime = value));
 
-    @Column(name = "doc_name", columnDefinition = "varchar(60)")
+    @Column(name = "doc_name", columnDefinition = "varchar(65)")
     private String docName;
-    @Column(name = "cl_name", columnDefinition = "varchar(60)")
+    @Column(name = "cl_name", columnDefinition = "varchar(100)")
     private String clName;
     @Column(name = "cl_address1", columnDefinition = "varchar(170)")
     private String clAddress1;
     @Column(name = "cl_address2", columnDefinition = "varchar(170)")
     private String clAddress2;
-    @Column(name = "cl_phone", columnDefinition = "varchar(40)")
+    @Column(name = "cl_phone", columnDefinition = "varchar(50)")
     private String clPhone;
     @Column(name = "cl_fax", columnDefinition = "varchar(40)")
     private String clFax;
     @Column(name = "billingreferral_no", columnDefinition = "int(10)")
     private String billingreferralNo;
-    @Column(name = "t_name", columnDefinition = "varchar(60)")
+    @Column(name = "t_name", columnDefinition = "varchar(69)")
     private String tName;
     @Column(name = "t_name2", columnDefinition = "varchar(60)")
     private String tName2;
-    @Column(name = "t_address1", columnDefinition = "varchar(170)")
+    @Column(name = "t_address1", columnDefinition = "varchar(255)")
     private String tAddress1;
     @Column(name = "t_address2", columnDefinition = "varchar(170)")
     private String tAddress2;
@@ -78,7 +78,7 @@ public class FormConsult extends StandardClinicalForm {
     private String tPhone;
     @Column(name = "t_fax", columnDefinition = "varchar(40)")
     private String tFax;
-    @Column(name = "p_name", columnDefinition = "varchar(60)")
+    @Column(name = "p_name", columnDefinition = "varchar(102)")
     private String pName;
     @Column(name = "p_address1", columnDefinition = "varchar(170)")
     private String pAddress1;
@@ -88,7 +88,7 @@ public class FormConsult extends StandardClinicalForm {
     private String pPhone;
     @Column(name = "p_birthdate", columnDefinition = "varchar(30)")
     private String pBirthdate;
-    @Column(name = "p_healthcard", columnDefinition = "varchar(20)")
+    @Column(name = "p_healthcard", columnDefinition = "varchar(40)")
     private String pHealthcard;
     @Column(name = "comments", columnDefinition = "mediumtext")
     private String comments;

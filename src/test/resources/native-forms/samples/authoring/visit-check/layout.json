@@ -1,0 +1,98 @@
+{
+  "sheet": {"print": {"size": "letter", "margin": "12mm"}},
+  "styles": [
+    {"select": "h2", "set": {"font-size": "1.2em", "margin": "0 0 8px"}},
+    {"select": ".scores td, .scores th", "set": {"padding": "2px 8px", "border": "1px solid #999999"}},
+    {"select": "label:has(input:checked)", "set": {"font-weight": "bold"}}
+  ],
+  "navigation": {"style": "tabs", "show": "one", "saveOnLeave": "never"},
+  "controls": {
+    "tobaccoNever": {"control": "radio"},
+    "tobaccoFormer": {"control": "radio"},
+    "tobaccoCurrent": {"control": "radio"},
+    "comfortScore": {"control": "number", "number": {"min": 0, "max": 10, "integerDigits": 2, "fractionDigits": 1}, "size": 4},
+    "mobilityScore": {"control": "number", "number": {"min": 0, "max": 10, "integerDigits": 2, "fractionDigits": 1}, "size": 4},
+    "totalScore": {"control": "readout"},
+    "contactMethod": {"control": "select", "blank": {"text": "notChosen"}, "choices": {"phone": {"text": "byTelephone"}, "mail": {"text": "byLetter"}}},
+    "changeNote": {"control": "textarea", "rows": 3, "cols": 60, "counter": {"characters": 500}},
+    "nextVisitWeeks": {"control": "number", "number": {"min": 1, "max": 52, "fractionDigits": 0}}
+  },
+  "pages": [
+    {
+      "id": "visit",
+      "label": "Visit",
+      "items": [
+        {"kind": "element", "tag": "h2", "items": ["Visit"]},
+        {
+          "kind": "element", "tag": "p",
+          "items": [
+            {"kind": "element", "tag": "label", "for": "patientName", "items": ["Patient"]}, " ", {"kind": "field", "item": "patientName"}, " ",
+            {"kind": "element", "tag": "label", "for": "birthDate", "items": ["Date of birth"]}, " ", {"kind": "field", "item": "birthDate"}, " ",
+            {
+              "kind": "element", "tag": "span", "when": {"answered": {"derived": "ageAtVisit"}},
+              "items": [{"kind": "text", "text": {"text": "ageAtVisit", "with": {"years": {"derived": "ageAtVisit"}}}}]
+            }
+          ]
+        },
+        {
+          "kind": "element", "tag": "p",
+          "items": [
+            {"kind": "element", "tag": "label", "for": "visitDate", "attributes": {"title": {"text": "visitDateHint"}}, "items": ["Date of visit"]}, " ",
+            {
+              "kind": "field", "item": "visitDate",
+              "commands": {"doubleClick": {"name": "setToday", "with": {"target": "visitDate"}}, "key": {"Alt+T": {"name": "setToday", "with": {"target": "visitDate"}}}}
+            },
+            {"kind": "icon", "icon": "calendar", "calendar": "visitDate"}
+          ]
+        },
+        {
+          "kind": "element", "tag": "fieldset",
+          "items": [
+            {"kind": "element", "tag": "legend", "items": ["Tobacco"]},
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "tobaccoNever"}, " never"]},
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "tobaccoFormer"}, " before"]},
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "tobaccoCurrent"}, " now"]}
+          ]
+        },
+        {
+          "kind": "element", "tag": "table", "classes": ["scores"],
+          "items": [
+            {
+              "kind": "element", "tag": "tbody",
+              "items": [
+                {
+                  "kind": "element", "tag": "tr",
+                  "items": [
+                    {"kind": "element", "tag": "th", "items": ["Comfort"]}, {"kind": "element", "tag": "th", "items": ["Mobility"]},
+                    {"kind": "element", "tag": "th", "items": ["Total"]}
+                  ]
+                },
+                {
+                  "kind": "element", "tag": "tr",
+                  "items": [
+                    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "comfortScore"}]},
+                    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "mobilityScore"}]},
+                    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "totalScore"}]}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "element", "tag": "p",
+          "items": [
+            "Has a medicine changed? ",
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "medicineChanged", "option": "yes"}, " yes"]},
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "medicineChanged", "option": "no"}, " no"]}
+          ]
+        },
+        {
+          "kind": "element", "tag": "p",
+          "items": [{"kind": "element", "tag": "label", "for": "changeNote", "items": ["What has changed?"]}, {"kind": "element", "tag": "br"}, {"kind": "field", "item": "changeNote"}]
+        }
+      ]
+    },
+    {"id": "followUp", "label": "Follow-up"}
+  ]
+}

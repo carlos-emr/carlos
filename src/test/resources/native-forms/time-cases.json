@@ -1,0 +1,28 @@
+{
+  "comment": "Clock times for the page (typedAnswer in controls.js) and for the server (AnswerValues). 'time' is the entry of the control in the layout. When 'stored' is present, the browser normalizes 'typed' to 'stored' and the server accepts 'stored' (while refusing raw 'typed' whenever it differs from 'stored'). When 'broken' is present, both refuse 'typed' with that rule key ('time' or 'timeSeconds').",
+  "cases": [
+    {"typed": "00:00", "time": {}, "stored": "00:00"},
+    {"typed": "09:30", "time": {}, "stored": "09:30"},
+    {"typed": "23:59", "time": {}, "stored": "23:59"},
+    {"typed": "9:30", "time": {}, "stored": "09:30"},
+    {"typed": " 09:30 ", "time": {}, "stored": "09:30"},
+    {"typed": "0930", "time": {"compact": true}, "stored": "09:30"},
+    {"typed": "0930", "time": {}, "broken": "time"},
+    {"typed": "24:00", "time": {}, "broken": "time"},
+    {"typed": "12:60", "time": {}, "broken": "time"},
+    {"typed": "09:30:00", "time": {}, "broken": "time"},
+    {"typed": "not-a-time", "time": {}, "broken": "time"},
+    {"typed": "00:00:00", "time": {"seconds": true}, "stored": "00:00:00"},
+    {"typed": "09:30:45", "time": {"seconds": true}, "stored": "09:30:45"},
+    {"typed": "23:59:59", "time": {"seconds": true}, "stored": "23:59:59"},
+    {"typed": "9:30", "time": {"seconds": true}, "stored": "09:30:00"},
+    {"typed": "09:30", "time": {"seconds": true}, "stored": "09:30:00"},
+    {"typed": "0930", "time": {"seconds": true, "compact": true}, "stored": "09:30:00"},
+    {"typed": "093045", "time": {"seconds": true, "compact": true}, "stored": "09:30:45"},
+    {"typed": "093045", "time": {"seconds": true}, "broken": "timeSeconds"},
+    {"typed": "24:00:00", "time": {"seconds": true}, "broken": "timeSeconds"},
+    {"typed": "09:60:00", "time": {"seconds": true}, "broken": "timeSeconds"},
+    {"typed": "09:30:60", "time": {"seconds": true}, "broken": "timeSeconds"},
+    {"typed": "not-a-time", "time": {"seconds": true}, "broken": "timeSeconds"}
+  ]
+}

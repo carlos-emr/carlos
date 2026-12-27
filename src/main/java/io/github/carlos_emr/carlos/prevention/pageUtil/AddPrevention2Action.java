@@ -30,10 +30,13 @@
 
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -55,8 +58,11 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.workflow.WorkFlowState;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -146,7 +152,8 @@ public class AddPrevention2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_prevention", "w", null)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
 
@@ -166,17 +173,23 @@ public class AddPrevention2Action extends ActionSupport {
             return NONE;
         }
         String preventionType = request.getParameter("prevention");
-        String demographic_no = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
-        if (demographic_no == null) {
+        String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        if (demographicNo == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
-                demographic_no, "_prevention", "w");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                demographicNo, "_prevention", "w");
         String id = request.getParameter("id");
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
         boolean deleting = delete != null;
+        boolean requestedInjection = RH_INJECTION_TYPE.equals(preventionType);
+        if (requestedInjection) {
+            // An injection is part of the RH form of a pregnancy, whichever page writes it.
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                    demographicNo, "_form", "w");
+        }
 
         String action = request.getParameter("action");
 
@@ -284,14 +297,14 @@ public class AddPrevention2Action extends ActionSupport {
         String submissionToken = request.getParameter(PreventionSubmissionGuard.PARAMETER);
         if (submissionToken != null) {
             PreventionSubmissionGuard.Attempt attempt = PreventionSubmissionGuard.attempt(request.getSession(),
-                    submissionToken, demographic_no, id, REPEAT_WAIT_MILLIS);
+                    submissionToken, demographicNo, id, REPEAT_WAIT_MILLIS);
             switch (attempt.verdict()) {
                 case PROCEED -> claim = attempt.claim();
                 // The first submission of this form saved: end as that save would have, the DHIR
                 // review of a repeated "Save & Submit" included, without writing again.
                 case ALREADY_SAVED -> {
                     return attempt.savedId() == null ? SUCCESS
-                            : dhirResult(submitToDhir, snomedId, demographic_no, given, attempt.savedId());
+                            : dhirResult(submitToDhir, snomedId, demographicNo, given, attempt.savedId());
                 }
                 case IN_PROGRESS -> {
                     return refuseSubmission("oscarprevention.addpreventiondata.submitInProgress");
@@ -303,12 +316,47 @@ public class AddPrevention2Action extends ActionSupport {
         }
 
         //let's do some validation
-        List<String> valid = validate(preventionType, demographic_no, id, deleting);
+        List<String> valid = validate(preventionType, demographicNo, id, deleting);
         if (valid != null && valid.size() > 0) {
             closeClaim(claim);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
+        // Only inspect the stored row after validate() proves chart ownership, preventing cross-chart type oracles.
+        boolean storedInjection = false;
+        if (id != null) {
+            storedInjection = isStoredInjection(id);
+            Integer ownerDemographicId = storedPreventionDemographicId(id);
+            if (ownerDemographicId != null && !String.valueOf(ownerDemographicId).equals(demographicNo)) {
+                String ownerDemographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(String.valueOf(ownerDemographicId));
+                if (ownerDemographicNo == null) {
+                    closeClaim(claim);
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                try {
+                    PatientRecordAccess.require(securityInfoManager, loggedInInfo, ownerDemographicNo, "_prevention", "w");
+                    if (requestedInjection || storedInjection) {
+                        PatientRecordAccess.require(securityInfoManager, loggedInInfo, ownerDemographicNo, "_form", "w");
+                    }
+                } catch (SecurityException denied) {
+                    closeClaim(claim);
+                    throw denied;
+                }
+            }
+            if (storedInjection && !requestedInjection) {
+                try {
+                    PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", "w");
+                } catch (SecurityException denied) {
+                    closeClaim(claim);
+                    throw denied;
+                }
+                closeClaim(claim);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        }
+        boolean injection = requestedInjection || storedInjection;
         if (staleSubmission) {
             return refuseSubmission("oscarprevention.addpreventiondata.submitStale");
         }
@@ -321,10 +369,10 @@ public class AddPrevention2Action extends ActionSupport {
             final PreventionSubmissionGuard.Claim reservation = claim;
             java.util.function.Supplier<Integer> save = () -> {
                 if (recordId == null) {
-                    return PreventionData.insertPreventionData(sessionUser, demographic_no, prevDate,
+                    return PreventionData.insertPreventionData(sessionUser, demographicNo, prevDate,
                             providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId, null);
                 } else if (deleting) {
-                    PreventionData.deletePreventionData(recordId, demographic_no);
+                    PreventionData.deletePreventionData(recordId, demographicNo);
                     return Integer.valueOf(recordId);
                 }
                 String storedDose = PreventionData.getPreventionKeyValues(recordId).get("dose");
@@ -335,23 +383,31 @@ public class AddPrevention2Action extends ActionSupport {
                     }
                 }
                 addHashtoArray(extraData, recordId, "previousId");
-                return PreventionData.updatetPreventionData(recordId, sessionUser, demographic_no, prevDate,
+                return PreventionData.updatetPreventionData(recordId, sessionUser, demographicNo, prevDate,
                         providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId);
             };
-            if (reservation == null) {
+            if (reservation == null && !injection) {
                 preventionId = save.get();
             } else {
                 // One outer transaction (PreventionData's own templates join it), so the claim
                 // learns whether the write committed or rolled back.
                 preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                         .execute(status -> {
-                            reservation.storageStarted();
+                            if (injection) lockPregnancy(loggedInInfo, demographicNo, recordId, deleting);
+                            if (reservation != null) reservation.storageStarted();
                             return save.get();
                         });
             }
             if (preventionId == null || preventionId <= 0) {
                 throw new IllegalStateException("Prevention was not persisted");
             }
+        } catch (ConcurrentModificationException stale) {
+            closeClaim(claim);
+            LegacyFormRefusal.reject(request, response, stale);
+            return NONE;
+        } catch (SecurityException denied) {
+            closeClaim(claim);
+            throw denied;
         } catch (IllegalArgumentException invalidInput) {
             closeClaim(claim);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -370,7 +426,7 @@ public class AddPrevention2Action extends ActionSupport {
         }
         PreventionManager prvMgr = SpringUtils.getBean(PreventionManager.class);
         try {
-            prvMgr.removePrevention(demographic_no);
+            prvMgr.removePrevention(demographicNo);
         } finally {
             // Released only after the cached chart summary is cleared, so a waiting repeat that
             // closes the popup refreshes the opener with the new record in it.
@@ -384,9 +440,9 @@ public class AddPrevention2Action extends ActionSupport {
         // An edit stores a new row and retires the edited one: name the row it replaces.
         String auditData = id != null && !deleting ? "previousId=" + id : null;
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request), auditAction, LogConst.CON_PREVENTION,
-                String.valueOf(preventionId), demographic_no, auditData);
+                String.valueOf(preventionId), demographicNo, auditData);
 
-        return dhirResult(submitToDhir, snomedId, demographic_no, given, preventionId);
+        return dhirResult(submitToDhir, snomedId, demographicNo, given, preventionId);
     }
 
 
@@ -466,6 +522,69 @@ public class AddPrevention2Action extends ActionSupport {
      * alone refused every RH injection save and delete.
      */
     static final String RH_INJECTION_TYPE = "RH";
+    /** State of a workflow that has ended. */
+    private static final String CLOSED = "C";
+
+    private static boolean isStoredInjection(String id) {
+        if (id == null) return false;
+        try {
+            return RH_INJECTION_TYPE.equals(PreventionData.storedPreventionType(Integer.parseInt(id)));
+        } catch (NumberFormatException notARecord) {
+            // Answered by validate(), like every other record that does not exist.
+            return false;
+        }
+    }
+
+    private static Integer storedPreventionDemographicId(String id) {
+        if (id == null) return null;
+        try {
+            return PreventionData.storedPreventionDemographicId(Integer.parseInt(id));
+        } catch (NumberFormatException notARecord) {
+            return null;
+        }
+    }
+
+    /**
+     * An RH injection is added or changed only while the pregnancy that it belongs to is open. This holds with and without
+     * an installed RH package, and the pregnancy stays locked until the injection is stored, so it cannot be closed meanwhile.
+     * An injection that was recorded by mistake can be deleted at any time: a closed pregnancy cannot be opened again, and
+     * no other page lists this type.
+     *
+     * @throws ConcurrentModificationException when the pregnancy is closed, unknown, of another chart, or not the
+     *         one the stored injection belongs to
+     */
+    private void lockPregnancy(LoggedInInfo loggedInInfo, String demographicNo, String recordId, boolean deleting) {
+        String posted = request.getParameter("workflowId");
+        String workflowId = recordId == null ? posted : PreventionData.getPreventionKeyValues(recordId).get("workflowId");
+        boolean moved = recordId != null && !deleting && !Objects.equals(posted, workflowId);
+        WorkFlow pregnancy = moved || workflowId == null || !workflowId.matches("[1-9]\\d{0,8}") ? null
+                : SpringUtils.getBean(WorkFlowDao.class).findForUpdate(Integer.parseInt(workflowId));
+        if (deleting) return;
+        if (pregnancy == null || !WorkFlowState.RHWORKFLOW.equals(pregnancy.getWorkflowType())
+                || pregnancy.getCurrentState() == null || CLOSED.equals(pregnancy.getCurrentState())
+                || !isInChart(loggedInInfo, pregnancy.getDemographicNo(), demographicNo)) {
+            throw new ConcurrentModificationException();
+        }
+    }
+
+    /** The patient of this chart, or one whose chart was merged into it. */
+    private boolean isInChart(LoggedInInfo loggedInInfo, String patient, String demographicNo) {
+        if (demographicNo.equals(patient)) {
+            return true;
+        }
+        String canonicalPatient = PatientRecordAccess.canonicalizePositiveDemographicNo(patient);
+        if (canonicalPatient == null) {
+            return false;
+        }
+        boolean merged = demographicDao.getMergedDemographics(Integer.parseInt(demographicNo)).stream()
+                .anyMatch(id -> String.valueOf(id).equals(canonicalPatient));
+        if (!merged) {
+            return false;
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalPatient, "_prevention", "w");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalPatient, "_form", "w");
+        return true;
+    }
 
     private List<String> validate(String preventionType, String demographicNo, String id, boolean deleting) {
         List<String> result = new ArrayList<String>();

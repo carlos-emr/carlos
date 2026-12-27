@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.17647058823529,
+    "instructions": 93.44660194174757,
+    "branches": 84.14634146341463,
+    "missedLines": [
+      157,
+      158,
+      159,
+      160,
+      197,
+      204
+    ],
+    "missedBranchLines": [
+      85,
+      102,
+      112,
+      128,
+      129,
+      132,
+      179,
+      196,
+      201,
+      204
+    ],
+    "executableLines": 68,
+    "sourceBlob": "90ffa67c4cf05f30c1a5ff6b27c71f47763c7cfd"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

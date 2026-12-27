@@ -3,11 +3,15 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayNonNote.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 108,
-    "lines": 48.15,
-    "instructions": 52.72,
-    "branches": 25.0,
-    "sourceBlob": "1cec539c7fd31b7019e3d1158152eb9d48be61f4"
+    "lines": 50.0,
+    "instructions": 57.142857142857146,
+    "branches": 100.0,
+    "missedLines": [
+      289
+    ],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "e959f5018a2f047815ba321d6ba2a52692dff4d2"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

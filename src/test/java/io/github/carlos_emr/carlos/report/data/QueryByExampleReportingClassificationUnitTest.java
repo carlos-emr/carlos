@@ -70,6 +70,7 @@ class QueryByExampleReportingClassificationUnitTest {
     private static final Path GRANTS = Path.of("src/main/resources/db/reporting/carlos_report_grants.sql");
     private static final Path MIGRATIONS = Path.of("database/mysql/migration");
     private static final Path O19_SCHEMA = Path.of("debian/assets/o19-manifest/o19map_schema.json");
+    private static final Path ROURKE_ANSWERS = Path.of("src/main/resources/db/o19/import-rourke-answers.sql");
     private static final List<String> MIGRATION_LOCATIONS = List.of("common", "on", "bc");
 
     private static final Pattern CREATE_TABLE = Pattern.compile(
@@ -162,7 +163,7 @@ class QueryByExampleReportingClassificationUnitTest {
         for (var entry : classified.values()) {
             if (!entry.reportable() || !entry.hidesOnlyImportArchives()) continue;
             String table = entry.table();
-            if (table.equals("form_boolean_value")) continue; // archived in full, never copied
+            if (table.equals("form_boolean_value")) continue; // its wildcard stays, see QueryByExampleSqlValidatorUnitTest
             boolean copied = false;
             for (var profile : List.of(root, root.path("PROFILES").path("bc"))) {
                 if (!profile.path("TABLES").has(table)) continue; // BC-only forms
@@ -191,7 +192,7 @@ class QueryByExampleReportingClassificationUnitTest {
                     .collect(Collectors.toSet());
             // Grant sync runs both before and after import. A table-wide grant would
             // immediately expose the new columns as soon as the importer adds them.
-            if (Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment", "formRourke2017").contains(entry.table())) {
+            if (Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment").contains(entry.table())) {
                 JsonNode table = tables.path(entry.table());
                 assertThat(table.isObject()).as("Hidden columns require %s TABLES.%s", O19_SCHEMA, entry.table())
                         .isTrue();
@@ -204,6 +205,15 @@ class QueryByExampleReportingClassificationUnitTest {
                     columns.add(archived.toLowerCase(Locale.ROOT));
                     assertThat(entry.hides(archived)).as("%s.%s", entry.table(), archived).isTrue();
                 });
+            }
+            if ("formRourke2017".equals(entry.table())) {
+                // The current map copies the form and its answers in full. A clinic imported with o19map-11 keeps the
+                // parent ID which that import added, and the startup step below still reads it there.
+                assertThat(tables.path(entry.table()).path("class").asText()).isEqualTo("copy");
+                assertThat(tables.path(entry.table()).path("dropped")).as("columns the current map archives").isEmpty();
+                assertThat(Files.readString(ROURKE_ANSWERS)).contains("JOIN formRourke2017 f ", "f.import_archived_ID = f.ID");
+                assertThat(entry.hides("import_archived_ID")).as("import_archived_ID of earlier imports").isTrue();
+                columns.add("import_archived_id");
             }
             for (String excluded : entry.excludedColumns()) {
                 if (ReportingGrantList.ARCHIVE_COLUMNS.equals(excluded)) {

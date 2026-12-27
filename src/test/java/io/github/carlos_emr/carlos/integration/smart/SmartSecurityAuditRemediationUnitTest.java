@@ -1152,9 +1152,9 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(503));
 
-        // M-3 + M-7: V1.0.59.96 migration uses DATETIME(3) (zero TIMESTAMP columns), adds client_id, and gates Ontario backfill!
+        // M-3 + M-7: V1.0.59.114 migration uses DATETIME(3) (zero TIMESTAMP columns), adds client_id, and gates Ontario backfill!
         String sql = Files.readString(Path.of(
-                "database/mysql/migration/common/V1.0.59.96__smart_fhir_common_foundation.sql"),
+                "database/mysql/migration/common/V1.0.59.114__smart_fhir_common_foundation.sql"),
                 StandardCharsets.UTF_8);
         assertThat(sql).doesNotContainPattern("\\bTIMESTAMP\\b");
         assertThat(sql).contains("`client_id` VARCHAR(128) DEFAULT NULL");

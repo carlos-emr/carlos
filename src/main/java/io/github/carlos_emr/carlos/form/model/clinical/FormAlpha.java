@@ -85,7 +85,7 @@ public class FormAlpha extends StandardClinicalForm {
             new Checkbox<FormAlpha>("resources", form -> form.resources, (form, value) -> form.resources = value),
             new Text<FormAlpha>("comments", form -> form.comments, (form, value) -> form.comments = value));
 
-    @Column(name = "pName", columnDefinition = "varchar(60)")
+    @Column(name = "pName", columnDefinition = "varchar(102)")
     private String pName;
     @Column(name = "socialSupport", columnDefinition = "mediumtext")
     private String socialSupport;

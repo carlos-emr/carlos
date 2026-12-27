@@ -29,6 +29,13 @@ public final class FlywayRunnerNotesTest {
     private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_92 "
             + "does not exist (SQL State:  - Error Code: 1305)";
 
+    private static final String INVOICE_PROCEDURE = "DB: PROCEDURE carlos.carlos_check_invoice_88 does not exist "
+            + "(SQL State:  - Error Code: 1305)";
+    private static final String ANTENATAL_PROCEDURE = "DB: PROCEDURE carlos.carlos_check_antenatal_89 does not exist "
+            + "(SQL State:  - Error Code: 1305)";
+    private static final List<String> NATIVE_FORM_PROCEDURES = List.of(
+            "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients");
+
     public static void main(String[] args) {
         RecordingLog sink = new RecordingLog();
         FlywayRunner.ExistingObjectNotes notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
@@ -49,13 +56,16 @@ public final class FlywayRunnerNotesTest {
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711"));
         logger.warn(FORM_PROCEDURE);
         logger.warn(ALERT_PROCEDURE);
+        logger.warn(INVOICE_PROCEDURE);
+        logger.warn(ANTENATAL_PROCEDURE);
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_shadow_index_1_0_59_93"));
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_shadow_index_1_0_59_94"));
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_hl7_message_dup_1_0_59_95"));
+        for (String name : NATIVE_FORM_PROCEDURES) logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", name));
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 16 temporary procedure(s) were already absent before creation."
+                + "schema setup: 21 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
@@ -81,6 +91,14 @@ public final class FlywayRunnerNotesTest {
                 FORM_PROCEDURE.replace("form_76", "form_76_clinic"),
                 FORM_PROCEDURE.replace("1305", "1304"),
                 ALERT_PROCEDURE.replace("1_0_59_92", "1_0_59_92_local"),
+                INVOICE_PROCEDURE.replace("invoice_88", "invoice_880"),
+                ANTENATAL_PROCEDURE.replace("antenatal_89", "antenatal_89_local"),
+                INVOICE_PROCEDURE.replace("1305", "1304"),
+                ANTENATAL_PROCEDURE.replace("State:  ", "State: 45000 "),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_check_native_form_store_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_seed_native_form_sources"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_index_form_patients_2"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_form_numbers_109"),
                 FORM_PROCEDURE.replace("State:  ", "State: 45000 "),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
@@ -103,6 +121,11 @@ public final class FlywayRunnerNotesTest {
                 "failed form procedure calls must retain their exception");
         logger.error(FORM_PROCEDURE);
         require(sink.events.getLast().equals("error:" + FORM_PROCEDURE), "missing form procedure errors must pass through");
+        logger.error(INVOICE_PROCEDURE);
+        require(sink.events.getLast().equals("error:" + INVOICE_PROCEDURE), "missing invoice procedure errors must pass through");
+        logger.error(ANTENATAL_PROCEDURE, cause);
+        require(sink.events.getLast().equals("error:" + ANTENATAL_PROCEDURE) && sink.cause == cause,
+                "missing antenatal procedure errors must retain their exception");
         logger.error(COLUMN, cause);
         require(sink.events.getLast().equals("error:" + COLUMN) && sink.cause == cause,
                 "duplicate column errors must retain their exception");
@@ -141,9 +164,11 @@ public final class FlywayRunnerNotesTest {
         Log refetched = LogFactory.getLog(ErrorOverridesSupportStub.class);
         refetched.warn(COLUMN);
         refetched.warn(FORM_PROCEDURE.replace("State:  ", "State: 42000 "));
+        refetched.warn(INVOICE_PROCEDURE.replace("State:  ", "State: 42000 "));
+        refetched.warn(ANTENATAL_PROCEDURE.replace("State:  ", "State: 42000 "));
         require(resetSink.events.isEmpty(), "expected notes must remain summarized after configuration resets");
         require(summary(resetNotes).contains("1 index(es) and 1 column(s)"), "both notes must survive reset");
-        require(summary(resetNotes).contains("1 temporary procedure(s)"), "explicit procedure state must be recognized");
+        require(summary(resetNotes).contains("3 temporary procedure(s)"), "explicit procedure state of all form notes must be recognized");
         refetched.warn("retained warning after reset");
         require(resetSink.events.equals(List.of("warn:retained warning after reset")),
                 "real warnings must still pass through after a reset");

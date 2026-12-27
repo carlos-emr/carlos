@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormShortcutRouteResolver;
 
 import org.apache.struts2.ActionSupport;
@@ -95,7 +96,10 @@ public class FormForward2Action extends ActionSupport {
             if (logger.isWarnEnabled()) {
                 logger.warn("Invalid form shortcut path requested");
             }
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form path");
+            // A name that the site still knows gets an explanation: its records are kept although nothing opens them.
+            if (!SpringUtils.getBean(RemovedForms.class).explainName(request, response, formName)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form path");
+            }
         }
         return NONE;
     }

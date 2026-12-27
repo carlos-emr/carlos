@@ -36,6 +36,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.io.Serializable;
 
 @Entity
@@ -46,6 +47,24 @@ public class FormBooleanValue extends AbstractModel<FormValuePK> implements Seri
 
     @Column(name = "value")
     private Boolean value;
+
+    @Transient
+    private Integer unsupportedValue;
+
+    /** Preserve an unsupported database code separately so it cannot masquerade as true or false. */
+    public static FormBooleanValue recorded(FormValuePK key, Number raw) {
+        var flag = new FormBooleanValue(key, null);
+        if (raw != null) {
+            int code = raw.intValue();
+            if (code == 0 || code == 1) flag.setValue(code == 1);
+            else flag.unsupportedValue = code;
+        }
+        return flag;
+    }
+
+    boolean unsupported() {
+        return unsupportedValue != null;
+    }
 
     public FormBooleanValue() {
     } // default constructor for hibernate
