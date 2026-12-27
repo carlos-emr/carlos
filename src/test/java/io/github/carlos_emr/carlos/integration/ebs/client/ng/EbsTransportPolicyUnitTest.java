@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.Map;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -256,6 +257,23 @@ class EbsTransportPolicyUnitTest {
         }
         assertThatThrownBy(() -> MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", "bad")))
                 .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldDefaultOnlyMissingSoap11XopStartInfo() throws Exception {
+        String xop = "multipart/related; boundary=fixture; type=\"application/xop+xml\"";
+        var inferred = new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(xop));
+        assertThat(inferred.getParameter("start-info")).isEqualTo("text/xml");
+        assertThat(inferred.getParameter("boundary")).isEqualTo("fixture");
+
+        String explicit = xop + "; start-info=\"application/soap+xml\"";
+        assertThat(new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(explicit))
+                .getParameter("start-info")).isEqualTo("application/soap+xml");
+        for (String other : List.of("multipart/related; boundary=fixture; type=\"text/xml\"",
+                "multipart/mixed; boundary=fixture; type=\"application/xop+xml\"")) {
+            assertThat(new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(other))
+                    .getParameter("start-info")).isNull();
+        }
     }
 
     @Test

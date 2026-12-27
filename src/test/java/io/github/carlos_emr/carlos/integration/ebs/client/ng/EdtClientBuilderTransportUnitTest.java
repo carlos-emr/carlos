@@ -257,10 +257,11 @@ class EdtClientBuilderTransportUnitTest {
         assertReplaysReleased();
     }
 
-    @Test
-    void shouldDownloadEncryptedAttachment_withUnquotedMimeStart() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {"UNQUOTED_START", "MISSING_START_INFO"})
+    void shouldDownloadEncryptedAttachment_withLegacyMimeParameters(EbsHttpsTestFixture.Mode mode) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
-        peer.mode = EbsHttpsTestFixture.Mode.UNQUOTED_START;
+        peer.mode = mode;
 
         var result = client.download(RESOURCE_IDS);
 

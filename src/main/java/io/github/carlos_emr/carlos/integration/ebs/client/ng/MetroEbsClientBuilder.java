@@ -184,6 +184,18 @@ final class MetroEbsClientBuilder {
         return URLDecoder.decode(value, StandardCharsets.UTF_8);
     }
 
+    /** Ontario uses the first MIME part, even when the gateway sends a stale or unquoted start ID. */
+    static String multipartContentType(String value) throws IOException, jakarta.activation.MimeTypeParseException {
+        var mime = new jakarta.activation.MimeType(EbsEnvelope.parseContentType(value).withoutStart());
+        // Older SOAP 1.1 replies can declare text/xml only on the XOP root. SAAJ also needs it here.
+        if ("multipart/related".equalsIgnoreCase(mime.getBaseType())
+                && "application/xop+xml".equalsIgnoreCase(mime.getParameter("type"))
+                && mime.getParameter("start-info") == null) {
+            mime.setParameter("start-info", "text/xml");
+        }
+        return mime.toString();
+    }
+
     /** Verify the original XOP elements before Metro expands them, including on SOAP faults. */
     private record VerifiedCodec(Codec delegate, Security security) implements Codec {
         @Override public Codec copy() { return new VerifiedCodec(delegate.copy(), security); }
@@ -202,11 +214,8 @@ final class MetroEbsClientBuilder {
             try (var replay = new BufferedInputStream(input); var streams = Closer.create()) {
                 int expected = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
                 MimeHeaders headers = new MimeHeaders();
-                // The Ontario root is always the first MIME part, even with a stale start parameter.
                 if (type.regionMatches(true, 0, "multipart/", 0, 10)) {
-                    // Discard start before Jakarta rejects an unquoted gateway ID such as root@example.
-                    String firstPartType = EbsEnvelope.parseContentType(type).withoutStart();
-                    type = new jakarta.activation.MimeType(firstPartType).toString();
+                    type = multipartContentType(type);
                 }
                 headers.addHeader("Content-Type", type);
                 var raw = MessageFactory.newInstance().createMessage(headers, replay);
