@@ -214,8 +214,8 @@ test('a 409 stale-amendment refusal keeps the entries and sends the clinician to
 
     assert.equal(await dialog.save(page.form, page.submitButton), 'failed');
     assert.deepEqual(page.assigned, [], 'a stale amendment must not leave the patient\'s page');
-    assert.match(page.statusRegion.textContent, /^Allergy NOT saved: this allergy was changed or inactivated in another window/);
-    assert.match(page.statusRegion.textContent, /Your entries are still in this form\./);
+    assert.match(page.statusRegion.textContent, /^Allergy not saved\. Copy your entries from this form/);
+    assert.doesNotMatch(page.statusRegion.textContent, /changed or inactivated|second version/);
     assert.match(page.statusRegion.textContent, /review the patient\u2019s current allergies/);
     assert.equal(page.submitButton.disabled, false);
     // Only /rx/addAllergy2's own 409 is the stale refusal; one after the redirect stays unconfirmed.

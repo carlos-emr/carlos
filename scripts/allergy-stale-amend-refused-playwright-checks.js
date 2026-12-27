@@ -13,7 +13,7 @@
  *      allergy first (control: the original is archived, one active allergy remains).
  *   2. Window B saves its now-stale form. The save is answered HTTP 409 by /rx/addAllergy2 itself;
  *      the dialogue stays open with the typed reaction and severity still in it and a role="alert"
- *      saying the allergy was changed in another window and to review the current allergies; the
+ *      asking the clinician to copy the entries and review the current allergies; the
  *      chart still has exactly one active version, A's, and B's reaction text was stored nowhere.
  *   3. Race: both windows open the amendment form for a second allergy and save at the same moment.
  *      Exactly one amendment lands (one active version, the original archived once) and the other
@@ -28,7 +28,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 
 const SAVE_PATH = /\/rx\/addAllergy2?$/;
-const STALE_ALERT = /this allergy was changed or inactivated in another window/;
+const STALE_ALERT = /Allergy not saved\. Copy your entries from this form/;
 
 function seedAllergy(s, description) {
   const { sql, patient, provider } = s;
