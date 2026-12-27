@@ -8,6 +8,7 @@ import jakarta.ws.rs.InternalServerErrorException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
 import java.lang.reflect.Type;
@@ -144,7 +145,8 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
 
     @Override
     public boolean isWriteable(Class<?> type, Type genericType, Annotation[] annotations, MediaType mediaType) {
-        return itemType(type, genericType).isAnnotationPresent(XmlRootElement.class);
+        return JAXBElement.class.isAssignableFrom(type)
+                || itemType(type, genericType).isAnnotationPresent(XmlRootElement.class);
     }
 
     private static Class<?> itemType(Class<?> type, Type genericType) {
@@ -159,7 +161,8 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
                         MultivaluedMap<String, Object> headers, OutputStream stream) {
         try {
             Class<?> elementType = itemType(type, genericType);
-            Marshaller marshaller = getJAXBContext(elementType).createMarshaller();
+            Class<?> contextType = value instanceof JAXBElement<?> element ? element.getDeclaredType() : elementType;
+            Marshaller marshaller = getJAXBContext(contextType).createMarshaller();
             for (var p : marshallerProperties.entrySet()) marshaller.setProperty(p.getKey(), p.getValue());
             String encoding = mediaType.getParameters().getOrDefault(MediaType.CHARSET_PARAMETER, "UTF-8");
             marshaller.setProperty(Marshaller.JAXB_ENCODING, encoding);
