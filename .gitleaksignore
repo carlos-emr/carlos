@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Both #7562 merges copied the release parent's Node test inventory verbatim.
+# At each commit, line 129 is the verified SHA-256 of scripts/check-war-container-apis.test.js.
+# Only these historical merge findings are false positives. Future inventory edits remain scanned.
+ccf167f83aa9e6ab22368af89a000688dbd20026:docs/testing/release-2026.08-node-cases.json:generic-api-key:129
+e94a0b9ff03e661a8d0d32c70de51c530d6066a4:docs/testing/release-2026.08-node-cases.json:generic-api-key:129
