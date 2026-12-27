@@ -547,6 +547,7 @@
                         // A blur triggered by Fax can still be saving when the button is clicked.
                         // Use the digest acknowledged by that save, even on a reloaded iframe.
                         previewForm.elements.previewCommentHash.value = savedAdditionalNotesHash;
+                        previewForm.elements.previewSignatureId.value = frame.contentDocument.getElementById('signature').dataset.signatureId;
                         // Once transport starts, dismissal cannot establish that a fax
                         // was cancelled. Only the deferred pre-POST phase is cancellable.
                         if (pendingFaxCancellation === cancelDeferred) pendingFaxCancellation = null;
@@ -613,7 +614,7 @@
                                     const refusal = document.getElementById('faxRefusal');
                                     refusal.textContent = faxFailed.textContent.trim();
                                     refusal.hidden = false;
-                                    if (faxFailed.dataset.staleNotes === 'true') {
+                                    if (faxFailed.dataset.stalePreview === 'true') {
                                         // Reloading the iframe would reapply this window's outdated notes.
                                         hasPreview = false;
                                         faxSubmissionPending = false;

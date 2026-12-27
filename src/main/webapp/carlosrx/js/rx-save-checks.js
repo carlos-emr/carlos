@@ -93,7 +93,9 @@
             const interaction = form.querySelector('#interactingDrugErrorMsg');
             const prior = new Map();
             const result = check => check === interaction ? visibleInteractions() : check.textContent;
-            const newWarning = check => needsReview(check) &&
+            // Even a warning-free answer may now be filtered or switched off.
+            // Only a full, unrestricted interaction check has an empty notice.
+            const newWarning = check => (needsReview(check) || (check === interaction && check.textContent)) &&
                 (!prior.has(check) || prior.get(check) !== result(check));
             const status = interaction?.dataset.checkStatus;
             if (status && status !== 'idle' && (status !== 'pending' || refreshPending)) {

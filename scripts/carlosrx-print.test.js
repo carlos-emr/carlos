@@ -346,6 +346,7 @@ function faxWaitingForNotes(append = false) {
     controls.preview.removeEventListener = () => {};
     controls.faxRefusal = { hidden: true };
     form.elements.previewCommentHash = { value: '' };
+    form.elements.previewSignatureId = { value: '' };
     form.querySelector = () => ({});
     form.submit = () => calls.push(form.elements.previewCommentHash.value);
     state.setTimeout = state.clearTimeout = () => {};
@@ -384,7 +385,8 @@ test('fax submits the last acknowledged notes digest and requires reopening afte
     confirmSave();
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls, ['a'.repeat(64)]);
-    preview['fax-failure'] = { textContent: 'Reopen the prescription', dataset: { staleNotes: 'true' } };
+    assert.equal(preview.preview2Form.elements.previewSignatureId.value, '8');
+    preview['fax-failure'] = { textContent: 'Reopen the prescription', dataset: { stalePreview: 'true' } };
     controls.preview.load();
     assert.equal(controls.faxRefusal.hidden, false);
     assert.equal(controls.faxButton.disabled, true);

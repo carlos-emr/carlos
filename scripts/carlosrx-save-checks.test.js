@@ -133,7 +133,11 @@ function startSave({settled = false} = {}) {
 
 test('Save rechecks settled interaction results after a preference change or a temporary failure', () => {
     const {create} = require('../src/main/webapp/carlosrx/js/rx-save-checks.js');
-    for (const checkStatus of ['off', 'unavailable', 'too_many_codes', 'checked']) {
+    for (const [checkStatus, status, text, warnings] of [
+        ...['off', 'unavailable', 'too_many_codes', 'checked'].map(previous => [previous, 'checked', 'new interaction', 'true']),
+        ['checked', 'off', 'Interaction warnings are off', 'false'],
+        ['checked', 'checked', 'High severity only', 'false']
+    ]) {
         const notice = {dataset: {}};
         const message = {dataset: {checkStatus}, textContent: 'previous status'};
         const form = {
@@ -141,8 +145,8 @@ test('Save rechecks settled interaction results after a preference change or a t
             querySelectorAll: selector => selector.includes('interactingDrugErrorMsg') ? [message] : []
         };
         const gate = create(form, notice, () => {
-            message.textContent = 'new interaction';
-            message.dataset = {checkStatus: 'checked', hasWarnings: 'true'};
+            message.textContent = text;
+            message.dataset = {checkStatus: status, hasWarnings: warnings};
         });
         let saves = 0;
         gate.afterChecks(() => saves++);

@@ -385,16 +385,17 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // name must be the record's too (see bindFaxContentToRecord).
             HttpServletRequest pdfRequest = req;
             if (isFax) {
-                // CARLOS Rx confirms the notes shown by the parent window, including edits
+                // CARLOS Rx confirms the signature and notes shown by the parent window, including edits
                 // acknowledged after the preview loaded. A different window may have changed
                 // them since then. Compare against the very row used for the outgoing PDF.
                 if ("/carlosrx/createcustomedpdf".equals(req.getServletPath())
-                        && !RxSourceVersionValidator.commentDigest(prescription.getComments())
-                                .equals(req.getParameter("previewCommentHash"))) {
+                        && (!RxSourceVersionValidator.commentDigest(prescription.getComments())
+                                .equals(req.getParameter("previewCommentHash"))
+                        || !String.valueOf(prescription.getDigitalSignatureId()).equals(req.getParameter("previewSignatureId")))) {
                     res.setStatus(HttpServletResponse.SC_CONFLICT);
                     res.setContentType("text/html");
-                    res.getWriter().println("<div id='fax-failure' data-stale-notes='true'>"
-                            + "Prescription notes changed. Reopen the prescription and review the notes before faxing.</div>");
+                    res.getWriter().println("<div id='fax-failure' data-stale-preview='true'>"
+                            + "Prescription notes or signature changed. Reopen the prescription and review it before faxing.</div>");
                     return null;
                 }
                 pdfRequest = bindFaxContentToRecord(req, prescription);

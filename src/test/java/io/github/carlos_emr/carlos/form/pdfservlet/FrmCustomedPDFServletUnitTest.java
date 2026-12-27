@@ -559,13 +559,20 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @DisplayName("CARLOS Rx refuses a fax when the preview notes changed or were never confirmed")
-    void shouldRefuseFax_whenCarlosRxNotesAreUnconfirmed(boolean missingHash) throws Exception {
+    @ValueSource(strings = {"changed notes", "missing notes", "changed signature", "missing signature"})
+    @DisplayName("CARLOS Rx refuses a fax when the preview notes or signature changed or were never confirmed")
+    void shouldRefuseFax_whenCarlosRxPreviewIsUnconfirmed(String mismatch) throws Exception {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
-        if (!missingHash) request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest("First note"));
         stubStoredSignature();
+        if (!mismatch.equals("missing notes")) {
+            request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(
+                    mismatch.equals("changed notes") ? "First note" : "Updated in another window"));
+        }
+        if (!mismatch.equals("missing signature")) {
+            int id = prescriptionDao.find(SCRIPT_ID).getDigitalSignatureId();
+            request.setParameter("previewSignatureId", Integer.toString(mismatch.equals("changed signature") ? id + 1 : id));
+        }
         prescriptionDao.find(SCRIPT_ID).setComments("Updated in another window");
         MockHttpServletResponse response = new MockHttpServletResponse();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -574,7 +581,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         serviceAs(new FrmCustomedPDFServlet(), request, response, loggedInInfo);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-notes")
+        assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-preview")
                 .doesNotContain("Updated in another window");
         verifyFaxWasNotQueued();
     }
@@ -596,6 +603,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         if (path.startsWith("/carlosrx/")) {
             prescriptionDao.find(SCRIPT_ID).setComments("Confirmed note");
+            request.setParameter("previewSignatureId", String.valueOf(prescriptionDao.find(SCRIPT_ID).getDigitalSignatureId()));
             request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest("Confirmed note"));
         }
         stubActiveFaxConfig();
