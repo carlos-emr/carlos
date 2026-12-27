@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+"""Check the JDBC payload supplied through CARLOS_WAR."""
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[3]
+CONFIG = 'WEB-INF/classes/spring_jpa.xml'
+UTILITY = 'WEB-INF/classes/io/github/carlos_emr/carlos/utility/'
+HIKARI = 'WEB-INF/lib/HikariCP-7.0.2.jar'
+DBCP = 'WEB-INF/lib/commons-dbcp2-2.14.0.jar'
+
+
+def archive(entries):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as output:
+        for name, content in entries.items():
+            output.writestr(name, content)
+    return data.getvalue()
+
+
+class CarlosJdbcWarTest(unittest.TestCase):
+    def setUp(self):
+        self.entries = {
+            CONFIG: (ROOT / 'src/main/resources/spring_jpa.xml').read_bytes(),
+            HIKARI: archive({'com/zaxxer/hikari/HikariDataSource.class': b'fixture'}),
+            UTILITY + 'CarlosDataSource.class': b'fixture',
+            UTILITY + 'CarlosHikariPoolBridge.class': b'fixture',
+            UTILITY + 'ForwardingConnection.class': b'fixture',
+        }
+
+    def check(self, entries, refusal=None):
+        with tempfile.TemporaryDirectory() as temp:
+            war = Path(temp) / 'carlos.war'
+            war.write_bytes(archive(entries))
+            result = subprocess.run([sys.executable, ROOT / 'debian/check-war-jdbc.py', war],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1 if refusal else 0, result.stderr)
+            if refusal:
+                self.assertIn(refusal, result.stderr)
+
+    def test_current_wiring_and_pool_are_accepted(self):
+        self.check(self.entries)
+
+    def test_build_checks_the_selected_war(self):
+        rules = (ROOT / 'debian/rules').read_text(encoding='utf-8')
+        build = rules.split('override_dh_auto_build:', 1)[1].split('override_dh_auto_clean:', 1)[0]
+        self.assertIn('\tpython3 $(CURDIR)/debian/check-war-jdbc.py $(BUILDDIR)/carlos.war\n', build)
+
+    def test_old_wiring_is_refused_even_if_new_classes_are_present(self):
+        old = self.entries[CONFIG].replace(b'CarlosDataSource', b'OscarTrackingBasicDataSource')
+        self.check({CONFIG: old, UTILITY + 'OscarTrackingBasicDataSource.class': b'fixture',
+                    DBCP: archive({})}, 'must bind dataSource')
+        self.check({**self.entries, CONFIG: old}, 'must bind dataSource')
+
+    def test_incomplete_or_mixed_pool_is_refused(self):
+        for name in (HIKARI, UTILITY + 'CarlosDataSource.class', UTILITY + 'CarlosHikariPoolBridge.class',
+                     UTILITY + 'ForwardingConnection.class'):
+            with self.subTest(missing=name):
+                entries = self.entries.copy()
+                del entries[name]
+                self.check(entries, 'exactly one HikariCP' if name == HIKARI else 'Missing JDBC pool class')
+        self.check({**self.entries, HIKARI: archive({})}, 'Missing HikariDataSource')
+        self.check({**self.entries, 'WEB-INF/lib/HikariCP-6.2.1.jar': archive({})}, 'exactly one HikariCP')
+        for name in (DBCP, 'WEB-INF/lib/commons-pool2-2.13.1.jar'):
+            with self.subTest(legacy=name):
+                self.check({**self.entries, name: archive({})}, 'Commons DBCP or Pool2')
