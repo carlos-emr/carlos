@@ -44,9 +44,14 @@ public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAl
         return new CarlosRxAllergyStatus(count, count == 1 ? id : 0, hasDrug);
     }
 
+    /** The legacy chooser stored the abbreviation, while the chart stored the full label. */
+    public static boolean isNkdaLabel(String name) {
+        return "No Known Drug Allergies".equals(name) || "NKDA".equals(name);
+    }
+
     public static boolean isNkda(Allergy entry) {
         return Integer.valueOf(0).equals(entry.getTypeCode())
-                && "No Known Drug Allergies".equals(entry.getDescription())
+                && isNkdaLabel(entry.getDescription())
                 && StringUtils.isBlank(entry.getAtc()) && StringUtils.isBlank(entry.getRegionalIdentifier());
     }
 

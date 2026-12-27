@@ -74,6 +74,17 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecognizeTheLegacyChooserAbbreviationOnlyOnUncodedEntries() {
+        Allergy legacy = entry(7, "NKDA", 0, null, false);
+        var status = CarlosRxAllergyStatus.from(new Allergy[]{legacy});
+        assertThat(status.nkdaId()).isEqualTo(7);
+        assertThat(status.canReactivate(entry(8, "Penicillin", 8, null, true))).isFalse();
+        legacy.setRegionalIdentifier("12345678");
+        assertThat(CarlosRxAllergyStatus.isNkda(legacy)).isFalse();
+        assertThat(CarlosRxAllergyStatus.isNkda(entry(9, "NKDA", 14, null, false))).isFalse();
+    }
+
+    @Test
     void shouldNotOfferReplacement_whenMultipleNkdaRowsAreActive() {
         Allergy first = entry(1, "No Known Drug Allergies", 0, null, false);
         Allergy second = entry(2, "No Known Drug Allergies", 0, null, false);

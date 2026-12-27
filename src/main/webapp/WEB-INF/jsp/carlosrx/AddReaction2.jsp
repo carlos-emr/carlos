@@ -106,7 +106,7 @@
             String onsetOfReaction = "";
             Boolean nonDrug = null;
 
-            boolean isNKDA = "0".equals(type) && "No Known Drug Allergies".equals(name);
+            boolean isNKDA = "0".equals(type) && CarlosRxAllergyStatus.isNkdaLabel(name);
             boolean editing = allergyToArchive != null && !allergyToArchive.isEmpty();
             if (editing) {
                 Allergy a = patient.getAllergy(Integer.parseInt(allergyToArchive));

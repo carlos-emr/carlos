@@ -12,9 +12,7 @@
 <% for (Allergy entry : allergies) { %>
     <p class="PropSheetMenuItemLevel1 rx-allergy<%= "3".equals(entry.getSeverityOfReaction()) ? " rx-severe" : "" %>">
         <strong><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>
-        <% if (!("No Known Drug Allergies".equals(entry.getDescription()) && Integer.valueOf(0).equals(entry.getTypeCode())
-                && org.apache.commons.lang3.StringUtils.isBlank(entry.getAtc())
-                && org.apache.commons.lang3.StringUtils.isBlank(entry.getRegionalIdentifier()))) { %>
+        <% if (!io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.isNkda(entry)) { %>
             <span class="rx-severity"><carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context="html"/></span>
             <span class="d-block">
                 <% if (entry.getReaction() == null || entry.getReaction().isBlank()) { %>
