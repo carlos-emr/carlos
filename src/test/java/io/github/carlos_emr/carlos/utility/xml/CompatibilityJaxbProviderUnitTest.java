@@ -25,15 +25,23 @@ package io.github.carlos_emr.carlos.utility.xml;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.lang.annotation.Annotation;
+import java.util.List;
+import java.util.Map;
 import javax.xml.stream.XMLStreamException;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.InternalServerErrorException;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshalException;
+import jakarta.xml.bind.annotation.XmlRootElement;
 
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +49,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
 
 /**
  * Unit tests for {@link CompatibilityJaxbProvider} error redaction and HTTP 413 StAX limit
@@ -55,6 +64,58 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 class CompatibilityJaxbProviderUnitTest {
 
     private final CompatibilityJaxbProvider provider = new CompatibilityJaxbProvider();
+
+    private static final Annotation[] NO_ANNOTATIONS = new Annotation[0];
+    private static final GenericType<List<DrugTo1>> DRUGS = new GenericType<>() { };
+
+    @XmlRootElement
+    public static class Item {
+        public String value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object readList(GenericType<?> list, MediaType media, byte[] xml) {
+        return provider.readFrom((Class<Object>) list.getRawType(), list.getType(), NO_ANNOTATIONS,
+                media, new MultivaluedHashMap<>(), new ByteArrayInputStream(xml));
+    }
+
+    @Test
+    void shouldAcceptOnlyListsWithKnownXmlItemTypes() {
+        var media = MediaType.APPLICATION_XML_TYPE;
+        assertThat(provider.isReadable(List.class, DRUGS.getType(), NO_ANNOTATIONS, media)).isTrue();
+        assertThat(provider.isReadable(List.class, List.class, NO_ANNOTATIONS, media)).isFalse();
+        assertThat(provider.isReadable(List.class, new GenericType<List<?>>() { }.getType(), NO_ANNOTATIONS, media)).isFalse();
+        assertThat(provider.isReadable(List.class, new GenericType<List<String>>() { }.getType(), NO_ANNOTATIONS, media)).isFalse();
+        assertThat(provider.isReadable(DrugTo1[].class, DrugTo1[].class, NO_ANNOTATIONS, media)).isFalse();
+    }
+
+    @Test
+    void shouldRoundTripDrugListWithAnExplicitCharset() {
+        provider.setMarshallerProperties(Map.of(jakarta.xml.bind.Marshaller.JAXB_FORMATTED_OUTPUT, true));
+        var drug = new DrugTo1();
+        drug.setBrandName("Synthétique");
+        var media = MediaType.valueOf("application/xml;charset=ISO-8859-1");
+        var bytes = new ByteArrayOutputStream();
+        provider.writeTo(List.of(drug), List.class, DRUGS.getType(), NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), bytes);
+        var drugs = (List<?>) readList(DRUGS, media, bytes.toByteArray());
+        assertThat(drugs).singleElement().isInstanceOfSatisfying(DrugTo1.class,
+                item -> assertThat(item.getBrandName()).isEqualTo("Synthétique"));
+    }
+
+    @Test
+    void shouldRejectOtherBoundRootsInAList_whenSharingTheSessionContext() {
+        provider.setSingleJaxbContext(true);
+        provider.setExtraClass(List.of(Item.class, DrugTo1.class));
+        provider.initialize(List.of());
+        var media = MediaType.APPLICATION_XML_TYPE;
+        var bytes = new ByteArrayOutputStream();
+        provider.writeTo(new Item[]{new Item()}, Item[].class, Item[].class, NO_ANNOTATIONS, media,
+                new MultivaluedHashMap<>(), bytes);
+        assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).startsWith("<items>");
+        assertThat((List<?>) readList(new GenericType<List<Item>>() { }, media, bytes.toByteArray())).hasSize(1);
+        assertThatThrownBy(() -> readList(DRUGS, media, bytes.toByteArray())).isInstanceOf(BadRequestException.class);
+    }
 
     @Test
     @DisplayName("should return safe 400 JSON body and redacted log on read JAXBException")

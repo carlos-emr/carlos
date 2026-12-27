@@ -114,6 +114,16 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Override
+    protected List<Object> additionalServerProviders() {
+        // Match the session application, where medication and lookup DTOs share the drug root.
+        try {
+            return List.of(new DrugXmlContextResolver());
+        } catch (jakarta.xml.bind.JAXBException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Override
     protected List<Object> additionalProviders() {
         return List.of(new AccessDeniedExceptionMapper(),
                 new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper(),

@@ -118,7 +118,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     }
 
     enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
-        STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START,
+        STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, DUPLICATE_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
@@ -385,12 +385,18 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             byte[] bytes = attachment.getSourceStream().readAllBytes();
             encrypted |= !Arrays.equals(bytes, payloads.get(ordinal++));
             if (responseMode == Mode.TAMPERED_ATTACHMENT) bytes[bytes.length / 2] ^= 1;
-            write(wire, "\r\n--" + boundary + "\r\nContent-Type: " + attachment.getMimeType()
-                    + "\r\nContent-ID: <" + attachment.getId() + ">\r\nContent-Transfer-Encoding: binary\r\n\r\n");
+            String part = "\r\n--" + boundary + "\r\nContent-Type: " + attachment.getMimeType()
+                    + "\r\nContent-ID: <" + attachment.getId() + ">\r\nContent-Transfer-Encoding: binary\r\n\r\n";
+            write(wire, part);
             wire.write(bytes);
+            if (responseMode == Mode.DUPLICATE_ATTACHMENT) {
+                write(wire, part);
+                wire.write(bytes);
+            }
         }
         write(wire, "\r\n--" + boundary + "--\r\n");
-        String start = responseMode == Mode.UNQUOTED_START ? "soap-root@carlos" : "\"<root>\"";
+        String start = responseMode == Mode.UNQUOTED_START || responseMode == Mode.DUPLICATE_ATTACHMENT
+                ? "soap-root@carlos" : "\"<root>\"";
         return new Wire(wire.toByteArray(), "multipart/related; boundary=\"" + boundary
                 + "\"; type=\"application/xop+xml\"; start=" + start + "; start-info=\"text/xml\"", encrypted);
     }
