@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningLevelResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 39,
-    "lines": 94.87,
-    "instructions": 97.96,
-    "branches": 88.24,
-    "sourceBlob": "775805f6599d3201d1bbea05455171e1fd8fe747"
+    "executableLines": 41,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 91.17647058823529,
+    "sourceBlob": "43429795cdbb265726bc4a94339c4e57dddce187"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "bfe0c0aa903f8e63ba5abeaa80a5097b39d9b543cdfec1a8cd7160da9cea2344"
 }

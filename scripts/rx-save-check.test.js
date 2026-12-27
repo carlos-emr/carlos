@@ -28,6 +28,7 @@ function run(call, staged) {
         jsMsg: { pleaseAddDrugFirst: 'add a drug first' },
         alert: (message) => calls.push(['alert', message]),
         countStagedMedications: () => staged,
+        afterRxChecks: (resume) => resume(),
         showUnstagedReRxConfirmation: (onConfirm) => calls.push(['confirm', onConfirm.name]),
         updateSaveAllDrugsPrintContinue: function updateSaveAllDrugsPrintContinue() { calls.push(['save+print']); },
         updateSaveAllDrugsContinue: function updateSaveAllDrugsContinue() { calls.push(['save']); },

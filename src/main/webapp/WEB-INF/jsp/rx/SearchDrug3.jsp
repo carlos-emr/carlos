@@ -241,6 +241,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script src="${ctx}/share/javascript/dhdr/dhdr-rx-links.js" defer></script>
         <script src="${ctx}/share/javascript/allergy-alerts.js"></script>
         <script src="${ctx}/share/javascript/rx-interaction-warnings.js"></script>
+        <script src="${ctx}/share/javascript/rx-save-checks.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
@@ -935,8 +936,35 @@ function renderRxStage() {
                                                 </div>
 
                                                 <div id="prescriptionStageSet" style="display:none">
+                                                    <fmt:message key="SearchDrug.checks.timeout" var="checks_timeout"/>
+                                                    <fmt:message key="SearchDrug.checks.changed" var="checks_changed"/>
+                                                    <fmt:message key="SearchDrug.checks.review" var="checks_review"/>
+                                                    <fmt:message key="SearchDrug.checks.waiting" var="checks_waiting"/>
+                                                    <output id="rxSaveStatus" hidden aria-live="polite" class="fw-bold text-dark"
+                                                        data-waiting="${carlos:forHtmlAttribute(checks_waiting)}"
+                                                        data-review="${carlos:forHtmlAttribute(checks_review)}"
+                                                        data-changed="${carlos:forHtmlAttribute(checks_changed)}"
+                                                        data-timeout="${carlos:forHtmlAttribute(checks_timeout)}"></output>
 
-                                                    <output id="interactingDrugErrorMsg" style="display:none;color:#856404;font-weight:bold;"></output>
+                                                    <fmt:message key="SearchDrug.interactions.pending" var="interaction_pending"/>
+                                                    <fmt:message key="SearchDrug.interactions.off" var="interaction_off"/>
+                                                    <fmt:message key="SearchDrug.interactions.medium" var="interaction_medium"/>
+                                                    <fmt:message key="SearchDrug.interactions.high" var="interaction_high"/>
+                                                    <fmt:message key="SearchDrug.interactions.clinic" var="interaction_clinic"/>
+                                                    <fmt:message key="SearchDrug.interactions.prescriber" var="interaction_prescriber"/>
+                                                    <fmt:message key="SearchDrug.interactions.patient" var="interaction_patient"/>
+                                                    <fmt:message key="SearchDrug.interactions.uncheckedCurrent" var="interaction_uncheckedCurrent"/>
+                                                    <fmt:message key="SearchDrug.interactions.unnamed" var="interaction_unnamed"/>
+                                                    <output id="interactingDrugErrorMsg" style="display:none;color:#856404;font-weight:bold;"
+                                                            data-pending="${carlos:forHtmlAttribute(interaction_pending)}"
+                                                            data-off="${carlos:forHtmlAttribute(interaction_off)}"
+                                                            data-medium="${carlos:forHtmlAttribute(interaction_medium)}"
+                                                            data-high="${carlos:forHtmlAttribute(interaction_high)}"
+                                                            data-clinic="${carlos:forHtmlAttribute(interaction_clinic)}"
+                                                            data-prescriber="${carlos:forHtmlAttribute(interaction_prescriber)}"
+                                                            data-patient="${carlos:forHtmlAttribute(interaction_patient)}"
+                                                            data-unchecked-current="${carlos:forHtmlAttribute(interaction_uncheckedCurrent)}"
+                                                            data-unnamed="${carlos:forHtmlAttribute(interaction_unnamed)}"></output>
 
                                                     <div id="rxText"></div>
                                                         <%-- Prescriptions are staged here via the prescribe.jsp widget --%>
@@ -3561,6 +3589,9 @@ function retryRxCalculation(button) {
         return form ? form.querySelectorAll('input[name^="drugName_"]').length : 0;
     }
 
+    const afterRxChecks = RxSaveChecks.create(document.getElementById('drugForm'),
+        document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh());
+
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
     // intact so the prescriber can still stage it; the server also refuses an empty save, and
     // only archives a ReRx source once its replacement is actually saved.
@@ -3571,7 +3602,7 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
-        showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue);
+        afterRxChecks(() => showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue));
     }
 
     function updateSaveAllDrugsCheckContinue() {
@@ -3579,7 +3610,7 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
-        showUnstagedReRxConfirmation(updateSaveAllDrugsContinue);
+        afterRxChecks(() => showUnstagedReRxConfirmation(updateSaveAllDrugsContinue));
     }
 
     const CONFIRMATION_MESSAGE = {
