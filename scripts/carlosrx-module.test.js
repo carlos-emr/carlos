@@ -70,6 +70,21 @@ test('module forms, redirects and asynchronous updates stay in the same workspac
     }
 });
 
+test('both prescribing pages open OntarioMD under the application context with one encoded search term', () => {
+    for (const directory of ['carlosrx/js', 'share/javascript']) {
+        const source = read(path.join(web, directory, 'rx.js'));
+        for (const ctx of ['', '/carlos']) {
+            let opened;
+            const state = {ctx, document: {getElementById() { return {value: 'A&B + C'}; }},
+                popupDrugOfChoice(height, width, url) { opened = new URL(url, 'https://clinic.example' + ctx + '/'); }};
+            require('node:vm').runInNewContext(source.slice(source.indexOf('function goOMD('),
+                source.indexOf('function popupWindow(')) + '\ngoOMD();', state);
+            assert.equal(opened.pathname, ctx + '/common/OntarioMDRedirect');
+            assert.deepEqual([...opened.searchParams], [['keyword', 'eCPS'], ['params', 'A&B + C']]);
+        }
+    }
+});
+
 test('module popups and requests carry just their own patient and originating chart', () => {
     const rx = context.create('42', 'chart-A');
     assert.equal(rx.withPatient('/clinic/carlosrx/WriteScript'),

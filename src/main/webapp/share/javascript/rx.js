@@ -42,7 +42,8 @@ function goDOC() {
 
 
 function goOMD() {
-    var docURL = "../common/OntarioMDRedirect?keyword=eCPS&params=" + document.RxSearchDrugForm.searchString.value;
+    const search = document.getElementById('searchString') || document.RxSearchDrugForm.searchString;
+    const docURL = ctx + "/common/OntarioMDRedirect?keyword=eCPS&params=" + encodeURIComponent(search.value);
     popupDrugOfChoice(743, 817, docURL);
 }
 
