@@ -617,8 +617,6 @@ class SmartAuthorizationServerUnitTest {
         var userScoped = new SmartAuthorizationService.SmartPrincipal(
                 "FAKE-user-grant", CLIENT_ID, "999998", 42, 1001, null, null,
                 "user/Patient.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
-        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|"),
-                BASE_FHIR_URL, "corr-bc-sys", false).getEntry()).isEmpty();
         verify(patients, never()).searchByNormalizedHealthCard(any());
         demo.setHin("999-111 2222");
         when(patients.searchByNormalizedHealthCard("9991112222")).thenReturn(List.of(demo));
@@ -646,6 +644,44 @@ class SmartAuthorizationServerUnitTest {
         assertThatThrownBy(() -> authService.authenticateBearerToken(bearer, "corr-ended"))
                 .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
         org.mockito.Mockito.verifyNoInteractions(referralConfig, referrals, messaging, oneId);
+    }
+
+    @Test
+    void shouldFilterUserPatientSearchByIdentifierSystemOnlyWhenBounded() {
+        var policy = new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC"), mock(EReferralConfigDao.class));
+        var rest = new FhirR4RestService(policy, patients, null, null, null, null, null, securityInfoManager, null);
+        rest.setDemographicMergedDao(mergedPatients);
+        var userScoped = new SmartAuthorizationService.SmartPrincipal(
+                "FAKE-user-grant", CLIENT_ID, "999998", 42, 1001, null, null,
+                "user/Patient.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        String root = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-";
+        String bcToken = root + "bc-patient-healthcare-id|";
+        demo.setHcType("CA-BC");
+        demo.setHin("9991112222");
+        demo.setLastName("FAKE-Patient");
+        when(patients.searchDemographicByName("FAKE", 200, 0, "demographic_no", null, true)).thenReturn(List.of(demo));
+        when(securityInfoManager.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> rest.searchResources(userScoped, "Patient", Map.of("identifier", bcToken),
+                BASE_FHIR_URL, "corr-unbounded", false))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(400);
+                    assertThat(ex.getErrorCode()).isEqualTo("invalid_request");
+                });
+        assertThat(rest.searchResources(userScoped, "Patient", Map.of("_id", "1001", "identifier", bcToken),
+                BASE_FHIR_URL, "corr-id", false).getEntry()).hasSize(1);
+        assertThat(rest.searchResources(userScoped, "Patient", Map.of("family", "FAKE", "identifier", bcToken),
+                BASE_FHIR_URL, "corr-family", false).getEntry()).hasSize(1);
+        assertThat(rest.searchResources(userScoped, "Patient",
+                Map.of("family", "FAKE", "identifier", root + "on-patient-hcn|"),
+                BASE_FHIR_URL, "corr-other-issuer", false).getEntry()).isEmpty();
+        assertThatThrownBy(() -> rest.searchResources(userScoped, "Patient",
+                Map.of("family", "FAKE", "identifier", bcToken + "***-***-****"),
+                BASE_FHIR_URL, "corr-invalid", false))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(400));
+        verify(patients, never()).searchByNormalizedHealthCard(any());
     }
 
     private static MockHttpServletResponse get(FhirSmartProtocolFilter filter, String path, String bearer)

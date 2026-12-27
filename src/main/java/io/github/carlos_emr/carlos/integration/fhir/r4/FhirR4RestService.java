@@ -1237,8 +1237,13 @@ public class FhirR4RestService {
                 if (byHin != null) {
                     candidates.addAll(byHin);
                 }
+                return new PatientCandidateLoad(candidates, false);
             }
-            return new PatientCandidateLoad(candidates, false);
+            // An identifier system alone can filter a bounded search but cannot select charts by HIN.
+            if (family == null || family.isBlank()) {
+                throw new SmartProtocolException(400, "invalid_request",
+                        "A system-only patient identifier requires family or _id");
+            }
         }
         if (family != null && !family.isBlank()) {
             String trimmedFamily = family.trim();

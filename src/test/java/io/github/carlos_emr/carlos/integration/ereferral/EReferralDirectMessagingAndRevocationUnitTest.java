@@ -72,6 +72,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.Attachment;
+import org.hl7.fhir.r4.model.Binary;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -1483,6 +1485,57 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 });
         assertThat(qrStore).isEmpty();
         assertThat(msgLogStore).isEmpty();
+    }
+
+    @Test
+    void shouldRejectAttachmentUrl_whenRemovingContainedBinary() {
+        String message = buildQuestionnaireMessage(responseWithContainedScan());
+        assertThat(message).contains("#scan");
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                message, "fake-client", "999998", 1001, "corr-scan"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error -> {
+                    assertThat(error.getHttpStatus()).isEqualTo(422);
+                    assertThat(error.getErrorCategory()).isEqualTo("QR_LOCAL_REFERENCE");
+                });
+        assertThat(qrStore).isEmpty();
+        assertThat(msgLogStore).isEmpty();
+    }
+
+    @Test
+    void shouldReturnEnteredInError_whenLegacyAttachmentUsesContainedBinary() {
+        var row = new EReferralQuestionnaireResponse();
+        row.setFhirQrId("legacy");
+        row.setResponseJson(EReferralMessageBundleBuilder.encode(responseWithContainedScan()));
+        var projected = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(row, null);
+        assertThat(projected.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
+        assertThat(projected.hasItem()).isFalse();
+        assertThat(projected.hasContained()).isFalse();
+    }
+
+    private static QuestionnaireResponse responseWithContainedScan() {
+        var qr = buildFakeQr("fake-qr-scan");
+        var scan = new Binary().setContentType("application/pdf").setData(new byte[] {1, 2, 3});
+        scan.setId("scan");
+        qr.addContained(scan);
+        qr.getItemFirstRep().getAnswerFirstRep().addItem().setLinkId("scan")
+                .addAnswer().setValue(new Attachment().setUrl("#scan"));
+        return qr;
+    }
+
+    @Test
+    void shouldPreserveExternalAndInlineAttachments_whenStoringAndProjectingAnswers() {
+        var qr = buildFakeQr("fake-qr-files");
+        String external = "https://partner.example.test/report.pdf#page=2";
+        byte[] inline = {1, 2, 3};
+        qr.addItem().setLinkId("report").addAnswer().setValue(new Attachment().setUrl(external));
+        qr.addItem().setLinkId("scan").addAnswer().setValue(new Attachment().setContentType("application/pdf")
+                .setData(inline));
+        messagingService.processInboundMessage(buildQuestionnaireMessage(qr), "fake-client", "999998", 1001, "corr-files");
+
+        var projected = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(
+                qrStore.get("fake-qr-files"), requestStore.get("fake-sr-qr"));
+        assertThat(projected.getItem().get(1).getAnswerFirstRep().getValueAttachment().getUrl()).isEqualTo(external);
+        assertThat(projected.getItem().get(2).getAnswerFirstRep().getValueAttachment().getData()).isEqualTo(inline);
     }
 
     @Test

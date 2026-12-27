@@ -127,8 +127,12 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
             return NONE;
         }
 
-        revocationService.revokeAndErasePhi(
+        var receipt = revocationService.revokeAndErasePhi(
                 serviceRequestId, providerNo, null, UUID.randomUUID().toString(), true);
+        if (!receipt.found()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         redirectToWorkqueue(request, response);
         return NONE;

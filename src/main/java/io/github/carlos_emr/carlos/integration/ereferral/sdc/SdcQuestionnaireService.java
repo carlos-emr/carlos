@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.hl7.fhir.r4.model.Attachment;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.Coding;
@@ -181,12 +182,14 @@ public class SdcQuestionnaireService {
         response.setText(null);
         response.setSubject(null);
         response.getContained().clear();
-        // R4 uses both Reference and canonical fields, including in nested answers and extensions.
+        // Attachment.url can point to a contained Binary, including in nested answers and extensions.
         var terser = FHIR_R4.newTerser();
         boolean local = terser.getAllPopulatedChildElementsOfType(response, Reference.class)
                 .stream().anyMatch(ref -> isLocalReference(ref.getReference()))
                 || terser.getAllPopulatedChildElementsOfType(response, CanonicalType.class)
-                        .stream().anyMatch(canonical -> isLocalReference(canonical.getValue()));
+                        .stream().anyMatch(canonical -> isLocalReference(canonical.getValue()))
+                || terser.getAllPopulatedChildElementsOfType(response, Attachment.class)
+                        .stream().anyMatch(attachment -> isLocalReference(attachment.getUrl()));
         return local ? Optional.empty() : Optional.of(response);
     }
 

@@ -23,6 +23,9 @@
 package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,9 +40,11 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionna
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
@@ -210,6 +215,23 @@ class EReferralWorkflowActionUnitTest {
         assertThat(response.getStatus()).isEqualTo(409);
         verify(settings).findSingleton();
         verifyNoInteractions(communications, messages);
+    }
+
+    @Test
+    void shouldReportMissingRevocation_whenLockedLookupDoesNotMatchExactId() throws IOException {
+        request.setMethod("POST");
+        when(security.hasPrivilege(staff, SmartPrivileges.CON, "w", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(staff, SmartPrivileges.CON, "w", "1001")).thenReturn(true);
+        referral.setFhirServiceRequestId("fake-workflow");
+        var revocations = mock(EReferralRevocationService.class);
+        when(revocations.revokeAndErasePhi(eq("FAKE-workflow"), eq("999998"), isNull(), anyString(), eq(true)))
+                .thenReturn(new EReferralRevocationService.RevocationReceipt("FAKE-workflow", false, 0, 0, null));
+        var action = new RevokeEReferralRequest2Action(security, availability, requests, revocations);
+        action.setCaseManagementManager(programs);
+        action.setServiceRequestId("FAKE-workflow");
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Location")).isNull();
     }
 
     @ParameterizedTest
