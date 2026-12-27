@@ -16,6 +16,25 @@
     function create(form, notice, refreshInteractions) {
         let waiting = false;
         let timedOut = null;
+        let revision = 0;
+        const editing = new Set();
+
+        // A card stays visible until the server acknowledges its removal. A
+        // pending Save must stop as soon as the edit starts, even if it fails
+        // or the final rendered fields happen to match the old ones.
+        function change(send, options) {
+            const edit = ++revision;
+            editing.add(edit);
+            try {
+                return send({...options, onComplete(transport) {
+                    editing.delete(edit);
+                    options.onComplete?.(transport);
+                }});
+            } catch (error) {
+                editing.delete(edit);
+                throw error;
+            }
+        }
 
         function message(state) {
             notice.dataset.state = state;
@@ -26,9 +45,12 @@
         // Never send a modified prescription automatically, even if the user
         // added a second card while the first one's check was running.
         function snapshot() {
-            const fields = new URLSearchParams(new FormData(form));
-            fields.delete('searchString');
-            return fields.toString();
+            // FormData omits the unnamed dose and special-instruction editors.
+            // Their values can still be posted separately by validation on Save.
+            const fields = form.querySelectorAll('input:not(#searchString), textarea, select');
+            const pharmacy = form.ownerDocument.getElementById('Calcs');
+            return JSON.stringify([revision, pharmacy?.value, Array.from(fields, field =>
+                [field.id, field.name, field.value, field.checked, field.disabled])]);
         }
 
         function visibleInteractions() {
@@ -38,8 +60,9 @@
 
         const pending = () => Array.from(form.querySelectorAll('[data-check-status="pending"]'));
 
-        return function afterChecks(proceed) {
+        function afterChecks(proceed) {
             if (waiting) return;
+            if (editing.size) return message('changed');
             message('');
             if (timedOut) {
                 const previous = timedOut;
@@ -94,7 +117,8 @@
                     proceed();
                 }
             }
-        };
+        }
+        return {afterChecks, change};
     }
 
     if (typeof module !== 'undefined' && module.exports) module.exports = {create};

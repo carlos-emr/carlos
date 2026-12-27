@@ -73,6 +73,7 @@ import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
@@ -384,6 +385,18 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // name must be the record's too (see bindFaxContentToRecord).
             HttpServletRequest pdfRequest = req;
             if (isFax) {
+                // CARLOS Rx confirms the notes shown by the parent window, including edits
+                // acknowledged after the preview loaded. A different window may have changed
+                // them since then. Compare against the very row used for the outgoing PDF.
+                if ("/carlosrx/createcustomedpdf".equals(req.getServletPath())
+                        && !RxSourceVersionValidator.commentDigest(prescription.getComments())
+                                .equals(req.getParameter("previewCommentHash"))) {
+                    res.setStatus(HttpServletResponse.SC_CONFLICT);
+                    res.setContentType("text/html");
+                    res.getWriter().println("<div id='fax-failure' data-stale-notes='true'>"
+                            + "Prescription notes changed. Reopen the prescription and review the notes before faxing.</div>");
+                    return null;
+                }
                 pdfRequest = bindFaxContentToRecord(req, prescription);
                 if (pdfRequest == null) {
                     res.setContentType("text/html");

@@ -1836,8 +1836,15 @@
         if (!link && n.tagName === 'A' && n.getAttribute('target') === '_blank') {
           link = n;
         }
-        if (link && n.getAttribute && n.getAttribute('data-block') && own(cards, n.getAttribute('data-block'))) {
-          followedFrom[n.getAttribute('data-block')] = true;
+        var id = n.getAttribute && n.getAttribute('data-block');
+        if (link && id && own(cards, id)) {
+          // Both Rx entry points let the provider edit medications and allergies in the same tab.
+          var rx = rxLinks.get(id);
+          if (rx && rx.link === link) {
+            rxLinks.forEach(function (_, block) { followedFrom[block] = true; });
+          } else {
+            followedFrom[id] = true;
+          }
           return;
         }
       }

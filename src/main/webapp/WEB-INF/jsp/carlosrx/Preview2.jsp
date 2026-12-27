@@ -158,7 +158,7 @@
             tfoot tr:first-child td:first-child { width: 25%; }
             tfoot tr:first-child td:last-child { width: 75%; }
             tfoot td[colspan] { height: 55px; }
-            #pharmInfo:not(:empty) { margin-top: 4px; }
+            #pharmInfo:not(:empty) { clear: both; margin-top: 4px; }
             #additNotes:empty {
                 display: none;
             }
@@ -195,6 +195,12 @@
                 height: auto;
                 border: none;
                 padding: 3px;
+            }
+            /* Keep clinic and patient/pharmacy details in balanced columns. On A6 an
+               oversized header can leave the first signed sheet without a medication. */
+            #pwTable .rxDetails th, #pwTable .rxDetails th * {
+                font-size: 10px;
+                line-height: 1.1;
             }
             #pwTable .rxDetails tr:first-child th:first-child {
                 float: left;
@@ -448,6 +454,7 @@
     <form action="${pageContext.request.contextPath}/form/formname" method="post" id="preview2Form"
           data-script-id="<carlos:encode value='<%= bean.getStashSize() > 0 ? bean.getStashItem(0).getScript_no() : "" %>' context="htmlAttribute"/>">
         <input type="hidden" name="demographic_no" value="<%=bean.getDemographicNo()%>"/>
+        <input type="hidden" name="previewCommentHash" value=""/>
                     <table id="pwTable">
                         <thead>
                             <tr>
@@ -650,7 +657,6 @@
                                     </c:otherwise>
                                 </c:choose>
                                 </div>
-                                <div id="pharmInfo"></div>
                             </th>
                         </tr>
                         <tr>
@@ -676,6 +682,7 @@
                                 <span class="noprint" style="float:right">
                                     <%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %>
                                 </span>
+                                <div id="pharmInfo"></div>
                             </th>
                         </tr>
                         </tbody>

@@ -1,0 +1,261 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const web = path.join(__dirname, '../src/main/webapp');
+const gate = fs.readFileSync(path.join(web, 'carlosrx/js/rx-save-checks.js'), 'utf8');
+const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), 'utf8');
+const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
+
+function startSave() {
+    const notice = {dataset: {}};
+    const pharmacy = {value: 'one'};
+    const fields = [
+        {id: 'instructions_1', name: 'instructions_1', value: 'once daily'},
+        {id: 'siInput_1', value: ''},
+        {id: 'minimum_1', value: '1'},
+        {id: 'longTermY_1', checked: false}
+    ];
+    const check = {dataset: {checkStatus: 'pending'}};
+    const form = {
+        ownerDocument: {getElementById: id => id === 'Calcs' ? pharmacy : null},
+        querySelector: () => check,
+        querySelectorAll(selector) {
+            if (selector === '[data-check-status="pending"]') {
+                return check.dataset.checkStatus === 'pending' ? [check] : [];
+            }
+            if (selector.includes('textarea')) return fields;
+            throw new Error(selector);
+        },
+        contains: node => node === check
+    };
+    let onChange, timeout, saves = 0;
+    const context = {
+        window: {},
+        MutationObserver: class {
+            constructor(callback) { onChange = callback; }
+            observe() {}
+            disconnect() { onChange = null; }
+        },
+        setTimeout(callback) { timeout = callback; },
+        clearTimeout() { timeout = null; }
+    };
+    vm.runInNewContext(gate, context);
+    const {afterChecks, change} = context.window.RxSaveChecks.create(form, notice, () => assert.fail('unexpected refresh'));
+    const save = () => afterChecks(() => saves++);
+    save();
+    return {
+        notice, fields, pharmacy, save, change, saves: () => saves, expire: () => timeout(),
+        finish(warning = false) {
+            check.dataset.checkStatus = 'checked';
+            check.dataset.hasWarnings = String(warning);
+            onChange?.();
+        }
+    };
+}
+
+test('save requires fresh consent for edits made during checks, including unposted clinical fields', () => {
+    for (const edit of [
+        s => { s.fields[0].value = 'twice daily'; },
+        s => { s.fields[1].value = 'unfinished'; },
+        s => { s.fields[2].value = '2'; },
+        s => { s.fields[3].checked = true; },
+        s => { s.pharmacy.value = 'two'; }
+    ]) {
+        const state = startSave();
+        edit(state);
+        state.finish();
+        assert.equal(state.saves(), 0);
+        assert.equal(state.notice.dataset.state, 'changed');
+    }
+});
+
+test('timeout confirmation does not carry over to an edited special instruction', () => {
+    const state = startSave();
+    state.expire();
+    state.fields[1].value = 'unfinished';
+    state.save();
+    assert.equal(state.saves(), 0);
+    assert.equal(state.notice.dataset.state, 'waiting');
+    state.finish(true);
+    assert.equal(state.saves(), 0);
+    assert.equal(state.notice.dataset.state, 'review');
+});
+
+test('a clear result resumes the unchanged save once, while a late warning requires review', () => {
+    const clear = startSave();
+    clear.save();
+    clear.finish();
+    assert.equal(clear.saves(), 1);
+    const warning = startSave();
+    warning.finish(true);
+    assert.equal(warning.saves(), 0);
+    assert.equal(warning.notice.dataset.state, 'review');
+});
+
+test('strict medication term checks every card and rejects an unset term before a valid one', () => {
+    const visited = [];
+    const context = {
+        document: {querySelectorAll: () => [{id: 'set_1'}, {id: 'set_2'}]},
+        isMedTermChecked(id) { visited.push(id); return id === '2'; },
+        alert() {}, jsMsg: {}
+    };
+    vm.runInNewContext(page.slice(page.indexOf('function checkMedTerm('), page.indexOf('function isMedTermChecked(')), context);
+    assert.equal(context.checkMedTerm(), false);
+    assert.deepEqual(visited, ['1', '2']);
+    context.isMedTermChecked = () => true;
+    assert.equal(context.checkMedTerm(), true);
+});
+
+test('selecting long term from repeats clears a previously selected short term', () => {
+    const checked = {'#shortTerm_1': true};
+    const context = {
+        jQuery: selector => ({
+            val: () => '2',
+            prop(name, value) { assert.equal(name, 'checked'); checked[selector] = value; }
+        })
+    };
+    const start = page.indexOf('function updateShortTerm(');
+    vm.runInNewContext(page.slice(start, page.indexOf('</script>', start)).replace(/<%.*?%>/g, ''), context);
+    context.updateLongTerm('1');
+    assert.equal(checked['#longTermY_1'], true);
+    assert.equal(checked['#shortTerm_1'], false);
+});
+
+test('skipping unstaged renewals cannot remove a draft or defer Save until a later edit', () => {
+    const box = {id: 'reRxCheckBox_12', checked: true};
+    const calls = [];
+    const context = {
+        document: {querySelectorAll: () => [box], getElementById: () => null},
+        selectedReRxIDs: new Set(),
+        confirm: () => true, buildConfirmationMessage: String,
+        CarlosAjax: {request: () => assert.fail('unstaged selections must not mutate the server stash')}
+    };
+    const selections = page.slice(page.indexOf('function setRenewalChecked('), page.indexOf('function rePrescribeMulti('));
+    const confirmSave = page.slice(page.indexOf('function showUnstagedReRxConfirmation('), page.indexOf('function buildConfirmationMessage('));
+    vm.runInNewContext(selections + confirmSave, context);
+    context.updateReRxStatusForPrescribedDrug(box, 12);
+    let instructions = 'daily';
+    context.showUnstagedReRxConfirmation(() => calls.push(instructions));
+    instructions = 'twice daily';
+    assert.deepEqual(calls, ['daily']);
+    assert.equal(box.checked, false);
+    assert.equal(context.selectedReRxIDs.size, 0);
+});
+
+test('unstaged renewals survive profile filters for printing and stage as one explicit batch', () => {
+    const selectedReRxIDs = new Set([12, 99]);
+    const staged = [];
+    let url;
+    const context = {
+        document: {querySelectorAll: () => [{dataset: {drugRefId: '31'}}], getElementById: () => null},
+        ctx: '/clinic', selectedReRxIDs,
+        popupWindow(height, width, target) { url = target; },
+        rePrescribeMulti(ids) { staged.push(...ids); }
+    };
+    vm.runInNewContext(printProfile + page.slice(page.indexOf('function updateReRxStageConfirmBoxVisibility('), page.indexOf('function rePrescribeMulti(')), context);
+    context.printDrugProfile();
+    assert.equal(url, '/clinic/carlosrx/ViewPrintDrugProfile2?ids=12,99,31');
+    context.stageSelectedReRxMedications();
+    assert.deepEqual(staged, [12, 99]);
+    assert.equal(selectedReRxIDs.size, 2, 'a request alone does not confirm staging');
+});
+
+test('bulk staging removes only rendered renewals from the skip prompt and restores profile checks', () => {
+    const selectedReRxIDs = new Set([12, 99]);
+    const cards = [12, 31, 0].map(id => ({dataset: {drugRefId: String(id)}}));
+    const boxes = [12, 31, 99, 40].map(id => ({id: 'reRxCheckBox_' + id}));
+    const context = {
+        selectedReRxIDs, rxInteractionCheck: {schedule() {}}, countStagedMedications: () => cards.length,
+        document: {
+            querySelectorAll: selector => selector.startsWith('#rxText') ? cards : boxes,
+            getElementById: id => id === 'rxStageCount' ? {} : null
+        }
+    };
+    vm.runInNewContext(printProfile + page.slice(page.indexOf('function syncRenewals('), page.indexOf('function rePrescribeMulti('))
+        + page.slice(page.indexOf('function updateCurrentInteractions('), page.indexOf('RxInteractionWarnings.watch(')), context);
+    context.updateCurrentInteractions();
+    assert.deepEqual([...selectedReRxIDs], [99]);
+    assert.deepEqual(boxes.map(box => box.checked), [true, true, true, false]);
+    cards.shift();
+    context.updateCurrentInteractions();
+    assert.equal(boxes[0].checked, false);
+    assert.match(page, /if \(!loading\) syncRenewals\(\)/);
+});
+
+test('only a confirmed deletion or discontinuation withdraws that drug from pending renewals', () => {
+    const selectedReRxIDs = new Set([12, 31, 99]);
+    let request;
+    const context = {
+        ctx: '', jsMsg: {}, selectedReRxIDs, confirm: () => true,
+        CarlosAjax: {request(url, options) { request = options; }},
+        document: {getElementById: () => ({value: '99'})},
+        reportRefusedDelete() {}, reportRefusedRequest() {}, refreshDrugProfile() {}, updateCurrentInteractions() {}
+    };
+    vm.runInNewContext(page.slice(page.indexOf('function refreshAfterArchive('), page.indexOf('function checkAllergy('))
+        + page.slice(page.indexOf('function Discontinue2('), page.indexOf('//represcribe long term meds')), context);
+    context.Delete2({id: 'del_12'});
+    request.onFailure();
+    assert.deepEqual([...selectedReRxIDs], [12, 31, 99]);
+    request.onSuccess();
+    assert.deepEqual([...selectedReRxIDs], [31, 99]);
+    context.Discontinue2('31', 'reason', '', 'medication');
+    request.onSuccess({responseText: '{"id":99}'});
+    assert.deepEqual([...selectedReRxIDs], [31, 99]);
+    request.onSuccess({responseText: '{"id":31}'});
+    assert.deepEqual([...selectedReRxIDs], [99]);
+});
+
+test('a pending product status check holds Save until the result is displayed', () => {
+    const source = page.slice(page.indexOf('function checkIfInactive('), page.indexOf('function Discontinue('));
+    for (const [answer, status] of [[null, 'checked'], ['2026-01-01', 'review'], ['invalid', 'review']]) {
+        let request;
+        const target = {dataset: {}, setAttribute() {}};
+        const context = {document: {getElementById: () => target}, ctx: '', CarlosAjax: {request(url, options) { request = options; }}};
+        vm.runInNewContext(source, context);
+        context.checkIfInactive('1', '123');
+        assert.equal(target.dataset.checkStatus, 'pending');
+        request.onSuccess({responseText: JSON.stringify({checked: true, inactiveDate: answer})});
+        assert.equal(target.dataset.checkStatus, status);
+    }
+});
+
+test('a removal invalidates the original Save immediately and parallel edits hold the next Save', () => {
+    const state = startSave();
+    const requests = [];
+    state.change(options => requests.push(options), {});
+    state.change(options => requests.push(options), {});
+    state.finish();
+    assert.equal(state.notice.dataset.state, 'changed');
+    requests[0].onComplete({status: 200});
+    state.save();
+    assert.equal(state.saves(), 0);
+    requests[1].onComplete({status: 409});
+    assert.equal(state.saves(), 0);
+});
+
+test('a late allergy response cannot overwrite a new card with the same ID', () => {
+    const source = page.slice(page.indexOf('function checkAllergy('), page.indexOf('function checkIfInactive('));
+    let table = {};
+    const requests = [];
+    const renders = [];
+    const context = {
+        document: {getElementById: () => table}, ctx: '',
+        CarlosAllergyAlert: {render(doc, id, result) { renders.push(result); }},
+        CarlosAjax: {request(url, options) { requests.push(options); }}
+    };
+    vm.runInNewContext(source, context);
+    context.checkAllergy(7, 'original', '123');
+    table = {};
+    context.checkAllergy(7, '', '');
+    requests[1].onSuccess({responseText: '{"unchecked":["example"]}'});
+    requests[0].onSuccess({responseText: '{"unchecked":[]}'});
+    requests[0].onFailure();
+    assert.equal(renders.length, 3);
+    assert.equal(renders.at(-1).unchecked[0], 'example');
+});

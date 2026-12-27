@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
@@ -59,8 +61,12 @@ public class RxFavoriteGroups2Action extends ActionSupport {
             return NONE;
         }
         String provider = info.getLoggedInProviderNo();
-        String redirect = request.getContextPath() + CarlosRxFilter.route(request, "/rx/favoriteGroups", "/carlosrx/favoriteGroups") + "?demographicNo=" + bean.getDemographicNo();
+        String chartContext = ChartProgramContext.token(request);
         if (mutation) {
+            String redirect = request.getContextPath()
+                    + CarlosRxFilter.route(request, "/rx/favoriteGroups", "/carlosrx/favoriteGroups")
+                    + "?demographicNo=" + bean.getDemographicNo()
+                    + (chartContext == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(chartContext));
             var attempt = io.github.carlos_emr.carlos.utility.FormSubmissionGuard.attempt(request.getSession(),
                     request.getParameter(io.github.carlos_emr.carlos.utility.FormSubmissionGuard.PARAMETER),
                     io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope.RX_FAVORITE_GROUP,
@@ -118,6 +124,7 @@ public class RxFavoriteGroups2Action extends ActionSupport {
                 provider + ":" + bean.getDemographicNo()));
         request.setAttribute("favoriteGroupView", manager.view(provider));
         request.setAttribute("favoriteGroupPatient", bean.getDemographicNo());
+        request.setAttribute("favoriteGroupChartContext", chartContext);
         return SUCCESS;
     }
 

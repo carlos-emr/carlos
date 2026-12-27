@@ -76,6 +76,9 @@
         <%
             RxSessionBean bean = (RxSessionBean) pageContext.findAttribute("bean");
         %>
+        <script src="${carlos:forHtmlAttribute(ctx)}/carlosrx/js/rx-patient-context.js"
+                data-demographic-no="${carlos:forHtmlAttribute(bean.demographicNo)}"
+                data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
         <style>
             .rx-favorite-label-hidden {
@@ -280,10 +283,8 @@
 
                     <tr>
                         <td>
-                            <div class=DivContentPadding><input type=button
-                                                                value="Back to Search For Drug"
-                                                                class="ControlPushButton"
-                                                                onClick="javascript:window.location.href='<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=${bean.demographicNo}';"/>
+                            <div class=DivContentPadding>
+                                <a class="ControlPushButton" href="${carlos:forHtmlAttribute(ctx)}/carlosrx/searchDrug?demographicNo=${bean.demographicNo}">Back to Search For Drug</a>
                             </div>
                         </td>
                     </tr>
@@ -465,10 +466,8 @@
 
                     <tr>
                         <td>
-                            <div class=DivContentPadding><input type=button
-                                                                value="Back to Search For Drug"
-                                                                class="ControlPushButton"
-                                                                onClick="javascript:window.location.href='<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=${bean.demographicNo}';"/>
+                            <div class=DivContentPadding>
+                                <a class="ControlPushButton" href="${carlos:forHtmlAttribute(ctx)}/carlosrx/searchDrug?demographicNo=${bean.demographicNo}">Back to Search For Drug</a>
                             </div>
                         </td>
                     </tr>

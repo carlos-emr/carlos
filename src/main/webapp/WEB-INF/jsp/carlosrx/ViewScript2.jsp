@@ -457,7 +457,7 @@
 
             function printHalfLetter(method, scriptId) {
                 if (typeof hasPreview === 'undefined' || !hasPreview || !frames['preview']
-                        || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed
+                        || !signaturePreviewReady || signatureUnconfirmed()
                         || printPending || !notesAreConfirmed()) return;
                 onPrint2(method, scriptId, null, false, null, null, 'PageSize.HALFLETTER');
             }
@@ -465,7 +465,7 @@
             function onPrint2(method, scriptId, faxDocumentId, pasteAfterSuccess, capturedPasteText,
                               previousUnloadHandler, pageSizeOverride) {
                 if (method === 'oscarRxFax' && (faxQueued || faxSubmissionUncertain || faxPreviewReloading
-                        || signatureAssociationPending || signatureAssociationFailed)) return false;
+                        || signatureUnconfirmed())) return false;
                 var useSC = false;
                 var scAddress = "";
                 var rxPageSize = pageSizeOverride || document.getElementById('printPageSize').value;
@@ -511,6 +511,10 @@
                     // would hand it to the popup blocker.
                     pendingNotesSave.then(function () {
                         if (cancelled) return;
+                        if (!notesAreConfirmed()) throw new Error('The displayed notes have not been saved');
+                        // A blur triggered by Fax can still be saving when the button is clicked.
+                        // Use the digest acknowledged by that save, even on a reloaded iframe.
+                        previewForm.elements.previewCommentHash.value = savedAdditionalNotesHash;
                         // Once transport starts, dismissal cannot establish that a fax
                         // was cancelled. Only the deferred pre-POST phase is cancellable.
                         if (pendingFaxCancellation === cancelDeferred) pendingFaxCancellation = null;
@@ -576,6 +580,14 @@
                                     const refusal = document.getElementById('faxRefusal');
                                     refusal.textContent = faxFailed.textContent.trim();
                                     refusal.hidden = false;
+                                    if (faxFailed.dataset.staleNotes === 'true') {
+                                        // Reloading the iframe would reapply this window's outdated notes.
+                                        hasPreview = false;
+                                        faxSubmissionPending = false;
+                                        window.onbeforeunload = previousUnloadHandler;
+                                        setFaxControlsDisabled(true);
+                                        return;
+                                    }
                                     resetFailedFaxSubmission(previousUnloadHandler);
                                     restoreFaxPreviewAfterFailure();
                                 }
@@ -737,7 +749,7 @@
             }
 
             function printIframe() {
-                if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed) return false;
+                if (!signaturePreviewReady || signatureUnconfirmed()) return false;
                 if (!notesAreConfirmed()) { document.getElementById('additionalNotesSaveError').hidden = false; return false; }
                 // Empty/new prescriptions have no preview. Programmatic callers must
                 // obey the same boundary as the disabled ordinary Print control.
@@ -1135,8 +1147,7 @@
                         || faxQueued
                         || faxSubmissionUncertain
                         || faxPreviewReloading
-                        || signatureAssociationPending
-                        || signatureAssociationFailed
+                        || signatureUnconfirmed()
                         || typeof hasPreview === 'undefined'
                         || !hasPreview
                         || !hasFaxNumber
@@ -1361,19 +1372,25 @@
             var hasFaxSenderAccount = <%= hasFaxSenderAccount ? "true" : "false" %>;
             var canFaxScript = <%= canFaxScript ? "true" : "false" %>;
             <% } %>
-            // The script already carries a stored signature (the prescriber's stamp applied on write,
-            // or a signature saved earlier). The fax servlet signs from it whenever no fresh pad
-            // capture is present, so pad strokes or Clear must not grey out Fax for such a script.
+            // Clear restores the existing stamp if the user discards an unfinished replacement.
             var hasStoredSignature = <%= faxTargetSigned ? "true" : "false" %>;
+
+            function signatureUnconfirmed() {
+                // The pad stays dirty from the first stroke through its upload. The association
+                // request starts only after the pad reports a successful upload.
+                return isSignatureDirty || signatureAssociationPending || signatureAssociationFailed;
+            }
 
             function signatureHandler(e) {
                 if (isReprint || !document.getElementById('signatureFrame') || !hasPreview) return;
+                const changed = isSignatureDirty !== e.isDirty;
                 isSignatureDirty = e.isDirty;
                 isSignatureSaved = false;
                 e.target.onbeforeunload = null;
-                <% if (CarlosProperties.getInstance().isRxFaxEnabled()) { //%>
-                setFaxControlsDisabled(shouldDisableFaxControls());
-                <% } %>
+                if (changed && !e.isSave) {
+                    if (isSignatureDirty) cancelPendingFax();
+                    updateSignatureAssociationControls();
+                }
                 if (e.isSave) {
                     <% if (CarlosProperties.getInstance().isRxFaxEnabled()) { //%>
                     if (hasFaxNumber) {
@@ -1396,8 +1413,10 @@ function updateSignatureAssociationControls() {
     if (warning) warning.hidden = !signatureAssociationFailed;
     updateHalfLetterPrintControls();
     const print = document.getElementById('printButton');
-    if (print) print.disabled = printPending || !hasPreview || !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed;
-    if (isSignatureSaved) {
+    if (print) print.disabled = printPending || !hasPreview || !signaturePreviewReady || signatureUnconfirmed();
+    const paper = document.getElementById('paperSignature');
+    if (paper) paper.disabled = signatureUnconfirmed();
+    if (isSignatureSaved && !isSignatureDirty) {
         document.getElementById('signedNotice').hidden = false;
         const choices = document.getElementById('signatureChoices');
         if (choices) choices.hidden = true;
@@ -1423,7 +1442,7 @@ function updateHalfLetterPrintControls() {
         return;
     }
     if (!button) return;
-    const blocked = !signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed
+    const blocked = !signaturePreviewReady || signatureUnconfirmed()
         || printPending || !notesAreConfirmed();
     button.disabled = blocked;
     button.style.opacity = blocked ? '0.5' : '';

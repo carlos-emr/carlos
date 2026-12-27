@@ -250,6 +250,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         JsonNode json = check(new Allergy[]{mild, severe, noReaction, unresolved}, new Allergy[]{mild, severe, noReaction}, List.of(unresolved), true, false);
         assertThat(json.path("results")).hasSize(1);
         assertThat(json.path("results").get(0).path("DESCRIPTION").asText()).isEqualTo("severe");
+        assertThat(json.path("additionalMatches").asInt()).isEqualTo(2);
         assertThat(json.path("unchecked")).hasSize(1);
     }
 

@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxSatelliteClinicAddress;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
@@ -559,16 +560,44 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    @DisplayName("CARLOS Rx refuses a fax when the preview notes changed or were never confirmed")
+    void shouldRefuseFax_whenCarlosRxNotesAreUnconfirmed(boolean missingHash) throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        if (!missingHash) request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest("First note"));
+        stubStoredSignature();
+        prescriptionDao.find(SCRIPT_ID).setComments("Updated in another window");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+        serviceAs(new FrmCustomedPDFServlet(), request, response, loggedInInfo);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-notes")
+                .doesNotContain("Updated in another window");
+        verifyFaxWasNotQueued();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "false, /form/createcustomedpdf", "true, /form/createcustomedpdf", "false, /carlosrx/createcustomedpdf"
+    })
     @DisplayName("should write fax files when configured directories are valid")
-    void shouldWriteValidatedFaxFiles_whenConfiguredDirectoriesAreValid(boolean omitPharmacyName, @TempDir Path tempDir) throws Exception {
+    void shouldWriteValidatedFaxFiles_whenConfiguredDirectoriesAreValid(boolean omitPharmacyName, String path, @TempDir Path tempDir) throws Exception {
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
         Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
         Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
         MockHttpServletRequest request = createFaxRequest();
+        request.setServletPath(path);
         if (omitPharmacyName) request.removeParameter("pharmaName");
         MockHttpServletResponse response = new MockHttpServletResponse();
         stubStoredSignature();
+        if (path.startsWith("/carlosrx/")) {
+            prescriptionDao.find(SCRIPT_ID).setComments("Confirmed note");
+            request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest("Confirmed note"));
+        }
         stubActiveFaxConfig();
         stubRecordDemographic();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);

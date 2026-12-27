@@ -77,14 +77,36 @@ class RxPatientLinkJspRegressionUnitTest {
     void shouldKeepSavedPrescriptionFilters_whenSwitchingTheChartRxModule() throws IOException {
         assertThat(read("casemgmt/ChartNotesAjax.jsp")).contains(
                 "rxModulePath = RxPageResolver.modulePath(loggedInInfo)",
+                "ChartProgramContext.token(request)",
+                "chartPatientNo.equals(String.valueOf(rx.getDemographicNo()))",
+                "url += \"&chartContext=\" + SafeEncode.forUriComponent(rxChartContext)",
                 "rxModulePath + \"/ViewStaticScript2?demographicNo=\" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo()))",
                 "&regionalIdentifier=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier()))",
                 "&cn=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()))");
         assertThat(read("casemgmt/prescriptions.jsp")).contains(
                 "rxModulePath = RxPageResolver.modulePath(prescriber)",
+                "ChartProgramContext.token(request)",
+                "\"&chartContext=\" + SafeEncode.forUriComponent(rxChartContext)",
                 "SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}"
                         + "&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}"
-                        + "&cn=${carlos:forUriComponent(prescription.customName)}");
+                        + "&cn=${carlos:forUriComponent(prescription.customName)}<%= SafeEncode.forHtmlAttribute(rxChartQuery) %>");
+    }
+
+    @Test
+    void shouldPreserveOriginatingChart_whenUsingCarlosRxFavorites() throws IOException {
+        String groups = read("carlosrx/FavoriteGroups.jsp");
+        assertThat(groups).contains("request.getAttribute(\"favoriteGroupChartContext\")",
+                "action += \"?\" + chartParam", "prescribe += \"&\" + chartParam");
+        assertThat(groups.lines().filter(line -> line.contains("<a href=")))
+                .hasSize(3).allMatch(line -> line.contains("SafeEncode.forHtmlAttribute(prescribe)"));
+        assertThat(groups.lines().filter(line -> line.contains("<form action=")))
+                .hasSize(3).allMatch(line -> line.contains("<%= action %>"));
+        for (String name : new String[]{"EditFavorites2.jsp", "CopyFavorites2.jsp"}) {
+            String page = read("carlosrx/" + name);
+            assertThat(page).contains("/carlosrx/searchDrug?demographicNo=").doesNotContain("window.location.href=");
+            String scripts = page.contains("include file=\"TopLinks.jsp\"") ? read("carlosrx/TopLinks.jsp") : page;
+            assertThat(scripts).contains("rx-patient-context.js", "data-chart-context=", "ChartProgramContext.token(request)");
+        }
     }
 
     @Test

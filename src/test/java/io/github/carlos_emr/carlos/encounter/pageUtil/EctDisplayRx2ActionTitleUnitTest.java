@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
@@ -133,6 +134,14 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
             assertThat(allergyAction.getInfo(bean, request, allergies)).isTrue();
             assertThat(allergies.getLeftPopup().url()).isEqualTo("/clinic" + allergyPath + "?demographicNo=11");
             assertThat(allergies.getRightPopup()).isEqualTo(allergies.getLeftPopup());
+
+            request.setParameter("demographicNo", "11");
+            ChartProgramContext.remember(request, "0");
+            var chartAllergies = new NavBarDisplayDAO();
+            assertThat(allergyAction.getInfo(bean, request, chartAllergies)).isTrue();
+            assertThat(chartAllergies.getLeftPopup().url()).isEqualTo("/clinic" + allergyPath
+                    + "?demographicNo=11&chartContext=" + ChartProgramContext.token(request));
+            assertThat(chartAllergies.getRightPopup()).isEqualTo(chartAllergies.getLeftPopup());
         }
     }
 

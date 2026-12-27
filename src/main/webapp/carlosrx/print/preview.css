@@ -16,7 +16,8 @@ body { margin: 0; }
 #pwTable th { font-weight: normal; }
 #pwTable .rxDetails tr:first-child { display: flex; padding: 12px 14px; border-bottom: 2px solid; gap: 10px; }
 #pwTable .rxDetails tr:first-child th { border: none; padding: 0; }
-#clinicAddress, #pharmInfo { flex: 1; min-width: 0; }
+#clinicAddress { flex: 1; min-width: 0; }
+#pharmInfo { clear: both; padding-top: 8px; }
 #pharmInfo:empty { display: none; }
 #halfLetterPrint img { width: 36px; }
 #pwTable .rxDetails { display: table-caption; caption-side: top; }

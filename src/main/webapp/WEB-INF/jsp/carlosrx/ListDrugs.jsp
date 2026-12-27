@@ -150,52 +150,32 @@
         </tr>
 
         <%
-            List<Drug> prescriptDrugs = null;
             CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-
-            if (showall) {
-                prescriptDrugs = caseManagementManager.getPrescriptions(loggedInInfo, patient.getDemographicNo(), showall);
-            } else {
-                prescriptDrugs = caseManagementManager.getCurrentPrescriptions(patient.getDemographicNo());
-            }
+            // Both queries return the saved position order. Filter before choosing neighbors
+            // so the arrows only swap medications visible in this table.
+            List<Drug> prescriptDrugs = new ArrayList<>(showall
+                    ? caseManagementManager.getPrescriptions(loggedInInfo, patient.getDemographicNo(), true)
+                    : caseManagementManager.getCurrentPrescriptions(patient.getDemographicNo()));
+            String status = request.getParameter("status");
+            String term = request.getParameter("longTermOnly");
+            String location = request.getParameter("drugLocation");
+            prescriptDrugs.removeIf(drug ->
+                    ("active".equals(status) && !drug.isLongTerm() && !drug.isCurrent())
+                    || ("inactive".equals(status) && drug.isCurrent())
+                    || ("true".equals(term) && !drug.isLongTerm())
+                    || ("acute".equals(term) && drug.isLongTerm())
+                    || ("internal".equals(location) && drug.isExternal())
+                    || ("external".equals(location) && !drug.isExternal()));
 
             DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
 
             List<String> reRxDrugList = bean.getReRxDrugIdList();
-            Collections.sort(prescriptDrugs, Drug.START_DATE_COMPARATOR);
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
-            int displayed = 0;
             for (int x = 0; x < prescriptDrugs.size(); x++) {
                 Drug prescriptDrug = prescriptDrugs.get(x);
-                String styleColor = "";
-
-                if (request.getParameter("status") != null) { //TODO: Redo this in a better way
-                    String stat = request.getParameter("status");
-                    if (stat.equals("active") && !prescriptDrug.isLongTerm() && !prescriptDrug.isCurrent()) {
-                        continue;
-                    } else if (stat.equals("inactive") && prescriptDrug.isCurrent()) {
-                        continue;
-                    }
-                }
-                if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("true")) {
-                    if (!prescriptDrug.isLongTerm()) {
-                        continue;
-                    }
-                }
-
-                if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("acute")) {
-                    if (prescriptDrug.isLongTerm()) {
-                        continue;
-                    }
-                }
-                if (request.getParameter("drugLocation") != null && request.getParameter("drugLocation").equals("external")) {
-                    if (!prescriptDrug.isExternal())
-                        continue;
-                }
-                displayed++;
-                styleColor = getClassColour(prescriptDrug, now, month);
+                String styleColor = getClassColour(prescriptDrug, now, month);
                 String outline = RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial());
                 int firstLine = outline.indexOf(';');
                 String headline = firstLine < 0 ? outline : outline.substring(0, firstLine);
@@ -323,13 +303,13 @@
             </td>
             <% if (hasRxWriteAccess) { %>
             <td class="rx-extra rx-reorder">
-                <% if (x + 1 < prescriptDrugs.size()) { %>
+                <% if (x + 1 < prescriptDrugs.size() && canSwapPositions(prescriptDrug, prescriptDrugs.get(x + 1))) { %>
                     <button type="button" aria-label="<fmt:message key="carlosrx.moveDown"/>"
-                            onclick="moveDrugDown(${profileDrugId},<%=prescriptDrugs.get(x+1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&darr;</button>
+                            onclick="moveDrug('down',${profileDrugId},<%=prescriptDrugs.get(x+1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&darr;</button>
                 <% } %>
-                <% if (x > 0) { %>
+                <% if (x > 0 && canSwapPositions(prescriptDrug, prescriptDrugs.get(x - 1))) { %>
                     <button type="button" aria-label="<fmt:message key="carlosrx.moveUp"/>"
-                            onclick="moveDrugUp(${profileDrugId},<%=prescriptDrugs.get(x-1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&uarr;</button>
+                            onclick="moveDrug('up',${profileDrugId},<%=prescriptDrugs.get(x-1).getId()%>,<%=prescriptDrug.getDemographicId()%>)">&uarr;</button>
                 <% } %>
             </td>
             <% } %>
@@ -361,7 +341,7 @@
         </script>
         <%}%>
     </table>
-    <% if (displayed == 0) { %><p class="rx-empty"><fmt:message key="carlosrx.emptyProfile"/></p><% } %>
+    <% if (prescriptDrugs.isEmpty()) { %><p class="rx-empty"><fmt:message key="carlosrx.emptyProfile"/></p><% } %>
 </div>
 
 
@@ -369,6 +349,11 @@
     sortables_init();
 </script>
 <%!
+    private static boolean canSwapPositions(Drug current, Drug neighbor) {
+        return current.getPosition() != null && neighbor.getPosition() != null
+                && !current.getPosition().equals(neighbor.getPosition());
+    }
+
 
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();

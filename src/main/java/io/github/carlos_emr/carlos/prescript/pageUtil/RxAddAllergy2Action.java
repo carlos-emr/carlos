@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -234,21 +235,14 @@ public final class RxAddAllergy2Action extends ActionSupport {
         allergy.setOnsetOfReaction(onSetOfReaction);
         allergy.setLifeStage(lifeStage);
 
-        if (nonDrug != null && "on".equals(nonDrug)) {
-            allergy.setNonDrug(true);
-
-        } else if (nonDrug != null && "off".equals(nonDrug)) {
-            allergy.setNonDrug(false);
+        if ("on".equals(nonDrug) || "off".equals(nonDrug)) {
+            allergy.setNonDrug("on".equals(nonDrug));
+        } else if (original != null && typeCode == 0 && Integer.valueOf(0).equals(original.getTypeCode())
+                && java.util.Objects.equals(name, original.getDescription())) {
+            // Older forms omitted this field for imported free-text allergies without a DrugRef ID.
+            // A different allergen can replace an NKDA row and must not inherit its classification.
+            allergy.setNonDrug(original.isNonDrug());
         }
-
-
-            if (nonDrug != null && "on".equals(nonDrug)) {
-            	allergy.setNonDrug(true);
-
-            } else if (nonDrug != null && "off".equals(nonDrug)) {
-            	allergy.setNonDrug(false);
-            }
-
 
         // DrugRef's getDrug resolves only a brand-product search id (category 13) to a DIN and ATC
         // code. The ids of ingredient (14), generic (11/12) and class (8/10) results are not drug
@@ -314,6 +308,11 @@ public final class RxAddAllergy2Action extends ActionSupport {
      */
     public int getDemographicNo() {
         return demographicNo;
+    }
+
+    /** @return the originating chart window's validated token, or null for a standalone visit */
+    public String getChartContext() {
+        return ChartProgramContext.token(request);
     }
 
     private int demographicNo;

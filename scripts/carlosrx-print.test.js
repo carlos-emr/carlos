@@ -16,19 +16,23 @@ function fromView(name) {
     const start = view.indexOf('function ' + name + '(');
     assert.notEqual(start, -1, name);
     const indent = view.slice(view.lastIndexOf('\n', start) + 1, start);
-    const end = view.indexOf('\n' + indent + '}', start);
+    const end = view.indexOf('\n' + indent + '}\n', start);
     assert.notEqual(end, -1, name);
     return view.slice(start, end + indent.length + 2).replace('<%= bean.getDemographicNo() %>', '11');
 }
 
 // Use the actual page handlers and gates with inert DOM controls. No signature or fax leaves the test.
-function workspace(patient = '11', script = '24', delayed = false) {
+function workspace(patient = '11', script = '24', delayed = false, withPad = false) {
     const calls = [];
     const controls = {};
     const control = () => ({ dataset: {}, addEventListener(event, listener) { this[event] = listener; } });
     for (const id of ['preview', 'addToNote', 'printButton', 'faxButton', 'removePharmacy', 'printPageSize',
         'signedNotice', 'signatureAssociationError', 'standaloneTitle', 'faxPreviewChanged', 'rxPreviewLoading', 'additionalNotesSaveError']) {
         controls[id] = control();
+    }
+    if (withPad) {
+        controls.signatureFrame = { parentElement: {}, style: {} };
+        controls.signatureChoices = control();
     }
     const form = {
         getAttribute: name => name === 'data-script-id' ? script : null,
@@ -49,7 +53,7 @@ function workspace(patient = '11', script = '24', delayed = false) {
         RxPatientContext: { withPatient: url => url }, onPrint2: () => calls.push(['halfLetter']),
         ResizeObserver: class { observe() {} disconnect() {} },
         faxScriptNo: '24', hasPreview: true, hasFaxNumber: true, hasFaxSenderAccount: true,
-        hasStoredSignature: true, isSignatureSaved: false, canFaxScript: true, isReprint: false,
+        hasStoredSignature: true, isSignatureSaved: false, isSignatureDirty: false, canFaxScript: true, isReprint: false,
         signatureAssociationPending: false, signatureAssociationFailed: false, faxSubmissionPending: false,
         faxQueued: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
         addressSelect() {}, applyPharmacyPreview() {},
@@ -59,7 +63,7 @@ function workspace(patient = '11', script = '24', delayed = false) {
         sendFax: note => calls.push(['fax', note])
     };
     vm.runInNewContext(['refreshImage', 'updateSignatureAssociationControls', 'setComment', 'addNotes', 'printHalfLetter', 'notesAreConfirmed',
-        'updateHalfLetterPrintControls', 'matchesFaxPreview', 'setFaxControlsDisabled', 'shouldDisableFaxControls']
+        'updateHalfLetterPrintControls', 'matchesFaxPreview', 'setFaxControlsDisabled', 'shouldDisableFaxControls', 'signatureUnconfirmed']
         .map(name => fromView(name).replace(/<%=SafeEncode.forJavaScript\(request.getContextPath\(\)\)%>/g, '/clinic')).join('\n') + '\n' + actions, state);
     return { controls, calls, state, preview, form };
 }
@@ -140,6 +144,62 @@ test('a copy keeps its signed record and patient-specific routes', () => {
     assert.match(profile, /resolveAuthorised\(request, "_allergy", "r"\)/);
 });
 
+test('a selected profile includes archived doses by default and preserves the selection across filters', () => {
+    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    assert.match(profile, /String show = request\.getParameter\("show"\);/);
+    assert.match(profile, /boolean showAll = "all"\.equals\(show\) \|\| \(show == null && !idFilter\.isEmpty\(\)\);/);
+    assert.match(profile, /if \(!idFilter\.isEmpty\(\) && !idFilter\.contains\(drug\.getId\(\)\)\) continue;/);
+    for (const filter of ['current', 'all']) {
+        const link = profile.split('\n').find(line => line.includes('ViewPrintDrugProfile2?show=' + filter + '&amp;'));
+        assert.ok(link?.includes('demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>'));
+    }
+});
+
+test('printed drug profiles retain unknown and partial start dates from the chart', () => {
+    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    assert.match(profile, /unknownStart = drug\.getStartDateUnknown\(\) \|\| drug\.getRxDate\(\) == null/);
+    assert.match(profile, /if \(unknownStart\).*?WriteScript\.msgUnknown/);
+    assert.match(profile, /getDatePartial\(drug\.getRxDate\(\), PartialDate\.DRUGS, drug\.getId\(\), PartialDate\.DRUGS_STARTDATE\)/);
+    assert.doesNotMatch(profile, /fmt:formatDate[^>]*drug\.getRxDate/);
+    assert.match(profile, /if \(!unknownStart\).*?fmt:formatDate value="<%= end %>"/);
+});
+
+test('a drawing blocks print and fax through upload until the user saves or clears it', async () => {
+    const { controls, state, preview, calls } = workspace();
+    controls.signatureFrame = { parentElement: {} };
+    controls.paperSignature = {};
+    preview.halfLetterPrint = { style: {} };
+    state.cancelPendingFax = () => {};
+    state.unloadMess = () => {};
+    state.associateSavedSignature = () => { state.signatureAssociationPending = true; };
+    vm.runInContext(fromView('signatureHandler').replace(/<%[\s\S]*?%>/g, ''), state);
+    const signal = (isSave, isDirty) => state.signatureHandler({ target: {}, isSave, isDirty });
+    // TabletSignature fires dirty on the first stroke and save only after the upload succeeds.
+    for (const stamped of [false, true]) {
+        state.hasStoredSignature = stamped;
+        signal(false, true);
+        assert.equal(controls.printButton.disabled, true);
+        assert.equal(controls.paperSignature.disabled, true);
+        assert.equal(preview.halfLetterPrint.disabled, true);
+        assert.equal(controls.faxButton.disabled, true);
+        await controls.printButton.click();
+        controls.faxButton.click();
+        state.printHalfLetter('print', '24');
+        assert.deepEqual(calls, []);
+        signal(false, true); // Upload failed. The unfinished drawing remains on the pad.
+        assert.equal(controls.printButton.disabled, true);
+        signal(false, false); // Clear, returning to unsigned paper or the existing stamp.
+        assert.equal(controls.printButton.disabled, false);
+        assert.equal(controls.paperSignature.disabled, false);
+        assert.equal(controls.faxButton.disabled, !stamped);
+    }
+    signal(false, true);
+    signal(true, false);
+    await controls.printButton.click();
+    assert.equal(controls.printButton.disabled, true);
+    assert.deepEqual(calls, []);
+});
+
 test('a signature saved before the preview arrives must load on the matching paper before print or paste', async () => {
     const { controls, calls, state, preview, form } = workspace('11', '24', true);
     state.isSignatureSaved = true;
@@ -217,6 +277,33 @@ function savingNotes() {
     return page;
 }
 
+test('fax submits the last acknowledged notes digest and requires reopening after a stale preview refusal', async () => {
+    const { controls, state, form, preview, calls, confirmSave } = savingNotes();
+    assert.match(read('WEB-INF/jsp/carlosrx/Preview2.jsp'), /name="previewCommentHash"/);
+    controls.preview.contentWindow = state.frames.preview;
+    controls.preview.removeEventListener = () => {};
+    controls.faxRefusal = { hidden: true };
+    form.elements.previewCommentHash = { value: '' };
+    form.querySelector = () => ({});
+    form.submit = () => calls.push(form.elements.previewCommentHash.value);
+    state.setTimeout = state.clearTimeout = () => {};
+    state.savedAdditionalNotesHash = 'b'.repeat(64);
+    state.faxSubmissionPending = true;
+    vm.runInContext(fromView('onPrint2').replace(/<% if\(vecAddressName[\s\S]*?let action =/, 'let action ='), state);
+    state.onPrint2('oscarRxFax', '24', 'test-id');
+    assert.deepEqual(calls, []);
+    confirmSave();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['a'.repeat(64)]);
+    preview['fax-failure'] = { textContent: 'Reopen the prescription', dataset: { staleNotes: 'true' } };
+    controls.preview.load();
+    assert.equal(controls.faxRefusal.hidden, false);
+    assert.equal(controls.faxButton.disabled, true);
+    assert.equal(state.hasPreview, false);
+    assert.equal(state.faxSubmissionPending, false);
+    assert.equal(state.faxQueued, false);
+});
+
 test('a preview edit without a change event cannot print or enter the chart on an earlier save', async () => {
     const { controls, state, calls, preview, confirmSave } = savingNotes();
     controls.addToNote.checked = true;
@@ -234,6 +321,42 @@ test('a preview edit without a change event cannot print or enter the chart on a
     state.addNotes();
     await controls.printButton.click();
     assert.deepEqual(calls, [['note', true, false, true]]);
+});
+
+test('the pad and paper settings cannot change during a print with an encounter append', async () => {
+    for (const faxEnabled of [false, true]) {
+        const { controls, calls, state, preview } = workspace('11', '24', false, true);
+        if (!faxEnabled) delete state.canFaxScript;
+        controls.addToNote.checked = true;
+        controls.addressSel = {};
+        controls.additionalNotes = { value: '', defaultValue: '', readOnly: false };
+        controls.onPaper = {};
+        controls.asFax = {};
+        preview.halfLetterPrint = { style: {} };
+        let finishAppend;
+        state.printPaste2Parent = async () => {
+            calls.push('append');
+            await new Promise(resolve => { finishAppend = resolve; });
+            if (!state.signatureUnconfirmed()) calls.push('print');
+        };
+        const printing = controls.printButton.click();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(calls, ['append']);
+        const pad = [controls.signatureFrame.parentElement, controls.signatureChoices];
+        const settings = [controls.removePharmacy, controls.addressSel, controls.printPageSize,
+            controls.addToNote, controls.onPaper, controls.asFax];
+        assert.ok(pad.every(element => element.inert));
+        assert.ok(settings.every(element => element.disabled));
+        assert.equal(controls.additionalNotes.readOnly, true);
+        assert.equal(preview.halfLetterPrint.disabled, true);
+        state.printHalfLetter('print', '24');
+        finishAppend();
+        await printing;
+        assert.deepEqual(calls, ['append', 'print']);
+        assert.ok(pad.every(element => !element.inert));
+        assert.ok(settings.every(element => !element.disabled));
+        assert.equal(controls.additionalNotes.readOnly, false);
+    }
 });
 
 test('repeated Print clicks share one action through the notes save and encounter append', async () => {

@@ -157,6 +157,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     // edit warnings with the order its windows were opened in (issue #4673).
     String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
     String rxModulePath = RxPageResolver.modulePath(loggedInInfo);
+    String rxChartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
     // Note formatting (NoteMarkdown, #4349) is OSCAR 19's opt-in: the clinic property
     // encounter.render_markdown, then the viewing provider's own "Format notes" setting.
     boolean renderMarkdown = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
@@ -537,7 +538,12 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
 
                 if (rx != null) {
-                    String url = request.getContextPath() + rxModulePath + "/ViewStaticScript2?demographicNo=" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo())) + "&regionalIdentifier=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier())) + "&cn=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()));
+                    String url = request.getContextPath() + rxModulePath + "/ViewStaticScript2?demographicNo=" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo()))
+                            + "&regionalIdentifier=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier()))
+                            + "&cn=" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()));
+                    if (rxChartContext != null && chartPatientNo.equals(String.valueOf(rx.getDemographicNo()))) {
+                        url += "&chartContext=" + SafeEncode.forUriComponent(rxChartContext);
+                    }
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">

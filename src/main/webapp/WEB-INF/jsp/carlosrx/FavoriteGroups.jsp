@@ -13,6 +13,13 @@
     RxFavoriteGroupService.View view = (RxFavoriteGroupService.View) request.getAttribute("favoriteGroupView");
     int patient = (Integer) request.getAttribute("favoriteGroupPatient");
     String action = request.getContextPath() + "/carlosrx/favoriteGroups";
+    String prescribe = request.getContextPath() + "/carlosrx/prescribe?demographicNo=" + patient;
+    String chartContext = (String) request.getAttribute("favoriteGroupChartContext");
+    if (chartContext != null) {
+        String chartParam = "chartContext=" + SafeEncode.forUriComponent(chartContext);
+        action += "?" + chartParam;
+        prescribe += "&" + chartParam;
+    }
 %>
 <!DOCTYPE html>
 <html lang="<%= SafeEncode.forHtmlAttribute(request.getLocale().getLanguage()) %>">
@@ -20,7 +27,7 @@
 <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
 </head><body><main>
 <h1><fmt:message key="oscarRx.groups.title"/></h1>
-<a href="<%= request.getContextPath() %>/carlosrx/prescribe?demographicNo=<%= patient %>"><fmt:message key="oscarRx.groups.back"/></a>
+<a href="<%= SafeEncode.forHtmlAttribute(prescribe) %>"><fmt:message key="oscarRx.groups.back"/></a>
 <% if (request.getAttribute("favoriteGroupError") != null) { %>
 <p role="alert"><fmt:message key="${requestScope.favoriteGroupError}"/></p>
 <% } %>
@@ -44,13 +51,13 @@
 </form>
 <ul>
 <% for (RxFavoriteGroupService.Favorite favorite : view.favorites()) { if (favorite.groupIds().contains(group.id())) { %>
-<li><a href="<%= request.getContextPath() %>/carlosrx/prescribe?demographicNo=<%= patient %>&amp;usefav=true&amp;favid=<%= favorite.id() %>"><carlos:encode value='<%= favorite.name() %>' context="html"/></a></li>
+<li><a href="<%= SafeEncode.forHtmlAttribute(prescribe) %>&amp;usefav=true&amp;favid=<%= favorite.id() %>"><carlos:encode value='<%= favorite.name() %>' context="html"/></a></li>
 <% } } %>
 </ul></details>
 <% } %>
 <details open><summary><fmt:message key="oscarRx.groups.ungrouped"/></summary><ul>
 <% for (RxFavoriteGroupService.Favorite favorite : view.favorites()) { if (favorite.groupIds().isEmpty()) { %>
-<li><a href="<%= request.getContextPath() %>/carlosrx/prescribe?demographicNo=<%= patient %>&amp;usefav=true&amp;favid=<%= favorite.id() %>"><carlos:encode value='<%= favorite.name() %>' context="html"/></a></li>
+<li><a href="<%= SafeEncode.forHtmlAttribute(prescribe) %>&amp;usefav=true&amp;favid=<%= favorite.id() %>"><carlos:encode value='<%= favorite.name() %>' context="html"/></a></li>
 <% } } %>
 </ul></details>
 <h2><fmt:message key="oscarRx.groups.assign"/></h2>

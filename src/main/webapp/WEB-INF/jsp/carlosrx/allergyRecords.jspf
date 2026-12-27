@@ -2,6 +2,7 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -13,15 +14,10 @@
         default -> "Active";
     };
     int active = 0;
-    int nkdaId = 0;
-    boolean hasDrugAllergy = false;
     for (Allergy entry : records) {
-        if (entry.getArchived()) continue;
-        active++;
-        if (entry.getTypeCode() != null && entry.getTypeCode() > 0) hasDrugAllergy = true;
-        if ("No Known Drug Allergies".equals(entry.getDescription())) nkdaId = entry.getId();
+        if (!entry.getArchived()) active++;
     }
-    if (hasDrugAllergy) nkdaId = 0;
+    CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(records);
 %>
 <header>
     <h1><fmt:message key="carlosrx.allergies"/></h1>
@@ -59,8 +55,12 @@
                 <button type="button" class="modifyAllergyLink"
                         data-params="ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>&amp;name=<%= SafeEncode.forUriComponent(allergy.getDescription()) %>&amp;type=<%= allergy.getTypeCode() %>&amp;allergyToArchive=<%= allergy.getId() %>">Modify</button>
                 <% } %>
+                <% if (archived && !allergyStatus.canReactivate(allergy)) { %>
+                <span class="caution"><fmt:message key="carlosrx.nkdaConflict"/></span>
+                <% } else { %>
                 <button type="button" class="deleteAllergyLink"
                         data-params="ID=<%= allergy.getAllergyId() %>&amp;demographicNo=<%= demoNo %>&amp;action=<%= archived ? "activate" : "delete" %>"><%= archived ? "Reactivate" : "Inactivate" %></button>
+                <% } %>
             </div>
             <% } %>
             <strong><carlos:encode value='<%= allergy.getDescription() %>' context="html"/></strong>
@@ -92,12 +92,10 @@
         <p id="allergyIdentifiersNotice" role="alert"><fmt:message key="rx.showAllergies.identifiersUnresolved"/></p>
     <% } %>
     <div id="allergyRequestStatus" role="alert" aria-live="assertive" style="display:none"></div>
-    <input type="hidden" id="iNKDA" value="<%= nkdaId %>">
-    <input type="hidden" id="hasDrugAllergy" value="<%= hasDrugAllergy %>">
     <% if (canAddAllergy) { %>
     <h2><fmt:message key="carlosrx.allergies.add"/></h2>
     <form action="<%= request.getContextPath() %>/carlosrx/searchAllergy2" id="searchAllergy2" name="searchAllergy2" onsubmit="return submitSearchForm()">
-        <input type="button" class="ControlPushButton" onclick="addCustomNKDA()" value="NKDA" <%= hasDrugAllergy || nkdaId > 0 ? "disabled" : "" %>>
+        <input type="button" class="ControlPushButton" onclick="addCustomNKDA()" value="NKDA" <%= !allergyStatus.canRecordNkda(null) ? "disabled" : "" %>>
         <input type="button" class="ControlPushButton" onclick="addPenicillinAllergy()" value="Penicillin">
         <input type="button" class="ControlPushButton" onclick="addSulfonamideAllergy()" value="Sulfa">
         <label for="searchString"><fmt:message key="carlosrx.allergies.find"/></label>

@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -268,6 +269,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         // The success redirect returns to this patient's allergy page.
         assertThat(action.getDemographicNo()).isEqualTo(123);
+        assertThat(action.getChartContext()).isNull();
         verify(mockRxPatient).addAllergy(any(), any());
         // The row names the allergy, the patient and the client address; the allergen and the
         // reaction typed in are clinical text and stay out of the audit log.
@@ -275,6 +277,68 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
                 eq("provider1"), eq(LogConst.ADD), eq(LogConst.CON_ALLERGY),
                 any(String.class), any(String.class), eq("123"), isNull()));
         verify(mockRxPatient, never()).deleteAllergy(anyInt());
+    }
+
+    @Test
+    @DisplayName("should return to the originating chart after a second window opens the same patient")
+    void shouldKeepOriginatingChart_whenSavingAnAllergy() throws Exception {
+        MockHttpServletRequest chart = new MockHttpServletRequest();
+        chart.setSession(mockRequest.getSession());
+        chart.setParameter("demographicNo", "123");
+        ChartProgramContext.remember(chart, "0");
+        String firstWindow = ChartProgramContext.token(chart);
+        mockRequest.setParameter("chartContext", firstWindow);
+        ChartProgramContext.remember(chart, "0");
+        assertThat(ChartProgramContext.token(chart)).isNotEqualTo(firstWindow);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.getChartContext()).isEqualTo(firstWindow);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"on, true", "off, false", ", true"})
+    @DisplayName("should preserve the imported non-drug classification unless explicitly changed")
+    void shouldRetainClassification_whenEditingAnImportedReaction(String submitted, boolean expected) throws Exception {
+        Allergy imported = new Allergy();
+        imported.setTypeCode(0);
+        imported.setDescription("Latex");
+        imported.setNonDrug(true);
+        when(mockRxPatient.getAllergy(42)).thenReturn(imported);
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("type", "0");
+        mockRequest.setParameter("ID", "");
+        mockRequest.setParameter("name", "Latex");
+        mockRequest.setParameter("reactionDescription", "Hives");
+        if (submitted != null) mockRequest.setParameter("nonDrug", submitted);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getReaction()).isEqualTo("Hives");
+        assertThat(replacement.getValue().isNonDrug()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, No Known Drug Allergies", "14, Latex"})
+    @DisplayName("should not transfer a different archived allergen's classification to a new free-text row")
+    void shouldKeepReplacementsIndependent_whenTheNameOrTypeChanges(int priorType, String priorName) throws Exception {
+        Allergy original = new Allergy();
+        original.setTypeCode(priorType);
+        original.setDescription(priorName);
+        original.setNonDrug(null);
+        when(mockRxPatient.getAllergy(42)).thenReturn(original);
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("type", "0");
+        mockRequest.setParameter("name", "Latex");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().isNonDrug()).isFalse();
     }
 
     @ParameterizedTest(name = "type {0}")

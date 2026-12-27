@@ -317,48 +317,10 @@
                 $("#searchResultsContainer").html("");
             }
 
-            <%-- The NKDA guard has to see through encodeURIComponent(): submitAddReaction() and
-                 addCustomAllergy() percent-encode the name, while the NKDA button passes paramNKDA
-                 verbatim. Decode before matching so both spellings are caught. --%>
-            function paramHasNKDA(param) {
-                const raw = String(param);
-                if (raw.indexOf(paramNKDA) >= 0) {
-                    return true;
-                }
-                // Only decode when the payload actually looks URL-encoded; a payload written
-                // without escapes is matched as it stands.
-                if (!/%[0-9A-Fa-f]{2}|\+/.test(raw)) {
-                    return false;
-                }
-                try {
-                    return decodeURIComponent(raw.replace(/\+/g, " ")).indexOf(paramNKDA) >= 0;
-                } catch (e) {
-                    return false;
-                }
-            }
-
             //--> AJAX the data to the server.
             function sendSearchRequest(path, param, target) {
                 if (param === undefined || param === null) {
                     return;
-                }
-                var iNKDA = document.getElementById("iNKDA").value;
-                if (paramHasNKDA(param)) {
-                    var hasDrugAllergy = document.getElementById("hasDrugAllergy").value;
-                    if (hasDrugAllergy === "true") {
-                        alert("Active drug allergy exists!");
-                        return;
-                    }
-                    if (iNKDA > 0) {
-                        var iAtoA = param.indexOf("allergyToArchive=");
-                        if (iAtoA > 0) iAtoA = param.substring(iAtoA + "allergyToArchive=".length);
-                        if (iAtoA < 0 || iNKDA > iAtoA) {
-                            alert("\"No Known Drug Allergies\" already exists!");
-                            return;
-                        }
-                    }
-                } else if (param.indexOf("ID=0") < 0 && iNKDA > 0) {
-                    param += "&nkdaId=" + iNKDA;
                 }
                 $.ajax({
                     url: path,
@@ -423,9 +385,7 @@
 
             <%-- The Penicillin and Sulfa shortcuts record an ATC class allergen (#4576): type 8 (ATC
                  Class), no DrugRef id, and the class code, which RxAddReaction2Action carries onto the
-                 dialogue form. They used to post fixed DrugRef ids, which name other products in
-                 current DrugRef data. ID is sent empty, never 0: sendSearchRequest() reads ID=0 as a
-                 free-text allergen and would not archive an active NKDA entry for it. --%>
+                 dialogue form. The form checks for NKDA when the drug classification is known. --%>
             function addAtcClassAllergy(name, atc, buttonValue) {
                 $(".highLightButton").removeClass("highLightButton");
                 var param = "ID=&type=8&name=" + encodeURIComponent(name) + "&atc=" + encodeURIComponent(atc);

@@ -62,11 +62,13 @@
     pageContext.setAttribute("profilePatient", patient);
 %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Drug" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Allergy" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
-    boolean showAll = "all".equals(request.getParameter("show"));
+    String show = request.getParameter("show");
     String ids = request.getParameter("ids");
     java.util.Set<Integer> idFilter = new java.util.HashSet<>();
     String selectedIds = "";
@@ -79,8 +81,12 @@
         }
         selectedIds = "&amp;ids=" + SafeEncode.forUriComponent(ids);
     }
+    // A selection can span current and archived prescriptions. Only an explicit Current
+    // filter should narrow that selection. An unfiltered profile still opens on Current.
+    boolean showAll = "all".equals(show) || (show == null && !idFilter.isEmpty());
     // Keep each dose. The unique-prescriptions lookup collapses rows with the same GCN.
     DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+    PartialDateDao partialDates = SpringUtils.getBean(PartialDateDao.class);
     java.util.List<Drug> drugs = drugDao.findByDemographicIdOrderByDate(bean.getDemographicNo(), showAll ? null : Boolean.FALSE);
 %>
 
@@ -152,10 +158,16 @@
                                for (Drug drug : drugs) {
                                    if (!idFilter.isEmpty() && !idFilter.contains(drug.getId())) continue;
                                    any = true;
+                                   boolean unknownStart = drug.getStartDateUnknown() || drug.getRxDate() == null;
                                    java.util.Date end = drug.getEndDate();
                             %>
                             <tr>
-                                <td class="rx-date"><fmt:formatDate value="<%= drug.getRxDate() %>" pattern="yyyy-MM-dd"/></td>
+                                <td class="rx-date">
+                                    <% if (unknownStart) { %><fmt:message key="WriteScript.msgUnknown"/>
+                                    <% } else { %>
+                                        <carlos:encode value='<%= partialDates.getDatePartial(drug.getRxDate(), PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE) %>' context="html"/>
+                                    <% } %>
+                                </td>
                                 <td>
                                     <a href="${pageContext.request.contextPath}/carlosrx/ViewStaticScript2?demographicNo=<%= bean.getDemographicNo() %>&amp;regionalIdentifier=<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= drug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= drug.getBrandName() %>' context="uriComponent"/>">
                                         <carlos:encode value='<%= drug.getFullOutLine().replace(";", " ") %>' context="html"/>
@@ -164,10 +176,11 @@
                                 <td class="rx-term"><% if (drug.isLongTerm()) { %><fmt:message key="chartspace.chartSpace.medLongTerm"/><% } %></td>
                                 <td>
                                     <% if (drug.isArchived()) { %><fmt:message key="carlosrx.print.archived"/>
+                                    <% } else if (unknownStart) { %>&mdash;
                                     <% } else if (end == null) { %><fmt:message key="carlosrx.print.noDate"/>
                                     <% } else if (new java.sql.Date(end.getTime()).toLocalDate().isBefore(today)) { %><fmt:message key="carlosrx.print.ended"/>
                                     <% } else { %><fmt:message key="carlosrx.print.until"/><% } %>
-                                    <fmt:formatDate value="<%= end %>" pattern="yyyy-MM-dd"/>
+                                    <% if (!unknownStart) { %><fmt:formatDate value="<%= end %>" pattern="yyyy-MM-dd"/><% } %>
                                 </td>
                             </tr>
                             <% } if (!any) { %>
@@ -179,7 +192,7 @@
             </section>
             <aside>
                 <div class="rx-switch">
-                    <a href="${pageContext.request.contextPath}/carlosrx/ViewPrintDrugProfile2?demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>" <%= showAll ? "" : "aria-current='page'" %>><fmt:message key="SearchDrug.msgShowCurrent"/></a>
+                    <a href="${pageContext.request.contextPath}/carlosrx/ViewPrintDrugProfile2?show=current&amp;demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>" <%= showAll ? "" : "aria-current='page'" %>><fmt:message key="SearchDrug.msgShowCurrent"/></a>
                     <a href="${pageContext.request.contextPath}/carlosrx/ViewPrintDrugProfile2?show=all&amp;demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>" <%= showAll ? "aria-current='page'" : "" %>><fmt:message key="SearchDrug.msgShowAll"/></a>
                 </div>
                 <% if (!idFilter.isEmpty()) { %>

@@ -692,6 +692,34 @@ test('a legacy popup opened from ChartSpace reloads a box through opener.reloadN
   assert.equal(shell.calls(), 2);
 });
 
+test('returning from either Rx link reloads both allergies and medications', async () => {
+  const win = refreshWindow();
+  const listeners = {};
+  win.props.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  const loads = { allergies: 0, medications: 0 };
+  const blocks = {};
+  for (const id of Object.keys(loads)) {
+    blocks[id] = {
+      id,
+      load() { loads[id]++; return Promise.resolve({ state: 'EMPTY', items: [] }); },
+      toViewModel: answer => answer,
+      render() {}
+    };
+  }
+  const { doc } = await startShell(null, undefined, {
+    carlosRx: true, layout: { version: 2, right: Object.keys(blocks) }
+  }, { ...win.props, chartSpace: { blocks } });
+  const links = byClass(doc.body, 'cs-rx-link');
+  assert.equal(links.length, 2);
+  for (const [index, link] of links.entries()) {
+    doc.dispatch('click', { target: link });
+    listeners.focus.forEach(fn => fn({ type: 'focus' }));
+    win.flush();
+    await settleAll();
+    assert.deepEqual(loads, { allergies: index + 2, medications: index + 2 });
+  }
+});
+
 test('a box whose row link opened a new window reloads once when the chart has the focus again', async () => {
   const win = refreshWindow();
   const listeners = {};

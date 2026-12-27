@@ -1,0 +1,75 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const modules = ['carlosrx', 'rx'];
+const read = (moduleName, jsp) => fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', moduleName, jsp + '.jsp'), 'utf8');
+
+function editorForm(moduleName) {
+    const form = read(moduleName, 'SearchDrug3').match(/<form\b[^>]*id="drugForm"[^>]*>/)[0];
+    const action = form.match(/action="([^"]+)"/)[1].replace(/^\$\{[^}]+\}/, '/clinic');
+    return {getAttribute(name) { return name === 'action' ? action : null; }};
+}
+
+function openPicker(moduleName, chartContext) {
+    const picker = read(moduleName, 'ChooseDrug');
+    const source = picker.slice(picker.indexOf('function matchesDrugEditor('),
+        picker.indexOf('\n            }', picker.indexOf('function setDrugRx2(')) + '\n            }'.length);
+    const events = [];
+    const context = {demographicNo: '11', chartContext};
+    const editor = {
+        RxPatientContext: {...context},
+        document: {getElementById(id) { return id === 'drugForm' ? editorForm(moduleName) : null; }},
+        setSearchedDrug(id, name) { events.push([id, name]); }
+    };
+    const window = {RxPatientContext: context, opener: editor, close() { events.push('closed'); }};
+    const sandbox = {window, alert(message) { events.push(message); }};
+    vm.runInNewContext(source.replace('${carlos:forJavaScript(ctx)}', '/clinic')
+        .replace('${carlos:forJavaScript(stalePickerWarning)}', 'stale'), sandbox);
+    return {window, editor, pick() { sandbox.setDrugRx2('17', 'Test drug'); return events; }};
+}
+
+test('a drug picker stages only in its matching writable editor and then closes', () => {
+    for (const moduleName of modules) {
+        for (const token of ['chart-A', '']) {
+            assert.deepEqual(openPicker(moduleName, token).pick(), [['17', 'Test drug'], 'closed']);
+        }
+    }
+});
+
+test('a schedule window reused for another patient, chart or module refuses the old selection', () => {
+    for (const moduleName of modules) {
+        for (const change of [{demographicNo: '22'}, {chartContext: 'chart-B'}, {chartContext: ''}]) {
+            const {editor, pick} = openPicker(moduleName, 'chart-A');
+            Object.assign(editor.RxPatientContext, change);
+            assert.deepEqual(pick(), ['stale']);
+        }
+        const {editor, pick} = openPicker(moduleName, '');
+        editor.document.getElementById = () => editorForm(moduleName === 'rx' ? 'carlosrx' : 'rx');
+        assert.deepEqual(pick(), ['stale']);
+    }
+});
+
+test('an unavailable, unidentified or read-only editor cannot receive a drug selection', () => {
+    for (const moduleName of modules) {
+        for (const change of [
+            ({window}) => { window.opener = null; },
+            ({window}) => { window.RxPatientContext.demographicNo = null; },
+            ({editor}) => { editor.closed = true; },
+            ({editor}) => { editor.RxPatientContext = null; },
+            ({editor}) => { editor.setSearchedDrug = undefined; },
+            ({editor}) => { editor.document.getElementById = () => null; },
+            ({editor}) => { Object.defineProperty(editor, 'document', {get() { throw Error('navigated'); }}); }
+        ]) {
+            const picker = openPicker(moduleName, '');
+            change(picker);
+            assert.deepEqual(picker.pick(), ['stale']);
+        }
+    }
+});

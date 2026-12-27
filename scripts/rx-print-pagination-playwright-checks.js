@@ -60,11 +60,48 @@ function preview(count, reprint, extras = false) {
 const papers = { Letter: ['8.5in', '11in'], HalfLetter: ['5.5in', '8.5in'], A5: ['148mm', '210mm'], A6: ['105mm', '148mm'] };
 const margin = { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' };
 
+// CARLOS Rx sets @page from the paper selector even when the printer defaults to Letter.
+// Keep pharmacy contact details beside the clinic so a signed sheet always contains a drug.
+async function checkCarlosRxA6(page) {
+  const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/Preview2.jsp'), 'utf8');
+  const printStyles = source.match(/<style[^>]*>[\s\S]*?<\/style>/g).join('')
+    .replace('${carlos:forCssString(pageLabel)}', 'Page')
+    .replace('${carlos:forCssString(ofLabel)}', 'of');
+  const details = source.match(/<tbody class="rxDetails">[\s\S]*?<\/tbody>/)[0];
+  assert.match(details, /<th colspan="2">[\s\S]*id="pharmInfo"/);
+  const pharmacy = '<div id="pharmInfo"><strong>Pharmacy Sample</strong><br>456 Main Street<br>' +
+    'Toronto, ON, M1A 2B2<br>Tel: 416-555-3030<br>Fax: 416-555-4040<br>Email: rx@clinic.example</div>';
+  for (const reprint of [false, true]) {
+    const html = preview(1, reprint, true)
+      .replace(styles, printStyles)
+      .replace('<table><tr><td>\n    ' + table, '<table id="pwTable">')
+      .replace(' valign=top width="100px"', '')
+      .replace('valign=top height="100px" id="clinicAddress"', 'class="rx-contacts"><div id="clinicAddress"')
+      .replace('Fax: 416-555-0200<br></th>', 'Fax: 416-555-0200<br></div></th>')
+      .replace(' colspan=2 valign=top height="75px"', ' colspan="2"')
+      .replace('</span></th></tr></tbody>', '</span>' + pharmacy + '</th></tr></tbody>')
+      .replace(/<td height=25px( width=\d+%)?/g, '<td')
+      .replace('height=55px ', '')
+      .replace('</table></td><td style="vertical-align:top;padding:5px"><div id="pharmInfo"></div></td></tr></table>', '</table>');
+    await page.setContent(html);
+    await page.evaluate(() => {
+      document.getElementById('paperSize').textContent = '@page { size: 105mm 148mm; }';
+      document.getElementById('compactPrint').media = 'print';
+    });
+    const pages = pdfPageTexts(await page.pdf({ preferCSSPageSize: true, margin }));
+    assert.equal(pages.length, 1, 'A6 must not have a signed page without the medication');
+    for (const item of ['Alex Test', 'Pharmacy Sample', 'Test medication 1', 'Sample Signature', 'QR placeholder']) {
+      assert.ok(pages[0].includes(item), 'A6 prescription missing ' + item);
+    }
+  }
+}
+
 async function run({ throwIfCancelled }) {
   requirePoppler('pdftotext');
   const browser = await launchBrowser({ chromePath: process.env.CHROME_PATH || process.env.CHROMIUM_PATH });
   try {
     const page = await browser.newPage();
+    await checkCarlosRxA6(page);
     for (const [paper, [width, height]] of Object.entries(papers)) {
       const cases = [[1, false, margin], [5, false, margin], [10, false, margin], [1, true, margin], [10, true, margin]];
       if (paper === 'A6') {

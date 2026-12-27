@@ -264,7 +264,10 @@ public final class RxShowAllergy2Action extends ActionSupport {
                     if (!highestOnly) warnings.add(allergyJson(mapper, allergy));
                     if (highest == null || severity(allergy) > severity(highest)) highest = allergy;
                 }
-                if (highestOnly && highest != null) warnings.add(allergyJson(mapper, highest));
+                if (highestOnly && highest != null) {
+                    warnings.add(allergyJson(mapper, highest));
+                    result.put("additionalMatches", matches.length - 1);
+                }
                 // An unresolved allergen is not a negative allergy check. Keep every unresolved
                 // entry even when the preference limits confirmed matches to highest severity.
                 for (Allergy allergy : missing) unchecked.add(allergyJson(mapper, allergy));

@@ -390,9 +390,7 @@
         /**
          * The save, as a listener on the form itself. At the target it runs after CSRFGuard's
          * capture-phase hook on the document has put the current token in the form and after any
-         * handler of the form's own, so a submission one of them cancelled is left alone. The
-         * button's onclick validation (doSubmit) runs earlier still: an invalid form fires no
-         * submit event at all.
+         * the form's own validation (doSubmit). Leave a cancelled submission alone.
          */
         function onSubmit(event) {
             var form = event.currentTarget || event.target;

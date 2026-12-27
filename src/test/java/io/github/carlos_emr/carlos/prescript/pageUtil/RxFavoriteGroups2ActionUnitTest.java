@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.managers.RxFavoriteGroupService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -8,7 +10,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -34,9 +35,24 @@ class RxFavoriteGroups2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test void shouldAssignOnlyAuthenticatedProvidersFavorite_andRedirectAfterCommit() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/rx/favoriteGroups");
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void shouldAssignOnlyAuthenticatedProvidersFavorite_andRedirectAfterCommit(boolean carlosRx) throws Exception {
+        String path = carlosRx ? "/carlosrx/favoriteGroups" : "/rx/favoriteGroups";
+        var request = new MockHttpServletRequest("POST", path);
         request.setContextPath("/carlos");
+        request.addParameter("demographicNo", "1001");
+        String expected = "/carlos" + path + "?demographicNo=1001";
+        if (carlosRx) {
+            request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+            var chart = new MockHttpServletRequest();
+            chart.setSession(request.getSession());
+            chart.addParameter("demographicNo", "1001");
+            ChartProgramContext.remember(chart, "17");
+            String token = ChartProgramContext.token(chart);
+            request.addParameter("chartContext", token);
+            expected += "&chartContext=" + token;
+            ChartProgramContext.remember(chart, "18"); // Another window opened for the same patient.
+        }
         request.addParameter("command", "assign");
         request.addParameter("providerNo", "VICTIM");
         request.addParameter("favoriteId", "7");
@@ -60,7 +76,22 @@ class RxFavoriteGroups2ActionUnitTest extends CarlosUnitTestBase {
             access.when(() -> RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r")).thenReturn(bean);
             new RxFavoriteGroups2Action(security, manager, transactionManager()).execute();
             verify(manager).assign("997001", 7, java.util.List.of(2, 3));
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/rx/favoriteGroups?demographicNo=1001");
+            assertThat(response.getRedirectedUrl()).isEqualTo(expected);
+
+            // Follow the redirect. A group edit must not change which chart the Back link reopens.
+            var next = new MockHttpServletRequest("GET", path);
+            next.setSession(request.getSession());
+            next.addParameter("demographicNo", "1001");
+            if (carlosRx) next.addParameter("chartContext", request.getParameter("chartContext"));
+            context.when(ServletActionContext::getRequest).thenReturn(next);
+            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(next)).thenReturn(info);
+            access.when(() -> RxRequestedPatientAccess.resolveAuthorised(next, "_rx", "r")).thenReturn(bean);
+            when(security.hasPrivilege(info, "_rx", "r", null)).thenReturn(true);
+            new RxFavoriteGroups2Action(security, manager, transactionManager()).execute();
+            assertThat(next.getAttribute("favoriteGroupChartContext")).isEqualTo(request.getParameter("chartContext"));
+            assertThat(next.getAttribute("favoriteGroupPatient")).isEqualTo(1001);
+            if (carlosRx) assertThat(ChartProgramContext.resolve(next)).isEqualTo("17");
         }
     }
     @ParameterizedTest @ValueSource(strings = {"create", "up", "down", "delete"})

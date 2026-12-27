@@ -313,7 +313,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.drugSearchNoMatch" var="msg_drugSearchNoMatch"/>
         <fmt:message key="oscarRx.favoriteNameLength" var="msg_favoriteNameLength"/>
         <script type="text/javascript">
-            let selectedReRxIDs = [];
+            const selectedReRxIDs = new Set();
             // i18n message strings for JavaScript alerts and confirm dialogs
             var jsMsg = {
                 favoriteNameTooLong: '${carlos:forJavaScript(msg_favoriteNameLength)}',
@@ -674,7 +674,7 @@ function renderRxStage() {
     function represcribeOnLoad(drugId){
         var data="method=saveReRxDrugIdToStash&drugId="+encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random()*10001);
         var url= ctx + "/carlosrx/rePrescribe2";
-        CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'POST',parameters:data,
+        stageCards(url, {onFailure: reportRefusedRequest, method:'POST',parameters:data,
           requestHeaders: { 'Accept': 'application/json' },
           evalScripts:true,insertion: 'bottom',
             onSuccess:function(transport){
@@ -685,26 +685,16 @@ function renderRxStage() {
     }
 
 
-    function moveDrugDown(drugId,swapDrugId,demographicNo) {
+    function moveDrug(direction, drugId, swapDrugId, demographicNo) {
         CarlosAjax.request('${carlos:forJavaScript(ctx)}/carlosrx/reorderDrug', {
-          method: 'post',
-          parameters: {method: 'update', direction: 'down', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
-          onSuccess: function(transport) {
-            refreshDrugProfile();
-            resetStash();
-          }
+            method: 'post',
+            parameters: {method: 'update', direction, drugId, swapDrugId, demographicNo},
+            onSuccess: function (transport) {
+                if (transport.responseText?.trim() === 'ok') refreshDrugProfile();
+                else reportRefusedRequest(transport);
+            },
+            onFailure: reportRefusedRequest
         });
-    }
-
-    function moveDrugUp(drugId,swapDrugId,demographicNo) {
-        CarlosAjax.request('${carlos:forJavaScript(ctx)}/carlosrx/reorderDrug', {
-              method: 'post',
-              parameters: {method: 'update', direction: 'up', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
-              onSuccess: function(transport) {
-                  refreshDrugProfile();
-                  resetStash();
-              }
-            });
     }
 
     function showPreviousPrints(scriptNo) {
@@ -745,19 +735,19 @@ function renderRxStage() {
      }
     }
 
-    function printDrugProfile() {
-        var ids=[];
-        jQuery("input[type='checkbox'][id ^= 'reRxCheckBox']").each(function(){
-            if(jQuery(this).is(":checked")) {
-                var name = jQuery(this).attr('name').substring(9);
-                ids.push(name);
-            }
-        });
-        if(ids.length>0) {
-                    popupWindow(720, 1080, ctx + '/carlosrx/ViewPrintDrugProfile2?ids=' + ids.join(','), 'carlosPrintProfile<%=demoNo%>');
-        } else {
-                    popupWindow(720, 1080, ctx + '/carlosrx/ViewPrintDrugProfile2', 'carlosPrintProfile<%=demoNo%>');
+    function stagedRenewals() {
+        const ids = new Set();
+        for (const card of document.querySelectorAll('#rxText fieldset[data-drug-ref-id]')) {
+            const id = Number(card.dataset.drugRefId);
+            if (id > 0) ids.add(id);
         }
+        return ids;
+    }
+
+    function printDrugProfile() {
+        const ids = new Set([...selectedReRxIDs, ...stagedRenewals()]);
+        const query = ids.size ? '?ids=' + Array.from(ids).join(',') : '';
+        popupWindow(720, 1080, ctx + '/carlosrx/ViewPrintDrugProfile2' + query, 'carlosPrintProfile<%=demoNo%>');
     }
 
 </script>
@@ -1682,7 +1672,33 @@ function renderRxStage() {
             showRxCalculationState(card, randomId);
             reportRefusedRequest(failure);
         }
-        CarlosAjax.updater({success: 'rxText'}, ctx + '/carlosrx/WriteScript', {method: 'post',
+        function restoreSaveFields(replacement) {
+            // These edits reach the server only on Save. The conversion already supplies
+            // the new product details, calculated directions and draft acknowledgements.
+            const keep = new Set([
+                'longTerm', 'shortTerm', 'favoriteEndDate', 'codingSystem', 'reasonCode', 'jsonDxSearch',
+                'refillDuration', 'refillQuantity', 'dispenseInterval', 'ocheck', 'outsideProviderName',
+                'outsideProviderOhip', 'pastMed', 'patientCompliance', 'nonAuthoritativeN', 'nosubs',
+                'rxDate', 'startDateUnknown', 'lastRefillDate', 'writtenDate', 'protocol', 'pickupDate',
+                'pickupTime', 'rxComment', 'eTreatmentType', 'rxStatus'
+            ].map(name => name + '_' + randomId));
+            for (const source of card.elements) {
+                if (!keep.has(source.name)) continue;
+                const field = replacement.elements.namedItem(source.id);
+                if (field?.name !== source.name || field.type !== source.type) continue;
+                if (source.type === 'radio' || source.type === 'checkbox') field.checked = source.checked;
+                else field.value = source.value;
+                if (source.id === 'rxDate_' + randomId) field.disabled = source.disabled;
+            }
+            const provider = replacement.querySelector('#otext_' + randomId);
+            if (provider) provider.style.display = replacement.elements.namedItem('ocheck_' + randomId)?.checked ? '' : 'none';
+            const more = '#moreLessWord_' + randomId;
+            if (card.querySelector(more)?.getAttribute('aria-expanded') === 'true'
+                    && replacement.querySelector(more)?.getAttribute('aria-expanded') === 'false') {
+                updateMoreLess(replacement.querySelector(more));
+            }
+        }
+        stageCards(ctx + '/carlosrx/WriteScript', {method: 'post',
             parameters: data.toString(), evalScripts: true, insertion: 'bottom',
             onFailure(transport) { restore(transport, isStaleRxCalculationConflict(transport)); },
             onSuccess(transport) {
@@ -1697,8 +1713,11 @@ function renderRxStage() {
                 card.remove();
             },
             onComplete(transport) {
-                if (transport.updateSucceeded) renderRxStage();
-                else if (!card.isConnected) restore(transport, true);
+                if (transport.updateSucceeded) {
+                    const replacement = document.getElementById(card.id);
+                    if (replacement && replacement !== card) restoreSaveFields(replacement);
+                    renderRxStage();
+                } else if (!card.isConnected) restore(transport, true);
             }
         });
     }
@@ -1707,7 +1726,7 @@ function renderRxStage() {
         document.querySelectorAll('input[id^="reRxCheckBox_"]').forEach(function (checkbox) {
             checkbox.checked = false;
         });
-        selectedReRxIDs = [];
+        selectedReRxIDs.clear();
         updateReRxStageConfirmBoxVisibility();
         renderRxStage();
         document.getElementById('searchString').focus();
@@ -1716,7 +1735,7 @@ function renderRxStage() {
     function resetStash() {
         var url = ctx + "/carlosrx/deleteRx?parameterValue=clearStash";
         var data = "rand=" + Math.floor(Math.random()*10001);
-        CarlosAjax.request(url, {
+        changeDraft(tracked => CarlosAjax.request(url, tracked), {
             method: 'post', parameters: data,
             onSuccess: clearStashDisplay,
             onFailure: reportRefusedRemoval
@@ -1730,7 +1749,7 @@ function renderRxStage() {
     function iterateStash(){
         var url=ctx + "/carlosrx/WriteScript";
         var data="parameterValue=iterateStash&rand="+ Math.floor(Math.random()*10001);
-        CarlosAjax.updater({success: 'rxText'},url, {method:'POST',parameters:data,
+        stageCards(url, {method:'POST',parameters:data,
           requestHeaders: { 'Accept': 'application/json' },
           evalScripts:true,
                     insertion: 'bottom', onSuccess: function (data) {
@@ -1782,7 +1801,7 @@ function renderRxStage() {
             + "&draftRevision=" + encodeURIComponent(draftRevision);
         var url=ctx + "/carlosrx/rxStashDelete";
         data += "&parameterValue=deletePrescribe";
-        CarlosAjax.request(url, {method: 'post', parameters: data, onSuccess: function () {
+        changeDraft(tracked => CarlosAjax.request(url, tracked), {method: 'post', parameters: data, onSuccess: function () {
             // The response can arrive after this page has rendered a newer draft with the same
             // key. Only remove the original element and run its ReRx callback for that version.
             if (!card || document.getElementById('set_' + randomId) !== card) return;
@@ -1798,7 +1817,7 @@ function renderRxStage() {
         var data="favoriteId="+favoriteId+"&randomId="+randomId;
         var url= ctx + "/carlosrx/useFavorite";
         data += "&parameterValue=useFav2";
-        CarlosAjax.updater({success: 'rxText'},url, {method:'post',parameters:data,evalScripts:true,insertion: 'bottom',
+        stageCards(url, {method:'post',parameters:data,evalScripts:true,insertion: 'bottom',
             onComplete: function(transport) {
                 if (transport.status >= 200 && transport.status < 300) {
                     renderRxStage();
@@ -1820,7 +1839,8 @@ function renderRxStage() {
     }
     // A different view may be loading, and a clinic may hide the Delete column.
     // Refresh the selected view without replacing the prescriber's open cards.
-    function refreshAfterArchive() {
+    function refreshAfterArchive(drugId) {
+        selectedReRxIDs.delete(Number(drugId));
         refreshDrugProfile();
         updateCurrentInteractions();
     }
@@ -1830,7 +1850,7 @@ function renderRxStage() {
             CarlosAjax.request(ctx + '/carlosrx/deleteRx?parameterValue=Delete2', {
                 method: 'post',
                 postBody: 'deleteRxId=' + encodeURIComponent(element.id),
-                onSuccess: refreshAfterArchive,
+                onSuccess: () => refreshAfterArchive(element.id.split('_')[1]),
                 onFailure: reportRefusedDelete
             });
         }
@@ -1840,30 +1860,46 @@ function renderRxStage() {
    function checkAllergy(id,atcCode,din){
      const url = ctx + "/carlosrx/allergies";
      const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
-     CarlosAllergyAlert.render(document, id, {pending: true});
+     const target = document.getElementById('alleg_tbl_' + id);
+     if (!target) return;
+     // A conversion to a custom drug can replace the card while reusing its ID.
+     function display(result) {
+         if (document.getElementById('alleg_tbl_' + id) === target) {
+             CarlosAllergyAlert.render(document, id, result);
+         }
+     }
+     display({pending: true});
      CarlosAjax.request(url, {method: 'post', postBody: data,
        requestHeaders: {'Accept': 'application/json'},
        onSuccess: function(transport) {
          var result = null;
          try { result = JSON.parse(transport.responseText); } catch (error) { /* show unavailable below */ }
-         CarlosAllergyAlert.render(document, id, result);
+         display(result);
        },
-       onFailure: function() { CarlosAllergyAlert.render(document, id, null); }
+       onFailure: function() { display(null); }
      });
    }
    function checkIfInactive(id,dinNumber){
         var target = document.getElementById('inactive_' + id);
         if (!target) return;
         target.setAttribute('role', 'status');
+        target.dataset.checkStatus = 'pending';
         target.textContent = 'Checking drug status\u2026';
-        var unavailable = function() { target.textContent = 'Drug status could not be checked. Please verify before prescribing.'; };
+        function unavailable() {
+            target.textContent = 'Drug status could not be checked. Please verify before prescribing.';
+            target.dataset.checkStatus = 'review';
+        }
         var data = 'method=inactiveDate&din=' + encodeURIComponent(dinNumber) + '&id=' + encodeURIComponent(id);
         CarlosAjax.request(ctx + '/carlosrx/searchDrug', {method: 'post', postBody: data,
             onSuccess: function(transport) {
                 var result;
                 try { result = JSON.parse(transport.responseText); } catch (error) { unavailable(); return; }
                 if (!result || result.checked !== true) { unavailable(); return; }
-                if (result.inactiveDate === null) { target.textContent = ''; return; }
+                if (result.inactiveDate === null) {
+                    target.textContent = '';
+                    target.dataset.checkStatus = 'checked';
+                    return;
+                }
                 // A database DATE is a calendar date, not a browser-local instant.
                 var parts = typeof result.inactiveDate === 'string'
                     ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(result.inactiveDate) : null;
@@ -1877,6 +1913,7 @@ function renderRxStage() {
                     unavailable(); return;
                 }
                 target.textContent = 'Inactive Drug Since: ' + result.inactiveDate;
+                target.dataset.checkStatus = 'review';
             },
             onFailure: unavailable
         });
@@ -1922,7 +1959,7 @@ function renderRxStage() {
                   try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
                   if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
                   if (stillSelected()) document.getElementById('discontinueUI').close();
-                  refreshAfterArchive();
+                  refreshAfterArchive(id);
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
@@ -1943,7 +1980,7 @@ function renderRxStage() {
         var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
         var url= ctx + "/carlosrx/rePrescribe2";
         data += "&method=repcbAllLongTerm";
-        CarlosAjax.updater({success: 'rxText'}, url, {
+        stageCards(url, {
             onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
             evalScripts: true, onSuccess: renderRxStage
         });
@@ -1955,7 +1992,7 @@ function customNoteWarning(){
         var randomId=Math.round(Math.random()*1000000);
         var url=ctx+ "/carlosrx/WriteScript";
         var data="parameterValue=newCustomNote&randomId="+randomId;
-                    CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest,
+                    stageCards(url, {onFailure: reportRefusedRequest,
                         method: 'post',
                         parameters: data,
                         evalScripts: true,
@@ -1974,7 +2011,7 @@ function customWarning2(){
         var searchString = document.getElementById("searchString").value;
         var url=ctx+ "/carlosrx/WriteScript";
         var data="parameterValue=newCustomDrug&name=" + encodeURIComponent(searchString) + "&randomId="+randomId;
-        CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,evalScripts:true,
+        stageCards(url, {onFailure: reportRefusedRequest, method:'post',parameters:data,evalScripts:true,
             insertion: 'bottom', onComplete:function(transport){
                 if (transport.updateSucceeded) renderRxStage();
                         }
@@ -2138,6 +2175,7 @@ function popForm2(scriptId, saveAndPrint){
         demographicNo: '<%=demoNo%>',
         loading: function (loading) {
             document.getElementById('rxProfileLoading').hidden = !loading;
+            if (!loading) syncRenewals();
             drugProfile.hidden = loading;
             drugProfile.setAttribute('aria-busy', String(loading));
         },
@@ -2170,6 +2208,7 @@ function popForm2(scriptId, saveAndPrint){
 
     function updateCurrentInteractions() {
         document.getElementById('rxStageCount').textContent = countStagedMedications();
+        syncRenewals();
         rxInteractionCheck.schedule();
     }
 
@@ -2209,7 +2248,7 @@ function popForm2(scriptId, saveAndPrint){
                     + "&randomId="
                     + ran_number;
 
-                CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest,
+                stageCards(url, {onFailure: reportRefusedRequest,
                     method: 'POST', parameters: params, evalScripts: true,
           requestHeaders: { 'Accept': 'application/json' },
                     insertion: 'top', onSuccess: function (transport) {
@@ -2488,7 +2527,7 @@ function addFav(randomId, brandName) {
           + "&text=" + encodeURIComponent(name)
           + "&randomId="
           + ran_number;
-                CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest,
+                stageCards(url, {onFailure: reportRefusedRequest,
                     method: 'POST',
                     parameters: params,
                     evalScripts: true,
@@ -2503,30 +2542,6 @@ function addFav(randomId, brandName) {
             }
 
             var counterRx = 0;
-
-            function updateReRxDrugId(elementId) {
-                var ar = elementId.split("_");
-                var drugId = ar[1];
-                if (drugId != null && document.getElementById(elementId).checked == true) {
-                    var data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=addToReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
-                    var url = ctx + "/carlosrx/WriteScript";
-                    CarlosAjax.request(url, {method: 'post', parameters: data});
-                } else if (drugId != null) {
-                    var data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
-                    var url = ctx + "/carlosrx/WriteScript";
-                    CarlosAjax.request(url, {method: 'post', parameters: data});
-                }
-            }
-
-
-function removeReRxDrugId(drugId, onRemoved, onFailure) {
-    if (drugId != null) {
-        const data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
-        const url = ctx + "/carlosrx/WriteScript";
-        CarlosAjax.request(url, {method: 'post', parameters: data,
-            onSuccess: onRemoved, onFailure: onFailure || reportRefusedRemoval});
-    }
-}
 
 function reportRefusedRemoval(transport) {
     // After a save this page could not settle, its cards carry versions the server has already
@@ -2555,60 +2570,48 @@ function reportRefusedDelete() {
     alert(jsMsg.deleteRefused);
 }
 
-//represcribe a drug
-function represcribe(element, toArchive){
-
-    var elemId=element.id;
-    var ar=elemId.split("_");
-    var drugId=ar[1];
-    if(drugId!=null && document.getElementById("reRxCheckBox_"+drugId).checked === true){
-
-        var url= ctx + "/carlosrx/rePrescribe2";
-        var data = "method=represcribeMultiple&rand="+Math.floor(Math.random()*10001);
-        CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,synchronous:true,evalScripts:true,
-            insertion: 'bottom',onSuccess:function(transport){
-                renderRxStage();
-            }
-        });
-    } else if(drugId!=null) {
-        var dataUpdateId="reRxDrugId="+encodeURIComponent(toArchive)+"&action=addToReRxDrugIdList&parameterValue=updateReRxDrug&rand="+Math.floor(Math.random()*10001);
-        var urlUpdateId= ctx + "/carlosrx/WriteScript";
-        CarlosAjax.request(urlUpdateId, {method: 'post',parameters:dataUpdateId});
-
-        var data="drugId="+encodeURIComponent(drugId);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        data += "&method=represcribe2&rand="+Math.floor(Math.random()*10001);
-        CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,evalScripts:true,
-            insertion: 'bottom'});
-
-   }
-}
-
-/**
- * Updates the re-prescribing status of a prescribed drug in the UI and session.
- *
- * @param element The checkbox element that triggered the update.
- * @param drugId The ID of the drug being updated.
- */
-function updateReRxStatusForPrescribedDrug(element, drugId) {
-    const uiRefId = element.id.split('_')[1];
-    if (drugId == null || uiRefId == null) {
-        return;
+    // Pending selections belong to this window. Stage sends the exact IDs and
+    // RxRePrescribe2Action records sources together with their replacement cards.
+    // Never remove server drafts just to dismiss an unstaged selection.
+    function setRenewalChecked(drugId, checked) {
+        // Combined profiles may show the same drug in more than one section.
+        for (const box of document.querySelectorAll('input[id="reRxCheckBox_' + drugId + '"]')) {
+            box.checked = checked;
+        }
     }
 
-    if (element.checked === true) {
-        addDrugToReRxList(uiRefId, drugId);
-        selectedReRxIDs.push(drugId);
-    } else {
-        removeDrugFromReRxList(drugId);
+    // A bulk renewal can stage pending drugs and drugs outside the current
+    // profile view. Only a rendered card confirms staging in this window.
+    function syncRenewals() {
+        const staged = stagedRenewals();
+        for (const id of staged) selectedReRxIDs.delete(id);
+        for (const box of document.querySelectorAll('input[id^="reRxCheckBox_"]')) {
+            const id = Number(box.id.split('_')[1]);
+            box.checked = staged.has(id) || selectedReRxIDs.has(id);
+        }
+        updateReRxStageConfirmBoxVisibility();
     }
-    updateReRxStageConfirmBoxVisibility();
-}
+
+    function updateReRxStatusForPrescribedDrug(element, drugId) {
+        if (element.checked) {
+            selectedReRxIDs.add(drugId);
+        } else if (!selectedReRxIDs.delete(drugId)) {
+            // Unticking a staged renewal uses the same revision-checked operation
+            // as its Remove button. Leave it checked until removal succeeds.
+            setRenewalChecked(drugId, true);
+            const card = document.querySelector('#rxText fieldset[data-drug-ref-id="' + drugId + '"]');
+            if (card) removePrescribingDrug(card, drugId);
+            else reportRefusedRemoval();
+            return;
+        }
+        setRenewalChecked(drugId, element.checked);
+        updateReRxStageConfirmBoxVisibility();
+    }
 
     function updateReRxStageConfirmBoxVisibility() {
         const confirmBox = document.getElementById("reRxConfirmBox");
         if (!confirmBox) return;
-        const count = selectedReRxIDs.length;
+        const count = selectedReRxIDs.size;
         document.getElementById("selectedCount").innerText = count;
 
         if (count > 0) {
@@ -2618,75 +2621,26 @@ function updateReRxStatusForPrescribedDrug(element, drugId) {
         }
     }
 
-    function cancelAndClearSelection(onCleared) {
-        const selected = selectedReRxIDs.slice();
-        if (selected.length === 0) {
-            if (typeof onCleared === 'function') onCleared();
-            return;
-        }
-        let remaining = selected.length;
-        let failed = false;
-        selected.forEach(function (drugId) {
-            removeReRxDrugId(drugId, function () {
-                const checkbox = getReRxCheckboxByUiRefId(drugId);
-                if (checkbox) checkbox.checked = false;
-                selectedReRxIDs = selectedReRxIDs.filter(id => id !== drugId);
-                updateReRxStageConfirmBoxVisibility();
-                remaining--;
-                if (remaining === 0 && !failed && typeof onCleared === 'function') onCleared();
-            }, function () {
-                failed = true;
-                remaining--;
-                reportRefusedRemoval();
-            });
-        });
+    function cancelAndClearSelection() {
+        for (const id of selectedReRxIDs) setRenewalChecked(id, false);
+        selectedReRxIDs.clear();
+        updateReRxStageConfirmBoxVisibility();
     }
 
     function stageSelectedReRxMedications() {
-        const selected = selectedReRxIDs.slice();
-        if (selected.length === 0) return;
-        rePrescribeMulti(selected, function () {
-            selectedReRxIDs = selectedReRxIDs.filter(id => !selected.includes(id));
-            updateReRxStageConfirmBoxVisibility();
-        });
-}
-
-/**
- * Sets off instruction parsing and adds a drug to the re-prescribe list in the UI and session.
- *
- * @param uiRefId The unique ID used in the UI to reference this drug.
- * @param drugId The ID of the drug to add.
- */
-function addDrugToReRxList(uiRefId, drugId) {
-
-    addDrugToReRxListInSession(uiRefId, drugId);
-}
-
-/**
- * Add ReRx drug to UI by making an AJAX request to update the 'rxText' element.
- *
- * @param uiRefId The unique ID used in the UI to reference this drug.
- * @param drugId The ID of the drug to re-prescribe.
- */
-function rePrescribe2(uiRefId, drugId) {
-    const data = "drugId=" + encodeURIComponent(drugId) + "&method=represcribe2&rand=" + uiRefId;
-    const url = ctx + "/carlosrx/rePrescribe2";
-        CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest,
-            method: 'post', parameters: data, evalScripts: true,
-            insertion: 'bottom', onSuccess: function (transport) {
-                renderRxStage();
-            }
-        });
+        const selected = Array.from(selectedReRxIDs);
+        if (!selected.length) return;
+        rePrescribeMulti(selected);
     }
 
-    function rePrescribeMulti(drugIds, onStaged) {
+    function rePrescribeMulti(drugIds) {
         const url = ctx + "/carlosrx/rePrescribe2";
         let rePrescribeMultiData = "method=represcribeMultiple&rand=" + Math.floor(Math.random() * 10001);
         // Pass drug IDs directly to avoid race condition with async session update
         if (drugIds && drugIds.length > 0) {
             rePrescribeMultiData += "&drugIds=" + encodeURIComponent(drugIds.join(','));
         }
-        CarlosAjax.updater({success: 'rxText'}, url, {
+        stageCards(url, {
             method: 'post', parameters: rePrescribeMultiData, synchronous: true, evalScripts: true,
             insertion: 'bottom', onFailure: reportRefusedRequest,
             onSuccess: function (transport) {
@@ -2706,62 +2660,10 @@ function rePrescribe2(uiRefId, drugId) {
                 }
             },
             onComplete: function (transport) {
-                if (transport.status >= 200 && transport.status < 300) {
-                    renderRxStage();
-                    if (onStaged) onStaged();
-                }
+                if (transport.updateSucceeded) renderRxStage();
             }
         });
     }
-
-/**
- * Adds a drug to the re-prescribe list in the session.
- *
- * @param uiRefId The unique ID used in the UI to reference this drug.
- * @param drugId The ID of the drug to add.
- */
-function addDrugToReRxListInSession(uiRefId, drugId) {
-    const dataUpdateId = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=addToReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + uiRefId;
-    const urlUpdateId = ctx + "/carlosrx/WriteScript";
-    CarlosAjax.request(urlUpdateId, {method: 'post', parameters: dataUpdateId,
-        onFailure: function () {
-            const checkbox = getReRxCheckboxByUiRefId(drugId);
-            if (checkbox) checkbox.checked = false;
-            selectedReRxIDs = selectedReRxIDs.filter(id => id !== drugId);
-            updateReRxStageConfirmBoxVisibility();
-            reportRefusedRequest();
-        }});
-}
-
-/**
- * Removes a drug from the re-prescribe list and updates the UI.
- *
- * The staged card is set_<rand>, keyed by its stash random id, while the ReRx checkbox knows only
- * the source drug id. Looking the card up as set_<drugId> never matched, so unticking ReRx left a
- * ghost card on screen whose stash entry the server had already dropped (#3872). prescribe.jsp
- * stamps each card with data-drug-ref-id so the two can be linked; the lookup is scoped to the
- * staging pane so no other element can match.
- *
- * @param drugId The database ID of the source drug to remove.
- */
-function removeDrugFromReRxList(drugId) {
-    removeReRxDrugId(drugId, function () {
-        selectedReRxIDs = selectedReRxIDs.filter(id => id !== drugId);
-        updateReRxStageConfirmBoxVisibility();
-        const stagingPane = document.getElementById('rxText');
-        if (stagingPane) {
-            stagingPane.querySelectorAll('fieldset[data-drug-ref-id]').forEach(function (card) {
-                if (card.getAttribute('data-drug-ref-id') === String(drugId)) {
-                    removeElementFromUI(card);
-                }
-            });
-        }
-    }, function () {
-        const checkbox = getReRxCheckboxByUiRefId(drugId);
-        if (checkbox) checkbox.checked = true;
-        reportRefusedRemoval();
-    });
-}
 
 /**
  * Removes a prescribing drug entry from both the UI and the backend.
@@ -2781,53 +2683,11 @@ function removePrescribingDrug(cardId, drugId) {
     // removes the first stash entry for the source and could drop a different draft (#3908).
     // Bind removal to the rendered draft, since a later card can reuse this numeric key.
     deletePrescribe(uiRefId, revision.value, function () {
-        if (drugId) {
-            const checkbox = getReRxCheckboxByUiRefId(drugId);
-            if (checkbox) checkbox.checked = false;
-        }
+        if (drugId) setRenewalChecked(drugId, false);
     });
 }
 
-/**
- * Removes a DOM element from the UI.
- * @param {HTMLElement} element The element to remove.
- */
-function removeElementFromUI(element) {
-    if (element)
-        element.remove();
-}
-
-/**
- * Unchecks the "re-prescribe" checkbox for an existing prescribed drug and removes its ID from the re-prescribe list.
- * @param drugId The database ID of the prescribed drug.
- */
-function uncheckReRxForExistingPrescribedDrug(drugId) {
-    const checkbox = getReRxCheckboxByUiRefId(drugId);
-    if (checkbox)
-        checkbox.checked = false;
-    removeReRxDrugId(drugId);
-}
-
-/**
- * Gets the prescribing/staged drug container element by its UI reference ID.
- * @param uiRefId The UI reference ID.
- * @returns {HTMLElement|null} The drug container element, or null if not found.
- */
-function getPrescribingDrugCardByUiRefId(uiRefId) {
-    return document.getElementById('set_' + uiRefId);
-}
-
-/**
- * Gets the re-prescribe checkbox element by its UI reference ID.
- * @param uiRefId The UI reference ID.
- * @returns {HTMLElement|null} The checkbox element, or null if not found.
- */
-function getReRxCheckboxByUiRefId(uiRefId) {
-    return document.getElementById('reRxCheckBox_' + uiRefId);
-}
-
-// Quantity blur displays a calculation status above the buttons. Keep the pressed
-// button under the pointer until a real click (including touch) has completed.
+// Keep quantity focused until click so its blur validation cannot move the button on pointerdown.
 function keepQuantityFocusedUntilSaveClick(event) {
     if (event.isPrimary && event.button === 0 && document.activeElement?.matches('#drugForm input[id^="quantity_"]')) {
         event.preventDefault();
@@ -3342,7 +3202,11 @@ function retryRxCalculation(button) {
         return form ? form.querySelectorAll('input[name^="drugName_"]').length : 0;
     }
 
-    const afterRxChecks = RxSaveChecks.create(document.getElementById('drugForm'),
+    function stageCards(url, options) {
+        return changeDraft(tracked => CarlosAjax.updater({success: 'rxText'}, url, tracked), options);
+    }
+
+    const {afterChecks: afterRxChecks, change: changeDraft} = RxSaveChecks.create(document.getElementById('drugForm'),
         document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh());
 
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
@@ -3375,14 +3239,15 @@ function retryRxCalculation(button) {
     const SAVE_PROMPT = jsMsg.savePrompt;
 
     function showUnstagedReRxConfirmation(onConfirm) {
-        if (selectedReRxIDs.length === 0) {
+        if (selectedReRxIDs.size === 0) {
             onConfirm();
             return;
         }
 
-        const message = buildConfirmationMessage(selectedReRxIDs.length);
+        const message = buildConfirmationMessage(selectedReRxIDs.size);
         if (confirm(message)) {
-            cancelAndClearSelection(onConfirm);
+            cancelAndClearSelection();
+            onConfirm();
         }
     }
 
@@ -3700,23 +3565,16 @@ function checkEnterSendRx(){
 
 
 <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
-function checkMedTerm(){
-
-    var randId = 0;
-    var isAnyTermChecked = false;
-    jQuery("fieldset[id^='set_']").each(function() {
-        randId = jQuery( this ).attr("id").replace('set_','');
-        isAnyTermChecked = isMedTermChecked(randId);
-    });
-
-    if(!isAnyTermChecked){
-        alert(jsMsg.reviewDrugSpecifyTerm);
-    }else{
-        return true;
+function checkMedTerm() {
+    const cards = document.querySelectorAll('#drugForm fieldset[id^="set_"]');
+    // Visit every card so each missing term is highlighted, even after a failure.
+    let valid = cards.length > 0;
+    for (const card of cards) {
+        if (!isMedTermChecked(card.id.slice(4))) valid = false;
     }
-
-    return false;
-}// end checkMedTerm
+    if (!valid) alert(jsMsg.reviewDrugSpecifyTerm);
+    return valid;
+}
 
 function isMedTermChecked(rnd){
     var termChecked = false;
@@ -3778,6 +3636,7 @@ function updateLongTerm(rand,repeatEl) {
     let repeats = jQuery('#repeats_' + rand).val().trim();
     if(!isNaN(repeats) && repeats > 0) {
         jQuery("#longTermY_" + rand).prop("checked",true);
+        updateShortTerm(rand, false);
     }
     <% } %>
 }

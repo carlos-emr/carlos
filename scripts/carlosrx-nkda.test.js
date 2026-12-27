@@ -1,0 +1,81 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const view = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx', name), 'utf8');
+const reaction = view('AddReaction2.jsp');
+const handler = reaction.slice(reaction.indexOf('function doSubmit(form)'), reaction.indexOf('</script>', reaction.indexOf('function doSubmit(form)')));
+
+function editor({type = 0, nonDrug, editing = '', count = 1, conflict = false, consent = true} = {}) {
+    const messages = [];
+    const form = {
+        elements: {type: {value: String(type)}, nonDrug: nonDrug == null ? undefined : {value: nonDrug},
+            allergyToArchive: {value: editing}},
+        dataset: {editId: editing, nkdaId: count === 1 ? '77' : '0', nkdaCount: String(count), nkdaConflict: String(conflict)}
+    };
+    const submit = vm.runInNewContext(handler + '\ndoSubmit', {
+        alert: text => messages.push(text),
+        confirm: text => { messages.push(text); return consent; }
+    });
+    return {form, messages, save: () => submit(form), archiveId: () => form.elements.allergyToArchive.value};
+}
+
+test('CARLOS Rx checks active drug reactions before recording or reactivating NKDA', () => {
+    const list = view('allergyRecords.jspf');
+    const chooser = view('ChooseAllergy2.jsp');
+    assert.match(list, /CarlosRxAllergyStatus\.from\(records\)/);
+    assert.match(list, /value="NKDA".*!allergyStatus\.canRecordNkda\(null\)/);
+    assert.match(list, /archived && !allergyStatus\.canReactivate\(allergy\)/);
+    assert.match(chooser, /'0', '0', 'No Known Drug Allergies'/);
+    assert.match(chooser, /CarlosRxAllergyStatus\.from\(allergies\)\.canRecordNkda\(null\)/);
+    assert.match(reaction, /onsubmit="return doSubmit\(this\)"/);
+    assert.match(reaction, /data-nkda-conflict=".*!allergyStatus\.canRecordNkda\(editing/);
+    const conflict = editor({count: 0, conflict: true});
+    assert.equal(conflict.save(), false);
+    assert.equal(conflict.messages.length, 1);
+    assert.equal(editor({count: 0}).save(), true);
+    const amended = editor({editing: '77'});
+    assert.equal(amended.save(), true);
+    assert.equal(amended.archiveId(), '77');
+    assert.deepEqual(amended.messages, []);
+});
+
+test('both custom and coded reactions replace the active NKDA only with explicit consent', () => {
+    for (const fields of [{nonDrug: 'off'}, {type: 8}, {type: 13}]) {
+        const accepted = editor(fields);
+        assert.equal(accepted.save(), true);
+        assert.equal(accepted.archiveId(), '77');
+        assert.equal(accepted.messages.length, 1);
+        const declined = editor({...fields, consent: false});
+        assert.equal(declined.save(), false);
+        assert.equal(declined.archiveId(), '');
+        const noNkda = editor({...fields, count: 0});
+        assert.equal(noNkda.save(), true);
+        assert.equal(noNkda.archiveId(), '');
+        assert.deepEqual(noNkda.messages, []);
+    }
+});
+
+test('a retry with a non-drug reaction leaves NKDA active and preserves the original amendment target', () => {
+    const custom = editor({nonDrug: 'off'});
+    assert.equal(custom.save(), true);
+    custom.form.elements.nonDrug.value = 'on';
+    assert.equal(custom.save(), true);
+    assert.equal(custom.archiveId(), '');
+    assert.equal(custom.messages.length, 1);
+    assert.match(reaction, /else if \(Boolean\.TRUE\.equals\(nonDrug\)\)[^]*?<input type="hidden" name="nonDrug" value="on"/);
+    const edit = editor({editing: '85', type: 14, nonDrug: 'on'});
+    assert.equal(edit.save(), true);
+    assert.equal(edit.archiveId(), '85');
+    assert.deepEqual(edit.messages, []);
+    edit.form.elements.nonDrug.value = 'off';
+    assert.equal(edit.save(), false);
+    assert.equal(edit.archiveId(), '85');
+    assert.equal(editor({nonDrug: ''}).save(), false);
+    assert.equal(editor({nonDrug: 'off', count: 2}).save(), false);
+});

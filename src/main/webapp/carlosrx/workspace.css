@@ -147,6 +147,8 @@ main > section > h2 { color: white; background: var(--rx-wine); padding: 2px 8px
 #drugProfile tr:hover { background: #eef4fc; }
 #drugProfile tr.highLightDrugRxPink { background: pink; }
 #patientDrugListRow:not(:has(#rxColumns:checked)) .rx-extra { display: none; }
+/* Manual positions refer to the profile order. A column sort changes which rows are adjacent. */
+#drugProfile .list-drugs:has(.sortarrow[sortdir]) .rx-reorder button { display: none; }
 #drugProfile .rx-medication { width: 100%; min-width: 210px; }
 #drugProfile td:not(.rx-medication, .rx-extra), .rx-reorder { white-space: nowrap; }
 #drugProfile .rx-extra { min-width: 80px; }

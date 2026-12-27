@@ -670,16 +670,6 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 }
             })
 
-        <%--   if number of refills more than 0 set long term flag.  May not be OMD but is convenient --%>
-            jQuery("#repeats_${rxRowId}").keyup(function(){
-                var rand = this.id.split("_")[1];
-                var repeatsVal = this.value;
-                if(repeatsVal>0){
-                    jQuery("#longTermY_" + rand).prop("checked", true).trigger('change');
-                }
-            });
-
-
        });
 </script>
 

@@ -98,19 +98,27 @@
         const editor = byId('additionalNotes');
         const wasReadOnly = editor?.readOnly;
         const append = includeNote();
-        // Keep the preview stable until the encounter write and its print callback finish.
+        // A new stroke after the encounter append starts would block its print callback,
+        // leaving a chart entry without a print and risking a duplicate entry on retry.
+        const pad = [signaturePad?.parentElement, byId('signatureChoices')].filter(el => el && !el.inert);
+        const settings = ['addToNote', 'removePharmacy', 'addressSel', 'printPageSize', 'onPaper', 'asFax']
+            .map(byId).filter(el => el && !el.disabled);
         printPending = true;
         try {
+            for (const el of pad) el.inert = true;
+            for (const el of settings) el.disabled = true;
             if (editor) editor.readOnly = true;
             updateSignatureAssociationControls();
             if (!await waitForNotes()) {
                 byId('additionalNotesSaveError').hidden = false;
                 return;
             }
-            if (!signaturePreviewReady || signatureAssociationPending || signatureAssociationFailed || !hasPreview) return;
+            if (!signaturePreviewReady || signatureUnconfirmed() || !hasPreview) return;
             if (append) await printPaste2Parent(true, false, true);
             else printIframe();
         } finally {
+            for (const el of pad) el.inert = false;
+            for (const el of settings) el.disabled = false;
             if (editor) editor.readOnly = wasReadOnly;
             printPending = false;
             updateSignatureAssociationControls();

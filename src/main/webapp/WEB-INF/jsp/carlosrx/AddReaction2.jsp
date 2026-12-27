@@ -1,3 +1,4 @@
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
@@ -93,7 +94,6 @@
             String type = (String) request.getAttribute("type");
             String drugrefId = (String) request.getAttribute("drugrefId");
             String allergyToArchive = (String) request.getAttribute("allergyToArchive");
-            String nkdaId = (String) request.getAttribute("nkdaId");
             // The ATC class an ATC class allergen is filed under (#4576): from the class shortcut
             // that opened this form, or, for an amendment, from the allergy being corrected.
             String atc = (String) request.getAttribute("atc");
@@ -119,12 +119,9 @@
                     nonDrug = a.isNonDrug();
                     if (atc == null) atc = AllergyAtcClass.classCodeOf(a);
                 }
-                if (a != null && a.getArchived() && nkdaId != null) allergyToArchive = nkdaId;
-            } else {
-                if (nkdaId != null) allergyToArchive = nkdaId;
             }
 
-            boolean isNKDA = "No Known Drug Allergies".equals(name);
+            boolean isNKDA = "0".equals(type) && "No Known Drug Allergies".equals(name);
         %>
 
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
@@ -138,6 +135,9 @@
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
             <%@ include file="SideLinksNoEditFavorites2.jsp"%>
+            <% CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(allergies); %>
+            <fmt:message key="carlosrx.nkdaConflict" var="nkdaConflict"/>
+            <fmt:message key="carlosrx.replaceNkda" var="replaceNkda"/>
             <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
                 <table role="presentation"
                        style="height: 100%; border-collapse: collapse" class="rx-layout">
@@ -157,7 +157,12 @@
                     </tr>
                     <tr>
                         <td id="addAllergyDialogue"><form action="<%=request.getContextPath()%>/carlosrx/addAllergy2" method="post"
-                                                               name="RxAddAllergyForm" id="RxAddAllergyForm" focus="reactionDescription">
+                                                               name="RxAddAllergyForm" id="RxAddAllergyForm" focus="reactionDescription"
+                                                               onsubmit="return doSubmit(this)"
+                                                               data-edit-id="<carlos:encode value='<%= allergyToArchive %>' context="htmlAttribute"/>"
+                                                               data-nkda-id="<%= allergyStatus.nkdaId() %>"
+                                                               data-nkda-count="<%= allergyStatus.nkdaCount() %>"
+                                                               data-nkda-conflict="<%= isNKDA && !allergyStatus.canRecordNkda(editing ? Integer.valueOf(allergyToArchive) : null) %>">
                             <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                             <%-- One token per rendered dialogue, resent unchanged on every retry by
                                  rx-allergy-dialog.js (it posts the whole form). The server saves at most
@@ -201,26 +206,30 @@
                                     }
                                 }
 
-                                function doSubmit() {
-                                    var nonDrugField = document.forms.RxAddAllergyForm.nonDrug;
-                                    if (nonDrugField && nonDrugField.value == '') {
+                                function doSubmit(form) {
+                                    const nonDrug = form.elements.nonDrug;
+                                    if (nonDrug && !nonDrug.value) {
                                         alert("Please choose value for non-drug");
                                         return false;
                                     }
-                                    confirmRemoveNKDA();
-
-                                    return true;
-                                }
-
-
-                                function confirmRemoveNKDA() {
-                                    <% if (nkdaId!=null && !nkdaId.isEmpty()) { %>
-                                    if (parseInt("<%=nkdaId%>") > 0)
-                                    {
-                                        var yes = confirm("Remove \"No Known Drug Allergies\" from list?");
-                                        if (!yes) document.forms.RxAddAllergyForm.allergyToArchive.value = "";
+                                    // A previous attempt may have chosen to replace NKDA. Re-evaluate
+                                    // every submission in case the clinician changed the classification.
+                                    const original = form.dataset.editId;
+                                    const archive = form.elements.allergyToArchive;
+                                    archive.value = original;
+                                    const drug = nonDrug ? nonDrug.value === 'off' : Number(form.elements.type.value) > 0;
+                                    const replaceNkda = drug && Number(form.dataset.nkdaCount) > 0;
+                                    // An amendment can archive one row only. Never retarget an edit to NKDA.
+                                    if (form.dataset.nkdaConflict === 'true'
+                                            || (replaceNkda && (original || !Number(form.dataset.nkdaId)))) {
+                                        alert('${carlos:forJavaScript(nkdaConflict)}');
+                                        return false;
                                     }
-                                    <% } %>
+                                    if (replaceNkda) {
+                                        if (!confirm('${carlos:forJavaScript(replaceNkda)}')) return false;
+                                        archive.value = form.dataset.nkdaId;
+                                    }
+                                    return true;
                                 }
                             </script>
 
@@ -318,8 +327,10 @@
                                     </select></td>
                                 </tr>
 
-                                <%-- Free text only: a class allergen (it has an ATC class and no DrugRef id) is a drug. --%>
-                                <%if ((drugrefId == null || "0".equals(drugrefId) || "null".equals(drugrefId)) && atc == null) { %>
+                                <%-- Imported free-text rows have an empty ID on Modify. ATC shortcuts also have
+                                     an empty ID but remain drug allergens. --%>
+                                <% if (atc == null && (drugrefId == null || drugrefId.isBlank()
+                                        || "0".equals(drugrefId) || "null".equals(drugrefId))) { %>
                                 <tr>
                                     <td><label for="nonDrug" class="label">Non Drug Indicator:</label>
                                         <select name="nonDrug" id="nonDrug">
@@ -334,11 +345,11 @@
                                         </select>
                                     </td>
                                 </tr>
-
-
-                                <%} %>
-
-
+                                <% } else if (Boolean.TRUE.equals(nonDrug)) { %>
+                                <%-- A coded import may be explicitly classified as a non-drug.
+                                     Keep that classification when only the reaction is amended. --%>
+                                <input type="hidden" name="nonDrug" value="on"/>
+                                <% } %>
                                 <% } %>
 
                                 <tr>
@@ -351,10 +362,9 @@
 
                                 <tr>
                                     <td>
-                                        <input type="submit" name="submit" value="<carlos:encode value='<%= editing ? "Save Changes" : "Add Allergy" %>' context="htmlAttribute"/>" class="ControlPushButton" onclick="return doSubmit()"/>
-                                        <input type=button class="ControlPushButton" id="cancelAddReactionButton"
-                                               onclick="window.location='<%= request.getContextPath() %>/carlosrx/allergies?demographicNo=<%=bean.getDemographicNo() %>'"
-                                               value="Cancel"/>
+                                        <input type="submit" name="submit" value="<carlos:encode value='<%= editing ? "Save Changes" : "Add Allergy" %>' context="htmlAttribute"/>" class="ControlPushButton"/>
+                                        <a class="ControlPushButton" id="cancelAddReactionButton"
+                                           href="${pageContext.request.contextPath}/carlosrx/allergies?demographicNo=${bean.demographicNo}">Cancel</a>
                                     </td>
                                 </tr>
                             </table>
@@ -364,13 +374,8 @@
 
                     <tr>
                         <td>
-                            <%
-                                // The patient is an int, so appending it needs no encoding; showAllergy refuses a request
-                                // that names no patient (#3908).
-                                String sBack = request.getContextPath() + "/carlosrx/allergies?demographicNo=" + bean.getDemographicNo();
-                            %> <input type=button class="ControlPushButton"
-                                      onclick="window.location.href='<%=sBack%>';"
-                                      value="Back to View Allergies"/></td>
+                            <a class="ControlPushButton"
+                               href="${pageContext.request.contextPath}/carlosrx/allergies?demographicNo=${bean.demographicNo}">Back to View Allergies</a></td>
                     </tr>
 
                 </table>

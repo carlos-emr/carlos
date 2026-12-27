@@ -1,3 +1,4 @@
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus" %>
 <%--
     SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -140,7 +141,7 @@
             }
 
             function addCustomNKDA() {
-                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction2', '0', '0', 'NKDA');
+                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction2', '0', '0', 'No Known Drug Allergies');
             }
 
             function toggleSection(typecode) {
@@ -210,7 +211,8 @@
                                         <input type=button class="ControlPushButton"
                                                onclick="javascript:addCustomAllergy();" value="Custom Allergy"/>
                                         <input type=button class="ControlPushButton"
-                                               onclick="javascript:addCustomNKDA();" value="NKDA"/>
+                                               onclick="javascript:addCustomNKDA();" value="NKDA"
+                                               <%= CarlosRxAllergyStatus.from(allergies).canRecordNkda(null) ? "" : "disabled" %>/>
                                         <input type=button class="ControlPushButton"
                                                onclick="javascript:addPenicillinAllergy();" value="Penicillin"/>
                                         <input type=button class="ControlPushButton"
@@ -339,13 +341,8 @@
                                             </c:choose>
                                         </div>
 
-                                        <%
-                                            // The patient is an int, so appending it needs no encoding; showAllergy
-                                            // refuses a request that names no patient (#3908).
-                                            String sBack = request.getContextPath() + "/carlosrx/allergies?demographicNo=" + bean.getDemographicNo();
-                                        %> <input type=button class="ControlPushButton"
-                                                  onclick="javascript:window.location.href='<%=sBack%>';"
-                                                  value="Back to View Allergies"/></td>
+                                        <a class="ControlPushButton"
+                                           href="${pageContext.request.contextPath}/carlosrx/allergies?demographicNo=${bean.demographicNo}">Back to View Allergies</a></td>
                                 </tr>
                             </table>
                         </td>

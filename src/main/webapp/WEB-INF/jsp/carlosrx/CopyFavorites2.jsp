@@ -118,7 +118,7 @@
                             <tr>
                                 <td>
                                     <div class="DivContentPadding">
-                                        <input type="button" value="Back to Search For Drug" class="ControlPushButton" onClick="javascript:window.location.href='<%= request.getContextPath() %>/carlosrx/searchDrug?demographicNo=${bean.demographicNo}';"/>
+                                        <a class="ControlPushButton" href="${carlos:forHtmlAttribute(ctx)}/carlosrx/searchDrug?demographicNo=${bean.demographicNo}">Back to Search For Drug</a>
                                     </div>
                                 </td>
                             </tr>
