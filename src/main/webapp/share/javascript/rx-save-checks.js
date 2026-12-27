@@ -42,7 +42,8 @@
         function results() {
             const nodes = form.querySelectorAll('[data-check-status]');
             return JSON.stringify([visibleInteractions(), Array.from(nodes, node => [
-                node.dataset.checkStatus, node.dataset.hasWarnings, node.dataset.hasUnchecked, node.textContent
+                node.dataset.checkStatus, node.dataset.interactionLevel,
+                node.dataset.hasWarnings, node.dataset.hasUnchecked, node.textContent
             ])]);
         }
 
@@ -76,6 +77,7 @@
             // Another window may have changed the patient's allergies or medication list.
             // Reuse in-flight probes and compare refreshed results with what was visible.
             const interaction = form.querySelector('#interactingDrugErrorMsg');
+            const priorLevel = Number(interaction?.dataset.interactionLevel ?? 1);
             const prior = new Map();
             function displayed(check) {
                 return check === interaction ? visibleInteractions() : check.textContent;
@@ -118,7 +120,10 @@
             retryDraft = null;
 
             function newWarning(check) {
-                return check.dataset.checkStatus !== 'pending' && needsReview(check) &&
+                if (check.dataset.checkStatus === 'pending') return false;
+                // Raising the threshold can remove the very warning the prescriber was reviewing.
+                if (check === interaction && Number(check.dataset.interactionLevel) > priorLevel) return true;
+                return needsReview(check) &&
                     (!prior.has(check) || prior.get(check) !== displayed(check));
             }
 

@@ -106,6 +106,7 @@ for (const [levelSource, source] of Object.entries({clinic: 'clinic setting', pr
     assert.equal(f.message.style.display, 'block');
     assert.equal(f.message.textContent, `Interaction warnings are off (${source}).`);
     assert.equal(f.message.attributes['data-check-status'], 'off');
+    assert.equal(f.message.attributes['data-interaction-level'], '4');
     assert.equal(f.message.attributes['data-has-warnings'], 'false');
   });
 }
@@ -119,10 +120,12 @@ test('shows which grades are suppressed and names skipped current medications on
   assert.equal(f.message.style.display, 'block');
   assert.equal(f.message.textContent, 'High hides minor and moderate interaction warnings (patient record). '
     + 'Current medications not checked for interactions (no ATC code) — FAKE <cream>, Unnamed medication');
+  assert.equal(f.message.attributes['data-interaction-level'], '3');
   assert.equal(f.message.attributes['data-has-warnings'], 'true');
   assert.equal(f.message.attributes['data-has-unchecked'], 'true');
   render(f.document, {...answer, level: 2, warnings: [], uncheckedCurrent: []});
   assert.equal(f.message.textContent, 'Medium hides minor interaction warnings (patient record).');
+  assert.equal(f.message.attributes['data-interaction-level'], '2');
   assert.equal(f.message.attributes['data-has-warnings'], 'false');
   assert.equal(f.message.attributes['data-has-unchecked'], 'false');
 });
@@ -134,6 +137,7 @@ test('the normal check is silent unless it skips a current medication', () => {
     assert.equal(f.message.textContent, 'Current medications not checked for interactions (no ATC code) — FAKE CREAM');
     assert.equal(f.message.attributes['data-has-unchecked'], 'true');
     render(f.document, {status: 'checked', level, warnings: [], uncheckedCurrent: []});
+    assert.equal(f.message.attributes['data-interaction-level'], '1');
     assert.equal(f.message.style.display, 'none');
     assert.equal(f.message.textContent, '');
   }
@@ -225,12 +229,14 @@ test('only shows the pending notice after a second and hides it on completion or
   await settle();
   assert.equal(timers[1].cancelled, true);
   checker.refresh();
+  assert.equal(f.message.attributes['data-interaction-level'], '4');
   f.markers.length = 0;
   checker.schedule();
   assert.equal(timers[2].cancelled, true);
   http.answer(2, {status: 'checked', warnings: [], uncheckedCurrent: ['FAKE CREAM']});
   await settle();
   assert.equal(f.message.attributes['data-check-status'], 'idle');
+  assert.equal(f.message.attributes['data-interaction-level'], '1');
   assert.equal(f.message.textContent, '');
   assert.equal(f.message.style.display, 'none');
   assert.equal(http.pending.length, 3);
