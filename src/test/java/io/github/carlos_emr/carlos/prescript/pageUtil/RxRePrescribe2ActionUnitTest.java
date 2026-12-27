@@ -398,9 +398,8 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
         assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
-        // The legacy full-text editor owns the footer. The staged card rebuilds it on save.
-        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("represcribe".equals(method)
-                ? ownSource.getSpecial() : "Take as directed\nPharmacy: dispense weekly");
+        // All three paths stage the instructions and rebuild the dispensing footer on save.
+        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("Take as directed\nPharmacy: dispense weekly");
         assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }
