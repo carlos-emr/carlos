@@ -12,6 +12,56 @@ The pool ignores `db_remove_abandoned`, `db_remove_abandoned_timeout` and
 15-second and 360-second overrides. See the [release notes](../release-notes-2026.08.md#jdbc-and-packaged-installation)
 for migration guidance.
 
+## Ownership and shutdown
+
+Each web or CLI datasource owns its outstanding leases. Returning a lease,
+aborting it, invalidating it and shutting down its pool compete for the same
+claim. Detaching a streaming report removes it from request cleanup only.
+The datasource retains it until return or shutdown. A thread caches its
+request index weakly so an empty index cannot keep a stopped web application
+loaded. The pool registry and the active request index both hold live loans
+strongly.
+
+The first initialization attempt freezes the settings. A failed attempt can
+retry with those settings. CDS admission is installed separately after the
+schema check. Shutdown rejects new handoffs and disposes of a late initializer.
+An already claimed return completes before the pool detaches its entries.
+Unclaimed loans are aborted, physically closed and evicted while Hikari still
+owns the entry. Closing an old lease again cannot reset the next session.
+A five-second wait bounds each call to `close()`. A timeout reports an
+incomplete drain. The cleanup worker retains ownership and a repeated
+`close()` observes its result.
+
+On ordinary return the lease closes any outstanding native binary statements
+and finishes CDS cleanup. The return policy inspects physical auto-commit,
+rolls back a manual transaction, restores auto-commit and lets Hikari finish
+resetting the session. This covers large writes and vendor calls outside
+Hikari's dirty tracking. A failed reset requires eviction. If discard cannot
+be confirmed, the lease remains tracked for another discard attempt.
+Cancellation while restoring SQL mode after a commit can leave the write
+committed. Reconcile the outcome before retrying any application operation.
+
+## HikariCP 7.0.2 upgrade checks
+
+- `CarlosConnectionCheckout` starts one monotonic deadline. A cold caller
+  or an extra-validation caller waits for a worker. A semaphore limits cold
+  initialization to one. A warm web caller uses `HikariDataSource.getConnection()`
+  directly under the bridge's checkout scope. No code writes a shared wait
+  or casts the pool management bean.
+- Hikari can call the driver's timeout setter, JDBC4 ping and timeout restore
+  during a borrow, and can close an entry inline when its closer is full.
+  The bridge bounds those calls and keeps a late validation's proxy out of
+  circulation until completion and restoration. Recheck the order with the
+  aged, interrupted, saturated-closer and late-handoff tests on every upgrade.
+  A driver `Error` must reach the caller after the failed entry is evicted.
+- The bridge uses Hikari's proxy type to recognize a pooled handle,
+  `unwrap(Connection.class)` to inspect the actual session, and
+  `SQLExceptionOverride` to evict on reset failure. Only the issuing
+  datasource can authorize eviction. The one-slot tests also verify that
+  a different pool cannot invalidate a loan.
+- Run the forked shutdown tests with and without throwable stack traces.
+  Failure detection must remain independent of exception stack frames.
+
 ## Regression coverage
 
 `ReportConnectionLeaseIntegrationTest` loads the production datasource bean
@@ -20,12 +70,12 @@ after observing a 25-second query. All three connections must remain active
 and the report must finish within its own deadline. A second case holds an
 uncommitted transaction in a one-connection pool. After another borrower times
 out, the original owner must still be able to commit on the same session.
-The MariaDB gate requires all nine cases. They also check that request cleanup
+The MariaDB gate requires all ten cases. They also check that request cleanup
 respects a cursor transferred to asynchronous cleanup, invalidated connections
 leave the pool, and retained CDS binary reads stop working once a lease closes.
-The shutdown case changes auto-commit, stops the pool while the lease is active,
-and then closes the lease. MariaDB aborts the physical session on shutdown, so
-the borrower must be able to finish cleanup without resetting a detached entry.
+Shutdown tests stop the pool with an active lease in the default state and
+with changes to auto-commit, isolation or read-only mode. The physical session
+and child handles must close, and repeated lease closure must be harmless.
 
 ## Historical DBCP measurements for #6088
 

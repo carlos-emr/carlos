@@ -368,11 +368,20 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',
             'shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool',
             'shouldCloseAnOutstandingLease_whenThePoolHasShutDown',
+            'shouldRetireDirtyLoans_whenPoolStops',
             'shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState',
             'shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection',
             'shouldHonorConfiguredLeakDetection_andCheckoutValidation',
         })
         self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
+        # A matching count cannot substitute an unrelated case for a required lease regression.
+        self.seed()
+        report = self.reports / f'TEST-{MODULE.BOUND_FAMILIES[family]}.xml'
+        original = report.read_text()
+        for name in sorted(MODULE.REQUIRED_CASES[family]):
+            with self.subTest(case=name):
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                self.assert_refused(self.invoke(), f'Required MariaDB generated cases missing: {family}: {name}')
 
     def test_appointment_status_filter_is_routed_to_the_required_physical_case(self):
         family = 'OscarAppointmentDaoStatusFilterIntegrationTest'

@@ -5918,7 +5918,7 @@
         "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 9,
+        "ReportConnectionLeaseIntegrationTest": 10,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,

@@ -133,6 +133,7 @@ REQUIRED_CASES = {
         "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",
         "shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool",
         "shouldCloseAnOutstandingLease_whenThePoolHasShutDown",
+        "shouldRetireDirtyLoans_whenPoolStops",
         "shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState",
         "shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection",
         "shouldHonorConfiguredLeakDetection_andCheckoutValidation",

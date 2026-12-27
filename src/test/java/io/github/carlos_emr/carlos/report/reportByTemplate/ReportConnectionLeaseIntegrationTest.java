@@ -105,7 +105,7 @@ class ReportConnectionLeaseIntegrationTest {
         values.put("db_username", direct.getUsername());
         values.put("db_password", direct.getPassword());
         // Three leases reproduce the near-capacity condition without opening a clinic-size pool.
-        values.put("db_max_active", "3");
+        values.put("db_max_active", overrides.getOrDefault("db_max_active", "3"));
         values.put("db_max_wait", "2000");
         var sources = new MutablePropertySources();
         sources.addFirst(new MapPropertySource("owned-test", values));
@@ -235,10 +235,7 @@ class ReportConnectionLeaseIntegrationTest {
 
     @Test
     void shouldRetainTheOwnersTransaction_whenThePoolIsExhausted() throws Exception {
-        try (var pool = pool(Map.of()); var observer = direct.getConnection()) {
-            // Keep the normal fixture deadline for cold startup. Only the
-            // second borrower should encounter an exhausted pool.
-            pool.setMaxTotal(1);
+        try (var pool = pool(Map.of("db_max_active", "1")); var observer = direct.getConnection()) {
             try (var ddl = observer.createStatement()) {
                 ddl.execute("CREATE TABLE lease_owner (id INT PRIMARY KEY)");
             }
@@ -322,6 +319,36 @@ class ReportConnectionLeaseIntegrationTest {
             lease.close();
             assertTrue(lease.isClosed());
             assertFalse(CarlosDataSource.isConnectionTracked(lease));
+        }
+    }
+
+    @Test
+    void shouldRetireDirtyLoans_whenPoolStops() throws Exception {
+        for (String state : new String[]{"unchanged", "autoCommit", "isolation", "readOnly"}) {
+            try (var pool = pool(Map.of("db_max_active", "1")); var loan = pool.getConnection()) {
+                Connection physical = mariaDb ? loan.unwrap(org.mariadb.jdbc.Connection.class)
+                        : loan.unwrap(org.h2.jdbc.JdbcConnection.class);
+                switch (state) {
+                    case "autoCommit" -> loan.setAutoCommit(false);
+                    case "isolation" -> loan.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+                    case "readOnly" -> loan.setReadOnly(true);
+                    default -> { /* Unchanged control. */ }
+                }
+                try (var statement = loan.createStatement(); var rows = statement.executeQuery("SELECT 1")) {
+                    assertTrue(rows.next(), state);
+                    pool.close();
+                    loan.close();
+                    loan.close();
+                    assertTrue(physical.isClosed(), state);
+                    assertTrue(loan.isClosed(), state);
+                    assertTrue(statement.isClosed(), state);
+                    assertTrue(rows.isClosed(), state);
+                    assertFalse(CarlosDataSource.isConnectionTracked(loan), state);
+                    assertThrows(SQLException.class, () -> rows.getInt(1), state);
+                    assertThrows(SQLException.class, () -> statement.execute("SELECT 1"), state);
+                    assertThrows(SQLException.class, pool::getConnection, state);
+                }
+            }
         }
     }
 
