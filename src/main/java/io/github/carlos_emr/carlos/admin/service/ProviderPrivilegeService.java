@@ -31,19 +31,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -86,16 +91,8 @@ public class ProviderPrivilegeService {
      * @param message String HTML-safe status message for the page, possibly empty
      * @param changed boolean {@code true} when at least one row was created, updated or deleted;
      *                {@code false} when the write was refused or found nothing to change
-     * @param changedObjectNames object names inserted by a batch add, excluding refused duplicates
      */
-    public record PrivilegeWriteResult(String message, boolean changed, List<String> changedObjectNames) {
-        public PrivilegeWriteResult {
-            changedObjectNames = List.copyOf(changedObjectNames);
-        }
-
-        public PrivilegeWriteResult(String message, boolean changed) {
-            this(message, changed, List.of());
-        }
+    public record PrivilegeWriteResult(String message, boolean changed) {
     }
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -104,6 +101,8 @@ public class ProviderPrivilegeService {
     private final SecRoleDao secRoleDao;
     private final RecycleBinDao recycleBinDao;
     private final UserAdminTargetValidator targetValidator;
+    private final SecUserRoleDao roleAssignments;
+    private final SmartGrantRevocationCollaborator smartRevocation;
 
     /**
      * Creates the service with Spring-injected DAO and validation collaborators.
@@ -112,16 +111,22 @@ public class ProviderPrivilegeService {
      * @param secRoleDao         SecRoleDao security role lookup DAO
      * @param recycleBinDao      RecycleBinDao archive DAO for update and delete snapshots
      * @param targetValidator    UserAdminTargetValidator shared privilege-ceiling and site-scope validator
+     * @param roleAssignments    SecUserRoleDao role membership lookup
+     * @param smartRevocation    SmartGrantRevocationCollaborator grant and launch withdrawal in the write transaction
      */
     @Autowired
     public ProviderPrivilegeService(SecObjPrivilegeDao secObjPrivilegeDao,
                                     SecRoleDao secRoleDao,
                                     RecycleBinDao recycleBinDao,
-                                    UserAdminTargetValidator targetValidator) {
+                                    UserAdminTargetValidator targetValidator,
+                                    SecUserRoleDao roleAssignments,
+                                    @Lazy SmartGrantRevocationCollaborator smartRevocation) {
         this.secObjPrivilegeDao = secObjPrivilegeDao;
         this.secRoleDao = secRoleDao;
         this.recycleBinDao = recycleBinDao;
         this.targetValidator = targetValidator;
+        this.roleAssignments = roleAssignments;
+        this.smartRevocation = smartRevocation;
     }
 
     /**
@@ -198,7 +203,10 @@ public class ProviderPrivilegeService {
             LogAction.addLogSynchronous(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
                     targetGroup + "|" + objectName + "|" + privilege, remoteIp);
         }
-        return new PrivilegeWriteResult(msg.toString(), !created.isEmpty(), created);
+        if (!created.isEmpty()) {
+            revokeSmartGrants(targetGroup, created);
+        }
+        return new PrivilegeWriteResult(msg.toString(), !created.isEmpty());
     }
 
     private void validateGrants(LoggedInInfo actor, String targetGroup, List<PrivilegeGrant> grants) {
@@ -261,6 +269,7 @@ public class ProviderPrivilegeService {
         sop.setPrivilege(privilege);
         sop.setPriority(parsePriority(newPriority));
         secObjPrivilegeDao.merge(sop);
+        revokeSmartGrants(targetGroup, List.of(targetObject));
 
         LogAction.addLogSynchronous(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject + "|" + privilege, remoteIp);
@@ -313,6 +322,7 @@ public class ProviderPrivilegeService {
         String oldPrivilege = StringUtils.trimToEmpty(sop.getPrivilege());
         requireExistingRowCeiling(actor, targetObject, oldPrivilege);
         secObjPrivilegeDao.remove(sop.getId());
+        revokeSmartGrants(targetGroup, List.of(targetObject));
         archiveToRecycleBin(actorProviderNo, sop);
 
         LogAction.addLogSynchronous(actorProviderNo, LogConst.DELETE, LogConst.CON_PRIVILEGE,
@@ -322,6 +332,48 @@ public class ProviderPrivilegeService {
                 encodedGroup,
                 encodedObject,
                 SafeEncode.forHtml(oldPrivilege)), true);
+    }
+
+    // Resolve recipients and withdraw access before commit. Failures must roll the privilege
+    // write back, including any withdrawals already made for other members of the same role.
+    private void revokeSmartGrants(String targetGroup, List<String> changedObjects) {
+        if (com.google.common.base.Ascii.equalsIgnoreCase(
+                io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.EVERYONE, targetGroup)) {
+            Set<Integer> patients = new TreeSet<>();
+            for (String objectName : changedObjects) {
+                Integer patient = extractPatientScopeDemographicNo(objectName);
+                if (patient == null) {
+                    smartRevocation.revokeAll("GLOBAL_PRIVILEGE_CHANGED");
+                    return;
+                }
+                patients.add(patient);
+            }
+            for (Integer patient : patients) {
+                smartRevocation.revokeByDemographicNo(patient, "PATIENT_LOCKOUT_CHANGED");
+            }
+            return;
+        }
+
+        // roleUserGroup can name a provider directly or a role. Lock in a stable order.
+        Set<String> providers = new TreeSet<>();
+        providers.add(targetGroup);
+        for (SecUserRole holder : roleAssignments.getSecUserRolesByRoleName(targetGroup)) {
+            if (holder != null && holder.getActive() && StringUtils.isNotBlank(holder.getProviderNo())) {
+                providers.add(holder.getProviderNo().trim());
+            }
+        }
+        for (String provider : providers) {
+            smartRevocation.revokeByProviderNo(provider, "PROVIDER_OR_ROLE_CHANGED");
+        }
+    }
+
+    private static Integer extractPatientScopeDemographicNo(String objectName) {
+        int dollar = objectName.lastIndexOf('$');
+        if (dollar <= 0) {
+            return null;
+        }
+        String suffix = objectName.substring(dollar + 1);
+        return suffix.matches("[1-9][0-9]{0,8}") ? Integer.valueOf(suffix) : null;
     }
 
     private SecObjPrivilege findExistingPrivilege(String rawGroup, String rawObject,

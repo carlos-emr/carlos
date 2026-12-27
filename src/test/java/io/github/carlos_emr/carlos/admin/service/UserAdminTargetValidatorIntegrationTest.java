@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -35,10 +37,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -59,6 +66,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -107,6 +115,9 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
     private SecRoleDao secRoleDao;
     @Autowired
     private RecycleBinDao recycleBinDao;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+    private SmartGrantRevocationCollaborator smartRevocation;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -134,8 +145,9 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         validator = new UserAdminTargetValidator(
                 realSecurityInfoManager, siteDao, pmSecUserRoleDao, securityDao, secObjPrivilegeDao, secRoleDao);
+        smartRevocation = org.mockito.Mockito.mock(SmartGrantRevocationCollaborator.class);
         privilegeService = new ProviderPrivilegeService(
-                secObjPrivilegeDao, secRoleDao, recycleBinDao, validator);
+                secObjPrivilegeDao, secRoleDao, recycleBinDao, validator, pmSecUserRoleDao, smartRevocation);
 
         mergeRole(686001, "admin");
         mergeRole(686002, "doctor");
@@ -184,6 +196,33 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         hibernateTemplate.flush();
         entityManager.flush();
+    }
+
+    @Test
+    @DisplayName("should mark the privilege transaction for rollback if SMART withdrawal fails")
+    void shouldRollBackPrivilegeWrite_whenSmartWithdrawalFails() {
+        TransactionInterceptor transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(transactionManager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        ProxyFactory factory = new ProxyFactory(privilegeService);
+        factory.addAdvice(transactions);
+        ProviderPrivilegeService transactionalService = (ProviderPrivilegeService) factory.getProxy();
+        whenWithdrawalFails();
+        LoggedInInfo admin = actorInfo("686001");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(status.isRollbackOnly()).isFalse();
+            assertThatThrownBy(() -> transactionalService.addPrivileges(admin, "siteadmin6860",
+                    List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin.reporting", "r", "0")),
+                    "192.0.2.10", Locale.ENGLISH))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("withdrawal failed");
+            assertThat(status.isRollbackOnly()).isTrue();
+            status.setRollbackOnly();
+        });
+    }
+
+    private void whenWithdrawalFails() {
+        org.mockito.Mockito.when(smartRevocation.revokeByProviderNo("siteadmin6860", "PROVIDER_OR_ROLE_CHANGED"))
+                .thenThrow(new IllegalStateException("withdrawal failed"));
     }
 
     @AfterEach

@@ -195,7 +195,6 @@ public final class OneIdProviderChangeInterceptor extends AbstractInterceptor {
 
     /**
      * Looks up the province-independent SMART grant revocation collaborator across all deployments.
-     * {@code ProviderPrivilege2Action} uses the same lookup.
      *
      * @return SmartGrantRevocationCollaborator the collaborator, or {@code null} when absent
      */
