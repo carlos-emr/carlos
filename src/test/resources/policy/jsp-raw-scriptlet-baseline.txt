@@ -153,7 +153,7 @@
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 13	0	src/main/webapp/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp
 6	0	src/main/webapp/WEB-INF/jsp/carlosrx/InteractionDisplay.jsp
-15	0	src/main/webapp/WEB-INF/jsp/carlosrx/ListDrugs.jsp
+14	0	src/main/webapp/WEB-INF/jsp/carlosrx/ListDrugs.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp
 14	1	src/main/webapp/WEB-INF/jsp/carlosrx/Preview2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/Print.jsp

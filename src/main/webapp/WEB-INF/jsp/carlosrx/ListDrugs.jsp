@@ -220,7 +220,10 @@
                 pageContext.setAttribute("profileDrugId", prescriptIdInt);
                 String bn = prescriptDrug.getBrandName();
 
-                boolean startDateUnknown = prescriptDrug.getStartDateUnknown();
+                // Imported partial dates have a storage anchor but no exact calendar day.
+                String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE);
+                boolean partial = PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
+                boolean startDateUnknown = prescriptDrug.getRxDate() == null || (prescriptDrug.getStartDateUnknown() && !partial);
                 // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and
                 // colour (the page's scripts find them by id) but get no href.
@@ -232,12 +235,9 @@
             <td class="rx-profile-date">
                 <% if(startDateUnknown) { %>
                     <span><fmt:message key="WriteScript.msgUnknown"/></span>
-                <% } else {
-                    String startDate = UtilDateUtilities.DateToString(prescriptDrug.getRxDate());
-                    startDate = partialDateDao.getDatePartial(startDate, PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
-                %>
+                <% } else { %>
                 <a class="<%= SafeEncode.forHtmlAttribute(styleColor) %>"<% if (!noteRow) { %>
-                   href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>"<% } %>><%=startDate%>
+                   href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>"<% } %>><carlos:encode value='<%= partialDateDao.getDatePartial(prescriptDrug.getRxDate(), precision) %>' context="html"/>
                 </a>
                 <% } %>
             </td>

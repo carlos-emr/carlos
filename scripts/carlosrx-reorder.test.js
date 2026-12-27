@@ -155,3 +155,18 @@ test('a profile read overlapping a Hide from CPP write reloads the current selec
         assert.equal(reloads, view === 'same' ? 0 : 1);
     }
 });
+
+test('profile dates retain the known year or month without exposing an unknown storage anchor', () => {
+    assert.match(list, /partialDateDao.getFormat\(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE\)/);
+    assert.match(list, /partialDateDao.getDatePartial\(prescriptDrug.getRxDate\(\), precision\)/);
+    const partial = list.match(/boolean partial = ([^;]+);/)[1];
+    const unknown = list.match(/boolean startDateUnknown = ([^;]+);/)[1];
+    const PartialDate = {YEARONLY: {equals: x => x === 'year'}, YEARMONTH: {equals: x => x === 'month'}};
+    for (const precision of ['year', 'month', null]) {
+        const state = {partial: vm.runInNewContext(partial, {PartialDate, precision}),
+            prescriptDrug: {getStartDateUnknown: () => true, getRxDate: () => '2020-01-01'}};
+        assert.equal(vm.runInNewContext(unknown, state), precision === null);
+        state.prescriptDrug.getRxDate = () => null;
+        assert.equal(vm.runInNewContext(unknown, state), true);
+    }
+});
