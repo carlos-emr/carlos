@@ -753,6 +753,14 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(onChart()).isEmpty();
     }
 
+    @Test
+    void shouldKeepTheReport_whenOnlyThePanelIsFinalAndTheObservationStatusIsUnknown() {
+        laboratoryCopy(placerGroup.substring(9), "20250304",
+                "OBX|1|NM|4548-4^FAKE 4548-4|1|9.1|mmol/L|||||F");
+        String bundle = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "unknown"));
+        assertThat(importCopy(patient, bundle).status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+    }
+
     @ParameterizedTest
     @CsvSource({"final, DUPLICATE_SKIPPED", "cancelled, INGESTED", "corrected, INGESTED"})
     void shouldKeepAnOlisOrderChange_whenItsFinalObservationMatchesTheDirectReport(
@@ -770,7 +778,8 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
             assertThat(imported.labNumber()).isEqualTo(own);
         } else {
             assertThat(imported.labNumber()).isNotEqualTo(own);
-            assertThat(inbox(imported.labNumber())).contains("999998:N");
+            assertThat(inbox(imported.labNumber())).containsExactly("977002:N", "999998:N");
+            assertThat(imported.reopenedForAmendmentOrCancellation()).isTrue();
         }
     }
 

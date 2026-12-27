@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converte
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParser;
@@ -958,9 +959,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             copies.stream().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
         }
 
-        // Inspect prior versions in the Placer Group / Filler Order chain for acknowledged routings
+        // A final report can still withdraw or correct a single request. Notify the people
+        // who saw the earlier version, including a copy received directly from the lab.
         boolean amendmentOrCancellation = report.reportStatus().isAmendmentOrCancellation()
-                || report.hasOnlyCancelledResults();
+                || report.hasOnlyCancelledResults()
+                || report.testRequests().stream().anyMatch(request ->
+                        ReportStatus.fromHl7Status(request.resultStatus()).isAmendmentOrCancellation());
         boolean reopened = false;
         Set<String> priorProviders = new LinkedHashSet<>();
         for (Integer priorLabNo : releases.subList(0, arrived)) {

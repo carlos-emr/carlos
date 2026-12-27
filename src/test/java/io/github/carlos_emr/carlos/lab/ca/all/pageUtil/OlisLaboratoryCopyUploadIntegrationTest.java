@@ -204,6 +204,14 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
         assertThat(storedMessages()).hasSize(1);
     }
 
+    @Test
+    void shouldKeepTheDirectReport_whenTheOrderIsFinalButTheReadingHasNoStatus() throws Exception {
+        String lab = REPORT.substring(0, REPORT.length() - 1); // Empty OBX-11, leaving ORC-5 and OBR-25 final.
+        assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
+        assertThat(skipped()).isEmpty();
+        assertThat(storedMessages()).hasSize(1);
+    }
+
     @ParameterizedTest
     @CsvSource({"true, 1", "false, 0"})
     void shouldCompareEveryPartOfTheResultNote_whenTheFirstPartMatches(boolean warning, int newReports) throws Exception {

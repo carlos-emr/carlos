@@ -156,8 +156,12 @@ public final class OlisLaboratoryCopy {
             boolean hasResult = false;
             boolean correctedResult = false;
             for (int j = 0; j < report.getOBXCount(i); j++) {
-                String status = StringUtils.trimToEmpty(
-                        StringUtils.defaultIfBlank(report.getOBXResultStatus(i, j), report.getOrderStatus()));
+                // FHIR "unknown" is stored as an empty OBX-11. A final panel does not certify
+                // the status of a reading whose own status is missing.
+                String status = StringUtils.trimToEmpty(report.getOBXResultStatus(i, j));
+                if (status.isEmpty() && !(report instanceof OlisHl7DisplayHandler || report instanceof CMLHandler)) {
+                    status = StringUtils.trimToEmpty(report.getOrderStatus());
+                }
                 if ("Z".equals(status) && report instanceof OlisHl7DisplayHandler) {
                     if (report.getOBXCommentCount(i, j) > 0) {
                         return Map.of();
