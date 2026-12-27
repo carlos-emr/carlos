@@ -455,13 +455,36 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     // prescribe.jsp as the drug lands in the stash. Wait on the response so the
     // assertion below is not racing the fetch.
     cancellation.throwIfCancelled();
-    const [allergyDataResponse] = await Promise.all([
-      rxPage.waitForResponse(
-        (r) => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST',
-        { timeout: 60000 },
-      ),
-      drugItems.first().click(),
-    ]);
+    // Hold the answer while Save is pressed. A failed check must never write
+    // a prescription just to demonstrate that the warning arrived too late.
+    const savePosts = [];
+    await rxPage.route('**/rx/WriteScript?parameterValue=updateSaveAllDrugs*', route => {
+      savePosts.push(route.request().method());
+      return route.abort();
+    });
+    let releaseCheck;
+    const held = new Promise(resolve => { releaseCheck = resolve; });
+    await rxPage.route(url => url.pathname.endsWith('/rx/showAllergy'), async route => {
+      const answer = await route.fetch();
+      await held;
+      await route.fulfill({response: answer});
+    }, {times: 2}); // Staging and the fresh Save check.
+    const allergyReply = rxPage.waitForResponse(
+      r => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST', {timeout: 60000});
+    try {
+      await drugItems.first().click();
+      await rxPage.locator('[data-rx-allergy][data-check-status="pending"]').first().waitFor();
+      await rxPage.locator('#saveOnlyButton').click();
+      await rxPage.locator('#rxSaveStatus[data-state="waiting"]').waitFor();
+      assert(savePosts.length === 0, 'Save sent a request during the allergy check');
+    } finally {
+      releaseCheck();
+    }
+    const allergyDataResponse = await allergyReply;
+    await rxPage.locator('#rxSaveStatus[data-state="review"]').waitFor();
+    assert(savePosts.length === 0, 'Save did not pause for the new allergy warning');
+    assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${demographicNo}`) === '0',
+      'An allergy warning arrived after the prescription had been saved');
     assert(
       allergyDataResponse.status() < 400,
       `The allergy probe returned HTTP ${allergyDataResponse.status()}`,
@@ -481,10 +504,12 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
         `Prescribing "${drugTerm}" did not return a confirmed match for this run's free-text ${customAllergen} allergy`);
     }
 
-    const alertTable = rxPage.locator("table[id^='alleg_tbl_']").first();
+    const alertTable = rxPage.locator("[data-rx-allergy]").first();
     await alertTable.waitFor({ state: 'visible', timeout: 20000 });
     await alertTable.getByText(freeTextReaction, {exact:false}).waitFor({state:'visible'});
     const alertText = (await alertTable.innerText()).trim();
+    const displayed = (expectUnchecked ? payload.unchecked : payload.results).find(item => item.reaction === freeTextReaction);
+    assert(alertText.includes('Severity: ' + displayed.severity), 'The card must name the recorded allergy severity');
     if (expectUnchecked) assert(alertText.includes('Not checked:'), 'unresolved allergy is not visibly distinguished from a confirmed match');
     assert(
       /allergy/i.test(alertText) && alertText.toUpperCase().includes(customAllergen.toUpperCase()),
@@ -565,7 +590,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
           + 'returned; contents withheld because they carry the patient\'s own reactions).',
       );
 
-      const typedAlertTable = typedRxPage.locator("table[id^='alleg_tbl_']").first();
+      const typedAlertTable = typedRxPage.locator("[data-rx-allergy]").first();
       await typedAlertTable.waitFor({ state: 'visible', timeout: 20000 });
       await screenshot(typedRxPage, config.screenshotDir, 'allergy-rx-alert-typed');
       await typedRxPage.close();

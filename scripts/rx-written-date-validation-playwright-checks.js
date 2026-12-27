@@ -5,11 +5,11 @@
 const h=require('./lib/playwright-harness');
 const {runWorkflow,expectValue}=require('./lib/workflow-session');
 const {prepareRx,saveOnly}=require('./lib/rx-ui-workflow');
-const {stageCustomDrug}=require('./rx-stash-patient-isolation-playwright-checks');
+const {stageCustomDrugSettled}=require('./rx-stash-patient-isolation-playwright-checks');
 const future=process.env.RX_WRITTEN_DATE_ACTION!=='impossible';
 const name=future?'rx-written-date-future-correction':'rx-written-date-impossible-correction';
 async function workflow(s){
-  const {sql,patient,marker}=s,f=await prepareRx(s),rx=await f.open(),key=await stageCustomDrug(rx,marker+' dated');
+  const {sql,patient,marker}=s,f=await prepareRx(s),rx=await f.open(),key=await stageCustomDrugSettled(rx,marker+' dated');
   await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
   await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
   await rx.locator(`#moreLessWord_${key}`).click();
@@ -17,8 +17,7 @@ async function workflow(s){
   await s.step('an invalid written date is refused visibly and retains the unsaved medication',async()=>{
     await rx.locator(`#writtenDate_${key}`).fill(bad);
     const dialogs=await h.withExpectedDialogs(rx,async()=>{
-      await rx.locator('#saveOnlyButton').click();
-      await rx.waitForLoadState('networkidle');
+      await Promise.all([rx.waitForEvent('dialog'),rx.locator('#saveOnlyButton').click()]);
     });
     h.assert(dialogs.some(x=>x.type==='alert'&&/date|day|future|valid/i.test(x.text)),`Invalid written date was not explained; saved dates: ${JSON.stringify(sql.rows(`SELECT DATE(written_date) FROM drugs WHERE demographic_no=${patient}`))}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`)==='0','Invalid written date saved a medication');

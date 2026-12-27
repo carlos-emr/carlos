@@ -2024,7 +2024,8 @@ public class RxUtil {
         return null;
     }
 
-    private static boolean hasMultipleDosingSteps(String instructions) {
+    /** Whether a single parsed dose and frequency omit later steps in the written course. */
+    public static boolean hasMultipleDosingSteps(String instructions) {
         String[] steps = TAPER_SEPARATOR.split(instructions, -1);
         return steps.length > 2 || (steps.length == 2 && !isTaperEndMarker(steps[1]));
     }
@@ -3365,7 +3366,7 @@ public class RxUtil {
     }
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
-    static boolean isCountedForm(String word) {
+    public static boolean isCountedForm(String word) {
         return COUNTED_FORMS.contains(lowerCase(word));
     }
 

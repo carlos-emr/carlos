@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/medication/AllergyAlerts.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7931e4a692bfab5a135999935ffe834816337feb"
+  },
+  "evidenceSha256": "d2af05f75472f258026506992c24289bc9ccc61f5f44017f6cca7f7be6af6948"
+}
