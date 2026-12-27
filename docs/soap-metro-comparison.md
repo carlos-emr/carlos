@@ -11,7 +11,7 @@ The WAR uses Metro 4.0.5 for SOAP and Jersey 3.1.12 for JAX-RS. Spring continues
 
 The three Jersey applications in [applicationContextREST.xml](../src/main/resources/applicationContextREST.xml) retain their own resources, authentication and representation providers. Session clients use `/ws/rs/*`, OAuth-protected services use `/ws/services/*`, and OAuth initiation, authorization and token exchange use `/ws/oauth/*`. The servlet runs authentication before Jersey reads application data. The session and OAuth JSON date rules remain separate.
 
-For XML requests to `POST /rx/prescribe`, Jersey reads each `<drug>` inside the client’s collection wrapper in order. The same parser limits apply across the whole request. A malformed item or a null entry rejects the entire list before the prescription service runs.
+For XML requests to `POST /rx/prescribe`, Jersey reads each `<drug>` inside the client’s collection wrapper in order. The same parser limits apply across the whole request. Malformed XML, an unexpected item type or a null entry rejects the entire list before the prescription service runs. Individual fields retain JAXB’s existing conversion behavior.
 
 ## Reproducing the checks
 
