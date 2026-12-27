@@ -122,15 +122,16 @@ public final class UniqueMedicationList {
     public static boolean isActive(Drug drug) {
         if (drug.isArchived() || drug.isCustomNote()) return false;
         if (drug.getCdsCurrentness() != null) return drug.isCurrent();
-        return isActiveCourse(drug.isLongTerm(), drug.getEndDate(), drug.isPastMed(), drug.getRxStatus());
+        return isActiveCourse(drug.isLongTerm(), drug.getStartDateUnknown() ? null : drug.getRxDate(),
+                drug.getEndDate(), drug.isPastMed(), drug.getRxStatus());
     }
 
     /** Shared by stored drugs and their prescription views, including chart printouts. */
-    static boolean isActiveCourse(boolean longTerm, Date endDate, boolean past, String status) {
+    static boolean isActiveCourse(boolean longTerm, Date startDate, Date endDate, boolean past, String status) {
         if (longTerm) return true;
         if (endDate == null) {
             // Do not infer an open-ended course from a planned, historical or stopped entry.
-            if (past) return false;
+            if (past || (startDate != null && DateUtils.truncatedCompareTo(startDate, new Date(), Calendar.DATE) > 0)) return false;
             return switch (StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT)) {
                 case "NEW", "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> false;
                 default -> true;

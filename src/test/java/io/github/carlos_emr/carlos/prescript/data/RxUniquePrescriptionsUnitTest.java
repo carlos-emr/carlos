@@ -369,6 +369,21 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
+        Drug planned = drug(1, "Synthetic future");
+        planned.setEndDate(null);
+        planned.setRxDate(daysFromToday(1));
+        assertThat(unique(planned)[0].isCurrent()).isFalse();
+        assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
+        planned.setStartDateUnknown(true);
+        assertThat(unique(planned)[0].isCurrent()).isTrue();
+        planned.setStartDateUnknown(false);
+        planned.setRxDate(daysFromToday(0));
+        assertThat(unique(planned)[0].isCurrent()).isTrue();
+        assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+    }
+
+    @Test
     void shouldKeepRegimenCurrentForChartPrinting_whenNewestCopyHasNoEndDate() {
         Drug dated = drug(1, "Synthetic maintenance");
         Drug undated = drug(2, "Synthetic maintenance");

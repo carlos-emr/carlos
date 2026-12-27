@@ -1589,7 +1589,8 @@ public class RxPrescriptionData {
         public boolean isCurrent() {
             if (isArchived() || isDiscontinued() || isCustomNote()) return false;
             if (cdsCurrentness != null) return "CURRENT".equals(cdsCurrentness);
-            return UniqueMedicationList.isActiveCourse(isLongTerm(), getEndDate(), isPastMed(), getRxStatus());
+            return UniqueMedicationList.isActiveCourse(isLongTerm(), getStartDateUnknown() ? null : getRxDate(),
+                    getEndDate(), isPastMed(), getRxStatus());
         }
 
         /** Whether this draft carries an explicitly recorded course from a prescription favorite. */
