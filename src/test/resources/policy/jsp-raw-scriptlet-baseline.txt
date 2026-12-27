@@ -651,7 +651,7 @@
 25	0	src/main/webapp/WEB-INF/jsp/report/reportindex.jsp
 88	0	src/main/webapp/WEB-INF/jsp/report/reportonbilledphcp.jsp
 29	0	src/main/webapp/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp
-22	0	src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp
+21	0	src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/AddRxComment.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ChooseAllergy2.jsp
 15	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp

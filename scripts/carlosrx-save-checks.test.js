@@ -458,9 +458,10 @@ test('a late allergy response cannot overwrite a new card with the same ID', () 
 
 test('Reset binds the displayed revisions and leaves newer cards visible on conflicts or late responses', () => {
     let request, cleared = 0, notices = 0;
+    const cards = {inert: false};
     const fields = [{name: 'draftRevision_42', value: 'shown'}];
     const state = {
-        ctx: '', URLSearchParams, document: {querySelectorAll: () => fields, getElementById: name => ({name, value: '3'})},
+        ctx: '', URLSearchParams, document: {querySelectorAll: () => fields, getElementById: name => name === 'rxText' ? cards : {name, value: '3'}},
         changeDraft: (send, options) => send(options),
         CarlosAjax: {request(url, options) { request = options; }},
         clearStashDisplay() { cleared++; },
@@ -469,14 +470,21 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
     vm.runInNewContext(page.slice(page.indexOf('function resetStash()'), page.indexOf('function iterateStash()')), state);
     state.resetStash();
     assert.equal(request.parameters, 'draftCount=1&draftRevision_42=shown&calculationAck_42=3');
+    assert.equal(cards.inert, true);
     request.onFailure({status: 409});
+    request.onComplete();
+    assert.equal(cards.inert, false);
     state.resetStash();
     fields.push({name: 'draftRevision_99', value: 'new'});
     request.onSuccess();
+    request.onComplete();
+    assert.equal(cards.inert, false);
     assert.equal(cleared, 0);
     assert.equal(notices, 2);
     state.resetStash();
     request.onSuccess();
+    request.onComplete();
+    assert.equal(cards.inert, false);
     assert.equal(cleared, 1);
 });
 

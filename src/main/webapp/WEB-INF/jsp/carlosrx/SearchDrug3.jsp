@@ -1643,18 +1643,29 @@ function renderRxStage() {
             });
             return data.toString();
         }
+        // Comments and written dates are saved only on submission. They do not
+        // change the server revision, so prevent edits until the reset settles.
+        const cards = document.getElementById('rxText');
+        if (cards.inert) return;
         const data = displayedDrafts();
-        changeDraft(tracked => CarlosAjax.request(url, tracked), {
-            method: 'post', parameters: data,
-            onSuccess() {
-                if (displayedDrafts() === data) clearStashDisplay();
-                else showRxRecoveryNotice(jsMsg.reopenToContinue);
-            },
-            onFailure(transport) {
-                if (transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
-                else reportRefusedRemoval(transport);
-            }
-        });
+        cards.inert = true;
+        try {
+            changeDraft(tracked => CarlosAjax.request(url, tracked), {
+                method: 'post', parameters: data,
+                onSuccess() {
+                    if (displayedDrafts() === data) clearStashDisplay();
+                    else showRxRecoveryNotice(jsMsg.reopenToContinue);
+                },
+                onFailure(transport) {
+                    if (transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
+                    else reportRefusedRemoval(transport);
+                },
+                onComplete() { cards.inert = false; }
+            });
+        } catch (error) {
+            cards.inert = false;
+            throw error;
+        }
     }
 
             /*

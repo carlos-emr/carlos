@@ -207,31 +207,7 @@
                                     }
                                 }
 
-                                function doSubmit(form) {
-                                    const nonDrug = form.elements.nonDrug;
-                                    if (nonDrug && !nonDrug.value) {
-                                        alert("Please choose value for non-drug");
-                                        return false;
-                                    }
-                                    // A previous attempt may have chosen to replace NKDA. Re-evaluate
-                                    // every submission in case the clinician changed the classification.
-                                    const original = form.dataset.editId;
-                                    const archive = form.elements.allergyToArchive;
-                                    archive.value = original;
-                                    const drug = nonDrug ? nonDrug.value === 'off' : Number(form.elements.type.value) > 0;
-                                    const replaceNkda = drug && Number(form.dataset.nkdaCount) > 0;
-                                    // An amendment can archive one row only. Never retarget an edit to NKDA.
-                                    if (form.dataset.nkdaConflict === 'true'
-                                            || (replaceNkda && (original || !Number(form.dataset.nkdaId)))) {
-                                        alert('${carlos:forJavaScript(nkdaConflict)}');
-                                        return false;
-                                    }
-                                    if (replaceNkda) {
-                                        if (!confirm('${carlos:forJavaScript(replaceNkda)}')) return false;
-                                        archive.value = form.dataset.nkdaId;
-                                    }
-                                    return true;
-                                }
+                                <%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf" %>
                             </script>
 
                             <table role="presentation">

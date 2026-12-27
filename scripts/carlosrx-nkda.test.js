@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const view = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx', name), 'utf8');
 const reaction = view('AddReaction2.jsp');
-const handler = reaction.slice(reaction.indexOf('function doSubmit(form)'), reaction.indexOf('</script>', reaction.indexOf('function doSubmit(form)')));
+const handler = view('../common/rxAllergySubmit.jspf').replace(/<%--[\s\S]*?--%>/g, '');
 
 function editor({type = 0, nonDrug, editing = '', count = 1, conflict = false, consent = true} = {}) {
     const messages = [];
@@ -88,4 +88,22 @@ test('reaction-only amendments can retain an unknown classification on imported 
         assert.equal(edit.archiveId(), '85');
     }
     assert.equal(editor({nonDrug: '', count: 0}).save(), false);
+});
+
+test('both reaction forms confirm a custom drug replacement only after classification', () => {
+    for (const page of [reaction, view('../rx/AddReaction2.jsp')]) {
+        assert.match(page, /include file="\/WEB-INF\/jsp\/common\/rxAllergySubmit.jspf"/);
+        assert.match(page, /onsubmit="return doSubmit\(this\)"/);
+        assert.match(page, /data-nkda-id=.*allergyStatus.nkdaId/);
+        assert.doesNotMatch(page, /allergyToArchive = nkdaId/);
+    }
+    const refused = editor({nonDrug: 'off', consent: false});
+    assert.equal(refused.save(), false);
+    assert.equal(refused.archiveId(), '');
+    const accepted = editor({nonDrug: 'off'});
+    assert.equal(accepted.save(), true);
+    assert.equal(accepted.archiveId(), '77');
+    accepted.form.elements.nonDrug.value = 'on';
+    assert.equal(accepted.save(), true);
+    assert.equal(accepted.archiveId(), '');
 });
