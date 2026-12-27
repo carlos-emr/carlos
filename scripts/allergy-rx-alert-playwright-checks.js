@@ -296,6 +296,9 @@ async function checkCarlosRxAllergySave(context) {
     assert(result.binding === '42/7/J01CA04/01234567', 'Allergy recheck lost the patient or drug');
     assert(result.stopped && result.warning.includes('PENICILLINS'), 'New allergy must stop Save and remain visible');
     assert(result.saves === 1, 'An unchanged allergy warning must allow the next Save exactly once');
+    // Providers with read access alone load the same page script without a prescribing form.
+    await page.evaluate(() => document.getElementById('drugForm').remove());
+    await page.evaluate(`(() => { ${wiring} })()`);
   } finally {
     await page.close();
   }

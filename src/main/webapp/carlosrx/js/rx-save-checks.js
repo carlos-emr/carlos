@@ -21,7 +21,8 @@
         let timedOut = null;
         let revision = 0;
         const editing = new Set();
-        form.ownerDocument?.defaultView?.addEventListener('blur', () => {
+        // Read-only profiles omit the prescribing form.
+        form?.ownerDocument?.defaultView?.addEventListener('blur', () => {
             if (timedOut && !timedOut.observer) timedOut = null;
         });
 
