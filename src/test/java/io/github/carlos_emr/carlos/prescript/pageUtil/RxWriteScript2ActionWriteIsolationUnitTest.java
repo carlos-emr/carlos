@@ -643,6 +643,8 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("could not confirm");
+        if (withPatient) assertThat(response.getContentAsString()).contains("/rx/choosePatient?demographicNo=" + DEMOGRAPHIC_NO);
+        else assertThat(response.getContentAsString()).doesNotContain("href=");
         verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService, receipts);
     }
 

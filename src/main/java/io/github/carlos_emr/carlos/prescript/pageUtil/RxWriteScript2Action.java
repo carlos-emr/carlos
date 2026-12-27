@@ -2315,13 +2315,18 @@ public final class RxWriteScript2Action extends ActionSupport {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setContentType("text/html;charset=UTF-8");
         var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
-        String link = request.getContextPath() + "/rx/choosePatient?demographicNo="
-                + RxSessionBeanResolver.requestedDemographicNo(request);
+        int patient = RxSessionBeanResolver.requestedDemographicNo(request);
+        // A missing or conflicting identifier cannot safely lead back to a patient pad.
+        String back = "";
+        if (patient > 0) {
+            String link = request.getContextPath() + "/rx/choosePatient?demographicNo=" + patient;
+            back = "<a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
+                    + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
+                    + "</a>";
+        }
         response.getWriter().write("<!doctype html><html><meta charset=\"UTF-8\"><body><p role=\"alert\">" // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss -- SafeEncode applies null-safe OWASP encoding to every dynamic value in its HTML context.
                 + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString(messageKey))
-                + "</p><a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
-                + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
-                + "</a></body></html>");
+                + "</p>" + back + "</body></html>");
         return NONE;
     }
 
