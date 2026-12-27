@@ -562,10 +562,12 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             Document chart = openChart();
 
             assertThat(chart.select("#otherElements .preventionProcedure")).hasSize(hidden ? 2 : 0);
-            // The hover script turns exactly these entities and <br/> back into text and line breaks.
-            assertThat(entry(chart, 18).attr("data-boxover")).contains(
-                    "body=[Name: FAKE Td &lt;b&gt;&#91;adsorbed&#93;&lt;/b&gt;<br/>FAKE comment<br/>Administered By: ");
-            assertThat(entry(chart, 19).attr("data-boxover")).contains("body=[FAKE comment<br/>Administered By: ");
+            // carlos-tooltip.js renders data-carlos-tooltip-body via text nodes and <br> splits, never innerHTML.
+            assertThat(entry(chart, 18).hasAttr("data-boxover")).isFalse();
+            assertThat(entry(chart, 18).attr("data-carlos-tooltip-body")).startsWith(
+                    "Name: FAKE Td <b>[adsorbed]</b>\nFAKE comment\nAdministered By: ");
+            assertThat(entry(chart, 18).select("b")).isEmpty();
+            assertThat(entry(chart, 19).attr("data-carlos-tooltip-body")).startsWith("FAKE comment\nAdministered By: ");
             // The type already says what was given, so the entry itself stays as short as before.
             assertThat(entry(chart, 18).text()).startsWith("Age: ");
         }

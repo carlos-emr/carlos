@@ -280,10 +280,12 @@ async function workflow(s) {
       h.assert(shown.length === 1 && shown[0].startsWith(`${test.value} ${DATE}`),
         `Row Display shows ${test.name} as ${JSON.stringify(shown)}`);
       await section.locator('.preventionProcedure').hover();
-      await rowDisplay.waitForFunction(({ value, units, range }) =>
-        typeof oDv !== 'undefined' && getComputedStyle(oDv).visibility === 'visible'
-          && dvHdr.textContent.trim() === value && dvBdy.textContent.trim() === `${units} ${range}`,
-      { value: test.value, units: test.unit, range: `${test.low} - ${test.high}` }, { timeout: TIMEOUT });
+      await rowDisplay.waitForFunction(({ value, units, range }) => {
+        const tip = document.getElementById('carlos-tooltip');
+        return tip && !tip.hidden
+          && tip.querySelector('.carlos-tooltip-header')?.textContent.trim() === value
+          && tip.querySelector('.carlos-tooltip-body')?.textContent.trim() === `${units} ${range}`;
+      }, { value: test.value, units: test.unit, range: `${test.low} - ${test.high}` }, { timeout: TIMEOUT });
     }
     await rowDisplay.close();
   });
@@ -342,17 +344,11 @@ async function workflow(s) {
     const shown = (await procedure.locator('p').innerText()).replace(/\s+/g, ' ').trim();
     h.assert(shown.startsWith(poison(POISON_FIELD.result)),
       'Row Display does not show the markup in the result as the literal text');
-    // scanBO parsed the enabled tooltip when the row loaded. The boxover
-    // source encodes the text before the renderer builds text nodes, so compare the decoded text.
-    // An unattached textarea decodes one entity layer without constructing markup elements.
-    const source = await procedure.evaluate((el) => {
-      const decode = (text) => {
-        const field = document.createElement('textarea');
-        field.innerHTML = text;
-        return field.value;
-      };
-      return { header: decode(el.boHDR), body: decode(el.boBDY) };
-    });
+    // Single-encoded HTML attributes decode once in the browser to the exact stored literal strings.
+    const source = await procedure.evaluate((el) => ({
+      header: el.getAttribute('data-carlos-tooltip-header') || '',
+      body: el.getAttribute('data-carlos-tooltip-body') || '',
+    }));
     h.assert(source.header === poison(POISON_FIELD.result)
       && source.body === `${poison(POISON_FIELD.units)} ${poison(POISON_FIELD.range)}`,
     'The tooltip source of the markup row is not the stored result, units and range');
@@ -365,19 +361,27 @@ async function workflow(s) {
   await s.step('hovering a Row Display row whose result, units and range carry markup shows its tooltip', async () => {
     await openPoisonedRow();
     await section.locator('.preventionProcedure').hover();
-    await rowDisplay.waitForFunction(() => typeof oDv !== 'undefined' && getComputedStyle(oDv).visibility === 'visible'
-      && typeof dvHdr !== 'undefined' && dvHdr.textContent.trim() !== '', null, { timeout: TIMEOUT });
+    await rowDisplay.waitForFunction(() => {
+      const tip = document.getElementById('carlos-tooltip');
+      return tip && !tip.hidden && (tip.querySelector('.carlos-tooltip-header')?.textContent.trim() || '') !== '';
+    }, null, { timeout: TIMEOUT });
   });
 
   // Pinned: holds the security and complete-text assertions finding 149 breaks. The source
-  // must survive boxover rendering as literal text, with no constructed elements.
+  // must survive carlos-tooltip rendering as literal text, with no constructed elements.
   await s.step(POISONED_TOOLTIP_STEP, async () => {
     try {
       const built = await rowDisplay.locator('[data-xp]').evaluateAll((elements) => elements.map((el) => ({
-        field: el.getAttribute('data-xp'), inTooltip: !!el.closest('#oDv') })));
+        field: el.getAttribute('data-xp'), inTooltip: !!el.closest('#carlos-tooltip') })));
       h.assert(built.length === 0,
         `Hovering the Row Display row built ${built.length} element(s) from lab text in its tooltip (data-xp ${built.map((e) => e.field).join(', ')})`);
-      const shown = await rowDisplay.evaluate(() => ({ header: dvHdr.textContent.trim(), body: dvBdy.textContent.trim() }));
+      const shown = await rowDisplay.evaluate(() => {
+        const tip = document.getElementById('carlos-tooltip');
+        return {
+          header: tip?.querySelector('.carlos-tooltip-header')?.textContent.trim() || '',
+          body: tip?.querySelector('.carlos-tooltip-body')?.textContent.trim() || '',
+        };
+      });
       h.assert(shown.header === poison(POISON_FIELD.result)
         && shown.body === `${poison(POISON_FIELD.units)} ${poison(POISON_FIELD.range)}`,
       'The visible tooltip changed or omitted the stored result, units or range');

@@ -67,3 +67,62 @@ test('clearing a picker explicitly removes only its declaration', () => {
   context.checkColours();
   assert.equal(nodes.styleText.value, 'background-color:#ffffff;');
 });
+
+test('native colour swatches sync with text inputs and replace Tigra picker.js', () => {
+  assert.doesNotMatch(jsp, /\/picker\.js|TCP\.popup/);
+  assert.match(jsp, /id="colorSwatch"\s+type="color"/);
+  assert.match(jsp, /id="backgroundColorSwatch"\s+type="color"/);
+  const {nodes, context} = setup();
+  nodes.colorSwatch = {value:'#000000'};
+  nodes.backgroundColorSwatch = {value:'#ffffff'};
+  context.pickColour('color', '#1248ab');
+  assert.equal(nodes.color.value, '#1248AB');
+  assert.equal(nodes.styleText.value, 'color:#1248AB;');
+  assert.equal(nodes.colorSwatch.value, '#1248ab');
+  nodes.style.selectedIndex = 1;
+  context.edit();
+  assert.equal(nodes.colorSwatch.value, '#123456');
+  assert.equal(nodes.backgroundColorSwatch.value, '#ffffff');
+  context.reinit();
+  assert.equal(nodes.color.value, '');
+  assert.equal(nodes.colorSwatch.value, '#000000');
+  assert.equal(nodes.backgroundColorSwatch.value, '#ffffff');
+});
+
+test('manageCSSStyles binds native swatches through CarlosColourPicker so selecting fallback #000000 commits on close', () => {
+  const colourPicker = require('../src/main/webapp/share/javascript/carlos-colour-picker.js');
+  const makeTarget = (extra = {}) => {
+    const listeners = new Map();
+    return {
+      value: '',
+      style: {},
+      selectedIndex: 0,
+      options: [{value: '', text: ''}],
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, event = {}) {
+        for (const fn of listeners.get(type) || []) fn(event);
+      },
+      ...extra,
+    };
+  };
+  const nodes = {};
+  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'method', 'example', 'apply-btn',
+    'font-size', 'font-style', 'font-variant', 'font-weight', 'text-decoration', 'color', 'background-color']) {
+    nodes[id] = makeTarget();
+  }
+  nodes.colorSwatch = makeTarget({type: 'color', value: '#000000'});
+  nodes.backgroundColorSwatch = makeTarget({type: 'color', value: '#ffffff'});
+  const doc = makeTarget({getElementById: id => nodes[id] || null});
+  const context = vm.createContext({document: doc, CarlosColourPicker: colourPicker, alert() {}});
+  vm.runInContext(source, context);
+  doc.dispatch('DOMContentLoaded');
+
+  assert.equal(nodes.color.value, '');
+  nodes.colorSwatch.dispatch('click');
+  nodes.colorSwatch.dispatch('blur');
+  assert.equal(nodes.color.value, '#000000');
+  assert.equal(nodes.styleText.value, 'color:#000000;');
+});

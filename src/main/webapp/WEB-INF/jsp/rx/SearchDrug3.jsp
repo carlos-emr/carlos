@@ -232,7 +232,6 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/js/global.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/carlos-ajax.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-profile-loader.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/screen.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx.js"></script>
         <%-- Tags every Rx request from this page with its patient (per-patient Rx state, #3875). --%>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-patient-context.js" data-demographic-no="<%= rxSessionBean.getDemographicNo() %>"

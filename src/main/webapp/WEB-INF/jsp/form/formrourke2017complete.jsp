@@ -143,8 +143,8 @@
            adding a calendar a matter of 1 or 2 lines of code. -->
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
 
-    <!-- popup mouseover js code -->
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/mouseover.js"></script>
+    <!-- popup hover help js code -->
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-hover-layer.js"></script>
 
     <!--Text Area text max limit code -->
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/carlosTextCounter.js"></script>

@@ -41,7 +41,6 @@
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logout.htm");
     String curUser_no = (String) session.getAttribute("user");
-    boolean bFirstLoad = request.getAttribute("status") == null;
 
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
@@ -56,36 +55,22 @@
 
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/picker.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-colour-picker.js"></script>
         <script type="text/javascript">
-            function update() {
-                var elem = document.getElementById('cdisp');
-                elem.style.backgroundColor = document.forms[0].elements['colour'].value;
-                setTimeout('update()', 1000);
-            }
-        </script>
-        <script>
-            if (typeof TCP !== 'undefined') {
-                TCP.popup = function(field, palette) {
-                    this.field = field;
-                    this.initPalette = !palette || palette > 3 ? 0 : palette;
-        
-                    var w = 194, h = 400,
-                        move = screen ?
-                            ',left=' + ((screen.width - w) >> 1) + ',top=' + ((screen.height - h) >> 1) : '',
-                        o_colWindow = window.open('<%= request.getContextPath() %>/admin/picker.html', null,
-                            "help=no,status=no,scrollbars=no,resizable=no" + move +
-                            ",width=" + w + ",height=" + h + ",dependent=yes", true);
-                    o_colWindow.opener = window;
-                    o_colWindow.focus();
-                }
-            }
+            document.addEventListener('DOMContentLoaded', function () {
+                CarlosColourPicker.bind({
+                    swatch: document.getElementById('colourSwatch'),
+                    field: document.getElementById('colour'),
+                    preview: document.getElementById('cdisp'),
+                    fallbackSwatch: '#ffffff',
+                    fallbackPreview: ''
+                });
+            });
         </script>
 
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF"
-            <%=bFirstLoad ? "onload='update()'" : ""%>>
+    <body class="BodyStyle" vlink="#0000FF">
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -104,9 +89,8 @@
                 %>
                 <form action="${pageContext.request.contextPath}/setProviderColour" method="post">
                 <input type="hidden" name="colour" id="colour" value="<carlos:encode value='<%= colour %>' context="htmlAttribute"/>"/>
-                <fmt:message key="provider.setColour.msgEdit"/>
-                <a href="javascript:TCP.popup(document.forms[0].elements['colour'])"><img
-                        width="15" height="13" border="0" src="<%= request.getContextPath() %>/images/sel.gif"></a>
+                <label for="colourSwatch"><fmt:message key="provider.setColour.msgEdit"/></label>
+                <input type="color" id="colourSwatch" aria-label="<fmt:message key="provider.setColour.msgProviderColour"/>"/>
                 <p><fmt:message key="provider.setColour.msgSatus"/>
                 <div id='cdisp' style='width: 33%'>&nbsp;</div>
                 </p>

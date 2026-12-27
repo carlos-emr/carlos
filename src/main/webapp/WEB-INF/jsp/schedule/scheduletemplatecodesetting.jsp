@@ -55,7 +55,7 @@
         <title><fmt:message key="schedule.scheduletemplatecodesetting.title"/></title>
 
         <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/picker.js"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/carlos-colour-picker.js"></script>
         <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
         <!-- Bootstrap -->
 
@@ -181,16 +181,15 @@
             <div class="mb-3">
                 <label class="form-label" for="color"><fmt:message key="schedule.scheduletemplatecodesetting.formColor"/>:</label>
                 <div>
-                    <div class="input-group">
+                    <div class="input-group" style="width: 240px;">
                         <input type="text" name="color" id="color" maxlength="10"
-                               style="width: 178px; background-color:<%=SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("color") : "white")%>;"
+                               class="form-control"
+                               style="background-color:<%=SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("color") : "white")%>;"
                                placeholder="<fmt:message key="schedule.scheduletemplatecodesetting.msgColorExample"/>"
-                                value="<%= SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("color") : "") %>">
-                        <span class="input-group-text"><a
-                                href="javascript:TCP.popup(document.forms['addtemplatecode'].elements['color']);"><img
-                                width="15" height="13" border="0"
-                                src="${pageContext.request.contextPath}/images/sel.gif"
-                                onclick="getElementById('color').style.backgroundColor='white'"></a></span>
+                               value="<%= SafeEncode.forHtmlAttribute(bEdit ? dataBean.getProperty("color") : "") %>">
+                        <input type="color" id="colorSwatch" class="form-control form-control-color"
+                               aria-label="<fmt:message key="schedule.scheduletemplatecodesetting.formColor"/>"
+                               title="<fmt:message key="schedule.scheduletemplatecodesetting.formColor"/>">
                     </div>
                 </div>
             </div>
@@ -235,5 +234,16 @@
             </div>
         </form>
     </div>
+    <script type="text/javascript">
+        document.addEventListener('DOMContentLoaded', function () {
+            CarlosColourPicker.bind({
+                swatch: document.getElementById('colorSwatch'),
+                field: document.getElementById('color'),
+                preview: document.getElementById('color'),
+                fallbackSwatch: '#ffffff',
+                fallbackPreview: 'white'
+            });
+        });
+    </script>
     </body>
 </html>
