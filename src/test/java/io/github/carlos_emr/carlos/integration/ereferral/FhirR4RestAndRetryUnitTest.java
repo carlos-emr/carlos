@@ -455,7 +455,6 @@ class FhirR4RestAndRetryUnitTest {
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
         when(reqDao.findRecent(50)).thenReturn(List.of(rowAllowed, rowRestricted));
         when(reqDao.findByFhirServiceRequestId("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
-        when(reqDao.findByFhirServiceRequestIdForUpdate("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
 
         io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
         Provider prov = new Provider();
@@ -500,6 +499,20 @@ class FhirR4RestAndRetryUnitTest {
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
             sendAction.setServiceRequestId("fake-sr-1001");
             sendAction.setMessageText("FAKE clinician clarification");
+            // The initial lookup succeeds, but a concurrent change wins before the lock.
+            EReferralRequest concurrentRevocation = new EReferralRequest();
+            concurrentRevocation.setRevoked(true);
+            when(reqDao.findByFhirServiceRequestIdForUpdate("fake-sr-1001"))
+                    .thenReturn(Optional.empty()).thenReturn(Optional.of(concurrentRevocation))
+                    .thenReturn(Optional.of(rowAllowed));
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var conflict = new MockHttpServletResponse();
+                org.apache.struts2.ServletActionContext.setResponse(conflict);
+                sendAction.execute();
+                assertThat(conflict.getStatus()).isEqualTo(409);
+                org.mockito.Mockito.verifyNoInteractions(commDao, msgLogDao);
+            }
+            org.apache.struts2.ServletActionContext.setResponse(sendResp);
             sendAction.execute();
             assertThat(sendResp.getStatus()).isEqualTo(303);
             verify(commDao).persist(any());

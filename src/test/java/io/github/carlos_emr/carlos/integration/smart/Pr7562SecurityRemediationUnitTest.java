@@ -1255,6 +1255,10 @@ class Pr7562SecurityRemediationUnitTest {
                 refReqDao, lateComms, lateResponses, mock(SmartAuditService.class), FIXED_CLOCK);
         revSvc.setMessageLogDao(msgLogDao);
         revSvc.setConsultationRequestDao(mock(ConsultationRequestDao.class));
+        var missing = revSvc.revokeAndErasePhi("FAKE-absent", "999998", CLIENT_ID, "corr-missing", true);
+        assertThat(missing.found()).isFalse();
+        verify(refReqDao, never()).findByFhirServiceRequestId("FAKE-absent");
+        verifyNoInteractions(lateComms, lateResponses, msgLogDao);
         var receipt = revSvc.revokeAndErasePhi("FAKE-sr-tomb-2", "999998", CLIENT_ID, "corr-idemp", true);
         assertThat(receipt.found()).isTrue();
         assertThat(receipt.communicationsErased()).isOne();
