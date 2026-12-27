@@ -135,12 +135,220 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
             verify(faxJobDao).persist(saved.capture());
             assertThat(saved.getValue().getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
             assertThat(saved.getValue().getStatusString()).isEqualTo(
-                    "Incoming fax download failed. Check the fax service configuration and retry.");
+                    "Incoming fax download failed. Check the fax service configuration and retry."
+                            + " Attempt 1; CARLOS tries again while the fax is unread at the fax service.");
             assertThat(logs.messages()).anyMatch(message -> message.contains("HTTP 503"));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_DOWNLOAD");
             assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
             verify(faxProviderClient, never()).markFaxAsRead(any(), any());
         }
+    }
+
+    /**
+     * Backs the mocked DAO with a list, so a test sees the rows Manage Faxes would show.
+     * Every read returns copies, as detached rows are: a change counts only once it is merged.
+     */
+    private List<FaxJob> storeFaxRows() {
+        List<FaxJob> rows = new java.util.ArrayList<>();
+        org.mockito.Mockito.doAnswer(call -> {
+            FaxJob row = call.getArgument(0);
+            row.setId(rows.size() + 1);
+            rows.add(copyWithId(row));
+            return null;
+        }).when(faxJobDao).persist(any());
+        org.mockito.Mockito.doAnswer(call -> {
+            FaxJob row = call.getArgument(0);
+            rows.set(row.getId() - 1, copyWithId(row));
+            return row;
+        }).when(faxJobDao).merge(any());
+        when(faxJobDao.findByProviderJobId(any())).thenAnswer(call -> rows.stream()
+                .filter(row -> call.getArgument(0).equals(row.getJobId()))
+                .map(FaxImporterPollTest::copyWithId).toList());
+        when(faxJobDao.findByFileName(any())).thenAnswer(call -> rows.stream()
+                .filter(row -> call.getArgument(0).equals(row.getFile_name()))
+                .map(FaxImporterPollTest::copyWithId).toList());
+        return rows;
+    }
+
+    private static FaxJob copyWithId(FaxJob row) {
+        FaxJob copy = new FaxJob(row);
+        copy.setId(row.getId());
+        return copy;
+    }
+
+    /** One unread fax, listed afresh by every poll as the provider does. */
+    private FaxConfig accountWithUnreadFax(Long jobId, String fileName) throws FaxProviderException {
+        FaxConfig config = createFaxConfig(1, true, true);
+        config.setFaxNumber("4165550100");
+        when(faxConfigDao.findAll(null, null)).thenReturn(List.of(config));
+        when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+        when(faxProviderClient.listInboundFaxes(config)).thenAnswer(call -> {
+            FaxJob fax = new FaxJob();
+            fax.setJobId(jobId);
+            fax.setFile_name(fileName);
+            fax.setStatus(FaxJob.STATUS.RECEIVED);
+            fax.setStatusString("Ready for SRFax download");
+            fax.setStamp(java.util.Date.from(now.get()));
+            return List.of(fax);
+        });
+        return config;
+    }
+
+    private void pollEveryMinute(int minutes) {
+        for (int minute = 0; minute < minutes; minute++) {
+            faxImporter.poll();
+            now.set(now.get().plusSeconds(60));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "none",
+            value = {"777, FAKE-1|777", "none, FAKE-unnumbered"})
+    @DisplayName("should keep one error row with its attempt count and slow down while a fax cannot be downloaded")
+    void shouldKeepOneErrorRow_whileTheSameFaxCannotBeDownloaded(Long jobId, String fileName) throws Exception {
+        FaxConfig config = accountWithUnreadFax(jobId, fileName);
+        List<FaxJob> rows = storeFaxRows();
+        when(faxProviderClient.downloadFax(any(), any())).thenThrow(new FaxProviderException("FAKE refusal"));
+
+        pollEveryMinute(60);
+
+        // Attempts after 0, 1, 3, 7, 15 and 31 minutes; the seventh would follow at 63.
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
+            assertThat(row.getStatusString()).startsWith("Incoming fax download failed.").contains("Attempt 6;");
+            assertThat(row.getStamp()).isEqualTo(java.util.Date.from(java.time.Instant.parse("2026-11-01T00:00:00Z")));
+        });
+        verify(faxProviderClient, times(6)).downloadFax(any(), any());
+        verify(faxProviderClient, times(60)).listInboundFaxes(config);
+        verify(faxProviderClient, never()).markFaxAsRead(any(), any());
+
+        // It never gives up: after a day the fax is still tried, once an hour.
+        pollEveryMinute(24 * 60);
+        assertThat(rows).hasSize(1);
+        verify(faxProviderClient, times(30)).downloadFax(any(), any());
+    }
+
+    @Test
+    @DisplayName("should keep one error row while the content of a fax is not a readable PDF")
+    void shouldKeepOneErrorRow_whileTheContentIsNotAPdf() throws Exception {
+        accountWithUnreadFax(777L, "FAKE-1|777");
+        List<FaxJob> rows = storeFaxRows();
+        when(faxProviderClient.downloadFax(any(), any())).thenAnswer(call -> {
+            FaxJob damaged = new FaxJob();
+            damaged.setDocument(java.util.Base64.getEncoder().encodeToString("FAKE, not a PDF".getBytes()));
+            return damaged;
+        });
+
+        pollEveryMinute(60);
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
+            assertThat(row.getStatusString()).startsWith("Incoming fax content validation failed").contains("Attempt 6;");
+        });
+    }
+
+    @Test
+    @DisplayName("should turn the error row into the received fax once the download works")
+    void shouldReplaceTheErrorRow_onceTheFaxArrives() throws Exception {
+        accountWithUnreadFax(777L, "FAKE-1|777");
+        List<FaxJob> rows = storeFaxRows();
+        when(faxProviderClient.downloadFax(any(), any())).thenThrow(new FaxProviderException("FAKE refusal"));
+        faxImporter.poll();
+        now.set(now.get().plusSeconds(60));
+        org.mockito.Mockito.doAnswer(call -> {
+            FaxJob downloaded = new FaxJob();
+            downloaded.setDocument(java.util.Base64.getEncoder().encodeToString(onePagePdf()));
+            return downloaded;
+        }).when(faxProviderClient).downloadFax(any(), any());
+        org.mockito.Mockito.doAnswer(call -> {
+            org.springframework.test.util.ReflectionTestUtils.setField((Object) call.getArgument(0), "id", 9);
+            return null;
+        }).when(providerLabRoutingDao).persist(any());
+
+        try (var documents = org.mockito.Mockito.mockStatic(
+                io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
+            documents.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.addDocumentSQL(any()))
+                    .thenReturn("4242");
+            faxImporter.poll();
+        }
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo(FaxJob.STATUS.RECEIVED);
+            assertThat(row.getStatusString()).doesNotContain("Attempt");
+            assertThat(row.getFile_name()).endsWith(".pdf");
+        });
+        verify(faxProviderClient).markFaxAsRead(any(), any());
+    }
+
+    @Test
+    @DisplayName("should not touch a sent fax or another account's row that shares the provider number")
+    void shouldLeaveOtherRowsAlone_whenTheyShareTheProviderNumber() throws Exception {
+        accountWithUnreadFax(777L, "FAKE-1|777");
+        List<FaxJob> rows = storeFaxRows();
+        FaxJob sent = new FaxJob();
+        sent.setJobId(777L);
+        sent.setFax_line("4165550100");
+        sent.setDirection(FaxJob.Direction.OUT);
+        sent.setStatus(FaxJob.STATUS.ERROR);
+        sent.setStatusString("FAKE busy line");
+        faxJobDao.persist(sent);
+        FaxJob otherAccount = new FaxJob(sent);
+        otherAccount.setDirection(FaxJob.Direction.IN);
+        otherAccount.setFax_line("4165550199");
+        faxJobDao.persist(otherAccount);
+        when(faxProviderClient.downloadFax(any(), any())).thenThrow(new FaxProviderException("FAKE refusal"));
+
+        pollEveryMinute(3);
+
+        assertThat(rows).extracting(FaxJob::getStatusString).hasSize(3)
+                .startsWith("FAKE busy line", "FAKE busy line").last(org.assertj.core.api.InstanceOfAssertFactories.STRING)
+                .contains("Attempt 2;");
+    }
+
+    @Test
+    @DisplayName("should keep a row that staff resolved resolved, and add no new one")
+    void shouldKeepTheRowResolved_whenStaffClearedIt() throws Exception {
+        accountWithUnreadFax(777L, "FAKE-1|777");
+        List<FaxJob> rows = storeFaxRows();
+        when(faxProviderClient.downloadFax(any(), any())).thenThrow(new FaxProviderException("FAKE refusal"));
+        faxImporter.poll();
+        rows.getFirst().setStatus(FaxJob.STATUS.RESOLVED);
+
+        now.set(now.get().plusSeconds(60));
+        faxImporter.poll();
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo(FaxJob.STATUS.RESOLVED);
+            assertThat(row.getStatusString()).contains("Attempt 2;");
+        });
+    }
+
+    @Test
+    @DisplayName("should try a held fax at the next poll after the account was saved, without losing the count")
+    void shouldTryAgainAtOnce_afterTheAccountWasSaved() throws Exception {
+        accountWithUnreadFax(777L, "FAKE-1|777");
+        List<FaxJob> rows = storeFaxRows();
+        when(faxProviderClient.downloadFax(any(), any())).thenThrow(new FaxProviderException("FAKE refusal"));
+        pollEveryMinute(60);
+
+        faxImporter.resetPollingBackoff(1);
+        faxImporter.poll();
+
+        assertThat(rows).singleElement().satisfies(row -> assertThat(row.getStatusString()).contains("Attempt 7;"));
+        // The count lives in the row, so the long delay is back at once.
+        now.set(now.get().plusSeconds(59 * 60));
+        faxImporter.poll();
+        verify(faxProviderClient, times(7)).downloadFax(any(), any());
+    }
+
+    private static byte[] onePagePdf() throws Exception {
+        var output = new java.io.ByteArrayOutputStream();
+        var pdf = new org.openpdf.text.Document();
+        org.openpdf.text.pdf.PdfWriter.getInstance(pdf, output);
+        pdf.open();
+        pdf.add(new org.openpdf.text.Paragraph("FAKE fax"));
+        pdf.close();
+        return output.toByteArray();
     }
 
     @org.junit.jupiter.api.AfterEach

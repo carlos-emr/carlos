@@ -117,6 +117,7 @@ life of the JVM, so a test must not extract a directory of its own (`TestFonts.s
 | `JasperReportTemplatesIntegrationTest` | Every packaged template compiles, now including the `.xml` ones |
 | `JasperBundledFontRenderingUnitTest` | Unnamed and logical-font text in 16/17pt boxes fills and exports intact; an unknown face fails |
 | `ClinicalFormJasperRenderingUnitTest` | Rourke 2017 (four pages) and BCAR 2020 print synthetic identifiers in their boxes, embedded |
+| `BCAR2020PrintTextUnitTest` | The longest text of every BCAR 2020 field on pages 1 to 3 prints in full in its box, and again on an added page when it had to shrink below 5 points |
 | `PatientEndYearStatementIntegrationTest`, `Rourke2020PdfReportIntegrationTest` | Existing end-to-end report checks |
 | `*Unicode*Test`, `LabPDFCreatorObrCommentUnitTest`, `FrmCustomedPDFServletUnitTest#shouldPrintCjkRecordText_inEveryRxSection` | Each OpenPDF printer below prints synthetic CJK and accented Latin record text with only embedded fonts |
 | `PdfFontsUnitTest` | The fallback and the `phrase`/`paragraph`/`showTextAligned` helpers |

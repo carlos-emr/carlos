@@ -77,6 +77,10 @@ public class TicklerDocs extends AbstractModel<Integer> {
     @Column(name = "lab_type")
     private String labType;
 
+    /** True only for a link created by the visual editor's automatic eForm follow-up. */
+    @Column(name = "eform_follow_up", nullable = false)
+    private boolean eformFollowUp;
+
     private String deleted;
 
     @Column(name = "attach_date")
@@ -154,6 +158,14 @@ public class TicklerDocs extends AbstractModel<Integer> {
 
     public void setLabType(String labType) {
         this.labType = labType;
+    }
+
+    public boolean isEformFollowUp() {
+        return eformFollowUp;
+    }
+
+    public void setEformFollowUp(boolean eformFollowUp) {
+        this.eformFollowUp = eformFollowUp;
     }
 
     public String getDeleted() {

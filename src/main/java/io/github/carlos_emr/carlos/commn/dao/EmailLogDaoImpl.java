@@ -19,16 +19,20 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.time.Instant;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import org.springframework.transaction.annotation.Transactional;
-
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
+import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.PersistenceContext;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.persister.entity.EntityPersister;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 
@@ -67,23 +71,29 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
     @Override
     @Transactional
     public void persistForCurrentRecipients(EmailLog log) {
-        Demographic patient = entityManager.find(Demographic.class, log.getDemographic().getDemographicNo(),
-                LockModeType.PESSIMISTIC_WRITE);
-        if (patient == null) {
+        if (log == null || log.getDemographic() == null || log.getDemographic().getDemographicNo() == null) {
             throw new RecipientsChangedException();
         }
-        entityManager.refresh(patient, LockModeType.PESSIMISTIC_WRITE);
-        String addresses = patient.getEmail();
+        // Lock only the patient row and read its current email directly; a hydrated PESSIMISTIC_WRITE
+        // find on Demographic would also lock joined provider and demographic_merged rows.
+        @SuppressWarnings("unchecked")
+        List<String> rows = entityManager.createNativeQuery(
+                        "SELECT email FROM demographic WHERE demographic_no = ?1 FOR UPDATE", String.class)
+                .setParameter(1, log.getDemographic().getDemographicNo())
+                .getResultList();
+        if (rows.isEmpty()) {
+            throw new RecipientsChangedException();
+        }
+        String addresses = rows.get(0);
         if (addresses == null || addresses.isBlank()) {
             throw new RecipientsChangedException();
         }
         var approved = java.util.Arrays.asList(addresses.split("[,;\\s()]+"));
         String[] requested = log.getToEmail();
-        if (requested.length == 0 || java.util.Arrays.stream(requested)
-                .anyMatch(address -> address.isBlank() || !approved.contains(address))) {
+        if (requested == null || requested.length == 0 || java.util.Arrays.stream(requested)
+                .anyMatch(address -> address == null || address.isBlank() || !approved.contains(address))) {
             throw new RecipientsChangedException();
         }
-        log.setDemographic(patient);
         entityManager.persist(log);
         entityManager.flush();
     }
@@ -199,7 +209,8 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
      * <p><strong>Important:</strong> Setting errorMessage to {@code null} will explicitly clear
      * any existing error message in the database (setting the column to NULL). This is useful
      * when resolving previously failed emails.</p>
-     * <p>Resolution updates only rows still in FAILED status. Transport outcomes remain
+     * <p>Resolution updates only rows still in FAILED status, or in UNCONFIRMED status for longer than
+     * {@link EmailLog#SENDING_TIME}. Transport outcomes remain
      * authoritative if an email is resolved while its send attempt is still running.
      * Resolution never writes the timestamp, preserving the latest stored send time.</p>
      *
@@ -207,7 +218,7 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
      * @param status EmailLog.EmailStatus the new email status (SUCCESS, FAILED, or RESOLVED)
      * @param errorMessage String the error message to record, or {@code null} to clear existing error message
      * @param timestamp Date the timestamp to set for transport outcomes; ignored for RESOLVED
-     * @return int 1 if updated; 0 if missing or a RESOLVED transition was rejected because the row is not FAILED
+     * @return int 1 if updated; 0 if missing or a RESOLVED transition was rejected because of the row's status or age
      */
     @Override
     public int updateEmailStatus(Integer id, EmailLog.EmailStatus status, String errorMessage, Date timestamp) {
@@ -217,7 +228,7 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
         }
         hql += " WHERE e.id = :id";
         if (status == EmailLog.EmailStatus.RESOLVED) {
-            hql += " AND e.status = :failed";
+            hql += " AND (e.status = :failed OR (e.status = :unconfirmed AND e.timestamp <= :sendingEnded))";
         }
         Query query = entityManager.createQuery(hql);
         query.setParameter("id", id);
@@ -228,20 +239,53 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
         }
         if (status == EmailLog.EmailStatus.RESOLVED) {
             query.setParameter("failed", EmailLog.EmailStatus.FAILED);
+            query.setParameter("unconfirmed", EmailLog.EmailStatus.UNCONFIRMED);
+            query.setParameter("sendingEnded", Date.from(Instant.now().minus(EmailLog.SENDING_TIME)));
         }
         return query.executeUpdate();
     }
 
     @Override
     public EmailLog findFresh(Integer id) {
-        List<EmailLog> logs = entityManager.createQuery("SELECT e FROM EmailLog e WHERE e.id = :id", EmailLog.class)
-                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
-        if (logs.isEmpty()) {
+        if (id == null) {
             return null;
         }
-        EmailLog log = logs.get(0);
-        // The row lock keeps a concurrent delete from racing the refresh, which also bypasses L1 state.
-        entityManager.refresh(log, LockModeType.PESSIMISTIC_READ);
-        return log;
+        // Evict any L1-cached EmailLog for this id before the locking query so Hibernate hydrates the fresh
+        // committed row directly from the single-table locking read instead of keeping a stale L1 snapshot or
+        // running an unlocked refresh that would read an older REPEATABLE READ view and join demographic.
+        detachIfManaged(id);
+        List<EmailLog> logs = entityManager.createQuery("SELECT e FROM EmailLog e WHERE e.id = :id", EmailLog.class)
+                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
+        return logs.isEmpty() ? null : logs.get(0);
+    }
+
+    private void detachIfManaged(Integer id) {
+        SessionImplementor session;
+        try {
+            session = entityManager.unwrap(SessionImplementor.class);
+        } catch (PersistenceException | UnsupportedOperationException ignored) {
+            return;
+        }
+        if (session == null || session.getFactory() == null) {
+            return;
+        }
+        var metamodel = session.getFactory().getMappingMetamodel();
+        PersistenceContext persistenceContext = session.getPersistenceContextInternal();
+        if (metamodel == null || persistenceContext == null) {
+            return;
+        }
+        EntityPersister persister = metamodel.getEntityDescriptor(EmailLog.class);
+        if (persister == null) {
+            return;
+        }
+        EntityKey key = session.generateEntityKey(id, persister);
+        Object proxy = persistenceContext.getProxy(key);
+        if (proxy != null) {
+            entityManager.detach(proxy);
+        }
+        Object cached = persistenceContext.getEntity(key);
+        if (cached != null) {
+            entityManager.detach(cached);
+        }
     }
 }

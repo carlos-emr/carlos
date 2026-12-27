@@ -90,6 +90,33 @@ class PdfCoverPageCreatorUnitTest {
     }
 
     @Test
+    @DisplayName("should say that a note fits exactly when its last word is on the cover page")
+    void shouldTellWhetherTheNoteFits_forLinesAndParagraphs() throws Exception {
+        FaxRecipient recipient = new FaxRecipient();
+        recipient.setName("FAKE-Recipient");
+        recipient.setFax("5551234567");
+        FaxAccount account = new FaxAccount();
+        account.setSubText("");
+        account.setFaxNumberOwner("FAKE-Sender");
+        account.setLetterheadName("FAKE-Sender");
+        for (String filler : new String[] {"FAKE-line\n", "FAKE-comment words of several lengths ", "\u8bca\u6240 \u226b\n"}) {
+            boolean fitted = false;
+            boolean cut = false;
+            for (int count = 1; count < 160; count += filler.length() > 20 ? 3 : 1) {
+                var creator = new PdfCoverPageCreator(filler.repeat(count) + "FAKE-END", 1, recipient, account);
+                boolean printed;
+                try (var pdf = org.apache.pdfbox.Loader.loadPDF(creator.createCoverPage())) {
+                    printed = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).contains("FAKE-END");
+                }
+                assertThat(creator.noteFits()).as("%d times %s", count, filler.trim()).isEqualTo(printed);
+                fitted |= printed;
+                cut |= !printed;
+            }
+            assertThat(fitted && cut).as("both cases seen for %s", filler.trim()).isTrue();
+        }
+    }
+
+    @Test
     void shouldPreserveUnicodeText_whenPrintingFaxCover() throws Exception {
         FaxRecipient recipient = new FaxRecipient();
         recipient.setName("Łukasz Żółć");

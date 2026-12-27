@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentStaging;
+import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.email.core.EmailFieldLengthException;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.ChartDisplayOption;
@@ -218,8 +219,13 @@ public class EmailSend2Action extends ActionSupport {
             return SUCCESS;
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
+        } catch (EmailConsentRefusedException _) {
+            return rejectWithoutConsent();
         }
 
+        if (emailLog.getStatus() == EmailStatus.FAILED) {
+            return offerRetry(emailLog, attachments.get());
+        }
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
         var prepared = attachments.get();
@@ -269,10 +275,26 @@ public class EmailSend2Action extends ActionSupport {
             return SUCCESS;
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
+        } catch (EmailConsentRefusedException _) {
+            return rejectWithoutConsent();
+        }
+        if (emailLog.getStatus() == EmailStatus.FAILED) {
+            return offerRetry(emailLog, attachments.get());
         }
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
         request.setAttribute("emailLog", emailLog);
+        return SUCCESS;
+    }
+
+    /**
+     * Shows the filled form again after a send that delivered nothing. An unconfirmed send never gets
+     * here: the patient may have that email, so the page must not invite a second one.
+     */
+    private String offerRetry(EmailLog failed, EmailAttachmentStaging.Prepared attachments) {
+        stageRetry(request, attachments);
+        restoreComposeForm();
+        request.setAttribute("failedEmailLog", failed);
         return SUCCESS;
     }
 
@@ -289,6 +311,13 @@ public class EmailSend2Action extends ActionSupport {
         // Sizes and message keys only; the field content is PHI and is never logged.
         logger.warn("Email rejected before sending: {}", e.getMessage());
         request.setAttribute("emailLengthViolations", e.getViolations());
+        restoreComposeForm();
+        return SUCCESS;
+    }
+
+    /** Shows the filled form again: once the consent in the chart is changed, it can be sent from there. */
+    private String rejectWithoutConsent() {
+        request.setAttribute("emailConsentRefused", true);
         restoreComposeForm();
         return SUCCESS;
     }
@@ -321,6 +350,7 @@ public class EmailSend2Action extends ActionSupport {
         // Never auto-send the retry: the provider has to see and fix the reported fields. The
         // explicit false also stops the page picking up a session-scoped value by EL scope lookup.
         request.setAttribute("isEmailAutoSend", false);
+        request.setAttribute("isUnconfirmedEmailCopy", "true".equals(request.getParameter("unconfirmedEmailCopy")));
 
         // Sender and recipients. Only the hidden recipient inputs are submitted (the visible ones
         // are disabled), and they are exactly what this send would have used, so they are echoed
@@ -344,6 +374,7 @@ public class EmailSend2Action extends ActionSupport {
         request.setAttribute("encryptedMessageEmail", request.getParameter("encryptedMessage"));
         request.setAttribute("emailPDFPassword", request.getParameter("emailPDFPassword"));
         request.setAttribute("emailPDFPasswordClue", request.getParameter("emailPDFPasswordClue"));
+        request.setAttribute("emailPasswordProposed", "true".equals(request.getParameter("emailPasswordProposed")));
         request.setAttribute("internalComment", request.getParameter("internalComment"));
         request.setAttribute("emailAdditionalParams", request.getParameter("additionalURLParams"));
         String chartOption = request.getParameter("patientChartOption");
@@ -422,8 +453,12 @@ public class EmailSend2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String cancel() {
-        // Discard this window's staged attachments; nothing will send them now.
-        EmailAttachmentStaging.take(request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
+        // Discard this window's staged attachments and their files; nothing will send them now.
+        EmailAttachmentStaging.Prepared staged = EmailAttachmentStaging.take(
+                request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
+        if (staged != null) {
+            emailComposeManager.discardPreparedAttachments(staged.attachments());
+        }
         EmailData emailData = prepareEmailFields(request, List.of());
         String emailRedirect = emailData.getTransactionType().name();
         if (emailData.getTransactionType().equals(EmailLog.TransactionType.EFORM)) {
@@ -445,6 +480,7 @@ public class EmailSend2Action extends ActionSupport {
      *   <li>Retrieving logged-in provider information from the session</li>
      *   <li>Preparing email data from request parameters via prepareEmailFields()</li>
      *   <li>Delegating to EmailManager for actual email transmission</li>
+     *   <li>Deleting the attachment files prepared for this window, unless the send failed and can be retried</li>
      * </ul>
      *
      * @param request HttpServletRequest containing email parameters and session data
@@ -454,10 +490,17 @@ public class EmailSend2Action extends ActionSupport {
      */
     private EmailLog sendEmail(HttpServletRequest request, EmailAttachmentStaging.Prepared attachments) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        EmailData emailData = prepareEmailFields(request, new ArrayList<>(attachments.attachments()));
+        // Encrypting an email points its attachments at encrypted files; a retry needs the originals.
+        EmailData emailData = prepareEmailFields(request, EmailAttachmentStaging.copiesOf(attachments.attachments()));
         try {
-            return emailManager.sendEmail(loggedInInfo, emailData);
-        } catch (EmailFieldLengthException e) {
+            EmailLog emailLog = emailManager.sendEmail(loggedInInfo, emailData);
+            if (emailLog.getStatus() != EmailStatus.FAILED) {
+                // The key is used up, so no one can send these files again; a resend prepares its own.
+                // After a failed send the filled form comes back and its retry still needs them.
+                emailComposeManager.discardPreparedAttachments(attachments.attachments());
+            }
+            return emailLog;
+        } catch (EmailFieldLengthException | EmailConsentRefusedException e) {
             // Validation consumed the original key. Give this window a fresh key even when it
             // has no attachments, so a corrected retry can send exactly once.
             stageRetry(request, attachments);

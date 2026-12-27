@@ -55,6 +55,7 @@
         <div class="card-body">
             <h3 class="card-title"><fmt:message key="admin.configureEmail.heading"/></h3>
             <p class="card-text mt-3"><fmt:message key="admin.configureEmail.help"/></p>
+            <p><fmt:message key="admin.configureEmail.credentialsEncrypted"/></p>
             <p><fmt:message key="admin.configureEmail.sampleData"/></p>
             <dl class="row">
                 <dt class="col-sm-3"><fmt:message key="admin.configureEmail.label.emailType"/></dt>

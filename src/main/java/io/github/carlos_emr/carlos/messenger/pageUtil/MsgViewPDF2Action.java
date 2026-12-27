@@ -44,10 +44,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 
+import org.apache.commons.codec.binary.Base64;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -83,9 +85,9 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * 
  * <p>Error handling:</p>
  * <ul>
- *   <li>Returns SUCCESS even on errors to prevent error page display</li>
- *   <li>Logs exceptions but doesn't propagate them to user</li>
- *   <li>No validation that file_id is within bounds</li>
+ *   <li>Answers a malformed index with 400 and a missing message or PDF with 404</li>
+ *   <li>Answers an attachment that is not a PDF with 422 and tells the user why</li>
+ *   <li>Answers an unreadable attachment list with 500; its content is never logged</li>
  * </ul>
  * 
  * @version 2.0
@@ -142,9 +144,10 @@ public class MsgViewPDF2Action extends ActionSupport {
      * file_id parameter indicates which PDF to extract from the XML (0-based index).
      * Without a message nothing is streamed.</p>
      * 
-     * <p>The action owns its response: it streams the PDF, or answers 400 for a malformed index
-     * and 404 when the message has no such PDF, and always returns {@code NONE}, so no page is
-     * ever rendered after the PDF bytes.</p>
+     * <p>The action owns its response: it streams the PDF, or answers 400 for a malformed index,
+     * 404 when the message has no such PDF and 422, with the reason on the error page, when the stored
+     * attachment is not a PDF. It always returns {@code NONE}, so no page is ever rendered after the
+     * PDF bytes.</p>
      * 
      * @return {@link #NONE}, after the response has been written
      * @throws IOException if there's an error writing to response stream
@@ -190,10 +193,22 @@ public class MsgViewPDF2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        // Writes the PDF, or its own error status when the stored document cannot be decoded.
-        Doc2PDF.PrintPDFFromBin(response, pdfFile);
+        byte[] pdf = Base64.decodeBase64(pdfFile);
+        if (!isPdf(pdf)) {
+            // A chart item that could not be printed is stored without a document (MsgAttachPDF2Action).
+            RefusalNotice.send(request, response, HttpServletResponse.SC_UNPROCESSABLE_CONTENT,
+                    "error.refusal.messageAttachmentNotPdf", "The stored attachment is not a PDF");
+            return NONE;
+        }
+        Doc2PDF.PrintPDFFromBytes(response, pdf);
         return NONE;
     }
+
+    /** Whether the bytes hold a PDF header where PDF readers look for one: in the first 1024 bytes. */
+    private static boolean isPdf(byte[] bytes) {
+        return new String(bytes, 0, Math.min(bytes.length, 1024), StandardCharsets.ISO_8859_1).contains("%PDF-");
+    }
+
     /**
      * Attachment parameter, currently not used in implementation.
      */

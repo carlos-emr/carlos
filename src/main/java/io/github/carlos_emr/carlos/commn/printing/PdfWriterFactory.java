@@ -70,8 +70,6 @@ import org.openpdf.text.pdf.events.PdfPageEventForwarder;
  */
 public final class PdfWriterFactory {
 
-    /** Confidentiality statement loaded once from system properties at class init. */
-    private static final String confidentialityStatement = CarlosProperties.getConfidentialityStatement();
     /** Promotional text (clinic branding) loaded once from system properties at class init. */
     private static final String promoText = CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT");
 
@@ -103,6 +101,7 @@ public final class PdfWriterFactory {
 
         PromoTextStamper pts;
 
+        String confidentialityStatement = CarlosProperties.getConfidentialityStatement();
         if (confidentialityStatement != null && !confidentialityStatement.isEmpty()) {
             pts = new PromoTextStamper(confidentialityStatement, 30);
             pts.applyFont(settings);
@@ -138,7 +137,8 @@ public final class PdfWriterFactory {
         java.util.Objects.requireNonNull(settings, "settings must not be null");
         String branding = promoText == null || promoText.isBlank() ? null
                 : promoText + " " + new SimpleDateFormat("yyyy-MM-dd").format(new Date());
-        WrappedFooterStamper footer = new WrappedFooterStamper(document, settings, confidentialityStatement, branding);
+        WrappedFooterStamper footer = new WrappedFooterStamper(document, settings,
+                CarlosProperties.getConfidentialityStatement(), branding);
         PdfWriter writer = PdfWriter.getInstance(document, stream);
         PdfPageEventForwarder events = new PdfPageEventForwarder();
         events.addPageEvent(footer);
