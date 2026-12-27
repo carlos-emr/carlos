@@ -2465,14 +2465,18 @@ function addFav(randomId, brandName) {
     const noSubs = document.getElementById('nosubs_' + randomId);
     if (!card || !revision || !noSubs) { reportRefusedRequest({status: 409}); return; }
     const favoriteNoSubstitutions = noSubs.checked;
-    if (card._rxSavingFavorite) return;
+    if (card._rxSavingFavorite || card.inert) return;
     card._rxSavingFavorite = true;
+    // Wait for the reviewed edits only. A later quantity change could otherwise
+    // supersede the pending calculation while keeping the same draft revision.
+    card.inert = true;
     function saveReviewedCard() {
         if (document.getElementById('set_' + randomId) !== card
                 || noSubs.checked !== favoriteNoSubstitutions
                 || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
                 || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
                 || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
+            card.inert = false;
             card._rxSavingFavorite = false;
             reportRefusedRequest({status: 409});
             return;
@@ -2482,6 +2486,7 @@ function addFav(randomId, brandName) {
             window.setTimeout(saveReviewedCard, 50);
             return;
         }
+        card.inert = false;
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
         const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name, favoriteNoSubstitutions,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});

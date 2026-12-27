@@ -32,7 +32,7 @@ function favoriteEditor() {
         reportRefusedRequest: () => notices.push('refused')
     };
     vm.runInNewContext(page.slice(page.indexOf('let favoriteRefresh'), page.indexOf('var resHidden2')), editor);
-    return {fields, requests, notices, lists, add: () => editor.addFav('42', 'Synthetic drug')};
+    return {editor, fields, requests, notices, lists, add: () => editor.addFav('42', 'Synthetic drug')};
 }
 
 test('favourites use the displayed substitution choice and refresh only the list without losing draft edits', () => {
@@ -629,4 +629,28 @@ test('profile print drops archived renewal sources on save and receipt recovery'
     }
     assert.match(fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/prescribe.jsp'), 'utf8'),
         /rx\.getDrugId\(\) > 0 \? 0 : rx\.getDrugReferenceId\(\)/);
+});
+
+test('a pending favourite keeps its card inert until the reviewed calculation succeeds or fails', () => {
+    for (const failed of [false, true]) {
+        const { editor, fields, requests, notices, add } = favoriteEditor();
+        const card = fields.set_42;
+        let settle;
+        editor.window.setTimeout = fn => { settle = fn; };
+        card._rxCalculationPending = true;
+        add();
+        assert.equal(card.inert, true);
+        assert.equal(requests.length, 0);
+        card._rxCalculationPending = false;
+        fields.calculationAck_42.value = '3';
+        if (failed) card._rxCalculationErrors = {updateQty: true};
+        settle();
+        assert.equal(card.inert, false);
+        if (failed) {
+            assert.deepEqual(notices, ['refused']);
+            assert.equal(requests.length, 0);
+        } else {
+            assert.equal(new URLSearchParams(requests[0].parameters).get('calculationAck'), '3');
+        }
+    }
 });
