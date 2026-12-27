@@ -64,15 +64,17 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
             // Files can contain the same folios in different orders. Never wait on
             // another file while holding earlier folios or payment row locks.
             try (var acquire = connection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
+                // A confirmed reply cannot resolve a lost reply for an earlier folio.
+                boolean previouslyUncertain = uncertain;
                 uncertain = true;
                 int acquired = lockResult(acquire, key);
                 if (acquired == 0) {
-                    uncertain = false;
+                    uncertain = previouslyUncertain;
                     throw new BusyException();
                 }
                 if (acquired != 1) throw new SQLException("Unconfirmed remittance lock");
                 held.add(key);
-                uncertain = false;
+                uncertain = previouslyUncertain;
             }
         } catch (SQLException failure) {
             uncertain = true;

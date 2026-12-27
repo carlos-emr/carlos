@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -152,6 +153,24 @@ class TeleplanRemittanceLocksUnitTest {
         assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001")).isSameAs(failure);
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(source).invalidateConnection(connection);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void shouldDiscardTheSession_whenALaterFolioGetsAConfirmedReplyAfterALostReply(int reply) throws Exception {
+        when(acquire.executeQuery()).thenThrow(new SQLException("lost reply")).thenReturn(result);
+        when(result.getInt(1)).thenReturn(reply);
+        assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000001"))
+                .hasRootCauseMessage("lost reply");
+        if (reply == 0) {
+            assertThatThrownBy(() -> TeleplanRemittanceLocks.acquire(manager, source, "0000002"))
+                    .isInstanceOf(TeleplanRemittanceLocks.BusyException.class);
+        } else {
+            TeleplanRemittanceLocks.acquire(manager, source, "0000002");
+        }
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(source).invalidateConnection(connection);
+        verifyNoInteractions(release);
     }
 
     @Test
