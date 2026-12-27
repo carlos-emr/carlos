@@ -670,21 +670,23 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     /** New CDS metadata stays lossless before maintenance activation; ordinary SQL is unchanged. */
-    public void enableCdsMetadataGuard() {
-        if (getNumActive() != 0) {
+    public synchronized void enableCdsMetadataGuard() {
+        if (getNumActive() != 0 || !outstanding.isEmpty()) {
             throw new IllegalStateException("CDS metadata guard initialization requires a drained connection pool");
         }
         cdsMetadataGuardReady = true;
     }
 
     /** Installed after the schema boot gate and before the EntityManagerFactory starts. */
-    public void installCdsAdmissionState(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState state) {
-        if (!cdsAdmissionState.compareAndSet(null, Objects.requireNonNull(state))) {
+    public synchronized void installCdsAdmissionState(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState state) {
+        Objects.requireNonNull(state);
+        if (cdsAdmissionState.get() != null) {
             throw new IllegalStateException("CDS admission is already initialized");
         }
-        if (getNumActive() != 0) {
+        if (getNumActive() != 0 || !outstanding.isEmpty()) {
             throw new IllegalStateException("CDS admission initialization requires a drained connection pool");
         }
+        cdsAdmissionState.set(state);
     }
 
     public io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState getCdsAdmissionState() {
@@ -693,6 +695,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     /** Uses the configured driver/credentials directly, outside the connection pool. */
     public Connection openUnpooledCdsMaintenanceConnection() throws SQLException {
+        if (isClosed()) {
+            throw new SQLException("Data source closed", SQL_STATE_CONNECTION_CLOSED);
+        }
         return controlledConnectionFactory().createConnection();
     }
 
@@ -1151,9 +1156,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         // the claim holder retries that close before reporting the original error.
         private boolean closeRequested;
         private final AtomicBoolean claimed = new AtomicBoolean();
-        // Access only while holding the claim. A failed discard can leave advisory
-        // locks on the session, so even request cleanup must retry eviction.
-        private boolean discardOnly;
+        // Checked lock-free on active-lease reads as well as during close/recovery.
+        // A failed discard can leave advisory locks on the session, so callers may not
+        // reuse the session and request cleanup must retry eviction.
+        private volatile boolean discardOnly;
         private volatile Connection delegate;
         private final Connection pooledConnection;
         private final CarlosDataSource ownerPool;
@@ -1184,8 +1190,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             return ownerPool != null && target != null;
         }
 
+        private boolean isRetired() {
+            return claimed.get() || discardOnly;
+        }
+
         private <T> T requireActive(T target) throws SQLException {
-            if (claimed.get()) {
+            if (isRetired()) {
                 throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
             }
             return target;
@@ -1209,7 +1219,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     @Override
                     public void close() throws SQLException {
                         synchronized (closeLock) {
-                            if (claimed.get() || !binaryReads.contains(target)) return;
+                            if (isRetired() || !binaryReads.contains(target)) return;
                             super.close();
                             binaryReads.remove(target);
                         }
@@ -1229,7 +1239,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         final ResultSet ownedRows(ResultSet rows, Statement owner) throws SQLException {
             if (rows == null) return null;
             synchronized (closeLock) {
-                if (claimed.get()) {
+                if (isRetired()) {
                     rows.close();
                     throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
                 }
@@ -1246,7 +1256,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         final void closeStatement(ForwardingStatement statement) throws SQLException {
             synchronized (closeLock) {
-                if (claimed.get()) return;
+                if (isRetired()) return;
                 ResultSet rows = statementRows == null ? null : statementRows.get(statement);
                 if (rows != null) {
                     rows.close();
@@ -1275,7 +1285,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             boolean isConnectionRetired() {
-                return claimed.get();
+                return isRetired();
             }
 
             @Override
@@ -1303,7 +1313,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             boolean isConnectionRetired() {
-                return claimed.get();
+                return isRetired();
             }
 
             @Override
@@ -1331,7 +1341,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             boolean isConnectionRetired() {
-                return claimed.get();
+                return isRetired();
             }
 
             @Override
@@ -1387,7 +1397,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public String toString() {
-                return claimed.get() ? "RetiredDatabaseMetaData" : target.toString();
+                return isRetired() ? "RetiredDatabaseMetaData" : target.toString();
             }
         }
 
@@ -1408,7 +1418,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             @Override
             public void close() throws SQLException {
                 synchronized (closeLock) {
-                    if (claimed.get()) return;
+                    if (isRetired()) return;
                     if (statement != null) {
                         cursor.close();
                         statementRows.remove(statement, cursor);
@@ -1421,7 +1431,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public boolean isClosed() throws SQLException {
-                return claimed.get() || cursor.isClosed();
+                return isRetired() || cursor.isClosed();
             }
 
             @Override
@@ -1448,7 +1458,31 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public String toString() {
-                return claimed.get() ? "RetiredResultSet" : cursor.toString();
+                return isRetired() ? "RetiredResultSet" : cursor.toString();
+            }
+        }
+
+        private Connection unwrapPhysicalForAbort() {
+            if (!CarlosHikariPoolBridge.isHikariProxy(pooledConnection)) {
+                return null;
+            }
+            try {
+                return pooledConnection.isClosed() ? null : pooledConnection.unwrap(Connection.class);
+            } catch (SQLException | RuntimeException ignored) {
+                return null;
+            }
+        }
+
+        private void abortPhysicalQuietly(Connection physical) {
+            if (physical == null) {
+                return;
+            }
+            try {
+                if (!physical.isClosed()) {
+                    physical.abort(Runnable::run);
+                }
+            } catch (SQLException | RuntimeException failure) {
+                logger.debug("Synchronous abort after pool eviction failed ({})", failure.getClass().getSimpleName());
             }
         }
 
@@ -1456,8 +1490,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (!claimed.compareAndSet(false, true)) {
                 throw new IllegalStateException("Lease is already closed");
             }
+            Connection physical = null;
             try {
-                CarlosHikariPoolBridge.evict(ownerPool.hikariDataSource.get(), pooledConnection);
+                HikariDataSource pool = ownerPool.hikariDataSource.get();
+                CarlosHikariPoolBridge.validateEvictable(pool, pooledConnection);
+                physical = unwrapPhysicalForAbort();
+                CarlosHikariPoolBridge.evict(pool, pooledConnection);
             } catch (RuntimeException | Error failure) {
                 // Preserve the caller's ability to abort when invalidation failed.
                 ownerPool.discardFailures.incrementAndGet();
@@ -1465,6 +1503,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 releaseForRecovery(failure);
                 throw failure;
             }
+            // HikariCP closes evicted physical connections asynchronously on closeConnectionExecutor
+            // with a 15-second timeout. Abort synchronously so MariaDB drops session-scoped advisory
+            // locks immediately even on stalled sockets.
+            abortPhysicalQuietly(physical);
             untrackAfterClose();
         }
 
@@ -1484,8 +1526,11 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         private void closeQuarantined(Connection target) throws SQLException {
             HikariDataSource pool = ownerPool.hikariDataSource.get();
+            Connection physical = unwrapPhysicalForAbort();
+            boolean evicted;
             try {
-                if (!CarlosHikariPoolBridge.tryEvict(pool, pooledConnection) && !target.isClosed()) {
+                evicted = CarlosHikariPoolBridge.tryEvict(pool, pooledConnection);
+                if (!evicted && !target.isClosed()) {
                     target.abort(Runnable::run);
                 }
             } catch (SQLException | RuntimeException | Error failure) {
@@ -1496,6 +1541,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     releaseForRecovery(failure);
                 }
                 throw failure;
+            }
+            if (evicted) {
+                abortPhysicalQuietly(physical);
             }
             untrackAfterClose();
         }
@@ -1549,8 +1597,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 return false;
             }
             HikariDataSource pool = ownerPool.hikariDataSource.get();
+            Connection physical = unwrapPhysicalForAbort();
             try {
                 if (CarlosHikariPoolBridge.tryEvict(pool, pooledConnection)) {
+                    abortPhysicalQuietly(physical);
                     return true;
                 }
             } catch (RuntimeException | Error evictionFailure) {
@@ -1627,13 +1677,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         @Override
         Connection connection() {
-            return delegate;
+            return isRetired() ? RETIRED : delegate;
         }
 
         @Override
         public void rollback() throws SQLException {
             try {
-                delegate.rollback();
+                connection().rollback();
             } catch (SQLException failure) {
                 throw rollbackFailure(failure);
             }
@@ -1642,7 +1692,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         @Override
         public void rollback(java.sql.Savepoint savepoint) throws SQLException {
             try {
-                delegate.rollback(savepoint);
+                connection().rollback(savepoint);
             } catch (SQLException failure) {
                 throw rollbackFailure(failure);
             }
@@ -1660,22 +1710,22 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         @Override
         public Statement createStatement() throws SQLException {
-            return ownedStatement(delegate.createStatement());
+            return ownedStatement(connection().createStatement());
         }
 
         @Override
         public Statement createStatement(int resultSetType, int resultSetConcurrency, int resultSetHoldability) throws SQLException {
-            return ownedStatement(delegate.createStatement(resultSetType, resultSetConcurrency, resultSetHoldability));
+            return ownedStatement(connection().createStatement(resultSetType, resultSetConcurrency, resultSetHoldability));
         }
 
         @Override
         public Statement createStatement(int resultSetType, int resultSetConcurrency) throws SQLException {
-            return ownedStatement(delegate.createStatement(resultSetType, resultSetConcurrency));
+            return ownedStatement(connection().createStatement(resultSetType, resultSetConcurrency));
         }
 
         @Override
         public DatabaseMetaData getMetaData() throws SQLException {
-            return ownedMetaData(delegate.getMetaData());
+            return ownedMetaData(connection().getMetaData());
         }
 
         @Override
@@ -1688,55 +1738,56 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (iface.isInstance(this)) {
                 return true;
             }
-            if (iface == CdsBinaryReads.Capability.class && ownerPool != null && delegate == pooledConnection) {
-                return delegate.isWrapperFor(org.mariadb.jdbc.Connection.class);
+            Connection active = connection();
+            if (iface == CdsBinaryReads.Capability.class && ownerPool != null && active == pooledConnection) {
+                return active.isWrapperFor(org.mariadb.jdbc.Connection.class);
             }
-            return delegate.isWrapperFor(iface);
+            return active.isWrapperFor(iface);
         }
 
         @Override
         public CallableStatement prepareCall(String sql, int resultSetType, int resultSetConcurrency, int resultSetHoldability) throws SQLException {
-            return ownedCallableStatement(delegate.prepareCall(sql, resultSetType, resultSetConcurrency, resultSetHoldability));
+            return ownedCallableStatement(connection().prepareCall(sql, resultSetType, resultSetConcurrency, resultSetHoldability));
         }
 
         @Override
         public CallableStatement prepareCall(String sql, int resultSetType, int resultSetConcurrency) throws SQLException {
-            return ownedCallableStatement(delegate.prepareCall(sql, resultSetType, resultSetConcurrency));
+            return ownedCallableStatement(connection().prepareCall(sql, resultSetType, resultSetConcurrency));
         }
 
         @Override
         public CallableStatement prepareCall(String sql) throws SQLException {
-            return ownedCallableStatement(delegate.prepareCall(sql));
+            return ownedCallableStatement(connection().prepareCall(sql));
         }
 
         @Override
         public PreparedStatement prepareStatement(String sql, int resultSetType, int resultSetConcurrency, int resultSetHoldability) throws SQLException {
-            return ownedPreparedStatement(delegate.prepareStatement(sql, resultSetType, resultSetConcurrency, resultSetHoldability));
+            return ownedPreparedStatement(connection().prepareStatement(sql, resultSetType, resultSetConcurrency, resultSetHoldability));
         }
 
         @Override
         public PreparedStatement prepareStatement(String sql, int resultSetType, int resultSetConcurrency) throws SQLException { // nosemgrep: hibernate-sqli -- JDBC connection wrapper delegates to underlying connection; not the source of SQL construction
-            return ownedPreparedStatement(delegate.prepareStatement(sql, resultSetType, resultSetConcurrency)); // codeql[java/sql-injection] — JDBC connection pool wrapper; delegates to underlying connection
+            return ownedPreparedStatement(connection().prepareStatement(sql, resultSetType, resultSetConcurrency)); // codeql[java/sql-injection] — JDBC connection pool wrapper; delegates to underlying connection
         }
 
         @Override
         public PreparedStatement prepareStatement(String sql, int autoGeneratedKeys) throws SQLException {
-            return ownedPreparedStatement(delegate.prepareStatement(sql, autoGeneratedKeys));
+            return ownedPreparedStatement(connection().prepareStatement(sql, autoGeneratedKeys));
         }
 
         @Override
         public PreparedStatement prepareStatement(String sql, int[] columnIndexes) throws SQLException {
-            return ownedPreparedStatement(delegate.prepareStatement(sql, columnIndexes));
+            return ownedPreparedStatement(connection().prepareStatement(sql, columnIndexes));
         }
 
         @Override
         public PreparedStatement prepareStatement(String sql, String[] columnNames) throws SQLException {
-            return ownedPreparedStatement(delegate.prepareStatement(sql, columnNames));
+            return ownedPreparedStatement(connection().prepareStatement(sql, columnNames));
         }
 
         @Override
         public PreparedStatement prepareStatement(String sql) throws SQLException { // nosemgrep: hibernate-sqli -- JDBC connection wrapper delegates to underlying connection; not the source of SQL construction
-            return ownedPreparedStatement(delegate.prepareStatement(sql)); // codeql[java/sql-injection] — JDBC connection pool wrapper; delegates to underlying connection
+            return ownedPreparedStatement(connection().prepareStatement(sql)); // codeql[java/sql-injection] — JDBC connection pool wrapper; delegates to underlying connection
         }
 
         @Override
@@ -1744,14 +1795,15 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (iface.isInstance(this)) {
                 return iface.cast(this);
             }
+            Connection active = connection();
             if (iface == CdsBinaryReads.Capability.class) {
-                CdsBinaryReads.Capability capability = ownerPool != null && delegate == pooledConnection
+                CdsBinaryReads.Capability capability = ownerPool != null && active == pooledConnection
                         && isWrapperFor(iface)
                         ? sql -> CdsBinaryReads.prepareDriver(pooledConnection, sql)
-                        : delegate.unwrap(CdsBinaryReads.Capability.class);
+                        : active.unwrap(CdsBinaryReads.Capability.class);
                 return iface.cast((CdsBinaryReads.Capability) sql -> prepareBinaryRead(capability, sql));
             }
-            return delegate.unwrap(iface);
+            return active.unwrap(iface);
         }
 
         @Override

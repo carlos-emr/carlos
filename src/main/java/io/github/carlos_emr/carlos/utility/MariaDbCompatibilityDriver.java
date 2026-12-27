@@ -89,11 +89,13 @@ public final class MariaDbCompatibilityDriver implements Driver {
 
     /** Bound physical login without shortening the lifetime of subsequent queries. */
     Connection connectPooled(String url, Properties info, int loginMillis) throws SQLException {
+        if (loginMillis <= 0) {
+            throw new IllegalArgumentException("JDBC login timeout must be positive");
+        }
         if (!acceptsURL(url)) return null;
         var settings = connectionSettings(url, info);
         Properties properties = settings.properties();
         int login = timeout(properties, "connectTimeout");
-        if (login < 0) throw new SQLException("Invalid JDBC connect timeout", "08001");
         // Connector/J uses socketTimeout for the greeting only if connectTimeout is zero.
         if (login == 0) login = timeout(properties, "socketTimeout");
         properties.setProperty("connectTimeout", Integer.toString(boundedTimeout(login, loginMillis)));
@@ -126,11 +128,16 @@ public final class MariaDbCompatibilityDriver implements Driver {
     }
 
     private static int timeout(Properties properties, String key) throws SQLException {
+        int value;
         try {
-            return Integer.parseInt(properties.getProperty(key, "0"));
+            value = Integer.parseInt(properties.getProperty(key, "0"));
         } catch (NumberFormatException e) {
-            throw new SQLException("Invalid JDBC transport timeout", "08001", e);
+            throw new SQLException("Invalid JDBC transport timeout", "08001");
         }
+        if (value < 0) {
+            throw new SQLException("Invalid JDBC transport timeout", "08001");
+        }
+        return value;
     }
 
     private static void capTimeout(Properties properties, String key, int maxMillis) throws SQLException {

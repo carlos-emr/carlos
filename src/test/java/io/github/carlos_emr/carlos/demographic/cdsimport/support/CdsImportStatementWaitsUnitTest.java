@@ -272,6 +272,30 @@ class CdsImportStatementWaitsUnitTest {
     }
 
     @Test
+    void shouldNotRetry_whenSuppressedConnectionFailureIsAttachedToTimeout() {
+        var timeout = new SQLTimeoutException("statement timeout", "70100", 1969);
+        timeout.addSuppressed(new java.sql.SQLNonTransientConnectionException("session aborted", "08003"));
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(timeout))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(timeout, true))
+                .isFalse();
+
+        var ioSuppressed = new SQLTimeoutException("statement timeout", "70100", 1969);
+        ioSuppressed.addSuppressed(new java.io.IOException("socket reset"));
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(ioSuppressed))
+                .isFalse();
+    }
+
+    @Test
+    void shouldNotRetry_whenQueryWasInterruptedByServer() {
+        var interrupted = new SQLTimeoutException("Query execution was interrupted", "70100", 1317);
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(interrupted))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(interrupted, false))
+                .isFalse();
+    }
+
+    @Test
     void shouldEndTheWait_whenTheScopesStallWindowHasPassed() {
         List<Long> told = new ArrayList<>();
         AtomicInteger sent = new AtomicInteger();

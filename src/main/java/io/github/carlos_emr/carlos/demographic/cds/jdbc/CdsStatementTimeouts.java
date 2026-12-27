@@ -23,6 +23,7 @@ import org.springframework.transaction.TransactionTimedOutException;
 public final class CdsStatementTimeouts {
     private static final int ER_LOCK_WAIT_TIMEOUT = 1205;
     private static final int ER_LOCK_DEADLOCK = 1213;
+    private static final int ER_QUERY_INTERRUPTED = 1317;
     private static final int ER_STATEMENT_TIMEOUT = 1969;
 
     private CdsStatementTimeouts() {}
@@ -58,6 +59,7 @@ public final class CdsStatementTimeouts {
             if (cause instanceof SQLException sql) {
                 String state = sql.getSQLState();
                 if (state != null && state.startsWith("08")) return false;
+                if (sql.getErrorCode() == ER_QUERY_INTERRUPTED) return false;
                 if (sql.getErrorCode() == ER_LOCK_WAIT_TIMEOUT
                         || sql.getErrorCode() == ER_LOCK_DEADLOCK
                         || "40001".equals(state)) {
@@ -72,6 +74,7 @@ public final class CdsStatementTimeouts {
                 if (sql.getNextException() != null) pending.add(sql.getNextException());
             }
             if (cause.getCause() != null) pending.add(cause.getCause());
+            Collections.addAll(pending, cause.getSuppressed());
         }
         return retry;
     }

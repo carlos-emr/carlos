@@ -64,6 +64,9 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
     }
 
     void acquire(Set<String> paymentDates) {
+        if (discardConnection) {
+            throw RaImportLockException.unavailable("RA import lock ownership is already uncertain.");
+        }
         long deadline = nanoTime.getAsLong() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
         try {
             if (connection.getTransactionIsolation() != Connection.TRANSACTION_READ_COMMITTED) {
@@ -84,17 +87,18 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
                     String key = prefix + date;
                     statement.setString(1, key);
                     statement.setInt(2, timeout);
+                    boolean previouslyUncertain = discardConnection;
                     discardConnection = true;
                     int result = result(statement);
                     if (result == 0) {
-                        discardConnection = false;
+                        discardConnection = previouslyUncertain;
                         throw RaImportLockException.busy();
                     }
                     if (result != 1) {
                         throw RaImportLockException.unavailable("MariaDB did not confirm the RA import lock.");
                     }
                     held.add(key);
-                    discardConnection = false;
+                    discardConnection = previouslyUncertain;
                 }
             }
         } catch (SQLException exception) {

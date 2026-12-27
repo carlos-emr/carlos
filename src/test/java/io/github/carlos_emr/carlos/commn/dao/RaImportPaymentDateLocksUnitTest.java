@@ -194,4 +194,26 @@ class RaImportPaymentDateLocksUnitTest {
         verify(pool).invalidateConnection(connection);
         verify(connection).abort(any());
     }
+
+    @Test
+    void shouldKeepDiscardConnectionFlag_whenAcquireIsCalledAfterUncertainFailure() throws Exception {
+        var connection = mock(Connection.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var statement = mock(PreparedStatement.class);
+        when(connection.getCatalog()).thenReturn("fake_ra_database");
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+        when(statement.executeQuery()).thenThrow(new java.sql.SQLException("lost lock reply", "08S01"));
+
+        var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+        assertThatThrownBy(() -> locks.acquire(Set.of("20261115")))
+                .isInstanceOf(RaImportLockException.class);
+        // A second acquire attempt must fail closed without clearing discardConnection.
+        assertThatThrownBy(() -> locks.acquire(Set.of("20261116")))
+                .isInstanceOf(RaImportLockException.class)
+                .hasMessageContaining("already uncertain");
+
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(pool).invalidateConnection(connection);
+    }
 }

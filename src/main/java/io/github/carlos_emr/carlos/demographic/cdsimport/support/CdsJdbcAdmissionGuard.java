@@ -345,7 +345,14 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         || name.equals("setAutoCommit") && Boolean.TRUE.equals(args[0])) {
                     boolean restore = implicit && !closing && !name.equals("setAutoCommit");
                     reset();
-                    if (restore) raw.setAutoCommit(true);
+                    if (restore) {
+                        try {
+                            raw.setAutoCommit(true);
+                        } catch (SQLException | RuntimeException | Error restoreFailure) {
+                            discardSession(restoreFailure, false);
+                            throw restoreFailure;
+                        }
+                    }
                 }
                 return result;
             } catch (Throwable failure) {
@@ -356,7 +363,16 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         if (failure != cleanup) failure.addSuppressed(cleanup);
                     }
                 }
-                if (closing) reset();
+                if (closing) {
+                    reset();
+                } else if (fullBoundary) {
+                    if (implicit) {
+                        discardSession(failure, false);
+                    } else {
+                        gateHeld = false;
+                        readLeaseOnly = false;
+                    }
+                }
                 throw failure;
             }
         }
@@ -670,7 +686,13 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
     }
 
     private void abortImplicit(Throwable failure) {
-        if (!implicit) return;
+        if (!implicit) {
+            if (isServerTransactionRollback(failure)) {
+                gateHeld = false;
+                readLeaseOnly = false;
+            }
+            return;
+        }
         try {
             raw.rollback();
             restoreImportSession(false);
@@ -682,6 +704,19 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         } finally {
             reset();
         }
+    }
+
+    private static boolean isServerTransactionRollback(Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof java.sql.SQLTransactionRollbackException) return true;
+            if (current instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                if (sql.getErrorCode() == 1213 || (state != null && state.startsWith("40"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void discardSession(Throwable failure, boolean closing) {
