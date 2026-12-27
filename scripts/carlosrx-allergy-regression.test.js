@@ -70,3 +70,27 @@ test('the injected reaction form and its return links carry the window of the sa
         }
     }
 });
+
+test('later allergy choices supersede delayed forms and searches without suppressing writes', () => {
+    const page = read('jsp/carlosrx/ShowAllergies2.jsp');
+    const requests = [], rendered = [];
+    const state = {
+        $: {ajax: options => requests.push(options)},
+        renderSearchResults(data) { rendered.push(data); return true; },
+        reportAllergyRequestFailure() { rendered.push('failure'); },
+        location: {reload() { rendered.push('reload'); }}
+    };
+    require('node:vm').runInNewContext(page.slice(page.indexOf('const latestAllergyRead'), page.indexOf('function reportAllergyRequestFailure('))
+        .replace(/<%--[\s\S]*?--%>/g, ''), state);
+    for (const target of ['#searchResultsContainer', '#addAllergyDialogue']) {
+        for (const value of ['old', 'older', 'latest']) state.sendSearchRequest('/lookup', value, target);
+        requests[2].success('latest');
+        requests[1].error({status: 500});
+        requests[0].success('old');
+        requests.length = 0;
+    }
+    state.sendSearchRequest('/deleteAllergy2', 'one', '.Step1Text');
+    state.sendSearchRequest('/deleteAllergy2', 'two', '.Step1Text');
+    requests[0].success('updated');
+    assert.deepEqual(rendered, ['latest', 'latest', 'updated', 'reload']);
+});

@@ -321,18 +321,25 @@
                 $("#searchResultsContainer").html("");
             }
 
-            //--> AJAX the data to the server.
+            // Search and reaction forms can arrive out of order. Never suppress
+            // the outcome of an allergy status write.
+            const latestAllergyRead = new Map();
             function sendSearchRequest(path, param, target) {
                 if (param === undefined || param === null) {
                     return;
                 }
+                const read = target === '#addAllergyDialogue' || target === '#searchResultsContainer';
+                const ticket = {};
+                if (read) latestAllergyRead.set(target, ticket);
+                if (target === '#addAllergyDialogue') latestAllergyRead.delete('#searchResultsContainer');
+                const current = () => !read || latestAllergyRead.get(target) === ticket;
                 $.ajax({
                     url: path,
                     type: 'POST',
                     data: param,
                     dataType: 'html',
                     success: function (data) {
-                        if (!renderSearchResults(data, target, path)) {
+                        if (!current() || !renderSearchResults(data, target, path)) {
                             return;
                         }
                         if (path.indexOf("deleteAllergy") >= 0) location.reload();
@@ -340,7 +347,7 @@
                     <%-- A refused request (#3355: a 403 from CSRFGuard) used to leave the spinner
                          turning with nothing said. Say which step failed instead. --%>
                     error: function (xhr) {
-                        reportAllergyRequestFailure(path, xhr ? xhr.status : 0);
+                        if (current()) reportAllergyRequestFailure(path, xhr ? xhr.status : 0);
                     }
                 });
             }

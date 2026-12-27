@@ -236,8 +236,16 @@ public final class RxAddAllergy2Action extends ActionSupport {
         allergy.setOnsetOfReaction(onSetOfReaction);
         allergy.setLifeStage(lifeStage);
 
-        boolean sameFreeTextAllergen = original != null && typeCode == 0 && Integer.valueOf(0).equals(original.getTypeCode())
-                && java.util.Objects.equals(name, original.getDescription());
+        boolean sameAllergen = original != null && Integer.valueOf(typeCode).equals(original.getTypeCode())
+                && java.util.Objects.equals(name, original.getDescription())
+                && (typeCode == 0 || java.util.Objects.equals(StringUtils.trimToNull(id),
+                        StringUtils.trimToNull(original.getDrugrefId())))
+                && (typeCode != AllergyAtcClass.TYPE_CODE || java.util.Objects.equals(allergy.getAtc(), original.getAtc()));
+        if (sameAllergen) {
+            // CDS distinguishes allergy from adverse reaction separately from the symptom description.
+            allergy.setReactionType(original.getReactionType());
+        }
+        boolean sameFreeTextAllergen = sameAllergen && typeCode == 0;
         if (sameFreeTextAllergen) {
             // CDS can identify an allergen without a DrugRef catalogue entry.
             allergy.setRegionalIdentifier(StringUtils.trimToNull(original.getRegionalIdentifier()));

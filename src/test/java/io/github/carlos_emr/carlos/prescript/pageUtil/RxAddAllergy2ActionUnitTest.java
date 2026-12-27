@@ -370,6 +370,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRetainClassification_whenEditingAnImportedReaction(String submitted, boolean expected) throws Exception {
         Allergy imported = new Allergy();
         imported.setTypeCode(0);
+        imported.setReactionType("AR");
         imported.setDescription("Latex");
         imported.setRegionalIdentifier("12345678");
         imported.setNonDrug(true);
@@ -387,8 +388,32 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
         assertThat(replacement.getValue().getReaction()).isEqualTo("Hives");
+        assertThat(replacement.getValue().getReactionType()).isEqualTo("AR");
         assertThat(replacement.getValue().isNonDrug()).isEqualTo(expected);
         assertThat(replacement.getValue().getRegionalIdentifier()).isEqualTo("12345678");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"J01C, AL", "J01E,"})
+    void shouldRetainReactionType_onlyForSameAtcClass(String atc, String expected) throws Exception {
+        Allergy original = new Allergy();
+        original.setTypeCode(8);
+        original.setAtc("J01C");
+        original.setDescription("Antibiotics");
+        original.setReactionType("AL");
+        when(mockRxPatient.getAllergy(42)).thenReturn(original);
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("type", "8");
+        mockRequest.setParameter("ID", "");
+        mockRequest.setParameter("atc", atc);
+        mockRequest.setParameter("name", "Antibiotics");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getReactionType()).isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -397,6 +422,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldKeepReplacementsIndependent_whenTheNameOrTypeChanges(int priorType, String priorName) throws Exception {
         Allergy original = new Allergy();
         original.setTypeCode(priorType);
+        original.setReactionType("AL");
         original.setDescription(priorName);
         original.setRegionalIdentifier("12345678");
         original.setNonDrug(null);
@@ -412,6 +438,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
         assertThat(replacement.getValue().isNonDrug()).isFalse();
         assertThat(replacement.getValue().getRegionalIdentifier()).isEmpty();
+        assertThat(replacement.getValue().getReactionType()).isNullOrEmpty();
     }
 
     @ParameterizedTest(name = "type {0}")
