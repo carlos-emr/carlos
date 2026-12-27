@@ -112,23 +112,7 @@
             }
         </style>
 
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/niftyCorners.css"/>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/niftyPrint.css" media="print"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/nifty.js"></script>
         <script type="text/javascript">
-            window.onload = function () {
-                if (!NiftyCheck())
-                    return;
-
-//Rounded("div.news","all","transparent","#FFF","small border #999");
-                Rounded("div.headPrevention", "all", "#CCF", "#efeadc", "small border blue");
-                Rounded("div.preventionProcedure", "all", "transparent", "#F0F0E7", "small border #999");
-
-                Rounded("div.leftBox", "top", "transparent", "#CCCCFF", "small border #ccccff");
-                Rounded("div.leftBox", "bottom", "transparent", "#EEEEFF", "small border #ccccff");
-
-            }
-
             function display(elements) {
 
                 for (var idx = 0; idx < elements.length; ++idx)

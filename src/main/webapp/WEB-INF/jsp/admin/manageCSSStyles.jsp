@@ -63,7 +63,7 @@
     <title><fmt:message key="admin.admin.manageCodeStyles"/></title>
     <meta charset="UTF-8">
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/picker.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-colour-picker.js"></script>
     <script type="text/javascript">
 
         function getEl(id) {
@@ -95,6 +95,37 @@
         var color = "";
         var bgcolor = "";
 
+        function normalizeSwatchHex(value, fallback) {
+            if (typeof CarlosColourPicker !== "undefined" && CarlosColourPicker.normalizeHex) {
+                return CarlosColourPicker.normalizeHex(value) || fallback;
+            }
+            var match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(value || "").trim());
+            if (!match) return fallback;
+            var hex = match[1].toLowerCase();
+            if (hex.length === 3) {
+                hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+            }
+            return "#" + hex;
+        }
+
+        function syncColourSwatches() {
+            var colorSwatch = getEl("colorSwatch");
+            if (colorSwatch) {
+                colorSwatch.value = normalizeSwatchHex(getEl("color").value, "#000000");
+            }
+            var bgSwatch = getEl("backgroundColorSwatch");
+            if (bgSwatch) {
+                bgSwatch.value = normalizeSwatchHex(getEl("background-color").value, "#ffffff");
+            }
+        }
+
+        function pickColour(fieldId, hex) {
+            var field = getEl(fieldId);
+            if (!field) return;
+            field.value = String(hex || "").toUpperCase();
+            checkColours();
+        }
+
         function checkColours() {
             if (color != getEl("color").value) {
                 addStyle("color", getEl("color"));
@@ -105,6 +136,8 @@
                 addStyle("background-color", getEl("background-color"));
                 bgcolor = getEl("background-color").value;
             }
+
+            syncColourSwatches();
         }
 
         function edit() {
@@ -130,13 +163,14 @@
             });
             color = getEl("color").value;
             bgcolor = getEl("background-color").value;
+            syncColourSwatches();
             getEl("styleText").value = declarations;
             getEl("example").style.cssText = declarations;
             getEl("styleName").value = option.text;
         }
 
         function checkfields() {
-            checkColours(); // The popup picker can change values without firing onchange.
+            checkColours();
             var msg = "";
 
             if (getEl("styleText").value.length == 0) {
@@ -189,13 +223,13 @@
             getEl("example").style.cssText = "";
             color = "";
             bgcolor = "";
+            syncColourSwatches();
         }
 
         function init() {
             reinit();
             color = getEl("color").value;
             bgcolor = getEl("background-color").value;
-            setInterval("checkColours()", 5000);
         }
 
     </script>
@@ -304,19 +338,18 @@
                 </select>
                 <br/>
 
-                <fmt:message key="admin.manageCodeStyles.TextColour"/><br>
-                <a href="javascript:TCP.popup(document.forms[0].elements['color']);"><img width="15" height="13"
-                                                                                          border="0"
-                                                                                          src="<%= request.getContextPath() %>/images/sel.gif"></a>
-                <input id="color" type="text" size="7" onchange="checkColours();"/>
+                <label for="color"><fmt:message key="admin.manageCodeStyles.TextColour"/></label><br>
+                <input id="colorSwatch" type="color" value="#000000"
+                       aria-label="<fmt:message key="admin.manageCodeStyles.TextColour"/>"
+                       oninput="pickColour('color', this.value);" onchange="pickColour('color', this.value);"/>
+                <input id="color" type="text" size="7" oninput="checkColours();" onchange="checkColours();"/>
                 <br>
 
-                <fmt:message key="admin.manageCodeStyles.BackgroundColour"/><br>
-                <a href="javascript:TCP.popup(document.forms[0].elements['background-color'])"><img width="15"
-                                                                                                    height="13"
-                                                                                                    border="0"
-                                                                                                    src="<%= request.getContextPath() %>/images/sel.gif"></a>
-                <input id="background-color" type="text" size="7" onchange="checkColours();"/>
+                <label for="background-color"><fmt:message key="admin.manageCodeStyles.BackgroundColour"/></label><br>
+                <input id="backgroundColorSwatch" type="color" value="#ffffff"
+                       aria-label="<fmt:message key="admin.manageCodeStyles.BackgroundColour"/>"
+                       oninput="pickColour('background-color', this.value);" onchange="pickColour('background-color', this.value);"/>
+                <input id="background-color" type="text" size="7" oninput="checkColours();" onchange="checkColours();"/>
                 <br>
 
 

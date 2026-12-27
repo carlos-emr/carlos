@@ -67,3 +67,24 @@ test('clearing a picker explicitly removes only its declaration', () => {
   context.checkColours();
   assert.equal(nodes.styleText.value, 'background-color:#ffffff;');
 });
+
+test('native colour swatches sync with text inputs and replace Tigra picker.js', () => {
+  assert.doesNotMatch(jsp, /\/picker\.js|TCP\.popup/);
+  assert.match(jsp, /id="colorSwatch"\s+type="color"/);
+  assert.match(jsp, /id="backgroundColorSwatch"\s+type="color"/);
+  const {nodes, context} = setup();
+  nodes.colorSwatch = {value:'#000000'};
+  nodes.backgroundColorSwatch = {value:'#ffffff'};
+  context.pickColour('color', '#1248ab');
+  assert.equal(nodes.color.value, '#1248AB');
+  assert.equal(nodes.styleText.value, 'color:#1248AB;');
+  assert.equal(nodes.colorSwatch.value, '#1248ab');
+  nodes.style.selectedIndex = 1;
+  context.edit();
+  assert.equal(nodes.colorSwatch.value, '#123456');
+  assert.equal(nodes.backgroundColorSwatch.value, '#ffffff');
+  context.reinit();
+  assert.equal(nodes.color.value, '');
+  assert.equal(nodes.colorSwatch.value, '#000000');
+  assert.equal(nodes.backgroundColorSwatch.value, '#ffffff');
+});

@@ -866,7 +866,8 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="preventionProcedure" <%=hider%>
                          onclick="javascript:popup(465,635,'<%= request.getContextPath() %>/prevention/ViewAddPreventionData?id=<%=SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(String.valueOf(hdata.get("id"))))%>&amp;demographic_no=<%= SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(demographic_no)) %>','addPreventionData')">
                         <p <%=r(hdata.get("refused"))%>
-                                data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]">
+                                data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>"
+                                data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
                             <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
@@ -957,8 +958,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     %>
                     <div class="preventionProcedure" <%=hider%>
                          onclick="javascript:popup(465,635,'','addPreventionData')">
-                        <p <%=""/*r(hdata.get("refused"))*/%>
-                                data-boxover="fade=[on] header=[<%=""/*hdata.get("age")*/%> -- Date:<%=""/*hdata.get("prevention_date")*/%>] body=[<%=""/*com*/%>]"><carlos:encode value='<%= pres.getBrandName() %>' context="html"/>
+                        <p><carlos:encode value='<%= pres.getBrandName() %>' context="html"/>
                             <br/>
                             Date: <carlos:encode value='<%= String.valueOf(pres.getRxDate()) %>' context="html"/>
                                 <%-- if (comb) {%>
@@ -1237,7 +1237,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     </script>
 
 
-    <script src="<%=request.getContextPath()%>/share/javascript/boxover.js"></script>
+    <script src="<%=request.getContextPath()%>/share/javascript/carlos-tooltip.js"></script>
 </body>
 </html>
 <%!

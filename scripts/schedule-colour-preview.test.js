@@ -2,20 +2,21 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const picker = require('../src/main/webapp/share/javascript/carlos-colour-picker.js');
 
 test('the preview accepts saved and palette colours and ignores non-colours', () => {
-    const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/picker.js'), 'utf8');
-    const sample = { backgroundColor: '' };
-    const picker = { sample, doc: {} };
-    vm.runInNewContext(script.slice(script.indexOf('function TCPaint'), script.indexOf('function TCGenerateSafe')), picker);
-    picker.TCPaint('#ff00cc', true);
-    assert.equal(sample.backgroundColor, '#FF00CC');
-    picker.TCPaint('0dC');
-    assert.equal(sample.backgroundColor, '#0DC');
-    picker.TCPaint('##abcdef', true);
-    assert.equal(sample.backgroundColor, '#0DC');
+    const sample = { style: { backgroundColor: '' } };
+    assert.equal(picker.applyPreview(sample, '#ff00cc'), true);
+    assert.equal(sample.style.backgroundColor, '#FF00CC');
+    assert.equal(picker.applyPreview(sample, '0dC'), true);
+    assert.equal(sample.style.backgroundColor, '#0DC');
+    assert.equal(picker.applyPreview(sample, '##abcdef'), false);
+    assert.equal(sample.style.backgroundColor, '#0DC');
+    assert.equal(picker.applyPreview(sample, 'ivory'), true);
+    assert.equal(sample.style.backgroundColor, 'ivory');
+    assert.equal(picker.applyPreview(sample, 'red; background:url(x)'), false);
+    assert.equal(sample.style.backgroundColor, 'ivory');
+    assert.equal(picker.normalizeHex('#0dC'), '#00ddcc');
+    assert.equal(picker.normalizeHex('##abcdef'), null);
 });

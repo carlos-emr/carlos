@@ -1479,7 +1479,6 @@
 
         var limit = containerDiv + "threshold";
         var editElem = "showEditNote";
-        var pgHeight = pageHeight();
 
         var coords = null;
         if (document.getElementById("measurements_div") == null) {
@@ -4711,7 +4710,6 @@ function updateCPPNote() {
             document.getElementById("encMainDiv").insertAdjacentHTML('beforeend', div);
             $(safeSigId).parentNode.insertBefore(input, $(safeSigId));
             $(safeSigId).addClassName("sig");
-            <%--Rounded("div#"+id,"all","transparent","#CCCCCC","big border #000000");--%>
             $(caseNote).focus();
             adjustCaseNote();
             if (reason.length > 0)
@@ -5390,8 +5388,10 @@ function autoSave() {
         else
             $("printopAll").checked = true;
 
-        $("printOps").style.right = (pageWidth() - Event.pointerX(e)) + "px";
-        $("printOps").style.bottom = (pageHeight() - Event.pointerY(e)) + "px";
+        var viewportWidth = window.innerWidth || (document.documentElement ? document.documentElement.clientWidth : 0);
+        var viewportHeight = window.innerHeight || (document.documentElement ? document.documentElement.clientHeight : 0);
+        $("printOps").style.right = (viewportWidth - Event.pointerX(e)) + "px";
+        $("printOps").style.bottom = (viewportHeight - Event.pointerY(e)) + "px";
         $("printOps").style.display = "block";
         return false;
     }
