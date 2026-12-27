@@ -86,7 +86,11 @@ public final class CarlosRxAllergyWrite {
 
     /** An inconsistent NKDA must not appear as reassurance on the profile or printout. */
     public static Allergy[] summary(LoggedInInfo caller, int owner, Allergy[] visible) {
-        Allergy[] active = forReview(caller, owner, visible);
+        return summary(forReview(caller, owner, visible));
+    }
+
+    /** Filter only the displayed summary. Amendment forms need the complete review list. */
+    public static Allergy[] summary(Allergy[] active) {
         if (!CarlosRxAllergyStatus.from(active).hasDrugAllergy()) return active;
         return Arrays.stream(active).filter(entry -> !CarlosRxAllergyStatus.isNkda(entry)).toArray(Allergy[]::new);
     }

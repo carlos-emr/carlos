@@ -69,7 +69,7 @@
     }
 
     Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.summary(
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
                     LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
                     RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());

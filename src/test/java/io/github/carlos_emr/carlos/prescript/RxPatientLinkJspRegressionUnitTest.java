@@ -326,7 +326,10 @@ class RxPatientLinkJspRegressionUnitTest {
     @DisplayName("should encode stored allergy and favourite text for each sidebar output context")
     void shouldEncodeStoredText_whenRenderingSidebar() throws IOException {
         String fragment = read("rx/activeAllergies.jspf");
-        assertThat(fragment).contains("<carlos:encode value='<%= entry.getDescription() %>' context=\"html\"/>",
+        assertThat(read("rx/AddReaction2.jsp")).contains("Allergy[] reviewEntries = allergies;",
+                "CarlosRxAllergyStatus.from(reviewEntries)", "java.util.Arrays.stream(allergies)");
+        assertThat(fragment).contains("CarlosRxAllergyWrite.summary(allergies)", "for (Allergy entry : sidebarAllergies)",
+                "<carlos:encode value='<%= entry.getDescription() %>' context=\"html\"/>",
                 "<carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context=\"html\"/>",
                 "<carlos:encode value='<%= entry.getReaction()", "entry.getReaction() %>' context=\"html\"/>",
                 "None recorded", "AllergyAlerts.isNoKnownDrugAllergies(entry)");
@@ -334,7 +337,7 @@ class RxPatientLinkJspRegressionUnitTest {
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             String jsp = read(name);
             assertThat(jsp).as(name).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-            assertThat(jsp).contains("CarlosRxAllergyWrite.summary(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
+            assertThat(jsp).contains("CarlosRxAllergyWrite.forReview(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
             String[] favoriteText = name.equals("rx/SideLinksEditFavorites2.jsp")
                     ? new String[] {"favorite.name() != null && favorite.name().length() > 13 ? favorite.name().substring(0, 10) + \"...\" : favorite.name()"}
                     : new String[] {"favorites[j].getFavoriteName()", "favorites[j].getFavoriteName().substring(0, 10) + \"...\""};

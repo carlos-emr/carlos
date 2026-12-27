@@ -1,10 +1,11 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later --%>
 <%@ page import="io.github.carlos_emr.carlos.medication.AllergyAlerts" %>
 <%-- Included only inside the patient-specific allergy read check. --%>
-<% if (allergies.length == 0) { %>
+<% Allergy[] sidebarAllergies = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.summary(allergies);
+   if (sidebarAllergies.length == 0) { %>
     <p class="PropSheetMenuItemLevel1">None recorded</p>
 <% } %>
-<% for (Allergy entry : allergies) { %>
+<% for (Allergy entry : sidebarAllergies) { %>
     <p class="PropSheetMenuItemLevel1" style="overflow-wrap:anywhere;white-space:normal">
         <strong style="display:block"><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>
         <% if (!AllergyAlerts.isNoKnownDrugAllergies(entry)) { %>
