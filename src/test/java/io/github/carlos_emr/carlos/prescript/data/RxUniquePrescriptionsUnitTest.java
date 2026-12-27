@@ -253,6 +253,10 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         addChange(changes, "past medication", d -> d.setPastMed(true));
         addChange(changes, "long term", d -> d.setLongTerm(true));
         addChange(changes, "additional instructions", d -> d.setSpecialInstruction("Take with food"));
+        addChange(changes, "pharmacy note containing then", d -> {
+            d.setSpecialInstruction("Order then notify patient");
+            d.setSpecial("Synthetic X\n1 tab daily\nOrder then notify patient");
+        });
         // Parsed instructions: the structured fields above carry the regimen, not the wording.
         addChange(changes, "reworded parsed instructions", d -> d.setSpecial("Synthetic X\n1 tab daily x 90 days\nQty:90 Repeats:1"));
         return changes.stream();
@@ -299,6 +303,14 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug renewal = freeText(2, "Synthetic X\nApply thinly to rash twice daily\nMitte:2 tube Repeats:3");
         Drug other = freeText(3, "Synthetic X\nApply thickly to scalp at night\nQty:1 tube Repeats:0");
         assertThat(uniqueIds(first, renewal, other)).containsExactly(3, 2);
+    }
+
+    @Test
+    void shouldMergeBlankDirectionsWithDispensingDetailsAlone_whenNoFrequencyWasParsed() {
+        Drug first = freeText(1, null);
+        Drug renewal = freeText(2, "Qty:30\n\nMitte:30");
+        renewal.setCustomInstructions(false);
+        assertThat(UniqueMedicationList.select(List.of(first, renewal))).containsExactly(renewal);
     }
 
     private Drug freeText(int id, String special) {
@@ -435,6 +447,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     void shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen() {
         Drug imported = drug(1, "Synthetic liquid");
         imported.setCdsCurrentness("CURRENT");
+        imported.setCustomName(null);
         imported.setCdsDoseText("2.5");
         imported.setUnit("mL");
         imported.setDosage("10 mg/mL");
@@ -447,6 +460,22 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         String fallback = "Synthetic liquid 10 mg/mL Dose: 2.5 mL oral OD PRN";
         assertThat(UniqueMedicationList.displayText(imported)).isEqualTo(fallback);
         assertThat(UniqueMedicationList.currentImportLines(List.of(imported))).containsExactly(fallback);
+    }
+
+    @Test
+    void shouldShowOnlyAValidDose_whenCatalogueUnitMatchesTheForm() {
+        Drug spray = drug(1, "Synthetic spray");
+        spray.setCustomName(null);
+        spray.setSpecial(null);
+        spray.setUnit("actuation");
+        spray.setDrugForm("ACTUATION");
+        spray.setTakeMin(2);
+        spray.setTakeMax(-1);
+        assertThat(UniqueMedicationList.displayText(spray)).contains("Dose: min 2 actuation");
+        spray.setTakeMax(1);
+        assertThat(UniqueMedicationList.displayText(spray)).doesNotContain("Dose:");
+        spray.setTakeMax(Float.POSITIVE_INFINITY);
+        assertThat(UniqueMedicationList.displayText(spray)).doesNotContain("Dose:");
     }
 
     @ParameterizedTest
@@ -507,6 +536,8 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
         home.setEndDate(daysFromToday(-5));
         assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+        home.setRxStatus(null);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(home))).isEmpty();
         home.setRxStatus("Suspended");
         assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
     }
@@ -543,6 +574,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
         planned.setStartDateUnknown(true);
         assertThat(unique(planned)[0].isCurrent()).isTrue();
+        assertThat(UniqueMedicationList.isActive(planned)).isTrue();
         planned.setStartDateUnknown(false);
         planned.setRxDate(daysFromToday(0));
         assertThat(unique(planned)[0].isCurrent()).isTrue();
@@ -657,6 +689,30 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         first.setGcnSeqNo(null);
         second.setGcnSeqNo(null);
         assertThat(uniqueIds(first, second)).containsExactly(2, 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Synthetic generic,", ", 12345678"})
+    void shouldUseTheSameProductIdentityForChartAndImport_whenNamesAreIncomplete(String generic, String identifier) {
+        Drug first = drug(1, null);
+        Drug renewal = drug(2, null);
+        for (Drug row : List.of(first, renewal)) {
+            row.setGenericName(generic);
+            row.setRegionalIdentifier(identifier);
+            row.setSpecial("Apply once daily");
+        }
+        assertThat(UniqueMedicationList.select(List.of(first, renewal))).containsExactly(renewal);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(first, renewal))).containsExactly("Apply once daily");
+    }
+
+    @Test
+    void shouldKeepUnidentifiedRowsInHistory_butSkipEmptyImportLines() {
+        Drug empty = new Drug();
+        empty.setId(1);
+        empty.setRxDate(daysFromToday(-1));
+        empty.setEndDate(daysFromToday(1));
+        assertThat(UniqueMedicationList.select(java.util.Arrays.asList(null, empty))).containsExactly(empty);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(empty))).isEmpty();
     }
 
     @Test
