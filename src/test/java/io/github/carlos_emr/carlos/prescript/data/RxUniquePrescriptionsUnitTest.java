@@ -353,6 +353,26 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPlotOneDateWithoutClaimingADuration_whenAsNeededPrescriptionHasOnlyAQuantity() {
+        Drug row = drug(1, "As needed");
+        row.setPrn(true);
+        var prescription = new RxPrescriptionData.Prescription(1, "prescriber", 1001);
+        prescription.setPrn(true);
+        prescription.setRxDate(row.getRxDate());
+        prescription.setQuantity("30");
+        prescription.setDuration(null);
+        prescription.calcEndDate();
+        row.setEndDate(prescription.getEndDate());
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(row));
+        createAndRegisterMock(PartialDateDao.class);
+
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(course.first()).isEqualTo(TODAY.minusDays(60));
+        assertThat(course.last()).isEqualTo(course.first());
+    }
+
+    @Test
     void shouldOnlyPlotKnownDatesAndNeverExtendAnUnknownCourseToToday() {
         Drug start = drug(1, "Open duration");
         start.setEndDate(null);
@@ -364,9 +384,9 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug uncertain = drug(4, "Year only");
         uncertain.setRxDate(null);
         uncertain.setEndDate(null);
-        Drug singleDay = drug(5, "One day");
-        singleDay.setEndDate(singleDay.getRxDate());
-        singleDay.setRegionalIdentifier("#1");
+        Drug singleDate = drug(5, "One date");
+        singleDate.setEndDate(singleDate.getRxDate());
+        singleDate.setRegionalIdentifier("#1");
         Drug sentinel = drug(6, "Missing date");
         sentinel.setRxDate(Date.valueOf("0001-01-01"));
         sentinel.setWrittenDate(null);
@@ -384,7 +404,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                 new PartialDate(PartialDate.DRUGS, 4, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY),
                 new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY),
                 new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, null)));
-        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDay, sentinel, stopped, onlyEnd));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDate, sentinel, stopped, onlyEnd));
 
         var timeline = MedicationTimeline.load(1001, null);
 
@@ -396,7 +416,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         var issued = timeline.products().get("#3").getFirst();
         assertThat(issued.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
         assertThat(issued.first()).isEqualTo(TODAY.minusDays(55));
-        assertThat(timeline.products().get("##1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DAY);
+        assertThat(timeline.products().get("##1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
         assertThat(timeline.products().values()).allSatisfy(courses -> assertThat(courses)
                 .allSatisfy(course -> assertThat(course.first()).isEqualTo(course.last())));
         assertThat(timeline.omissions()).extracting(MedicationTimeline.Omission::name)

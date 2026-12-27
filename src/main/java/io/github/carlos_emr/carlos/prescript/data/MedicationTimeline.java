@@ -26,7 +26,7 @@ import java.util.Set;
 /** The product picker, graph and explanation of missing courses share this patient-scoped selection. */
 public record MedicationTimeline(Map<String, List<Course>> products, Set<String> selected,
                                  List<Omission> omissions, int notes) {
-    public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DAY }
+    public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DATE }
     public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR, NULLIFIED, PRESCRIBING_ERROR, SUPERSEDED }
     public record Omission(String name, Reason reason) {}
     public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
@@ -81,7 +81,9 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
                     omissions.add(new Omission(name, Reason.REVERSED_DATES));
                     continue;
                 }
-                kind = start.equals(end) ? Kind.SINGLE_DAY : Kind.INTERVAL;
+                // An unspecified duration (including PRN) can store the start as the end.
+                // One distinct date does not establish a one-day course.
+                kind = start.equals(end) ? Kind.SINGLE_DATE : Kind.INTERVAL;
             } else if (start != null) {
                 kind = Kind.START;
                 end = start;
