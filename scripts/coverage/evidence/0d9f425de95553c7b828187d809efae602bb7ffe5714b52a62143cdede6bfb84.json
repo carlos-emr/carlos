@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "996eb0e4a7bb6cfec2c5a359234fd1fbe078d903",
+  "comparisonSha256": "430683dea7aaad56c6f12f23829eb399e32481de7f97710d940b448652f46341",
+  "baselineCommit": "18bae9da47270da78e7c7f70017558d3f5f201bf",
+  "baselineSourceTree": "996eb0e4a7bb6cfec2c5a359234fd1fbe078d903",
+  "baselineReportSha256": "32021d5a5f06ee9f90ddb60243a3451857d0022dc763f5a10f67afb0c1de108b",
+  "baselineLane": "JDK 25 prescription PDF servlet tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 852,
+      "lines": 91.4319248826291,
+      "instructions": 91.74311926605505,
+      "branches": 77.18120805369128,
+      "sourceBlob": "871752d0e65d2a724e658f4eafebf6f84b5cde2d"
+    }
+  }
+}
