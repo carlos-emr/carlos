@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralDetail2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 52,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "18a4b2287aa2959d7e14cae96374e48a72665455"
+    "executableLines": 77,
+    "lines": 71.42857142857143,
+    "instructions": 78.93333333333334,
+    "branches": 74.19354838709677,
+    "sourceBlob": "2322962003d64d4a4ecef475ee5ed5d4a134b14e"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
 }
