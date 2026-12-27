@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyStatus.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 22,
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4aa3e63a507f4310bfc2e3fe280e709977dec00d"
+    "sourceBlob": "519a2195cfc6e9d98837591b8a1d6283e5a03317"
   },
-  "evidenceSha256": "30941befe4ea9e17e423510396f339bb06c2c609d4955e7a4e6efc34ab6ea8e9"
+  "evidenceSha256": "c9ee93142bf40c029681462887997157613412c4d939b155f9ca1363a79928f2"
 }

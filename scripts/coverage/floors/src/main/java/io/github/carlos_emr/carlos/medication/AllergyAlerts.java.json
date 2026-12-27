@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/medication/AllergyAlerts.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 12,
+    "executableLines": 14,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7931e4a692bfab5a135999935ffe834816337feb"
+    "sourceBlob": "88d0ecb72b779ccba6f53899cb8ec246b607d0fb"
   },
-  "evidenceSha256": "d2af05f75472f258026506992c24289bc9ccc61f5f44017f6cca7f7be6af6948"
+  "evidenceSha256": "c9ee93142bf40c029681462887997157613412c4d939b155f9ca1363a79928f2"
 }
