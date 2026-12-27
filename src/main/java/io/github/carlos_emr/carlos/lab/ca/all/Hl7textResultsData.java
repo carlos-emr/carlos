@@ -713,7 +713,7 @@ public class Hl7textResultsData {
      * reports under lock, including a legacy unlink that left readings on this chart. */
     private static void retainOlisPatient(int selected, java.util.Map<Integer, OlisNormalizedReport> reports,
                                           Set<Integer> confirmed, Set<Integer> issuerOnly) {
-        if (reports.size() < 2 || confirmed.containsAll(reports.keySet())) return;
+        if (reports.size() < 2) return;
         var routes = SpringUtils.getBean(PatientLabRoutingDao.class).findRoutesByLabNos(reports.keySet());
         var patients = new HashMap<Integer, Integer>();
         for (PatientLabRouting route : routes) {
@@ -726,14 +726,20 @@ public class Hl7textResultsData {
         int patient = patients.getOrDefault(selected, PatientLabRoutingDao.UNMATCHED);
         Set<Integer> charts = patient > 0 ? chartsOfPatient(patient) : Set.of();
         var source = reports.get(selected);
+        var cards = new OlisOrderEvidence.CardHistory(chart -> OlisPatientResolver.conflictsWithCardHistory(
+                chart, SpringUtils.getBean(DemographicDao.class),
+                new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class))));
         reports.entrySet().removeIf(entry -> {
-            if (entry.getKey() == selected || confirmed.contains(entry.getKey())) return false;
+            if (entry.getKey() == selected) return false;
             int other = patients.getOrDefault(entry.getKey(), PatientLabRoutingDao.UNMATCHED);
             if (patient < 0 || other < 0 || source == null) return true;
             var candidate = entry.getValue().patient();
-            boolean samePatient = patient > 0 && other > 0 ? charts.contains(other)
-                    : OlisPatientIdentity.sameReportedPatient(source.patient(), candidate);
-            if (samePatient) return false;
+            boolean samePatient = confirmed.contains(entry.getKey()) || (patient > 0 && other > 0
+                    ? charts.contains(other) : OlisPatientIdentity.sameReportedPatient(source.patient(), candidate));
+            if (samePatient) {
+                if (cards.conflicts(patient, source.patient(), other, candidate)) issuerOnly.add(entry.getKey());
+                return false;
+            }
             if (!OlisPatientIdentity.suppliesCardIssuer(source.patient(), candidate)) return true;
             issuerOnly.add(entry.getKey());
             return false;
@@ -976,12 +982,6 @@ public class Hl7textResultsData {
             retainOlisPatient(Integer.parseInt(lab_no), olisVersions,
                     scope == OlisPatientScope.FILING ? eligibleOlis : Set.of(), issuerOnly);
             checkOtherOlisIssuers(order, candidates, olisVersions, issuerOnly);
-            OlisOrderEvidence.checkChartIssuers(order, olisVersions, issuerOnly,
-                    () -> routedPatient(Integer.parseInt(lab_no))
-                            .map(chart -> OlisPatientResolver.conflictsWithCardHistory(chart,
-                                    SpringUtils.getBean(DemographicDao.class),
-                                    new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class))))
-                            .orElse(patient -> false));
             List<Integer> matches = order.matchingOrderVersions(olisVersions, issuerOnly).stream()
                     .filter(eligibleOlis::contains).toList();
             ret = OlisNormalizedReport.orderedOlisVersions(matches, id -> parseObservationDate(olisVersions.get(id).issuedTimestamp()))

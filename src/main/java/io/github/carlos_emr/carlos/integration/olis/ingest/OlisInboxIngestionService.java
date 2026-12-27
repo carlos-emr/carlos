@@ -798,13 +798,14 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (candidates.isEmpty()) {
             return List.of();
         }
+        var cards = new OlisOrderEvidence.CardHistory(patientResolver::conflictsWithCardHistory);
         // An undated report is indexed by receipt time. Reopening the very same copy months
         // later must use its original window, without admitting unrelated recycled numbers.
         String versionDate = undatedCopy == null ? obrDate : candidates.values().stream()
                 .filter(info -> {
                     var message = hl7TextMessageDao.find(info.getLabNumber());
                     if (message == null || !undatedCopy.equals(message.getBase64EncodedeMessage())) return false;
-                    var candidate = orderCandidate(incomingDemographicNo, info.getLabNumber(), order);
+                    var candidate = orderCandidate(incomingDemographicNo, info.getLabNumber(), order, cards);
                     return candidate != null && candidate.eligible();
                 })
                 .map(Hl7TextInfo::getObrDate).filter(Objects::nonNull).min(String::compareTo).orElse(obrDate);
@@ -814,7 +815,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             for (var candidate : rows) {
                 if (!LabVersionChain.withinVersionWindow(candidate.getObrDate(), versionDate)) continue;
                 int id = candidate.getLabNumber();
-                var copy = orderCandidate(incomingDemographicNo, id, order);
+                var copy = orderCandidate(incomingDemographicNo, id, order, cards);
                 if (copy == null) continue;
                 patientReports.put(id, copy.report());
                 if (!copy.eligible()) issuerOnly.add(id);
@@ -823,10 +824,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         loadForPatient.accept(candidates.values());
         OlisOrderEvidence.checkIssuers(hl7TextInfoDao, order, accessionNum, fillerOrderNum,
                 candidates.values(), patientReports, loadForPatient);
-        if (incomingDemographicNo != null && incomingDemographicNo > 0) {
-            OlisOrderEvidence.checkChartIssuers(order, patientReports, issuerOnly,
-                    () -> patientResolver.conflictsWithCardHistory(incomingDemographicNo));
-        }
         return order.matchingOrderVersions(patientReports, issuerOnly).stream()
                 .filter(candidates::containsKey).map(candidates::get).toList();
     }
@@ -835,7 +832,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     private record OrderCandidate(OlisNormalizedReport report, boolean eligible) { }
 
     private OrderCandidate orderCandidate(
-            Integer incomingDemo, int labNumber, OlisNormalizedReport incoming) {
+            Integer incomingDemo, int labNumber, OlisNormalizedReport incoming, OlisOrderEvidence.CardHistory cards) {
         Hl7TextMessage stored = hl7TextMessageDao.find(labNumber);
         if (stored == null || !LabType.OLIS_HL7.name().equals(stored.getType())) return null;
         Integer existingDemo = resolveExistingPatient(labNumber);
@@ -853,13 +850,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 return OlisPatientIdentity.suppliesCardIssuer(incoming.patient(), copy.patient())
                         ? new OrderCandidate(copy, false) : null;
             }
-            if (bothFiled) return new OrderCandidate(copy, true);
-            // Before joining a version chain, check the unmatched copy against the other copy's
-            // chart. Duplicate delivery can link every unmatched version and file its measurements.
-            boolean conflict = (incomingDemo != null && incomingDemo > 0
-                    && patientResolver.hasConflictingCard(incomingDemo, copy.patient()))
-                    || (existingDemo != null && existingDemo > 0
-                    && patientResolver.hasConflictingCard(existingDemo, incoming.patient()));
+            boolean conflict = cards.conflicts(incomingDemo, incoming.patient(), existingDemo, copy.patient());
             return new OrderCandidate(copy, !conflict);
         } catch (IllegalArgumentException | OlisParseException unreadable) {
             return null;

@@ -9,35 +9,43 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
 
 /** Collects evidence when an OLIS copy omits the assigning laboratory or health card issuer. */
 public final class OlisOrderEvidence {
     private OlisOrderEvidence() { }
 
-    /**
-     * A chart edit or merge can identify a card after a report was filed. If only one copy
-     * names the issuer, it cannot speak for the other against that chart evidence. Keep the
-     * conflicting copy for disambiguation, never for filing. Read the chart once if needed.
-     */
-    public static void checkChartIssuers(OlisNormalizedReport selected,
-            Map<Integer, OlisNormalizedReport> reports, Set<Integer> issuerOnly,
-            Supplier<Predicate<PatientSnapshot>> cardHistory) {
-        boolean omitted = selected.patient().hinProvince().isEmpty();
-        Predicate<PatientSnapshot> conflicts = null;
-        for (var entry : reports.entrySet()) {
-            var copy = entry.getValue();
-            if (issuerOnly.contains(entry.getKey()) || !selected.placerGroupNumber().equals(copy.placerGroupNumber())
-                    || omitted == copy.patient().hinProvince().isEmpty()) continue;
-            if (conflicts == null) conflicts = cardHistory.get();
-            if (conflicts.test(omitted ? copy.patient() : selected.patient())) issuerOnly.add(entry.getKey());
+    /** Card evidence for one history lookup. A chart can be edited, merged or unlinked between deliveries. */
+    public static final class CardHistory {
+        private final Function<Integer, Predicate<PatientSnapshot>> load;
+        private final Map<Integer, Predicate<PatientSnapshot>> charts = new HashMap<>();
+
+        public CardHistory(Function<Integer, Predicate<PatientSnapshot>> load) {
+            this.load = load;
+        }
+
+        /** Check the chart on either side, including when the selected report is unmatched. */
+        public boolean conflicts(Integer firstChart, PatientSnapshot first, Integer secondChart, PatientSnapshot second) {
+            boolean filedFirst = firstChart != null && firstChart > 0;
+            boolean filedSecond = secondChart != null && secondChart > 0;
+            // An unmatched version can be filed on the other report's chart when a duplicate arrives.
+            if (filedFirst && !filedSecond && rejects(firstChart, second)) return true;
+            if (filedSecond && !filedFirst && rejects(secondChart, first)) return true;
+            // If only one copy names the issuer, it cannot speak for the other against chart evidence.
+            if (first.hinProvince().isEmpty() == second.hinProvince().isEmpty()) return false;
+            PatientSnapshot identified = first.hinProvince().isEmpty() ? second : first;
+            return (filedFirst && rejects(firstChart, identified)) || (filedSecond && rejects(secondChart, identified));
+        }
+
+        private boolean rejects(Integer chart, PatientSnapshot patient) {
+            return charts.computeIfAbsent(chart, load).test(patient);
         }
     }
 

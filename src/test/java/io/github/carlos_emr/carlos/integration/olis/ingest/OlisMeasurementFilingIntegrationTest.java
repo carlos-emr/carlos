@@ -462,6 +462,29 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 () -> assertThat(archived()).isZero());
     }
 
+    @Test
+    void shouldCheckTheFiledChartsIssuer_whenOpeningAnUnmatchedReport() {
+        setCardWithoutIssuer();
+        int unlinked = importWithCardSystem("BC", fromLaboratory("4004",
+                copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")))).labNumber();
+        unlinkReport(unlinked);
+        tx.executeWithoutResult(status -> demographics.getDemographicById(patient).setHcType("ON"));
+        var filed = importWithCardSystem("", fromLaboratory("4004",
+                copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected"))));
+
+        List<String> ids = List.of(String.valueOf(unlinked), filed.labNumber().toString());
+        assertAll(
+                () -> assertThat(charts(unlinked)).containsExactly(0),
+                () -> assertThat(charts(filed.labNumber())).containsExactly(patient),
+                () -> assertThat(filed.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(ids.stream().map(id -> Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).toList())
+                        .as("display histories").isEqualTo(ids),
+                () -> assertThat(ids.stream().map(Hl7textResultsData::getMatchingLabsForPatientMatch).toList())
+                        .as("patient matching histories").isEqualTo(ids),
+                () -> assertThat(ids.stream().map(Hl7textResultsData::getMatchingLabsForReview).toList())
+                        .as("review histories").isEqualTo(ids));
+    }
+
     private void setTwoCardsWithoutIssuers() {
         setCardWithoutIssuer();
         tx.executeWithoutResult(status -> {
