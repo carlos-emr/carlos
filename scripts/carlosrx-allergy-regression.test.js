@@ -75,7 +75,8 @@ test('later allergy choices supersede delayed forms and searches without suppres
     const page = read('jsp/carlosrx/ShowAllergies2.jsp');
     const requests = [], rendered = [];
     const state = {
-        document: {addEventListener(name, listener) { this[name] = listener; }},
+        document: {body: {}, getElementById(id) { return this[id]; },
+            addEventListener(name, listener) { this[name] = listener; }},
         $: Object.assign(() => ({removeClass() {}}), {ajax: options => requests.push(options)}),
         renderSearchResults(data) { rendered.push(data); return true; },
         reportAllergyRequestFailure() { rendered.push('failure'); },
@@ -93,10 +94,23 @@ test('later allergy choices supersede delayed forms and searches without suppres
     state.sendSearchRequest('/lookup', 'stale', '#addAllergyDialogue');
     state.document['rx-allergy-saving']();
     requests.shift().success('stale');
+    state.document.RxAddAllergyForm = {};
+    state.sendSearchRequest('/deleteAllergy2', 'blocked', '.Step1Text');
+    assert.equal(requests.length, 0);
+    delete state.document.RxAddAllergyForm;
+    state.sendSearchRequest('/lookup', 'stale', '#addAllergyDialogue');
     state.sendSearchRequest('/deleteAllergy2', 'one', '.Step1Text');
+    requests.shift().success('stale');
     state.sendSearchRequest('/deleteAllergy2', 'two', '.Step1Text');
+    state.sendSearchRequest('/lookup', 'blocked', '#addAllergyDialogue');
+    assert.equal(requests.length, 1);
+    assert.equal(state.document.body.inert, true);
+    requests[0].error({status: 409});
+    requests.shift().complete();
+    assert.equal(state.document.body.inert, false);
+    state.sendSearchRequest('/deleteAllergy2', 'retry', '.Step1Text');
     requests[0].success('updated');
-    assert.deepEqual(rendered, ['latest', 'latest', 'updated', 'reload']);
+    assert.deepEqual(rendered, ['latest', 'latest', 'failure', 'updated', 'reload']);
 });
 
 test('standalone generic and compound result groups expand and collapse from their inline state', () => {

@@ -151,7 +151,8 @@
                 $.fn.bindActionEvents = function () {
 
                     //--> unbind first to avoid multiple binds.
-                    $(".deleteAllergyLink").unbind("click");
+                    // Status changes reload the page. Finish or cancel the open reaction first.
+                    $(".deleteAllergyLink").prop("disabled", !!document.getElementById("RxAddAllergyForm")).unbind("click");
                     $(".modifyAllergyLink").unbind("click");
 
                     //--> delete allergy.
@@ -324,16 +325,23 @@
             // Search and reaction forms can arrive out of order. Never suppress
             // the outcome of an allergy status write.
             const latestAllergyRead = new Map();
-            document.addEventListener('rx-allergy-saving', () => {
+            function clearAllergyReads() {
                 // A delayed lookup must not replace the submitted form, even after a failed save.
                 latestAllergyRead.clear();
                 $('.ajax-loader').removeClass('ajax-loader');
-            });
+            }
+            document.addEventListener('rx-allergy-saving', clearAllergyReads);
             function sendSearchRequest(path, param, target) {
                 if (param === undefined || param === null) {
                     return;
                 }
                 const read = target === '#addAllergyDialogue' || target === '#searchResultsContainer';
+                if (document.body.inert) return;
+                if (!read) {
+                    if (document.getElementById('RxAddAllergyForm')) return;
+                    clearAllergyReads();
+                    document.body.inert = true;
+                }
                 const ticket = {};
                 if (read) latestAllergyRead.set(target, ticket);
                 if (target === '#addAllergyDialogue') latestAllergyRead.delete('#searchResultsContainer');
@@ -343,6 +351,9 @@
                     type: 'POST',
                     data: param,
                     dataType: 'html',
+                    complete: function () {
+                        if (!read) document.body.inert = false;
+                    },
                     success: function (data) {
                         if (!current() || !renderSearchResults(data, target, path)) {
                             return;
