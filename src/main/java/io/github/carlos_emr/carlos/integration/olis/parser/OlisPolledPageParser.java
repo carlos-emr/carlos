@@ -54,7 +54,8 @@ public final class OlisPolledPageParser {
         try {
             return new PolledPage(parser.parse(payload), List.of());
         } catch (OlisParseException refused) {
-            if (!"OLIS_HL7_SYNTAX_ERROR".equals(refused.getErrorCode())) {
+            if (!"OLIS_HL7_SYNTAX_ERROR".equals(refused.getErrorCode())
+                    && !OlisHealthCardIdentifiers.ISSUER_CONFLICT.equals(refused.getErrorCode())) {
                 throw refused;
             }
             return parseWithoutUnreadableOrders(payload, refused);

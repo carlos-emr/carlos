@@ -7,12 +7,16 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** Collects repeated identifiers for one patient without mixing the details of different cards. */
 final class OlisHealthCardIdentifiers {
+    static final String ISSUER_CONFLICT = "OLIS_CARD_ISSUER_CONFLICT";
     private final Map<String, String> issuers = new HashMap<>();
     private final Map<String, String> versions = new HashMap<>();
+    private final Set<String> conflicting = new HashSet<>();
     private String selected = "";
 
     /**
@@ -29,8 +33,11 @@ final class OlisHealthCardIdentifiers {
         }
         if (!fallback || selected.isEmpty()) selected = number;
         if (!issuer.isEmpty()) {
-            String previous = issuers.get(number);
-            if (previous == null || !known(previous) || (!fallback && known(issuer))) {
+            String previous = known(issuers.get(number));
+            String current = known(issuer);
+            if (previous != null && current != null && !previous.equals(current)) {
+                conflicting.add(number);
+            } else if (previous == null) {
                 issuers.put(number, issuer);
             }
         }
@@ -40,11 +47,15 @@ final class OlisHealthCardIdentifiers {
         }
     }
 
-    private static boolean known(String issuer) {
-        return "NF".equals(issuer) || CdsHealthCardAuthority.known(issuer) != null;
+    private static String known(String issuer) {
+        return CdsHealthCardAuthority.known("NF".equals(issuer) ? "NL" : issuer);
     }
 
     String number() {
+        // A historical number with conflicting issuers need not prevent use of a different, unambiguous card.
+        if (conflicting.contains(selected)) {
+            throw new OlisParseException(ISSUER_CONFLICT, "The same health number has conflicting issuing provinces");
+        }
         return selected;
     }
 

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.parser;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser.OlisHl7ParseResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
@@ -38,6 +39,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
+import java.util.List;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -80,6 +82,21 @@ class OlisPublishedHl7ReplyUnitTest {
         assertThat(patient.hinVersion()).isEqualTo("PQ");
         assertThat(page.getHealthNum()).isEqualTo("9999999941");
         assertThat(page.getHealthNumVersion()).isEqualTo("PQ");
+    }
+
+    @Test
+    void shouldNeverAttachOneProvincesVersionToAnotherProvincesCard() {
+        String on = "9999999941AB^^^ON^JHN";
+        String bc = "9999999941^^^BC^JHN";
+        for (String ids : List.of(on + "~" + bc, bc + "~" + on)) {
+            assertThatThrownBy(() -> patientOf(ids))
+                    .isInstanceOfSatisfying(OlisParseException.class,
+                            error -> assertThat(error.getErrorCode()).isEqualTo("OLIS_CARD_ISSUER_CONFLICT"));
+            var selected = patientOf(ids + "~9999999942^^^ON^JHN");
+            assertThat(selected.hin()).isEqualTo("9999999942");
+            assertThat(selected.hinVersion()).isEmpty();
+        }
+        assertThat(patientOf(on + "~9999999941^^^CA-ON^JHN").hinVersion()).isEqualTo("AB");
     }
 
     @Test

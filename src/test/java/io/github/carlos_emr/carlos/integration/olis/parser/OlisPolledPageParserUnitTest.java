@@ -59,6 +59,15 @@ class OlisPolledPageParserUnitTest {
     }
 
     @Test
+    void shouldKeepOtherPatientsOrders_whenACardHasConflictingIssuers() {
+        String conflict = patient("FAKE-ONE").replace("9999999903^^^^JHN", "9999999903^^^BC^JHN~9999999903^^^^JHN");
+        PolledPage page = parser.parse(HEADER + conflict + request("A", GOOD) + patient("FAKE-TWO") + request("B", GOOD));
+
+        assertThat(page.unreadable()).extracting(UnreadableOrder::orderNumber).containsExactly("A");
+        assertThat(page.readable().reports()).extracting(OlisNormalizedReport::placerGroupNumber).containsExactly("B");
+    }
+
+    @Test
     void shouldReadTheAnswerAsItIs_whenEveryReportIsReadable() {
         String message = HEADER + patient("FAKE-ONE") + request("A", GOOD);
 

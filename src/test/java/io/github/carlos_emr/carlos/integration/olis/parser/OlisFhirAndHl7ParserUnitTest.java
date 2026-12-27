@@ -1000,6 +1000,21 @@ class OlisFhirAndHl7ParserUnitTest {
     }
 
     @Test
+    void shouldRefuseAnAmbiguousCard_whenTwoRegisteredSystemsDisagree() {
+        String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
+        String on = "{\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn\","
+                + " \"value\": \"9999999999AB\"}";
+        String bc = bare.replace("{\"type\"", "{\"system\": "
+                + "\"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\", \"type\"");
+        for (String identifiers : List.of(on + "," + bc, bc + "," + on)) {
+            String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(bare, identifiers);
+            assertThatThrownBy(() -> new OlisFhirBundleParser().parseJson(bundle))
+                    .isInstanceOfSatisfying(OlisParseException.class,
+                            error -> assertThat(error.getErrorCode()).isEqualTo("OLIS_CARD_ISSUER_CONFLICT"));
+        }
+    }
+
+    @Test
     void shouldKeepOnlyTheSelectedCardsDetails_whenOtherIdentifiersIntervene() {
         String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
         String old = bare.replace("9999999999", "9999999974AB");
