@@ -2473,7 +2473,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return entityManager().createQuery("""
                 FROM Demographic d
                 WHERE d.fhirHin LIKE :prefix ESCAPE '!'
-                  AND upper(trim(d.hcType)) IN ('ON', 'CA-ON')
+                  AND upper(trim(d.hcType)) IN ('ON', 'CA-ON', 'ONTARIO')
                 ORDER BY d.demographicNo
                 """, Demographic.class)
                 .setParameter("prefix", digits + "%")

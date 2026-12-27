@@ -294,6 +294,19 @@ class Pr7562SmartFhirRemediationUnitTest {
         Bundle srCross = rest.searchResources(userWithLaunch1001, "ServiceRequest", Map.of("identifier", "EXT-2002"), BASE_FHIR_URL, "c10");
         assertThat(srCross.getEntry()).hasSize(1);
 
+        for (String type : List.of("Task", "Communication", "Appointment")) {
+            String parameter = "Task".equals(type) ? "focus" : "based-on";
+            String path = "/ServiceRequest/FAKE-sr-2002";
+            for (String reference : List.of("FAKE-sr-2002", BASE_FHIR_URL + path)) {
+                assertThat(rest.searchResources(userWithLaunch1001, type, Map.of(parameter, reference),
+                        BASE_FHIR_URL, "local-reference").getEntry()).as("%s local reference", type).hasSize(1);
+            }
+            for (String prefix : List.of("https://remote.example.test/fhir/r4", BASE_FHIR_URL + "/other", "other")) {
+                assertThat(rest.searchResources(userWithLaunch1001, type, Map.of(parameter, prefix + path),
+                        BASE_FHIR_URL, "foreign-reference").getEntry()).as("%s nonlocal reference", type).isEmpty();
+            }
+        }
+
         // Wrong resource type prefix in focus= returns empty bundle (never strips Patient/ to match ServiceRequest/FAKE-sr-2002).
         Bundle wrongPrefixTask = rest.searchResources(
                 userWithLaunch1001, "Task", Map.of("focus", "Patient/FAKE-sr-2002"), BASE_FHIR_URL, "c11");

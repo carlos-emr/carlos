@@ -42,7 +42,8 @@ public final class CanadianIdentifierSystems {
 
     /**
      * Resolves the published Canada Health Infoway FHIR NamingSystem URI for a provincial or
-     * territorial health card issuer code (for example {@code ON} or {@code CA-ON}).
+     * territorial health card issuer code (for example {@code ON} or {@code CA-ON}) or the
+     * legacy issuer name {@code Ontario}.
      *
      * <p>Never infers an issuer from clinic location: blank or unrecognized codes return empty.</p>
      *
@@ -51,7 +52,9 @@ public final class CanadianIdentifierSystems {
      */
     public static Optional<String> forHealthCardType(String type) {
         String province = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
-        if (province.startsWith("ca-")) {
+        if ("ontario".equals(province)) {
+            province = "on";
+        } else if (province.startsWith("ca-")) {
             province = province.substring(3);
         }
         if (!JURISDICTIONS.contains(province)) {

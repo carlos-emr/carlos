@@ -463,17 +463,19 @@ public class FhirR4RestService {
                 int offset = cursor == null ? parseSearchOffset(safeParams.get("_offset"), providerDirectory)
                         : cursor.remainingOffset();
 
+                String base = (fhirBaseUrl != null && !fhirBaseUrl.isBlank())
+                        ? fhirBaseUrl : "https://carlos.local/fhir/r4";
                 SearchPage searchPage = switch (resourceType) {
                     case "Patient" -> searchPatientsPage(
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
                     case "ServiceRequest" -> searchServiceRequestsPage(
                             principal, scopeCtx, safeParams, count, offset, op, correlationId, pendingAudits);
                     case "Task" -> searchTasksPage(
-                            principal, scopeCtx, safeParams, count, offset, op, correlationId, pendingAudits);
+                            principal, scopeCtx, safeParams, base, count, offset, op, correlationId, pendingAudits);
                     case "Appointment" -> searchAppointmentsPage(
-                            principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
+                            principal, scopeCtx, safeParams, base, offset, count, op, correlationId, pendingAudits);
                     case "Communication" -> searchCommunicationsPage(
-                            principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
+                            principal, scopeCtx, safeParams, base, offset, count, op, correlationId, pendingAudits);
                     case "Questionnaire" -> slicePage(searchQuestionnaires(safeParams), offset, count, false);
                     case "QuestionnaireResponse" -> searchQuestionnaireResponsesPage(
                             principal, scopeCtx, safeParams, offset, count, op, correlationId, pendingAudits);
@@ -504,8 +506,6 @@ public class FhirR4RestService {
                 if (total >= 0) {
                     bundle.setTotal(total);
                 }
-                String base = (fhirBaseUrl != null && !fhirBaseUrl.isBlank())
-                        ? fhirBaseUrl : "https://carlos.local/fhir/r4";
                 if (postSearch) {
                     // POST form fields can include HIN, DOB or name. Never echo them into links.
                     bundle.addLink().setRelation("self").setUrl(base + "/" + resourceType + "/_search");
@@ -1341,6 +1341,7 @@ public class FhirR4RestService {
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params,
+            String fhirBaseUrl,
             int count,
             int offset,
             String op,
@@ -1362,11 +1363,7 @@ public class FhirR4RestService {
         String filterStatus = normalize(params.get(PARAM_STATUS));
         String filterCode = normalize(params.get("code"));
         if (hasFocus) {
-            String srId = parseServiceRequestRefId(focusRef);
-            if (srId == null) {
-                return new SearchPage(List.of(), 0, Set.of(), false);
-            }
-            List<EReferralRequest> rows = reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
+            List<EReferralRequest> rows = findReferencedRequest(reqDao, focusRef, fhirBaseUrl);
             List<Resource> out = new ArrayList<>();
             boolean deniedTarget = false;
             for (EReferralRequest req : rows) {
@@ -1496,6 +1493,7 @@ public class FhirR4RestService {
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params,
+            String fhirBaseUrl,
             int offset,
             int count,
             String op,
@@ -1518,10 +1516,7 @@ public class FhirR4RestService {
         List<EReferralRequest> parents;
         boolean truncated = false;
         if (hasBasedOn) {
-            String srId = parseServiceRequestRefId(basedOn);
-            parents = srId == null
-                    ? List.of()
-                    : reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
+            parents = findReferencedRequest(reqDao, basedOn, fhirBaseUrl);
         } else if (targetDemo != null) {
             parents = reqDao.searchActive(targetDemo, null, null, null, null, 0, MAX_REFERRALS_PER_SEARCH);
             truncated = parents != null && parents.size() >= MAX_REFERRALS_PER_SEARCH;
@@ -1786,6 +1781,7 @@ public class FhirR4RestService {
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params,
+            String fhirBaseUrl,
             int offset,
             int count,
             String op,
@@ -1807,10 +1803,7 @@ public class FhirR4RestService {
         List<EReferralRequest> rows;
         boolean truncated = false;
         if (hasBasedOn) {
-            String srId = parseServiceRequestRefId(basedOn);
-            rows = srId == null
-                    ? List.of()
-                    : reqDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
+            rows = findReferencedRequest(reqDao, basedOn, fhirBaseUrl);
         } else {
             rows = reqDao.searchActive(targetDemo, null, null, null, null, 0, MAX_REFERRALS_PER_SEARCH);
             truncated = rows != null && rows.size() >= MAX_REFERRALS_PER_SEARCH;
@@ -1858,20 +1851,21 @@ public class FhirR4RestService {
         queueAudit(pendingAudits, principal, demographicNo, op, OUTCOME_DENIED, correlationId, reason);
     }
 
-    private static String parseServiceRequestRefId(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
+    /** A bare ID or relative reference is local. Absolute references must name this FHIR base. */
+    private static List<EReferralRequest> findReferencedRequest(
+            EReferralRequestDao requests, String reference, String fhirBaseUrl) {
+        String id = reference.trim();
+        String relative = "ServiceRequest/";
+        String absolute = fhirBaseUrl + "/" + relative;
+        if (id.startsWith(absolute)) {
+            id = id.substring(absolute.length());
+        } else if (id.startsWith(relative)) {
+            id = id.substring(relative.length());
         }
-        String trimmed = raw.trim();
-        int slash = trimmed.lastIndexOf('/');
-        if (slash >= 0) {
-            String prefix = trimmed.substring(0, slash);
-            if (!"ServiceRequest".equals(prefix) && !prefix.endsWith("/ServiceRequest")) {
-                return null;
-            }
-            trimmed = trimmed.substring(slash + 1);
+        if (!id.matches(ID_REGEX)) {
+            return List.of();
         }
-        return trimmed.matches(ID_REGEX) ? trimmed : null;
+        return requests.findByFhirServiceRequestId(id).map(List::of).orElse(List.of());
     }
 
     private List<Resource> searchQuestionnaires(Map<String, String> params) {

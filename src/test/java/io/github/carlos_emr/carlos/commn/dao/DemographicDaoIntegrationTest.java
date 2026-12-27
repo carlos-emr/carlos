@@ -646,6 +646,7 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         @Tag("search")
         void shouldFindAllOntarioCandidates_whenStoredCardsIncludeSeparatorsOrVersionCodes() {
             demo1.setHin(uniquePrefix);
+            demo1.setHcType(" Ontario ");
             demo2.setHin(uniquePrefix.substring(0, 4) + "-" + uniquePrefix.substring(4) + " AB");
             demo2.setHcType("on");
             demo3.setHin(uniquePrefix);

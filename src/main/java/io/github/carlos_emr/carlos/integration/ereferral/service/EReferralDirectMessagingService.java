@@ -606,7 +606,7 @@ public class EReferralDirectMessagingService {
         Integer targetDemo = resolveAndAuthorizeAddPatient(patient, caller, eventCode, corr);
         verifyRelatedSubjects(bundle, patient, targetDemo);
 
-        Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestId(srId);
+        Optional<EReferralRequest> existingOpt = requestDao.findServiceRequestIdCollisionForAdd(srId);
         if (existingOpt.isPresent()) {
             EReferralRequest existing = existingOpt.get();
             authorizeOpaqueTargetForPatient(caller, existing.getDemographicNo(), eventCode, corr);

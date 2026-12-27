@@ -162,6 +162,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
         when(requestDao.findByFhirServiceRequestId(anyString())).thenAnswer(inv ->
                 Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
+        when(requestDao.findServiceRequestIdCollisionForAdd(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
         when(requestDao.find(any(Long.class))).thenAnswer(inv -> {
             Long id = inv.getArgument(0);
             return requestStore.values().stream().filter(r -> id.equals(r.getId())).findFirst().orElse(null);
@@ -1269,7 +1271,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ON, 9991-112-222", "ON, 9991112222AB", "CA-ON, 9991112222"})
+    @CsvSource({"ON, 9991-112-222", "ON, 9991112222AB", "CA-ON, 9991112222", "Ontario, 9991112222"})
     void shouldRejectAmbiguousCard_whenAnotherEligibleChartUsesLegacyFormatting(String issuer, String legacyHin) {
         Demographic other = new Demographic();
         other.setDemographicNo(2002);
@@ -1464,7 +1466,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         addReferralForPatient("1001");
         EReferralRequest existing = requestStore.get("fake-sr");
         // Model the case-insensitive lookup under Ontario's legacy unique index.
-        when(requestDao.findByFhirServiceRequestId("FAKE-SR")).thenReturn(Optional.of(existing));
+        when(requestDao.findServiceRequestIdCollisionForAdd("FAKE-SR")).thenReturn(Optional.of(existing));
         Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
                 EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add-other",
                 "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",

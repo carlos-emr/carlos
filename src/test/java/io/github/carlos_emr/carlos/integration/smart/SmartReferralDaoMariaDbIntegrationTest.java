@@ -121,8 +121,13 @@ class SmartReferralDaoMariaDbIntegrationTest {
                 factory.inTransaction(session -> {
                     var requests = new EReferralRequestDao();
                     ReflectionTestUtils.setField(requests, "entityManager", session);
+                    assertThat(requests.findByFhirServiceRequestId("Fake-SR")).isEmpty();
+                    assertThat(requests.findByFhirServiceRequestId("fake-sr"))
+                            .map(EReferralRequest::getFhirServiceRequestId).contains("fake-sr");
                     assertThat(requests.findByFhirServiceRequestIdForUpdate("Fake-SR")).isEmpty();
                     assertThat(requests.findByFhirServiceRequestIdForUpdate("fake-sr"))
+                            .map(EReferralRequest::getFhirServiceRequestId).contains("fake-sr");
+                    assertThat(requests.findServiceRequestIdCollisionForAdd("Fake-SR"))
                             .map(EReferralRequest::getFhirServiceRequestId).contains("fake-sr");
                 });
             }
@@ -164,16 +169,21 @@ class SmartReferralDaoMariaDbIntegrationTest {
             jdbc.update("INSERT INTO demographic SELECT seq, LPAD(seq, 10, '0'), 'ON' FROM seq_1_to_1024");
             jdbc.update("INSERT INTO demographic VALUES (1025, '0123-456 789 AB', ' ca-on ')");
             jdbc.update("INSERT INTO demographic VALUES (1026, 'aB-cD 1234 5678', 'QC')");
+            jdbc.update("INSERT INTO demographic VALUES (1027, '0123456789', ' Ontario ')");
+            jdbc.update("INSERT INTO demographic VALUES (1028, '0123456789', 'BC')");
             new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
 
             assertThat(jdbc.queryForMap("EXPLAIN SELECT * FROM demographic WHERE fhir_hin=?"
                             + " ORDER BY demographic_no", "0123456789AB"))
                     .containsEntry("key", "idx_demographic_fhir_hin")
                     .containsEntry("type", "ref");
-            assertThat(jdbc.queryForMap("EXPLAIN SELECT * FROM demographic WHERE fhir_hin LIKE ? ESCAPE '!'"
-                            + " AND UPPER(TRIM(hc_type)) IN ('ON', 'CA-ON') ORDER BY demographic_no", "0123456789%"))
+            String candidates = "SELECT * FROM demographic WHERE fhir_hin LIKE ? ESCAPE '!'"
+                    + " AND UPPER(TRIM(hc_type)) IN ('ON', 'CA-ON', 'ONTARIO') ORDER BY demographic_no";
+            assertThat(jdbc.queryForMap("EXPLAIN " + candidates, "0123456789%"))
                     .containsEntry("key", "idx_demographic_fhir_hin")
                     .containsEntry("type", "range");
+            assertThat(jdbc.query(candidates, (row, index) -> row.getInt("demographic_no"), "0123456789%"))
+                    .containsExactly(1025, 1027);
             assertThat(jdbc.queryForObject("SELECT hin FROM demographic WHERE fhir_hin=?", String.class, "0123456789AB"))
                     .isEqualTo("0123-456 789 AB");
             assertThat(jdbc.queryForObject("SELECT hin FROM demographic WHERE fhir_hin=?", String.class, "ABCD12345678"))

@@ -628,13 +628,15 @@ class SmartAuthorizationServerUnitTest {
         assertThat(rest.searchResources(userScoped, "Patient",
                 Map.of("identifier", root + "on-patient-hcn|999-111 2222"),
                 BASE_FHIR_URL, "corr-bc-other-issuer", false).getEntry()).isEmpty();
-        demo.setHcType("CA-ON");
         String onSystem = root + "on-patient-hcn";
-        assertThat(get(filter, "/Patient/1001", bearer).getContentAsString()).contains(onSystem).doesNotContain(bcSystem);
-        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", onSystem + "|9991112222"),
-                BASE_FHIR_URL, "corr-on-formatted", false).getEntry()).hasSize(1);
-        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|9991112222"),
-                BASE_FHIR_URL, "corr-on-other-issuer", false).getEntry()).isEmpty();
+        for (String issuer : List.of("CA-ON", " Ontario ")) {
+            demo.setHcType(issuer);
+            assertThat(get(filter, "/Patient/1001", bearer).getContentAsString()).contains(onSystem).doesNotContain(bcSystem);
+            assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", onSystem + "|9991112222"),
+                    BASE_FHIR_URL, "corr-on-formatted", false).getEntry()).hasSize(1);
+            assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|9991112222"),
+                    BASE_FHIR_URL, "corr-on-other-issuer", false).getEntry()).isEmpty();
+        }
         assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
@@ -734,7 +736,7 @@ class SmartAuthorizationServerUnitTest {
                     .isEqualTo(CanadianIdentifierSystems.forHealthCardType(code));
         }
         assertThat(CanadianIdentifierSystems.forHealthCardType(null)).isEmpty();
-        for (String unknown : List.of("XX", "CA-XX", "US-ON", "CA-CA-ON", "CA-")) {
+        for (String unknown : List.of("XX", "CA-XX", "US-ON", "CA-CA-ON", "CA-Ontario", "CA-")) {
             assertThat(CanadianIdentifierSystems.forHealthCardType(unknown)).isEmpty();
         }
         assertThat(CanadianIdentifierSystems.forPractitionerType(" MD ", false)).isEmpty();

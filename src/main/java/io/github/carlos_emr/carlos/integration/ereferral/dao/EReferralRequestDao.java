@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -41,6 +42,30 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
     }
 
     public Optional<EReferralRequest> findByFhirServiceRequestId(String fhirServiceRequestId) {
+        return findExactServiceRequest(fhirServiceRequestId, LockModeType.NONE);
+    }
+
+    public Optional<EReferralRequest> findByFhirServiceRequestIdForUpdate(String fhirServiceRequestId) {
+        return findExactServiceRequest(fhirServiceRequestId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
+     * Checks the Ontario unique index before an ADD. Its case- and accent-insensitive collation
+     * can match a different FHIR ID, which the caller must distinguish from an idempotent ADD.
+     *
+     * @param fhirServiceRequestId proposed ServiceRequest ID
+     * @return existing request that would prevent inserting the proposed ID, if any
+     */
+    public Optional<EReferralRequest> findServiceRequestIdCollisionForAdd(String fhirServiceRequestId) {
+        return findServiceRequestCandidate(fhirServiceRequestId, LockModeType.NONE);
+    }
+
+    private Optional<EReferralRequest> findExactServiceRequest(String fhirServiceRequestId, LockModeType lockMode) {
+        return findServiceRequestCandidate(fhirServiceRequestId, lockMode)
+                .filter(row -> fhirServiceRequestId.equals(row.getFhirServiceRequestId()));
+    }
+
+    private Optional<EReferralRequest> findServiceRequestCandidate(String fhirServiceRequestId, LockModeType lockMode) {
         if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
             return Optional.empty();
         }
@@ -48,8 +73,10 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 "SELECT r FROM EReferralRequest r WHERE r.fhirServiceRequestId = :srId",
                 EReferralRequest.class);
         query.setParameter("srId", fhirServiceRequestId);
-        List<EReferralRequest> rows = query.getResultList();
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+        if (lockMode != LockModeType.NONE) {
+            query.setLockMode(lockMode);
+        }
+        return Optional.ofNullable(query.getSingleResultOrNull());
     }
 
     public Optional<EReferralRequest> findByConsultationRequestId(Integer consultationRequestId) {
@@ -216,20 +243,6 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                     cb.equal(root.get("fhirServiceRequestId"), identifier)));
         }
         return predicates;
-    }
-
-    public Optional<EReferralRequest> findByFhirServiceRequestIdForUpdate(String fhirServiceRequestId) {
-        if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
-            return Optional.empty();
-        }
-        TypedQuery<EReferralRequest> query = entityManager.createQuery(
-                "SELECT r FROM EReferralRequest r WHERE r.fhirServiceRequestId = :srId",
-                EReferralRequest.class);
-        query.setParameter("srId", fhirServiceRequestId);
-        query.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-        // Ontario's unique index ignores case and accents. FHIR IDs and correction review require an exact match.
-        return Optional.ofNullable(query.getSingleResultOrNull())
-                .filter(row -> fhirServiceRequestId.equals(row.getFhirServiceRequestId()));
     }
 
     public int convertToReferralIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
