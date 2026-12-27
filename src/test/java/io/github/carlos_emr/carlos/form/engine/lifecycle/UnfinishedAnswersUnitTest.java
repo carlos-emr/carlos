@@ -264,8 +264,11 @@ class UnfinishedAnswersUnitTest {
         assertThat(later.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         assertThat(remarks("2", null, null)).containsEntry(new Cell("twice", null), "Not recalculated");
 
-        // Another save does not lose the mark, and another answer ends it.
-        SaveOutcome kept = site.save(edit(later.token()).set("note", "FAKE"));
+        // Confirm the change of release. A later edit under the same release needs no second confirmation.
+        var request = edit(later.token()).set("note", "FAKE");
+        var review = site.refused(request).issues();
+        assertThat(review).singleElement().satisfies(issue -> assertThat(issue.check()).startsWith("release:"));
+        SaveOutcome kept = site.save(request.accept(review.getFirst().check()));
         assertThat(kept.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         assertThat(site.save(edit(kept.token()).set("twice", "200")).outdated()).containsExactly(new Outdated("dose", null));
         assertThat(site.open(FORM, "4").outdated()).containsExactly(new Outdated("dose", null));
