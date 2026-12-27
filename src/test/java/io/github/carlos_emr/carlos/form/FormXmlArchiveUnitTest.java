@@ -11,7 +11,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import java.io.FilterOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -131,19 +133,71 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
-    void shouldDeleteArchive_onUnpairedOrInvalidSurrogate() throws Exception {
+    void shouldLeaveNoArchive_onUnpairedOrInvalidSurrogate() throws Exception {
         for (String value : List.of("a\ud800b", "a\udc00b")) {
             Document doc = document(22);
-            doc.getDocumentElement().setTextContent(value);
-            Path file = Files.createFile(archive.resolve("form.xml"));
+            doc.getElementsByTagName("ID").item(0).setTextContent(value);
+            Path file = archive.resolve("form.xml");
             assertThatThrownBy(() -> JDBCUtil.saveAsXML(doc, file.toString())).isInstanceOf(TransformerException.class);
             assertThat(file).doesNotExist();
+            // The staging caller owns the empty placeholder it creates before serialization.
+            assertThatThrownBy(() -> FormXmlArchive.write("formSF36", 42, new Date(NOW), doc))
+                    .isInstanceOf(TransformerException.class);
+            try (var entries = Files.list(archive)) {
+                assertThat(entries.toList()).isEmpty();
+            }
         }
         Document invalidAttr = document(22);
         invalidAttr.getDocumentElement().setAttribute("bad", "\udbff\uffff");
-        Path file = Files.createFile(archive.resolve("form-attr.xml"));
+        Path file = archive.resolve("form-attr.xml");
         assertThatThrownBy(() -> JDBCUtil.saveAsXML(invalidAttr, file.toString())).isInstanceOf(TransformerException.class);
         assertThat(file).doesNotExist();
+    }
+
+    @Test
+    void shouldLeaveExistingTargetsUntouched_whenSerializationOrOpenFails() throws Exception {
+        Path previous = Files.writeString(archive.resolve("form.xml"), "<previous/>");
+        Document doc = document(22);
+        doc.getElementsByTagName("ID").item(0).setTextContent("invalid\ud800");
+        assertThatThrownBy(() -> JDBCUtil.saveAsXML(doc, previous.toString())).isInstanceOf(TransformerException.class);
+        assertThat(Files.readString(previous)).isEqualTo("<previous/>");
+
+        Path directory = Files.createDirectory(archive.resolve("folder.xml"));
+        assertThatThrownBy(() -> JDBCUtil.saveAsXML(document(23), directory.toString())).isInstanceOf(IOException.class);
+        assertThat(directory).isDirectory();
+    }
+
+    @Test
+    void shouldCleanOnlyPartialWrites_andRetainTheOriginalError() throws Exception {
+        Document doc = document(23);
+        for (boolean cleanupFails : new boolean[]{false, true}) {
+            Path file = archive.resolve("partial.xml");
+            IOException writeError = new IOException("write failed");
+            IOException cleanupError = new IOException("cleanup failed");
+            try (var fs = org.mockito.Mockito.mockStatic(Files.class, call -> {
+                if ("newOutputStream".equals(call.getMethod().getName()) && file.equals(call.getArgument(0))) {
+                    return new FilterOutputStream((OutputStream) call.callRealMethod()) {
+                        @Override
+                        public void write(byte[] bytes, int offset, int length) throws IOException {
+                            out.write(bytes, offset, 1);
+                            throw writeError;
+                        }
+                    };
+                }
+                if (cleanupFails && "deleteIfExists".equals(call.getMethod().getName()) && file.equals(call.getArgument(0))) {
+                    throw cleanupError;
+                }
+                return call.callRealMethod();
+            })) {
+                assertThatThrownBy(() -> JDBCUtil.saveAsXML(doc, file.toString())).isSameAs(writeError);
+            }
+            if (cleanupFails) {
+                assertThat(writeError.getSuppressed()).containsExactly(cleanupError);
+                assertThat(Files.readString(file)).isEqualTo("<");
+            } else {
+                assertThat(file).doesNotExist();
+            }
+        }
     }
 
     @Test

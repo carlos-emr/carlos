@@ -10,8 +10,9 @@ licensing reasons. The JDK supplies JAXP transformations, including the default
 selected by libraries. Use `XmlUtils.createSecureTransformerFactory()` for a
 transformer with external access disabled. For the CARLOS wire format use
 `DomXml.serialize(node, indent)` for a string and `DomXml.utf8(node, indent)` for
-bytes. Both complete serialization before returning. A failed archive write
-still removes its staging file.
+bytes. Both complete serialization before returning. Serialization and open
+failures leave existing targets untouched. The writer cleans up partial writes,
+and the staging caller removes its temporary file even if serialization fails.
 
 The format covers XML documents and element subtrees. It preserves inherited
 namespace declarations, attribute order, empty text nodes, comments and processing

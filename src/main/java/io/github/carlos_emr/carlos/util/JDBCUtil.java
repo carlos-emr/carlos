@@ -51,7 +51,6 @@ import javax.xml.transform.TransformerException;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -134,14 +133,18 @@ public class JDBCUtil {
     }
 
     public static void saveAsXML(Document doc, String fileName) throws TransformerException, IOException {
-        File newXML = validateFormArchiveFile(fileName);
-        try {
-            Files.write(newXML.toPath(), DomXml.utf8(doc, false));
-        } catch (TransformerException | IOException e) {
+        Path path = validateFormArchiveFile(fileName).toPath();
+        // Until this writer has opened the target, there is no partial write to clean up.
+        // The legacy caller may reuse a filename within the same second.
+        byte[] xml = DomXml.utf8(doc, false);
+        var output = Files.newOutputStream(path);
+        try (output) {
+            output.write(xml);
+        } catch (IOException e) {
             try {
-                Files.deleteIfExists(newXML.toPath());
+                Files.deleteIfExists(path);
             } catch (IOException cleanupException) {
-                MiscUtils.getLogger().warn("Unable to delete partial XML file {}", fileName, cleanupException);
+                e.addSuppressed(cleanupException);
             }
             throw e;
         }
