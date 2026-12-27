@@ -94,6 +94,7 @@ class CdsExportStatementWaitReadSupportUnitTest {
     void shouldStopAfterOneRead_whenAStatementTimeoutChainsATransactionRollback() {
         for (SQLException rollback : List.of(
                 new SQLException("serialization failure", "40001"),
+                new SQLException("transaction integrity", "40002"),
                 new SQLTransactionRollbackException("transaction rolled back"))) {
             var timeout = ended();
             timeout.setNextException(rollback);
@@ -690,6 +691,41 @@ class CdsExportStatementWaitReadSupportUnitTest {
         assertThat(answer).isEqualTo("stopped");
         assertThat(server.outcomes())
                 .containsExactly("ROLLED_BACK", "ROLLED_BACK", "COMMITTED@0.0");
+    }
+
+    @Test
+    void shouldRestartOnlyTheWholeWrite_whenATimeoutChainsALockFailure() throws Exception {
+        for (SQLException lock : List.of(
+                new SQLException("lock wait", "HY000", 1205),
+                new SQLTransactionRollbackException("deadlock", "40001", 1213),
+                new SQLException("serialization failure", "40001"))) {
+            var server = new CdsExportStatementWaitTestServer(60_000);
+            var timeout = ended();
+            timeout.setNextException(lock);
+            lock.initCause(timeout);
+            assertThat(CdsExportStatementWaitReadSupport.expired(timeout)).isFalse();
+            int[] attempts = {0};
+            String result = CdsExportStatementWaitReadSupport.writing(writes(server), status -> {
+                if (++attempts[0] == 1) throw new IllegalStateException(timeout);
+                return "recorded";
+            });
+            assertThat(result).isEqualTo("recorded");
+            assertThat(server.outcomes()).containsExactly("ROLLED_BACK", "COMMITTED@0.0");
+        }
+    }
+
+    @Test
+    void shouldStopWriting_whenALockFailureChainsADisconnect() throws Exception {
+        var server = new CdsExportStatementWaitTestServer(60_000);
+        var lock = new SQLException("deadlock", "40001", 1213);
+        lock.setNextException(new SQLException("lost", "08006"));
+        var failure = new IllegalStateException(lock);
+        int[] attempts = {0};
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.writing(writes(server), status -> {
+            if (++attempts[0] == 1) throw failure;
+            return null;
+        })).isSameAs(failure);
+        assertThat(server.outcomes()).containsExactly("ROLLED_BACK");
     }
 
     @Test

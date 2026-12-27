@@ -86,15 +86,6 @@ public final class CdsExportStatementWaitReadSupport {
     /** MariaDB's own maximum for {@code max_statement_time}, in seconds. */
     static final int SERVER_MAXIMUM_SECONDS = 31_536_000;
 
-    /**
-     * InnoDB, or the metadata lock: the statement waited its lock wait timeout for a lock and was
-     * undone alone; the transaction stays open.
-     */
-    private static final int ER_LOCK_WAIT_TIMEOUT = 1205;
-
-    /** InnoDB: the transaction was chosen to break a deadlock and was rolled back whole. */
-    private static final int ER_LOCK_DEADLOCK = 1213;
-
     private static final Set<String> READS =
             Set.of("getResultList", "getSingleResult", "getSingleResultOrNull");
 
@@ -428,7 +419,7 @@ public final class CdsExportStatementWaitReadSupport {
                             .CdsExportDatabaseUnavailableException(failed);
                 // Settled: the failure is the commit's own, whose outcome only the caller can
                 // establish. Otherwise only a failure the server made is a reason to send again.
-                if (unit.settled || !(unit.expired || expired(failed) || contended(failed)))
+                if (unit.settled || !(unit.expired || CdsStatementTimeouts.retryableWrite(failed)))
                     throw failed;
             } finally {
                 if (previous == null) UNIT.remove();
@@ -471,23 +462,6 @@ public final class CdsExportStatementWaitReadSupport {
         private Resend() {
             super("CDS_EXPORT_STATEMENT_WAIT_RESEND", null, false, false);
         }
-    }
-
-    /**
-     * Whether InnoDB ended the statement after a lock wait that ran out ({@code
-     * innodb_lock_wait_timeout}, or {@code lock_wait_timeout} for a metadata lock), which undoes
-     * the statement alone, or ended the whole transaction to break a deadlock. Neither commits
-     * anything of the sending.
-     */
-    static boolean contended(Throwable failure) {
-        var seen = new java.util.HashSet<Throwable>();
-        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
-            if (cause instanceof SQLException sql
-                    && (sql.getErrorCode() == ER_LOCK_WAIT_TIMEOUT
-                            || sql.getErrorCode() == ER_LOCK_DEADLOCK
-                            || "40001".equals(sql.getSQLState()))) return true;
-        }
-        return false;
     }
 
     /**
