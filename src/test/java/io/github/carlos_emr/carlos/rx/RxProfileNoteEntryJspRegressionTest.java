@@ -40,7 +40,7 @@ class RxProfileNoteEntryJspRegressionTest {
             + "&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context=\"uriComponent\"/>"
             + "&amp;bn=<carlos:encode value='<%= bn %>' context=\"uriComponent\"/>";
     private static final String ATC = "&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context=\"uriComponent\"/>";
-    private static final String TEXT = "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial()).replaceAll(\";\", \" \") %>'/>";
+    private static final String TEXT = "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \") %>'/>";
 
     /** The row's three cells that open the static script: the href each had before, and the element it is now. */
     enum Cell {

@@ -39,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -68,6 +69,9 @@ import java.util.stream.Collectors;
  * @since 2026-10-08
  */
 public final class UniqueMedicationList {
+
+    private static final Set<String> STOPPED_STATUSES =
+            Set.of("SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED");
 
     /** The quantity line that {@code RxWriteScript2Action} appends to every written instruction. */
     private static final Pattern DISPENSE_LINE = Pattern.compile("^(?:qty|mitte)\\s*:.*$",
@@ -191,9 +195,7 @@ public final class UniqueMedicationList {
     static boolean isActiveCourse(boolean longTerm, Date startDate, Date endDate, boolean past, String status) {
         // An explicit stop overrides maintenance status and remaining days on the prescription.
         String state = StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT);
-        switch (state) {
-            case "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> { return false; }
-        }
+        if (STOPPED_STATUSES.contains(state)) return false;
         // Past medication can also mean an existing home treatment explicitly marked Active.
         boolean historical = past && !"ACTIVE".equals(state);
         if (endDate == null) {
