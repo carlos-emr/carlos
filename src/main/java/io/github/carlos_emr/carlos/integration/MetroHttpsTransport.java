@@ -134,15 +134,15 @@ public class MetroHttpsTransport extends Container {
     private InputStream boundedResponse(Packet request, HttpsURLConnection connection) {
         try {
             ResponseCache cache = cache(request);
+            int status = connection.getResponseCode();
             long length = connection.getContentLengthLong();
-            if (length > cache.limit()) throw new LimitExceeded();
             String encoding = connection.getContentEncoding();
             if (encoding != null && !AsciiStrings.equalsIgnoreCase("identity", encoding)) {
                 throw new WebServiceException("Unexpected SOAP response encoding");
             }
-            var input = connection.getResponseCode() >= 400
+            var input = status >= 400
                     ? connection.getErrorStream() : connection.getInputStream();
-            return readBody(cache, input, length);
+            return readBody(cache, status, input, length);
         } catch (LimitExceeded e) {
             overLimit = true;
             throw new WebServiceException("SOAP response exceeds configured limit");
@@ -152,7 +152,7 @@ public class MetroHttpsTransport extends Container {
     }
 
     /** Called only after the peer has sent HTTP response headers. */
-    protected InputStream readBody(ResponseCache cache, InputStream input, long length) throws IOException {
+    protected InputStream readBody(ResponseCache cache, int status, InputStream input, long length) throws IOException {
         if (input == null) throw new WebServiceException("Missing SOAP response");
         return cache.read(input, length);
     }

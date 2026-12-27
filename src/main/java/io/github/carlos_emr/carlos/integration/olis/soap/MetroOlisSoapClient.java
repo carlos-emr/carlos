@@ -169,17 +169,21 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         var container = new MetroHttpsTransport(endpoint, cap) {
             // One container per dispatch. The gateway links inline consent to returned
             // faults, including when the peer accepted the query but its reply broke.
-            private boolean readingReply;
+            private boolean soapResponse;
             private String bodyFault;
 
             @Override protected Codec codec(Codec original) { return new OlisCodec(original); }
 
-            @Override protected InputStream readBody(ResponseCache cache, InputStream input, long length)
+            @Override protected InputStream readBody(ResponseCache cache, int status, InputStream input, long length)
                     throws IOException {
-                readingReply = true;
+                // A gateway error (e.g. 503) remains an HTTP failure even if its body is empty.
+                if (status != 200 && status != 500 && status != 204) {
+                    return super.readBody(cache, status, input, length);
+                }
+                soapResponse = true;
                 var entity = new CountingInputStream(input == null ? InputStream.nullInputStream() : input);
                 try {
-                    var replay = super.readBody(cache, entity, length);
+                    var replay = super.readBody(cache, status, entity, length);
                     if (entity.getCount() == 0) bodyFault = "Client";
                     return replay;
                 } catch (IOException e) {
@@ -203,9 +207,9 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         } catch (IOException e) {
             throw new WebServiceException(e);
         } catch (RuntimeException failure) {
-            if (failure instanceof SOAPFaultException) throw failure;
+            if (!container.soapResponse || failure instanceof SOAPFaultException) throw failure;
             String code = container.overLimit() ? "Server" : container.bodyFault;
-            if (code == null && container.readingReply && isMalformedReply(failure)) code = "Client";
+            if (code == null && isMalformedReply(failure)) code = "Client";
             if (code == null) throw failure;
             // Never include the partial XML, credentials or parsing exception in a local fault.
             try {
