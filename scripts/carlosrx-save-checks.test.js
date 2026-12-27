@@ -523,3 +523,33 @@ test('closing a card sends the displayed calculation sequence alongside its revi
     assert.equal(sent.get('calculationAck'), '5');
     assert.equal(sent.get('draftRevision'), 'original');
 });
+
+test('same-tab links warn before losing staged fields and renewal selections', () => {
+    let staged = true, consent = false, prompts = 0;
+    const state = {
+        selectedReRxIDs: new Set(), jsMsg: {leaveDraft: 'leave?'},
+        window: {confirm() { prompts++; return consent; }},
+        document: {querySelector: selector => selector === '#rxText fieldset.rx-card' && staged,
+            addEventListener(name, listener) { this[name] = listener; }}
+    };
+    vm.runInNewContext(page.slice(page.indexOf('function confirmDraftNavigation('), page.indexOf('function saveLinks(')), state);
+    const link = {getAttribute: () => '/carlosrx/allergies?demographicNo=7', protocol: 'https:'};
+    function follow(options) {
+        let allowed = true;
+        state.document.click({target: {closest: () => link}, preventDefault() { allowed = false; }, ...options});
+        return allowed;
+    }
+    assert.equal(follow(), false);
+    assert.equal(follow({ctrlKey: true}), true);
+    link.target = '_blank';
+    assert.equal(follow(), true);
+    link.target = '';
+    staged = false;
+    assert.equal(follow(), true);
+    assert.equal(prompts, 1);
+    state.selectedReRxIDs.add(42);
+    assert.equal(follow(), false);
+    consent = true;
+    assert.equal(follow(), true);
+    assert.equal(prompts, 3);
+});

@@ -275,6 +275,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.savePrompt"                var="msg_savePrompt"/>
         <fmt:message key="SearchDrug.js.saveRefused"               var="msg_saveRefused"/>
         <fmt:message key="oscarRx.stagedSourceChanged" var="msg_sourceChanged"/>
+        <fmt:message key="carlosrx.leaveDraft" var="msg_leaveDraft"/>
         <fmt:message key="SearchDrug.js.longTermConflict" var="msg_longTermConflict"/>
         <fmt:message key="oscarRx.saveAlreadySaved" var="msg_saveAlreadySaved"/>
         <fmt:message key="oscarRx.saveEarlierVersionSaved" var="msg_saveEarlierVersionSaved"/>
@@ -342,6 +343,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 savePrompt: '${carlos:forJavaScript(msg_savePrompt)}',
                 saveRefused: '${carlos:forJavaScript(msg_saveRefused)}',
                 sourceChanged: '${carlos:forJavaScript(msg_sourceChanged)}',
+                leaveDraft: '${carlos:forJavaScript(msg_leaveDraft)}',
                 longTermConflict: '${carlos:forJavaScript(msg_longTermConflict)}',
                 alreadySaved: '${carlos:forJavaScript(msg_saveAlreadySaved)}',
                 earlierVersionSaved: '${carlos:forJavaScript(msg_saveEarlierVersionSaved)}',
@@ -369,6 +371,17 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 durationInvalid: '${carlos:forJavaScript(msg_durationInvalid)}',
                 repeatsInvalid: '${carlos:forJavaScript(msg_repeatsInvalid)}'
             };
+            // The stash cannot restore save-only fields such as No substitutions or comments.
+            function confirmDraftNavigation(event) {
+                if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                const link = event.target.closest('a[href]');
+                if (!link || (link.target && link.target !== '_self') || !/^https?:$/.test(link.protocol)
+                        || link.getAttribute('href').startsWith('#')) return;
+                if ((selectedReRxIDs.size || document.querySelector('#rxText fieldset.rx-card'))
+                        && !window.confirm(jsMsg.leaveDraft)) event.preventDefault();
+            }
+            document.addEventListener('click', confirmDraftNavigation);
+
             function saveLinks(randNumber) {
                 document.getElementById('method_'+randNumber).onblur();
                 document.getElementById('route_'+randNumber).onblur();
