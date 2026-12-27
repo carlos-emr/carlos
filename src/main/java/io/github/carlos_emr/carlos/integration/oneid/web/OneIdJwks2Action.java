@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.util.Arrays;
 import java.util.Optional;
 
 /**
@@ -98,7 +99,12 @@ public final class OneIdJwks2Action extends OneIdActionSupport {
                 ? secrets.signingKeystorePassword().toCharArray() : new char[0];
 
         OneIdKeystoreAccess ksAccess = resolveBean(keystoreAccess, OneIdKeystoreAccess.class);
-        KeyStore ks = ksAccess.loadPkcs12(profile.getSigningKeystorePath(), ksPass);
+        KeyStore ks;
+        try {
+            ks = ksAccess.loadPkcs12(profile.getSigningKeystorePath(), ksPass);
+        } finally {
+            Arrays.fill(ksPass, '\0');
+        }
         JWKSet publicJwks = ksAccess.buildPublicSigningJwkSet(
                 ks, profile.getActiveSigningKeyAlias(), profile.getPreviousPublicKeyAliases());
 

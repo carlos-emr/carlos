@@ -379,7 +379,8 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                 .contains("id:1092")
                 .contains("id:1093")
                 .contains("id:1094")
-                .contains("ctl:auditLogParts=-ABCEFI");
+                .contains("ctl:auditEngine=Off")
+                .doesNotContain("ctl:auditLogParts=-ABCEFI");
 
         String webXml = Files.readString(
                 Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
