@@ -135,10 +135,6 @@ final class CarlosHikariPoolBridge {
         }
 
         void close(Connection connection) throws SQLException {
-            close(connection, System.nanoTime());
-        }
-
-        void close(Connection connection, long borrowedAt) throws SQLException {
             try {
                 ScopedValue.where(returning, true).call(() -> {
                     if (connection instanceof ProxyConnection && !connection.isClosed()) {
@@ -157,12 +153,9 @@ final class CarlosHikariPoolBridge {
                             return null;
                         }
                         boolean actual = physical.getAutoCommit();
-                        // Hikari starts its 500 ms validation bypass at return, even if the
-                        // session spent minutes idle in application code. An autocommit
-                        // return has no rollback to discover that the server closed it.
-                        if (actual && !testOnBorrow
-                                && System.nanoTime() - borrowedAt >= TimeUnit.MILLISECONDS.toNanos(500)
-                                && !physical.isValid(1) && tryEvict(pool, connection)) {
+                        // Autocommit returns have no rollback to detect a dead session.
+                        if (actual && !testOnBorrow && physical instanceof GuardedConnection guarded
+                                && !guarded.readyForReuse() && tryEvict(pool, connection)) {
                             return null;
                         }
                         if (!actual) connection.rollback();
@@ -189,55 +182,72 @@ final class CarlosHikariPoolBridge {
          * still evict. Statement execution and row access need no extra wrapper.
          */
         Connection guard(Connection physical) {
-            return new ForwardingConnection() {
-                @java.lang.Override
-                Connection connection() {
-                    return physical;
-                }
+            return new GuardedConnection(physical);
+        }
 
-                @java.lang.Override
-                SQLException translateUnchecked(Throwable failure) {
-                    return returning.isBound() ? new ResetFailure(failure) : null;
-                }
+        private final class GuardedConnection extends ForwardingConnection {
+            private final Connection physical;
+            private long lastValidation = System.nanoTime();
 
-                @java.lang.Override
-                public boolean isValid(int timeout) throws SQLException {
-                    if (!warmCheckout.isBound()) {
-                        return super.isValid(timeout);
-                    }
-                    return warmCheckout.get().validate(physical, timeout);
-                }
+            private GuardedConnection(Connection physical) {
+                this.physical = physical;
+            }
 
-                @java.lang.Override
-                public void setNetworkTimeout(Executor executor, int milliseconds) throws SQLException {
-                    if (!warmCheckout.isBound()) {
-                        super.setNetworkTimeout(executor, milliseconds);
-                        return;
-                    }
-                    warmCheckout.get().setNetworkTimeout(physical, new NetworkTimeout(executor, milliseconds));
-                }
+            // Hikari's 500 ms bypass restarts at every return, including repeated
+            // checkouts that send no SQL. Only a successful ping renews this window.
+            private boolean readyForReuse() throws SQLException {
+                return System.nanoTime() - lastValidation < TimeUnit.MILLISECONDS.toNanos(500)
+                        || isValid(1);
+            }
 
-                @java.lang.Override
-                public boolean isClosed() throws SQLException {
-                    // When Hikari's closer is saturated, it probes isClosed(), sets a
-                    // network timeout and closes inline. Defer all three driver calls.
-                    return !warmCheckout.isBound() && super.isClosed();
-                }
+            @java.lang.Override
+            Connection connection() {
+                return physical;
+            }
 
-                @java.lang.Override
-                public void close() throws SQLException {
-                    if (warmCheckout.isBound()) {
-                        warmCheckout.get().discardAsync(physical);
-                    } else {
-                        super.close();
-                    }
-                }
+            @java.lang.Override
+            SQLException translateUnchecked(Throwable failure) {
+                return returning.isBound() ? new ResetFailure(failure) : null;
+            }
 
-                @java.lang.Override
-                public String toString() {
-                    return physical.toString();
+            @java.lang.Override
+            public boolean isValid(int timeout) throws SQLException {
+                boolean valid = warmCheckout.isBound()
+                        ? warmCheckout.get().validate(physical, timeout)
+                        : super.isValid(timeout);
+                if (valid) lastValidation = System.nanoTime();
+                return valid;
+            }
+
+            @java.lang.Override
+            public void setNetworkTimeout(Executor executor, int milliseconds) throws SQLException {
+                if (!warmCheckout.isBound()) {
+                    super.setNetworkTimeout(executor, milliseconds);
+                    return;
                 }
-            };
+                warmCheckout.get().setNetworkTimeout(physical, new NetworkTimeout(executor, milliseconds));
+            }
+
+            @java.lang.Override
+            public boolean isClosed() throws SQLException {
+                // When Hikari's closer is saturated, it probes isClosed(), sets a
+                // network timeout and closes inline. Defer all three driver calls.
+                return !warmCheckout.isBound() && super.isClosed();
+            }
+
+            @java.lang.Override
+            public void close() throws SQLException {
+                if (warmCheckout.isBound()) {
+                    warmCheckout.get().discardAsync(physical);
+                } else {
+                    super.close();
+                }
+            }
+
+            @java.lang.Override
+            public String toString() {
+                return physical.toString();
+            }
         }
 
         /**
@@ -246,7 +256,6 @@ final class CarlosHikariPoolBridge {
          * restoration before returning the connection to HikariCP.
          */
         Connection guardClose(Connection pooled) {
-            long borrowedAt = System.nanoTime();
             return new ForwardingConnection() {
                 @java.lang.Override
                 Connection connection() {
@@ -255,7 +264,7 @@ final class CarlosHikariPoolBridge {
 
                 @java.lang.Override
                 public void close() throws SQLException {
-                    ReturnPolicy.this.close(pooled, borrowedAt);
+                    ReturnPolicy.this.close(pooled);
                 }
 
                 @java.lang.Override

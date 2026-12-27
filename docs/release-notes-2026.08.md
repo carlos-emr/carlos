@@ -1467,9 +1467,10 @@ active and retained CDS jobs for compatibility before switching versions.
 remove them after the rollback window. The new `db_min_idle` (default 0) sets
 the minimum number of idle connections. A busy pool can retain up to
 `db_max_active` idle connections. HikariCP validates connections using JDBC.
-By default, CARLOS also checks autocommit connections held for at least
-500 ms before returning them to the pool. This catches sessions that expired
-while in use. Set `db_test_on_borrow=true` to check every checkout instead.
+On return, CARLOS checks an autocommit connection if at least 500 ms have
+passed since it was opened or last validated. This detects idle sessions that
+expired during a long lease or a series of checkouts without SQL. Set
+`db_test_on_borrow=true` to check every checkout instead.
 
 **Capacity and monitoring.** Budget one `db_max_active` per web instance,
 four slots per active CDS CLI process, and separate capacity for dedicated

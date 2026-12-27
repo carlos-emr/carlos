@@ -123,13 +123,27 @@ class JdbcConnectorMariaDbIntegrationTest {
 
     @Test
     void shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease() throws Exception {
+        verifyIdleSession(false);
+        verifyIdleSession(true);
+    }
+
+    private void verifyIdleSession(boolean repeatedBorrows) throws Exception {
         try (var pool = source(false, "")) {
             pool.setMaxTotal(1);
             try (var lease = pool.getConnection()) {
                 try (var statement = lease.createStatement()) {
                     statement.execute("SET SESSION wait_timeout=1");
                 }
-                Thread.sleep(2_000);
+                if (!repeatedBorrows) Thread.sleep(2_000);
+            }
+            if (repeatedBorrows) {
+                for (int i = 0; i < 6; i++) {
+                    Thread.sleep(250);
+                    try (var lease = pool.getConnection()) {
+                        // Connector/J reads this flag locally. No SQL resets the server's idle timer.
+                        assertThat(lease.getAutoCommit()).isTrue();
+                    }
+                }
             }
             // Reborrow immediately, inside Hikari's validation bypass window.
             try (var next = pool.getConnection(); var statement = next.createStatement();
