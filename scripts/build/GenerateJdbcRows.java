@@ -56,11 +56,13 @@ final class GenerateJdbcRows {
                     abstract java.sql.Statement rawStatement();
                     abstract java.sql.Statement statement() throws java.sql.SQLException;
                     abstract boolean isConnectionRetired();
-                    abstract java.sql.Connection ownerConnection();
-                    abstract java.sql.ResultSet wrapRows(java.sql.ResultSet rows);
+                    abstract CarlosDataSource.TrackingJdbcConnection ownerConnection();
+                    java.sql.ResultSet wrapRows(java.sql.ResultSet rows) throws java.sql.SQLException {
+                        return ownerConnection().ownedRows(rows, this);
+                    }
                     @Override public java.sql.Connection getConnection() { return ownerConnection(); }
                     @Override public boolean isClosed() throws java.sql.SQLException { return isConnectionRetired() || rawStatement().isClosed(); }
-                    @Override public void close() throws java.sql.SQLException { if (!isConnectionRetired()) rawStatement().close(); }
+                    @Override public void close() throws java.sql.SQLException { ownerConnection().closeStatement(this); }
                     @Override public <T> T unwrap(java.lang.Class<T> type) throws java.sql.SQLException {
                         return type.isInstance(this) ? type.cast(this) : statement().unwrap(type);
                     }

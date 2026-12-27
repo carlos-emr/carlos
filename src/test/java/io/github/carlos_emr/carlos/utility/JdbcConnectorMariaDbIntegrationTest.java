@@ -100,6 +100,28 @@ class JdbcConnectorMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst() throws Exception {
+        try (var pool = source(false, "")) {
+            pool.setMaxTotal(1);
+            for (boolean returnLease : new boolean[]{false, true}) {
+                try (var lease = pool.getConnection(); var statement = lease.createStatement()) {
+                    statement.setFetchSize(1);
+                    try (var rows = statement.executeQuery("SELECT seq FROM seq_1_to_2500")) {
+                        assertThat(rows.next()).isTrue();
+                        var stream = rows.unwrap(org.mariadb.jdbc.client.result.StreamingResult.class);
+                        if (returnLease) lease.close();
+                        else statement.close();
+                        // The pinned driver retains every buffered packet in Result.data.
+                        // A small stream detects eager draining without risking heap exhaustion.
+                        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(stream, "dataSize"))
+                                .isEqualTo(1);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease() throws Exception {
         try (var pool = source(false, "")) {
             pool.setMaxTotal(1);

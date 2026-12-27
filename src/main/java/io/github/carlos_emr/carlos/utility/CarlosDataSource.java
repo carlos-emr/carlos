@@ -1164,6 +1164,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         private Set<PreparedStatement> binaryReads;
         // Metadata cursors can have no backing statement for Hikari to close.
         private Set<ResultSet> metadataRows;
+        // Connector/J can buffer an unread stream on statement close, rollback or ping.
+        // Close the current cursor of each statement first. Guarded by closeLock.
+        private Map<Statement, ResultSet> statementRows;
 
         public TrackingJdbcConnection(Connection connection) {
             this(connection, null, currentOwner());
@@ -1208,7 +1211,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     public void close() throws SQLException {
                         synchronized (closeLock) {
                             if (claimed.get() || !binaryReads.contains(target)) return;
-                            target.close();
+                            super.close();
                             binaryReads.remove(target);
                         }
                     }
@@ -1224,8 +1227,34 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             return shouldWrapOwned(target) ? new OwnedMetaData(target) : target;
         }
 
-        private ResultSet ownedRows(ResultSet rows, Statement owner) {
-            return rows == null ? null : new OwnedRows(rows, owner);
+        final ResultSet ownedRows(ResultSet rows, Statement owner) throws SQLException {
+            if (rows == null) return null;
+            synchronized (closeLock) {
+                if (claimed.get()) {
+                    rows.close();
+                    throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
+                }
+                if (owner == null) {
+                    if (metadataRows == null) metadataRows = Collections.newSetFromMap(new IdentityHashMap<>());
+                    metadataRows.add(rows);
+                } else {
+                    if (statementRows == null) statementRows = new IdentityHashMap<>();
+                    statementRows.put(owner, rows);
+                }
+                return new OwnedRows(rows, owner);
+            }
+        }
+
+        final void closeStatement(ForwardingStatement statement) throws SQLException {
+            synchronized (closeLock) {
+                if (claimed.get()) return;
+                ResultSet rows = statementRows == null ? null : statementRows.get(statement);
+                if (rows != null) {
+                    rows.close();
+                    statementRows.remove(statement);
+                }
+                statement.rawStatement().close();
+            }
         }
 
         private final class OwnedStatement extends ForwardingStatement {
@@ -1251,13 +1280,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             }
 
             @Override
-            Connection ownerConnection() {
+            TrackingJdbcConnection ownerConnection() {
                 return TrackingJdbcConnection.this;
-            }
-
-            @Override
-            ResultSet wrapRows(ResultSet rows) {
-                return ownedRows(rows, this);
             }
         }
 
@@ -1284,13 +1308,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             }
 
             @Override
-            Connection ownerConnection() {
+            TrackingJdbcConnection ownerConnection() {
                 return TrackingJdbcConnection.this;
-            }
-
-            @Override
-            ResultSet wrapRows(ResultSet rows) {
-                return ownedRows(rows, this);
             }
         }
 
@@ -1317,13 +1336,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             }
 
             @Override
-            Connection ownerConnection() {
+            TrackingJdbcConnection ownerConnection() {
                 return TrackingJdbcConnection.this;
-            }
-
-            @Override
-            ResultSet wrapRows(ResultSet rows) {
-                return ownedRows(rows, this);
             }
         }
 
@@ -1341,16 +1355,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             ResultSet wrapRows(ResultSet rows) throws SQLException {
-                if (rows == null) return null;
-                synchronized (closeLock) {
-                    if (claimed.get()) {
-                        rows.close();
-                        throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
-                    }
-                    if (metadataRows == null) metadataRows = Collections.newSetFromMap(new IdentityHashMap<>());
-                    metadataRows.add(rows);
-                    return new OwnedRows(rows, null);
-                }
+                return ownedRows(rows, null);
             }
 
             @Override
@@ -1403,14 +1408,15 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public void close() throws SQLException {
-                if (statement != null) {
-                    if (!claimed.get()) cursor.close();
-                    return;
-                }
                 synchronized (closeLock) {
-                    if (claimed.get() || !metadataRows.contains(cursor)) return;
-                    cursor.close();
-                    metadataRows.remove(cursor);
+                    if (claimed.get()) return;
+                    if (statement != null) {
+                        cursor.close();
+                        statementRows.remove(statement, cursor);
+                    } else if (metadataRows.contains(cursor)) {
+                        cursor.close();
+                        metadataRows.remove(cursor);
+                    }
                 }
             }
 
@@ -1508,6 +1514,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 }
                 Connection target = delegate;
                 try {
+                    if (statementRows != null) {
+                        for (ResultSet rows : statementRows.values()) rows.close();
+                        statementRows.clear();
+                    }
                     if (metadataRows != null) {
                         for (ResultSet rows : metadataRows) rows.close();
                         metadataRows.clear();

@@ -2816,6 +2816,10 @@
               ]
             },
             {
+              "name": "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+              "container": ""
+            },
+            {
               "name": "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
               "container": ""
             },
@@ -5908,7 +5912,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 48,
+        "JdbcConnectorMariaDbIntegrationTest": 49,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,

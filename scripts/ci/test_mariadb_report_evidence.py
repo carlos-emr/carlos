@@ -111,6 +111,7 @@ APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES = {
 }
 
 JDBC_REQUIRED_CASES = {
+    "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
     "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",

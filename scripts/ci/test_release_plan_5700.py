@@ -142,7 +142,7 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         self.assertEqual(len(parameterized), 23)
-        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 48)
+        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 49)
         for case in parameterized:
             name = case['name']
             with self.subTest(case=name):
@@ -152,7 +152,8 @@ class RequiredExecutionsTest(unittest.TestCase):
         # A plain @Test runs once natively under its own name, so it routes without destinations.
         plain = [case for case in source['cases'] if case not in parameterized]
         self.assertEqual([(case.get('container', ''), case['name']) for case in plain],
-                         [('', 'shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease'),
+                         [('', 'shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst'),
+                          ('', 'shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease'),
                           ('', 'shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions')])
         self.assertTrue(all('destinations' not in case for case in plain))
         self.assertIn('JdbcConnectorMariaDbIntegrationTest', ' '.join(checks['java-native-generated']['command']))
