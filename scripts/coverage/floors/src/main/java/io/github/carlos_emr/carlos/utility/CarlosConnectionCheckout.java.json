@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 86,
+    "executableLines": 90,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5e41246669d237e658e03702e54e8172d9c6f2df"
+    "sourceBlob": "024b60e641dc3ec923a7322aafb327d8715bf29c"
   },
-  "evidenceSha256": "16e62c66ea1630d7044d5cbb67bed5a67b408fa3c553edba4c9d76453500bcc6"
+  "evidenceSha256": "061966c72bc5b313b5481aa0f1d829380501f953f1d801c4aede4e2800445fe6"
 }
