@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration;
 
+import com.google.common.io.Closer;
 import com.sun.xml.ws.api.WSService;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.api.pipe.ClientTubeAssemblerContext;
@@ -76,6 +77,21 @@ public class MetroHttpsTransport extends Container {
 
     private HttpTransportPipe pipe(ClientTubeAssemblerContext context, Codec codec) {
         return new HttpTransportPipe(codec, context.getBinding()) {
+            // Metro gives each concurrent call a separate pipe. Own the replay here because
+            // HttpTransportPipe can reject a response (e.g. HTML) before calling the codec.
+            private Closer resources;
+
+            @Override public Packet process(Packet request) {
+                try (var scope = Closer.create()) {
+                    resources = scope;
+                    return super.process(request);
+                } catch (IOException e) {
+                    throw new WebServiceException(e);
+                } finally {
+                    resources = null;
+                }
+            }
+
             @Override public HttpTransportPipe copy(TubeCloner cloner) {
                 var copy = pipe(context, codec.copy());
                 cloner.add(this, copy);
@@ -91,6 +107,7 @@ public class MetroHttpsTransport extends Container {
                         }
                         try {
                             connection = openHttpsConnection(endpoint.toURL());
+                            resources.register(connection::disconnect);
                             connection.setInstanceFollowRedirects(false);
                             return connection;
                         } catch (IOException e) {
@@ -98,17 +115,8 @@ public class MetroHttpsTransport extends Container {
                         }
                     }
 
-                    @Override protected void readResponseCodeAndMessage() {
-                        try {
-                            super.readResponseCodeAndMessage();
-                        } catch (RuntimeException failure) {
-                            connection.disconnect();
-                            throw failure;
-                        }
-                    }
-
                     @Override protected InputStream readResponse() {
-                        return boundedResponse(packet, connection);
+                        return resources.register(boundedResponse(packet, connection));
                     }
                 };
             }
@@ -139,8 +147,6 @@ public class MetroHttpsTransport extends Container {
             throw new WebServiceException("SOAP response exceeds configured limit");
         } catch (IOException e) {
             throw new WebServiceException(e);
-        } finally {
-            connection.disconnect();
         }
     }
 

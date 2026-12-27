@@ -2,19 +2,32 @@
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import ca.ontario.health.hcv.HCValidation;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.client.ClientTransportException;
+import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
+import io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import jakarta.xml.soap.MessageFactory;
+import jakarta.xml.soap.SOAPMessage;
+import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.handler.MessageContext;
+import jakarta.xml.ws.soap.SOAPBinding;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
+import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,7 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("mcedt")
@@ -127,6 +142,44 @@ class EbsTransportPolicyUnitTest {
         assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
         try (var files = Files.list(directory)) {
             assertThat(files).containsExactly(unrelated);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 500})
+    void shouldCloseSpilledReplay_whenMetroRejectsHtmlBeforeDecoding(int status) throws Exception {
+        var endpoint = URI.create("https://example.invalid/ebs");
+        byte[] page = "<html>Gateway error</html>".getBytes(StandardCharsets.UTF_8);
+        var body = new ByteArrayInputStream(page);
+        var connection = mock(HttpsURLConnection.class);
+        when(connection.getRequestMethod()).thenReturn("POST");
+        when(connection.getOutputStream()).thenReturn(OutputStream.nullOutputStream());
+        when(connection.getResponseCode()).thenReturn(status);
+        when(connection.getContentType()).thenReturn("text/html; charset=UTF-8");
+        when(connection.getContentLength()).thenReturn(page.length);
+        when(connection.getContentLengthLong()).thenReturn((long) page.length);
+        when(connection.getInputStream()).thenReturn(body);
+        when(connection.getErrorStream()).thenReturn(body);
+
+        var cache = mock(ResponseCache.class);
+        when(cache.limit()).thenReturn(1024L);
+        var transport = new MetroHttpsTransport(endpoint, 1024) {
+            @Override protected HttpsURLConnection openHttpsConnection(URL url) { return connection; }
+            @Override protected ResponseCache cache(Packet request) { return cache; }
+        };
+        var service = transport.create(null, new QName("urn:fixture", "Service"));
+        var port = new QName("urn:fixture", "Port");
+        service.addPort(port, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
+        var dispatch = service.createDispatch(port, SOAPMessage.class, Service.Mode.MESSAGE);
+        // DELETE_ON_CLOSE can unlink a spill immediately. Check the actual file handle.
+        try (var ignored = (java.io.Closeable) dispatch;
+             var replay = new ResponseCache(1024, 1, directory).read(new ByteArrayInputStream(page), page.length)) {
+            when(cache.read(body, page.length)).thenReturn(replay);
+            var request = MessageFactory.newInstance().createMessage();
+            assertThatThrownBy(() -> dispatch.invoke(request)).isInstanceOf(ClientTransportException.class);
+            verify(cache).read(body, page.length);
+            verify(connection).disconnect();
+            assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
         }
     }
 
