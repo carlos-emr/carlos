@@ -823,6 +823,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         loadForPatient.accept(candidates.values());
         OlisOrderEvidence.checkIssuers(hl7TextInfoDao, order, accessionNum, fillerOrderNum,
                 candidates.values(), patientReports, loadForPatient);
+        if (incomingDemographicNo != null && incomingDemographicNo > 0) {
+            OlisOrderEvidence.checkChartIssuers(order, patientReports, issuerOnly,
+                    () -> patientResolver.conflictsWithCardHistory(incomingDemographicNo));
+        }
         return order.matchingOrderVersions(patientReports, issuerOnly).stream()
                 .filter(candidates::containsKey).map(candidates::get).toList();
     }

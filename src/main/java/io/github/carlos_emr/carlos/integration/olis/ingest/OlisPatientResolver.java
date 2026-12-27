@@ -107,8 +107,14 @@ public class OlisPatientResolver {
      * @return predicate that rejects reports with conflicting health card details
      */
     public Predicate<PatientSnapshot> conflictsWithCardHistory(int chart) {
-        int remaining = remainingChart(chart);
-        List<Demographic> records = chartsOfPatient(chart).stream()
+        return conflictsWithCardHistory(chart, demographics, merges);
+    }
+
+    /** The legacy lab reader has the same chart records as the inbox, including pre-merge routings. */
+    public static Predicate<PatientSnapshot> conflictsWithCardHistory(
+            int chart, DemographicDao demographics, DemographicMergeResolver merges) {
+        int remaining = Objects.requireNonNullElse(merges.findHead(chart), chart);
+        List<Demographic> records = merges.chartsOf(chart).stream()
                 .map(demographics::getDemographicById).filter(Objects::nonNull).toList();
         return patient -> records.stream().anyMatch(record -> {
             // An older chart may carry a different historical card. It supplies issuer

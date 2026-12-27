@@ -55,6 +55,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -74,6 +75,7 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisOrderEvidence;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisReportMeasurements;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -974,6 +976,12 @@ public class Hl7textResultsData {
             retainOlisPatient(Integer.parseInt(lab_no), olisVersions,
                     scope == OlisPatientScope.FILING ? eligibleOlis : Set.of(), issuerOnly);
             checkOtherOlisIssuers(order, candidates, olisVersions, issuerOnly);
+            OlisOrderEvidence.checkChartIssuers(order, olisVersions, issuerOnly,
+                    () -> routedPatient(Integer.parseInt(lab_no))
+                            .map(chart -> OlisPatientResolver.conflictsWithCardHistory(chart,
+                                    SpringUtils.getBean(DemographicDao.class),
+                                    new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class))))
+                            .orElse(patient -> false));
             List<Integer> matches = order.matchingOrderVersions(olisVersions, issuerOnly).stream()
                     .filter(eligibleOlis::contains).toList();
             ret = OlisNormalizedReport.orderedOlisVersions(matches, id -> parseObservationDate(olisVersions.get(id).issuedTimestamp()))

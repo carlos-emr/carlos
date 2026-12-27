@@ -438,6 +438,30 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                 () -> assertThat(onChart()).containsExactly("6.8", "9.1"));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepAnIssuerlessCorrectionSeparate_whenTheChartNowNamesAnotherProvince(boolean merged) {
+        setCardWithoutIssuer();
+        var original = importWithCardSystem("BC", fromLaboratory("4004",
+                copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"))));
+        if (merged) mergeTheChart();
+        int destination = merged ? remainingChart : patient;
+        tx.executeWithoutResult(status -> demographics.getDemographicById(destination).setHcType("ON"));
+        var correction = importWithCardSystem(destination, "", fromLaboratory("4004",
+                copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected"))));
+
+        List<String> ids = List.of(original.labNumber().toString(), correction.labNumber().toString());
+        assertAll(
+                () -> assertThat(correction.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(ids.stream().map(id -> Hl7textResultsData.getMatchingLabsForDisplay(id).labIds()).toList())
+                        .as("display histories").isEqualTo(ids),
+                () -> assertThat(ids.stream().map(Hl7textResultsData::getMatchingLabsForReview).toList())
+                        .as("review histories").isEqualTo(ids),
+                () -> assertThat(onChart()).isEqualTo(merged ? List.of("9.1") : List.of("6.8", "9.1")),
+                () -> { if (merged) assertThat(onChart(remainingChart)).containsExactly("6.8"); },
+                () -> assertThat(archived()).isZero());
+    }
+
     private void setTwoCardsWithoutIssuers() {
         setCardWithoutIssuer();
         tx.executeWithoutResult(status -> {
