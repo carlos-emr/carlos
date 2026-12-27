@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-ckBPgLaytxORlFBzfCbUZBKDKLOWcDGZkrOege8hDYkdN5zEASDIBGmTblLtySCx"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-xW2DQKUsjrBeIS9K58Q/9wlI+bDaHngjEufC57cRe01K8PUqjKkEUcna4Ogiwz4W"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -183,9 +183,6 @@
                     && (parts.length === 1 || scaledDose(parts[0]) <= scaledDose(parts[1]));
                 frm.takeOther.setCustomValidity(valid ? '' : '${carlos:forJavaScript(rxMsgInvalidDose)}');
                 if (!valid) {
-                    if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.invalidatePreview === 'function') {
-                        RxLegacySig.invalidatePreview(frm);
-                    }
                     clearUnconfirmedQuantitySuggestion();
                     return;
                 }
@@ -297,9 +294,6 @@
             }
 
             function invalidateQuantitySuggestion() {
-                if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.invalidatePreview === 'function') {
-                    RxLegacySig.invalidatePreview(frm);
-                }
                 if (frm.quantity.dataset?.dispensingSites) {
                     frm.quantity.dataset.dispensingSites = '0';
                     clearUnconfirmedQuantitySuggestion();
@@ -432,7 +426,7 @@
                 frm.sugQtyMax.value = '';
                 var noticeEl = document.getElementById('legacyQuantityNotice');
                 if (noticeEl) {
-                    var isError = Boolean(result && result.previewError);
+                    var isError = Boolean(result?.previewError || (frm._rxUnconfirmedAutoQuantity && !result?.quantityNotice));
                     if (isError && typeof noticeEl.setAttribute === 'function') {
                         noticeEl.setAttribute('role', 'alert');
                     } else if (!isError && typeof noticeEl.removeAttribute === 'function') {
@@ -569,9 +563,13 @@
                     /^([ \t]*)(?:Take|Apply|Rub(?: well)? in)(?=[ \t]*$)/g,
                     current.methodText, 'method');
                 let doseDetails = body.slice(doseEnd, durationStart);
-                doseDetails = replaceField(doseDetails, 'unit',
-                    /^([ \t]*)(?:Tabs|Caps|mL|Squirts|Sprays|gm|mg|µg|Drops|Patch|Puffs|Supp|Units|Inhalations)(?=[ \t]|$)/gi,
-                    current.unitText, 'dose unit');
+                const doseChanged = changed('takeMin') || changed('takeMax') || changed('unit');
+                if (doseChanged) {
+                    doseDetails = RxLegacySig.redrawDoseDetails(frm.unit, doseDetails, changed('unit'));
+                    if (doseDetails === null || !(Number(current.takeMin) > 0 && Number(current.takeMax) > 0)) {
+                        return cannotRedraw("${carlos:forJavaScript(rxMsgManual)}");
+                    }
+                }
                 doseDetails = replaceField(doseDetails, 'route',
                     /(^|[ \t]+)(?:PO|SL|IM|SC|PATCH|TOP\.?|INH|SUPP|O\.D\.|O\.S\.|O\.U\.)(?=[ \t]|$)/g,
                     current.routeText, 'route');
@@ -595,7 +593,7 @@
                 const updatedTail = replaceQuantityAndRepeats(tail, manualEdit ? 'redraw' : null);
                 if (typeof updatedTail !== 'string') return cannotRedraw("${carlos:forJavaScript(rxMsgQuantityRepeats)}");
                 const drugName = frm.brandName ? original.slice(0, nameEnd) : frm.customName.value + "\n";
-                const doseText = changed('takeMin') || changed('takeMax') ? getTakeValue() : dose[0];
+                const doseText = doseChanged ? getTakeValue() : dose[0];
                 const durationText = changed('duration') ? getDurationValue() : duration[1];
                 frm.special.value = drugName + method + doseText + doseDetails + durationPrefix + durationText + updatedTail;
                 frm._rxUnreconciledSpecial = null;

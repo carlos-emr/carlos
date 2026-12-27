@@ -55,6 +55,32 @@ function fixture() {
     field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
 }
 
+test('tabbing past an untouched renewal quantity preserves its exemption until a real edit', () => {
+  const f = fixture();
+  const quantity = f.field('quantity');
+  quantity.value = quantity.defaultValue = '14';
+  f.field('instructions').value = '1 drop OD x 7 days';
+  f.field('set').dataset.unchangedRenewal = 'true';
+  const cardJsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
+  assert.match(cardJsp, /data-unchanged-renewal="[^\n]*rx\.isUnchangedIssuedRenewal\(\)/);
+  assert.match(cardJsp, /onblur="commitRxQuantityOnBlur\(this, event\.relatedTarget\)"/);
+
+  f.context.commitRxQuantityOnBlur(quantity, {id: 'repeats_11'});
+  f.context.commitRxQuantityOnBlur(quantity, {id: 'saveButton'});
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.field('calculationAck').value, '0');
+
+  // Retyping the original value still claims the quantity and triggers the clinical checks.
+  f.context.markRxQuantityInput(quantity);
+  f.context.commitRxQuantityOnBlur(quantity, {id: 'saveButton'});
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].options.synchronous, true);
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('quantityTyped'), 'true');
+  f.reply(f.requests[0], {policyViolations: ['Clarify OD']});
+  assert.equal(f.field('calculationAck').value, '1');
+  assert.ok(f.field('set').attributes.has('data-calculation-blocked'));
+});
+
 test('a direct prescription Save keeps its click target and completes the quantity calculation before validation', () => {
   const f = fixture();
   let quantityFocused = true;

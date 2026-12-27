@@ -279,6 +279,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <%-- data-drug-ref-id links a ReRx card to its source drug so unticking ReRx can find the card (#3872); 0 for a new drug. --%>
 <fieldset style="margin-top:2px;" id="<%=fieldSetId%>"
           data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
+          data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
           data-calculation-sequence="<%=rx.getCalculationSequence()%>">
     <a tabindex="-1" href="javascript:void(0);"  style="float:right;margin-left:5px;margin-top:0px;padding-top:0px;" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' border="0"></a>
     <a tabindex="-1" href="javascript:void(0);"  style="float:right;;margin-left:5px;margin-top:0px;padding-top:0px;" title="${i18nAddToFavorites}" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">F</a>
@@ -377,7 +378,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             name="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
             aria-describedby="rxCalculationStatus_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
             oninput="markRxQuantityInput(this)"
-            onblur="updateQty(this, event.relatedTarget)">
+            onblur="commitRxQuantityOnBlur(this, event.relatedTarget)">
         <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" role="status" style="margin-left:4px;"
               data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"
               data-price-quantity="<carlos:encode value='<%= priceQuantity %>' context="htmlAttribute"/>"></span>

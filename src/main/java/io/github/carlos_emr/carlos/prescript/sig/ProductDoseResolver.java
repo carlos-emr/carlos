@@ -86,6 +86,8 @@ final class ProductDoseResolver {
     private static final Set<String> INHALING = Set.of("inhale", "nebulize", "puff");
     private static final Set<DoseUnit> NEVER_INJECTED = Set.of(DoseUnit.PUFF, DoseUnit.SPRAY, DoseUnit.PUMP,
             DoseUnit.APPLICATION);
+    private static final Set<DoseUnit> NEVER_PER_VOLUME = Set.of(DoseUnit.TABLET, DoseUnit.CAPSULE,
+            DoseUnit.LOZENGE, DoseUnit.SUPPOSITORY, DoseUnit.PATCH);
     /** After one of these verbs an amount of drug may be any number of puffs or vials, so none is guessed. */
     private static final Set<String> NEVER_ONE_UNIT = Set.of("inhale", "inject", "insert", "use");
 
@@ -176,19 +178,11 @@ final class ProductDoseResolver {
                     ? "mL" : "";
         }
         Dose.Strength beside = dose.strength();
-        if (beside != null && beside.unit().isStrength()) {
-            boolean spoons = form.is(Trait.POWDER) && beside.unit() == DoseUnit.GRAM && (unit == DoseUnit.SCOOP
-                    || strength.isPure() && unit == DoseUnit.MILLILITRE)
-                    && !(strength.isComparableWith(beside.unit()) && !strength.isPure() && agrees(dose, beside));
-            if (spoons || form.is(Trait.TOPICAL) && unit != DoseUnit.MILLILITRE) {
-                return "g";
-            }
+        if (beside != null && beside.unit().isStrength() && usesBesideWeight(dose, beside)) {
+            return "g";
         }
-        if (unit == DoseUnit.MILLILITRE
-                || unit == DoseUnit.UNSTATED && (form.is(Trait.LIQUID) || strength.volume() != null)) {
-            return "mL";
-        }
-        return "";
+        // ofCount withholds bare volumes. Accepted implicit counts such as "1 PR" are never millilitres.
+        return unit == DoseUnit.MILLILITRE ? "mL" : "";
     }
 
     /** {@code 2 g to the affected area}, {@code 2 g to the left knee}. */
@@ -231,7 +225,10 @@ final class ProductDoseResolver {
         if (dose == null) {
             return null;
         }
-        if (form.is(Trait.EXTERNAL) && (injected || swallowed) || form.is(Trait.ORAL_SOLID) && injected
+        // A per-volume strength cannot establish a solid dose count, even with a missing catalog form.
+        boolean solidWithVolume = strength.volume() != null && (form.is(Trait.ORAL_SOLID)
+                || form.is(Trait.PATCH) || form.is(Trait.SUPPOSITORY) || NEVER_PER_VOLUME.contains(dose.unit()));
+        if (solidWithVolume || form.is(Trait.EXTERNAL) && (injected || swallowed) || form.is(Trait.ORAL_SOLID) && injected
                 || form.is(Trait.SPLITTABLE) && inhaled) {
             return doubt(SigDoubt.UNIT_OF_ANOTHER_FORM);                           // "inject" a tablet
         }

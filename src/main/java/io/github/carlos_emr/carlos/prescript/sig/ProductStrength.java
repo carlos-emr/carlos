@@ -32,11 +32,11 @@ import java.util.List;
  * @param ingredients List of Ingredient how much of each active ingredient, in written order; empty when the text gives
  *                    no amount that a dose can be compared with, as in {@code 1 %}
  * @param volume      ExactAmount the millilitres that hold these amounts, or {@code null} when they are for one unit
- * @param hourly      boolean whether a patch gives off this much in an hour, or in 24 hours
+ * @param hours       ExactAmount the hours over which a patch releases the stated amount, or {@code null} without a rate
  * @param written     boolean whether the product has a strength text at all
  * @since 2026-12-22
  */
-record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean hourly, boolean written) {
+record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, ExactAmount hours, boolean written) {
 
     /**
      * How much of one active ingredient.
@@ -48,9 +48,12 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
     }
 
     /** A product without a strength. */
-    static final ProductStrength NONE = new ProductStrength(List.of(), null, false, false);
+    static final ProductStrength NONE = new ProductStrength(List.of(), null, null, false);
 
-    static final ProductStrength UNREADABLE = new ProductStrength(List.of(), null, false, true);
+    static final ProductStrength UNREADABLE = new ProductStrength(List.of(), null, null, true);
+
+    /** These can name either fractions or ingredients. Neither interpretation is safe on a product label. */
+    private static final List<String> COMMON_FRACTIONS = List.of("1/2", "1/3", "2/3", "1/4", "3/4", "1/8");
 
     /** Milligrams of drug in a gram that has next to nothing else in it. */
     private static final ExactAmount PURE = ExactAmount.of(990);
@@ -69,11 +72,19 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         if (product == null) {
             return NONE;
         }
+        if (product.dosage().isBlank()) {
+            return inNames(product.names());
+        }
         ProductStrength recorded = of(product.dosage());
+        if (recorded.volume() != null || recorded.hourly()) {
+            return recorded;
+        }
         ProductForm form = ProductForm.of(product);
-        boolean poured = form.is(ProductForm.Trait.LIQUID) || form.is(ProductForm.Trait.DROPS);
-        return product.dosage().isBlank() ? inNames(product.names())
-                : poured && recorded.volume() == null ? recorded.withVolumeIn(product.names()) : recorded;
+        if (form.is(ProductForm.Trait.PATCH)) {
+            return recorded.withPatchRateIn(product.names());
+        }
+        return form.is(ProductForm.Trait.LIQUID) || form.is(ProductForm.Trait.DROPS)
+                ? recorded.withVolumeIn(product.names()) : recorded;
     }
 
     /**
@@ -124,13 +135,13 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
                 return perUnitOrVolume(tokens, i + 1, ingredients);
             }
         }
-        return amounts.isEmpty() ? read(ingredients, null, false) : UNREADABLE;
+        return amounts.isEmpty() ? read(ingredients, null, null) : UNREADABLE;
     }
 
     /** What was read, or {@link #UNREADABLE} when it has no amount or an amount of zero. */
-    private static ProductStrength read(List<Ingredient> ingredients, ExactAmount volume, boolean hourly) {
+    private static ProductStrength read(List<Ingredient> ingredients, ExactAmount volume, ExactAmount hours) {
         boolean known = !ingredients.isEmpty() && ingredients.stream().noneMatch(each -> each.amount().isZero());
-        return known ? new ProductStrength(List.copyOf(ingredients), volume, hourly, true) : UNREADABLE;
+        return known ? new ProductStrength(List.copyOf(ingredients), volume, hours, true) : UNREADABLE;
     }
 
     /**
@@ -150,11 +161,14 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         List<Ingredient> currentGroup = new ArrayList<>();
         List<ExactAmount> pending = new ArrayList<>();
         ExactAmount rateVolume = null;
-        boolean rateHourly = false;
+        ExactAmount rateHours = null;
         boolean hasRate = false;
         for (int i = 0; !name.isEnd(i); i++) {
             List<ExactAmount> numbers = numbersAt(name.at(i));
             DoseUnit.Written unit = DoseUnit.of(name.at(i + 1).word());
+            if (unit != null && unit.unit().isStrength() && COMMON_FRACTIONS.contains(name.at(i).word())) {
+                return UNREADABLE;
+            }
             if (numbers.isEmpty() || unit == null || !unit.unit().isStrength()) {
                 if (!numbers.isEmpty() && name.is(i + 1, "-", "+", "/") && !isNumberMarkerBefore(name, i)) {
                     pending.addAll(numbers);
@@ -179,12 +193,13 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
                 if (rated.ingredients().isEmpty()) {
                     return UNREADABLE;
                 }
-                if (hasRate && (rateHourly != rated.hourly() || !sameOptionalAmount(rateVolume, rated.volume()))) {
+                if (hasRate && (!sameOptionalAmount(rateHours, rated.hours())
+                        || !sameOptionalAmount(rateVolume, rated.volume()))) {
                     return UNREADABLE;
                 }
                 hasRate = true;
                 rateVolume = rated.volume();
-                rateHourly = rated.hourly();
+                rateHours = rated.hours();
                 found.addAll(rated.ingredients());
                 currentGroup.clear();
                 i = rateEnd - 1;
@@ -193,13 +208,13 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
             i++;
         }
         if (hasRate) {
-            return currentGroup.isEmpty() ? read(found, rateVolume, rateHourly) : UNREADABLE;
+            return currentGroup.isEmpty() ? read(found, rateVolume, rateHours) : UNREADABLE;
         }
         found.addAll(currentGroup);
         if (found.isEmpty()) {
             addNumbers(name, found);
         }
-        return !found.isEmpty() ? read(found, null, false) : mayHoldStrength(name) ? UNREADABLE : NONE;
+        return !found.isEmpty() ? read(found, null, null) : mayHoldStrength(name) ? UNREADABLE : NONE;
     }
 
     private static boolean isNumberMarkerBefore(SigTokens name, int i) {
@@ -246,11 +261,18 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         return Math.min(name.size(), name.isNumber(i) ? i + 2 : i + 1);
     }
 
-    private static List<ExactAmount> numbersAt(SigToken token) {
-        if (token.isNumber()) {
-            return List.of(token.value());
+    /**
+     * Reads ingredient amounts from a product label. The lexer treats small ratios such as {@code 5/10}
+     * as fractions in directions, but {@code 5/10 mg} on a combination product names two ingredients.
+     *
+     * @param token SigToken a possible ingredient amount
+     * @return List of ExactAmount in the order written, or empty for a non-numeric or ambiguous token
+     */
+    static List<ExactAmount> numbersAt(SigToken token) {
+        if (token.kind() == SigToken.Kind.RATIO || token.isNumber() && token.word().indexOf('/') > 0) {
+            return COMMON_FRACTIONS.contains(token.word()) ? List.of() : token.ratioParts();
         }
-        return token.kind() == SigToken.Kind.RATIO ? token.ratioParts() : List.of();
+        return token.isNumber() ? List.of(token.value()) : List.of();
     }
 
     /** {@code 875 mg / 125 mg}: a second ingredient. {@code 10 g / 100 g}: a weight-by-weight concentration. */
@@ -278,18 +300,28 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         int at = number ? i + 1 : i;
         DoseUnit.Written unit = DoseUnit.of(tokens.at(at).word());
         boolean last = tokens.isEnd(tokens.skip(at + 1, ")", "dose", "."));
-        ProductStrength whole = read(ingredients, null, false);
+        ProductStrength whole = read(ingredients, null, null);
         if (unit != null && unit.unit() == DoseUnit.GRAM && last && per.sameValue(ExactAmount.ONE) && whole.isPure()) {
             return whole;                                                          // "1 G / G"
         }
         if (unit != null && unit.unit() == DoseUnit.MILLILITRE && last && !per.isZero()) {
-            return read(ingredients, per.times(unit.scale()), false);
+            return read(ingredients, per.times(unit.scale()), null);
         }
-        boolean hourly = tokens.in(at, SigVocabulary.HOUR_WORDS);
+        if (last && tokens.in(at, SigVocabulary.HOUR_WORDS) && !per.isZero()) {
+            return read(ingredients, null, per);
+        }
         boolean oneUnit = unit != null && (unit.unit().isCounted() || unit.unit() == DoseUnit.DOSE)
                 || tokens.is(at, METERED);
-        return last && (hourly && !per.isZero() || oneUnit && per.sameValue(ExactAmount.ONE))
-                ? read(ingredients, null, hourly) : UNREADABLE;
+        return last && oneUnit && per.sameValue(ExactAmount.ONE) ? whole : UNREADABLE;
+    }
+
+    /**
+     * Whether this label describes a release rate.
+     *
+     * @return boolean {@code true} for both per-hour and multi-hour strengths
+     */
+    boolean hourly() {
+        return hours != null;
     }
 
     /**
@@ -368,7 +400,7 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
      */
     List<ProductStrength> parts(DoseUnit unit) {
         return ingredients.stream().filter(each -> each.unit().measuresSameAs(unit))
-                .map(each -> new ProductStrength(List.of(each), volume, hourly, written)).toList();
+                .map(each -> new ProductStrength(List.of(each), volume, hours, written)).toList();
     }
 
     /**
@@ -401,10 +433,29 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
      */
     ProductStrength withVolumeIn(String names) {
         return names.lines().map(name -> inName(SigLexer.tokenize(name)))
-                .filter(named -> named.volume != null && named.ingredients.size() == ingredients.size()
-                        && named.ingredients.stream()
-                                .allMatch(each -> isHeldBy(each.amount(), each.unit(), ExactAmount.ONE)))
+                .filter(named -> named.volume != null && sameAmounts(named))
                 .findFirst().orElse(this);
+    }
+
+    /** A bare patch strength may get its release period from a matching name, e.g. "25 mcg" and "MED 25 mcg/24h". */
+    private ProductStrength withPatchRateIn(String names) {
+        ExactAmount period = null;
+        for (String name : names.lines().toList()) {
+            ProductStrength named = inName(SigLexer.tokenize(name));
+            if (!named.hourly()) {
+                continue;
+            }
+            if (!sameAmounts(named) || period != null && !period.sameValue(named.hours())) {
+                return this;                                                       // no reliable time basis
+            }
+            period = named.hours();
+        }
+        return period == null ? this : read(ingredients, null, period);
+    }
+
+    private boolean sameAmounts(ProductStrength named) {
+        return named.ingredients.size() == ingredients.size() && named.ingredients.stream()
+                .allMatch(each -> isHeldBy(each.amount(), each.unit(), ExactAmount.ONE));
     }
 
     /**

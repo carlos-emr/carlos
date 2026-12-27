@@ -428,12 +428,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                     rx.requireOrderedDose();
                     PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
                             rx.getRecordedUnitName(), rx.getRecordedRepeat());
-                    // The legacy form includes the product heading and dispensing footer in the text area.
-                    String trimmed = RxUtil.trimSpecial(rx);
-                    boolean asIssued = current.isUnchangedIssuedRenewal()
-                            && Objects.equals(RxUtil.trimSpecial(current), trimmed);
-                    if (!asIssued) {
-                        String blocker = StagedSigNoticeFormatter.saveBlockerMessage(trimmed, rx, request);
+                    if (!isUnchangedRenewalSubmission(current, rx)) {
+                        // Only the directions, without the legacy heading and footer, go to the parser.
+                        String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(rx), rx, request);
                         if (blocker != null) return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
                     }
                 }
@@ -496,6 +493,27 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
         return fwd;
+    }
+
+    /**
+     * Both forms can submit edits before a calculation advances the sequence. Check the edited
+     * product and dispensing fields as well as the full written text, which can carry a package
+     * size in the legacy footer that would disappear when stripping the directions for parsing.
+     */
+    private static boolean isUnchangedRenewalSubmission(RxPrescriptionData.Prescription current,
+                                                        RxPrescriptionData.Prescription edited) {
+        return edited.isUnchangedIssuedRenewal()
+                && Objects.equals(current.getRecordedQuantity(), edited.getRecordedQuantity())
+                && Objects.equals(current.getRecordedUnitName(), edited.getRecordedUnitName())
+                && Objects.equals(current.getRecordedRepeat(), edited.getRecordedRepeat())
+                && current.getNosubs() == edited.getNosubs()
+                && formText(current.getSpecialInstruction()).equals(formText(edited.getSpecialInstruction()))
+                && formText(current.getSpecial()).equals(formText(edited.getSpecial()));
+    }
+
+    /** Match the card form's trimming and browser textarea line-ending normalization. */
+    private static String formText(String text) {
+        return Objects.toString(text, "").trim().replace("\r\n", "\n").replace('\r', '\n');
     }
 
     private static String firstDrugForm(String forms) {
@@ -2293,10 +2311,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                         String name = rx.getPrescribingName();
                         String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
                         String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
-                        // S19: An unchanged renewal from an issued prescription was checked when it was issued.
-                        boolean asIssued = current.isUnchangedIssuedRenewal()
-                                && Objects.equals(current.getSpecial(), rx.getSpecial());
-                        if (!asIssued) {
+                        if (!isUnchangedRenewalSubmission(current, rx)) {
                             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(rx.getSpecial(), rx, request);
                             if (blocker != null) return reportEyeDirectionClarification(blocker);
                         }

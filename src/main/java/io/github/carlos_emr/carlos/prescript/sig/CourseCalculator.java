@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.time.DayOfWeek;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -42,8 +43,9 @@ final class CourseCalculator {
      * @param days     ExactAmount length of the whole course in days, as far as it is known
      * @param complete boolean whether every step has a dose, a schedule and a length
      * @param steps    List of ExactAmount what each step comes to; empty when a part is missing
+     * @param quantityUnit String the common measured unit, or empty for counts or an incompatible course
      */
-    record Total(ExactAmount amount, ExactAmount days, boolean complete, List<ExactAmount> steps) {
+    record Total(ExactAmount amount, ExactAmount days, boolean complete, List<ExactAmount> steps, String quantityUnit) {
     }
 
     private static final int MONTH = 30;
@@ -89,8 +91,13 @@ final class CourseCalculator {
                 ? timeline.days().plus(ExactAmount.of(reading.daysOff())) : timeline.days();
         ExactAmount totalDays = reading.cycles() > 0 ? cycleDays.times(reading.cycles()) : timeline.days();
         checkCourseDoubts(totalDays);
+        String unit = commonQuantityUnit();
+        if (unit == null) {
+            doubts.accept(SigDoubt.UNITS_DIFFER);
+            return new Total(ExactAmount.ZERO, totalDays, false, List.of(), "");
+        }
         return new Total(repeated(totals.amount()), totalDays, totals.complete(),
-                totals.complete() ? List.copyOf(totals.each()) : List.of());
+                totals.complete() ? List.copyOf(totals.each()) : List.of(), unit);
     }
 
     private StepTimeline computeTimeline() {
@@ -175,9 +182,6 @@ final class CourseCalculator {
         }
         if (totalDays.isAbove(Timetable.LONGEST)) {
             doubts.accept(SigDoubt.COURSE_TOO_LONG);
-        }
-        if (!isInOneUnit()) {
-            doubts.accept(SigDoubt.UNITS_DIFFER);
         }
     }
 
@@ -344,11 +348,35 @@ final class CourseCalculator {
                 && before.stream().allMatch(CourseCalculator::isWrittenInFull);
     }
 
-    /** Whether every dose is counted in the same unit, so that one number can stand for them all. */
-    private boolean isInOneUnit() {
-        List<DoseUnit> units = reading.steps().stream().flatMap(step -> step.doses().stream())
-                .filter(dose -> dose.dose() != null).map(dose -> dose.dose().unit()).distinct().toList();
-        return units.stream().allMatch(unit -> units.stream().allMatch(unit::addsUpWith));
+    /**
+     * A strength can resolve to a count, a volume or a weight. Check that result as well as the written
+     * units so a course can combine mg and mL of a solution, but never add ampoules to millilitres.
+     *
+     * @return String the common measure, empty for counts, or null if the doses cannot be added
+     */
+    private String commonQuantityUnit() {
+        EnumSet<DoseUnit> written = EnumSet.noneOf(DoseUnit.class);
+        String common = null;
+        for (SigReading.Step step : reading.steps()) {
+            for (SigReading.TimedDose timed : step.doses()) {
+                Dose dose = timed.dose();
+                if (dose == null) {
+                    continue;
+                }
+                String resolved = product.quantityUnit(dose);
+                if (common != null && !common.equals(resolved)) {
+                    return null;
+                }
+                written.add(dose.unit());
+                common = resolved;
+            }
+        }
+        for (DoseUnit unit : written) {
+            if (!written.stream().allMatch(unit::addsUpWith)) {
+                return null;
+            }
+        }
+        return common == null ? "" : common;
     }
 
     /** {@code x 3 cycles}, {@code repeat in 7 days}. */

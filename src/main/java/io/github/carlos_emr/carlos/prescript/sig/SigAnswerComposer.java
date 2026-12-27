@@ -245,24 +245,34 @@ final class SigAnswerComposer {
     }
 
     private String quantityUnit() {
-        if (reading.dispensed() != null) {
-            if (reading.dispensed().unit() == DoseUnit.MILLILITRE) {
-                return "mL";
-            }
-            if (reading.dispensed().unit() == DoseUnit.GRAM) {
-                return "g";
-            }
-            return "";
+        SigPhrase.Dispensed count = reading.dispensed();
+        return count == null || count.unit() == DoseUnit.UNSTATED ? total.quantityUnit() : measureOf(count.unit());
+    }
+
+    private static String measureOf(DoseUnit unit) {
+        return switch (unit) {
+            case MILLILITRE -> "mL";
+            case GRAM -> "g";
+            default -> "";
+        };
+    }
+
+    /** A written strength may resolve to a count, weight or volume. Compare like units before comparing numbers. */
+    private boolean matchesCourseUnit(SigPhrase.Dispensed count) {
+        DoseUnit unit = count.unit();
+        if (unit == DoseUnit.UNSTATED) {
+            return true;
         }
-        for (SigReading.Step step : reading.steps()) {
-            for (TimedDose dose : step.doses()) {
-                String unit = resolver.quantityUnit(dose.dose());
-                if (!unit.isEmpty()) {
-                    return unit;
-                }
-            }
+        if (unit.isStrength() && unit != DoseUnit.GRAM) {
+            return false;
         }
-        return "";
+        if (total.quantityUnit().equals(measureOf(unit))) {
+            return true;
+        }
+        // Without a calculated amount, a written supply may stand alone ("Mitte 30 g") or name
+        // containers for an open course ("0.3 mg IM if needed. Dispense 2 pens").
+        return !total.complete() && total.amount().isZero() && (unit == DoseUnit.VIAL
+                || reading.steps().stream().flatMap(step -> step.doses().stream()).noneMatch(dose -> dose.dose() != null));
     }
 
     /** {@code 1 tab at onset, may repeat after 2 hours. Mitte 12}: at least what the plain use comes to. */
@@ -288,7 +298,7 @@ final class SigAnswerComposer {
 
     /** Whether a count is of the same things as every dose. */
     private boolean countsTheDoses(SigPhrase.Dispensed count) {
-        return reading.steps().stream().flatMap(step -> step.doses().stream())
+        return matchesCourseUnit(count) && reading.steps().stream().flatMap(step -> step.doses().stream())
                 .allMatch(dose -> dose.dose() == null || count.countsSameAs(dose.dose().unit()));
     }
 
@@ -333,7 +343,7 @@ final class SigAnswerComposer {
             SigPhrase.Dispensed counted = steps.get(k).counted();
             boolean agrees = counted == null || counted.amount().sameValue(total.amount())
                     || !onlyAtTheEnd && counted.amount().sameValue(total.steps().get(k));
-            boolean sameThings = counted == null || steps.get(k).doses().stream()
+            boolean sameThings = counted == null || matchesCourseUnit(counted) && steps.get(k).doses().stream()
                     .allMatch(dose -> dose.dose() != null && counted.countsSameAs(dose.dose().unit()));
             if (!agrees || !sameThings) {
                 return false;

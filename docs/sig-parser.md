@@ -183,6 +183,8 @@ CARLOS turns an amount of drug into tablets or millilitres with the strength of 
 | Take 500 mg BID x 7 days | tablet | none | no strength on file: see below |
 | Take 500 mg BID x 7 days | tablet, 300 mg | none | 500 mg is no usual part of 300 mg tablets |
 | Take 500/125 mg BID x 7 days | tablet, 500 mg/125 mg | 14 | both amounts are those of the tablet |
+| Take 10 mg daily x 7 days | capsule, 5/10 mg | 7 | each capsule contains 5 mg of one ingredient and 10 mg of another |
+| Take 500 mg/tab (2 tabs) BID x 7 days | tablet, 250 mg | none | the stated strength per tablet disagrees with the product |
 | Take 1 tab 50/500 mg BID x 7 days | tablet, 50 mg/1000 mg | none | that is another tablet |
 | Take 500 mg BID x 7 days | suspension, 250 mg | none | 250 mg in how many mL? |
 | Take 10 mL (500 mg) BID x 7 days | suspension, 250 mg | 140 mL | the millilitres are written |
@@ -236,6 +238,7 @@ A cream has no countable dose unless you write one. Write the size of the tube f
 | Apply BID x 2 weeks then daily x 2 weeks, 60 g | cream | 60 g | the same |
 | Apply 1 pump to each arm daily x 30 days | gel | 60 | pumps |
 | Apply 1 patch q72h x 30 days | patch | 10 | |
+| Apply 25 mcg/hr every 3 days x 30 days | patch, 25 mcg/24 hr | none | the label gives the amount released over 24 hours |
 | Apply patch daily, on at 8 am, off at 8 pm, x 30 days | patch | 30 | one patch a day |
 | 2 puffs BID x 30 days | inhaler | 120 | puffs, not inhalers |
 | Insert 1 supp PR qhs x 6 days | suppository | 6 | |
@@ -249,6 +252,8 @@ Ampoules, vials, syringes, pens and injections are counted as they are written, 
 | Inject 1 syringe SC every 2 weeks x 12 weeks | solution | 6 | |
 | 1 injection IM monthly x 3 months | solution | 3 | |
 | 1 ampoule (300 mg) BID x 28 days | solution, 300 mg/5 mL | 56 | one ampoule holds 300 mg |
+| Inject 1 ampoule daily x 2 days then 300 mg daily x 3 days | solution, 300 mg/5 mL | none | the first step counts ampoules and the second measures mL |
+| Inject 300 mg daily x 3 days then 5 mL daily x 2 days | solution, 300 mg/5 mL | 25 mL | both steps measure 5 mL a day |
 | 1 pen (80 mg) SC every 2 weeks x 12 weeks | solution, 40 mg/0.4 mL | none | one pen holds 40 mg |
 
 #### Single doses, doses around a procedure, and dose series
@@ -571,6 +576,8 @@ The saved dose, frequency and length for a few directions:
 
 `SigDispense` decodes standalone saved frequency codes directly via `ScheduleParser` and `ScheduleCombiner` and converts between quantity and length through `Timetable`, alongside product/dispensing-unit and legacy preview arithmetic. `DispenseCountParser` finds a count of tablets written for the pharmacy.
 
+The legacy editor checks the stored dose against the parsed directions before substituting a product unit on Redraw. If it cannot confirm the count, select the dose unit explicitly. If an edit interrupts a pending automatic quantity, confirm a fresh preview or enter the quantity before saving. Tabbing past a renewal's unchanged quantity leaves its status intact. Changing the product requires checking the directions again.
+
 ### From text to answer
 
 Each stage works on the result of the one before. No stage goes back to the text, and there is no regular expression in the package.
@@ -745,6 +752,8 @@ A question (`saveBlocker`) stops the save only for eye directions, for a reverse
 | Take 1 tab + 25 mg daily x 30 days | tablet, 50 mg | none | which 25 mg? |
 
 **Combination products.** The order of the amounts does not matter. A direction that names two amounts has to name both strengths of the product, also beside a count. One amount is enough if it can be only one of the ingredients. If it is the strength of one ingredient and a usual part of the other, there is no quantity.
+
+On a product label, `5/10 mg` names two ingredient strengths. Common fractions such as `1/2 mg` on a label are ambiguous, so CARLOS withholds conversion. In the directions, `1/2 mg` still means half a milligram. For patches, an explicit release rate must match the time period on the label.
 
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |

@@ -26,8 +26,9 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.data.StagedSig.QuantityOrigin;
+import io.github.carlos_emr.carlos.prescript.sig.ExactAmount;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
-import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -345,6 +346,74 @@ class StagedSigStateMachineUnitTest {
         var namedView = LegacySigPreviewService.legacyEditorView(
                 namedDays, io.github.carlos_emr.carlos.prescript.util.RxUtil.readStoredDirections(namedDays), request);
         assertThat(namedView.canRedrawFromFields()).isFalse();
+    }
+
+    @Test
+    void shouldWithholdTabletSubstitution_whenReopeningAnExplicitMilligramDose() {
+        Prescription card = newTabletCard("TEST DRUG", "5 mg", null);
+        card.setUnit("mg");
+        card.setSpecial("TEST DRUG\nTake 5 mg PO OD for 7 Days\nQty:7 Repeats:0");
+        card.setQuantity("7");
+        card.setRepeat(0);
+        card.setTakeMin(5f);
+        card.setTakeMax(5f);
+        card.clearStaleFeedbackForStructuredUpdate();
+        card.markStructuredDirectionsEdited();
+        var parsed = RxUtil.readStoredDirections(card);
+        assertThat(parsed.minDose().wholeValue()).isEqualTo(1);
+        assertThat(parsed.suggestionSites()).isEqualTo(1);
+        assertThat(LegacySigPreviewService.legacyEditorView(card, parsed, request).administrationUnit()).isEmpty();
+        assertThat(LegacySigPreviewService.legacyEditorView(card, null, request).administrationUnit()).isEmpty();
+
+        var preview = LegacySigPreviewService.initialLegacyPreview(card,
+                new LegacySigPreviewService.InitialPreviewInput("5", "5", "OD", "1", "1", "7", "D", "mg", "", "7"),
+                request);
+        assertThat(preview.available()).isFalse();
+        assertThat(preview.administrationUnit()).isEmpty();
+        var confirmed = LegacySigPreviewService.previewLegacyQuantity(card,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "7", "D", "Tabs", "tabs", "7", 1, false, false, true),
+                request);
+        assertThat(confirmed.suggestedMaxText()).isEqualTo("7");
+
+        card.setTakeMin(1f);
+        assertThat(LegacySigPreviewService.legacyEditorView(card, parsed, request).administrationUnit()).isEmpty();
+        card.setTakeMax(1f);
+        assertThat(LegacySigPreviewService.legacyEditorView(card, parsed, request).administrationUnit()).isEqualTo("Tabs");
+        card.setTakeMin(0f);
+        assertThat(LegacySigPreviewService.legacyEditorView(card, parsed, request).administrationUnit()).isEmpty();
+    }
+
+    @Test
+    void shouldWithholdBareCountsForExplicitStrengthDoses_whenDispensingUnitIsMissing() {
+        Prescription tablet = newTabletCard("TEST DRUG", "5 mg", null);
+        for (String unit : List.of("mg", "µg", "gm", "Units")) {
+            var preview = LegacySigPreviewService.previewLegacyQuantity(tablet,
+                    new LegacySigPreviewService.LegacyQuantityRequest(
+                            "5", "5", false, false, "OD", "1", "1", "7", "D", unit, "", "", 1, false, true, true),
+                    request);
+            assertThat(preview.available()).as(unit).isFalse();
+        }
+
+        Prescription cream = new Prescription(0, "999998", 1001);
+        cream.setDrugForm("CREAM");
+        var measured = LegacySigPreviewService.previewLegacyQuantity(cream,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "0.5", "0.5", false, false, "OD", "1", "1", "7", "D", "gm", "", "", 1, false, true, true),
+                request);
+        assertThat(measured.quantityUnit()).isEqualTo("g");
+        assertThat(measured.suggestedMaxText()).isEqualTo("3.5");
+    }
+
+    @Test
+    void shouldUseExactDoseBounds_whenConfirmingFractionalTabletCountsForRedraw() {
+        Prescription card = newTabletCard("TEST DRUG", "3 mg", null);
+        card.setUnit("mg");
+        card.setSpecial("Take 1/3 tab PO OD x 90 days");
+        StagedSigCalculator.applyStagedInstructions(card, card.getSpecial());
+        var parsed = RxUtil.readStoredDirections(card);
+        assertThat(parsed.minDose().sameValue(ExactAmount.fraction(1, 3))).isTrue();
+        assertThat(LegacySigPreviewService.legacyEditorView(card, parsed, request).administrationUnit()).isEqualTo("Tabs");
     }
 
     @Test

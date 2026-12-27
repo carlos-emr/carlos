@@ -182,6 +182,25 @@ var RxLegacySig = (function () {
         return true;
     }
 
+    // A saved "5 mg" can correspond to a structured dose of one tablet. If the amount or
+    // dropdown changes, render the new number and its administration unit as a single edit.
+    function redrawDoseDetails(unitSelect, details, unitChanged) {
+        const resolved = resolveAdministrationUnit(unitSelect);
+        if (!resolved.ok) return null;
+        const match = /^([ \t]*)([^ \t]+)/.exec(details);
+        const written = match?.[2] || '';
+        const selected = unitSelect?.options?.[unitSelect.selectedIndex]?.text || '';
+        if (!unitChanged) {
+            if (comparableDispensingUnit(written) === comparableDispensingUnit(resolved.unit)) return details;
+            if (!isKnownStrengthUnit(selected) && !isKnownStrengthUnit(written)) return details;
+            // Only substitute an old strength when the server confirmed the structured count.
+            if (!isKnownStrengthUnit(written) || resolved.unit !== unitSelect?.dataset?.administrationUnit) return null;
+        }
+        const editable = /^(?:Tabs|Caps|mL|Squirts|Sprays|gm|mg|µg|Drops|Patch|Puffs|Supp|Units|Inhalations)$/i;
+        if (!match || !resolved.unit || !editable.test(written)) return null;
+        return (match[1] || ' ') + resolved.unit + details.slice(match[0].length);
+    }
+
     const MAX_SAFE_SUGGESTED_SCALED = 9007199254740991n * 1000000n;
 
     function parseSuggestedQuantity(value) {
@@ -248,6 +267,11 @@ var RxLegacySig = (function () {
     function invalidatePreview(frm) {
         const state = getFormState(frm);
         if (!state) return;
+        // A directions edit can cancel the only request that would replace a stale automatic count.
+        // Keep the save guard until a fresh preview or a deliberate quantity edit confirms it.
+        if (state.pendingAutoApply && frm.autoQty?.checked) {
+            frm._rxUnconfirmedAutoQuantity = true;
+        }
         cancelPendingDebounce(state);
         state.seq += 1;
         state.inFlight = false;
@@ -259,14 +283,16 @@ var RxLegacySig = (function () {
 
     function isIncompatibleSupplyUnit(frm) {
         if (!frm) return false;
-        const supply = String(frm.unitName && frm.unitName.value || '').trim();
-        if (!supply) return false;
         const doseUnit = resolveAdministrationUnit(frm.unit);
-        const doseText = doseUnit.ok && doseUnit.unit
-            ? doseUnit.unit
-            : (frm.unit && frm.unit.options && frm.unit.options[frm.unit.selectedIndex]
-                ? frm.unit.options[frm.unit.selectedIndex].text || '' : '');
-        return comparableDispensingUnit(supply) !== comparableDispensingUnit(doseText);
+        // An explicit empty server value means no substitution is safe. An unseeded form can ask the server.
+        if (!doseUnit.ok && frm.unit?.dataset?.administrationUnit === '') return true;
+        const supply = String(frm.unitName && frm.unitName.value || '').trim();
+        const unit = comparableDispensingUnit(doseUnit.unit);
+        if (supply) return comparableDispensingUnit(supply) !== unit;
+        // An explicit mass dose cannot be counted as tablets. Grams can also be a measured dispense unit.
+        if (!isDoseUnitUserSelected(frm.unit) || !isKnownStrengthUnit(doseUnit.unit)) return false;
+        const admin = comparableDispensingUnit(frm.unit.dataset.administrationUnit);
+        return unit !== 'g' || (admin !== '' && admin !== 'g');
     }
 
     function quantitySuggestionUnavailable(frm) {
@@ -281,6 +307,14 @@ var RxLegacySig = (function () {
         const quantity = String(frm.quantity.value || '').trim();
         if (quantity && !isBareQuantity(quantity)) return true;
         return isIncompatibleSupplyUnit(frm);
+    }
+
+    function clearUnavailablePreview(frm, clear) {
+        if (!quantitySuggestionUnavailable(frm)) return false;
+        invalidatePreview(frm);
+        // Local rejections have the same save semantics as a server response of available=false.
+        clear({ available: false, quantityNotice: '' });
+        return true;
     }
 
     function readRawDailyRate(selectedOption, key, fallbackArray, index) {
@@ -413,11 +447,7 @@ var RxLegacySig = (function () {
         const previewErrorMessage = env && typeof env.previewErrorMessage === 'string' ? env.previewErrorMessage : '';
         const state = getFormState(frm);
 
-        if (quantitySuggestionUnavailable(frm)) {
-            invalidatePreview(frm);
-            clear({ quantityNotice: '' });
-            return undefined;
-        }
+        if (clearUnavailablePreview(frm, clear)) return undefined;
         if (!ajax || typeof ajax.request !== 'function') {
             invalidatePreview(frm);
             clear({ previewError: true, quantityNotice: previewErrorMessage });
@@ -459,16 +489,7 @@ var RxLegacySig = (function () {
                     if (state) {
                         state.inFlight = false;
                     }
-                    if (quantitySuggestionUnavailable(frm)) {
-                        if (state) {
-                            state.cachedCalcKey = null;
-                            state.cachedFullKey = null;
-                            state.cachedResult = null;
-                            state.pendingAutoApply = false;
-                        }
-                        clear({ quantityNotice: '' });
-                        return;
-                    }
+                    if (clearUnavailablePreview(frm, clear)) return;
                     const result = parsePreviewPayload(transport);
                     if (result && typeof result.administrationUnit === 'string' && frm.unit && frm.unit.dataset) {
                         frm.unit.dataset.administrationUnit = result.administrationUnit;
@@ -562,11 +583,7 @@ var RxLegacySig = (function () {
                     if (requestSeq !== state.seq) {
                         return;
                     }
-                    if (quantitySuggestionUnavailable(frm)) {
-                        state.pendingAutoApply = false;
-                        clear({ quantityNotice: '' });
-                        return;
-                    }
+                    if (clearUnavailablePreview(frm, clear)) return;
                     const freshParams = buildPreviewParams(frm, env.freqMin, env.freqMax);
                     dispatch(requestSeq, freshParams.toString(), calculationCacheKey(freshParams));
                 }, debounceMs);
@@ -586,6 +603,7 @@ var RxLegacySig = (function () {
         comparableDispensingUnit: comparableDispensingUnit,
         normalizeStrengthUnitToken: normalizeStrengthUnitToken,
         resolveAdministrationUnit: resolveAdministrationUnit,
+        redrawDoseDetails: redrawDoseDetails,
         canRedrawDirections: canRedrawDirections,
         quantitySuggestionUnavailable: quantitySuggestionUnavailable,
         buildPreviewParams: buildPreviewParams,

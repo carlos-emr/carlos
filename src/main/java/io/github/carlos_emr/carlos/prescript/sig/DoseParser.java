@@ -323,7 +323,7 @@ final class DoseParser {
             if (next < 0) {
                 return null;
             }
-            PhraseMatch<Dose> counted = next > unit.next() ? countInBrackets(next) : null;
+            PhraseMatch<Dose> counted = next > unit.next() ? countInBrackets(dose, next) : null;
             if (counted != null) {
                 return counted;                                                    // "100 mg/tab (2 tabs)"
             }
@@ -421,18 +421,20 @@ final class DoseParser {
         boolean several = per != null && per.value().isAbove(ExactAmount.ONE) && unit != null && unit.unit().isCounted()
                 && unit.unit() != DoseUnit.MILLILITRE;
         boolean product = unit != null && !unit.unit().isStrength() && !several;
-        boolean hourly = tokens.is(i, "/") && tokens.in(i + 1, SigVocabulary.HOUR_WORDS);
-        if (product) {
-            return at + 1;
-        }
-        return hourly ? i + 2 : i;
+        // A numbered release period belongs to a patch. Elsewhere "150 mg/12h" can be a schedule.
+        boolean rate = tokens.in(at, SigVocabulary.HOUR_WORDS) && (patch || per == null && tokens.is(i, "/"));
+        return product || rate ? at + 1 : i;
     }
 
-    private PhraseMatch<Dose> countInBrackets(int i) {
+    /** Each tablet holds the stated amount in "500 mg/tab (2 tabs)". In "50 mcg/hr (2 patches)" it is the total. */
+    private PhraseMatch<Dose> countInBrackets(Dose strength, int i) {
         AmountParser.Range count = tokens.is(i, "(") ? amounts.range(i + 1) : null;
         AmountParser.Unit unit = count == null ? null : amounts.unit(count.next());
-        return unit != null && unit.unit().isCounted() && tokens.is(unit.next(), ")")
-                ? new PhraseMatch<>(of(count, unit.unit(), 1), unit.next() + 1) : null;
+        if (unit == null || !unit.unit().isCounted() || !tokens.is(unit.next(), ")")) {
+            return null;
+        }
+        Scope scope = DoseUnit.isFormInAStrength(tokens.at(i - 1).word()) ? Scope.EACH : Scope.TOTAL;
+        return new PhraseMatch<>(of(count, unit.unit(), 1).withStrengthOf(strength, scope), unit.next() + 1);
     }
 
     // ---- what may follow any amount

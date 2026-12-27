@@ -67,6 +67,14 @@ var RxSigCard = (function () {
             }
         }
 
+        function commitRxQuantityOnBlur(element, nextFocus) {
+            // A calculation ends the unchanged-renewal exemption. Tabbing through the field is not an edit.
+            const card = doc().getElementById('set_' + element.id.split('_')[1]);
+            if (card?.dataset?.unchangedRenewal === 'true' && !card._rxQuantityTyped
+                    && element.value === element.defaultValue && !card._rxSequence) return;
+            updateQty(element, nextFocus);
+        }
+
         function updateQty(element, nextFocus) {
             // The button's click focuses it and commits the edit before the existing save
             // validation runs. A refused calculation still blocks both saving and printing.
@@ -377,6 +385,7 @@ var RxSigCard = (function () {
 
         return {
             keepQuantityFocusedUntilSaveClick,
+            commitRxQuantityOnBlur,
             updateQty,
             parseIntr,
             formatPlainDose,

@@ -39,9 +39,6 @@ final class CombinedStrengths {
     /** More numbers than any product has ingredients: such a list is not looked at any further. */
     private static final int MOST_AMOUNTS = 8;
 
-    /** Parts of a milligram that are written as a fraction. */
-    private static final List<String> COMMON_FRACTIONS = List.of("1/2", "1/3", "2/3", "1/4", "3/4");
-
     /**
      * Amounts that stand together.
      *
@@ -100,7 +97,7 @@ final class CombinedStrengths {
         if (token.word().indexOf('/') <= 0) {
             return separated(i);
         }
-        List<ExactAmount> amounts = COMMON_FRACTIONS.contains(token.word()) ? List.of() : partsOf(token);
+        List<ExactAmount> amounts = ProductStrength.numbersAt(token);
         SigToken unit = unitAt(i + 1);
         boolean readAnyway = amounts.size() == 2 && unit != null && token.kind() == SigToken.Kind.RATIO;
         return amounts.size() < 2 || readAnyway ? null
@@ -134,11 +131,6 @@ final class CombinedStrengths {
         return tokens.isNumber(i) && !tokens.at(i).value().isFraction();
     }
 
-    private static List<ExactAmount> partsOf(SigToken token) {
-        boolean digits = token.word().chars().allMatch(c -> c == '/' || c == '.' || c >= '0' && c <= '9');
-        return digits && (token.isNumber() || token.kind() == SigToken.Kind.RATIO) ? token.ratioParts() : List.of();
-    }
-
     private SigToken unitAt(int i) {
         DoseUnit.Written unit = DoseUnit.of(tokens.at(i).word());
         return unit != null && unit.unit().isStrength() ? tokens.at(i) : null;
@@ -165,9 +157,6 @@ final class CombinedStrengths {
 
     /** Whether every amount is that of another ingredient. Of three or more ingredients two are enough. */
     private boolean isOnRecord(Group group) {
-        if (strength.isNumberOnly()) {
-            return false;
-        }
         List<ProductStrength.Ingredient> left = new ArrayList<>(strength.ingredients());
         for (ExactAmount amount : group.amounts()) {
             ProductStrength.Ingredient same = left.stream().filter(each -> isSame(each, amount, group.unit()))

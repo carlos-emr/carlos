@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 
@@ -89,6 +90,14 @@ class SigParserUnitTest {
         "SITES_UNCLEAR     | Take 1 tab in the left eye BID x 7 days          | TABLET | ''     | ''",
         "STRENGTH          | Take 50 mg BID x 7 days                          | TABLET | 30.0mg | ''",
         "DOSE_FORM         | Take 1 puff BID x 7 days                         | TABLET | ''     | ''",
+        "DOSE_FORM         | Take 1 tablet BID x 7 days                       | ''     | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Take 1 capsule daily x 7 days                    | ''     | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Take 1 lozenge daily x 7 days                    | ''     | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Apply 1 patch daily x 7 days                     | ''     | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Insert 1 suppository daily x 7 days              | ''     | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Apply 1 patch daily x 7 days                     | PATCH  | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Insert 1 suppository daily x 7 days              | SUPPOSITORY | 250 mg/5 mL | ''",
+        "DOSE_FORM         | Take 250 mg daily x 7 days                       | TABLET | 250 mg/5 mL | ''",
         "STRENGTH_UNKNOWN  | Take 100-200 mcg BID x 7 days                    | TABLET | ''     | ''",
         "UNITS_DIFFER      | 1 tab BID x 7 days then 1 puff BID x 7 days      | ''     | ''     | ''",
         "DOSE_IN_UNITS     | Inject 12 units SC QHS x 30 days                 | ''     | ''     | ''",
@@ -405,6 +414,76 @@ class SigParserUnitTest {
         ProductContext product = new ProductContext("SOLUTION", strength, "", "", false, "");
 
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Inject 1 ampoule daily x 2 days then 300 mg daily x 3 days",
+        "Inject 300 mg daily x 3 days then 1 ampoule daily x 2 days",
+        "Inject 1 ampoule in the morning and 300 mg at bedtime x 3 days",
+        "Inject 1 ampoule daily x 2 days then 300 mg daily x 3 days. Dispense 17"
+    })
+    void shouldWithholdQuantity_whenDosesResolveToCountsAndVolumes(String directions) {
+        ProductContext solution = new ProductContext("SOLUTION", "300 mg/5 mL", "", "", false, "");
+        ParsedSig answer = SigParser.parse(directions, solution);
+
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.UNITS_DIFFER);
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.quantityUnit()).isEmpty();
+        assertThat(answer.suggestionSites()).isZero();
+    }
+
+    @Test
+    void shouldRejectDurationInference_whenAnOpenCourseMixesCountsAndVolumes() {
+        ProductContext solution = new ProductContext("SOLUTION", "300 mg/5 mL", "", "", false, "");
+        String directions = "Inject 1 ampoule daily x 2 days then 300 mg daily";
+
+        assertThat(SigParser.lengthCoveredBy(directions, solution, BigDecimal.valueOf(17))).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily x 3 days. Dispense 15 ampoules",
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily x 3 days. Dispense 15 g",
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily. Dispense 15 g",
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily x 3 days (15 ampoules) then 300 mg daily x 2 days",
+        "CREAM    | 1 %         | Apply 2 g daily x 3 days. Dispense 6 mL",
+        "TABLET   | 5 mg        | Take 5 mg daily x 7 days. Dispense 7 mg",
+        "TABLET   | 5 mg        | Take 5 mg daily. Dispense 7 mg",
+        "TABLET   | 5 mg        | Take 5 mg daily. Dispense 7 g",
+        "TABLET   | 5 mg        | Take 5 mg daily x 7 days. Dispense 7 g"
+    })
+    void shouldRejectDispenseCount_whenTheSameNumberMeasuresSomethingElse(String form, String strength,
+            String directions) {
+        ParsedSig answer = SigParser.parse(directions, new ProductContext(form, strength, "", "", false, ""));
+
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "SOLUTION | 100 mg/5 mL | Take 100 mg daily x 3 days then 2.5 mL daily x 3 days | 22.5 | mL",
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily x 3 days. Dispense 15 mL | 15 | mL",
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily x 3 days. Dispense 15 | 15 | mL",
+        "SOLUTION | 100 mg/5 mL | Take 10 mg daily x 3 days. Dispense 1.5 | 1.5 | mL",
+        "SOLUTION | 0.3 mg/0.3 mL | Inject 0.3 mg IM as needed. Dispense 2 pens | 2 | ''",
+        "SOLUTION | 300 mg/5 mL | Inject 300 mg daily x 3 days (15 mL) then 300 mg daily x 2 days | 25 | mL",
+        "CREAM    | 1 %         | Apply 2 g daily x 3 days. Dispense 6 g | 6 | g",
+        "ENEMA    | 4 g/60 mL   | Insert 1 PR daily x 7 days | 7 | ''",
+        "ENEMA    | 4 g/60 mL   | Insert 60 mL PR daily x 7 days | 420 | mL",
+        "SOLUTION | 300 mg/5 mL | Inject 1 ampoule daily x 2 days then 1 vial daily x 3 days | 5 | ''",
+        "OPHTHALMIC SOLUTION | '' | 1 drop in the right eye and 2 in the other BID x 7 days | 42 | ''",
+        "OTIC SOLUTION | 1 mg/mL | 1 drop in the right ear and 2 in the left ear BID x 7 days | 42 | ''",
+        "TABLET | 5 mg | Take 5 mg daily x 3 days then 1 tablet daily x 2 days | 5 | ''"
+    })
+    void shouldAddDoses_whenTheyResolveToTheSameUnit(String form, String strength, String directions,
+            String quantity, String unit) {
+        ParsedSig answer = SigParser.parse(directions, new ProductContext(form, strength, "", "", false, ""));
+
+        assertThat(answer.suggestedQuantityText()).isEqualTo(quantity);
+        assertThat(answer.quantityUnit()).isEqualTo(unit);
     }
 
     /** Labels name the salt or the element, so an amount of the element alone is not compared with the strength. */

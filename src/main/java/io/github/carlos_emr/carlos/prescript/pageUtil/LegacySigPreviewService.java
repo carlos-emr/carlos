@@ -263,10 +263,36 @@ public final class LegacySigPreviewService {
      * @return LegacyEditorView form metadata
      */
     public static LegacyEditorView legacyEditorView(Prescription rx, ParsedSig parsed, Locale locale) {
-        String adminUnit = rx == null ? "" : RxUtil.administrationUnit(rx);
+        String adminUnit = administrationUnitForRedraw(rx, parsed);
         boolean canRedraw = parsed == null || (!parsed.calendarDependent() && parsed.suggestionSites() != 0);
         String cardNotice = rx == null ? "" : StagedSigNoticeFormatter.notice(rx, locale);
         return new LegacyEditorView(adminUnit, canRedraw, cardNotice);
+    }
+
+    /**
+     * The legacy form stores both catalog strength labels and explicitly chosen dose units in
+     * {@code unit}. A saved "5 mg" on a 5 mg tablet may therefore have a structured dose of 5 (mg)
+     * or 1 (tablet). Redraw can substitute the product unit only for a confirmed administration count.
+     */
+    private static String administrationUnitForRedraw(Prescription rx, ParsedSig parsed) {
+        if (rx == null) {
+            return "";
+        }
+        boolean storedStrengthDose = RxUtil.isStrengthUnit(rx.getUnit()) && (rx.getTakeMin() > 0 || rx.getTakeMax() > 0);
+        if (storedStrengthDose && !matchesRecordedDose(rx, parsed)) {
+            return "";
+        }
+        return RxUtil.administrationUnit(rx);
+    }
+
+    private static boolean matchesRecordedDose(Prescription rx, ParsedSig parsed) {
+        return parsed != null
+                && matchesBound(parsed.minDose(), rx.getExactTakeMinAmount(), rx.getTakeMinString())
+                && matchesBound(parsed.maxDose(), rx.getExactTakeMaxAmount(), rx.getTakeMaxString());
+    }
+
+    private static boolean matchesBound(ExactAmount parsed, ExactAmount exact, String displayed) {
+        return parsed.sameValue(exact != null ? exact : parsePlainDecimalAmount(displayed));
     }
 
     /**
@@ -702,21 +728,27 @@ public final class LegacySigPreviewService {
     private static String resolveEffectiveDoseUnit(
             Prescription rx, String doseUnit, String supply, String adminUnit, boolean doseUnitUserSelected) {
         String trimmedDose = StringUtils.trimToEmpty(doseUnit);
-        if (trimmedDose.isEmpty()) {
-            return "";
+        if (!RxUtil.isStrengthUnit(trimmedDose)) {
+            return trimmedDose;
         }
-        boolean concentration = RxUtil.isStrengthUnit(trimmedDose)
-                && (trimmedDose.indexOf('/') >= 0 || trimmedDose.startsWith("%"));
-        if (concentration) {
+        if (trimmedDose.indexOf('/') >= 0 || trimmedDose.startsWith("%")) {
             return adminUnit.isEmpty() ? null : adminUnit;
         }
-        if (!doseUnitUserSelected && RxUtil.isStrengthUnit(trimmedDose)) {
-            if (matchesCatalogStrengthUnit(rx, trimmedDose)) {
-                return adminUnit.isEmpty() ? "" : adminUnit;
-            }
-            if (!supply.isEmpty() && !adminUnit.isEmpty() && !RxUtil.isSameDispensingUnit(supply, trimmedDose)) {
-                return adminUnit;
-            }
+        if (doseUnitUserSelected) {
+            // The preview multiplies administration counts. A raw mg dose cannot yield a bare count.
+            // Grams can be the measured unit of the dispensed product itself.
+            boolean measuredGrams = RxUtil.isSameDispensingUnit(trimmedDose, "g")
+                    && (adminUnit.isEmpty() || RxUtil.isSameDispensingUnit(adminUnit, "g"));
+            return !supply.isEmpty() || measuredGrams ? trimmedDose : null;
+        }
+        if (adminUnit.isEmpty() && rx != null && RxUtil.isStrengthUnit(rx.getUnit())) {
+            return null;
+        }
+        if (matchesCatalogStrengthUnit(rx, trimmedDose)) {
+            return adminUnit;
+        }
+        if (!supply.isEmpty() && !adminUnit.isEmpty() && !RxUtil.isSameDispensingUnit(supply, trimmedDose)) {
+            return adminUnit;
         }
         return trimmedDose;
     }

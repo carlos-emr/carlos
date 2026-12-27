@@ -44,12 +44,14 @@ final class WrittenStrengths {
     private final SigTokens tokens;
     private final ProductStrength strength;
     private final boolean poured;
+    private final boolean patch;
 
     private WrittenStrengths(SigTokens tokens, ProductStrength strength, ProductForm form) {
         this.tokens = tokens;
         this.strength = strength;
         this.poured = form.is(ProductForm.Trait.LIQUID) || form.is(ProductForm.Trait.DROPS)
                 || strength.volume() != null;
+        this.patch = form.is(ProductForm.Trait.PATCH) || strength.hourly();
     }
 
     /**
@@ -99,7 +101,7 @@ final class WrittenStrengths {
         }
         boolean bare = unit == null && tokens.at(i).kind() == SigToken.Kind.RATIO;
         List<ExactAmount> pair = bare ? inUnitOfTheProduct(tokens.at(i).ratioParts()) : amounts;
-        return pair.size() == 2 && strength.ingredients().size() > 1
+        return pair.size() == 2 && (!bare || strength.ingredients().size() > 1)
                 && isOtherPair(pair, bare ? null : units, i, bare ? i + 1 : next, label);
     }
 
@@ -113,14 +115,36 @@ final class WrittenStrengths {
         return parts.stream().map(strength.ingredients().getFirst().unit()::inBaseUnits).toList();
     }
 
-    /** {@code 250 mg/5 mL} of a product with 125 mg in 5 mL. */
+    /** A rate, per-unit strength or volume concentration named in the directions. */
     private boolean isOtherConcentration(List<ExactAmount> amounts, List<DoseUnit> units, int i) {
         boolean number = tokens.isNumber(i);
-        DoseUnit.Written per = DoseUnit.of(tokens.at(number ? i + 1 : i).word());
-        if (!poured || per == null || per.unit() != DoseUnit.MILLILITRE || number && tokens.at(i).value().isZero()) {
+        int at = number ? i + 1 : i;
+        ExactAmount denominator = number ? tokens.at(i).value() : ExactAmount.ONE;
+        if (patch && tokens.in(at, SigVocabulary.HOUR_WORDS)) {
+            // Check the time basis here. The dose resolver checks the amount for one or several patches.
+            return !strength.hourly() || !strength.hours().sameValue(denominator);
+        }
+        DoseUnit.Written per = DoseUnit.of(tokens.at(at).word());
+        if (per == null) {
             return false;
         }
-        ExactAmount volume = (number ? tokens.at(i).value() : ExactAmount.ONE).times(per.scale());
+        if (denominator.isZero()) {
+            return true;
+        }
+        if (per.unit().isCounted() && strength.volume() == null) {
+            // "500 mg/tab" describes one tablet. "500 mg/2 tabs" describes both, and "125 mg/0.5 tab" a half.
+            for (int k = 0; k < amounts.size(); k++) {
+                if (!isHeld(amounts.get(k), units.get(k), denominator)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return poured && per.unit() == DoseUnit.MILLILITRE && isOtherVolume(amounts, units, denominator.times(per.scale()));
+    }
+
+    /** {@code 250 mg/5 mL} of a product with 125 mg in 5 mL. */
+    private boolean isOtherVolume(List<ExactAmount> amounts, List<DoseUnit> units, ExactAmount volume) {
         for (int k = 0; k < amounts.size(); k++) {
             ExactAmount written = amounts.get(k);
             DoseUnit writtenUnit = units.get(k);

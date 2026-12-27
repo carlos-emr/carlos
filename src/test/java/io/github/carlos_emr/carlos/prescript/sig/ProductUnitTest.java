@@ -113,6 +113,9 @@ class ProductUnitTest {
         "500.0mg                  | 500.0 milligram",
         "875.0mg 125.0mg          | 875.0 milligram + 125.0 milligram",
         "875.0 MG / 125.0 MG      | 875.0 milligram + 125.0 milligram",
+        "5/10 mg                  | 5 milligram + 10 milligram",
+        "5 / 5 mg                 | 5 milligram + 5 milligram",
+        "1/2 mg                   | unreadable",
         "5-325 mg                 | 5 milligram + 325 milligram",
         "250.0mg/5.0ml            | 250.0 milligram in 5.0 mL",
         "250 mg per .5 mL         | 250 milligram in 0.5 mL",
@@ -123,7 +126,7 @@ class ProductUnitTest {
         "100.0mcg/act             | 100.0 microgram",
         "20.0meq                  | 20.0 milliequivalent",
         "25mcg/hr                 | 25 microgram an hour",
-        "50 mcg/24 hour           | 50 microgram an hour",
+        "50 mcg/24 hour           | 50 microgram per 24 hours",
         "''                       | none",
         "100 %                    | none",
         "0.5%                     | unreadable",
@@ -134,6 +137,108 @@ class ProductUnitTest {
     })
     void shouldReadAStrength_asThePageWritesIt(String written, String expected) {
         assertThat(text(ProductStrength.of(written))).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "5/10 mg          | 10 mg  | 7",
+        "5/10 mg          | 5/10 mg | 7",
+        "5 mg / 10 mg     | 10 mg  | 7",
+        "5/10mg           | 5 mg   | 0",
+        "5 mg / 10 mg     | 5 mg   | 0",
+        "5/5 mg           | 5 mg   | 7",
+        "5 mg / 5 mg      | 5 mg   | 7",
+        "1 mg             | 1/2 mg | 4",
+        "1/2 mg           | 1 mg   | 0",
+        "1/8 mg           | 1 mg   | 0"})
+    void shouldDistinguishIngredientPairsFromDoseFractions_inRecordedAndTypedProducts(
+            String strength, String amount, int quantity) {
+        ProductContext recorded = new ProductContext("TABLET", strength, "", "", false, "MED");
+        ProductContext typed = new ProductContext("", "", "", "", false, "MED " + strength + " tablets");
+        String directions = "Take " + amount + " daily x 7 days";
+        assertThat(SigParser.parse(directions, recorded).suggestedQuantity()).isEqualTo(quantity);
+        assertThat(SigParser.parse(directions, typed).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @Test
+    void shouldCountOneCapsule_whenSmallSlashedStrengthIsInTypedName() {
+        ProductContext typed = new ProductContext("CAPSULE", "", "", "", false, "Amlodipine/benazepril 5/10 mg");
+        ParsedSig answer = SigParser.parse("Take 10 mg daily x 7 days", typed);
+        assertThat(answer.suggestedQuantity()).isEqualTo(7);
+        assertThat(answer.maxDose().sameValue(ExactAmount.ONE)).isTrue();
+    }
+
+    @Test
+    void shouldRejectMixedReleasePeriods_whenReadingMultiplePatchIngredients() {
+        assertThat(ProductStrength.inNames("MED 25 mcg/hr + 50 mcg/24 hr patch"))
+                .isEqualTo(ProductStrength.UNREADABLE);
+        assertThat(ProductStrength.inNames("MED 25 mcg/hr + 50 mcg/1 hr patch").ingredients()).hasSize(2);
+    }
+
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "25 mcg/24 hr | Apply 25 mcg/hr every 3 days x 30 days           | 0",
+        "25 mcg/24 hr | Apply 25 mcg/24h every 3 days x 30 days         | 10",
+        "25 mcg/24 hr | Apply 1 patch (25 mcg/24 hr) q72h x 30 days     | 10",
+        "25 mcg/hr    | Apply 25 mcg/24 hr every 3 days x 30 days       | 0",
+        "25 mcg/hr    | Apply 25 mcg per hour every 3 days x 30 days    | 10",
+        "25 mcg/24 hr | Apply 1 patch (25 mcg/h) q72h x 30 days         | 0",
+        "25 mcg/hr    | Apply 25 mcg/hr every 3 days x 30 days          | 10",
+        "25 mcg/hr    | Apply 50 mcg/hr (1 patch) every 3 days x 30 days | 0",
+        "25 mcg/hr    | Apply 50 mcg/hr (2 patches) every 3 days x 30 days | 20",
+        "25 mcg/hr    | Apply 2 patches (50 mcg/hr) q72h x 30 days      | 20",
+        "50 mcg/24 hr | Apply 50 mcg twice weekly x 4 weeks             | 8"})
+    void shouldCheckTheReleasePeriod_whenPatchDirectionsGiveAnHourlyRate(
+            String strength, String directions, int quantity) {
+        ProductContext recorded = new ProductContext("TRANSDERMAL PATCH", strength, "", "", false, "MED");
+        ProductContext typed = new ProductContext("", "", "", "", false, "MED " + strength + " patch");
+        assertThat(SigParser.parse(directions, recorded).suggestedQuantity()).isEqualTo(quantity);
+        assertThat(SigParser.parse(directions, typed).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "MED 25 mcg/24h | 0",
+        "MED 50 mcg/hr  | 0",
+        "MED 25 mcg     | 0",
+        "MED 25 mcg/hr  | 10",
+        "MED 0.025 mg/h | 10"})
+    void shouldRequireAMatchingNamedRate_whenCatalogPatchStrengthHasNoPeriod(String name, int quantity) {
+        ProductContext patch = new ProductContext("TRANSDERMAL PATCH", "25 mcg", "", "", false, name);
+        ParsedSig answer = SigParser.parse("Apply 25 mcg/hr every 3 days x 30 days", patch);
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(answer.noQuantityReason()).isEqualTo(quantity == 0 ? NoQuantityReason.STRENGTH : null);
+    }
+
+    @Test
+    void shouldRejectConflictingNamedRates_whenCatalogPatchStrengthHasNoPeriod() {
+        ProductContext patch = new ProductContext("PATCH", "25 mcg", "", "", false,
+                "MED\nMED 25 mcg/hr\nMED 25 mcg/24h");
+        assertThat(SigParser.parse("Apply 1 patch (25 mcg/hr) q72h x 30 days", patch).suggestedQuantity()).isZero();
+    }
+
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "250 mg | Take 500 mg/tab (2 tabs) BID x 7 days        | 0",
+        "250 mg | Take 500 mg per tablet (2 tabs) BID x 7 days | 0",
+        "250 mg | Take 500 mg/tab BID x 7 days                 | 0",
+        "250 mg | Take 500 mg/0 tabs BID x 7 days              | 0",
+        "250 mg | Take 500 mg/0.5 tablet BID x 7 days          | 0",
+        "250 mg | Take 500 mg per half tablet BID x 7 days     | 0",
+        "250 mg | Take 125 mg/0.5 tablet BID x 7 days          | 7",
+        "250 mg | Take 500 mg/2 tablets BID x 7 days           | 28",
+        "500 mg | Take 500 mg/2 tablets BID x 7 days           | 0",
+        "250 mg | Take 375 mg/1.5 tablets BID x 7 days         | 21",
+        "500 mg | Take 500 mg/tab (2 tabs) BID x 7 days        | 28",
+        "0.5 g  | Take 500 mg/tab (2 tabs) BID x 7 days        | 28",
+        "250 mg | Take 500 mg (2 tabs) BID x 7 days            | 28",
+        "500 mg | Take 1 500/125 mg tablet BID x 7 days        | 0"})
+    void shouldCheckEachTabletAgainstTheProduct_whenDirectionsAlsoGiveACount(
+            String strength, String directions, int quantity) {
+        ProductContext product = new ProductContext("TABLET", strength, "", "", false, "MED");
+        ParsedSig result = SigParser.parse(directions, product);
+        assertThat(result.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(result.noQuantityReason()).isEqualTo(quantity == 0 ? NoQuantityReason.STRENGTH : null);
     }
 
     /** The only thing known about a drug that was typed in by hand is its name. */
@@ -245,7 +350,8 @@ class ProductUnitTest {
                 .map(each -> each.amount() + " " + each.unit().name().toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining(" + "))
                 + (strength.volume() == null ? "" : " in " + strength.volume() + " mL")
-                + (strength.hourly() ? " an hour" : "");
+                + (strength.hourly() ? strength.hours().sameValue(ExactAmount.ONE)
+                        ? " an hour" : " per " + strength.hours() + " hours" : "");
     }
 
     @Test

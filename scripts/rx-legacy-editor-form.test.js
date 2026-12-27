@@ -1939,8 +1939,43 @@ test('M1: explicit user selection of a strength unit is preserved and sent as do
   };
   assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), true,
     'explicitly selected mg must fail closed against dispensing unit tablets');
+  frm.unitName.value = '';
+  assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), true,
+    'a mass dose with no dispensing unit cannot become a bare tablet count');
+  frm.unitName.value = 'mg';
+  assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), false);
   const params = RxLegacySig.buildPreviewParams(frm, [1], [1]);
   assert.equal(params.get('doseUnitUserSelected'), 'true');
+
+  frm.unitName.value = '';
+  frm.unit.options[0] = {text: 'gm', value: 'gm'};
+  assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), true);
+  frm.unit.dataset.administrationUnit = 'gm';
+  assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), false);
+});
+
+test('reopening a recorded 5 mg dose cannot redraw it as five tablets or preview a tablet count', () => {
+  const original = 'Test Drug\nTake 5 mg PO OD for 7 Days\nQty:7 Repeats:0';
+  const {frm, context, select} = legacyEditorForRedraw(original);
+  frm.take.value = frm.takeMin.value = frm.takeMax.value = '5';
+  frm.unit = select('mg');
+  // The stored bound (5 mg) differs from the parser's normalized dose (1 tablet).
+  frm.unit.dataset = {userSelected: 'false', strengthUnit: 'mg', administrationUnit: ''};
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  context.first = false;
+  context.writeScriptDisplay();
+  assert.equal(frm.special.value, original);
+  assert.equal(frm._rxUnreconciledSpecial, original);
+  context.refreshSuggestedQuantity();
+  assert.equal(context.CarlosAjax.requests.length, 0);
+  assert.equal(frm.sugQtyMax.value, '');
+  assert.equal(frm.quantity.value, '7');
+
+  frm.unit.dataset.userSelected = 'true';
+  context.first = false;
+  context.writeScriptDisplay();
+  assert.match(frm.special.value, /Take 5 mg PO OD/);
+  assert.equal(frm._rxUnreconciledSpecial, null);
 });
 
 test('M2: preview XHR failure surfaces an accessible alert and aborts submitForm instead of submitting stale quantity', () => {
@@ -2029,6 +2064,59 @@ function editAutomaticDuration() {
   context.calcQty();
   return {...editor, server, ajax};
 }
+
+test('a directions edit during an automatic preview requires a confirmed quantity before saving', () => {
+  const {frm, context, server, ajax, submissions} = editAutomaticDuration();
+  server.failStatus = 0;
+  frm.quantity.dataset.dispensingSites = '1';
+  const notice = {textContent: '', setAttribute(name, value) { this[name] = value; }};
+  context.document.getElementById = id => id === 'legacyQuantityNotice' ? notice : {hidden: true};
+  frm.special.value = frm.special.value.replace('30 Days', '30 Days with food');
+  context.recordManualPrescriptionText(frm.special);
+  assert.equal(notice.role, 'alert');
+  assert.ok(notice.textContent);
+  assert.equal(frm.autoQty.checked, false);
+  assert.equal(frm.quantity.value, '7');
+  context.submitForm('update');
+  ajax.pending[0].deliver();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, []);
+  assert.equal(ajax.requests.length, 1, 'the invalidated schedule cannot be re-used');
+
+  frm.quantity.value = '30';
+  context.customQty('30', 0);
+  context.writeScriptDisplay();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, ['Test Drug\nTake 1 Tabs PO OD for 30 Days with food\nQty:30 Repeats:0']);
+});
+
+test('canceling a debounced preview only requires reconfirming an automatic count', () => {
+  for (const automatic of [true, false]) {
+    const {frm, context, submissions} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0');
+    frm.quantity.dataset.dispensingSites = '1';
+    frm.autoQty.checked = automatic;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+    context.calcQty(180);
+    frm.special.value = frm.special.value.replace('7 Days', '7 Days with food');
+    context.recordManualPrescriptionText(frm.special);
+    context.submitForm('updateAndPrint');
+    assert.equal(context.CarlosAjax.requests.length, 0);
+    assert.equal(submissions.length, automatic ? 0 : 1);
+  }
+});
+
+test('a directions edit after a completed automatic preview keeps the confirmed quantity', () => {
+  const {frm, context, server, ajax, submissions} = editAutomaticDuration();
+  server.failStatus = 0;
+  frm.quantity.dataset.dispensingSites = '1';
+  ajax.pending[0].deliver();
+  frm.special.value = frm.special.value.replace('30 Days', '30 Days with food');
+  context.recordManualPrescriptionText(frm.special);
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, ['Test Drug\nTake 1 Tabs PO OD for 30 Days with food\nQty:30 Repeats:0']);
+  assert.equal(ajax.requests.length, 1);
+});
 
 test('retrying Save and Print after a failed automatic preview never submits the old quantity', () => {
   const {context, submissions, server, ajax} = editAutomaticDuration();
@@ -2252,6 +2340,71 @@ test('percentage concentrations map to administrationUnit or fail closed even wh
     };
     assert.deepEqual(RxLegacySig.resolveAdministrationUnit(withoutAdmin), { ok: false, unit: '' },
       `${label} must fail closed when administrationUnit is blank`);
+  }
+});
+
+test('changing units after an automatic tablet count requires a new quantity before Save and Print', () => {
+  for (const change of ['supply', 'dose']) {
+    const {frm, context, select, submissions} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0');
+    frm.autoQty.checked = true;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    context.calcQty();
+    assert.equal(frm.quantity.value, '7');
+    assert.equal(RxLegacySig.hasPendingPreview(frm, context.freqMin, context.freqMax), false);
+
+    if (change === 'supply') {
+      frm.unitName.value = 'bottle';
+      context.refreshSuggestedQuantity({debounceMs: 180});
+      context.writeScriptDisplay();
+    } else {
+      frm.unit = select('mg');
+      frm.unit.dataset.userSelected = 'true';
+      frm.take.value = frm.takeMin.value = frm.takeMax.value = '10';
+      context.calcQty();
+    }
+
+    assert.equal(frm.autoQty.checked, false);
+    assert.equal(frm.sugQtyMax.value, '');
+    context.submitForm('updateAndPrint');
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, [], change);
+    assert.equal(frm.quantity.focused, true);
+    assert.equal(context.CarlosAjax.requests.length, 1);
+
+    frm.quantity.value = '1';
+    context.customQty('1', 0);
+    context.writeScriptDisplay();
+    context.submitForm('updateAndPrint');
+    assert.equal(submissions.length, 1);
+    assert.match(submissions[0], change === 'supply' ? /Qty:1 bottle / : /Take 10 mg .*\nQty:1 /);
+  }
+});
+
+test('partial redraw keeps converted tablet amounts and dose units together', () => {
+  for (const edit of ['amount', 'unit', 'ambiguous']) {
+    const original = 'Test Drug\nTake 5 mg PO OD for 7 Days\nQty:7 Repeats:0';
+    const {frm, context, select, submissions} = legacyEditorForRedraw(original);
+    const admin = edit === 'ambiguous' ? '' : 'Tabs';
+    frm.unit = select('mg');
+    frm.unit.dataset = {userSelected: 'false', strengthUnit: 'mg', administrationUnit: admin};
+    context.CarlosAjax = stubPreviewServer({frm, administrationUnit: admin});
+    frm.autoQty.checked = true;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    if (edit === 'unit') {
+      frm.unit = select('Tabs');
+      frm.unit.dataset = {userSelected: 'true', strengthUnit: 'mg', administrationUnit: admin};
+    } else {
+      frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+    }
+    context.calcQty();
+    context.submitForm('updateAndPrint');
+    if (edit === 'ambiguous') {
+      assert.equal(frm.special.value, original);
+      assert.deepEqual(submissions, []);
+    } else {
+      const count = edit === 'amount' ? 2 : 1;
+      assert.deepEqual(submissions, [`Test Drug\nTake ${count} Tabs PO OD for 7 Days\nQty:${count * 7} Repeats:0`]);
+    }
   }
 });
 

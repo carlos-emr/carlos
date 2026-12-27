@@ -1616,6 +1616,98 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"echo", "rename", "quantity", "unit", "repeats", "substitution", "package"})
+    void shouldExemptOnlyTheOriginalPrescription_whenLegacyRenewalKeepsAmbiguousEyeDirections(String edit)
+            throws Exception {
+        stageRecordedMedication("1", "bottle");
+        String originalName = "ORIGINAL DROPS";
+        String original = originalName + "\n1 drop OD x 7 days\nQty:1 bottle (10 mL) Repeats:0";
+        card.setBrandName(null);
+        card.setCustomName(originalName);
+        card.setGCN_SEQNO("0");
+        card.setRepeat(0);
+        card.setSpecial(original);
+        assertThat(card.isUnchangedIssuedRenewal()).isTrue();
+
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+        action.setAction("updateAndPrint");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("rename".equals(edit) ? "REPLACEMENT DROPS" : originalName);
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setQuantity("quantity".equals(edit) ? "2" : "1");
+        action.setUnitName("unit".equals(edit) ? "tube" : "bottle");
+        action.setRepeat("repeats".equals(edit) ? 1 : 0);
+        action.setNosubs("substitution".equals(edit));
+        action.setSpecial(action.getCustomName() + "\r\n1 drop OD x 7 days\r\nQty:" + action.getQuantity()
+                + " " + action.getUnitName() + ("package".equals(edit) ? " (30 mL)" : " (10 mL)")
+                + " Repeats:" + action.getRepeat() + (action.getNosubs() ? " No Subs" : ""));
+
+        if (!"echo".equals(edit)) {
+            assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("OD can mean right eye or once daily");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getCustomName()).isEqualTo(originalName);
+            assertThat(card.getSpecial()).isEqualTo(original);
+        } else {
+            assertThat(action.execute()).isEqualTo("viewScript");
+            verify(action).persistStash(mockLoggedInInfo, bean);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"quantity_1, 2 bottle", "quantity_1, 1 tube", "repeats_1, 1",
+            "nosubs_1, on", "specialInstruction_1, Deliver on Monday"})
+    void shouldCheckAmbiguousEyeRenewal_whenCardSubmitsDispensingEditBeforeBlur(String field, String value)
+            throws Exception {
+        stageRecordedMedication("1", "bottle");
+        card.setRepeat(0);
+        card.setSpecial("1 drop OD x 7 days");
+        request.setParameter("drugName_1", card.getPrescribingName());
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        request.setParameter("instructions_1", card.getSpecial());
+        request.setParameter(field, value);
+        action = spy(action);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+        verify(action, never()).persistStash(any(), any());
+        assertThat(card.getRecordedQuantity()).isEqualTo("1");
+        assertThat(card.getRecordedUnitName()).isEqualTo("bottle");
+        assertThat(card.getRecordedRepeat()).isZero();
+        assertThat(card.getNosubs()).isFalse();
+        assertThat(card.getSpecialInstruction()).isNull();
+    }
+
+    @Test
+    void shouldKeepRenewalExempt_whenCardEchoesNormalizedDispensingFields() throws Exception {
+        stageRecordedMedication("1.00", "bottle");
+        RxUtil.normalizeCarriedQuantity(card, "1.00", "bottle");
+        card.setSpecial("1 drop OD x 7 days");
+        card.setSpecialInstruction("Deliver on Monday\nCall first");
+        card.setNosubs(true);
+        card.setRepeat(2);
+        request.setParameter("instructions_1", card.getSpecial());
+        request.setParameter("specialInstruction_1", "Deliver on Monday\r\nCall first");
+        request.setParameter("repeats_1", "2");
+        request.setParameter("nosubs_1", "on");
+
+        saveStagedQuantity("1 bottle");
+
+        assertThat(card.getRecordedQuantity()).isEqualTo("1.00");
+        assertThat(card.getRecordedUnitName()).isEqualTo("bottle");
+        assertThat(card.getRecordedRepeat()).isEqualTo(2);
+        assertThat(card.getNosubs()).isTrue();
+    }
+
     @Test
     void shouldRequireProductReview_whenLegacyFullPageRenamesProductWithStaleHeadingOrCalculatedQuantity() throws Exception {
         card.setBrandName("FAKE AMOXICILLIN 500MG");
@@ -1798,7 +1890,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"method,Take","frequency,OD","duration,30","durationUnit,D"})
+    @CsvSource({"method,Take", "frequency,OD", "duration,30", "durationUnit,D"})
     void shouldReturnRetainedDisplayText_whenAnInlineFieldIsCleared(String field, String retained) throws Exception {
         card.setMethod("Take");
         card.setRoute("PO");
