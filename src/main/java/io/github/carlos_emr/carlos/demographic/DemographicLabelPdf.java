@@ -8,18 +8,24 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.HashMap;
 import jakarta.servlet.http.HttpServletResponse;
+import net.sf.jasperreports.engine.JRDataset;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /** Generates the complete label before committing a successful PDF response. */
 final class DemographicLabelPdf {
+    private static final String JDBC_QUERY_TIMEOUT_PROPERTY =
+            JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
+    private static final String DEFAULT_QUERY_TIMEOUT_SECONDS = "30";
+
     private DemographicLabelPdf() { }
 
     static void write(HttpServletResponse response, Map<String, Object> parameters,
@@ -32,8 +38,17 @@ final class DemographicLabelPdf {
             if (printJavascript != null) {
                 report.setProperty("net.sf.jasperreports.export.pdf.javascript", printJavascript);
             }
-            if (report.getProperty("net.sf.jasperreports.jdbc.time.out") == null) {
-                report.setProperty("net.sf.jasperreports.jdbc.time.out", "30");
+            if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+                report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+            }
+            JRDataset[] datasets = report.getDatasets();
+            if (datasets != null) {
+                for (JRDataset dataset : datasets) {
+                    if (dataset != null && dataset.getPropertiesMap() != null
+                            && dataset.getPropertiesMap().getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+                        dataset.getPropertiesMap().setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+                    }
+                }
             }
             JasperPrint print;
             failureContext = "opening label database connection";

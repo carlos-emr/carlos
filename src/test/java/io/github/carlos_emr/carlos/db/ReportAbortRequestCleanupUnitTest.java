@@ -138,6 +138,17 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
             deadline.discard(cleanupRan::countDown);
             assertThat(cleanupRan.await(5, TimeUnit.SECONDS)).isTrue();
         }
+
+        var ownedClosed = new CountDownLatch(1);
+        var owned = mock(ResultSet.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            ownedClosed.countDown();
+            return null;
+        }).when(owned).close();
+        var deadline = new ReportQueryDeadline(connection, System.nanoTime() + TimeUnit.SECONDS.toNanos(30));
+        ResultSet wrapped = ReportQueryDeadline.wrap(owned, deadline);
+        wrapped.close();
+        assertThat(ownedClosed.await(5, TimeUnit.SECONDS)).isTrue();
     }
 
     private static ResultSet query(int seconds) throws SQLException {

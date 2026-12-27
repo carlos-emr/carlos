@@ -110,6 +110,9 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
 
     @Override
     public void beforeCommit(boolean readOnly) {
+        if (discardConnection) {
+            throw RaImportLockException.unavailable("RA import lock ownership is uncertain.");
+        }
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT IS_USED_LOCK(?) = CONNECTION_ID()")) {
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);

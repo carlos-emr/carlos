@@ -233,12 +233,13 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldCloseConnectionBeforePdfExportAndBoundQueryTimeout_whenRenderingLabel() throws Exception {
+        String timeoutKey = net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
         PrintReferralLabel2Action action = action();
         var template = mock(net.sf.jasperreports.engine.JasperReport.class);
         var connection = mock(java.sql.Connection.class);
         var print = new net.sf.jasperreports.engine.JasperPrint();
         print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());
-        when(template.getProperty("net.sf.jasperreports.jdbc.time.out")).thenReturn(null, "15");
+        when(template.getProperty(timeoutKey)).thenReturn(null, "15");
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
              var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class);
              var export = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperExportManager.class)) {
@@ -253,11 +254,11 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
             byte[] first = action.renderLabel(template, "1");
             assertThat(first).isNotEmpty();
-            verify(template).setProperty("net.sf.jasperreports.jdbc.time.out", "30");
+            verify(template).setProperty(timeoutKey, "30");
 
             byte[] second = action.renderLabel(template, "2");
             assertThat(second).isNotEmpty();
-            verify(template, org.mockito.Mockito.times(1)).setProperty("net.sf.jasperreports.jdbc.time.out", "30");
+            verify(template, org.mockito.Mockito.times(1)).setProperty(timeoutKey, "30");
         }
     }
 

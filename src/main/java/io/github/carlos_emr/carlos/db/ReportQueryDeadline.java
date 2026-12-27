@@ -76,7 +76,14 @@ final class ReportQueryDeadline implements AutoCloseable {
 
     /** Aborts failed execution before releasing its JDBC resources, without blocking the request. */
     void discard(Runnable cleanup) {
-        stop(true).whenCompleteAsync((ignored, failure) -> cleanup.run(), Thread::startVirtualThread);
+        stop(true).whenCompleteAsync((ignored, failure) -> {
+            if (failure != null) {
+                Throwable cause = failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
+                MiscUtils.getLogger().warn("Report connection abort failed ({})", cause.getClass().getSimpleName());
+            }
+            cleanup.run();
+        }, Thread::startVirtualThread);
     }
 
     /** Transfers ownership of the cursor and its cancellation timer to the returned cursor. */

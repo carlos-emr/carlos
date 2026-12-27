@@ -242,7 +242,17 @@ public final class PackagedConfigurationPreflight {
 
     private static final int MAX_SYMLINK_HOPS = 40;
 
+    @FunctionalInterface
+    interface EntryVerifier {
+        /** Verifies that {@code path} is controlled as required and returns whether it is a symbolic link. */
+        boolean verify(Path path) throws IOException;
+    }
+
     private static void requireRootControlled(Path configured, Path resolved) throws IOException {
+        requireRootControlled(configured, resolved, PackagedConfigurationPreflight::verifyRootEntry);
+    }
+
+    static void requireRootControlled(Path configured, Path resolved, EntryVerifier verifier) throws IOException {
         // Walk every component and every intermediate symlink hop from root so a
         // non-root-controlled intermediate link in a multi-hop chain cannot redirect
         // root onto another root-owned file.
@@ -251,7 +261,7 @@ public final class PackagedConfigurationPreflight {
         if (current == null) {
             throw new IOException("Packaged configuration path is not absolute: " + safe(configured.toString()));
         }
-        verifyRootEntry(current);
+        verifier.verify(current);
         var remaining = new java.util.ArrayDeque<String>();
         for (int i = 0; i < absolute.getNameCount(); i++) {
             remaining.addLast(absolute.getName(i).toString());
@@ -270,7 +280,7 @@ public final class PackagedConfigurationPreflight {
                 continue;
             }
             Path next = current.resolve(component);
-            boolean symlink = verifyRootEntry(next);
+            boolean symlink = verifier.verify(next);
             if (symlink) {
                 if (++hops > MAX_SYMLINK_HOPS) {
                     throw new IOException("Too many symbolic links in packaged configuration path: "
@@ -279,7 +289,7 @@ public final class PackagedConfigurationPreflight {
                 Path target = Files.readSymbolicLink(next);
                 if (target.isAbsolute()) {
                     current = target.getRoot();
-                    verifyRootEntry(current);
+                    verifier.verify(current);
                 }
                 for (int i = target.getNameCount() - 1; i >= 0; i--) {
                     remaining.addFirst(target.getName(i).toString());
@@ -295,9 +305,11 @@ public final class PackagedConfigurationPreflight {
     }
 
     private static boolean verifyRootEntry(Path path) throws IOException {
-        int uid = ((Number) Files.getAttribute(path, "unix:uid", LinkOption.NOFOLLOW_LINKS)).intValue();
-        int mode = ((Number) Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS)).intValue();
-        boolean symlink = Files.isSymbolicLink(path);
+        java.util.Map<String, Object> attrs = Files.readAttributes(
+                path, "unix:uid,mode,isSymbolicLink", LinkOption.NOFOLLOW_LINKS);
+        int uid = ((Number) attrs.get("uid")).intValue();
+        int mode = ((Number) attrs.get("mode")).intValue();
+        boolean symlink = Boolean.TRUE.equals(attrs.get("isSymbolicLink"));
         if (uid != 0 || (!symlink && (mode & 0022) != 0)) {
             throw new IOException("Packaged configuration path is not root-controlled: " + safe(path.toString()));
         }

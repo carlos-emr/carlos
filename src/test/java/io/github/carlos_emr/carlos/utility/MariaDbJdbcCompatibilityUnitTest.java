@@ -400,7 +400,7 @@ class MariaDbJdbcCompatibilityUnitTest {
     }
 
     @Test
-    void shouldRejectNegativeSocketTimeout_whenOpeningPooledConnection() {
+    void shouldRejectNegativeOrMalformedTimeouts_acrossDriverAndFactoryPaths() {
         var driver = new MariaDbCompatibilityDriver();
         var props = new Properties();
         props.setProperty("connectTimeout", "0");
@@ -411,6 +411,20 @@ class MariaDbJdbcCompatibilityUnitTest {
                 .extracting(e -> ((SQLException) e).getSQLState())
                 .isEqualTo("08001");
 
+        var positiveConnectNegativeSocket = new Properties();
+        positiveConnectNegativeSocket.setProperty("connectTimeout", "2000");
+        positiveConnectNegativeSocket.setProperty("socketTimeout", "-500");
+        assertThatThrownBy(() -> driver.connectPooled(
+                "jdbc:mariadb://localhost/carlos", positiveConnectNegativeSocket, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+        assertThatThrownBy(() -> driver.connect(
+                "jdbc:mariadb://localhost/carlos", positiveConnectNegativeSocket))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout");
+
         var nonNumeric = new Properties();
         nonNumeric.setProperty("connectTimeout", "not-a-number-secret");
         assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", nonNumeric, 5000))
@@ -420,6 +434,16 @@ class MariaDbJdbcCompatibilityUnitTest {
 
         assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", new Properties(), 0))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> driver.connect("jdbc:mariadb://localhost/carlos", new Properties(), -1))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var nativeFactory = new CarlosDriverConnectionFactory(
+                new org.mariadb.jdbc.Driver(),
+                "jdbc:mariadb://127.0.0.1:1/carlos?connectTimeout=2000&socketTimeout=-500",
+                new Properties());
+        assertThatThrownBy(() -> nativeFactory.createConnection(5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessageContaining("socketTimeout");
     }
 
     @Test

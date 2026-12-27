@@ -78,11 +78,18 @@ public final class MariaDbCompatibilityDriver implements Driver {
 
     /** Opens a reporting connection using positive transport limits bounded by its request budget. */
     public Connection connect(String url, Properties info, int maxWaitMillis) throws SQLException {
+        if (maxWaitMillis < 0) {
+            throw new IllegalArgumentException("JDBC transport wait budget must not be negative");
+        }
         if (!acceptsURL(url)) return null;
         var settings = connectionSettings(url, info);
+        Properties properties = settings.properties();
         if (maxWaitMillis > 0) {
-            capTimeout(settings.properties(), "connectTimeout", maxWaitMillis);
-            capTimeout(settings.properties(), "socketTimeout", maxWaitMillis);
+            capTimeout(properties, "connectTimeout", maxWaitMillis);
+            capTimeout(properties, "socketTimeout", maxWaitMillis);
+        } else {
+            timeout(properties, "connectTimeout");
+            timeout(properties, "socketTimeout");
         }
         return open(settings);
     }
@@ -96,8 +103,9 @@ public final class MariaDbCompatibilityDriver implements Driver {
         var settings = connectionSettings(url, info);
         Properties properties = settings.properties();
         int login = timeout(properties, "connectTimeout");
+        int socket = timeout(properties, "socketTimeout");
         // Connector/J uses socketTimeout for the greeting only if connectTimeout is zero.
-        if (login == 0) login = timeout(properties, "socketTimeout");
+        if (login == 0) login = socket;
         properties.setProperty("connectTimeout", Integer.toString(boundedTimeout(login, loginMillis)));
         // Until the last streaming packet arrives, Connector/J may think no transaction is active
         // and skip rollback. Restoring auto-commit would then commit pending INSERT ... RETURNING rows.

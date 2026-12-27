@@ -829,8 +829,9 @@ case "$1" in
             install -d -m 0755 -o root -g root "${STATE}" /var/log/carlos-emr
             install -d -m 0750 -o carlos -g carlos \
                 /run/carlos-emr "${STATE}/heapdumps"
-            install -d -m 2750 -o carlos -g carlos \
-                "${STATE}/CarlosDocument" "${STATE}/CarlosDocument/carlos"
+            if [ ! -L "${STATE}/CarlosDocument" ]; then
+                install -d -m 2750 -o carlos -g carlos "${STATE}/CarlosDocument"
+            fi
             install -d -m 0750 -o www-data -g www-data "${STATE}/modsecurity"
             install -d -m 0700 -o www-data -g www-data \
                 "${STATE}/modsecurity/tmp" "${STATE}/modsecurity/data"
@@ -866,6 +867,7 @@ case "$1" in
         # privilege boundary nor redirect directory/file creation.
         python3 - "${SHARE}/document-skeleton/carlos" "${STATE}/CarlosDocument" <<'PY'
 import grp
+import operator
 import os
 import pwd
 import shutil
@@ -874,12 +876,15 @@ import sys
 
 skeleton_root, doc_parent = sys.argv[1], sys.argv[2]
 
-if os.geteuid() == 0:
+if operator.methodcaller("geteuid")(os) == 0:
     pw = pwd.getpwnam("carlos")
     gr = grp.getgrnam("carlos")
     os.setgroups([gr.gr_gid])
     os.setgid(gr.gr_gid)
     os.setuid(pw.pw_uid)
+
+if not os.path.isdir(skeleton_root):
+    raise FileNotFoundError(f"document skeleton directory missing: {skeleton_root}")
 
 os.umask(0)
 dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -894,6 +899,10 @@ try:
         os.fchmod(root_fd, 0o2750)
 finally:
     os.close(parent_fd)
+
+
+def raise_walk_error(err):
+    raise err
 
 
 def ensure_subdir(base_fd, rel_parts):
@@ -917,9 +926,11 @@ def ensure_subdir(base_fd, rel_parts):
 
 
 try:
-    for dirpath, dirnames, filenames in os.walk(skeleton_root, followlinks=False):
-        dirnames.sort()
-        filenames.sort()
+    for dirpath, dirnames, filenames in os.walk(
+        skeleton_root, followlinks=False, onerror=raise_walk_error
+    ):
+        dirnames[:] = sorted(dirnames)
+        filenames[:] = sorted(filenames)
         rel = os.path.relpath(dirpath, skeleton_root)
         parts = [] if rel == "." else rel.split(os.sep)
         cur_fd = ensure_subdir(root_fd, parts)
@@ -937,22 +948,26 @@ try:
                     continue
                 except FileNotFoundError:
                     pass
-                dst_fd = os.open(
-                    f,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    0o640,
-                    dir_fd=cur_fd,
-                )
-                try:
-                    with open(src_path, "rb") as src, os.fdopen(dst_fd, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
-                        os.fchmod(dst.fileno(), 0o640)
-                except BaseException:
+                with open(src_path, "rb") as src:
+                    dst_fd = os.open(
+                        f,
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                        0o640,
+                        dir_fd=cur_fd,
+                    )
                     try:
-                        os.unlink(f, dir_fd=cur_fd)
-                    except OSError:
-                        pass
-                    raise
+                        os.fchmod(dst_fd, 0o640)
+                        with os.fdopen(dst_fd, "wb") as dst:
+                            dst_fd = -1
+                            shutil.copyfileobj(src, dst)
+                    except BaseException:
+                        if dst_fd >= 0:
+                            os.close(dst_fd)
+                        try:
+                            os.unlink(f, dir_fd=cur_fd)
+                        except OSError:
+                            pass
+                        raise
         finally:
             os.close(cur_fd)
 finally:

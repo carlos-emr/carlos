@@ -103,12 +103,10 @@ final class GenerateJdbcRows {
                         return null;
                     }
                     @Override public <T> T unwrap(java.lang.Class<T> type) throws java.sql.SQLException {
-                        if (type.isInstance(this)) return type.cast(this);
-                        try { return connection().unwrap(type); } catch (RuntimeException | Error failure) { java.sql.SQLException translated = translateUnchecked(failure); if (translated != null) throw translated; throw failure; }
+                        try { if (type != null && type.isInstance(this)) return type.cast(this); return connection().unwrap(type); } catch (RuntimeException | Error failure) { java.sql.SQLException translated = translateUnchecked(failure); if (translated != null) throw translated; throw failure; }
                     }
                     @Override public boolean isWrapperFor(java.lang.Class<?> type) throws java.sql.SQLException {
-                        if (type.isInstance(this)) return true;
-                        try { return connection().isWrapperFor(type); } catch (RuntimeException | Error failure) { java.sql.SQLException translated = translateUnchecked(failure); if (translated != null) throw translated; throw failure; }
+                        try { if (type != null && type.isInstance(this)) return true; return connection().isWrapperFor(type); } catch (RuntimeException | Error failure) { java.sql.SQLException translated = translateUnchecked(failure); if (translated != null) throw translated; throw failure; }
                     }
                 """,
                 "connection()", Set.of("unwrap", "isWrapperFor"), false, true, true);

@@ -1035,15 +1035,19 @@ class CdsJdbcAdmissionGuardUnitTest {
     }
 
     @Test
-    void shouldClearGateHeld_whenExplicitTransactionHitsDeadlockOrCommitFailure() throws Exception {
+    void shouldClearGateHeld_whenExplicitTransactionHitsDeadlockTimeoutOrCommitFailure() throws Exception {
         var lockChecks = new java.util.concurrent.atomic.AtomicInteger();
         var raw = mock(java.sql.Connection.class);
         when(raw.getAutoCommit()).thenReturn(false);
         var clinicalStmt = mock(java.sql.Statement.class);
         when(raw.createStatement()).thenReturn(clinicalStmt);
+        var batchWithDeadlock = new java.sql.BatchUpdateException("batch failed", "HY000", 0, new int[0]);
+        batchWithDeadlock.setNextException(new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205));
         when(clinicalStmt.executeQuery("SELECT * FROM demographic"))
                 .thenReturn(mock(java.sql.ResultSet.class))
                 .thenThrow(new java.sql.SQLTransactionRollbackException("Deadlock found", "40001", 1213))
+                .thenReturn(mock(java.sql.ResultSet.class))
+                .thenThrow(batchWithDeadlock)
                 .thenReturn(mock(java.sql.ResultSet.class))
                 .thenReturn(mock(java.sql.ResultSet.class));
         when(raw.prepareStatement(org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> {
@@ -1072,16 +1076,25 @@ class CdsJdbcAdmissionGuardUnitTest {
         statement.executeQuery("SELECT * FROM demographic");
         assertThat(lockChecks).hasValue(1);
 
-        // Deadlock (1213) rolls back server transaction; gateHeld must be cleared so next query re-admits.
+        // Deadlock (1213) rolls back server transaction; gateHeld must be cleared without re-admitting during the throw.
         assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM demographic"))
                 .isInstanceOf(java.sql.SQLTransactionRollbackException.class);
+        assertThat(lockChecks).hasValue(1);
         statement.executeQuery("SELECT * FROM demographic");
         assertThat(lockChecks).hasValue(2);
 
-        // Failed commit() must also clear gateHeld so next query re-admits.
-        assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
+        // Lock wait timeout (1205) in getNextException() must also clear gateHeld for innodb_rollback_on_timeout=ON.
+        assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM demographic"))
+                .isInstanceOf(java.sql.BatchUpdateException.class);
+        assertThat(lockChecks).hasValue(2);
         statement.executeQuery("SELECT * FROM demographic");
         assertThat(lockChecks).hasValue(3);
+
+        // Failed commit() must also clear gateHeld so the next query re-admits.
+        assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
+        assertThat(lockChecks).hasValue(3);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(4);
     }
 
     @Test
@@ -1116,8 +1129,13 @@ class CdsJdbcAdmissionGuardUnitTest {
         guarded.createStatement().executeQuery("SELECT * FROM demographic");
 
         // Explicit commit() while implicit ResultSet is open attempts raw.setAutoCommit(true);
-        // failure must discard/abort the session.
+        // failure must discard/abort the session without rolling back or returning via close().
         assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
-        org.mockito.Mockito.verify(raw).abort(org.mockito.ArgumentMatchers.any());
+        var order = org.mockito.Mockito.inOrder(raw);
+        order.verify(raw).commit();
+        order.verify(raw).setAutoCommit(true);
+        order.verify(raw).abort(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(raw, org.mockito.Mockito.never()).rollback();
+        org.mockito.Mockito.verify(raw, org.mockito.Mockito.never()).close();
     }
 }

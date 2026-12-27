@@ -3,13 +3,17 @@
 """Run the shipped postinst cutover against retained operator configuration."""
 
 import base64
+import errno
+import grp
 import os
+import pwd
 import re
 import resource
 import signal
 import stat
 import subprocess
 import shlex
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -398,20 +402,52 @@ class TestModernChartCutover(unittest.TestCase):
 
     def test_postinst_document_skeleton_refuses_planted_symlink_and_preserves_modes(self):
         postinst = POSTINST.read_text(encoding="utf-8")
+        # Non-systemd fallback must never run root `install -d` on CarlosDocument/carlos.
+        self.assertNotIn('"${STATE}/CarlosDocument" "${STATE}/CarlosDocument/carlos"', postinst)
         marker = 'python3 - "${SHARE}/document-skeleton/carlos" "${STATE}/CarlosDocument" <<\'PY\'\n'
         start = postinst.index(marker) + len(marker)
         end = postinst.index("\nPY\n", start)
         helper = postinst[start:end]
 
+        run_user = None
+        target_uid = None
+        target_gid = None
+        if os.geteuid() == 0:
+            try:
+                pw = pwd.getpwnam("carlos")
+                gr = grp.getgrnam("carlos")
+                target_uid, target_gid = pw.pw_uid, gr.gr_gid
+            except KeyError:
+                pw = pwd.getpwnam("nobody")
+                run_user = "nobody"
+                target_uid, target_gid = pw.pw_uid, pw.pw_gid
+            self.root.chmod(0o755)
+
+        def prepare_for_target(path, writable=False):
+            if target_uid is None:
+                return
+            for root_dir, dirnames, filenames in os.walk(path, followlinks=False):
+                os.chmod(root_dir, 0o755 if not writable else 0o2750)
+                if writable:
+                    os.chown(root_dir, target_uid, target_gid)
+                for filename in filenames:
+                    entry = os.path.join(root_dir, filename)
+                    if not os.path.islink(entry):
+                        os.chmod(entry, 0o644)
+                        if writable:
+                            os.chown(entry, target_uid, target_gid)
+
         skeleton = self.root / "skeleton-src"
         (skeleton / "billing" / "invoices").mkdir(parents=True)
         (skeleton / "incomingdocs" / "1" / "Fax").mkdir(parents=True)
         (skeleton / "billing" / "readme.txt").write_bytes(b"skeleton-file\n")
+        prepare_for_target(skeleton, writable=False)
 
         normal_doc = self.root / "normal-doc"
         normal_doc.mkdir()
+        prepare_for_target(normal_doc, writable=True)
         ok = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(normal_doc)],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, check=False, user=run_user)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         invoices = normal_doc / "carlos" / "billing" / "invoices"
         self.assertTrue(invoices.is_dir())
@@ -422,14 +458,34 @@ class TestModernChartCutover(unittest.TestCase):
 
         outside = self.root / "outside-root-target"
         outside.mkdir()
+        prepare_for_target(outside, writable=True)
         attack_doc = self.root / "attack-doc"
         (attack_doc / "carlos").mkdir(parents=True)
         (attack_doc / "carlos" / "billing").symlink_to(outside, target_is_directory=True)
+        prepare_for_target(attack_doc, writable=True)
         blocked = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(attack_doc)],
-                                 capture_output=True, text=True)
+                                 capture_output=True, text=True, check=False, user=run_user)
         self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("'billing'", blocked.stderr)
+        self.assertTrue(
+            os.strerror(errno.ENOTDIR) in blocked.stderr
+            or os.strerror(errno.ELOOP) in blocked.stderr,
+            blocked.stderr,
+        )
         self.assertFalse((outside / "invoices").exists())
         self.assertFalse((outside / "readme.txt").exists())
+
+        # A dangling file symlink must not be followed to create a file outside the store.
+        dangling_target = outside / "created-via-dangling-link.txt"
+        file_attack_doc = self.root / "file-attack-doc"
+        (file_attack_doc / "carlos" / "billing").mkdir(parents=True)
+        (file_attack_doc / "carlos" / "billing" / "readme.txt").symlink_to(dangling_target)
+        prepare_for_target(file_attack_doc, writable=True)
+        dangling_run = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(file_attack_doc)],
+                                      capture_output=True, text=True, check=False, user=run_user)
+        self.assertEqual(dangling_run.returncode, 0, dangling_run.stderr)
+        self.assertFalse(dangling_target.exists())
+        self.assertTrue((file_attack_doc / "carlos" / "billing" / "readme.txt").is_symlink())
 
 
 if __name__ == "__main__":

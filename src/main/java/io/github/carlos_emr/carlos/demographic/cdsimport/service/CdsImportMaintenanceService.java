@@ -159,7 +159,12 @@ public class CdsImportMaintenanceService {
             connection.setAutoCommit(true);
             Lease lease = new Lease(token, generation, id);
             if (!state.install(lease)) throw new CdsImportException("LOCAL_MAINTENANCE_OWNER_BUSY");
-            return new Owner(connection, state, lease);
+            try {
+                return new Owner(connection, state, lease);
+            } catch (RuntimeException | Error ownerFailure) {
+                state.release(lease);
+                throw ownerFailure;
+            }
         } catch (SQLException | RuntimeException | Error failure) {
             if (connection != null) {
                 try {
@@ -469,17 +474,36 @@ public class CdsImportMaintenanceService {
                 }
             } finally {
                 state.release(lease);
+                Throwable fatal = null;
                 try {
                     requireAdvisoryRelease(connection, state.lockName());
                 } catch (SQLException cleanup) {
                     if (failure == null) failure = cleanup;
-                    else failure.addSuppressed(cleanup);
+                    else if (failure != cleanup) failure.addSuppressed(cleanup);
+                } catch (RuntimeException | Error cleanup) {
+                    fatal = cleanup;
+                    if (failure != null && failure != cleanup) fatal.addSuppressed(failure);
                 }
                 try {
                     connection.close();
-                } catch (SQLException cleanup) {
-                    if (failure == null) failure = cleanup;
-                    else failure.addSuppressed(cleanup);
+                } catch (SQLException | RuntimeException | Error cleanup) {
+                    if (fatal != null) {
+                        if (fatal != cleanup) fatal.addSuppressed(cleanup);
+                    } else if (cleanup instanceof SQLException sqlCleanup) {
+                        if (failure == null) failure = sqlCleanup;
+                        else if (failure != sqlCleanup) failure.addSuppressed(sqlCleanup);
+                    } else {
+                        fatal = cleanup;
+                        if (failure != null && failure != cleanup) fatal.addSuppressed(failure);
+                    }
+                }
+                if (fatal instanceof Error error) {
+                    releaseVerified = false;
+                    throw error;
+                }
+                if (fatal instanceof RuntimeException runtime) {
+                    releaseVerified = false;
+                    throw runtime;
                 }
             }
             if (failure != null) {

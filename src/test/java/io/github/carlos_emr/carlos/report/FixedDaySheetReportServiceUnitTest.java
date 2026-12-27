@@ -113,20 +113,61 @@ class FixedDaySheetReportServiceUnitTest {
     }
 
     @Test
-    void shouldPreserveExplicitQueryTimeout_whenFillingConfiguredTemplate() throws Exception {
+    void shouldApplyDefaultAndPreserveExplicitQueryTimeout_whenFillingConfiguredTemplate() throws Exception {
+        String timeoutKey = net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
         var report = mock(net.sf.jasperreports.engine.JasperReport.class);
-        when(report.getProperty("net.sf.jasperreports.jdbc.time.out")).thenReturn("45");
+        when(report.getProperty(timeoutKey)).thenReturn("45");
         var connection = mock(java.sql.Connection.class);
         var expected = new net.sf.jasperreports.engine.JasperPrint();
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
              var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class)) {
             jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
-            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(report, java.util.Map.of(), connection))
+            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(
+                    org.mockito.ArgumentMatchers.eq(report),
+                    org.mockito.ArgumentMatchers.anyMap(),
+                    org.mockito.ArgumentMatchers.eq(connection)))
                     .thenReturn(expected);
             assertThat(ConfiguredJasperTemplateRenderer.fill(report, java.util.Map.of())).isSameAs(expected);
             org.mockito.Mockito.verify(report, org.mockito.Mockito.never())
-                    .setProperty(org.mockito.ArgumentMatchers.eq("net.sf.jasperreports.jdbc.time.out"), org.mockito.ArgumentMatchers.anyString());
+                    .setProperty(org.mockito.ArgumentMatchers.eq(timeoutKey), org.mockito.ArgumentMatchers.anyString());
             org.mockito.Mockito.verify(connection).close();
         }
+
+        String jrxml = """
+                <jasperReport name="daySheetTimeoutTest" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <query><![CDATA[SELECT 'ok' AS LABEL]]></query>
+                  <field name="LABEL" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></title>
+                </jasperReport>
+                """;
+        var compiled = net.sf.jasperreports.engine.JasperCompileManager.compileReport(
+                new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        java.sql.Connection raw = java.sql.DriverManager.getConnection("jdbc:h2:mem:configuredTemplateTimeout");
+        var recordedTimeout = new java.util.concurrent.atomic.AtomicInteger(-1);
+        java.sql.Connection spyConn = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                java.sql.Connection.class.getClassLoader(),
+                new Class<?>[] {java.sql.Connection.class},
+                (proxy, method, args) -> {
+                    Object res = method.invoke(raw, args);
+                    if (res instanceof java.sql.PreparedStatement ps) {
+                        return java.lang.reflect.Proxy.newProxyInstance(
+                                java.sql.PreparedStatement.class.getClassLoader(),
+                                new Class<?>[] {java.sql.PreparedStatement.class},
+                                (p, m, a) -> {
+                                    if ("setQueryTimeout".equals(m.getName()) && a != null && a.length == 1) {
+                                        recordedTimeout.set((Integer) a[0]);
+                                    }
+                                    return m.invoke(ps, a);
+                                });
+                    }
+                    return res;
+                });
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class)) {
+            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(spyConn);
+            var print = ConfiguredJasperTemplateRenderer.fill(compiled, java.util.Map.of());
+            assertThat(print.getPages()).isNotEmpty();
+        }
+        assertThat(recordedTimeout.get()).isEqualTo(60);
+        assertThat(raw.isClosed()).isTrue();
     }
 }

@@ -67,42 +67,74 @@ class PackagedConfigurationPreflightUnitTest {
     }
 
     @Test
-    void shouldRejectNonRootEntriesAndSymlinkLoops_inRequireRootControlled(@TempDir Path dir) throws Exception {
+    void shouldWalkIntermediateSymlinksAndEnforceHopLimit_inRequireRootControlled(@TempDir Path dir) throws Exception {
+        Path trustedDir = dir.resolve("etc/carlos-emr");
+        Path target = trustedDir.resolve("carlos.properties");
+        Files.createDirectories(trustedDir);
+        Files.writeString(target, "AbandonOldChart=true\n", StandardCharsets.ISO_8859_1);
+
+        // Permitted relative symlink (including '..') resolves cleanly when every entry is trusted.
+        Path sub = trustedDir.resolve("nested");
+        Files.createDirectories(sub);
+        Path relativeLink = sub.resolve("link.properties");
+        Files.createSymbolicLink(relativeLink, Path.of("..", "carlos.properties"));
+        PackagedConfigurationPreflight.EntryVerifier allowAll = Files::isSymbolicLink;
+        PackagedConfigurationPreflight.requireRootControlled(relativeLink, target.toRealPath(), allowAll);
+
+        // Mismatched final real path after traversal is rejected.
+        assertThatThrownBy(() -> PackagedConfigurationPreflight.requireRootControlled(
+                relativeLink, dir.resolve("other").toAbsolutePath(), allowAll))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("changed during verification");
+
+        // Multi-hop symlink chain where the final target is trusted, but an intermediate link is untrusted.
+        Path untrustedDir = dir.resolve("untrusted");
+        Files.createDirectories(untrustedDir);
+        Path hop1 = trustedDir.resolve("hop1.properties");
+        Path hop2 = untrustedDir.resolve("hop2.properties");
+        Files.createSymbolicLink(hop2, target.toRealPath());
+        Files.createSymbolicLink(hop1, hop2);
+        PackagedConfigurationPreflight.EntryVerifier rejectUntrusted = path -> {
+            if (path.equals(untrustedDir) || path.equals(hop2)) {
+                throw new IOException("Packaged configuration path is not root-controlled: " + path);
+            }
+            return Files.isSymbolicLink(path);
+        };
+        assertThatThrownBy(() -> PackagedConfigurationPreflight.requireRootControlled(
+                hop1, target.toRealPath(), rejectUntrusted))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("not root-controlled")
+                .hasMessageContaining("untrusted");
+
+        // Symlink loop exceeds MAX_SYMLINK_HOPS (40) and is rejected cleanly.
+        Path loopA = trustedDir.resolve("loopA");
+        Path loopB = trustedDir.resolve("loopB");
+        Files.createSymbolicLink(loopA, loopB);
+        Files.createSymbolicLink(loopB, loopA);
+        assertThatThrownBy(() -> PackagedConfigurationPreflight.requireRootControlled(
+                loopA, target.toRealPath(), allowAll))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("Too many symbolic links");
+
+        // Real root-owned check: non-root file is rejected and genuine root file (/etc/hosts) passes.
         Method requireRootControlled = PackagedConfigurationPreflight.class
                 .getDeclaredMethod("requireRootControlled", Path.class, Path.class);
         requireRootControlled.setAccessible(true);
-
-        Path target = dir.resolve("carlos.properties");
-        Files.writeString(target, "AbandonOldChart=true\n", StandardCharsets.ISO_8859_1);
-
-        // Non-root file is rejected during hop-by-hop walk.
         assertThatThrownBy(() -> invoke(requireRootControlled, target, target.toRealPath()))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("not root-controlled");
 
-        // Relative and dot-segment paths through a non-root directory are also rejected.
-        Path sub = dir.resolve("sub");
-        Files.createDirectories(sub);
-        Path link = sub.resolve("link.properties");
-        Files.createSymbolicLink(link, Path.of("..", "carlos.properties"));
-        assertThatThrownBy(() -> invoke(requireRootControlled, link, target.toRealPath()))
-                .isInstanceOf(IOException.class)
-                .hasMessageContaining("not root-controlled");
-
-        // Verification against a genuine root-owned path (/etc/hosts) succeeds when all hops are root-controlled.
         Path rootFile = Path.of("/etc/hosts");
         if (Files.isRegularFile(rootFile)) {
             int uid = ((Number) Files.getAttribute(rootFile, "unix:uid")).intValue();
             if (uid == 0) {
                 invoke(requireRootControlled, rootFile, rootFile.toRealPath());
-                assertThatThrownBy(() -> invoke(requireRootControlled, rootFile, Path.of("/etc/passwd")))
-                        .isInstanceOf(IOException.class)
-                        .hasMessageContaining("changed during verification");
             }
         }
     }
 
     @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
     void shouldVerifyFingerprintMismatch_inRequireVerifiedKey() {
         String keyProp = "carlos.packaged.verifiedEncryptionKeySha256";
         String previous = System.getProperty(keyProp);

@@ -671,6 +671,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     /** New CDS metadata stays lossless before maintenance activation; ordinary SQL is unchanged. */
     public synchronized void enableCdsMetadataGuard() {
+        if (closed) {
+            throw new IllegalStateException("DataSource is closed");
+        }
         if (getNumActive() != 0 || !outstanding.isEmpty()) {
             throw new IllegalStateException("CDS metadata guard initialization requires a drained connection pool");
         }
@@ -680,6 +683,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     /** Installed after the schema boot gate and before the EntityManagerFactory starts. */
     public synchronized void installCdsAdmissionState(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState state) {
         Objects.requireNonNull(state);
+        if (closed) {
+            throw new IllegalStateException("DataSource is closed");
+        }
         if (cdsAdmissionState.get() != null) {
             throw new IllegalStateException("CDS admission is already initialized");
         }
@@ -698,7 +704,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (isClosed()) {
             throw new SQLException("Data source closed", SQL_STATE_CONNECTION_CLOSED);
         }
-        return controlledConnectionFactory().createConnection();
+        Connection connection = controlledConnectionFactory().createConnection();
+        if (isClosed()) {
+            SQLException closedException = new SQLException("Data source closed", SQL_STATE_CONNECTION_CLOSED);
+            try {
+                connection.close();
+            } catch (SQLException | RuntimeException | Error cleanup) {
+                closedException.addSuppressed(cleanup);
+            }
+            throw closedException;
+        }
+        return connection;
     }
 
     /**
@@ -706,11 +722,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      * is independent of the pool. Neither SQL nor maintenance privileges escape to callers.
      */
     public io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.OrdinaryAdmissionLease acquireOrdinaryAdmissionLease() throws SQLException {
-        if (isClosed()) {
-            throw new SQLException("Data source closed", SQL_STATE_CONNECTION_CLOSED);
-        }
         return io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.ordinaryLease(
-                controlledConnectionFactory().createConnection(), cdsAdmissionState.get());
+                openUnpooledCdsMaintenanceConnection(), cdsAdmissionState.get());
     }
 
     private Connection cdsAdmission(Connection connection, Connection owner) {
@@ -796,6 +809,16 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         synchronized (DIAGNOSTICS_LOCK) {
             return acquisitionTraces.containsKey(connection);
         }
+    }
+
+    /**
+     * Checks whether a pooled lease has been quarantined for discard after an eviction failure.
+     *
+     * @param connection the JDBC connection to check
+     * @return whether the connection is a quarantined lease that must not commit or execute SQL
+     */
+    public static boolean isConnectionQuarantined(Connection connection) {
+        return connection instanceof TrackingJdbcConnection tracked && tracked.discardOnly;
     }
 
     // trackConnection creates this exact type. Keep callers' hashCode/equals outside the lock.
@@ -1240,8 +1263,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (rows == null) return null;
             synchronized (closeLock) {
                 if (isRetired()) {
-                    rows.close();
-                    throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
+                    SQLException closed = new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
+                    try {
+                        rows.close();
+                    } catch (SQLException | RuntimeException | Error cleanup) {
+                        closed.addSuppressed(cleanup);
+                    }
+                    throw closed;
                 }
                 if (owner == null) {
                     if (metadataRows == null) metadataRows = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -1482,7 +1510,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     physical.abort(Runnable::run);
                 }
             } catch (SQLException | RuntimeException failure) {
-                logger.debug("Synchronous abort after pool eviction failed ({})", failure.getClass().getSimpleName());
+                logger.debug("Synchronous abort before pool eviction failed ({})", failure.getClass().getSimpleName());
             }
         }
 
@@ -1490,11 +1518,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             if (!claimed.compareAndSet(false, true)) {
                 throw new IllegalStateException("Lease is already closed");
             }
-            Connection physical = null;
             try {
                 HikariDataSource pool = ownerPool.hikariDataSource.get();
                 CarlosHikariPoolBridge.validateEvictable(pool, pooledConnection);
-                physical = unwrapPhysicalForAbort();
+                // Abort synchronously before HikariCP submits quietlyCloseConnection() to
+                // closeConnectionExecutor: MariaDB StandardClient.close() marks closed=true
+                // before writing QuitPacket, which would turn a post-evict abort into a no-op
+                // while session-scoped advisory locks remain held.
+                abortPhysicalQuietly(unwrapPhysicalForAbort());
                 CarlosHikariPoolBridge.evict(pool, pooledConnection);
             } catch (RuntimeException | Error failure) {
                 // Preserve the caller's ability to abort when invalidation failed.
@@ -1503,10 +1534,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 releaseForRecovery(failure);
                 throw failure;
             }
-            // HikariCP closes evicted physical connections asynchronously on closeConnectionExecutor
-            // with a 15-second timeout. Abort synchronously so MariaDB drops session-scoped advisory
-            // locks immediately even on stalled sockets.
-            abortPhysicalQuietly(physical);
             untrackAfterClose();
         }
 
@@ -1526,10 +1553,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
         private void closeQuarantined(Connection target) throws SQLException {
             HikariDataSource pool = ownerPool.hikariDataSource.get();
-            Connection physical = unwrapPhysicalForAbort();
-            boolean evicted;
             try {
-                evicted = CarlosHikariPoolBridge.tryEvict(pool, pooledConnection);
+                if (pool != null && !pool.isClosed()
+                        && CarlosHikariPoolBridge.isHikariProxy(pooledConnection)) {
+                    abortPhysicalQuietly(unwrapPhysicalForAbort());
+                }
+                boolean evicted = CarlosHikariPoolBridge.tryEvict(pool, pooledConnection);
                 if (!evicted && !target.isClosed()) {
                     target.abort(Runnable::run);
                 }
@@ -1541,9 +1570,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     releaseForRecovery(failure);
                 }
                 throw failure;
-            }
-            if (evicted) {
-                abortPhysicalQuietly(physical);
             }
             untrackAfterClose();
         }
@@ -1597,10 +1623,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 return false;
             }
             HikariDataSource pool = ownerPool.hikariDataSource.get();
-            Connection physical = unwrapPhysicalForAbort();
             try {
+                if (pool != null && !pool.isClosed()
+                        && CarlosHikariPoolBridge.isHikariProxy(pooledConnection)) {
+                    abortPhysicalQuietly(unwrapPhysicalForAbort());
+                }
                 if (CarlosHikariPoolBridge.tryEvict(pool, pooledConnection)) {
-                    abortPhysicalQuietly(physical);
                     return true;
                 }
             } catch (RuntimeException | Error evictionFailure) {

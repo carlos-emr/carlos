@@ -22,6 +22,7 @@ import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState.Lease;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -33,7 +34,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -356,7 +359,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                 }
                 return result;
             } catch (Throwable failure) {
-                if (fullBoundary || name.equals("close")) {
+                if ((fullBoundary && !implicit) || name.equals("close")) {
                     try {
                         restoreImportSession(fullBoundary && !name.equals("rollback"), closing);
                     } catch (SQLException | RuntimeException | Error cleanup) {
@@ -536,9 +539,13 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                 || name.equals("next")
                                                         && Boolean.FALSE.equals(result))) {
                                     releaseResult(rawRows);
-                                    // Closing an abandoned cursor during lease return
-                                    // must leave the implicit transaction for rollback.
-                                    if (lease == null || !lease.isClosed()) finishImplicit();
+                                    // Closing an abandoned cursor during lease return or on a
+                                    // quarantined lease must leave the implicit transaction for rollback.
+                                    if (lease == null
+                                            || (!lease.isClosed()
+                                                    && !CarlosDataSource.isConnectionQuarantined(lease))) {
+                                        finishImplicit();
+                                    }
                                 }
                                 return result;
                             } catch (Throwable failure) {
@@ -707,14 +714,24 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
     }
 
     private static boolean isServerTransactionRollback(Throwable failure) {
-        for (Throwable current = failure; current != null; current = current.getCause()) {
+        if (failure == null) return false;
+        var pending = new ArrayDeque<Throwable>();
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        pending.add(failure);
+        while (!pending.isEmpty()) {
+            Throwable current = pending.remove();
+            if (!seen.add(current)) continue;
             if (current instanceof java.sql.SQLTransactionRollbackException) return true;
             if (current instanceof SQLException sql) {
                 String state = sql.getSQLState();
-                if (sql.getErrorCode() == 1213 || (state != null && state.startsWith("40"))) {
+                int code = sql.getErrorCode();
+                if (code == 1205 || code == 1213 || (state != null && state.startsWith("40"))) {
                     return true;
                 }
+                if (sql.getNextException() != null) pending.add(sql.getNextException());
             }
+            if (current.getCause() != null) pending.add(current.getCause());
+            Collections.addAll(pending, current.getSuppressed());
         }
         return false;
     }

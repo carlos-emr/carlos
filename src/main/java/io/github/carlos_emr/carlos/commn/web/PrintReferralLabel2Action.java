@@ -48,11 +48,13 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
+import net.sf.jasperreports.engine.JRDataset;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -84,12 +86,22 @@ public class PrintReferralLabel2Action extends ActionSupport {
         }
     }
 
-    private static final String JDBC_QUERY_TIMEOUT_PROPERTY = "net.sf.jasperreports.jdbc.time.out";
+    private static final String JDBC_QUERY_TIMEOUT_PROPERTY =
+            JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
     private static final String DEFAULT_QUERY_TIMEOUT_SECONDS = "30";
 
     byte[] renderLabel(JasperReport template, String id) throws Exception {
         if (template.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
             template.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+        }
+        JRDataset[] datasets = template.getDatasets();
+        if (datasets != null) {
+            for (JRDataset dataset : datasets) {
+                if (dataset != null && dataset.getPropertiesMap() != null
+                        && dataset.getPropertiesMap().getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+                    dataset.getPropertiesMap().setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+                }
+            }
         }
         HashMap<String, Object> parameters = new HashMap<>();
         parameters.put("billingreferral_no", id);

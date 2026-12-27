@@ -196,7 +196,7 @@ class RaImportPaymentDateLocksUnitTest {
     }
 
     @Test
-    void shouldKeepDiscardConnectionFlag_whenAcquireIsCalledAfterUncertainFailure() throws Exception {
+    void shouldRefuseSecondAcquireAndBeforeCommit_whenFirstAcquireWasUncertain() throws Exception {
         var connection = mock(Connection.class);
         var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         var statement = mock(PreparedStatement.class);
@@ -208,10 +208,38 @@ class RaImportPaymentDateLocksUnitTest {
         var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
         assertThatThrownBy(() -> locks.acquire(Set.of("20261115")))
                 .isInstanceOf(RaImportLockException.class);
-        // A second acquire attempt must fail closed without clearing discardConnection.
         assertThatThrownBy(() -> locks.acquire(Set.of("20261116")))
                 .isInstanceOf(RaImportLockException.class)
                 .hasMessageContaining("already uncertain");
+        assertThatThrownBy(() -> locks.beforeCommit(false))
+                .isInstanceOf(RaImportLockException.class)
+                .hasMessageContaining("uncertain");
+
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(pool).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldStayUncertainAndRejectCommit_whenLockReplyIsUnconfirmed() throws Exception {
+        var connection = mock(Connection.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var statement = mock(PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        when(connection.getCatalog()).thenReturn("fake_ra_database");
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(rows);
+        when(rows.next()).thenReturn(true);
+        when(rows.getInt(1)).thenReturn(2);
+        when(rows.wasNull()).thenReturn(false);
+
+        var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+        assertThatThrownBy(() -> locks.acquire(Set.of("20261115")))
+                .isInstanceOf(RaImportLockException.class)
+                .hasMessageContaining("did not confirm");
+        assertThatThrownBy(() -> locks.beforeCommit(false))
+                .isInstanceOf(RaImportLockException.class)
+                .hasMessageContaining("uncertain");
 
         locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(pool).invalidateConnection(connection);

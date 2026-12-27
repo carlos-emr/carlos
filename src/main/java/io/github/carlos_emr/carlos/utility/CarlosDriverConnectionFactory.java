@@ -70,8 +70,8 @@ public record CarlosDriverConnectionFactory(
             // Native Connector/J applies URL options over Properties and mutates its input.
             // Read its effective greeting timeout without changing later query socket timeouts.
             var config = org.mariadb.jdbc.Configuration.parse(url, copyProperties(options));
-            if (config == null || config.connectTimeout() < 0) {
-                throw new SQLException("Invalid native MariaDB URL or connect timeout", "08001");
+            if (config == null || config.connectTimeout() < 0 || config.socketTimeout() < 0) {
+                throw new SQLException("Invalid native MariaDB URL or transport timeout", "08001");
             }
             int greeting = config.connectTimeout() == 0 ? config.socketTimeout() : config.connectTimeout();
             int login = greeting > 0 ? Math.min(greeting, connectLimitMillis) : connectLimitMillis;

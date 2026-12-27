@@ -3530,40 +3530,87 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSynchronouslyAbortPhysicalSession_whenInvalidatingPoolConnection() throws Exception {
-        var aborted = new AtomicBoolean();
-        var closeBlocked = new CountDownLatch(1);
+        var latestAborted = new AtomicReference<AtomicBoolean>();
+        var latestCloseBlocked = new AtomicReference<CountDownLatch>();
         var releaseClose = new CountDownLatch(1);
-        var physical = mock(Connection.class);
-        when(physical.isClosed()).thenAnswer(call -> aborted.get());
-        when(physical.isValid(anyInt())).thenAnswer(call -> !aborted.get());
-        when(physical.getAutoCommit()).thenReturn(true);
-        doAnswer(call -> {
-            aborted.set(true);
-            return null;
-        }).when(physical).abort(any());
-        doAnswer(call -> {
-            closeBlocked.countDown();
-            releaseClose.await(5, TimeUnit.SECONDS);
-            return null;
-        }).when(physical).close();
+        var latestPhysical = new AtomicReference<Connection>();
 
         try (var pool = new CarlosDataSource() {
             @Override
             protected CarlosConnectionFactory createConnectionFactory() {
-                return () -> physical;
+                return () -> {
+                    var aborted = new AtomicBoolean();
+                    var closedByClose = new AtomicBoolean();
+                    var closeBlocked = new CountDownLatch(1);
+                    var physical = mock(Connection.class);
+                    // Model MariaDB Connector/J StandardClient.close(): sets closed=true before blocking on QuitPacket.
+                    // If abort() ran after HikariCP's async closeConnectionExecutor began close(), abort() would be skipped.
+                    when(physical.isClosed()).thenAnswer(call -> aborted.get() || closedByClose.get());
+                    when(physical.isValid(anyInt())).thenAnswer(call -> !aborted.get() && !closedByClose.get());
+                    when(physical.getAutoCommit()).thenReturn(true);
+                    doAnswer(call -> {
+                        if (!closedByClose.get()) {
+                            aborted.set(true);
+                        }
+                        return null;
+                    }).when(physical).abort(any());
+                    doAnswer(call -> {
+                        closedByClose.set(true);
+                        closeBlocked.countDown();
+                        releaseClose.await(5, TimeUnit.SECONDS);
+                        return null;
+                    }).when(physical).close();
+                    latestAborted.set(aborted);
+                    latestCloseBlocked.set(closeBlocked);
+                    latestPhysical.set(physical);
+                    return physical;
+                };
             }
         }) {
             pool.setMaxTotal(1);
-            pool.setMinIdle(0);
+            pool.setMinIdle(1);
             var lease = pool.getConnection();
-            // Even if HikariCP's async closeConnectionExecutor stalls in physical.close(),
-            // invalidateConnection() must abort the physical connection synchronously before returning.
+            // Even when HikariCP's async closeConnectionExecutor runs close() concurrently,
+            // invalidateConnection() must abort the physical connection synchronously BEFORE eviction.
             pool.invalidateConnection(lease);
-            assertThat(aborted).isTrue();
-            verify(physical, org.mockito.Mockito.atLeastOnce()).abort(any());
+            assertThat(latestAborted.get()).isTrue();
+            verify(latestPhysical.get(), org.mockito.Mockito.atLeastOnce()).abort(any());
+            assertThat(latestCloseBlocked.get().await(5, TimeUnit.SECONDS)).isTrue();
             releaseClose.countDown();
         } finally {
             releaseClose.countDown();
+        }
+    }
+
+    @Test
+    void shouldNotHangPoolShutdown_whenAbortThrowsErrorDuringEviction() throws Exception {
+        var abortError = new AssertionError("synthetic fatal abort error");
+        var throwOnAbort = new AtomicBoolean(true);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var real = factory.createConnection();
+                    var wrapped = mock(Connection.class, delegatesTo(real));
+                    doAnswer(call -> {
+                        if (throwOnAbort.get()) {
+                            throw abortError;
+                        }
+                        real.close();
+                        return null;
+                    }).when(wrapped).abort(any());
+                    return wrapped;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:abort_error_evict_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var lease = pool.getConnection();
+            assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(abortError);
+            assertThat(CarlosDataSource.isConnectionQuarantined(lease)).isTrue();
+            throwOnAbort.set(false);
+            // Pool close (drainPool) must reclaim the quarantined lease without hanging.
         }
     }
 
@@ -3577,6 +3624,9 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SQLException.class)
                 .extracting(e -> ((SQLException) e).getSQLState())
                 .isEqualTo("08003");
+        assertThatThrownBy(pool::enableCdsMetadataGuard)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
     }
 
     @Test
