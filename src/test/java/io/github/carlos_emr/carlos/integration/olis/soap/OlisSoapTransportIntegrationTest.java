@@ -58,7 +58,7 @@ class OlisSoapTransportIntegrationTest {
                 new Reply(200, success + " ".repeat(LIMIT), false),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true)));
         var https = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        https.setHttpsConfigurator(requireClientCertificate(server, client.certificate()));
+        https.setHttpsConfigurator(requireClientCertificate(server, authority.certificate()));
         https.createContext("/olis", exchange -> {
             try (exchange) {
                 var session = ((HttpsExchange) exchange).getSSLSession();
@@ -133,12 +133,12 @@ class OlisSoapTransportIntegrationTest {
                 .isEqualTo(OlisSoapEnvelopeCodec.requestMessage(QUERY.hl7Payload()));
     }
 
-    private static HttpsConfigurator requireClientCertificate(OlisTestCertificates server, Certificate client) throws Exception {
+    private static HttpsConfigurator requireClientCertificate(OlisTestCertificates server, Certificate authority) throws Exception {
         var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         keys.init(server.keystore(), OlisTestCertificates.PASSWORD.toCharArray());
         var peers = KeyStore.getInstance("PKCS12");
         peers.load(null, null);
-        peers.setCertificateEntry("client", client);
+        peers.setCertificateEntry("test-authority", authority);
         var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         trust.init(peers);
         var tls = SSLContext.getInstance("TLS");
@@ -147,6 +147,7 @@ class OlisSoapTransportIntegrationTest {
             @Override public void configure(HttpsParameters parameters) {
                 var options = tls.getDefaultSSLParameters();
                 options.setNeedClientAuth(true);
+                options.setProtocols(new String[] {"TLSv1.2"});
                 parameters.setSSLParameters(options);
             }
         };
