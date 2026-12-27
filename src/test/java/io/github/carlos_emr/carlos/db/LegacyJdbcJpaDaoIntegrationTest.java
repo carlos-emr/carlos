@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.db;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -12,7 +13,10 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +48,31 @@ class LegacyJdbcJpaDaoIntegrationTest extends CarlosTestBase {
             propertyDao.removeByName(key + "-jpa");
             propertyDao.removeByName(key + "-jdbc");
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReleaseTheTrackedLeaseOnlyAtJpaCompletion_whenLegacyJdbcCloses(boolean rollback) throws SQLException {
+        Connection lease = new TransactionTemplate(transactionManager).execute(status -> {
+            writeBoth();
+            Connection bound = DataSourceUtils.getConnection(dataSource);
+            try {
+                assertThat(DataSourceUtils.isConnectionTransactional(bound, dataSource)).isTrue();
+                assertThat(CarlosDataSource.isConnectionTracked(bound)).isTrue();
+            } finally {
+                DataSourceUtils.releaseConnection(bound, dataSource);
+            }
+            assertThat(CarlosDataSource.isConnectionTracked(bound)).isTrue();
+            if (rollback) {
+                status.setRollbackOnly();
+            }
+            return bound;
+        });
+
+        assertThat(lease).isNotNull();
+        assertThat(lease.isClosed()).isTrue();
+        assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+        assertThat(countCommittedRows()).isEqualTo(rollback ? 0 : 2);
     }
 
     @Test

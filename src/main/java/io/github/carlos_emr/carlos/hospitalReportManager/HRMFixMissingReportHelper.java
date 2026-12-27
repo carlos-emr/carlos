@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.OrdinaryAdmissionLease;
 
 import org.apache.commons.io.FileUtils;
@@ -79,7 +79,7 @@ public class HRMFixMissingReportHelper {
     private final PropertyDao propertyDao;
     private final TransactionTemplate transaction;
     private final ReportCopier copier;
-    private final OscarTrackingBasicDataSource dataSource;
+    private final CarlosDataSource dataSource;
     private final Logger logger = MiscUtils.getLogger();
 
     @FunctionalInterface
@@ -90,7 +90,7 @@ public class HRMFixMissingReportHelper {
         this(CarlosProperties.getInstance().getProperty("OMD_downloads"),
                 CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), SpringUtils.getBean(HRMDocumentDao.class),
                 SpringUtils.getBean(PropertyDao.class), SpringUtils.getBean(PlatformTransactionManager.class),
-                SpringUtils.getBean(OscarTrackingBasicDataSource.class), FileUtils::copyFileToDirectory);
+                SpringUtils.getBean(CarlosDataSource.class), FileUtils::copyFileToDirectory);
     }
 
     public HRMFixMissingReportHelper(String downloadsDirectory, String documentDirectory,
@@ -100,7 +100,7 @@ public class HRMFixMissingReportHelper {
 
     public HRMFixMissingReportHelper(String downloadsDirectory, String documentDirectory,
             HRMDocumentDao documents, PropertyDao properties, PlatformTransactionManager manager,
-            OscarTrackingBasicDataSource dataSource, ReportCopier copier) {
+            CarlosDataSource dataSource, ReportCopier copier) {
         this.downloadsDirectory = downloadsDirectory;
         this.documentDirectory = documentDirectory;
         this.hrmDocumentDao = Objects.requireNonNull(documents);
@@ -110,8 +110,8 @@ public class HRMFixMissingReportHelper {
         this.dataSource = Objects.requireNonNull(dataSource);
     }
 
-    private static OscarTrackingBasicDataSource repairDataSource(PlatformTransactionManager manager) {
-        if (manager instanceof JpaTransactionManager jpa && jpa.getDataSource() instanceof OscarTrackingBasicDataSource source) return source;
+    private static CarlosDataSource repairDataSource(PlatformTransactionManager manager) {
+        if (manager instanceof JpaTransactionManager jpa && jpa.getDataSource() instanceof CarlosDataSource source) return source;
         throw new IllegalArgumentException("HRM repair requires its guarded datasource");
     }
 

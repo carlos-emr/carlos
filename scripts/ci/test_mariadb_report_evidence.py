@@ -111,6 +111,8 @@ APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES = {
 }
 
 JDBC_REQUIRED_CASES = {
+    "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+    "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
@@ -401,17 +403,39 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
                 self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
 
-    def test_reporting_statement_limit_is_routed_to_the_required_physical_case(self):
+    def test_native_lease_cases_are_routed_to_the_required_physical_suite(self):
         family = 'ReportConnectionLeaseIntegrationTest'
-        case = 'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection'
+        cases = [
+            'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection',
+            'shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows',
+        ]
         root = Path(__file__).resolve().parents[2]
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
         route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
         self.assertEqual(route['check'], 'java-native-generated')
-        self.assertEqual(route['cases'], [{'name': case, 'container': ''}])
-        self.assertIn(case, MODULE.REQUIRED_CASES[family])
+        self.assertEqual(route['cases'], [{'name': case, 'container': ''} for case in cases])
+        self.assertEqual(MODULE.REQUIRED_CASES[family], {
+            *cases,
+            'shouldRetainActiveReportConnection_untilItsQueryDeadline',
+            'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
+            'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',
+            'shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool',
+            'shouldCloseAnOutstandingLease_whenThePoolHasShutDown',
+            'shouldRetireDirtyLoans_whenPoolStops',
+            'shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState',
+            'shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection',
+            'shouldHonorConfiguredLeakDetection_andCheckoutValidation',
+        })
         self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
+        # A matching count cannot substitute an unrelated case for a required lease regression.
+        self.seed()
+        report = self.reports / f'TEST-{MODULE.BOUND_FAMILIES[family]}.xml'
+        original = report.read_text()
+        for name in sorted(MODULE.REQUIRED_CASES[family]):
+            with self.subTest(case=name):
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                self.assert_refused(self.invoke(), f'Required MariaDB generated cases missing: {family}: {name}')
 
     def test_appointment_status_filter_is_routed_to_the_required_physical_case(self):
         family = 'OscarAppointmentDaoStatusFilterIntegrationTest'
