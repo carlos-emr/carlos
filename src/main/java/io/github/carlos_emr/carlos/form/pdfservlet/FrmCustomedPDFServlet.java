@@ -132,6 +132,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private static final float NARROW_PHARMACY_GAP = 5f;
     /** Prescription body top margin when no narrow-page pharmacy block is reserved. */
     private static final float DEFAULT_BODY_TOP_MARGIN = 185f;
+    private static final float MIN_BODY_HEIGHT = 120f;
     private static final float SIGNATURE_HEIGHT = 40f;
     private static final float BELOW_SIGNATURE_LINE = 30f;
     private static final float BOTTOM_CLEARANCE = 8f;
@@ -805,6 +806,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private byte[] signatureImage;
         private final PdfPTable disclaimer = new PdfPTable(1);
         private Paragraph overflowDisclaimer;
+        private PdfPTable flowingPharmacy;
         Locale locale = null;
 
         private PharmacyInfo pharmacyInfo;
@@ -945,14 +947,29 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             if (pharmacyInfo == null || page.getWidth() >= 400f) {
                 return DEFAULT_BODY_TOP_MARGIN;
             }
-            // Same clearance below the pharmacy as the historical 185/170 pair left.
-            return narrowPharmacyTopOffset() + createPharmacyTable(page).getTotalHeight()
-                    + (DEFAULT_BODY_TOP_MARGIN - NARROW_PHARMACY_TOP_OFFSET);
+            float pharmacyTop = narrowPharmacyTopOffset();
+            PdfPTable pharmacy = createPharmacyTable(page);
+            float clearance = DEFAULT_BODY_TOP_MARGIN - NARROW_PHARMACY_TOP_OFFSET;
+            float margin = pharmacyTop + pharmacy.getTotalHeight() + clearance;
+            if (page.getHeight() - margin - fixedFooterHeight() < MIN_BODY_HEIGHT) {
+                // A repeated pharmacy block can leave too little room for even one QR
+                // code on A6. Flow it once before the drugs, retaining patient details
+                // and the signature on every continuation page.
+                pharmacy.setWidthPercentage(100f);
+                pharmacy.setSpacingAfter(clearance);
+                flowingPharmacy = pharmacy;
+                return pharmacyTop;
+            }
+            return margin;
         }
 
         private float signatureLineOffset() {
             // Leave space above and below the image. Unsigned copies keep their writing space.
             return signatureImage == null ? 30f : SIGNATURE_HEIGHT + 8f;
+        }
+
+        private float fixedFooterHeight() {
+            return signatureLineOffset() + BELOW_SIGNATURE_LINE + BOTTOM_CLEARANCE;
         }
 
         /** Reserve the signature and footer on every page, including pages ending with a QR code. */
@@ -967,10 +984,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 cell.setPaddingTop(4f);
                 disclaimer.addCell(cell);
             }
-            float fixedHeight = signatureLineOffset() + BELOW_SIGNATURE_LINE + BOTTOM_CLEARANCE;
+            float fixedHeight = fixedFooterHeight();
             // Keep room for medication lines and a legible QR code on narrow paper.
             // A long disclaimer flows after the prescription instead of consuming every page.
-            if (disclaimer.getTotalHeight() > 0 && page.getHeight() - topMargin - fixedHeight - disclaimer.getTotalHeight() < 120f) {
+            if (disclaimer.getTotalHeight() > 0 && page.getHeight() - topMargin - fixedHeight - disclaimer.getTotalHeight() < MIN_BODY_HEIGHT) {
                 disclaimer.deleteBodyRows();
                 overflowDisclaimer = new Paragraph(PdfFonts.phrase(text, new Font(bf, 9)));
                 overflowDisclaimer.setAlignment(Element.ALIGN_CENTER);
@@ -1029,7 +1046,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 /*
                  * put the Pharmacy info at the top offset next to the prescribers name
                  */
-                if (this.pharmacyInfo != null) {
+                if (this.pharmacyInfo != null && flowingPharmacy == null) {
                     PdfPTable pharmacyTable = createPharmacyTable(page);
                     if (page.getWidth() < 400f) {
                         pharmacyTable.writeSelectedRows(0, -1, 15, height - narrowPharmacyTopOffset(), cb);
@@ -1879,6 +1896,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
         PdfContentByte cb = writer.getDirectContent();
         cb.setRGBColorStroke(0, 0, 255);
+        if (pageHeader.flowingPharmacy != null) document.add(pageHeader.flowingPharmacy);
         renderPrescriptions(document, bf, listRx, additNotes);
         // A short final QR chunk must never overtake a larger deferred chunk.
         writer.setStrictImageSequence(true);

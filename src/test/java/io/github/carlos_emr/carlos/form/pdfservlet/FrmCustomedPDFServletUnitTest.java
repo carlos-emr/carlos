@@ -350,9 +350,27 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private void stubPrescriptionPharmacy() {
+        io.github.carlos_emr.carlos.commn.model.PharmacyInfo pharmacy =
+                new io.github.carlos_emr.carlos.commn.model.PharmacyInfo();
+        pharmacy.setName("Łukasz Nguyễn Pharmacy");
+        pharmacy.setAddress("1 Main St");
+        pharmacy.setCity("Toronto");
+        pharmacy.setProvince("ON");
+        pharmacy.setPostalCode("M1M 1M1");
+        pharmacy.setPhone1("416-555-0101");
+        pharmacy.setFax("4165551212");
+        io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao pharmacyInfoDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
+        when(pharmacyInfoDao.getPharmacy(7)).thenReturn(pharmacy);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacyInfoDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"PageSize.A6", "PageSize.HALFLETTER", "PageSize.LETTER"})
-    void shouldPrintDecodableQrChunksInOrder_acrossPages(String paper) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"PageSize.A6,false", "PageSize.A6,true", "PageSize.HALFLETTER,false", "PageSize.LETTER,false"})
+    void shouldPrintDecodableQrChunksInOrder_acrossPages(String paper, boolean withPharmacy) throws Exception {
         stubStoredSignature();
         String payload = "MSH|Synthetic prescription|\r" + "RXE|Synthetic medication|\r".repeat(100);
         // Letter fits the first full chunk and the short tail, but not two full chunks.
@@ -361,6 +379,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 QrCodeUtils.QrCodesOrientation.VERTICAL, null, chunkSize, 2);
         MockHttpServletRequest request = createPreviewRequest();
         request.setParameter("rxPageSize", paper);
+        if (withPharmacy) {
+            stubPrescriptionPharmacy();
+            request.setParameter("pharmacyInfo", "7");
+        }
         var response = new MockHttpServletResponse();
         serviceWithQrCode(request, response, qr, ignored -> { });
 
@@ -963,21 +985,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
         Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
         Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
-        io.github.carlos_emr.carlos.commn.model.PharmacyInfo pharmacy =
-                new io.github.carlos_emr.carlos.commn.model.PharmacyInfo();
-        pharmacy.setName("Łukasz Nguyễn Pharmacy");
-        pharmacy.setAddress("1 Main St");
-        pharmacy.setCity("Toronto");
-        pharmacy.setProvince("ON");
-        pharmacy.setPostalCode("M1M 1M1");
-        pharmacy.setPhone1("416-555-0101");
-        pharmacy.setFax("4165551212");
-        io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao pharmacyInfoDao =
-                mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
-        when(pharmacyInfoDao.getPharmacy(7)).thenReturn(pharmacy);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacyInfoDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+        stubPrescriptionPharmacy();
         MockHttpServletRequest request = createFaxRequest();
         request.addParameter("pharmacyInfo", "7");
         request.addParameter("rxPageSize", paper);
