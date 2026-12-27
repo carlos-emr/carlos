@@ -1306,7 +1306,7 @@ class OlisWebActionsUnitTest {
 
         // ImportOlisResult2Action
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
-        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998")))
+        when(ingestion.importIntoChart(any(), eq(1001), eq(1001), eq("999998")))
                 .thenReturn(new OlisIngestionResult(
                         OlisIngestionResult.Status.INGESTED, 777, "FAKE-FP", 1001,
                         List.of("999998"), List.of(), false, 1,
@@ -1521,7 +1521,7 @@ class OlisWebActionsUnitTest {
 
         // Import using the session-issued resultHandle must succeed without raw HL7 round-tripping
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
-        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998")))
+        when(ingestion.importIntoChart(any(), eq(1001), eq(1001), eq("999998")))
                 .thenReturn(new OlisIngestionResult(
                         OlisIngestionResult.Status.INGESTED, 909, "FAKE-FP-HDL", 1001,
                         List.of("999998"), List.of(), false, 1,
@@ -1548,7 +1548,7 @@ class OlisWebActionsUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1099"))).thenReturn(true);
         String handle = storeFhirSearchResult(1099);
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
-        when(ingestion.ingestNormalizedReport(any(), any(), any(), any())).thenReturn(ingestedInto(1099));
+        when(ingestion.importIntoChart(any(), anyInt(), anyInt(), any())).thenReturn(ingestedInto(1099));
         request.setMethod("POST");
         request.setParameter("demographicNo", "1099");
         request.setParameter("resultHandle", handle);
@@ -1572,7 +1572,7 @@ class OlisWebActionsUnitTest {
         when(demographicDao.getDemographicById(1001)).thenReturn(chart("FAKE-TREMBLAY", "9999999901"));
         String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
-        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998"))).thenReturn(ingestedInto(1001));
+        when(ingestion.importIntoChart(any(), eq(1001), eq(1001), eq("999998"))).thenReturn(ingestedInto(1001));
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
         request.setParameter("resultHandle", handle);
@@ -1586,13 +1586,50 @@ class OlisWebActionsUnitTest {
     }
 
     @Test
+    void shouldStopAndAuditTheRefusal_whenTheChartChangesBetweenReports() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+        String handle = storeSearchResult(
+                reportOf("FAKE-FIRST", "9999999901", "FAKE-TREMBLAY", "19840514", "F"),
+                reportOf("FAKE-SECOND", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
+        when(ingestion.importIntoChart(any(), eq(1001), eq(1001), eq("999998")))
+                .thenReturn(ingestedInto(1001)).thenThrow(new OlisInboxIngestionService.ChartChangedException());
+
+        JsonNode reply = importResults(ingestion, handle, "true");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(reply.path("errorCode").asText()).isEqualTo("CHART_CHANGED");
+        assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, "olis.search.import.unknown"));
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.IMPORT, LogConst.CON_OLIS, "811", "1001", "INGESTED"));
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, "1001",
+                "import: chart or health card changed"));
+    }
+
+    @Test
+    void shouldLeavePatientMatchingToIngestion_whenImportingWithoutAnOpenChart() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
+        var ingestion = mock(OlisInboxIngestionService.class);
+        when(ingestion.ingestNormalizedReport(any(), isNull(), eq("999998"), eq("999998")))
+                .thenReturn(ingestedInto(1001));
+        var report = reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F");
+        request.setMethod("POST");
+        request.setParameter("resultHandle", OlisSearchSessionStore.storeResult(request.getSession(), "999998",
+                null, OlisTransactionLog.Transport.FHIR_R4, List.of(report), false, false, Instant.now()));
+
+        importAction(ingestion, mock(OlisConsentOverrideCoordinator.class)).execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"matchedDemographicNo\":1001");
+    }
+
+    @Test
     void shouldRecordTheReportsAlreadyStored_whenALaterReportFails() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
         when(demographicDao.getDemographicById(1001)).thenReturn(chart("FAKE-TREMBLAY", "9999999901"));
         var report = reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F");
         String handle = storeSearchResult(report, report);
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
-        when(ingestion.ingestNormalizedReport(any(), any(), any(), any()))
+        when(ingestion.importIntoChart(any(), anyInt(), anyInt(), any()))
                 .thenReturn(ingestedInto(1001)).thenThrow(new IllegalStateException("FAKE database failure"));
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
@@ -1616,8 +1653,8 @@ class OlisWebActionsUnitTest {
 
         JsonNode reply = importResults(ingestion, handle, null);
 
-        verify(ingestion).ingestNormalizedReport(
-                argThat(report -> "FAKE-OWN".equals(report.placerGroupNumber())), any(), any(), any());
+        verify(ingestion).importIntoChart(
+                argThat(report -> "FAKE-OWN".equals(report.placerGroupNumber())), eq(1001), eq(1001), eq("999998"));
         verifyNoMoreInteractions(ingestion);
         assertThat(reply.path("ok").asBoolean()).isTrue();
         assertThat(reply.path("imported")).hasSize(1);
@@ -1751,6 +1788,7 @@ class OlisWebActionsUnitTest {
         remaining.setDemographicNo(1002);
         remaining.setHcType("ON");
         when(demographicDao.getDemographicById(1002)).thenReturn(remaining);
+        when(ingestion.importIntoChart(any(), eq(1001), eq(1002), eq("999998"))).thenReturn(ingestedInto(1002));
         // The page names it, because the open chart does not list the results.
         assertThat(importResults(ingestion, handle, null).path("mergedInto").asInt()).isEqualTo(1002);
         when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
@@ -1761,7 +1799,7 @@ class OlisWebActionsUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
         when(demographicDao.getDemographicById(1001)).thenReturn(chart(chartName, chartHin));
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
-        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998"))).thenReturn(ingestedInto(1001));
+        when(ingestion.importIntoChart(any(), eq(1001), eq(1001), eq("999998"))).thenReturn(ingestedInto(1001));
         return ingestion;
     }
 

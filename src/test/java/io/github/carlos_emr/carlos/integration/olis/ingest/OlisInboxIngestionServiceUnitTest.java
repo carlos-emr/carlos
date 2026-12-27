@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1343,6 +1344,53 @@ class OlisInboxIngestionServiceUnitTest {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BC", "ON"})
+    void shouldNotFollowANewMerge_whenImportingTheNextReportOfASearch(String issuer) {
+        var chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setHin("9999999996");
+        chart.setHcType("ON");
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
+        var first = namedReport("", "");
+        var second = new OlisHl7v251ResponseParser().parseSingleReport(
+                first.rawHl7Message().replace("NAMED-1", "NAMED-2"));
+        service.importIntoChart(first, 420, 420, "999997");
+
+        var destination = new Demographic();
+        destination.setDemographicNo(421);
+        destination.setHin(chart.getHin());
+        destination.setHcType(issuer);
+        when(demographicDao.getDemographicById(421)).thenReturn(destination);
+        var link = new DemographicMerged();
+        link.setDemographicNo(420);
+        link.setMergedTo(421);
+        when(merges.findCurrentByDemographicNo(420)).thenReturn(List.of(link));
+        when(merges.findCurrentByMergedTo(421)).thenReturn(List.of(link));
+
+        assertThatThrownBy(() -> service.importIntoChart(second, 420, 420, "999997"))
+                .isInstanceOf(OlisInboxIngestionService.ChartChangedException.class);
+        assertThat(storedMessages).hasSize(1);
+        assertThat(storedPatientRoutings).extracting(PatientLabRouting::getDemographicNo).containsExactly(420);
+        assertThat(storedProviderRoutings).hasSize(1);
+    }
+
+    @Test
+    void shouldRecheckTheCard_whenTheApprovedDestinationHasNotChanged() {
+        var chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setHin("9999999996");
+        chart.setHcType("BC");
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
+        var report = namedReport("", "");
+
+        assertThatThrownBy(() -> service.importIntoChart(report, 420, 420, "999997"))
+                .isInstanceOf(OlisInboxIngestionService.ChartChangedException.class);
+        assertThat(storedMessages).isEmpty();
+        assertThat(storedPatientRoutings).isEmpty();
+        assertThat(storedProviderRoutings).isEmpty();
     }
 
     @ParameterizedTest

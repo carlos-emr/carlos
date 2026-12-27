@@ -333,6 +333,26 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         return results;
     }
 
+    /** A merge or a card change has invalidated the chart checked for a search result. */
+    public static final class ChartChangedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Imports one report from a search into the chart authorized for the batch.
+     *
+     * @param report OlisNormalizedReport report selected for import
+     * @param chart int open chart
+     * @param approvedDestination int chart checked for access and patient identity after following merges
+     * @param providerNo String importing clinician
+     * @return OlisIngestionResult persisted or deduplicated report
+     * @throws ChartChangedException if the destination changed or the patient's card now conflicts
+     */
+    public OlisIngestionResult importIntoChart(
+            OlisNormalizedReport report, int chart, int approvedDestination, String providerNo) {
+        return ingestNormalizedReport(report, chart, providerNo, providerNo, approvedDestination);
+    }
+
     /**
      * Persists a single normalized OLIS report into {@code hl7TextMessage} ({@code type = "OLIS_HL7"}),
      * {@code hl7TextInfo}, {@code patientLabRouting} ({@code lab_type = "HL7"}),
@@ -355,13 +375,19 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             Integer explicitDemographicNo,
             String explicitProviderNo,
             String actor) {
+        return ingestNormalizedReport(report, explicitDemographicNo, explicitProviderNo, actor, null);
+    }
+
+    private OlisIngestionResult ingestNormalizedReport(
+            OlisNormalizedReport report, Integer explicitDemographicNo, String explicitProviderNo,
+            String actor, Integer approvedDestination) {
         // No row exists yet that a first copy could lock in the database.
         Lock sameReport = FileUploadCheck.contentLock(
                 firstNonBlank(report.placerGroupNumber(), report.accessionNumber(), report.fillerOrderNumber()));
         sameReport.lock();
         try {
-            return perReport.execute(status ->
-                    ingestNormalizedReportInternal(report, explicitDemographicNo, explicitProviderNo, actor));
+            return perReport.execute(status -> ingestNormalizedReportInternal(
+                    report, explicitDemographicNo, explicitProviderNo, actor, approvedDestination));
         } finally {
             sameReport.unlock();
         }
@@ -371,7 +397,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             OlisNormalizedReport report,
             Integer explicitDemographicNo,
             String explicitProviderNo,
-            String actor) {
+            String actor,
+            Integer approvedDestination) {
         String canonicalEr7 = canonicalEr7(report);
         String encodedBase64 = encodeForStorage(canonicalEr7);
         String fingerprint = report.contentFingerprint();
@@ -388,6 +415,11 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         OlisPatientResolver.Match matchedPatient = explicitDemographicNo != null && explicitDemographicNo > 0
                 ? new OlisPatientResolver.Match(patientResolver.remainingChart(explicitDemographicNo), null)
                 : patientResolver.resolve(report.patient());
+        // Each report commits separately. A merge or a card edit can invalidate the batch's earlier checks.
+        if (approvedDestination != null && (!approvedDestination.equals(matchedPatient.demographicNo())
+                || patientResolver.hasConflictingCard(explicitDemographicNo, report.patient()))) {
+            throw new ChartChangedException();
+        }
 
         String sourceDate = firstNonBlank(handler.getServiceDate(), handler.getMsgDate());
         String obrDate = truncate(formatObrDateForStorage(sourceDate), 20);

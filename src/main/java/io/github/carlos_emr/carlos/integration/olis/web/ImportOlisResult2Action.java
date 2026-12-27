@@ -220,8 +220,10 @@ public class ImportOlisResult2Action extends ActionSupport {
         List<Map<String, Object>> items = new ArrayList<>(reports.size());
         try {
             for (int i = 0; i < reports.size(); i++) {
-                OlisIngestionResult r = ingestionService.ingestNormalizedReport(
-                        reports.get(i).withOverrideApplied(verifiedOverride), demographicNo, providerNo, providerNo);
+                OlisNormalizedReport report = reports.get(i).withOverrideApplied(verifiedOverride);
+                OlisIngestionResult r = demographicNo == null
+                        ? ingestionService.ingestNormalizedReport(report, null, providerNo, providerNo)
+                        : ingestionService.importIntoChart(report, demographicNo, remainingChart, providerNo);
                 String confirmed = open.get(i).isEmpty() ? "" : ", patient confirmed by the user: "
                         + open.get(i).stream().map(Element::name).collect(Collectors.joining(", "));
                 // At once, because a later report of the same import can still fail.
@@ -237,6 +239,14 @@ public class ImportOlisResult2Action extends ActionSupport {
                 item.put("reopened", r.reopenedForAmendmentOrCancellation());
                 items.add(item);
             }
+        } catch (OlisInboxIngestionService.ChartChangedException changed) {
+            LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null,
+                    Objects.toString(demographicNo, null), "import: chart or health card changed");
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_CONFLICT,
+                    Map.of("ok", false,
+                            "errorCode", "CHART_CHANGED",
+                            "message", LocaleUtils.getMessage(request, "olis.search.import.unknown")));
+            return NONE;
         } catch (OlisParseException invalid) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
                     Map.of("ok", false,
