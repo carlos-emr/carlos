@@ -13,6 +13,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Finds the chart in which a report from OLIS is filed when nobody chose one.
@@ -93,10 +94,35 @@ public class OlisPatientResolver {
         return merges.chartsOf(chart);
     }
 
-    /** A second copy can omit a card number or issuer that contradicts the first copy's chart. */
+    /** Either the old chart or its successor can be the chart on a stored routing. */
     boolean hasConflictingCard(int chart, PatientSnapshot patient) {
-        return OlisPatientIdentity.compare(demographics.getDemographicById(chart), patient)
-                .different().contains(OlisPatientIdentity.Element.HEALTH_NUMBER);
+        return conflictsWithCardHistory(chart).test(patient);
+    }
+
+    /**
+     * Loads the charts once for a batch of reports. A missing issuer on the surviving chart must
+     * not hide a known issuer for the same card on an earlier chart.
+     *
+     * @param chart int the open chart or the chart on a stored routing
+     * @return predicate that rejects reports with conflicting health card details
+     */
+    public Predicate<PatientSnapshot> conflictsWithCardHistory(int chart) {
+        int remaining = remainingChart(chart);
+        List<Demographic> records = chartsOfPatient(chart).stream()
+                .map(demographics::getDemographicById).filter(Objects::nonNull).toList();
+        return patient -> records.stream().anyMatch(record -> {
+            // An older chart may carry a different historical card. It supplies issuer
+            // evidence for this number only when it names the same card or omits the number.
+            int related = record.getDemographicNo();
+            if (related != chart && related != remaining) {
+                String historical = OlisPatientIdentity.healthNumber(record.getHin());
+                if (!historical.isEmpty() && !historical.equals(OlisPatientIdentity.healthNumber(patient.hin()))) {
+                    return false;
+                }
+            }
+            return OlisPatientIdentity.compare(record, patient).different()
+                    .contains(OlisPatientIdentity.Element.HEALTH_NUMBER);
+        });
     }
 
     /**
@@ -128,6 +154,10 @@ public class OlisPatientResolver {
             if (current.namesAnotherPatient()) {
                 return new Candidate(null, current);
             }
+        }
+        if (remaining != null && hasConflictingCard(remaining, patient)) {
+            return new Candidate(null, new OlisPatientIdentity.Comparison(
+                    Set.of(OlisPatientIdentity.Element.HEALTH_NUMBER), Set.of()));
         }
         return new Candidate(remaining, comparison);
     }

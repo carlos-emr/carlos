@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity.E
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -52,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -180,9 +182,12 @@ public class ImportOlisResult2Action extends ActionSupport {
             refuseMissingChart(request, response, loggedInInfo, remainingChart);
             return NONE;
         }
+        Predicate<PatientSnapshot> conflicts = demographicNo == null
+                ? patient -> false : patientResolver.conflictsWithCardHistory(demographicNo);
         List<OlisNormalizedReport> reports = demographicNo == null ? stored.reports() : stored.reports().stream()
                 .filter(report -> !OlisPatientIdentity.compare(chart, report.patient()).namesAnotherPatient())
                 .filter(report -> !merged || !OlisPatientIdentity.compare(destination, report.patient()).namesAnotherPatient())
+                .filter(report -> !conflicts.test(report.patient()))
                 .toList();
         List<Set<Element>> open = reports.stream()
                 .map(report -> demographicNo == null

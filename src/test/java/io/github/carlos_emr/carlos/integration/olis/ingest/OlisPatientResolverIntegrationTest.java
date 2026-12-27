@@ -166,6 +166,27 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldUseOnlyTheHistoryOfThisCard_whenAReportIsCheckedAfterAMerge() {
+        int old = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        int current = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
+        demographics.getDemographicById(old).setHcType("ON");
+        demographics.getDemographicById(current).setHcType("OT");
+        merge(old, current);
+        var reported = new PatientSnapshot(HEALTH_NUMBER, "", "", "", "FAKE-ALPHA", "FAKE-A", "",
+                "1985-01-02", "F", false, List.of(), "BC");
+
+        assertThat(resolver.hasConflictingCard(current, reported)).isTrue();
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        assertThat(resolver.openElements(reported)).containsExactly(OlisPatientIdentity.Element.HEALTH_NUMBER);
+        demographics.getDemographicById(old).setHin("");
+        assertThat(resolver.hasConflictingCard(current, reported)).isTrue();
+        assertThat(resolver.resolve(reported)).isEqualTo(Match.NONE);
+        demographics.getDemographicById(old).setHin("9999999982");
+        assertThat(resolver.hasConflictingCard(current, reported)).isFalse();
+        assertThat(resolver.resolve(reported)).isEqualTo(new Match(current, "999998"));
+    }
+
+    @Test
     void shouldLeaveTheReportForStaff_whenTwoChartsAgreeOrTheMergeHasNoEnd() {
         int first = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");
         int second = chart("FAKE-ALPHA", HEALTH_NUMBER, "F");

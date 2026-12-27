@@ -453,7 +453,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), consentCoordinator, codeLists(), ingestion);
+                new OlisFhirBundleParser(), consentCoordinator, codeLists(), ingestion, patientResolver());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -789,7 +789,7 @@ class OlisWebActionsUnitTest {
     private ExecuteOlisQuery2Action queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
         return new ExecuteOlisQuery2Action(
                 securityInfoManager, availability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion);
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion, patientResolver());
     }
 
     @Test
@@ -825,7 +825,7 @@ class OlisWebActionsUnitTest {
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class),
-                codeLists(), ingestion);
+                codeLists(), ingestion, patientResolver());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         JsonNode sent = new ObjectMapper().readTree(response.getContentAsString()).get("reports").get(0);
@@ -942,7 +942,8 @@ class OlisWebActionsUnitTest {
         return FhirContext.forR4Cached().newJsonParser().parseResource(Bundle.class, """
                 {"resourceType": "Bundle", "type": "searchset", "entry": [
                   {"resource": {"resourceType": "Patient", "id": "p", "gender": "%s", "birthDate": "1984-05-14",
-                    "identifier": [{"type": {"coding": [{"code": "JHN"}]}, "value": "9999999901"}],
+                    "identifier": [{"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn",
+                        "type": {"coding": [{"code": "JHN"}]}, "value": "9999999901"}],
                     "name": [{"family": "FAKE-Doe", "given": ["FAKE-Jane"]}]}},
                   {"resource": {"resourceType": "Practitioner", "id": "d1", "name": [{"family": "FAKE-Order"}]}},
                   {"resource": {"resourceType": "Practitioner", "id": "d2", "name": [{"family": "FAKE-Attend"}]}},
@@ -1028,6 +1029,30 @@ class OlisWebActionsUnitTest {
         when(ingestion.findReceivedFromLaboratory(any(), eq(1001))).thenAnswer(asked -> asked.getArgument(0));
 
         assertThat(reportSentFor(fakePatient(), gender).path("receivedFromLaboratory").asBoolean(!marked)).isEqualTo(marked);
+    }
+
+    @Test
+    void shouldNotMarkTheResultAsMatched_whenAnEarlierChartDisagreesOnTheIssuer() throws Exception {
+        Demographic current = fakePatient();
+        current.setHcType("OT");
+        mergePreviousBcCard();
+
+        JsonNode sent = reportSentFor(current, "female");
+
+        assertThat(sent.at("/patient/matched").asBoolean(true)).isFalse();
+        verifyNoInteractions(ingestion);
+    }
+
+    private void mergePreviousBcCard() {
+        var link = new DemographicMerged();
+        link.setDemographicNo(1002);
+        link.setMergedTo(1001);
+        when(mergedDao.findCurrentByDemographicNo(1002)).thenReturn(List.of(link));
+        when(mergedDao.findCurrentByMergedTo(1001)).thenReturn(List.of(link));
+        Demographic previous = fakePatient();
+        previous.setDemographicNo(1002);
+        previous.setHcType("BC");
+        when(demographicDao.getDemographicById(1002)).thenReturn(previous);
     }
 
     @Test
@@ -1452,7 +1477,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action queryAction = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), coordinator, codeLists(), ingestion);
+                new OlisFhirBundleParser(), coordinator, codeLists(), ingestion, patientResolver());
 
         assertThat(queryAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1588,6 +1613,20 @@ class OlisWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(reply.path("errorCode").asText()).isEqualTo("OTHER_PATIENT");
         assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, "olis.search.import.otherPatient"));
+    }
+
+    @Test
+    void shouldRefuseConfirmedImport_whenOnlyAnEarlierChartNamesTheConflictingIssuer() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-DOE", "9999999901");
+        demographicDao.getDemographicById(1001).setHcType("OT");
+        mergePreviousBcCard();
+        String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", "FAKE-DOE", "19840514", "F"));
+
+        JsonNode reply = importResults(ingestion, handle, "true");
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(reply.path("errorCode").asText()).isEqualTo("OTHER_PATIENT");
     }
 
     @Test
@@ -1887,7 +1926,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion);
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion, patientResolver());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

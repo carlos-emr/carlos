@@ -1366,6 +1366,41 @@ class OlisInboxIngestionServiceUnitTest {
                 .hasSize(same ? 1 : 0);
     }
 
+    @ParameterizedTest
+    @CsvSource({"ON, OT, false", "OT, ON, true", "ON, BC, false", "OT, ON, false"})
+    void shouldCheckBothChartsBeforeLinking_whenAMergeAndOneCopyHideTheIssuer(
+            String oldIssuer, String currentIssuer, boolean alreadyFiled) {
+        String raw = namedReport("", "").rawHl7Message();
+        var parser = new OlisHl7v251ResponseParser();
+        var bare = parser.parseSingleReport(raw.replace("^^^ON^JHN", "^^^^JHN"));
+        var bc = parser.parseSingleReport(raw.replace("^^^ON^JHN", "^^^BC^JHN"));
+        var old = new Demographic();
+        old.setDemographicNo(420);
+        old.setHin("9999999996");
+        old.setHcType(oldIssuer);
+        when(demographicDao.getDemographicById(420)).thenReturn(old);
+        var current = new Demographic();
+        current.setDemographicNo(421);
+        current.setHin("9999999996");
+        current.setHcType(currentIssuer);
+        when(demographicDao.getDemographicById(421)).thenReturn(current);
+        int first = (alreadyFiled ? service.ingestNormalizedReport(bare, 420, "999997", "999997")
+                : service.ingestNormalizedReport(bc, null, "999998", "SYSTEM")).labNumber();
+        var link = new DemographicMerged();
+        link.setDemographicNo(420);
+        link.setMergedTo(421);
+        when(merges.findCurrentByDemographicNo(420)).thenReturn(List.of(link));
+        when(merges.findCurrentByMergedTo(421)).thenReturn(List.of(link));
+
+        var next = alreadyFiled ? service.ingestNormalizedReport(bc, null, "999998", "SYSTEM")
+                : service.ingestNormalizedReport(bare, 420, "999997", "999997");
+
+        assertThat(next.priorVersionLabNumbers()).isEmpty();
+        assertThat(next.labNumber()).isNotEqualTo(first);
+        assertThat(storedPatientRoutings).filteredOn(route -> route.getLabNo() == first)
+                .extracting(PatientLabRouting::getDemographicNo).containsExactly(alreadyFiled ? 420 : 0);
+    }
+
     @Test
     void shouldKeepTheUnmatchedCopySeparate_whenTheFiledReportOmittedItsIssuer() {
         String original = namedReport("", "").rawHl7Message();

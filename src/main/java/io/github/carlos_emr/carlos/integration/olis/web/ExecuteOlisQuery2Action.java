@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
@@ -79,6 +80,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -110,6 +112,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
     private final transient OlisNomenclatureLoaderService nomenclatureService;
     private final transient OlisInboxIngestionService ingestionService;
+    private final transient OlisPatientResolver patientResolver;
 
     /**
      * Constructs the OLIS query execution action.
@@ -123,6 +126,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
      * @param nomenclatureService OlisNomenclatureLoaderService the clinic's copy of the provincial code lists
      * @param ingestionService    OlisInboxIngestionService knows the reports that the laboratory sent itself
+     * @param patientResolver     OlisPatientResolver checks the issuer on merged charts
      */
     public ExecuteOlisQuery2Action(
             SecurityInfoManager securityInfoManager,
@@ -133,7 +137,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             OlisFhirBundleParser fhirBundleParser,
             OlisConsentOverrideCoordinator consentCoordinator,
             OlisNomenclatureLoaderService nomenclatureService,
-            OlisInboxIngestionService ingestionService) {
+            OlisInboxIngestionService ingestionService,
+            OlisPatientResolver patientResolver) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -143,6 +148,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
         this.nomenclatureService = Objects.requireNonNull(nomenclatureService, "nomenclatureService");
         this.ingestionService = Objects.requireNonNull(ingestionService, "ingestionService");
+        this.patientResolver = Objects.requireNonNull(patientResolver, "patientResolver");
     }
 
     /**
@@ -547,8 +553,13 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
 
     private List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports, Demographic chart) {
         List<Map<String, Object>> out = new ArrayList<>(reports.size());
+        Predicate<PatientSnapshot> conflicts = chart == null
+                ? patient -> false : patientResolver.conflictsWithCardHistory(chart.getDemographicNo());
+        Set<PatientSnapshot> matched = reports.stream().map(OlisNormalizedReport::patient)
+                .filter(patient -> OlisPatientIdentity.compare(chart, patient).matched())
+                .filter(conflicts.negate()).collect(Collectors.toSet());
         List<OlisNormalizedReport> ofThisPatient = reports.stream()
-                .filter(report -> OlisPatientIdentity.compare(chart, report.patient()).matched()).toList();
+                .filter(report -> matched.contains(report.patient())).toList();
         List<OlisNormalizedReport> fromLaboratory = ofThisPatient.isEmpty() ? List.of()
                 : ingestionService.findReceivedFromLaboratory(ofThisPatient, chart.getDemographicNo());
         for (OlisNormalizedReport r : reports) {
@@ -559,7 +570,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             dto.put("accessionNumber", r.accessionNumber());
             dto.put("reportStatus", r.reportStatus().name());
             dto.put("issuedTimestamp", OlisObservationTime.storedText(r.issuedTimestamp()));
-            dto.put("patient", toPatientDto(r.patient(), chart));
+            dto.put("patient", toPatientDto(r.patient(), matched.contains(r.patient())));
             dto.put("orderingProvider", nameOf(r.orderingProvider()));
             dto.put("attendingProvider", nameOf(r.attendingProvider()));
             dto.put("admittingProvider", nameOf(r.admittingProvider()));
@@ -601,13 +612,13 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         return out;
     }
 
-    private static Map<String, Object> toPatientDto(PatientSnapshot reported, Demographic chart) {
+    private static Map<String, Object> toPatientDto(PatientSnapshot reported, boolean matched) {
         Map<String, Object> dto = new LinkedHashMap<>();
         dto.put("name", reported.formattedFullName());
         dto.put("birthDate", reported.dob());
         dto.put("sex", reported.sex());
         dto.put("hin", reported.hin());
-        dto.put("matched", OlisPatientIdentity.compare(chart, reported).matched());
+        dto.put("matched", matched);
         return dto;
     }
 
