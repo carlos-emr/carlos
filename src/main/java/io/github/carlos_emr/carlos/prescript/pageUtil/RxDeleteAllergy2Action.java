@@ -119,7 +119,7 @@ public final class RxDeleteAllergy2Action extends ActionSupport {
             return NONE;
         }
         if (action != null && action.equals("activate")) {
-            if (!CarlosRxAllergyWrite.apply(request, patient, allergy, null, () -> patient.activateAllergy(id))) {
+            if (!CarlosRxAllergyWrite.apply(patient, allergy, null, () -> patient.activateAllergy(id))) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }

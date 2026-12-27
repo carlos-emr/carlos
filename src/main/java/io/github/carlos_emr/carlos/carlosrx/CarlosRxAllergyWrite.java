@@ -26,14 +26,13 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
-/** Keeps CARLOS Rx's NKDA check and the corresponding write in one transaction. */
+/** Both Rx interfaces share the patient record and must check NKDA under the same lock. */
 public final class CarlosRxAllergyWrite {
     private CarlosRxAllergyWrite() {}
 
@@ -42,10 +41,8 @@ public final class CarlosRxAllergyWrite {
      * patient even if there is no allergy row yet. For a replacement, compare against the
      * entries that will remain active if the conditional amendment succeeds.
      */
-    public static boolean apply(HttpServletRequest request, RxPatientData.Patient patient,
+    public static boolean apply(RxPatientData.Patient patient,
                                 Allergy incoming, Integer replacing, BooleanSupplier write) {
-        if (!CarlosRxFilter.isWorkspace(request)) return write.getAsBoolean();
-
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         return Boolean.TRUE.equals(transaction.execute(status -> {
             if (SpringUtils.getBean(DemographicDao.class).findForUpdate(patient.getDemographicNo()) == null) {

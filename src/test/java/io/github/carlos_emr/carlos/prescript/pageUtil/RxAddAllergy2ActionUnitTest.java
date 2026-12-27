@@ -129,6 +129,8 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "123");
         openRxForPatient();
 
+        when(registerAllergyTransaction().findForUpdate(123)).thenReturn(new Demographic());
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
         action = new RxAddAllergy2Action();
     }
 
@@ -147,12 +149,32 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
 
     private DemographicDao openCarlosRx() {
         mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        return registerAllergyTransaction();
+    }
+
+    private DemographicDao registerAllergyTransaction() {
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         registerMock(PlatformTransactionManager.class, transactions);
         var patients = mock(DemographicDao.class);
         registerMock(DemographicDao.class, patients);
         return patients;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectStaleDrugAllergyAfterNkdaInEitherWorkspace(boolean carlosRx) throws Exception {
+        if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        var nkda = new Allergy();
+        nkda.setId(42);
+        nkda.setTypeCode(0);
+        nkda.setDescription("No Known Drug Allergies");
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{nkda});
+        mockRequest.setParameter("type", "14");
+        mockRequest.setParameter("name", "Penicillin");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockRxPatient, never()).addAllergy(any(), any());
     }
 
     @Test

@@ -117,6 +117,13 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
 
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        registerMock(PlatformTransactionManager.class, transactions);
+        var patients = mock(DemographicDao.class);
+        when(patients.findForUpdate(123)).thenReturn(new Demographic());
+        registerMock(DemographicDao.class, patients);
+        when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
         action = new RxDeleteAllergy2Action();
     }
 
@@ -196,15 +203,10 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockAllergy, never()).getAuditString();
     }
 
-    @Test
-    void shouldRefuseReactivation_whenNkdaWasAddedSinceTheListLoaded() throws Exception {
-        mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
-        var transactions = mock(PlatformTransactionManager.class);
-        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        registerMock(PlatformTransactionManager.class, transactions);
-        var patients = mock(DemographicDao.class);
-        when(patients.findForUpdate(123)).thenReturn(new Demographic());
-        registerMock(DemographicDao.class, patients);
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseReactivation_whenNkdaWasAddedSinceTheListLoaded(boolean carlosRx) throws Exception {
+        if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
         mockRequest.setParameter("ID", "42");
         mockRequest.setParameter("demographicNo", "123");
         mockRequest.setParameter("action", "activate");
