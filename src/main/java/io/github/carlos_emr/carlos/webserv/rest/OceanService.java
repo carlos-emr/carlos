@@ -31,8 +31,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.cxf.phase.PhaseInterceptorChain;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import jakarta.ws.rs.ForbiddenException;
 
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
@@ -75,8 +73,7 @@ public class OceanService extends AbstractServiceImpl {
 
     @Override
     protected LoggedInInfo getLoggedInInfo() {
-        HttpServletRequest request = (HttpServletRequest) PhaseInterceptorChain.getCurrentMessage()
-                .get(AbstractHTTPDestination.HTTP_REQUEST);
+        HttpServletRequest request = RestRequestContext.current();
         // OAuth attaches its authenticated principal to the request, without a session.
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromRequest(request);
         if ((info == null || info.getLoggedInProvider() == null) && request.getSession(false) != null) {

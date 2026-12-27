@@ -634,7 +634,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
                 actor, securityInfoManager, "_con", "w", data.getDemographicNo());
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 actor, securityInfoManager, "_newCasemgmt.documents", "w", data.getDemographicNo());
-        if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() != null) {
+        if (RestRequestContext.current() != null) {
             var request = getHttpServletRequest();
             if (request != null && Boolean.FALSE.equals(request.getAttribute(
                     io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.DOCUMENT_WRITE_GRANTED))) {

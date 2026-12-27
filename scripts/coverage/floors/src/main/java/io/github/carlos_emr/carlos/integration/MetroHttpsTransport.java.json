@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 77,
+    "lines": 92.20779220779221,
+    "instructions": 90.65817409766454,
+    "branches": 83.33333333333333,
+    "sourceBlob": "1ebd145b3c0324c91ac99179919b1a217bfe3cbb"
+  },
+  "evidenceSha256": "38573dbda16bcc59ad913c9146350ce805fa6c63e27fdb70fb6472e17c4fb50e"
+}

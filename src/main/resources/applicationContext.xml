@@ -93,7 +93,7 @@
 	<!-- setup managers -->
 	<import resource="classpath:spring_managers.xml" />
 
-	<!-- setup CXF -->
+	<!-- SOAP services -->
 	<import resource="classpath:spring_ws.xml" />
 	<!-- Ontario ONE ID, CMS, and DHDR integration beans; all beans are lazy-init so BC
 	     deployments and pre-Flyway Ontario installs boot without touching oneid_* tables. -->

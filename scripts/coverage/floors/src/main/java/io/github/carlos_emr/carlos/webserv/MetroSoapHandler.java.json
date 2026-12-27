@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 127,
+    "lines": 94.48818897637796,
+    "instructions": 93.09262166405024,
+    "branches": 72.09302325581395,
+    "sourceBlob": "25f7caeb75bbae5ed76d201834a8e01e248fd11e"
+  },
+  "evidenceSha256": "38573dbda16bcc59ad913c9146350ce805fa6c63e27fdb70fb6472e17c4fb50e"
+}

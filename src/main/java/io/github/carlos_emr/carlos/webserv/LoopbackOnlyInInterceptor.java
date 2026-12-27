@@ -21,11 +21,6 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,34 +47,16 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  * backs up the nginx rule that 404s the endpoint at the edge, so — as with
  * DrugRef — neither gate is load-bearing on its own.
  */
-public class LoopbackOnlyInInterceptor extends AbstractPhaseInterceptor<Message> {
+public class LoopbackOnlyInInterceptor {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    public LoopbackOnlyInInterceptor() {
-        // RECEIVE is the earliest phase: reject an off-host caller before the
-        // message body is read or unmarshalled.
-        super(Phase.RECEIVE);
-    }
-
-    @Override
-    public void handleMessage(Message message) throws Fault {
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        if (request == null) {
-            // Outbound message (there is no servlet request); nothing to gate.
-            return;
-        }
+    public void handleMessage(HttpServletRequest request) {
         if (isLoopback(request.getRemoteAddr())) {
             return;
         }
         logger.warn("Refused off-host request to a loopback-only web service from {}", LogSafe.sanitize(request.getRemoteAddr()));
-        // Set the status explicitly: org.apache.cxf.interceptor.Fault defaults to
-        // 500, which reads as an outage in monitoring rather than a deliberate
-        // refusal. 403 says what actually happened, matching the deliberate
-        // status mapping in AuthenticationInWSS4JInterceptor.
-        Fault fault = new Fault(new SecurityException("loopback-only endpoint"));
-        fault.setStatusCode(HttpServletResponse.SC_FORBIDDEN);
-        throw fault;
+        throw new SoapRequestRejection(HttpServletResponse.SC_FORBIDDEN, "Server", "loopback-only endpoint");
     }
 
     /**
