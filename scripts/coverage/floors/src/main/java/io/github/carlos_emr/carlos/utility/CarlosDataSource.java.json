@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 722,
+    "lines": 97.22991689750693,
+    "instructions": 97.21141374837873,
+    "branches": 90.15544041450777,
+    "sourceBlob": "0ac3a4da4e2f59e0bf08e5e2ae50c3bcca53c3e1"
+  },
+  "evidenceSha256": "061966c72bc5b313b5481aa0f1d829380501f953f1d801c4aede4e2800445fe6"
+}
