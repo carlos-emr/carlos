@@ -142,14 +142,19 @@ public class MetroHttpsTransport extends Container {
             }
             var input = connection.getResponseCode() >= 400
                     ? connection.getErrorStream() : connection.getInputStream();
-            if (input == null) throw new WebServiceException("Missing SOAP response");
-            return cache.read(input, length);
+            return readBody(cache, input, length);
         } catch (LimitExceeded e) {
             overLimit = true;
             throw new WebServiceException("SOAP response exceeds configured limit");
         } catch (IOException e) {
             throw new WebServiceException(e);
         }
+    }
+
+    /** Called only after the peer has sent HTTP response headers. */
+    protected InputStream readBody(ResponseCache cache, InputStream input, long length) throws IOException {
+        if (input == null) throw new WebServiceException("Missing SOAP response");
+        return cache.read(input, length);
     }
 
     private static final class LimitExceeded extends IOException {
