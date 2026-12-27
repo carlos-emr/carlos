@@ -621,6 +621,18 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReportUnknownOutcome_whenRetiredSaveLacksPatientOrRevision(boolean withPatient) throws Exception {
+        request.setParameter("action", "updateAndPrint");
+        if (withPatient) request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        else request.setParameter("draftRevision_1", java.util.UUID.randomUUID().toString());
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("could not confirm");
+        verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService, receipts);
+    }
+
     @Test
     void shouldRejectRetiredEditorSelector_whenMixedWithCardAction() throws Exception {
         request.setParameter("parameterValue", "updateDrug");
