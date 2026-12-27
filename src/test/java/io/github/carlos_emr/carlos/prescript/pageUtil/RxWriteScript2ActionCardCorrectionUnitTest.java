@@ -945,6 +945,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldClearMedicationComponents_whenConvertingCatalogueDrugToCustom() throws Exception {
+        card.setDrugForm("Tablet");
+        card.setDrugFormList("Tablet,Capsule");
         card.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
         request.setParameter("randomId", "1");
         request.setParameter("customDrugName", "Compounded suspension");
@@ -956,6 +958,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCustomName()).isEqualTo("Compounded suspension");
         assertThat(card.getCalculationSequence()).isEqualTo(1);
         assertThat(card.getMedicationComponents()).isNull();
+        assertThat(card.getDrugForm()).isEmpty();
+        assertThat(card.getDrugFormList()).isEmpty();
         request.setParameter("customName", "Different window");
         assertThat(action.saveCustomName()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);

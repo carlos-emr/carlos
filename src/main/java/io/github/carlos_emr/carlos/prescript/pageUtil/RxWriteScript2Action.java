@@ -1023,6 +1023,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             customRx.setGenericName(null);
             customRx.setBrandName(null);
             customRx.setDrugForm("");
+            customRx.setDrugFormList("");
             customRx.setRoute("");
             customRx.setDosage("");
             customRx.setUnit("");
