@@ -11,6 +11,27 @@ const read = file => fs.readFileSync(file, 'utf8');
 const routes = read(path.join(web, 'WEB-INF/classes/struts-carlosrx.xml'));
 const context = require(path.join(web, 'carlosrx/js/rx-patient-context.js'));
 
+test('a read-only profile can verify DrugRef without a prescribing form', async () => {
+    const header = read(path.join(views, 'TopLinks2.jspf'));
+    const source = header.slice(header.indexOf('function getDrugRefStatus()'), header.indexOf('document.addEventListener("DOMContentLoaded"'));
+    const nodes = {drugrefHeaderAlert: {}, drugrefHeaderMetadata: {}, dbDateTime: {}, drugDatabaseVersion: {}, drugDatabase: {}};
+    let request;
+    const state = {
+        document: {getElementById: id => nodes[id]},
+        fetch: async (url, options) => {
+            request = {url, options};
+            return {ok: true, json: async () => ({lastUpdate: '2026-01-05', version: 'test', drugDatabase: 'DPD'})};
+        }
+    };
+    require('node:vm').runInNewContext(source, state);
+    await state.getDrugRefStatus();
+    assert.ok(request.url.endsWith('/carlosrx/updateDrugrefDB?method=verify'));
+    assert.equal(request.options.method ?? 'GET', 'GET');
+    assert.equal(request.options.cache, 'no-store');
+    assert.equal(nodes.drugrefHeaderAlert.hidden, true);
+    assert.equal(nodes.drugDatabase.textContent, 'DPD');
+});
+
 test('prescribing actions resolve to their own pages, with a separate PDF endpoint', () => {
     const struts = read(path.join(web, 'WEB-INF/classes/struts.xml'));
     assert.match(struts, /<include file="struts-prescription.xml"/);

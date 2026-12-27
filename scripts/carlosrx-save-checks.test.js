@@ -279,17 +279,49 @@ test('bulk staging removes only rendered renewals from the skip prompt and resto
     assert.match(page, /if \(!loading\) syncRenewals\(\)/);
 });
 
+test('long-term changes block a pending Save, refresh interactions and retire only the affected renewal', () => {
+    for (const conflict of [false, true]) {
+        const state = startSave();
+        const selectedReRxIDs = new Set([40, 50]);
+        let request, checks = 0;
+        const context = {
+            ctx: '', confirm: () => true, selectedReRxIDs, changeDraft: state.change,
+            CarlosAjax: {request(url, options) { request = options; }},
+            refreshDrugProfile() {}, updateCurrentInteractions() { checks++; },
+            jsMsg: {longTermConflict: 'conflict'}, alert: message => assert.equal(message, 'conflict'),
+            checkboxRevertStatus() {}
+        };
+        vm.runInNewContext(page.slice(page.indexOf('function changeLt('), page.indexOf('function checkboxRevertStatus('))
+            + page.slice(page.indexOf('function changeProfile('), page.indexOf('function Delete2(')), context);
+        context.changeLt({checked: true, dataset: {version: 'v1'}}, '40');
+        state.finish();
+        assert.equal(state.saves(), 0, 'the previous answer no longer describes the current drug list');
+        state.save();
+        assert.equal(state.notice.dataset.state, 'changed');
+        if (conflict) request.onFailure({status: 409});
+        else request.onSuccess({responseText: '{"success":true}'});
+        request.onComplete();
+        assert.deepEqual([...selectedReRxIDs], [50]);
+        assert.equal(checks, 1);
+        state.save();
+        assert.equal(state.notice.dataset.state, 'waiting');
+        state.finish();
+        assert.equal(state.saves(), 1);
+    }
+});
+
 test('only a confirmed deletion or discontinuation withdraws that drug from pending renewals', () => {
     const selectedReRxIDs = new Set([12, 31, 99]);
     let request;
     const context = {
         ctx: '', jsMsg: {discontinueIncomplete: 'Note failed'}, selectedReRxIDs, confirm: () => true,
+        changeDraft: (send, options) => send(options),
         alert: message => assert.equal(message, 'Note failed'),
         CarlosAjax: {request(url, options) { request = options; }},
         document: {getElementById: () => ({value: '99'})},
         reportRefusedDelete() {}, reportRefusedRequest() {}, refreshDrugProfile() {}, updateCurrentInteractions() {}
     };
-    vm.runInNewContext(page.slice(page.indexOf('function refreshAfterArchive('), page.indexOf('function checkAllergy('))
+    vm.runInNewContext(page.slice(page.indexOf('function changeProfile('), page.indexOf('function checkAllergy('))
         + page.slice(page.indexOf('function Discontinue2('), page.indexOf('//represcribe long term meds')), context);
     context.Delete2({id: 'del_12'});
     request.onFailure();

@@ -50,20 +50,11 @@ function newWindow(url) {
 }
 
 function getDrugRefStatus() {
-    const data = "method=verify";
-    const url = "${carlos:forJavaScript(ctx)}" + "/carlosrx/updateDrugrefDB";
-
-    var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-    var csrfToken = csrfEl ? csrfEl.value : '';
-    return fetch(url, {
-        method: 'POST',
+    // Verification is read-only. Profiles without prescribing rights have no POST form.
+    return fetch("${carlos:forJavaScript(ctx)}/carlosrx/updateDrugrefDB?method=verify", {
+        cache: 'no-store',
         credentials: 'same-origin',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'CSRF-TOKEN': csrfToken,
-            'X-Requested-With': 'XMLHttpRequest'
-        },
-        body: data
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
     })
         .then(response => {
             if (!response.ok) throw new Error('DrugRef status request failed');

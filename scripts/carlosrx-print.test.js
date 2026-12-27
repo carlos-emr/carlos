@@ -180,7 +180,22 @@ test('printed drug profiles retain unknown and partial start dates from the char
     assert.match(profile, /if \(unknownStart\).*?WriteScript\.msgUnknown/);
     assert.match(profile, /getDatePartial\(drug\.getRxDate\(\), PartialDate\.DRUGS, drug\.getId\(\), PartialDate\.DRUGS_STARTDATE\)/);
     assert.doesNotMatch(profile, /fmt:formatDate[^>]*drug\.getRxDate/);
-    assert.match(profile, /if \(!unknownStart\).*?fmt:formatDate value="<%= end %>"/);
+    assert.match(profile, /if \(statusDate != null\).*?fmt:formatDate value="<%= statusDate %>"/);
+});
+
+test('archived profile rows show the actual archive date, never a future scheduled end', () => {
+    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    const expression = profile.match(/java\.util\.Date statusDate = ([^;]+);/)[1];
+    // This JSP conditional uses the same getter calls and ternary syntax in Java and JS.
+    const drug = { isArchived: () => true, getArchivedDate: () => '2026-01-05', getEndDate: () => '2026-12-31' };
+    const statusDate = unknownStart => vm.runInNewContext(expression, { drug, unknownStart });
+    assert.equal(statusDate(false), '2026-01-05');
+    assert.equal(statusDate(true), '2026-01-05');
+    drug.getArchivedDate = () => null;
+    assert.equal(statusDate(false), null);
+    drug.isArchived = () => false;
+    assert.equal(statusDate(false), '2026-12-31');
+    assert.equal(statusDate(true), null);
 });
 
 test('a drawing blocks print and fax through upload until the user saves or clears it', async () => {

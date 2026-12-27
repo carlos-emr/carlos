@@ -1176,36 +1176,35 @@ function renderRxStage() {
 
 <script type="text/javascript">
         <fmt:message key="SearchDrug.js.reviewTreatmentType" var="msg_reviewTreatmentType"/>
-        function changeLt(element, drugId) {
-            if (confirm('<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm"/>') === true) {
-            const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
-                + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
-            const url = ctx + "/carlosrx/WriteScript?parameterValue=updateLongTermStatus";
-            CarlosAjax.request(url, {
-                method: 'post',
-                parameters: data,
-                onSuccess: function (transport) {
-                    var json = null;
-                    try { json = JSON.parse(transport.responseText); } catch(e) { checkboxRevertStatus(element); return; }
-                    if (json != null && (json.success === 'true' || json.success === true)) {
-                        refreshDrugProfile();
-                    } else {
-                        checkboxRevertStatus(element);
-                        if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
-                    }
-                },
-                onFailure: function (transport) {
-                    checkboxRevertStatus(element);
-                    if (transport && transport.status === 409) {
-                        refreshDrugProfile();
-                        alert(jsMsg.longTermConflict);
-                    }
-                }
-            });
-            } else {
-                checkboxRevertStatus(element);
-            }
+    function changeLt(element, drugId) {
+        if (!confirm('<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm"/>')) {
+            checkboxRevertStatus(element);
+            return;
         }
+        const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
+            + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
+        changeProfile(ctx + "/carlosrx/WriteScript?parameterValue=updateLongTermStatus", {
+            method: 'post',
+            parameters: data,
+            onSuccess(transport) {
+                let json;
+                try { json = JSON.parse(transport.responseText); } catch (e) { checkboxRevertStatus(element); return; }
+                if (json?.success === 'true' || json?.success === true) {
+                    refreshAfterProfileChange(drugId);
+                } else {
+                    checkboxRevertStatus(element);
+                    if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
+                }
+            },
+            onFailure(transport) {
+                checkboxRevertStatus(element);
+                if (transport?.status === 409) {
+                    refreshAfterProfileChange(drugId);
+                    alert(jsMsg.longTermConflict);
+                }
+            }
+        });
+    }
 
     function checkboxRevertStatus(checkbox) {
         setTimeout(function () {
@@ -1837,9 +1836,15 @@ function renderRxStage() {
             updateQty(document.getElementById('quantity_'+randomId));
         }
     }
+    // Both archiving and changing long-term status can change the current medications
+    // used by interaction checks. Invalidate a pending Save as soon as the write begins.
+    function changeProfile(url, options) {
+        return changeDraft(tracked => CarlosAjax.request(url, tracked), options);
+    }
+
     // A different view may be loading, and a clinic may hide the Delete column.
     // Refresh the selected view without replacing the prescriber's open cards.
-    function refreshAfterArchive(drugId) {
+    function refreshAfterProfileChange(drugId) {
         selectedReRxIDs.delete(Number(drugId));
         refreshDrugProfile();
         updateCurrentInteractions();
@@ -1847,10 +1852,10 @@ function renderRxStage() {
 
     function Delete2(element) {
         if (confirm(jsMsg.confirmDeletePrescriptions)) {
-            CarlosAjax.request(ctx + '/carlosrx/deleteRx?parameterValue=Delete2', {
+            changeProfile(ctx + '/carlosrx/deleteRx?parameterValue=Delete2', {
                 method: 'post',
                 postBody: 'deleteRxId=' + encodeURIComponent(element.id),
-                onSuccess: () => refreshAfterArchive(element.id.split('_')[1]),
+                onSuccess: () => refreshAfterProfileChange(element.id.split('_')[1]),
                 onFailure: reportRefusedDelete
             });
         }
@@ -1961,21 +1966,21 @@ function renderRxStage() {
         var url=ctx + "/carlosrx/deleteRx?parameterValue=Discontinue"  ;
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
-            CarlosAjax.request(url,{method: 'post',postBody:data,onSuccess:function(transport){
+            changeProfile(url,{method: 'post',postBody:data,onSuccess:function(transport){
                   var json = null;
                   try { json = JSON.parse(transport.responseText); } catch(e) { reportRefusedRequest(); return; }
                   if (!json || String(json.id) !== String(id)) { reportRefusedRequest(); return; }
                   if (stillSelected()) document.getElementById('discontinueUI').close();
-                  refreshAfterArchive(id);
+                  refreshAfterProfileChange(id);
                     }, onFailure: function (transport) {
                         if (transport && transport.status === 409 && transport.responseJSON
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
-                            refreshAfterArchive(id);
+                            refreshAfterProfileChange(id);
                             if (stillSelected()) document.getElementById('discontinueChanged').hidden=false;
                         } else if (transport && transport.responseJSON
                                 && transport.responseJSON.error === 'INCOMPLETE_RX_DISCONTINUE') {
                             // The archive committed. Only the encounter note failed.
-                            refreshAfterArchive(id);
+                            refreshAfterProfileChange(id);
                             alert(jsMsg.discontinueIncomplete);
                         } else {
                             reportRefusedRequest();
