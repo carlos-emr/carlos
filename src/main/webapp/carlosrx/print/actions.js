@@ -165,8 +165,15 @@
                 if (notice) notice.hidden = true;
                 return;
             }
-            if (append) await printPaste2Parent(true, false, true);
-            else printIframe();
+            if (append) {
+                // Cancelling the print dialog cannot undo an encounter write. Only a
+                // definite refusal leaves this choice selected for the next attempt.
+                note.checked = false;
+                const inserted = await printPaste2Parent(true, false, true);
+                if (!inserted && faxPasteCanRetry) note.checked = true;
+            } else {
+                printIframe();
+            }
         } finally {
             for (const el of pad) el.inert = false;
             for (const el of settings) el.disabled = false;

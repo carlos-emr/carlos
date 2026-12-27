@@ -55,7 +55,7 @@ function workspace(patient = '11', script = '24', delayed = false, withPad = fal
         faxScriptNo: '24', hasPreview: true, hasFaxNumber: true, hasFaxSenderAccount: true,
         hasStoredSignature: true, isSignatureSaved: false, isSignatureDirty: false, canFaxScript: true, isReprint: false,
         signatureAssociationPending: false, signatureAssociationFailed: false, faxSubmissionPending: false,
-        faxQueued: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
+        faxQueued: false, faxSubmissionUncertain: false, faxPreviewReloading: false, faxPasteCanRetry: false,
         addressSelect() {}, applyPharmacyPreview() {},
         initialPharmacy: { id: '17' }, printPharmacy: id => calls.push(['pharmacy', id]),
         reducePreview: () => calls.push(['remove']), pendingNotesSave: Promise.resolve(),
@@ -93,6 +93,7 @@ test('the same print and fax controls respect the encounter note choice', async 
     controls.faxButton.click();
     controls.addToNote.checked = true;
     await controls.printButton.click();
+    controls.addToNote.checked = true;
     controls.faxButton.click();
     assert.deepEqual(calls, [['print'], ['fax', false], ['note', true, false, true], ['fax', true]]);
 });
@@ -475,7 +476,7 @@ test('repeated Print clicks share one action through the notes save and encounte
     assert.equal(controls.printButton.disabled, false);
     assert.equal(preview.halfLetterPrint.disabled, false);
     assert.equal(controls.additionalNotes.readOnly, false);
-    controls.addToNote.checked = false;
+    assert.equal(controls.addToNote.checked, false);
     await controls.printButton.click();
     assert.deepEqual(calls, ['append', ['print']]);
 });
@@ -794,4 +795,19 @@ test('closing a reprint or reopening prescribing respects unsaved parent drafts'
     state.startNewPrescription();
     assert.equal(closed, 1);
     assert.equal(parent.window.location.href, '/carlosrx/prescribe');
+});
+
+test('retrying Print only repeats an encounter append after a definite refusal', async () => {
+    for (const outcome of ['written', 'uncertain', 'not-written']) {
+        const { controls, state, calls } = workspace();
+        controls.addToNote.checked = true;
+        state.printPaste2Parent = async () => {
+            calls.push('append');
+            state.faxPasteCanRetry = outcome === 'not-written';
+            return outcome === 'written';
+        };
+        await controls.printButton.click();
+        await controls.printButton.click();
+        assert.deepEqual(calls, ['append', outcome === 'not-written' ? 'append' : ['print']], outcome);
+    }
 });
