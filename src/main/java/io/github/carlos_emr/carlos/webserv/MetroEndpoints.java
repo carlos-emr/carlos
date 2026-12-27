@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.CharacterXmlAdapter;
 import io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
 import jakarta.servlet.ServletContext;
@@ -136,8 +137,8 @@ public final class MetroEndpoints implements AutoCloseable {
         return publishedEndpoint;
     }
 
-    // Metro writes HTTP 200 before streaming the JAXB body. Check the two character
-    // fields in the published contracts here, without buffering inline document data.
+    // Metro writes HTTP 200 before streaming the JAXB body. Check schedule codes and
+    // document status here without buffering inline document data.
     private static void checkResponseCharacters(Object result) {
         if (XmlWireProfile.current().numericCharacters()) return;
         var adapter = new CharacterXmlAdapter();
@@ -146,6 +147,8 @@ public final class MetroEndpoints implements AutoCloseable {
                 for (var code : codes) {
                     if (code != null) adapter.marshal(code.getCode());
                 }
+            } else if (result instanceof DayWorkScheduleTransfer day) {
+                checkScheduleSlots(day, adapter);
             } else if (result instanceof DocumentTransfer document) {
                 adapter.marshal(document.getStatus());
             } else if (result instanceof DocumentTransfer[] documents) {
@@ -155,6 +158,14 @@ public final class MetroEndpoints implements AutoCloseable {
             }
         } catch (XmlCompatibilityValueException invalid) {
             throw SoapServiceFaults.server(invalid.getMessage());
+        }
+    }
+
+    private static void checkScheduleSlots(DayWorkScheduleTransfer day, CharacterXmlAdapter adapter) {
+        var slots = day.getTimeSlots();
+        if (slots == null) return;
+        for (var slot : slots) {
+            if (slot != null) adapter.marshal(slot.getScheduleCode());
         }
     }
 

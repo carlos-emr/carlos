@@ -3,6 +3,8 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.CalendarScheduleCodePairTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DrugTransfer;
@@ -118,9 +120,32 @@ final class CompatibilityProbe {
         document.setStatus((char) 1);
         characterResponse("ScheduleService.getScheduleTemplateCodes",
                 new ScheduleTemplateCodeTransfer[] {null, new ScheduleTemplateCodeTransfer(), code}, "code");
+        dayWorkScheduleResponses();
         characterResponse("DocumentService.getDocument", document, "status");
         characterResponse("DocumentService.getDocumentsByDemographicIdAfter",
                 new DocumentTransfer[] {null, new DocumentTransfer(), document}, "status");
+    }
+
+    private void dayWorkScheduleResponses() throws Exception {
+        String operation = "ScheduleService.getDayWorkSchedule";
+        var day = new DayWorkScheduleTransfer();
+        var slot = new CalendarScheduleCodePairTransfer();
+        responseOverride = day;
+        try {
+            post("schedule-no-slots", "uncaptured", operation, "", "published", 200);
+            slot.setScheduleCode('A');
+            day.setTimeSlots(new CalendarScheduleCodePairTransfer[] {null, new CalendarScheduleCodePairTransfer(), slot});
+            var bytes = exchange("schedule-slots", "uncaptured", request(operation, "", "published"), 200, operation);
+            var body = MessageFactory.newInstance().createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+            assertThat(body.getElementsByTagName("timeSlots").getLength()).isEqualTo(3);
+            var codes = body.getElementsByTagName("scheduleCode");
+            assertThat(codes.getLength()).isEqualTo(1);
+            assertThat(codes.item(0).getTextContent()).isEqualTo("A");
+        } finally {
+            responseOverride = null;
+        }
+        slot.setScheduleCode((char) 1);
+        characterResponse(operation, day, "scheduleCode");
     }
 
     private void characterResponse(String operation, Object result, String field) throws Exception {
