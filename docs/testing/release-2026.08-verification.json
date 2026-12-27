@@ -2405,6 +2405,41 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.integration.smart.SmartReferralDaoMariaDbIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldBackfillOnlyCanonicalIssuer_underCaseInsensitiveCollation(String, boolean)[5]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldCompleteDeliveryOnce_whenClockHasSubMillisecondPrecision",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.commn.dao.MeasurementPatientMatchMariaDbIntegrationTest": {
           "check": "java-native-generated",
           "cases": [
