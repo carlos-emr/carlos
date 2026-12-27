@@ -68,9 +68,9 @@ test('both editors use the shared medication rules for Active, Inactive and the 
         assert.match(profile, /UniqueMedicationList\.isActive\(/);
         assert.match(profile, /UniqueMedicationList\.displayText\(prescriptDrug\)/);
         assert.doesNotMatch(profile, /\.isCurrent\(\)/);
+        assert.match(profile, /RxPatientData.getMedicationProfile\(\s*loggedInInfo, patient.getDemographicNo\(\), showall, request.getParameter\("status"\)\)/);
+        assert.doesNotMatch(profile, /getCurrentPrescriptions\(/);
     }
-    assert.match(list, /"active".equals\(status\) && !UniqueMedicationList.isActive\(drug\)/);
-    assert.match(list, /"inactive".equals\(status\) && UniqueMedicationList.isActive\(drug\)/);
 });
 
 test('profile sort keeps unknown expiry last and sorts prescriptions as text', () => {

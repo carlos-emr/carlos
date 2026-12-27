@@ -44,7 +44,6 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.commn.dao.DrugReasonDao,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
@@ -187,19 +186,12 @@
         </tr>
 
         <%
-            CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-            // Both queries return the saved position order. Filter before choosing neighbors
-            // so the arrows only swap medications visible in this table.
-            List<Drug> prescriptDrugs = new ArrayList<>(showall
-                    ? caseManagementManager.getPrescriptions(loggedInInfo, patient.getDemographicNo(), true)
-                    : caseManagementManager.getCurrentPrescriptions(patient.getDemographicNo()));
-            String status = request.getParameter("status");
+            List<Drug> prescriptDrugs = RxPatientData.getMedicationProfile(
+                    loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"));
             String term = request.getParameter("longTermOnly");
             String location = request.getParameter("drugLocation");
             prescriptDrugs.removeIf(drug ->
-                    ("active".equals(status) && !UniqueMedicationList.isActive(drug))
-                    || ("inactive".equals(status) && UniqueMedicationList.isActive(drug))
-                    || ("true".equals(term) && !drug.isLongTerm())
+                    ("true".equals(term) && !drug.isLongTerm())
                     || ("acute".equals(term) && drug.isLongTerm())
                     || ("internal".equals(location) && hasOutsideProvider(drug))
                     || ("external".equals(location) && !hasOutsideProvider(drug)));

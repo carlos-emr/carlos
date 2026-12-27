@@ -35,7 +35,9 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -111,6 +113,27 @@ public class RxPatientData {
         }
 
         return age;
+    }
+
+    /**
+     * Select the rows for both prescribing profiles in saved position order.
+     * The Current query excludes non-current imports, including suspended courses.
+     * Inactive therefore needs history, with archived rows reserved for All.
+     * Each editor can sort or group its own copy without changing the source list.
+     */
+    public static List<Drug> getMedicationProfile(LoggedInInfo loggedInInfo, int demographicNo,
+                                                  boolean showAll, String status) {
+        var manager = SpringUtils.getBean(CaseManagementManager.class);
+        boolean inactive = "inactive".equals(status);
+        var rows = new ArrayList<>(showAll || inactive
+                ? manager.getPrescriptions(loggedInInfo, demographicNo, true)
+                : manager.getCurrentPrescriptions(demographicNo));
+        if (inactive) {
+            rows.removeIf(drug -> (!showAll && drug.isArchived()) || UniqueMedicationList.isActive(drug));
+        } else if ("active".equals(status)) {
+            rows.removeIf(drug -> !UniqueMedicationList.isActive(drug));
+        }
+        return rows;
     }
 
     public static class Patient {

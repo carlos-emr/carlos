@@ -43,7 +43,6 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.commn.dao.DrugReasonDao,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
@@ -235,15 +234,8 @@
         </tr>
 
         <%
-            List<Drug> prescriptDrugs = null;
-            CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-
-            if (showall) {
-                prescriptDrugs = caseManagementManager.getPrescriptions(loggedInInfo, patient.getDemographicNo(), showall);
-            } else {
-                prescriptDrugs = caseManagementManager.getCurrentPrescriptions(patient.getDemographicNo());
-            }
-
+            List<Drug> prescriptDrugs = RxPatientData.getMedicationProfile(
+                    loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"));
             DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
 
             List<String> reRxDrugList = bean.getReRxDrugIdList();
@@ -251,13 +243,9 @@
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
-            String status = request.getParameter("status");
             for (int x = 0; x < prescriptDrugs.size(); x++) {
                 Drug prescriptDrug = prescriptDrugs.get(x);
                 boolean active = UniqueMedicationList.isActive(prescriptDrug);
-                if (("active".equals(status) && !active) || ("inactive".equals(status) && active)) {
-                    continue;
-                }
                 if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("true")) {
                     if (!prescriptDrug.isLongTerm()) {
                         continue;

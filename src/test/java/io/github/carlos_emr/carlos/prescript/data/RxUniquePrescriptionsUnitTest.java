@@ -22,10 +22,12 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -476,6 +478,29 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                     + "\nRepeats:" + row.getRepeat());
         }
         assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldIncludeSuspendedImportsInInactiveWithoutChangingCurrentOrArchivedVisibility() {
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        var caller = new LoggedInInfo();
+        Drug current = drug(1, "Current");
+        Drug suspended = drug(2, "Suspended import");
+        suspended.setCdsCurrentness("SUSPENDED");
+        Drug expired = drug(3, "Expired");
+        expired.setEndDate(daysFromToday(-2));
+        Drug archived = drug(4, "Archived");
+        archived.setArchived(true);
+        var history = List.of(current, suspended, expired, archived);
+        when(manager.getPrescriptions(caller, 1001, true)).thenReturn(history);
+        when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(current, expired));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive")).containsExactly(suspended, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active")).containsExactly(current);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null)).containsExactly(current, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, null)).containsExactlyElementsOf(history);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, "inactive")).containsExactly(suspended, expired, archived);
     }
 
     @Test
