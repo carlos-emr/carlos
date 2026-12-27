@@ -286,6 +286,41 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @Test
+    void shouldRejectConflictingFocus_whenMultipleServiceRequestsAreBundled() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        ServiceRequest other = buildFakeServiceRequest("other", "eReferral");
+        other.setSubject(new Reference("Patient/2002"));
+        bundle.addEntry().setResource(other);
+        ((org.hl7.fhir.r4.model.MessageHeader) bundle.getEntryFirstRep().getResource())
+                .getFocusFirstRep().setReference("ServiceRequest/other");
+        assertRejected(bundle, "AMBIGUOUS_SERVICE_REQUEST");
+    }
+
+    @Test
+    void shouldRejectWrongFocus_whenOnlyOneServiceRequestIsBundled() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        ((org.hl7.fhir.r4.model.MessageHeader) bundle.getEntryFirstRep().getResource())
+                .getFocusFirstRep().setReference("ServiceRequest/other");
+        assertRejected(bundle, "SERVICE_REQUEST_FOCUS_MISMATCH");
+    }
+
+    @Test
+    void shouldRejectConflictingIdentifier_onServiceRequestSubject() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        ((ServiceRequest) bundle.getEntry().get(1).getResource()).setSubject(new Reference("Patient/1001")
+                .setIdentifier(new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue("2223334444")));
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @Test
+    void shouldRejectAnotherPatientsQuestionnaire_beforeSavingReferral() {
+        Bundle bundle = addMessage(buildFakePatient("1001"));
+        bundle.addEntry().setResource(buildFakeQr("other-qr").setSubject(new Reference("Patient/2002")));
+        assertRejected(bundle, "PATIENT_SUBJECT_MISMATCH");
+        assertThat(qrStore).isEmpty();
+    }
+
+    @Test
     void shouldRejectDanglingSubject_insteadOfUsingLaunchPatient() {
         Bundle bundle = addMessage(buildFakePatient("external"));
         ((ServiceRequest) bundle.getEntry().get(1).getResource())

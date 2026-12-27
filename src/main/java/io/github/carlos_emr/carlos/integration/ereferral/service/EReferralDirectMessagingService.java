@@ -437,6 +437,9 @@ public class EReferralDirectMessagingService {
                 (caller.providerNo() == null || caller.providerNo().isBlank()) ? "system" : caller.providerNo().trim(),
                 MAX_ACTOR_LEN);
 
+        if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
+            validateServiceRequestFocus(bundle, header);
+        }
         DispatchOutcome outcome = switch (eventCode) {
             case ADD_SERVICE_REQUEST -> handleAddServiceRequest(
                     bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, eventCode, corr, now);
@@ -505,6 +508,7 @@ public class EReferralDirectMessagingService {
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         String workflowKind = detectWorkflowKind(sr);
         Integer targetDemo = resolveAndAuthorizeAddPatient(patient, caller, eventCode, corr);
+        verifyQuestionnaireSubjects(bundle, patient, targetDemo);
 
         Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestId(srId);
         if (existingOpt.isPresent()) {
@@ -1148,6 +1152,33 @@ public class EReferralDirectMessagingService {
         }
     }
 
+    private static void validateServiceRequestFocus(Bundle bundle, MessageHeader header) {
+        Bundle.BundleEntryComponent request = null;
+        for (var entry : bundle.getEntry()) {
+            if (entry.getResource() instanceof ServiceRequest) {
+                if (request != null) {
+                    throw new EReferralMessageValidationException(422, "invariant", "AMBIGUOUS_SERVICE_REQUEST",
+                            "Only one ServiceRequest can be processed per message");
+                }
+                request = entry;
+            }
+        }
+        // A revocation can carry just a focus reference.
+        if (header.getFocus().size() > 1) {
+            throw new EReferralMessageValidationException(422, "invariant", "AMBIGUOUS_SERVICE_REQUEST",
+                    "Multiple referral targets are not supported");
+        }
+        if (request != null && header.hasFocus() && header.getFocusFirstRep().hasReference()) {
+            String focus = header.getFocusFirstRep().getReference().trim();
+            IdType reference = new IdType(focus);
+            if (!focus.equals(request.getFullUrl()) && !("ServiceRequest".equals(reference.getResourceType())
+                    && Objects.equals(reference.getIdPart(), extractResourceId(request.getResource())))) {
+                throw new EReferralMessageValidationException(422, "invariant", "SERVICE_REQUEST_FOCUS_MISMATCH",
+                        "Message focus does not match the ServiceRequest");
+            }
+        }
+    }
+
     private record ReferralPatient(Integer demographicNo, String hcn) {
         @Override
         public String toString() {
@@ -1199,6 +1230,9 @@ public class EReferralDirectMessagingService {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN", "Patient must include an Ontario HCN identifier");
         }
+        if (sr.hasSubject()) {
+            hcn = reconcileSubjectHcn(sr.getSubject(), hcn);
+        }
         return new ReferralPatient(demographicNo, hcn);
     }
 
@@ -1207,8 +1241,43 @@ public class EReferralDirectMessagingService {
         if (patient.demographicNo() != null && !patient.demographicNo().equals(expectedDemographicNo)) {
             throw subjectMismatch();
         }
+        verifyQuestionnaireSubjects(bundle, patient, expectedDemographicNo);
         if (patient.hcn() != null && expectedDemographicNo != null && expectedDemographicNo > 0) {
             verifyExplicitDemographicMatchesHcn(expectedDemographicNo, patient.hcn());
+        }
+    }
+
+    private static String reconcileSubjectHcn(Reference subject, String expected) {
+        if (!subject.hasIdentifier() || !EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(subject.getIdentifier().getSystem())) {
+            return expected;
+        }
+        String hcn = normalizeOntarioHcn(subject.getIdentifier().getValue());
+        if (hcn == null || (expected != null && !expected.equals(hcn))) {
+            throw subjectMismatch();
+        }
+        return hcn;
+    }
+
+    // Rebinding a response for storage must never silently move answers between charts.
+    private void verifyQuestionnaireSubjects(Bundle bundle, ReferralPatient patient, Integer target) {
+        for (var entry : bundle.getEntry()) {
+            if (!(entry.getResource() instanceof QuestionnaireResponse qr) || !qr.hasSubject()) {
+                continue;
+            }
+            Reference subject = qr.getSubject();
+            String hcn = reconcileSubjectHcn(subject, patient.hcn());
+            if (patient.hcn() == null && hcn != null && target != null) {
+                verifyExplicitDemographicMatchesHcn(target, hcn);
+            }
+            if (subject.hasReference()) {
+                IdType reference = new IdType(subject.getReference());
+                if ("Patient".equals(reference.getResourceType())) {
+                    Integer number = parsePatientNumber(reference.getIdPart());
+                    if (number != null && !number.equals(target)) {
+                        throw subjectMismatch();
+                    }
+                }
+            }
         }
     }
 
