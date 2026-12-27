@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -216,6 +218,28 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
      * Finds documents by demographic ID and document type.
      */
     public List<Document> findByDemographicAndDoctype(int demographicId, DocumentType documentType);
+
+    /**
+     * Finds all non-deleted documents linked to a demographic via a live
+     * {@code ctl_document} link or {@code DOC} route, ordered newest-first. Callers remain responsible for stored-document
+     * RBAC, program-restriction, inbox queue, and multi-patient ownership enforcement.
+     *
+     * @param demographicId int target patient demographic number
+     * @return List&lt;Document&gt; non-deleted candidate documents linked to {@code demographicId}
+     */
+    public List<Document> findActiveByDemographicId(int demographicId);
+
+    /**
+     * Finds a bounded newest-first keyset page of non-deleted documents linked to a demographic via
+     * a live {@code ctl_document} link or {@code DOC} route. Callers remain responsible for
+     * stored-document RBAC, program-restriction, inbox queue, and multi-patient ownership enforcement.
+     *
+     * @param demographicId    int target patient demographic number
+     * @param beforeDocumentNo Integer optional exclusive upper bound on {@code documentNo} for next pages
+     * @param limit            int maximum number of rows to fetch (must be positive)
+     * @return List&lt;Document&gt; bounded candidate page ordered descending by {@code documentNo}
+     */
+    public List<Document> findActiveByDemographicId(int demographicId, Integer beforeDocumentNo, int limit);
 
     public Document findByDemographicAndFilename(int demographicId, String fileName);
 

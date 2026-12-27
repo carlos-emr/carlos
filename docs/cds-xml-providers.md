@@ -62,9 +62,9 @@ checks for prepared imports.
 Maven Enforcer rejects `xerces:xercesImpl`, the former CARLOS `xercesImpl-cds`
 artifact, `xerces:xmlParserAPIs` and `xml-apis:xml-apis`, including transitive paths.
 Classpath regressions check that standalone Xerces classes are absent and ordinary
-DOM/SAX/schema/datatype/DOM Load-Save discovery uses JDK implementations. Other
-intentional XML providers, including Woodstox StAX and Saxon XSLT, retain their own
-roles. Keep the supported JDK patched; default provider selection alone does not
+DOM/SAX/schema/datatype/DOM Load-Save discovery uses JDK implementations. StAX
+uses Woodstox. JAXP transformations use the JDK provider and CARLOS serializes
+stored and transmitted DOMs with [DomXml](dom-serialization.md). Keep the supported JDK patched; default provider selection alone does not
 secure arbitrary parser configurations.
 
 Outside CDS, the shared `XmlUtils` DOM/SAX/schema factories already selected the JDK

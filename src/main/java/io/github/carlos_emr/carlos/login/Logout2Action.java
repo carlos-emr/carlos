@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -241,6 +243,13 @@ public class Logout2Action extends ActionSupport {
                     io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
             if (info != null && info.getLoggedInSecurity() != null) {
                 actorSecurityNo = info.getLoggedInSecurity().getSecurityNo();
+            }
+            if (actorSecurityNo == null) {
+                Object secObj = session.getAttribute(
+                        io.github.carlos_emr.carlos.utility.SessionConstants.LOGGED_IN_SECURITY);
+                if (secObj instanceof io.github.carlos_emr.carlos.commn.model.Security sec) {
+                    actorSecurityNo = sec.getSecurityNo();
+                }
             }
 
             PendingMfaChallenges.clearFromSession(session);

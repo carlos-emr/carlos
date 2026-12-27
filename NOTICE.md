@@ -129,9 +129,12 @@ A file that is not listed keeps its original terms.
 
 ## Documentation
 
-Pages, screenshots and result tables added to `docs/` since February 2026 are
-under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
-[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The clean-room evidence in
+Unless a page or its annotation specifies another licence, pages, screenshots
+and result tables added to `docs/` since February 2026 are under
+[CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The [DOM serialization
+guide](docs/dom-serialization.md) carries the same AGPL-3.0-or-later licence
+as the serializer. The clean-room evidence in
 `docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
 same file. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check

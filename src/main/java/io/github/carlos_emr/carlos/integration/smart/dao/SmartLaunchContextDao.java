@@ -74,6 +74,16 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
                 .executeUpdate();
     }
 
+    /** Withdraws only the unconsumed launches issued in the departing session. */
+    public int invalidateByTokenHashes(List<String> hashes, Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.launchTokenHash IN (:hashes) AND l.consumedAt IS NULL")
+                .setParameter("hashes", hashes)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
     /**
      * Invalidates unconsumed launch contexts for a {@code security_no}.
      *
@@ -101,10 +111,15 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
         if (providerNo == null || providerNo.isBlank()) {
             return 0;
         }
+        return invalidateByProviderNos(List.of(providerNo.trim()), now);
+    }
+
+    /** Invalidates only unconsumed launches for one batch of providers. */
+    public int invalidateByProviderNos(List<String> providerNos, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
-                        + "WHERE l.providerNo = :providerNo AND l.consumedAt IS NULL")
-                .setParameter("providerNo", providerNo.trim())
+                        + "WHERE l.providerNo IN (:providerNos) AND l.consumedAt IS NULL")
+                .setParameter("providerNos", providerNos)
                 .setParameter("now", now)
                 .executeUpdate();
     }
@@ -121,6 +136,58 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
                 "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
                         + "WHERE l.oneIdBrowserGrantId = :grantId AND l.consumedAt IS NULL")
                 .setParameter("grantId", oneIdBrowserGrantId)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Invalidates unconsumed launch contexts explicitly bound to a target OAuth2 {@code client_id}.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param now      Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateByClientId(String clientId, Instant now) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.clientId = :clientId AND l.consumedAt IS NULL")
+                .setParameter("clientId", clientId.trim())
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Invalidates unconsumed launch contexts bound to a target patient {@code demographic_no}.
+     *
+     * @param demographicNo Integer target patient demographic number
+     * @param now           Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateByDemographicNo(Integer demographicNo, Instant now) {
+        if (demographicNo == null || demographicNo <= 0) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.demographicNo = :demoNo AND l.consumedAt IS NULL")
+                .setParameter("demoNo", demographicNo)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Invalidates all unconsumed launch contexts across the deployment.
+     *
+     * @param now Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateAll(Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.consumedAt IS NULL")
                 .setParameter("now", now)
                 .executeUpdate();
     }
@@ -173,6 +240,31 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
         return entityManager.createQuery(
                 "DELETE FROM SmartLaunchContext l WHERE l.expiresAt < :cutoff")
                 .setParameter("cutoff", cutoff)
+                .executeUpdate();
+    }
+
+    /**
+     * Deletes at most {@code batchSize} expired launch contexts older than {@code cutoff}.
+     *
+     * @param cutoff    Instant exclusive expiry cutoff
+     * @param batchSize int maximum rows to delete in this batch
+     * @return int deleted row count
+     */
+    public int deleteExpiredBeforeBatch(Instant cutoff, int batchSize) {
+        if (batchSize <= 0) {
+            return 0;
+        }
+        List<Long> ids = entityManager.createQuery(
+                "SELECT l.id FROM SmartLaunchContext l WHERE l.expiresAt < :cutoff ORDER BY l.expiresAt ASC, l.id ASC",
+                Long.class)
+                .setParameter("cutoff", cutoff)
+                .setMaxResults(batchSize)
+                .getResultList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return entityManager.createQuery("DELETE FROM SmartLaunchContext l WHERE l.id IN (:ids)")
+                .setParameter("ids", ids)
                 .executeUpdate();
     }
 }

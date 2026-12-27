@@ -144,10 +144,25 @@ class OneIdProviderChangeInterceptorUnitTest {
             return ActionSupport.SUCCESS;
         });
 
-        assertThat(new OneIdProviderChangeInterceptor(() -> null).intercept(invocation))
+        assertThat(new OneIdProviderChangeInterceptor(() -> null, () -> null).intercept(invocation))
                 .isEqualTo(ActionSupport.SUCCESS);
 
         assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldRevokeSmartGrantsAcrossAllProvinces_whenOneIdIsNotWired() throws Exception {
+        var smartRevocation = mock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        when(invocation.invoke()).thenAnswer(call -> {
+            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
+            return ActionSupport.SUCCESS;
+        });
+
+        assertThat(new OneIdProviderChangeInterceptor(() -> null, () -> smartRevocation).intercept(invocation))
+                .isEqualTo(ActionSupport.SUCCESS);
+
+        verify(smartRevocation).revokeByProviderNo(PROVIDER_NO, "PROVIDER_OR_ROLE_CHANGED");
     }
 
     @Test

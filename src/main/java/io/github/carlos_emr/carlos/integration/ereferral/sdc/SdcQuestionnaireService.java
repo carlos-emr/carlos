@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.sdc;
 import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -34,9 +35,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.hl7.fhir.r4.model.Attachment;
 import org.hl7.fhir.r4.model.BooleanType;
+import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.DateType;
@@ -77,11 +81,13 @@ public class SdcQuestionnaireService {
 
     private static final FhirContext FHIR_R4 = EReferralMessageBundleBuilder.FHIR_R4;
     private static final int MAX_NESTING_DEPTH = 16;
+    private static final int MAX_RESPONDENT_TEXT_LENGTH = 65_536;
+    private static final int MAX_TOTAL_ITEMS = 500;
     private static final Pattern ISO_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final Pattern UNSAFE_CONTENT_PATTERN = Pattern.compile(
             "(?i)<\\s*/?\\s*(?:script|iframe|object|embed|svg|math|form|style)\\b"
                     + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html"
-                    + "|<[^>]*\\bon[a-z]{2,24}\\s*="
+                    + "|<[^<>]*\\bon[a-z]{2,24}\\s*="
                     + "|\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
                     + "|input|change|submit|keydown|keyup|keypress|animationstart|toggle|pointerenter)\\s*=");
 
@@ -151,6 +157,48 @@ public class SdcQuestionnaireService {
     }
 
     /**
+     * Older messages were filed without checking the response subject against the referral.
+     * A missing subject can inherit the parent. An explicit subject must identify that local
+     * patient because the original bundle and its external identifiers are no longer available.
+     */
+    public static boolean hasCompatibleSubject(QuestionnaireResponse response, Integer demographicNo) {
+        if (!response.hasSubject()) {
+            return true;
+        }
+        Reference subject = response.getSubject();
+        return demographicNo != null && demographicNo > 0 && subject.hasReference() && !subject.hasIdentifier()
+                && (!subject.hasType() || "Patient".equals(subject.getType()))
+                && ("Patient/" + demographicNo).equals(subject.getReferenceElement().toVersionless().getValue());
+    }
+
+    /**
+     * Removes partner narrative, contained resources and the subject that CARLOS will replace.
+     * Every remaining local reference would be dangling, even if it resolved on input.
+     *
+     * @param response parsed partner response, modified in place
+     * @return the stripped response, or empty if a retained field needs a contained target
+     */
+    public static Optional<QuestionnaireResponse> stripPartnerContent(QuestionnaireResponse response) {
+        response.setText(null);
+        response.setSubject(null);
+        response.getContained().clear();
+        // Attachment.url can point to a contained Binary, including in nested answers and extensions.
+        var terser = FHIR_R4.newTerser();
+        boolean local = terser.getAllPopulatedChildElementsOfType(response, Reference.class)
+                .stream().anyMatch(ref -> isLocalReference(ref.getReference()))
+                || terser.getAllPopulatedChildElementsOfType(response, CanonicalType.class)
+                        .stream().anyMatch(canonical -> isLocalReference(canonical.getValue()))
+                || terser.getAllPopulatedChildElementsOfType(response, Attachment.class)
+                        .stream().anyMatch(attachment -> isLocalReference(attachment.getUrl()));
+        return local ? Optional.empty() : Optional.of(response);
+    }
+
+    /** Only a fragment on its own needs a target contained in this resource. */
+    public static boolean isLocalReference(String value) {
+        return value != null && value.strip().startsWith("#");
+    }
+
+    /**
      * Pre-populates an SDC {@link QuestionnaireResponse} from a {@link Questionnaire} definition
      * and clean patient context DTO.
      */
@@ -169,9 +217,10 @@ public class SdcQuestionnaireService {
         response.setSubject(new Reference("Patient/" + context.demographicNo()));
         response.setAuthored(new Date());
 
+        int[] visited = new int[1];
         for (Questionnaire.QuestionnaireItemComponent qItem : questionnaire.getItem()) {
             QuestionnaireResponse.QuestionnaireResponseItemComponent rItem =
-                    populateItem(qItem, context, lang, 0);
+                    populateItem(qItem, context, lang, 0, visited);
             if (rItem != null) {
                 response.addItem(rItem);
             }
@@ -183,10 +232,37 @@ public class SdcQuestionnaireService {
      * Extracts flat, ordered clinical summary answers from a {@link QuestionnaireResponse}.
      */
     public List<ExtractedAnswer> extractAnswers(QuestionnaireResponse response) {
+        return extractAnswers(response, Map.of());
+    }
+
+    private List<ExtractedAnswer> extractAnswers(
+            QuestionnaireResponse response, Map<String, String> translatedLabels) {
         Objects.requireNonNull(response, "response");
         List<ExtractedAnswer> extracted = new ArrayList<>();
-        collectExtracted(response.getItem(), extracted, 0);
+        collectExtracted(response.getItem(), translatedLabels, extracted, 0, new int[1]);
         return List.copyOf(extracted);
+    }
+
+    /**
+     * Validates every stored response before releasing answers for a referral PDF. Older responses
+     * may predate the subject checks or extraction limits. An empty optional means the packet needs
+     * review. A referral with no responses can still be printed with an empty answer list.
+     */
+    public Optional<List<ExtractedAnswer>> extractStoredAnswers(
+            List<EReferralQuestionnaireResponse> rows, Integer demographicNo) {
+        List<ExtractedAnswer> answers = new ArrayList<>();
+        try {
+            for (EReferralQuestionnaireResponse row : rows) {
+                QuestionnaireResponse response = parseQuestionnaireResponse(row.getResponseJson());
+                if (!hasCompatibleSubject(response, demographicNo)) {
+                    return Optional.empty();
+                }
+                answers.addAll(extractAnswers(response));
+            }
+        } catch (EReferralMessageValidationException invalidResponse) {
+            return Optional.empty();
+        }
+        return Optional.of(List.copyOf(answers));
     }
 
     /**
@@ -220,7 +296,7 @@ public class SdcQuestionnaireService {
         String lang = normalizeLanguage(locale);
         Map<String, String> translatedLabels = new LinkedHashMap<>();
         if (optionalQuestionnaire != null) {
-            indexTranslatedLabels(optionalQuestionnaire.getItem(), lang, translatedLabels, 0);
+            indexTranslatedLabels(optionalQuestionnaire.getItem(), lang, translatedLabels, 0, new int[1]);
         }
 
         String heading = "fr".equals(lang)
@@ -234,7 +310,11 @@ public class SdcQuestionnaireService {
                 .append(SafeEncode.forHtmlContent(heading))
                 .append("</h3><dl>");
 
-        appendNarrativeItems(response.getItem(), translatedLabels, html, 0);
+        for (ExtractedAnswer row : extractAnswers(response, translatedLabels)) {
+            html.append("<dt>").append(SafeEncode.forHtmlContent(row.questionText())).append("</dt><dd>")
+                    .append(SafeEncode.forHtmlContent(String.join(", ", row.answers())))
+                    .append("</dd>");
+        }
         html.append("</dl></div>");
         return html.toString();
     }
@@ -264,10 +344,19 @@ public class SdcQuestionnaireService {
     }
 
     /**
-     * Validates that respondent text does not contain active script or event-handler markup.
+     * Validates that respondent text is bounded in length and does not contain active script or
+     * event-handler markup.
      */
     public static void assertSafeRespondentText(String value) {
-        if (value != null && UNSAFE_CONTENT_PATTERN.matcher(value).find()) {
+        if (value == null) {
+            return;
+        }
+        if (value.length() > MAX_RESPONDENT_TEXT_LENGTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_TEXT_TOO_LONG",
+                    "QuestionnaireResponse respondent text exceeds maximum length");
+        }
+        if (UNSAFE_CONTENT_PATTERN.matcher(value).find()) {
             throw new EReferralMessageValidationException(
                     422, "security", "UNSAFE_SDC_NARRATIVE_CONTENT",
                     "Unsafe HTML or script markup rejected in QuestionnaireResponse");
@@ -278,14 +367,24 @@ public class SdcQuestionnaireService {
             Questionnaire.QuestionnaireItemComponent qItem,
             SdcPatientPopulationContext ctx,
             String lang,
-            int depth) {
+            int depth,
+            int[] visited) {
         if (depth > MAX_NESTING_DEPTH) {
-            return null;
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "Questionnaire exceeds maximum nesting depth");
+        }
+        if (++visited[0] > MAX_TOTAL_ITEMS) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                    "Questionnaire exceeds maximum allowed item count");
         }
         QuestionnaireResponse.QuestionnaireResponseItemComponent rItem =
                 new QuestionnaireResponse.QuestionnaireResponseItemComponent();
         rItem.setLinkId(qItem.getLinkId());
-        rItem.setText(resolveItemLabel(qItem, lang));
+        String label = resolveItemLabel(qItem, lang);
+        assertSafeRespondentText(label);
+        rItem.setText(label);
 
         List<String> populatedValues = matchPopulationValues(qItem.getLinkId(), ctx);
         for (String val : populatedValues) {
@@ -302,7 +401,7 @@ public class SdcQuestionnaireService {
         }
         for (Questionnaire.QuestionnaireItemComponent child : qItem.getItem()) {
             QuestionnaireResponse.QuestionnaireResponseItemComponent childResp =
-                    populateItem(child, ctx, lang, depth + 1);
+                    populateItem(child, ctx, lang, depth + 1, visited);
             if (childResp != null) {
                 rItem.addItem(childResp);
             }
@@ -348,12 +447,29 @@ public class SdcQuestionnaireService {
 
     private void collectExtracted(
             List<QuestionnaireResponse.QuestionnaireResponseItemComponent> items,
+            Map<String, String> translatedLabels,
             List<ExtractedAnswer> out,
-            int depth) {
-        if (items == null || depth > MAX_NESTING_DEPTH) {
+            int depth,
+            int[] visited) {
+        if (items == null || items.isEmpty()) {
             return;
         }
+        if (depth > MAX_NESTING_DEPTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "QuestionnaireResponse exceeds maximum nesting depth");
+        }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
+            if (++visited[0] > MAX_TOTAL_ITEMS) {
+                throw new EReferralMessageValidationException(
+                        422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                        "QuestionnaireResponse exceeds maximum allowed item count");
+            }
+            String linkId = item.getLinkId();
+            String label = linkId != null && translatedLabels.containsKey(linkId)
+                    ? translatedLabels.get(linkId)
+                    : (item.getText() != null ? item.getText() : Objects.toString(linkId, ""));
+            assertSafeRespondentText(label);
             List<String> values = new ArrayList<>();
             List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
             for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
@@ -367,55 +483,13 @@ public class SdcQuestionnaireService {
                 }
             }
             if (!values.isEmpty()) {
-                String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
-                out.add(new ExtractedAnswer(item.getLinkId(), label, values));
+                out.add(new ExtractedAnswer(linkId, label, values));
             }
             if (!nestedAnswerItems.isEmpty()) {
-                collectExtracted(nestedAnswerItems, out, depth + 1);
+                collectExtracted(nestedAnswerItems, translatedLabels, out, depth + 1, visited);
             }
             if (!item.getItem().isEmpty()) {
-                collectExtracted(item.getItem(), out, depth + 1);
-            }
-        }
-    }
-
-    private void appendNarrativeItems(
-            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> items,
-            Map<String, String> translatedLabels,
-            StringBuilder html,
-            int depth) {
-        if (items == null || depth > MAX_NESTING_DEPTH) {
-            return;
-        }
-        for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
-            String linkId = item.getLinkId();
-            String label = (linkId != null && translatedLabels.containsKey(linkId))
-                    ? translatedLabels.get(linkId)
-                    : (item.getText() != null ? item.getText() : Objects.toString(linkId, ""));
-            assertSafeRespondentText(label);
-
-            List<String> formattedAnswers = new ArrayList<>();
-            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
-            for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
-                String val = formatAnswerValue(ans.getValue());
-                if (val != null && !val.isBlank()) {
-                    assertSafeRespondentText(val);
-                    formattedAnswers.add(val);
-                }
-                if (!ans.getItem().isEmpty()) {
-                    nestedAnswerItems.addAll(ans.getItem());
-                }
-            }
-            if (!formattedAnswers.isEmpty()) {
-                html.append("<dt>").append(SafeEncode.forHtmlContent(label)).append("</dt><dd>")
-                        .append(SafeEncode.forHtmlContent(String.join(", ", formattedAnswers)))
-                        .append("</dd>");
-            }
-            if (!nestedAnswerItems.isEmpty()) {
-                appendNarrativeItems(nestedAnswerItems, translatedLabels, html, depth + 1);
-            }
-            if (!item.getItem().isEmpty()) {
-                appendNarrativeItems(item.getItem(), translatedLabels, html, depth + 1);
+                collectExtracted(item.getItem(), translatedLabels, out, depth + 1, visited);
             }
         }
     }
@@ -424,16 +498,27 @@ public class SdcQuestionnaireService {
             List<Questionnaire.QuestionnaireItemComponent> items,
             String lang,
             Map<String, String> out,
-            int depth) {
-        if (items == null || depth > MAX_NESTING_DEPTH) {
+            int depth,
+            int[] visited) {
+        if (items == null) {
             return;
         }
+        if (depth > MAX_NESTING_DEPTH) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "SDC_DEPTH_LIMIT_EXCEEDED",
+                    "Questionnaire exceeds maximum nesting depth");
+        }
         for (Questionnaire.QuestionnaireItemComponent item : items) {
+            if (++visited[0] > MAX_TOTAL_ITEMS) {
+                throw new EReferralMessageValidationException(
+                        422, "security", "SDC_ITEM_LIMIT_EXCEEDED",
+                        "Questionnaire exceeds maximum allowed item count");
+            }
             if (item.getLinkId() != null && !item.getLinkId().isBlank()) {
                 out.put(item.getLinkId(), resolveItemLabel(item, lang));
             }
             if (!item.getItem().isEmpty()) {
-                indexTranslatedLabels(item.getItem(), lang, out, depth + 1);
+                indexTranslatedLabels(item.getItem(), lang, out, depth + 1, visited);
             }
         }
     }

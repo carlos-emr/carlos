@@ -309,7 +309,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
     @NullSource
     @ValueSource(strings = {"", "0", " 0 "})
     void shouldNotOfferAnEmptyOriginalPage_afterItsInstalledFormWasRemoved(String record) throws Exception {
-        createAndRegisterMock(ClinicalFormService.class);
+        var clinicalForms = createAndRegisterMock(ClinicalFormService.class);
         ActionContext.of().withActionName("form/formannual").bind();
         when(mockRequest.getParameter("formId")).thenReturn(record);
         when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
@@ -317,12 +317,17 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         verify(removedForms).explainUninstalled(mockRequest, mockResponse, "/form/formannual");
+        if ("0".equals(record)) {
+            verify(clinicalForms).requireReadable(mockLoggedInInfo, ClinicalForms.forView("formannual").orElseThrow(), 123, 0);
+        } else {
+            verifyNoInteractions(clinicalForms);
+        }
         verifyNoInteractions(mockDispatcher);
     }
 
     @Test
     void shouldStillShowASavedRecordInItsOriginalPage_afterTheInstalledFormWasRemoved() throws Exception {
-        ClinicalFormService clinicalForms = createAndRegisterMock(ClinicalFormService.class);
+        var clinicalForms = createAndRegisterMock(ClinicalFormService.class);
         ActionContext.of().withActionName("form/formannual").bind();
         when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
         when(mockRequest.getParameter("formId")).thenReturn("44");

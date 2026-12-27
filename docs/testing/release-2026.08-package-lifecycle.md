@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # Installed package lifecycle execution
 
 The required `package-clean-reinstall`, `package-main-upgrade`, `package-beta5-upgrade`,
@@ -13,7 +16,7 @@ under the candidate's 1.6.2 minimum and resolves the reviewed 1.6.2 package
 in a simulated transaction. The installed package state is compared before and after both simulations.
 
 Package smoke builds the candidate `carlos-ctl` 1.6.2 from the reviewed commit
-(`438540459d468ac4e536f61f36374ddb47a77625`) on Ubuntu 26.04. It checks the source pin,
+(`5981350ead63df57292e55aad6dbec0aee66cdca`) on Ubuntu 26.04. It checks the source pin,
 package size, SHA-256 and Debian control fields against `candidateCli`. Release
 packaging still requires a matching published Debian asset with a verified SLSA
 attestation before attaching it to a release.

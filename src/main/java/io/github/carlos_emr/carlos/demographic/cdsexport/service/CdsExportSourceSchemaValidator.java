@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -132,6 +133,10 @@ public final class CdsExportSourceSchemaValidator {
 
     private static final CdsExportTableSchemaDto.Column LOCAL_PROGRAM_INDEX =
             new CdsExportTableSchemaDto.Column("program_id", "int(11)", "NO", null, null, null);
+    private static final CdsExportTableSchemaDto.Column FHIR_HIN_INDEX =
+            new CdsExportTableSchemaDto.Column(
+                    "fhir_hin", "varchar(20)", "YES", "utf8mb4", "utf8mb4_bin",
+                    "ucase(regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]',''))");
 
     public String verify(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {
@@ -161,10 +166,12 @@ public final class CdsExportSourceSchemaValidator {
             if (bytes.length > 1_048_576) invalid();
         }
         var expected = JSON.readValue(bytes, CdsExportTableSchemaDto.class);
-        if (scope.equals("demographic") && actual.columns().contains(LOCAL_PROGRAM_INDEX)) {
-            // Check the exact installed column and keep the pre-upgrade capture digest valid.
+        if (scope.equals("demographic")) {
+            // Only these exact local index definitions may be omitted. The original HIN is
+            // captured, and its virtual search key must not change the recovery digest.
             var portableColumns = new java.util.ArrayList<>(actual.columns());
             portableColumns.remove(LOCAL_PROGRAM_INDEX);
+            portableColumns.remove(FHIR_HIN_INDEX);
             actual = new CdsExportTableSchemaDto(
                     actual.table(), actual.engine(), portableColumns, actual.primaryKeyColumns());
         }

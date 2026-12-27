@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/CanadianIdentifierSystems.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 64.28571428571429,
+    "instructions": 84.04907975460122,
+    "branches": 59.375,
+    "sourceBlob": "3e5f9cfcf8f978b54e888aeeb0fe889688d58a79"
+  },
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
+}

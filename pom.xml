@@ -1,5 +1,11 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <!-- This notice covers the build file. The licenses element describes the project.
+         SPDX-FileCopyrightText: Department of Family Medicine, McMaster University
+         SPDX-FileCopyrightText: OpenO EMR Contributors
+         SPDX-FileCopyrightText: 2026 CARLOS Contributors
+         SPDX-License-Identifier: GPL-3.0-or-later
+    -->
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.carlos_emr</groupId>
     <artifactId>carlos</artifactId>
@@ -566,6 +572,13 @@
                 <groupId>ca.uhn.hapi.fhir</groupId>
                 <artifactId>org.hl7.fhir.utilities</artifactId>
                 <version>${fhir-core.version}</version>
+                <!-- Exclude on indirect paths too. Maven reads their POMs before mediation. -->
+                <exclusions>
+                    <exclusion>
+                        <groupId>net.sf.saxon</groupId>
+                        <artifactId>Saxon-HE</artifactId>
+                    </exclusion>
+                </exclusions>
             </dependency>
             <dependency>
                 <groupId>ca.uhn.hapi.fhir</groupId>
@@ -601,15 +614,6 @@
                 <groupId>ca.uhn.hapi.fhir</groupId>
                 <artifactId>org.hl7.fhir.validation</artifactId>
                 <version>${fhir-core.version}</version>
-            </dependency>
-            <!-- Saxon is the JAXP TransformerFactory used throughout CARLOS. FHIR core
-                 6.9.12 inherits Saxon 13.0; retain 11.6 so this HAPI update cannot change
-                 XML serialization. XmlUtilsUnitTest checks the provider, version and exact
-                 output. Upgrade deliberately with those compatibility checks, never by inheritance. -->
-            <dependency>
-                <groupId>net.sf.saxon</groupId>
-                <artifactId>Saxon-HE</artifactId>
-                <version>11.6</version>
             </dependency>
             <!-- Override Apache Neethi 3.2.1 from CXF WSN policy dependencies.
                  Fixes GHSA-reported denial-of-service issues in policy normalization:
@@ -1613,6 +1617,11 @@
             <version>${hapifhir.version}</version>
             <scope>test</scope>
             <exclusions>
+                <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
+                <exclusion>
+                    <groupId>net.sf.saxon</groupId>
+                    <artifactId>Saxon-HE</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>org.slf4j</groupId>
                     <artifactId>jcl-over-slf4j</artifactId>
@@ -1791,6 +1800,11 @@
             <artifactId>org.hl7.fhir.utilities</artifactId>
             <!-- Preserve HAPI's exclusion of unused network clients on this direct path too. -->
             <exclusions>
+                <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
+                <exclusion>
+                    <groupId>net.sf.saxon</groupId>
+                    <artifactId>Saxon-HE</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>commons-net</groupId>
                     <artifactId>commons-net</artifactId>
@@ -2537,6 +2551,22 @@
                 <version>3.6.3</version>
                 <executions>
                     <execution>
+                        <id>ban-saxon-and-xmlresolver</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>net.sf.saxon:*</exclude>
+                                        <exclude>org.xmlresolver:*</exclude>
+                                    </excludes>
+                                    <message>Keep Saxon and its resolver out of all scopes, including FHIR validation (#7429).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>ban-aspectj</id>
                         <goals><goal>enforce</goal></goals>
                         <configuration>
@@ -2865,9 +2895,6 @@
                                      reason, and remove it when the downgrade goes away. -->
                                 <requireUpperBoundDeps>
                                     <excludes>
-                                        <!-- Saxon 11.6: FHIR core asks for 13.0, but XML serialization
-                                             must not change (see its dependencyManagement entry). -->
-                                        <exclude>net.sf.saxon:Saxon-HE</exclude>
                                         <!-- Release-line maintenance pins holding the version this
                                              line resolved; see their dependencyManagement entries. -->
                                         <exclude>com.fasterxml.woodstox:woodstox-core</exclude>

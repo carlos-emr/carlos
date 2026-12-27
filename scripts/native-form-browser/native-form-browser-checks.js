@@ -4283,6 +4283,19 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
     });
 
+    it('leaves the draft pending and the form unchanged when a question no longer exists', async () => {
+        const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null,
+            set: {guide: 'FAKE kept', gone: 'x'}, rows: {}};
+        const page = await openWalk({draft, answers: {values: {guide: ['VALUE', 'FAKE current']}, rows: {}}});
+        const offer = page.locator('.nf-notice', {hasText: 'unsaved answers from'});
+        await offer.getByRole('button', {name: 'Use them'}).click();
+        await page.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
+        assert.deepEqual(await visible(page), ['walk']);
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE current');
+        assert.equal(await offer.getByRole('button', {name: 'Discard them'}).isVisible(), true);
+        assert.deepEqual(backend.bodies('nativeDraft'), []);
+    });
+
     it('keeps a reverted answer again after a lost draft response', async () => {
         const data = pageData(directory('river-walk'));
         data.behaviour.lifecycle.autosave.seconds = 1;

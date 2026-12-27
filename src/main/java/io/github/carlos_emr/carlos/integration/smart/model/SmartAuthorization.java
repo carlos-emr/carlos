@@ -128,7 +128,7 @@ public class SmartAuthorization extends AbstractModel<Long> implements Serializa
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "lastUpdateUser", length = 16)
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)

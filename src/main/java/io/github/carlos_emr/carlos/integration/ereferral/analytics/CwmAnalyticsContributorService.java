@@ -27,7 +27,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -69,13 +69,13 @@ public class CwmAnalyticsContributorService {
             "responsejson", "narrativehtml", "demographicno");
 
     private final SmartFeatureAvailability availability;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final Clock clock;
     private volatile Consumer<String> eventSink = payload -> LOG.info("CWM redacted event emitted: {}", payload);
 
     public CwmAnalyticsContributorService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             Clock clock) {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
