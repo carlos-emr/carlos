@@ -3,29 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/GenericStore.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 83,
     "lines": 90.78947368421052,
     "instructions": 88.50574712643679,
     "branches": 75.0,
-    "missedLines": [
-      62,
-      64,
-      65,
-      80,
-      81,
-      127,
-      128
-    ],
-    "missedBranchLines": [
-      61,
-      108,
-      152,
-      158,
-      159,
-      167,
-      182
-    ],
-    "executableLines": 76,
-    "sourceBlob": "1166e0a3468ba06bb3b73284bf98c3d360847e8d"
+    "sourceBlob": "ad83382913e59d3d46f1b6695897f868102b9ac1"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
 }

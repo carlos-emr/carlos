@@ -45,8 +45,6 @@ import java.nio.file.Path;
 import jakarta.xml.soap.SOAPFault;
 import jakarta.xml.ws.soap.SOAPFaultException;
 
-import org.apache.cxf.endpoint.Client;
-import org.apache.cxf.frontend.ClientProxy;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
@@ -111,8 +109,7 @@ public class OnlineHCValidator implements HCValidator {
     @Override
     public HcvResults validate(Requests requests, String local) throws Faultexception {
         HCValidation validation = builder.build(HCValidation.class);
-        Client client = ClientProxy.getClient(validation);
-        try {
+        try (var ignored = (java.io.Closeable) validation) {
             return validation.validate(requests, local);
         } catch (SOAPFaultException sfx) {
             SOAPFault soapFault = sfx.getFault();
@@ -120,8 +117,8 @@ public class OnlineHCValidator implements HCValidator {
             ebsFault.setCode(soapFault.getFaultCode());
             ebsFault.setMessage(soapFault.getFaultString());
             throw new Faultexception("", ebsFault);
-        } finally {
-            client.destroy();
+        } catch (java.io.IOException failure) {
+            throw new jakarta.xml.ws.WebServiceException("Unable to close HCV client", failure);
         }
     }
 

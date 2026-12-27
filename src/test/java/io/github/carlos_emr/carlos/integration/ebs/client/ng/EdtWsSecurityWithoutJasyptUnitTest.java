@@ -23,26 +23,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.atomic.AtomicReference;
 
 import javax.crypto.KeyGenerator;
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import jakarta.jws.WebMethod;
-import jakarta.jws.WebService;
-import jakarta.xml.soap.SOAPMessage;
-import jakarta.xml.ws.BindingProvider;
+import ca.ontario.health.hcv.HCValidation;
 import jakarta.xml.ws.WebServiceException;
-import org.apache.cxf.frontend.ClientProxy;
-import org.apache.cxf.binding.soap.Soap11;
-import org.apache.cxf.binding.soap.SoapFault;
-import org.apache.cxf.binding.soap.SoapMessage;
-import org.apache.cxf.binding.soap.interceptor.AbstractSoapInterceptor;
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.ws.security.SecurityConstants;
-import org.apache.cxf.ws.security.wss4j.WSS4JInInterceptor;
-import org.apache.cxf.ws.security.wss4j.WSS4JOutInterceptor;
 import org.apache.wss4j.common.crypto.Crypto;
 import org.apache.wss4j.common.crypto.Merlin;
 import org.apache.wss4j.common.ext.WSSecurityException;
@@ -50,7 +36,6 @@ import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.engine.WSSConfig;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
 import org.apache.wss4j.dom.handler.RequestData;
-import org.apache.wss4j.dom.handler.WSHandlerConstants;
 import org.apache.wss4j.dom.message.WSSecEncrypt;
 import org.apache.wss4j.dom.message.WSSecHeader;
 import org.apache.wss4j.dom.message.WSSecSignature;
@@ -65,8 +50,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.w3c.dom.Document;
 
 /** Exercises the EBS Crypto-loading paths, including the legacy property prefix. */
 @Tag("unit")
@@ -116,10 +99,10 @@ class EdtWsSecurityWithoutJasyptUnitTest {
             Merlin.OLD_PREFIX + ",JKS", Merlin.PREFIX + ",JKS"})
     void shouldSignAndDecrypt_withProductionCryptoConfiguration(String prefix, String storeType) throws Exception {
         EdtClientBuilder builder = builder(prefix, PASSWORD, storeType);
-        var outbound = builder.newWSSOutInterceptor();
-        Crypto signing = outbound.loadSignatureCrypto(request(builder));
-        var inbound = new CryptoLoadingInInterceptor(builder.newWSSInInterceptorConfiguration());
-        Crypto decrypting = inbound.loadDecryptionCrypto(request(builder));
+        var crypto = builder.crypto();
+        Crypto signing = crypto.get();
+        Crypto decrypting = crypto.get();
+        assertThat(decrypting).isSameAs(signing);
 
         var factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
@@ -154,50 +137,6 @@ class EdtWsSecurityWithoutJasyptUnitTest {
                 .isEqualTo("ok");
     }
 
-    @Test
-    void shouldConfigureContextEncryptor_whenBuildingEbsProxy() throws Exception {
-        EdtClientBuilder builder = proxyBuilder();
-        SyntheticService proxy = builder.build(SyntheticService.class);
-        try {
-            assertThat(((BindingProvider) proxy).getRequestContext())
-                    .containsEntry(SecurityConstants.PASSWORD_ENCRYPTOR_INSTANCE,
-                            PlaintextCryptoPasswordEncryptor.INSTANCE);
-        } finally {
-            ClientProxy.getClient(proxy).destroy();
-        }
-    }
-
-    @Test
-    void shouldSignMessage_whenUsingConfiguredEbsProxy() throws Exception {
-        SyntheticService proxy = proxyBuilder().build(SyntheticService.class);
-        var client = ClientProxy.getClient(proxy);
-        var captured = new AtomicReference<Document>();
-        client.getEndpoint().getOutInterceptors().add(new AbstractSoapInterceptor(Phase.POST_PROTOCOL) {
-            {
-                // WSS4J performs signing in its internal POST_PROTOCOL interceptor.
-                getAfter().add(WSS4JOutInterceptor.class.getName() + "$WSS4JOutInterceptorInternal");
-            }
-
-            @Override
-            public void handleMessage(SoapMessage message) {
-                SOAPMessage soap = message.getContent(SOAPMessage.class);
-                if (soap != null) {
-                    captured.set(soap.getSOAPPart());
-                }
-                throw new Fault(new IOException("Synthetic stop after WS-Security signing"));
-            }
-        });
-        try {
-            assertThatThrownBy(() -> proxy.echo("synthetic request"))
-                    .hasStackTraceContaining("Synthetic stop after WS-Security signing");
-            assertThat(captured.get()).isNotNull();
-            assertThat(captured.get().getElementsByTagNameNS(WSConstants.SIG_NS, WSConstants.SIG_LN)
-                    .getLength()).isEqualTo(1);
-        } finally {
-            client.destroy();
-        }
-    }
-
     @ParameterizedTest
     @CsvSource({Merlin.PREFIX + "," + Merlin.KEYSTORE_PASSWORD,
             Merlin.OLD_PREFIX + "," + Merlin.KEYSTORE_PASSWORD,
@@ -206,99 +145,69 @@ class EdtWsSecurityWithoutJasyptUnitTest {
     void shouldExplainEncryptedPassword_onFirstOutboundProxyCall(String prefix, String passwordProperty)
             throws Exception {
         String ciphertext = "synthetic-secret-ciphertext";
-        EdtClientBuilder builder = proxyBuilder(prefix);
-        Path propertiesFile = signaturePropertiesPath(builder);
+        Path propertiesFile = signaturePropertiesPath(prefix, PASSWORD, DEFAULT_STORE_TYPE);
+        EdtClientBuilder builder = builder(propertiesFile);
         builder.setClientKeystoreFilename(propertiesFile.toUri().toString());
-        SyntheticService proxy = builder.build(SyntheticService.class);
-        try {
+        HCValidation proxy = builder.build(HCValidation.class);
+        try (var ignored = (java.io.Closeable) proxy) {
             // The deployed client reads the updated properties at the first signing operation.
             updateCryptoProperty(propertiesFile, prefix + passwordProperty, "ENC(" + ciphertext + ")");
-            Throwable failure = catchThrowable(() -> proxy.echo("synthetic request"));
+            Throwable failure = catchThrowable(() -> proxy.validate(EbsFixtureContracts.request(), "en"));
             assertThat(failure).isInstanceOf(WebServiceException.class)
                     .hasMessageContaining("ENC(...) WS-Security Crypto passwords are not supported")
                     .hasMessageContaining("docs/migration/ebs-without-jasypt.md");
             assertThat(org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace(failure))
                     .doesNotContain(ciphertext);
-        } finally {
-            ClientProxy.getClient(proxy).destroy();
         }
     }
 
     @Test
     void shouldDeferSignatureProperties_untilFirstUse() throws Exception {
-        EdtClientBuilder builder = builder(Merlin.PREFIX, PASSWORD);
-        Path existingFile = signaturePropertiesPath(builder);
-        // A bare path with a space exercises the WSS4J lookup fallback when CXF cannot parse a URI.
+        Path existingFile = signaturePropertiesPath(Merlin.PREFIX, PASSWORD, DEFAULT_STORE_TYPE);
+        EdtClientBuilder builder = builder(existingFile);
+        // Keep supporting bare paths containing spaces.
         Path provisionedLater = directory.resolve("provisioned later.properties");
         builder.setClientKeystoreFilename(provisionedLater.toString());
 
         // Building the client must not require the signature file to exist yet.
-        var outbound = builder.newWSSOutInterceptor();
+        var outbound = builder.crypto();
         Files.copy(existingFile, provisionedLater);
 
-        Crypto crypto = outbound.loadSignatureCrypto(request(builder));
+        Crypto crypto = outbound.get();
         assertThat(crypto.getPrivateKey(ALIAS, PASSWORD)).isNotNull();
     }
 
     @Test
     void shouldReadSignatureProperties_atFirstUseRatherThanClientCreation() throws Exception {
-        EdtClientBuilder builder = builder(Merlin.PREFIX, "incorrect-initial-password");
-        var outbound = builder.newWSSOutInterceptor();
-        updateCryptoProperty(signaturePropertiesPath(builder), Merlin.PREFIX + Merlin.KEYSTORE_PASSWORD, PASSWORD);
+        var file = signaturePropertiesPath(Merlin.PREFIX, "incorrect-initial-password", DEFAULT_STORE_TYPE);
+        var outbound = builder(file).crypto();
+        updateCryptoProperty(file, Merlin.PREFIX + Merlin.KEYSTORE_PASSWORD, PASSWORD);
 
-        Crypto crypto = outbound.loadSignatureCrypto(request(builder));
+        Crypto crypto = outbound.get();
         assertThat(crypto.getPrivateKey(ALIAS, PASSWORD)).isNotNull();
     }
 
     @Test
     void shouldKeepKeystoreFailure_whenPlaintextPasswordIsWrong() throws Exception {
-        EdtClientBuilder builder = builder(Merlin.PREFIX, "incorrect-synthetic-password");
-        Throwable failure = catchThrowable(() -> builder.newWSSOutInterceptor().loadSignatureCrypto(request(builder)));
-        assertThat(failure).isInstanceOf(WSSecurityException.class)
+        EdtClientBuilder builder = builder(Merlin.PREFIX, "incorrect-synthetic-password", DEFAULT_STORE_TYPE);
+        Throwable failure = catchThrowable(() -> builder.crypto().get());
+        assertThat(failure).isInstanceOf(WebServiceException.class).hasCauseInstanceOf(WSSecurityException.class)
                 .hasStackTraceContaining("java.io.IOException");
         assertThat(failure.getMessage()).doesNotContain("ENC(...)");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRejectEncryptedProperties_withoutExposingCiphertext(boolean inbound) throws Exception {
+    @Test
+    void shouldRejectEncryptedProperties_withoutExposingCiphertext() throws Exception {
         String ciphertext = "synthetic-secret-ciphertext";
-        EdtClientBuilder builder = builder(Merlin.PREFIX, "ENC(" + ciphertext + ")");
-        Throwable failure = catchThrowable(() -> {
-            if (inbound) {
-                new CryptoLoadingInInterceptor(builder.newWSSInInterceptorConfiguration())
-                        .loadDecryptionCrypto(request(builder));
-            } else {
-                builder.newWSSOutInterceptor().loadSignatureCrypto(request(builder));
-            }
-        });
-        assertThat(failure).isInstanceOf(inbound ? WSSecurityException.class : SoapFault.class);
+        EdtClientBuilder builder = builder(Merlin.PREFIX, "ENC(" + ciphertext + ")", DEFAULT_STORE_TYPE);
+        Throwable failure = catchThrowable(() -> builder.crypto().get());
+        assertThat(failure).isInstanceOf(WebServiceException.class);
         assertThat(org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace(failure))
                 .doesNotContain(ciphertext);
         assertThat(failure).hasRootCauseInstanceOf(UnsupportedOperationException.class)
                 .hasStackTraceContaining("deployment-managed Crypto properties")
                 .hasStackTraceContaining("ebs-without-jasypt.md")
                 .hasStackTraceContaining("ENC(...)");
-    }
-
-    private static EdtClientBuilder builder(String prefix, String storePassword) throws Exception {
-        return builder(prefix, storePassword, DEFAULT_STORE_TYPE);
-    }
-
-    private static EdtClientBuilder proxyBuilder() throws Exception {
-        return proxyBuilder(Merlin.PREFIX);
-    }
-
-    private static EdtClientBuilder proxyBuilder(String prefix) throws Exception {
-        EdtClientBuilder builder = builder(prefix, PASSWORD);
-        builder.getConfig().setServiceUrl("http://localhost:1/synthetic-ebs");
-        builder.getConfig().setConformanceKey("synthetic-conformance");
-        builder.getConfig().setServiceId("synthetic-service");
-        return builder;
-    }
-
-    private static Path signaturePropertiesPath(EdtClientBuilder builder) {
-        return Path.of((String) builder.newWSSOutInterceptorConfiguration().get(WSHandlerConstants.SIG_PROP_FILE));
     }
 
     private static void updateCryptoProperty(Path file, String key, String value) throws IOException {
@@ -313,6 +222,10 @@ class EdtWsSecurityWithoutJasyptUnitTest {
     }
 
     private static EdtClientBuilder builder(String prefix, String storePassword, String storeType) throws Exception {
+        return builder(signaturePropertiesPath(prefix, storePassword, storeType));
+    }
+
+    private static Path signaturePropertiesPath(String prefix, String storePassword, String storeType) throws Exception {
         Path keystore = KEYSTORES.get(storeType);
         Properties properties = new Properties();
         properties.setProperty(prefix + Merlin.KEYSTORE_TYPE, storeType);
@@ -325,7 +238,14 @@ class EdtWsSecurityWithoutJasyptUnitTest {
         try (OutputStream out = Files.newOutputStream(configFile)) {
             properties.store(out, "Synthetic fixture only");
         }
+        return configFile;
+    }
+
+    private static EdtClientBuilder builder(Path configFile) {
         var config = new EdtClientBuilderConfig();
+        config.setServiceUrl("https://localhost:1/synthetic-ebs");
+        config.setConformanceKey("synthetic-conformance");
+        config.setServiceId("TEST0001");
         config.setKeystoreUser(ALIAS);
         config.setKeystorePassword(PASSWORD);
         config.setUserNameTokenUser("synthetic-user");
@@ -337,25 +257,9 @@ class EdtWsSecurityWithoutJasyptUnitTest {
 
     private static RequestData request(EdtClientBuilder builder) {
         var request = new RequestData();
-        request.setMsgContext(new SoapMessage(Soap11.getInstance()));
-        request.setCallbackHandler(builder.newCallback());
+        var config = builder.getConfig();
+        request.setCallbackHandler(new ClientPasswordCallback(config.getUserNameTokenUser(),
+                config.getUserNameTokenPassword(), config.getKeystoreUser(), config.getKeystorePassword()));
         return request;
-    }
-
-    private static class CryptoLoadingInInterceptor extends WSS4JInInterceptor {
-        CryptoLoadingInInterceptor(Map<String, Object> properties) {
-            super(properties);
-        }
-
-        @Override
-        public Crypto loadDecryptionCrypto(RequestData request) throws WSSecurityException {
-            return super.loadDecryptionCrypto(request);
-        }
-    }
-
-    @WebService(targetNamespace = "urn:synthetic-ebs")
-    public interface SyntheticService {
-        @WebMethod
-        String echo(String value);
     }
 }

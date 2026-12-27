@@ -2,7 +2,7 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Temporarily install fault routes on a disposable packaged app, then restore it.
 
-The application classes, real filter mappings, CXF/Struts configuration and nginx
+The application classes, real filter mappings, Metro, Jersey and Struts configuration and nginx
 remain installed. Only the test servlet and its exact mappings are added. No
 fault route or test class enters a distributable WAR or Debian package.
 """

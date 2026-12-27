@@ -24,13 +24,6 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.CarlosProperties;
-import org.apache.cxf.endpoint.Endpoint;
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.ExchangeImpl;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.service.model.EndpointInfo;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,7 +39,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-/** Disabled endpoint list matching, CXF EndpointInfo resolution, and trailing-segment resistance. */
+/** Disabled endpoint list matching, container servlet path resolution, and trailing-segment resistance. */
 @Tag("unit")
 @Tag("security")
 @DisplayName("SoapEndpointSwitchInInterceptor")
@@ -72,54 +65,30 @@ class SoapEndpointSwitchInInterceptorUnitTest {
         assertThat(SoapEndpointSwitchInInterceptor.isDisabled(disabled, path)).isEqualTo(expected);
     }
 
-    @Test
-    @DisplayName("should match canonical CXF EndpointInfo address even when request URI has trailing path segments")
-    void shouldRejectDisabledEndpoint_whenRequestHasTrailingSegments() {
-        Message message = messageWithEndpointAddress("/LoginService");
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService/extra");
+    @ParameterizedTest
+    @CsvSource({
+        "/carlos/ws/LoginService/extra, /ws, /LoginService/extra",
+        "/carlos/ws/LoginService, /ws/LoginService,",
+        "/carlos/ws/LoginService/, /ws/LoginService/,",
+        "/carlos/ws/ignored, /ws/LoginService,",
+        "/carlos/ws/LoginService/extra/path, /ws, /LoginService/extra/path"
+    })
+    void shouldUseTheContainerPath(String uri, String servletPath, String pathInfo) {
+        var request = new MockHttpServletRequest("POST", uri);
         request.setContextPath("/carlos");
-        request.setServletPath("/ws");
-        request.setPathInfo("/LoginService/extra");
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
-
-        assertThat(SoapEndpointSwitchInInterceptor.resolveServiceName(message)).isEqualTo("LoginService");
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("LoginService", message)).isTrue();
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("BookingService", message)).isFalse();
+        request.setServletPath(servletPath);
+        request.setPathInfo(pathInfo);
+        String path = io.github.carlos_emr.carlos.app.ContainerRequestPath.of(request);
+        assertThat(SoapEndpointSwitchInInterceptor.extractServiceNameFromPath(path)).isEqualTo("LoginService");
+        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("LoginService", path)).isTrue();
+        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("BookingService", path)).isFalse();
     }
 
     @Test
-    @DisplayName("should resolve service name from absolute CXF EndpointInfo URL")
-    void shouldResolveServiceName_fromAbsoluteEndpointUrl() {
-        Message message = messageWithEndpointAddress("https://emr.clinic.example/carlos/ws/LoginService");
-        assertThat(SoapEndpointSwitchInInterceptor.resolveServiceName(message)).isEqualTo("LoginService");
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("LoginService", message)).isTrue();
-    }
-
-    @Test
-    @DisplayName("should fall back to ContainerRequestPath first service segment when EndpointInfo is absent")
-    void shouldFallbackToContainerRequestPath_whenEndpointInfoMissing() {
-        Message message = new MessageImpl();
-        message.setExchange(new ExchangeImpl());
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService/extra/path");
-        request.setContextPath("/carlos");
-        request.setServletPath("/ws");
-        request.setPathInfo("/LoginService/extra/path");
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
-
-        assertThat(SoapEndpointSwitchInInterceptor.resolveServiceName(message)).isEqualTo("LoginService");
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("LoginService", message)).isTrue();
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("DocumentService", message)).isFalse();
-    }
-
-    @Test
-    @DisplayName("should fail closed when disabled endpoints are configured and endpoint cannot be resolved")
     void shouldFailClosed_whenDisabledConfiguredAndServiceUnresolvable() {
-        Message emptyMessage = new MessageImpl();
-        emptyMessage.setExchange(new ExchangeImpl());
-
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("LoginService", emptyMessage)).isTrue();
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("", emptyMessage)).isFalse();
-        assertThat(SoapEndpointSwitchInInterceptor.isDisabled(" , ", emptyMessage)).isFalse();
+        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("LoginService", "/ws/")).isTrue();
+        assertThat(SoapEndpointSwitchInInterceptor.isDisabled("", "")).isFalse();
+        assertThat(SoapEndpointSwitchInInterceptor.isDisabled(" , ", "")).isFalse();
     }
 
     @Test
@@ -130,29 +99,17 @@ class SoapEndpointSwitchInInterceptorUnitTest {
                 .thenReturn("LoginService");
 
         SoapEndpointSwitchInInterceptor interceptor = new SoapEndpointSwitchInInterceptor();
-        Message disabledMessage = messageWithEndpointAddress("/LoginService");
-        Message enabledMessage = messageWithEndpointAddress("/BookingService");
+        var disabledMessage = new MockHttpServletRequest("GET", "/ws/LoginService");
+        var enabledMessage = new MockHttpServletRequest("GET", "/ws/BookingService");
 
         try (MockedStatic<CarlosProperties> propsStatic = mockStatic(CarlosProperties.class)) {
             propsStatic.when(CarlosProperties::getInstance).thenReturn(mockProps);
 
             assertThatThrownBy(() -> interceptor.handleMessage(disabledMessage))
-                    .isInstanceOf(Fault.class)
-                    .satisfies(fault -> assertThat(((Fault) fault).getStatusCode()).isEqualTo(404));
+                    .isInstanceOf(SoapRequestRejection.class)
+                    .satisfies(fault -> assertThat(((SoapRequestRejection) fault).getStatusCode()).isEqualTo(404));
 
             assertThatCode(() -> interceptor.handleMessage(enabledMessage)).doesNotThrowAnyException();
         }
-    }
-
-    private static Message messageWithEndpointAddress(String address) {
-        EndpointInfo info = new EndpointInfo();
-        info.setAddress(address);
-        Endpoint endpoint = mock(Endpoint.class);
-        when(endpoint.getEndpointInfo()).thenReturn(info);
-        ExchangeImpl exchange = new ExchangeImpl();
-        exchange.put(Endpoint.class, endpoint);
-        MessageImpl message = new MessageImpl();
-        message.setExchange(exchange);
-        return message;
     }
 }

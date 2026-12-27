@@ -1,46 +1,28 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import java.util.List;
-import java.util.Map;
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
+
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import jakarta.ws.rs.BadRequestException;
 
 
 /** Selects the JSON date contract before JAXB reads any request body, on the OAuth REST server. */
-public final class JsonDateProfileInInterceptor extends AbstractPhaseInterceptor<Message> {
-    public JsonDateProfileInInterceptor() {
-        super(Phase.RECEIVE);
-    }
-
+public final class JsonDateProfileInInterceptor implements RestRequestFilter {
     @Override
-    public void handleMessage(Message message) {
-        if (org.apache.cxf.message.MessageUtils.isRequestor(message)) return;
-        @SuppressWarnings("unchecked")
-        Map<String, List<String>> headers = (Map<String, List<String>>) message.get(Message.PROTOCOL_HEADERS);
-        String requested = null;
-        if (headers != null) {
-            for (Map.Entry<String, List<String>> header : headers.entrySet()) {
-                if (!io.github.carlos_emr.carlos.utility.AsciiStrings.equalsIgnoreCase(JsonDateProfile.HEADER, header.getKey())) continue;
-                if (requested != null || header.getValue() == null || header.getValue().size() != 1) {
-                    throw invalidProfile();
-                }
-                requested = header.getValue().getFirst();
-                if (requested == null) throw invalidProfile();
-            }
-        }
+    public HttpServletRequest filter(HttpServletRequest request, HttpServletResponse response) {
+        var values = RestRequestContext.headers(request, JsonDateProfile.HEADER);
+        if (values != null && values.size() != 1) throw new BadRequestException();
         try {
-            JsonDateProfile.select(message, requested == null ? JsonDateProfile.DECLARED : JsonDateProfile.parse(requested));
+            var profile = values == null ? JsonDateProfile.DECLARED : JsonDateProfile.parse(values.getFirst());
+            JsonDateProfile.select(request, profile);
+            RestServlet.profileHeader(response, JsonDateProfile.HEADER, profile.wireName());
+            return request;
         } catch (IllegalArgumentException invalid) {
-            throw invalidProfile();
+            throw new BadRequestException();
         }
-    }
-
-    private static Fault invalidProfile() {
-        Fault fault = new Fault(new IllegalArgumentException("Unsupported JSON date compatibility profile"), Fault.FAULT_CODE_CLIENT);
-        fault.setStatusCode(400);
-        return fault;
     }
 }

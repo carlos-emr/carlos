@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 207,
+    "lines": 70.04830917874396,
+    "instructions": 68.87486855941114,
+    "branches": 44.44444444444444,
+    "sourceBlob": "e84bd13afaba5f4e9484f4fa2cfe05ce0b6b8cfd"
+  },
+  "evidenceSha256": "c73ec2f675011b74b81631c8d48ab2a183646f0542a87120f2a39e36d62686ab"
+}
