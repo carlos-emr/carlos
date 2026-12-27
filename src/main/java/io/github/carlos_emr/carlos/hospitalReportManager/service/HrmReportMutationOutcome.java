@@ -35,6 +35,8 @@ import java.util.List;
  * @param clearedCount Integer optional inbox rows cleared (present on {@code signOff} responses)
  * @param mrpRouted    Boolean optional MRP routing indicator (present on {@code assignDemographic})
  * @param providers    List of committed provider assignments (present on demographic link/unlink)
+ * @param unknownRecipients Boolean whether the report still waits for a recipient CARLOS does not know (present
+ *                          when a provider was assigned or removed)
  * @since 2026-12-19
  */
 public record HrmReportMutationOutcome(
@@ -43,7 +45,8 @@ public record HrmReportMutationOutcome(
         String message,
         Integer clearedCount,
         Boolean mrpRouted,
-        List<AssignedProviderSummary> providers) {
+        List<AssignedProviderSummary> providers,
+        Boolean unknownRecipients) {
 
     /**
      * Immutable JSON element for {@code providers} array on demographic link/unlink replies.
@@ -61,34 +64,35 @@ public record HrmReportMutationOutcome(
     }
 
     public static HrmReportMutationOutcome ok() {
-        return new HrmReportMutationOutcome(200, true, "Success", null, null, null);
+        return new HrmReportMutationOutcome(200, true, "Success", null, null, null, null);
     }
 
     public static HrmReportMutationOutcome okSignOff(int clearedCount) {
-        return new HrmReportMutationOutcome(200, true, "Success", clearedCount, null, null);
+        return new HrmReportMutationOutcome(200, true, "Success", clearedCount, null, null, null);
     }
 
     public static HrmReportMutationOutcome okDemographicAssigned(
             boolean mrpRouted, List<AssignedProviderSummary> providers) {
         return new HrmReportMutationOutcome(200, true, "Success", null, mrpRouted,
-                providers == null ? List.of() : List.copyOf(providers));
+                providers == null ? List.of() : List.copyOf(providers), null);
     }
 
     public static HrmReportMutationOutcome okDemographicRemoved(List<AssignedProviderSummary> providers) {
         return new HrmReportMutationOutcome(200, true, "Success", null, null,
-                providers == null ? List.of() : List.copyOf(providers));
+                providers == null ? List.of() : List.copyOf(providers), null);
     }
 
-    public static HrmReportMutationOutcome okProvidersUpdated(List<AssignedProviderSummary> providers) {
+    public static HrmReportMutationOutcome okProvidersUpdated(
+            List<AssignedProviderSummary> providers, boolean unknownRecipients) {
         return new HrmReportMutationOutcome(200, true, "Success", null, null,
-                providers == null ? List.of() : List.copyOf(providers));
+                providers == null ? List.of() : List.copyOf(providers), unknownRecipients);
     }
 
     public static HrmReportMutationOutcome fail(int httpStatus, String message) {
-        return new HrmReportMutationOutcome(httpStatus, false, message, null, null, null);
+        return new HrmReportMutationOutcome(httpStatus, false, message, null, null, null, null);
     }
 
     public static HrmReportMutationOutcome failSignOff(int httpStatus, String message) {
-        return new HrmReportMutationOutcome(httpStatus, false, message, 0, null, null);
+        return new HrmReportMutationOutcome(httpStatus, false, message, 0, null, null, null);
     }
 }

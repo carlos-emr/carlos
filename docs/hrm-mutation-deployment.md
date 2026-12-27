@@ -23,12 +23,73 @@ decision is written, and every HRM route asks it before a report row, file or pa
 | `hospitalReportManager/ViewDocList`, `PrintHRMReport`, `HRMDownloadFile` | 403 security page; a print request naming several reports is refused whole |
 | `hospitalReportManager/Modify` | 403 with the endpoint's JSON failure body; nothing is written. This includes `removeDemographic`, which would otherwise unlink the patient and leave the report readable |
 | `hospitalReportManager/hrm` (the report list) and `saveCategory` | The row is left out of the page (the totals still count it); the category is not changed |
-| `HRMUtil.listHRMDocuments` (chart HRM panel, attachment pickers), `getHRMDocumentById`, `renderHRM`, `HRMPDFCreator` | An empty list, or `SecurityException` |
+| `HRMUtil.listHRMDocuments` (attachment pickers), `listHRMDocumentsWithUnreadable` (chart HRM panels, `ViewDocList`), `getHRMDocumentById`, `renderHRM`, `HRMPDFCreator` | An empty list, or `SecurityException` |
 | `HRMResultsData` (the provider inbox feed) | The row is left out. The inbox never required `_hrm` to list a routed report, so here only the lock and `_demographic` read are applied |
 
 A report filed to no patient is governed by the module right alone, as before, so unmatched
 reports can still be opened and matched. Lists evaluate read-only (`listFilter`); opening one
 report uses the ordinary privilege check.
+
+## Independent reports
+
+A hospital may use one report number for two different reports of a patient. "Mark as Independent Report"
+(`makeIndependent`) sets `HRMDocument.independent` and removes the stored link (`parentReport`). The chart,
+the inbox and the version history (`HrmVersionService`) then list the report by itself: its later versions
+are found by the stored link, no longer by the report number. A later message with that number is linked to
+the one report of the same report date. When the date fits neither or both, the message is listed as a report
+of its own, since as a version of the wrong report it would hide that report.
+
+## Versions of a report whose chart staff corrected
+
+A new version from the hospital is filed by the patient details in it (HRM02.05), also when staff took an earlier
+version out of that chart. The earlier version stays where staff put it:
+
+- an original that was removed from the chart is not linked to that patient again. It is linked when the hospital
+  sends a version with the details of a different patient;
+- a version that was moved to another chart is still recognised as the same report when health number, birth date,
+  sex and name of the new version equal those stored with it. The new version is linked to it and also goes to the
+  providers who hold it.
+
+The report page of the new version says that staff removed or moved another version, and offers to file this one in
+the same chart. The other patient is named only to users who may open that chart. The link rows hold just the present
+chart, so the first rule and the notice read the audit rows below (`HRMDocumentToDemographicDao.wasTakenOutOfChart`):
+keep the `unlink` and `reassign patient` rows of content `hrm` when audit rows are archived.
+
+## Recipients CARLOS does not know
+
+HRM sends one copy of a report for each recipient, and CARLOS stores the report once. When a recipient cannot be
+matched to a provider, `HRMDocument.unmatchedProviders` keeps the identifier and name (`HrmUnmatchedProviders`)
+and the report gets an unclaimed route (`-1`), also when another recipient already has it. The route stays, whichever
+copy came first and whoever else gets the report, until one of these settles it:
+
+- staff assign the report to a provider, on the report page or with Forward in the inbox. Two cases do not settle it,
+  because nothing shows that the assignment was meant for that recipient: users who pass on a report of their own
+  inbox, and a report with several unknown recipients;
+- a provider signs off a report that no other provider holds;
+- the same copy arrives again after the provider's college number was entered in CARLOS;
+- staff select "No other provider needs it" on the report page (`dismissUnknownRecipients`), which the server refuses
+  while no provider holds the report.
+
+Reports of OSCAR 19 can keep a name without an unclaimed route. Those were assigned there and are not listed again.
+
+## Reports without a full date
+
+HRM promises a full event date and time, but its schema also accepts a year, a year and month, or nothing.
+`HRMDocument.reportDate` always holds a full date, because the lists sort by it and the inbox searches by it: the first
+day of the year or month, or a time of receipt when the hospital gave no date. Never show that column to a reader.
+`HrmReportDate` reads the report's own file and answers with the full date, the year or month alone, or
+"Unknown date". Without a readable file, only a stored date equal to `timeReceived` can be recognized as unknown.
+
+## Audit
+
+Every change through `Modify`, and the inbox's File and Forward of a hospital report, writes its rows
+to the `log` table in the transaction of the change (`HrmReportAudit`, content `hrm`, the report number
+as content ID). The row names the user, the patient and the value that was replaced: the earlier chart
+(`reassign patient`, `match patient`, `unlink`), the providers and sign-off times before and after, the
+earlier description or category. Moving or removing a report also withdraws the routes that the main
+provider of the earlier patient was given automatically, with their sign-off; the chart rows then name the
+providers before and after too. When the row cannot be written, the change is rolled back and `Modify`
+answers 500. `PrintHRMReport` writes a `print` row for each report before it sends the PDF.
 
 ## Upgrade and rollback
 
@@ -52,6 +113,7 @@ state; blindly retrying could add a duplicate comment.
 
 - `HRMModifyTransactionIntegrationTest` checks committed duplicate routing transitions, rollback
   after flushed database writes, subclass selection and patient-link replacement.
+- `HrmReportAuditIntegrationTest` checks the audit row of each change against a database.
 - `HRMReportAccessUnitTest` and the per-route tests beside it (`HRMDisplayReport2ActionUnitTest`,
   `ViewHRMDocList2ActionUnitTest`, `HRMDownloadFile2ActionPatientAccessUnitTest`,
   `PrintHRMReport2ActionUnitTest`, `HRM2ActionUnitTest`, `HRMModifyDocument2ActionUnitTest`,
