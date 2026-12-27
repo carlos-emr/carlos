@@ -76,6 +76,7 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.DomainResource;
 import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
@@ -437,9 +438,7 @@ public class EReferralDirectMessagingService {
                 (caller.providerNo() == null || caller.providerNo().isBlank()) ? "system" : caller.providerNo().trim(),
                 MAX_ACTOR_LEN);
 
-        if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
-            validateServiceRequestFocus(bundle, header);
-        }
+        validateMessageFocus(bundle, header, eventCode.getBundleFamily());
         DispatchOutcome outcome = switch (eventCode) {
             case ADD_SERVICE_REQUEST -> handleAddServiceRequest(
                     bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, eventCode, corr, now);
@@ -508,7 +507,7 @@ public class EReferralDirectMessagingService {
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         String workflowKind = detectWorkflowKind(sr);
         Integer targetDemo = resolveAndAuthorizeAddPatient(patient, caller, eventCode, corr);
-        verifyQuestionnaireSubjects(bundle, patient, targetDemo);
+        verifyRelatedSubjects(bundle, patient, targetDemo);
 
         Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestId(srId);
         if (existingOpt.isPresent()) {
@@ -594,7 +593,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot update a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot update a terminal ServiceRequest");
-        verifyReferralPatient(bundle, sr, entity.getDemographicNo());
+        verifyReferralPatient(bundle, entity.getDemographicNo());
 
         // Apply authoritative Source updates without clobbering RMS Target taskStatus history.
         entity.setPayloadJson(rawJson);
@@ -642,7 +641,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot apply data correction to a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot apply data correction to a terminal ServiceRequest");
-        verifyReferralPatient(bundle, sr, entity.getDemographicNo());
+        verifyReferralPatient(bundle, entity.getDemographicNo());
 
         // Record pending data-correction payload & review flag without auto-overwriting patient chart demographics.
         entity.setPayloadJson(rawJson);
@@ -675,7 +674,7 @@ public class EReferralDirectMessagingService {
             CallerAuthorization caller,
             EReferralEventCode eventCode,
             String correlationId) {
-        String srId = resolveTargetServiceRequestId(bundle, header);
+        String srId = resolveTargetServiceRequestId(bundle, header, List.of());
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, ERR_MISSING_SR,
@@ -693,10 +692,7 @@ public class EReferralDirectMessagingService {
                 .orElse(EReferralRequest.WORKFLOW_EREFERRAL);
 
         if (before.isPresent()) {
-            // Focus-only revocations can still carry a Patient entry.
-            ServiceRequest request = bundle.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
-                    .filter(ServiceRequest.class::isInstance).map(ServiceRequest.class::cast).findFirst().orElse(null);
-            verifyReferralPatient(bundle, request, demographicNo);
+            verifyReferralPatient(bundle, demographicNo);
         }
         revocationService.revokeAndErasePhi(srId, actor, caller.clientId(), correlationId);
 
@@ -737,7 +733,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot route a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot route a terminal ServiceRequest");
-        verifyReferralPatient(bundle, sr, entity.getDemographicNo());
+        verifyReferralPatient(bundle, entity.getDemographicNo());
 
         entity.setCentralIntakeRoutingId(truncate(routingSrId, MAX_ID_LEN));
         if (sr.hasStatus()) {
@@ -777,10 +773,7 @@ public class EReferralDirectMessagingService {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_TASK_STATUS", "Task.status is required");
         }
-        String srId = extractServiceRequestRefId(task.getFocus());
-        if (srId == null || srId.isBlank()) {
-            srId = resolveTargetServiceRequestId(bundle, header);
-        }
+        String srId = resolveTargetServiceRequestId(bundle, header, List.of(task.getFocus()));
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS", "Task.focus must reference a ServiceRequest");
@@ -792,6 +785,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot update Task for a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot update Task for a terminal ServiceRequest");
+        verifyReferralPatient(bundle, entity.getDemographicNo());
 
         entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
         if (task.hasCode() && task.getCode().hasCoding()) {
@@ -838,16 +832,7 @@ public class EReferralDirectMessagingService {
             String corr,
             LocalDateTime now) {
         Appointment appt = requireFirstResource(bundle, Appointment.class, "MISSING_APPOINTMENT");
-        String srId = null;
-        for (Reference ref : appt.getBasedOn()) {
-            srId = extractServiceRequestRefId(ref);
-            if (srId != null) {
-                break;
-            }
-        }
-        if (srId == null || srId.isBlank()) {
-            srId = resolveTargetServiceRequestId(bundle, header);
-        }
+        String srId = resolveTargetServiceRequestId(bundle, header, appt.getBasedOn());
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_BASED_ON",
@@ -860,6 +845,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot attach Appointment to a terminal ServiceRequest");
+        verifyReferralPatient(bundle, entity.getDemographicNo());
 
         // Preserve ServiceRequest.status (e.g. "active") rather than overwriting it with Appointment.status.
         entity.setLastUpdateUser(actor);
@@ -904,16 +890,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         Communication comm = requireFirstResource(bundle, Communication.class, "MISSING_COMMUNICATION");
         String commId = requireBoundedResourceId(comm, "MISSING_COMMUNICATION_ID");
-        String srId = null;
-        for (Reference ref : comm.getBasedOn()) {
-            srId = extractServiceRequestRefId(ref);
-            if (srId != null) {
-                break;
-            }
-        }
-        if (srId == null || srId.isBlank()) {
-            srId = resolveTargetServiceRequestId(bundle, header);
-        }
+        String srId = resolveTargetServiceRequestId(bundle, header, comm.getBasedOn());
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_COMMUNICATION_BASED_ON",
@@ -925,6 +902,7 @@ public class EReferralDirectMessagingService {
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot attach Communication to revoked ServiceRequest");
+        verifyReferralPatient(bundle, entity.getDemographicNo());
 
         StringBuilder msgText = new StringBuilder();
         for (Communication.CommunicationPayloadComponent part : comm.getPayload()) {
@@ -1159,31 +1137,54 @@ public class EReferralDirectMessagingService {
         }
     }
 
-    private static void validateServiceRequestFocus(Bundle bundle, MessageHeader header) {
-        Bundle.BundleEntryComponent request = null;
+    private static void validateMessageFocus(
+            Bundle bundle, MessageHeader header, EReferralEventCode.BundleFamily family) {
+        Class<? extends Resource> type = switch (family) {
+            case SERVICE_REQUEST -> ServiceRequest.class;
+            case TASK -> Task.class;
+            case APPOINTMENT -> Appointment.class;
+            case COMMUNICATION -> Communication.class;
+        };
+        Bundle.BundleEntryComponent target = null;
+        int requests = 0;
         for (var entry : bundle.getEntry()) {
-            if (entry.getResource() instanceof ServiceRequest) {
-                if (request != null) {
-                    throw new EReferralMessageValidationException(422, "invariant", "AMBIGUOUS_SERVICE_REQUEST",
-                            "Only one ServiceRequest can be processed per message");
+            if (entry.getResource() instanceof ServiceRequest && ++requests > 1) {
+                throw ambiguousServiceRequest();
+            }
+            if (type.isInstance(entry.getResource())) {
+                if (target != null) {
+                    throw new EReferralMessageValidationException(422, "invariant", "AMBIGUOUS_MESSAGE_FOCUS",
+                            "Only one primary resource can be processed per message");
                 }
-                request = entry;
+                target = entry;
             }
         }
-        // A revocation can carry just a focus reference.
         if (header.getFocus().size() > 1) {
-            throw new EReferralMessageValidationException(422, "invariant", "AMBIGUOUS_SERVICE_REQUEST",
-                    "Multiple referral targets are not supported");
+            throw ambiguousServiceRequest();
         }
-        if (request != null && header.hasFocus() && header.getFocusFirstRep().hasReference()) {
-            String focus = header.getFocusFirstRep().getReference().trim();
-            IdType reference = new IdType(focus);
-            if (!focus.equals(request.getFullUrl()) && !("ServiceRequest".equals(reference.getResourceType())
-                    && Objects.equals(reference.getIdPart(), extractResourceId(request.getResource())))) {
-                throw new EReferralMessageValidationException(422, "invariant", "SERVICE_REQUEST_FOCUS_MISMATCH",
-                        "Message focus does not match the ServiceRequest");
-            }
+        if (target == null || !header.hasFocus() || !header.getFocusFirstRep().hasReference()) {
+            return; // A revocation can carry just a focus reference.
         }
+        String focus = header.getFocusFirstRep().getReference().trim();
+        IdType reference = new IdType(focus);
+        if (focus.equals(target.getFullUrl()) || (type.getSimpleName().equals(reference.getResourceType())
+                && Objects.equals(reference.getIdPart(), extractResourceId(target.getResource())))) {
+            return;
+        }
+        if (type == ServiceRequest.class) {
+            throw new EReferralMessageValidationException(422, "invariant", "SERVICE_REQUEST_FOCUS_MISMATCH",
+                    "Message focus does not match the ServiceRequest");
+        }
+        // Older follow-ups focus the parent. resolveTargetServiceRequestId checks it against basedOn / Task.focus.
+        if (!"ServiceRequest".equals(reference.getResourceType())) {
+            throw new EReferralMessageValidationException(422, "invariant", "MESSAGE_FOCUS_MISMATCH",
+                    "Message focus does not match the primary resource");
+        }
+    }
+
+    private static EReferralMessageValidationException ambiguousServiceRequest() {
+        return new EReferralMessageValidationException(422, "invariant", "AMBIGUOUS_SERVICE_REQUEST",
+                "Only one referral target can be processed per message");
     }
 
     private record ReferralPatient(Integer demographicNo, String hcn, String id, String fullUrl) {
@@ -1195,7 +1196,7 @@ public class EReferralDirectMessagingService {
 
     private static EReferralMessageValidationException subjectMismatch() {
         return new EReferralMessageValidationException(
-                422, "invariant", "PATIENT_SUBJECT_MISMATCH", "ServiceRequest.subject does not match the referral patient");
+                422, "invariant", "PATIENT_SUBJECT_MISMATCH", "Subject does not match the referral patient");
     }
 
     // We persist the entire message on one chart. Never pick a patient by entry order.
@@ -1232,12 +1233,14 @@ public class EReferralDirectMessagingService {
         return new ReferralPatient(demographicNo, hcn, id, fullUrl);
     }
 
-    private void verifyReferralPatient(Bundle bundle, ServiceRequest sr, Integer expectedDemographicNo) {
+    private void verifyReferralPatient(Bundle bundle, Integer expectedDemographicNo) {
+        ServiceRequest sr = bundle.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                .filter(ServiceRequest.class::isInstance).map(ServiceRequest.class::cast).findFirst().orElse(null);
         ReferralPatient patient = resolveReferralPatient(bundle, sr, false);
         if (patient.demographicNo() != null && !patient.demographicNo().equals(expectedDemographicNo)) {
             throw subjectMismatch();
         }
-        verifyQuestionnaireSubjects(bundle, patient, expectedDemographicNo);
+        verifyRelatedSubjects(bundle, patient, expectedDemographicNo);
         if (patient.hcn() != null && expectedDemographicNo != null && expectedDemographicNo > 0) {
             verifyExplicitDemographicMatchesHcn(expectedDemographicNo, patient.hcn());
         }
@@ -1275,34 +1278,58 @@ public class EReferralDirectMessagingService {
         return hcn;
     }
 
-    // Rebinding a response for storage must never silently move answers between charts.
-    private void verifyQuestionnaireSubjects(Bundle bundle, ReferralPatient patient, Integer target) {
+    // Resolve patient references before storing a message, changing status or rebinding a questionnaire.
+    private void verifyRelatedSubjects(Bundle bundle, ReferralPatient patient, Integer target) {
         for (var entry : bundle.getEntry()) {
-            if (!(entry.getResource() instanceof QuestionnaireResponse qr) || !qr.hasSubject()) {
-                continue;
-            }
-            Reference subject = qr.getSubject();
-            String hcn = reconcileSubjectHcn(subject, patient.hcn());
-            if (patient.hcn() == null && hcn != null && target != null) {
-                verifyExplicitDemographicMatchesHcn(target, hcn);
-            }
-            if (subject.hasReference() && subject.getReference().startsWith("#")) {
-                // A contained subject is stripped before storage. Check its identity first.
-                Patient contained = qr.getContained().stream()
-                        .filter(Patient.class::isInstance).map(Patient.class::cast)
-                        .filter(p -> subject.getReference().equals("#" + extractResourceId(p)))
-                        .findFirst().orElseThrow(EReferralDirectMessagingService::subjectMismatch);
-                // The contained id (e.g. #1) is local to the questionnaire, never a chart number.
-                String containedHcn = extractOntarioHcn(contained);
-                if (containedHcn == null || (hcn != null && !containedHcn.equals(hcn))) {
-                    throw subjectMismatch();
+            Resource resource = entry.getResource();
+            if (resource instanceof QuestionnaireResponse qr && qr.hasSubject()) {
+                verifyPatientSubject(qr, qr.getSubject(), patient, target);
+            } else if (resource instanceof Communication comm && comm.hasSubject()) {
+                verifyPatientSubject(comm, comm.getSubject(), patient, target);
+            } else if (resource instanceof Task task && task.hasFor()) {
+                verifyPatientSubject(task, task.getFor(), patient, target);
+            } else if (resource instanceof Appointment appointment) {
+                for (var participant : appointment.getParticipant()) {
+                    if (participant.hasActor() && isPatientActor(participant.getActor(), appointment, patient)) {
+                        verifyPatientSubject(appointment, participant.getActor(), patient, target);
+                    }
                 }
-                if (hcn == null && target != null) {
-                    verifyExplicitDemographicMatchesHcn(target, containedHcn);
-                }
-            } else {
-                reconcilePatientReference(subject, target, patient.id(), patient.fullUrl());
             }
+        }
+    }
+
+    private static boolean isPatientActor(Reference actor, Appointment appointment, ReferralPatient patient) {
+        if ("Patient".equals(actor.getType()) || (actor.hasIdentifier()
+                && EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(actor.getIdentifier().getSystem()))) {
+            return true;
+        }
+        if (!actor.hasReference()) {
+            return false;
+        }
+        String raw = actor.getReference().trim();
+        return raw.equals(patient.fullUrl()) || "Patient".equals(new IdType(raw).getResourceType())
+                || (raw.startsWith("#") && appointment.getContained().stream()
+                        .anyMatch(c -> c instanceof Patient && raw.equals("#" + extractResourceId(c))));
+    }
+
+    private void verifyPatientSubject(DomainResource owner, Reference subject, ReferralPatient patient, Integer target) {
+        String hcn = reconcileSubjectHcn(subject, patient.hcn());
+        if (subject.hasReference() && subject.getReference().startsWith("#")) {
+            // A contained id (e.g. #1) is local to its owner, never a chart number.
+            Patient contained = owner.getContained().stream()
+                    .filter(Patient.class::isInstance).map(Patient.class::cast)
+                    .filter(p -> subject.getReference().equals("#" + extractResourceId(p)))
+                    .findFirst().orElseThrow(EReferralDirectMessagingService::subjectMismatch);
+            String containedHcn = extractOntarioHcn(contained);
+            if (containedHcn == null || (hcn != null && !containedHcn.equals(hcn))) {
+                throw subjectMismatch();
+            }
+            hcn = containedHcn;
+        } else {
+            reconcilePatientReference(subject, target, patient.id(), patient.fullUrl());
+        }
+        if (patient.hcn() == null && hcn != null && target != null) {
+            verifyExplicitDemographicMatchesHcn(target, hcn);
         }
     }
 
@@ -1479,45 +1506,41 @@ public class EReferralDirectMessagingService {
         return id;
     }
 
-    private static String resolveTargetServiceRequestId(Bundle bundle, MessageHeader header) {
-        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
-            if (entry.getResource() instanceof ServiceRequest sr) {
+    private static String resolveTargetServiceRequestId(
+            Bundle bundle, MessageHeader header, List<Reference> parents) {
+        String target = uniqueServiceRequestId(parents, null);
+        target = uniqueServiceRequestId(header.getFocus(), target);
+        for (var entry : bundle.getEntry()) {
+            if (entry.getResource() instanceof ServiceRequest sr && sr.hasId()) {
                 String id = extractResourceId(sr);
-                if (id != null && !id.isBlank()) {
-                    return id;
+                if (target != null && !target.equals(id)) {
+                    throw ambiguousServiceRequest();
                 }
+                target = id;
             }
         }
-        for (Reference focus : header.getFocus()) {
-            String srId = extractServiceRequestRefId(focus);
-            if (srId != null) {
-                return srId;
-            }
-        }
-        return null;
+        return target;
     }
 
-    private static String extractServiceRequestRefId(Reference ref) {
-        if (ref == null || !ref.hasReference()) {
-            return null;
+    private static String uniqueServiceRequestId(List<Reference> references, String target) {
+        for (Reference ref : references) {
+            if (!ref.hasReference()) {
+                continue;
+            }
+            IdType id = new IdType(ref.getReference().trim());
+            if ("ServiceRequest".equals(id.getResourceType()) && id.hasIdPart()) {
+                if (target != null && !target.equals(id.getIdPart())) {
+                    throw ambiguousServiceRequest();
+                }
+                target = id.getIdPart();
+            }
         }
-        String raw = ref.getReference().trim();
-        String marker = "ServiceRequest/";
-        int idx = raw.indexOf(marker);
-        if (idx >= 0 && raw.length() > idx + marker.length()) {
-            return raw.substring(idx + marker.length());
-        }
-        return null;
+        return target;
     }
 
     private static String extractOriginServiceRequestId(ServiceRequest sr, String fallback) {
-        for (Reference ref : sr.getBasedOn()) {
-            String origin = extractServiceRequestRefId(ref);
-            if (origin != null) {
-                return origin;
-            }
-        }
-        return fallback;
+        String origin = uniqueServiceRequestId(sr.getBasedOn(), null);
+        return origin != null ? origin : fallback;
     }
 
     private static String extractFirstIdentifier(ServiceRequest sr) {

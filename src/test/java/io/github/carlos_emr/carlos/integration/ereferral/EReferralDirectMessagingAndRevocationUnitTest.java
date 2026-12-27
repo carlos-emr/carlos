@@ -71,6 +71,7 @@ import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
@@ -291,7 +292,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         ServiceRequest other = buildFakeServiceRequest("other", "eReferral");
         other.setSubject(new Reference("Patient/2002"));
         bundle.addEntry().setResource(other);
-        ((org.hl7.fhir.r4.model.MessageHeader) bundle.getEntryFirstRep().getResource())
+        ((MessageHeader) bundle.getEntryFirstRep().getResource())
                 .getFocusFirstRep().setReference("ServiceRequest/other");
         assertRejected(bundle, "AMBIGUOUS_SERVICE_REQUEST");
     }
@@ -299,7 +300,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     @Test
     void shouldRejectWrongFocus_whenOnlyOneServiceRequestIsBundled() {
         Bundle bundle = addMessage(buildFakePatient("1001"));
-        ((org.hl7.fhir.r4.model.MessageHeader) bundle.getEntryFirstRep().getResource())
+        ((MessageHeader) bundle.getEntryFirstRep().getResource())
                 .getFocusFirstRep().setReference("ServiceRequest/other");
         assertRejected(bundle, "SERVICE_REQUEST_FOCUS_MISMATCH");
     }
@@ -335,6 +336,73 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                         assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH"));
         assertThat(requestStore.get("fake-sr").isRevoked()).isFalse();
         assertThat(msgLogStore).doesNotContainKey("mh-revoke");
+    }
+
+    private static Bundle childMessage(String kind, String subject) {
+        String source = "https://source.example.test/fhir/r4";
+        String target = "https://emr.example.test/carlos/fhir/r4";
+        Reference patient = new Reference(subject);
+        if ("Task".equals(kind)) {
+            Bundle bundle = EReferralMessageBundleBuilder.buildTaskBundle(
+                    EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-child", null, source, target,
+                    "fake-sr", Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false);
+            ((Task) bundle.getEntry().get(1).getResource()).setFor(patient);
+            return bundle;
+        }
+        if ("Appointment".equals(kind)) {
+            Appointment appt = new Appointment();
+            appt.setStatus(Appointment.AppointmentStatus.BOOKED);
+            appt.addParticipant().setActor(patient).setStatus(Appointment.ParticipationStatus.ACCEPTED);
+            return EReferralMessageBundleBuilder.buildAppointmentBundle("mh-child", source, target, "fake-sr", appt);
+        }
+        Communication comm = new Communication();
+        comm.setStatus(Communication.CommunicationStatus.COMPLETED);
+        comm.addPayload().setContent(new StringType(CANARY_COMM));
+        comm.setSubject(patient);
+        return EReferralMessageBundleBuilder.buildCommunicationBundle(
+                EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER, "mh-child", source, target, "fake-sr", comm, null);
+    }
+
+    private void assertChildRejected(Bundle bundle, String category) {
+        addReferralForPatient("1001");
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(bundle), "fake-client", "999998", 1001, "corr-child"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(422);
+                    assertThat(ex.getErrorCategory()).isEqualTo(category);
+                });
+        verify(requestDao, never()).merge(any());
+        assertThat(commStore).isEmpty();
+        assertThat(msgLogStore).doesNotContainKey("mh-child");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Task", "Appointment", "Communication"})
+    void shouldRefuseFollowUp_forAnotherPatient(String kind) {
+        assertChildRejected(childMessage(kind, "Patient/2002"), "PATIENT_SUBJECT_MISMATCH");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Task", "Appointment", "Communication"})
+    void shouldAcceptFollowUp_forReferralPatient(String kind) {
+        addReferralForPatient("1001");
+        messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(childMessage(kind, "Patient/1001")),
+                "fake-client", "999998", 1001, "corr-child");
+        assertThat(msgLogStore).containsKey("mh-child");
+    }
+
+    @Test
+    void shouldRefuseCommunicationWithTwoDifferentParentRequests() {
+        Bundle bundle = childMessage("Communication", "Patient/1001");
+        ((Communication) bundle.getEntry().get(1).getResource()).addBasedOn(new Reference("ServiceRequest/other"));
+        assertChildRejected(bundle, "AMBIGUOUS_SERVICE_REQUEST");
+    }
+
+    @Test
+    void shouldRefuseTaskWhenHeaderFocusesOnAnotherTask() {
+        Bundle bundle = childMessage("Task", "Patient/1001");
+        ((MessageHeader) bundle.getEntryFirstRep().getResource()).getFocusFirstRep().setReference("Task/another");
+        assertChildRejected(bundle, "MESSAGE_FOCUS_MISMATCH");
     }
 
     @Test
