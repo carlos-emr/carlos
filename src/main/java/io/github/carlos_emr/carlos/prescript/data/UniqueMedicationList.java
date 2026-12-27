@@ -121,6 +121,12 @@ public final class UniqueMedicationList {
         return select(drugs).stream().filter(UniqueMedicationList::isActive).toList();
     }
 
+    /** Text for chart views, including legacy records without written instructions. */
+    public static String displayText(Drug drug) {
+        return StringUtils.defaultString(StringUtils.firstNonBlank(drug.getSpecial(), drug.getCustomName(),
+                drug.getBrandName(), drug.getGenericName(), drug.getRegionalIdentifier(), drug.getAtc()));
+    }
+
     private static boolean hasProductIdentity(Drug drug) {
         return gcn(drug) != null
                 || StringUtils.isNotBlank(drug.getCustomName())

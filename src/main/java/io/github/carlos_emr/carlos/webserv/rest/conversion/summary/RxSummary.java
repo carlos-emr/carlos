@@ -95,9 +95,7 @@ public class RxSummary implements Summary {
                 continue;
             }
 
-            String description = org.apache.commons.lang3.StringUtils.firstNonBlank(drug.getFullOutLine(),
-                    drug.getCustomName(), drug.getBrandName(), drug.getGenericName());
-            String title = description == null ? "" : description.replace(';', ' ');
+            String title = Drug.getFullOutLine(UniqueMedicationList.displayText(drug)).replace(';', ' ');
             String strTitle = StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
 
             SummaryItemTo1 summaryItem = new SummaryItemTo1(drug.getId(), strTitle, "action", "rx");

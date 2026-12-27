@@ -354,9 +354,8 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     static String currentMedicationText(List<Drug> medications) {
         StringBuilder text = new StringBuilder();
         for (Drug medication : UniqueMedicationList.currentForDisplay(medications)) {
-            String prescription = org.apache.commons.lang3.StringUtils.firstNonBlank(medication.getSpecial(),
-                    medication.getCustomName(), medication.getBrandName(), medication.getGenericName());
-            if (prescription != null) {
+            String prescription = UniqueMedicationList.displayText(medication);
+            if (!prescription.isEmpty()) {
                 text.append(WordUtils.capitalizeFully(prescription.replace('\n', ' ').replace('\r', ' '))).append('\n');
             }
         }
