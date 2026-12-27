@@ -1311,6 +1311,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
 
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription staged = bean.getStashItem(bean.getStashSize() - 1);
+        if ("legacy".equals(mode)) assertThat(staged.getSpecial()).isEqualTo("Take 1 daily");
         assertThat(staged.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(staged.getUnitName()).isEqualTo(expectedUnit);
     }

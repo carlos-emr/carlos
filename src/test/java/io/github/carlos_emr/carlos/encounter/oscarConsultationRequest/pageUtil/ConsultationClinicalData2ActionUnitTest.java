@@ -51,7 +51,7 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void keepsAvailableDirectionsAndHonoursExplicitStopsOnMaintenanceDrugs() {
+    void usesTheRenewalFrequencyAndHonoursExplicitStopsOnMaintenanceDrugs() {
         Drug active = medication(1, "Current");
         active.setFreqCode("OD");
         Drug renewal = medication(2, "Current");
@@ -62,14 +62,14 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
         maintenance.setEndDate(Date.valueOf(LocalDate.now().minusDays(1)));
         List<Drug> medications = List.of(active, renewal, maintenance);
         assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
-                .isEqualTo("Maintenance Once Daily\nCurrent Once Daily\n");
+                .isEqualTo("Maintenance Once Daily\nCurrent OD\n");
         maintenance.setPastMed(true);
-        assertThat(ConsultationClinicalData2Action.currentMedicationText(medications)).isEqualTo("Current Once Daily\n");
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(medications)).isEqualTo("Current OD\n");
         maintenance.setPastMed(false);
         for (String status : List.of("Completed", "Suspended")) {
             maintenance.setRxStatus(status);
             assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
-                    .isEqualTo("Current Once Daily\n");
+                    .isEqualTo("Current OD\n");
         }
     }
 

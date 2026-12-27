@@ -56,8 +56,8 @@ import java.util.stream.Collectors;
  * stay apart. Dates, quantity, repeats, duration, dispensing details, prescriber, pharmacy,
  * comments and term flags are prescription history, not regimen, and do not split an entry.
  *
- * <p>Of the rows that make up one entry the newest current, unarchived row with directions is preferred; when
- * directions are absent the newest current row is used. Only inactive groups fall back to history. A newer archived copy therefore does not
+ * <p>Of the rows that make up one entry the newest current, unarchived row is listed; when
+ * none is current and unarchived, the newest row is. A newer archived copy therefore does not
  * hide a sibling the patient is still taking, and a discontinued renewal is not replaced by an
  * expired predecessor. Deleted rows never appear, and rows that do not identify their product
  * are never merged. The full history stays available through
@@ -97,7 +97,7 @@ public final class UniqueMedicationList {
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
             Object key = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
             Drug current = chosen.get(key);
-            if (current == null || prefer(drug, current)) {
+            if (current == null || (!isActive(current) && isActive(drug))) {
                 chosen.put(key, drug);
             }
         }
@@ -107,15 +107,6 @@ public final class UniqueMedicationList {
         return result;
     }
 
-    private static boolean prefer(Drug candidate, Drug newest) {
-        if (!isActive(candidate)) return false;
-        if (!isActive(newest)) return true;
-        // Do not change profile visibility to recover directions from an earlier active copy.
-        return StringUtils.isBlank(newest.getSpecial()) && StringUtils.isNotBlank(candidate.getSpecial())
-                && newest.getHideFromCpp() == candidate.getHideFromCpp()
-                && newest.isHideFromDrugProfile().equals(candidate.isHideFromDrugProfile());
-    }
-
     /** One current row per regimen without the inactive history fallback. */
     public static List<Drug> currentForDisplay(List<Drug> drugs) {
         return select(drugs).stream().filter(UniqueMedicationList::isActive).toList();
@@ -123,8 +114,16 @@ public final class UniqueMedicationList {
 
     /** Text for chart views, including legacy records without written instructions. */
     public static String displayText(Drug drug) {
-        return StringUtils.defaultString(StringUtils.firstNonBlank(drug.getSpecial(), drug.getCustomName(),
-                drug.getBrandName(), drug.getGenericName(), drug.getRegionalIdentifier(), drug.getAtc()));
+        if (StringUtils.isNotBlank(drug.getSpecial())) return drug.getSpecial();
+        String name = StringUtils.firstNonBlank(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
+                drug.getRegionalIdentifier(), drug.getAtc());
+        return recordedRegimen(name, drug.getRoute(), drug.getFreqCode(), drug.isPrn());
+    }
+
+    /** Keep the selected course's identity, dates and restrictions. Never borrow older dispensing instructions. */
+    static String recordedRegimen(String name, String route, String frequency, boolean prn) {
+        return java.util.stream.Stream.of(name, route, frequency, prn ? "PRN" : null)
+                .filter(StringUtils::isNotBlank).collect(Collectors.joining(" "));
     }
 
     private static boolean hasProductIdentity(Drug drug) {

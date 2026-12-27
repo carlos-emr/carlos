@@ -2107,7 +2107,11 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
-            String description = StringUtils.defaultIfBlank(getSpecial(), getPrescribingName());
+            String description = getSpecial();
+            if (StringUtils.isBlank(description)) {
+                String name = StringUtils.firstNonBlank(getPrescribingName(), getRegionalIdentifier(), getAtcCode());
+                description = UniqueMedicationList.recordedRegimen(name, getRoute(), getFrequencyCode(), getPrn());
+            }
             return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }
 
