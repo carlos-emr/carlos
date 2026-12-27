@@ -50,6 +50,7 @@
      encoded where it is used: a translation may contain a quote (French "si c'est absolument"),
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="ChooseDrug.msgCustomWarning" var="customDrugWarning"/>
+<fmt:message key="SearchDrug.js.saveRefused" var="staleSearch"/>
 
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -135,6 +136,19 @@
         <script type="text/javascript">
 
             function setDrugRx2(drugId, drugName) {
+                // The opener may have closed or navigated to another chart during the search.
+                let samePatient = false;
+                try {
+                    samePatient = window.opener && !window.opener.closed
+                        && window.opener.RxPatientContext?.demographicNo === '<%= bean.getDemographicNo() %>'
+                        && typeof window.opener.setSearchedDrug === 'function';
+                } catch {
+                    // A cross-origin opener cannot confirm the prescribing patient.
+                }
+                if (!samePatient) {
+                    alert('${carlos:forJavaScript(staleSearch)}');
+                    return;
+                }
                 window.opener.setSearchedDrug(drugId, drugName);
                 window.close();
             }
