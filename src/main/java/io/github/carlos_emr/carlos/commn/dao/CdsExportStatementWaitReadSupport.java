@@ -419,7 +419,7 @@ public final class CdsExportStatementWaitReadSupport {
                             .CdsExportDatabaseUnavailableException(failed);
                 // Settled: the failure is the commit's own, whose outcome only the caller can
                 // establish. Otherwise only a failure the server made is a reason to send again.
-                if (unit.settled || !(unit.expired || CdsStatementTimeouts.retryableWrite(failed)))
+                if (unit.settled || !CdsStatementTimeouts.retryableWrite(failed, unit.expired))
                     throw failed;
             } finally {
                 if (previous == null) UNIT.remove();

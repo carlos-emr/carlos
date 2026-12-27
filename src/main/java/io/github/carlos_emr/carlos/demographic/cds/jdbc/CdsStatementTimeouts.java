@@ -29,20 +29,21 @@ public final class CdsStatementTimeouts {
 
     /** A connection or transaction failure anywhere in the driver chain rules out a retry. */
     public static boolean expired(Throwable failure) {
-        return retryable(failure, false);
+        return retryable(failure, false, false);
     }
 
     /** A rolled-back export write may also restart after lock contention, before commit only. */
-    public static boolean retryableWrite(Throwable failure) {
-        return retryable(failure, true);
+    public static boolean retryableWrite(Throwable failure, boolean serverTimeout) {
+        return retryable(failure, true, serverTimeout);
     }
 
-    private static boolean retryable(Throwable failure, boolean wholeTransaction) {
+    private static boolean retryable(Throwable failure, boolean wholeTransaction, boolean serverTimeout) {
         if (failure == null) return false;
         var pending = new ArrayDeque<Throwable>();
         var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         pending.add(failure);
-        boolean retry = false;
+        // A server timeout counter is evidence for a retry, subject to the same connection checks.
+        boolean retry = serverTimeout;
         while (!pending.isEmpty()) {
             Throwable cause = pending.remove();
             if (!seen.add(cause)) continue;

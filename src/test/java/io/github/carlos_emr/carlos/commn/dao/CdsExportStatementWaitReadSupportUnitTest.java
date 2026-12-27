@@ -722,7 +722,10 @@ class CdsExportStatementWaitReadSupportUnitTest {
         var failure = new IllegalStateException(lock);
         int[] attempts = {0};
         assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.writing(writes(server), status -> {
-            if (++attempts[0] == 1) throw failure;
+            if (++attempts[0] == 1) {
+                server.endStatement();
+                throw failure;
+            }
             return null;
         })).isSameAs(failure);
         assertThat(server.outcomes()).containsExactly("ROLLED_BACK");
