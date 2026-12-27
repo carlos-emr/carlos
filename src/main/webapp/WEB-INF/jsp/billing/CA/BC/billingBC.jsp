@@ -1052,16 +1052,14 @@
         }
 
         function addCodeToList(svcCode) {
-            if (myform.xml_other1.value == "") {
-                myform.xml_other1.value = svcCode;
-                return true;
-            } else if (myform.xml_other2.value == "") {
-                myform.xml_other2.value = svcCode;
-                return true;
-            } else if (myform.xml_other3.value == "") {
-                myform.xml_other3.value = svcCode;
-                return true;
+            // WCB Populate also ticks this favourite, so unticking it must remove its own charge.
+            for (var row = 1; row <= 3; row++) {
+                if (myform["xml_other" + row].value === "") {
+                    setFavouriteCode(myform, row, svcCode);
+                    return true;
+                }
             }
+            return false;
         }
 
         function setCodeToChecked(svcCode) {

@@ -54,7 +54,7 @@ function billForm(codes = ['00100', '00200', '00300']) {
   };
   const alerts = [];
   const context = {
-    document: { forms: [form] }, jsAssocCodes: [], trayAssocCodes: [], alert(text) { alerts.push(text); },
+    document: { forms: [form] }, jsAssocCodes: [], trayAssocCodes: [], alert(text) { alerts.push(text); }, oscarLog() {},
   };
   vm.createContext(context);
   vm.runInContext(favouriteFunctions(), context);
@@ -74,7 +74,15 @@ function billForm(codes = ['00100', '00200', '00300']) {
     context.checkSelectedCodes();
   };
   const billed = () => [form.xml_other1.value, form.xml_other2.value, form.xml_other3.value];
-  return { form, context, alerts, click, edit, billed };
+  /** Run the Populate handler called by wcbForms.jsp, including its favourite checkbox updates. */
+  const populate = (diagnosis, fee, extraFee) => {
+    const start = SOURCE.indexOf('function addCodeToList(svcCode)');
+    const end = SOURCE.indexOf('jQuery(document).ready(', start);
+    assert.ok(start > 0 && end > start);
+    vm.runInContext(SOURCE.slice(start, end), context);
+    context.checkifSet(diagnosis, fee, extraFee);
+  };
+  return { form, context, alerts, click, edit, billed, populate };
 }
 
 test('shouldCallAddSvcCode_whenAFavouriteIsTickedInAnyGroup', () => {
@@ -474,6 +482,39 @@ test('shouldRemoveAnIndependentlyTickedTray_whenTheBillWasTooFullForAnAutomaticO
   click(0, false);
   click(1, false);
   assert.deepEqual(billed(), ['', '00200', '']);
+});
+
+test('shouldRemoveTheTrayTickedByWcbPopulate_whenBothFavouritesAreUntickedInEitherOrder', () => {
+  for (const trayFirst of [true, false]) {
+    const { form, context, alerts, click, billed, populate } = billForm(['19940', '00044', '00100']);
+    context.trayAssocCodes = [['00100', '00044']];
+    populate('250', '19940', '00044');
+    assert.deepEqual(billed(), ['19940', '00044', '']);
+    assert.deepEqual(form.service.map(box => box.checked), [true, true, false]);
+    form.xml_other2_unit.value = '2';
+    click(2, true);
+    assert.equal(alerts.length, 1, 'the automatic tray needs a fourth row');
+    click(trayFirst ? 1 : 2, false);
+    assert.deepEqual(billed(), trayFirst ? ['19940', '', '00100'] : ['19940', '00044', '']);
+    assert.equal(form.xml_other2_unit.value, trayFirst ? '' : '2');
+    click(trayFirst ? 2 : 1, false);
+    assert.deepEqual(billed(), ['19940', '', '']);
+    assert.deepEqual(form.service.map(box => box.checked), [true, false, false]);
+    assert.equal(form.xml_diagnostic_detail1.value, '250');
+    assert.equal(form.xml_other2_unit.value, '');
+  }
+});
+
+test('shouldKeepTheTrayPopulatedWithoutACheckbox_whenItsServiceIsUnticked', () => {
+  const { form, context, alerts, click, billed, populate } = billForm(['19940', '00100']);
+  context.trayAssocCodes = [['00100', '00044']];
+  populate('250', '19940', '00044');
+  form.xml_other2_unit.value = '2';
+  click(1, true);
+  assert.deepEqual(alerts, []);
+  click(1, false);
+  assert.deepEqual(billed(), ['19940', '00044', '']);
+  assert.equal(form.xml_other2_unit.value, '2');
 });
 
 test('shouldRecogniseTheExistingFee_whenTheTypedTrayHasSurroundingSpaces', () => {
