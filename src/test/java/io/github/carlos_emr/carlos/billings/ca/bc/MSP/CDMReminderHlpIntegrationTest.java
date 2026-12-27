@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -227,6 +228,9 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
                 legacyBill(lastBilled.format(DateTimeFormatter.BASIC_ISO_DATE)),
                 legacyBill(year + "/1/1"), invoiceLine(year + "/01/", DIABETIC, null),
                 invoiceLine(year + "/01/", DIABETIC, january.plusMonths(1)),
+                invoiceLine(year + "/1/0", DIABETIC, january),
+                invoiceLine(year + "/1/0", DIABETIC, january.plusMonths(1).withDayOfMonth(5)),
+                invoiceLine(year + "/1/0", CARDIAC, january.withDayOfMonth(5)),
                 invoiceLine(year + "/1/2", DIABETIC, january),
                 invoiceLine(year + "/1/1", CARDIAC, january)));
         entityManager.clear();
@@ -238,10 +242,10 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"uuuu/MM/dd", "uuuu/M/d"})
+    @CsvSource({"uuuu/MM/dd,15", "uuuu/M/d,15", "uuuu/M/dd,5", "uuuu-M-dd,1", "uuuu.M.dd,9"})
     @DisplayName("a truncated Adjust Bill date takes its day from a matching invoice")
-    void shouldUseTheInvoiceDay_whenTheServiceDateWasCutShort(String format) throws Exception {
-        LocalDate january = LocalDate.now().withDayOfYear(15);
+    void shouldUseTheInvoiceDay_whenTheServiceDateWasCutShort(String format, int day) throws Exception {
+        LocalDate january = LocalDate.now().withDayOfYear(day);
         LocalDate recent = january.isAfter(LocalDate.now()) ? january.minusYears(1) : january;
         LocalDate earlier = recent.minusYears(2);
         DateTimeFormatter typed = DateTimeFormatter.ofPattern(format);

@@ -76,7 +76,8 @@ public class ServiceCodeValidationLogic {
     public static final int YEARLY_CODES_USED = 1;
     public static final String ANNUAL_AVAILABLE_UNITS = "ANNUAL_AVAILABLE_UNITS";
     public static final String DAILY_AVAILABLE_UNITS = "DAILY_AVAILABLE_UNITS";
-    private static final Pattern CUT_BEFORE_DAY = Pattern.compile("[0-9]{4}([-/.])[0-9]{2}\\1");
+    private static final Pattern CUT_SERVICE_DATE =
+            Pattern.compile("[0-9]{4}([-/.])(?:[0-9]{2}\\1|[1-9]\\1[0-3])");
 
     /**
      * Create a new ServiceCodeValidationLogic object
@@ -207,9 +208,9 @@ public class ServiceCodeValidationLogic {
         if (compact != null) {
             return BcBillingDates.dateOrNull(compact);
         }
-        // An eight-character column kept 2026/01/ or a seemingly complete 2026/1/1 of 15 January.
+        // Eight characters could hold 2026/01/, 2026/1/0 of 5 January, or 2026/1/1 of 15 January.
         // Only those cuts need an invoice lookup. For two-digit years use the reports' century rule.
-        if (!CUT_BEFORE_DAY.matcher(stored).matches() && BcBillingDates.typedOrNull(stored) == null) {
+        if (!CUT_SERVICE_DATE.matcher(stored).matches()) {
             return BcBillingDates.dateOrNull(BcBillingDates.reportDay(stored, null));
         }
         Billing invoice = SpringUtils.getBean(BillingDao.class).find(line.getBillingNo());
@@ -218,6 +219,10 @@ public class ServiceCodeValidationLogic {
             return null;
         }
         String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(invoice.getBillingDate());
+        // reportDay strips a leading zero from both days. A cut 0 can only start days 01 through 09.
+        if (stored.endsWith("0") && day.charAt(8) != '0') {
+            return null;
+        }
         String confirmed = BcBillingDates.reportDay(stored, day);
         // Without a prefix match reportDay falls back to the typed day, which may itself be truncated.
         return day.replace("-", "").equals(confirmed) ? BcBillingDates.dateOrNull(confirmed) : null;
