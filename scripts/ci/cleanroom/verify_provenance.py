@@ -25,26 +25,103 @@ if str(SCRIPT_DIR.parent) not in sys.path:
 
 from cleanroom.git_env import clean_git_env  # noqa: E402
 
+# Kept in exact parity with cleanroom.inventory.PHASE_C_EXCLUDED_EXACT (tested in test_cleanroom_v2.py).
+_FALLBACK_PHASE_C_EXACT: frozenset[str] = frozenset({
+    ".github/spotbugs/spotbugs-exclude.xml",
+    ".semgrep/README.md",
+    "pom.xml",
+    "scripts/apcache-negative-fault-proof.test.js",
+    "scripts/app-findings-log.test.js",
+    "scripts/billing-on-clinic-nbr-playwright-checks.js",
+    "scripts/check-report-fonts.sh",
+    "scripts/ci/cds-paths.txt",
+    "scripts/ci/check_gpl2_only_compliance.py",
+    "scripts/ci/cleanroom/gpl2_only_allowlist.json",
+    "scripts/ci/test_ci_browser_fixtures.py",
+    "scripts/ci/test_h2_report_evidence.py",
+    "scripts/ci/test_mariadb_report_evidence.py",
+    "scripts/ci/test_package_lifecycle.py",
+    "scripts/ci/test_release_adapters.py",
+    "scripts/ci/test_release_plan_5700.py",
+    "scripts/ci/test_release_publication.py",
+    "scripts/ci/verify-mariadb-dao-reports.py",
+    "scripts/clinical-calculators.test.js",
+    "scripts/deb-server-log-audit.sh",
+    "scripts/deb-server-log-audit.test.js",
+    "scripts/document-metadata-save.test.js",
+    "scripts/document-upload-playwright-checks.js",
+    "scripts/eform-bootstrap-scope.test.js",
+    "scripts/eform-saved-signature-image.test.js",
+    "scripts/fax-config-state.test.js",
+    "scripts/fixtures/server-log-signatures-2026.08.txt",
+    "scripts/forms-timed-autosave.test.js",
+    "scripts/hrm-report-actions.test.js",
+    "scripts/hrm-viewer-linked-patient.test.js",
+    "scripts/inbox-acknowledge-in-place.test.js",
+    "scripts/jsp-inline-scripts.test.js",
+    "scripts/lab-forwarding-rules-playwright-checks.js",
+    "scripts/lib/apcache-negative-fault-proof.js",
+    "scripts/lib/hrm-report-list.js",
+    "scripts/lib/server-log-baseline.tsv",
+    "scripts/lint/annotate-improper-unicode.py",
+    "scripts/playwright-suite-manifest.test.js",
+    "scripts/tablet-signature-browser-check.js",
+    "scripts/typed-text-request-encoding.test.js",
+    "scripts/waf-clinical-text-corpus.test.js",
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocUtil.java",
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java",
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSResultsData.java",
+    "src/main/resources/applicationContext.xml",
+    "src/main/webapp/WEB-INF/jsp/documentManager/documentMutationScripts.jspf",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp",
+    "src/main/webapp/WEB-INF/web.xml",
+    "src/test/java/io/github/carlos_emr/carlos/admin/web/ClinicNbrManage2ActionUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/MissingBillingActionPrivilegeUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/UntestedBillingActionPrivilegeUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDaoIntegrationTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/commn/web/SpringXmlClassReferenceUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolverUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/EFormJspMigrationRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRuntimeNormalizationCacheUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/DiabetesFlowsheetNeurologicalExamUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/ShippedFlowsheetRuleTextGoldenUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayStoredTitleEncodingUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportAccessUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportPatientLinkUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/InboxAcknowledgeNotificationRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/lab/gate/LabPatientReadSecurityUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/managers/ConsultationManagerUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/struts/Consolidated3043ConstructorInjectionUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/struts/Consolidated3043FieldShimRegressionUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/utility/ClinicLogoSiteResolutionUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/utility/SonarPathTraversalExclusionPolicyUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/AboutAndLicenceNoticeRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/ConsultationFormRequestCppAutoImportRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/InboxPageValuesRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/InlineScriptJspRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/JspLineBreakRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/XssSinkEncodingJspRegressionTest.java",
+    "src/test/resources/policy/jsp-raw-scriptlet-baseline.txt",
+    "src/test/resources/test-context-full.xml",
+})
+_FALLBACK_PHASE_C_PREFIXES: tuple[str, ...] = (
+    "src/main/webapp/WEB-INF/classes/struts-",
+    "scripts/coverage/floors/",
+    "scripts/coverage/evidence/",
+    "codeql/customizations/",
+    "docs/",
+)
+
 try:
     from cleanroom.inventory import is_phase_c_excluded  # noqa: E402
 except ImportError:
-    _FALLBACK_PHASE_C_EXACT: frozenset[str] = frozenset({
-        "src/main/webapp/WEB-INF/web.xml",
-        "src/main/resources/applicationContext.xml",
-        "src/test/resources/test-context-full.xml",
-        "src/test/resources/policy/jsp-raw-scriptlet-baseline.txt",
-        "pom.xml",
-        ".github/spotbugs/spotbugs-exclude.xml",
-        "scripts/ci/cleanroom/gpl2_only_allowlist.json",
-    })
-    _FALLBACK_PHASE_C_PREFIXES: tuple[str, ...] = (
-        "src/main/webapp/WEB-INF/classes/struts-",
-        "scripts/coverage/floors/",
-        "scripts/coverage/evidence/",
-        "codeql/customizations/",
-        "docs/",
-    )
-
     def is_phase_c_excluded(rel_path: str) -> bool:
         if rel_path.startswith("docs/security/cleanroom/"):
             return False
@@ -405,18 +482,18 @@ def verify_tsr(
 def parse_subject_headers_and_entries(subject_text: str, label: str = "subject") -> tuple[dict[str, str], dict[str, str]]:
     headers: dict[str, str] = {}
     mapping: dict[str, str] = {}
-    for line in subject_text.splitlines():
-        s = line.strip()
-        if not s:
+    for raw_line in subject_text.split("\n"):
+        line = raw_line.rstrip("\r")
+        if not line.strip():
             continue
-        if s.startswith("#"):
-            hdr = s[1:].strip()
+        if line.lstrip().startswith("#"):
+            hdr = line.strip()[1:].strip()
             if "=" in hdr:
                 k, v = hdr.split("=", 1)
                 headers[k.strip()] = v.strip()
             continue
-        parts = s.split("  ", 1)
-        if len(parts) != 2 or not HEX64_RE.fullmatch(parts[0]):
+        parts = line.split("  ", 1)
+        if len(parts) != 2 or not HEX64_RE.fullmatch(parts[0]) or not parts[1]:
             raise ValueError(f"{label}: malformed subject hash line '{line}'")
         mapping[parts[1]] = parts[0]
     return headers, mapping
@@ -503,22 +580,54 @@ def verify_pr_base_immutability(
                     except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError) as exc:
                         errors.append(f"pr_base_immutability violation: unreadable trust-roots manifest ({exc})")
                         continue
-                    for fixed_key in ("rekor", "tsa", "oneid6440RunPubkeys", "enrolledKeysDir"):
+                    for fixed_key in ("schemaVersion", "rekor", "tsa", "oneid6440RunPubkeys", "enrolledKeysDir"):
                         if base_roots.get(fixed_key) != head_roots.get(fixed_key):
                             errors.append(f"pr_base_immutability violation: trust-roots '{fixed_key}' mutated")
                     base_enrolled = base_roots.get("enrolledRunKeys", {})
                     head_enrolled = head_roots.get("enrolledRunKeys", {})
+                    allowed_transitions = {
+                        ("active", "retired"),
+                        ("active", "revoked"),
+                        ("retired", "revoked"),
+                    }
                     for kname, base_pol in base_enrolled.items():
                         if kname not in head_enrolled:
                             errors.append(f"pr_base_immutability violation: enrolled key '{kname}' removed")
                         else:
                             head_pol = head_enrolled[kname]
-                            # Allow ONLY retirement/revocation status transitions; forbid altering sha256/enrolledAt/scopes
+                            # Allow ONLY monotonic retirement/revocation status transitions; forbid altering sha256/enrolledAt/scopes/retiredAt
                             for imm_field in ("sha256", "enrolledAt", "allowedStems", "allowedPackageDirs"):
                                 if base_pol.get(imm_field) != head_pol.get(imm_field):
                                     errors.append(
                                         f"pr_base_immutability violation: enrolled key '{kname}' field '{imm_field}' mutated"
                                     )
+                            base_status = base_pol.get("status", "active")
+                            head_status = head_pol.get("status", "active")
+                            if head_status not in ("active", "retired", "revoked"):
+                                errors.append(
+                                    f"pr_base_immutability violation: enrolled key '{kname}' has invalid status '{head_status}'"
+                                )
+                            elif head_status != base_status and (base_status, head_status) not in allowed_transitions:
+                                errors.append(
+                                    f"pr_base_immutability violation: enrolled key '{kname}' illegal status transition "
+                                    f"'{base_status}' -> '{head_status}'"
+                                )
+                            if "retiredAt" in base_pol and head_pol.get("retiredAt") != base_pol.get("retiredAt"):
+                                errors.append(
+                                    f"pr_base_immutability violation: enrolled key '{kname}' field 'retiredAt' mutated"
+                                )
+                            if head_status == "retired":
+                                if "retiredAt" not in head_pol:
+                                    errors.append(
+                                        f"pr_base_immutability violation: retired enrolled key '{kname}' missing retiredAt"
+                                    )
+                                else:
+                                    try:
+                                        _parse_iso_or_unix_ts(head_pol["retiredAt"], f"{kname}.retiredAt")
+                                    except ValueError as exc:
+                                        errors.append(
+                                            f"pr_base_immutability violation: invalid retiredAt for '{kname}' ({exc})"
+                                        )
 
     return errors
 
@@ -539,8 +648,15 @@ def verify_package_dir(
     head_ref: str = "HEAD",
     *,
     historical_at_introducing_commit: bool = False,
+    stats: dict[str, int] | None = None,
 ) -> list[str]:
     errors: list[str] = []
+    pkg_stats: dict[str, int] = {
+        "unverifiedPreflightSpecs": 0,
+        "missingPreflightCharTests": 0,
+        "unresolvableBatchCommits": 0,
+        "malformedBatchCommits": 0,
+    }
     roots, rekor_pub, tsa_ca, _ = load_trust_roots(trust_roots_dir)
     max_skew = int(roots["tsa"].get("maxClockSkewSeconds", 300))
 
@@ -579,11 +695,15 @@ def verify_package_dir(
 
     if not enrolled_keys:
         errors.append("No enrolled run keys configured")
+        if stats is not None:
+            stats.update(pkg_stats)
         return errors
 
     seals = manifest.get("seals", [])
     if not isinstance(seals, list) or not seals:
         errors.append("cleanroom-manifest.json must contain a non-empty 'seals' list")
+        if stats is not None:
+            stats.update(pkg_stats)
         return errors
 
     verify_ref = head_ref
@@ -641,6 +761,9 @@ def verify_package_dir(
             if abs(t1_rekor - t1_tsa) > max_skew:
                 errors.append(f"{stem}: postflight Rekor/TSA clock skew {abs(t1_rekor - t1_tsa)}s > {max_skew}s")
 
+            if key0 != key1:
+                errors.append(f"{stem}: preflight key ({key0}) does not match postflight key ({key1})")
+
             # Enforce authoritative enrolledRunKeys lifecycle policy (active | retired | revoked)
             for kname, t_r, t_t, is_post in ((key0, t0_rekor, t0_tsa, False), (key1, t1_rekor, t1_tsa, True)):
                 pol = key_policies.get(kname, {})
@@ -664,8 +787,9 @@ def verify_package_dir(
                         errors.append(f"{stem}: retired key {kname} missing retiredAt")
                     else:
                         ret = _parse_iso_or_unix_ts(pol["retiredAt"], f"{kname}.retiredAt")
-                        if is_post and (t_r > ret or t_t > ret):
-                            errors.append(f"{stem}: postflight timestamp exceeds retiredAt for key {kname}")
+                        if t_r > ret or t_t > ret:
+                            phase_label = "postflight" if is_post else "preflight"
+                            errors.append(f"{stem}: {phase_label} timestamp exceeds retiredAt for key {kname}")
 
             if not (idx0 < idx1 and t0_rekor < t1_rekor and t0_tsa < t1_tsa):
                 errors.append(f"{stem}: non-monotonic preflight/postflight Rekor index or timestamps (T_0 >= T_1)")
@@ -700,19 +824,32 @@ def verify_package_dir(
                             errors.append(f"{stem}: preflight chain hash mismatch for {rel_path}")
                     except FileNotFoundError:
                         errors.append(f"{stem}: preflight chain target missing at {verify_ref}: {rel_path}")
+                elif rel_path != "clean-base-manifest.json":
+                    pkg_stats["unverifiedPreflightSpecs"] += 1
 
             # Parse & validate postflight subject manifest
             post_headers, sealed_blobs = parse_subject_headers_and_entries(
                 post_subj.read_text(encoding="utf-8"), str(post_subj)
             )
-            batch_commit = post_headers.get("batchCommit")
-            if batch_commit and not HEX40_RE.fullmatch(batch_commit):
-                batch_commit = None
+            raw_batch_commit = post_headers.get("batchCommit")
+            batch_commit: str | None = None
+            if raw_batch_commit is not None:
+                if HEX40_RE.fullmatch(raw_batch_commit):
+                    batch_commit = raw_batch_commit
+                else:
+                    pkg_stats["malformedBatchCommits"] += 1
+                    errors.append(f"{stem}: malformed batchCommit header '{raw_batch_commit}'")
             has_batch_commit = False
             if repo_root is not None and batch_commit is not None:
                 has_batch_commit = run_cmd(
                     ["git", "-C", str(repo_root), "cat-file", "-e", f"{batch_commit}^{{commit}}"]
                 ).returncode == 0
+                if not has_batch_commit:
+                    pkg_stats["unresolvableBatchCommits"] += 1
+                    if pr_base_sha is not None and not historical_at_introducing_commit:
+                        errors.append(
+                            f"{stem}: postflight batchCommit {batch_commit} is not resolvable in repository"
+                        )
 
             for rel_path, expected_sha in sealed_blobs.items():
                 if is_phase_c_excluded(rel_path):
@@ -744,6 +881,7 @@ def verify_package_dir(
             try:
                 actual_bytes = _git_show_bytes(repo_root, verify_ref, rel_path)
             except FileNotFoundError:
+                pkg_stats["missingPreflightCharTests"] += 1
                 continue
             if hashlib.sha256(actual_bytes).hexdigest() != expected_sha:
                 errors.append(f"{pre_stem}: preflight characterization test SHA-256 mismatch at {verify_ref} for {rel_path}")
@@ -781,6 +919,8 @@ def verify_package_dir(
                     continue
                 errors.append(f"Unsealed non-Phase-C changed path in {pr_base_sha[:10]}..{verify_ref}: {rel_path}")
 
+    if stats is not None:
+        stats.update(pkg_stats)
     return errors
 
 
@@ -796,30 +936,31 @@ def _parse_oneid_subject(subject_text: str, label: str) -> tuple[list[tuple[str,
     """Parse both `oneid-6440-postflight-v1` (`tree A/M/D <sha> <path>`, `provenance <sha> <path>`) and standard `<sha>  <path>`."""
     tree_entries: list[tuple[str, str, str]] = []
     prov_entries: list[tuple[str, str]] = []
-    for line in subject_text.splitlines():
+    for raw_line in subject_text.split("\n"):
+        line = raw_line.rstrip("\r")
         s = line.strip()
         if not s or s.startswith("#"):
             continue
         if any(s.startswith(pfx) for pfx in _ONEID_HEADER_PREFIXES):
             continue
-        if s.startswith("tree "):
-            parts = s.split(None, 3)
-            if len(parts) != 4:
+        if line.startswith("tree "):
+            m = re.fullmatch(r"tree\s+(\S+)\s+(\S+)\s+(.+)", line)
+            if not m:
                 raise ValueError(f"{label}: malformed tree line '{line}'")
-            _kind, op, sha, path = parts
+            op, sha, path = m.group(1), m.group(2), m.group(3)
             if op not in ("A", "M", "D"):
                 raise ValueError(f"{label}: unknown tree op '{op}'")
             if op != "D" and not HEX64_RE.fullmatch(sha):
                 raise ValueError(f"{label}: invalid SHA-256 on tree line '{line}'")
             tree_entries.append((op, sha, path))
-        elif s.startswith("provenance "):
-            parts = s.split(None, 2)
-            if len(parts) != 3 or not HEX64_RE.fullmatch(parts[1]):
+        elif line.startswith("provenance "):
+            m = re.fullmatch(r"provenance\s+(\S+)\s+(.+)", line)
+            if not m or not HEX64_RE.fullmatch(m.group(1)):
                 raise ValueError(f"{label}: malformed provenance line '{line}'")
-            prov_entries.append((parts[1], parts[2]))
+            prov_entries.append((m.group(1), m.group(2)))
         else:
-            parts = s.split("  ", 1)
-            if len(parts) != 2 or not HEX64_RE.fullmatch(parts[0]):
+            parts = line.split("  ", 1)
+            if len(parts) != 2 or not HEX64_RE.fullmatch(parts[0]) or not parts[1]:
                 raise ValueError(f"{label}: malformed hash line '{line}'")
             tree_entries.append(("M", parts[0], parts[1]))
     return tree_entries, prov_entries
@@ -1065,6 +1206,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", dest="as_json", action="store_true")
     args = parser.parse_args(argv)
 
+    pkg_stats: dict[str, int] = {}
+
     def _run(resolved_trust_roots: Path) -> list[str]:
         if args.package_dir is not None:
             return verify_package_dir(
@@ -1074,6 +1217,7 @@ def main(argv: list[str] | None = None) -> int:
                 pr_base_sha=args.pr_base_sha,
                 head_ref=args.head_ref,
                 historical_at_introducing_commit=args.historical_at_introducing_commit,
+                stats=pkg_stats,
             )
         if args.repo is None or args.pr_base_sha is None:
             parser.error("--verify-backport-manifest requires --repo and --pr-base-sha")
@@ -1102,9 +1246,19 @@ def main(argv: list[str] | None = None) -> int:
         errors = _run(DEFAULT_TRUST_ROOTS)
 
     if args.as_json:
-        print(json.dumps({"ok": not errors, "errors": errors}, indent=2))
+        payload: dict[str, object] = {"ok": not errors, "errors": errors}
+        if pkg_stats:
+            payload["stats"] = pkg_stats
+        print(json.dumps(payload, indent=2))
     else:
-        print(f"verify_provenance: ok={not errors}, errors={len(errors)}")
+        stats_suffix = ""
+        if pkg_stats:
+            stats_suffix = (
+                f", unverifiedPreflightSpecs={pkg_stats['unverifiedPreflightSpecs']}"
+                f", missingPreflightCharTests={pkg_stats['missingPreflightCharTests']}"
+                f", unresolvableBatchCommits={pkg_stats['unresolvableBatchCommits']}"
+            )
+        print(f"verify_provenance: ok={not errors}, errors={len(errors)}{stats_suffix}")
         for e in errors:
             print(f"  ERROR: {e}")
     return 0 if not errors else 1

@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -54,11 +55,10 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="admin.admin.sitesAdmin"/></title>
         <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
+              href="${pageContext.request.contextPath}/share/css/OscarStandardLayout.css">
 
         <script type="text/javascript" language="JavaScript"
                 src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-        <link href="${pageContext.request.contextPath}/css/displaytag.css" rel="stylesheet"></link>
     <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
 </head>
 

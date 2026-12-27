@@ -97,6 +97,24 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
+    void shouldLeaveTheArchiveNameAvailable_whenTheReadReturnsNoRowOrMultipleRows() throws Exception {
+        var snapshot = document(7);
+        var root = snapshot.getDocumentElement();
+        var row = root.removeChild(root.getFirstChild());
+        var edited = new Date(NOW);
+        assertThatThrownBy(() -> FormXmlArchive.write("formSF36", 42, edited, snapshot))
+                .isInstanceOf(IOException.class).hasMessageContaining("exactly one row");
+        root.appendChild(row);
+        root.appendChild(row.cloneNode(true));
+        assertThatThrownBy(() -> FormXmlArchive.write("formSF36", 42, edited, snapshot))
+                .isInstanceOf(IOException.class).hasMessageContaining("exactly one row");
+        try (var files = Files.list(archive)) {
+            assertThat(files).isEmpty();
+        }
+        assertThat(FormXmlArchive.write("formSF36", 42, edited, document(7))).exists();
+    }
+
+    @Test
     void shouldNameTheCopyForTheVersionsEditTime_withTheImportContract() throws Exception {
         Path written = FormXmlArchive.write("formSF36", 42, new Date(NOW), document(7));
 

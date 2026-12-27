@@ -21,12 +21,20 @@ import jakarta.persistence.QueryTimeoutException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransactionRollbackException;
+import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import javax.sql.DataSource;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A statement's deadline is a wait that is sent again, never a failure of the export: the same
@@ -47,6 +55,103 @@ class CdsExportStatementWaitReadSupportUnitTest {
 
     private static SQLTimeoutException ended() {
         return new SQLTimeoutException("ended at its deadline", "70100", 1969);
+    }
+
+    @Test
+    void shouldExcludeConnectionFailures_evenWhenTheDriverReportsATimeout() {
+        var driver = new SQLTimeoutException("driver");
+        var checkout = new SQLTransientConnectionException("checkout", null, driver);
+        assertThat(CdsExportStatementWaitReadSupport.expired(new IllegalStateException(checkout))).isFalse();
+        assertThat(CdsExportStatementWaitReadSupport.expired(new SQLTimeoutException("connection", "08006"))).isFalse();
+        assertThat(CdsExportStatementWaitReadSupport.expired(new SQLException("lost", "08S01", driver))).isFalse();
+        assertThat(CdsExportStatementWaitReadSupport.expired(driver)).isTrue();
+        assertThat(CdsExportStatementWaitReadSupport.expired(null)).isFalse();
+        for (Throwable lost : new Throwable[] {
+                new java.sql.SQLNonTransientConnectionException("closed"),
+                new java.sql.SQLRecoverableException("lost"),
+                new java.io.IOException("socket closed"),
+                new org.springframework.transaction.TransactionTimedOutException("transaction expired"),
+                new org.springframework.transaction.CannotCreateTransactionException("checkout", driver),
+                new org.springframework.dao.DataAccessResourceFailureException("checkout", driver),
+                new org.hibernate.exception.JDBCConnectionException("validation", driver)
+        }) {
+            assertThat(CdsExportStatementWaitReadSupport.expired(new SQLTimeoutException("read", "70100", lost))).isFalse();
+        }
+    }
+
+    @Test
+    void shouldCheckTheWholeDriverChain_whenTimeoutAndDisconnectAreChained() {
+        var timeout = new SQLException("statement", "70100", 1969);
+        var root = new SQLException("outer");
+        root.setNextException(timeout);
+        timeout.initCause(root);
+        assertThat(CdsExportStatementWaitReadSupport.expired(root)).isTrue();
+        timeout.setNextException(new SQLException("dropped", "08000"));
+        assertThat(CdsExportStatementWaitReadSupport.expired(root)).isFalse();
+    }
+
+    @Test
+    void shouldStopAfterOneRead_whenAStatementTimeoutChainsATransactionRollback() {
+        for (SQLException rollback : List.of(
+                new SQLException("serialization failure", "40001"),
+                new SQLException("transaction integrity", "40002"),
+                new SQLTransactionRollbackException("transaction rolled back"))) {
+            var timeout = ended();
+            timeout.setNextException(rollback);
+            var connection = mock(Connection.class);
+            var waits = new ArrayList<Integer>();
+            assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.await(null, connection, seconds -> {
+                waits.add(seconds);
+                if (waits.size() == 1) throw timeout;
+                return null;
+            })).isSameAs(timeout);
+            assertThat(waits).containsExactly(30);
+        }
+    }
+
+    @Test
+    void shouldStopAfterOneCheckout_whenThePoolReportsADriverTimeoutBeforeTheWrite() throws Exception {
+        var source = mock(DataSource.class);
+        var timeout = new SQLTimeoutException("driver");
+        var checkout = new SQLTransientConnectionException("pool exhausted", "08006", timeout);
+        when(source.getConnection()).thenThrow(checkout).thenThrow(new AssertionError("unexpected retry"));
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.writing(transaction, status -> {
+            throw new AssertionError("a transaction cannot start without a connection");
+        })).isInstanceOf(CannotCreateTransactionException.class).hasRootCause(timeout);
+        verify(source).getConnection();
+    }
+
+    @Test
+    void shouldStopRetryingAStatementTimeout_whenTheSessionBecomesRollbackOnly() {
+        var em = mock(EntityManager.class);
+        var session = mock(Session.class);
+        var transaction = mock(Transaction.class);
+        when(em.unwrap(Session.class)).thenReturn(session);
+        when(session.getTransaction()).thenReturn(transaction);
+        when(transaction.getRollbackOnly()).thenReturn(false, true);
+        var deadline = new QueryTimeoutException("deadline", ended(), null);
+        var waits = new ArrayList<Integer>();
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.await(em, mock(Connection.class), seconds -> {
+            waits.add(seconds);
+            if (waits.size() <= 2) throw deadline;
+            return null;
+        })).isSameAs(deadline);
+        assertThat(waits).containsExactly(30, 60);
+    }
+
+    @Test
+    void shouldReturnTheOriginalConnectionTimeout_whenNetworkTimeoutIsUnsupported() throws Exception {
+        var connection = mock(Connection.class);
+        when(connection.getNetworkTimeout()).thenThrow(new java.sql.SQLFeatureNotSupportedException());
+        var lost = new SQLTimeoutException("connection", "08006");
+        var attempts = new ArrayList<Integer>();
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.await(null, connection, seconds -> {
+            attempts.add(seconds);
+            if (attempts.size() == 1) throw lost;
+            return null;
+        })).isSameAs(lost);
+        assertThat(attempts).containsExactly(30);
     }
 
     @Test
@@ -586,6 +691,44 @@ class CdsExportStatementWaitReadSupportUnitTest {
         assertThat(answer).isEqualTo("stopped");
         assertThat(server.outcomes())
                 .containsExactly("ROLLED_BACK", "ROLLED_BACK", "COMMITTED@0.0");
+    }
+
+    @Test
+    void shouldRestartOnlyTheWholeWrite_whenATimeoutChainsALockFailure() throws Exception {
+        for (SQLException lock : List.of(
+                new SQLException("lock wait", "HY000", 1205),
+                new SQLTransactionRollbackException("deadlock", "40001", 1213),
+                new SQLException("serialization failure", "40001"))) {
+            var server = new CdsExportStatementWaitTestServer(60_000);
+            var timeout = ended();
+            timeout.setNextException(lock);
+            lock.initCause(timeout);
+            assertThat(CdsExportStatementWaitReadSupport.expired(timeout)).isFalse();
+            int[] attempts = {0};
+            String result = CdsExportStatementWaitReadSupport.writing(writes(server), status -> {
+                if (++attempts[0] == 1) throw new IllegalStateException(timeout);
+                return "recorded";
+            });
+            assertThat(result).isEqualTo("recorded");
+            assertThat(server.outcomes()).containsExactly("ROLLED_BACK", "COMMITTED@0.0");
+        }
+    }
+
+    @Test
+    void shouldStopWriting_whenALockFailureChainsADisconnect() throws Exception {
+        var server = new CdsExportStatementWaitTestServer(60_000);
+        var lock = new SQLException("deadlock", "40001", 1213);
+        lock.setNextException(new SQLException("lost", "08006"));
+        var failure = new IllegalStateException(lock);
+        int[] attempts = {0};
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.writing(writes(server), status -> {
+            if (++attempts[0] == 1) {
+                server.endStatement();
+                throw failure;
+            }
+            return null;
+        })).isSameAs(failure);
+        assertThat(server.outcomes()).containsExactly("ROLLED_BACK");
     }
 
     @Test

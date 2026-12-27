@@ -349,6 +349,16 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.getBillingMasterByVariousFields("S", providerNo, null, null)).isEmpty();
         assertThat(dao.getBillingMasterByVariousFields(status, providerNo, "2026-03-04", null)).isEmpty();
         assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, "2026-03-04")).isEmpty();
+
+        Billingmaster invalid = new Billingmaster();
+        invalid.setBillingNo(billing.getId());
+        invalid.setBillingstatus(status);
+        invalid.setServiceDate("20260230");
+        committed(invalid);
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, null)).hasSize(2);
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, "2026-02-01", null))
+                .extracting(row -> ((Number) row[18]).intValue()).containsExactly(fixtureMasterId);
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, "20260304")).isEmpty();
     }
 
     @Test
@@ -406,6 +416,43 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
     void shouldReturnEmptyList_whenNoBillingsMatchDemoCodeYear() throws Exception {
         List<Billingmaster> results = dao.findByDemoNoCodeStatusesAndYear(100, new Date(), "CODE");
         assertThat(results).isEmpty();
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should match serviceDate year prefix and exclude deleted or other-year rows")
+    void shouldMatchServiceDateYearPrefixAndExcludeDeleted_whenSearchingByDemoCodeAndYear() throws Exception {
+        Billingmaster inYear = new Billingmaster();
+        EntityDataGenerator.generateTestDataForModelClass(inYear);
+        inYear.setDemographicNo(201);
+        inYear.setBillingCode("YR001");
+        inYear.setBillingstatus("O");
+        inYear.setServiceDate("20260304");
+        inYear.setBillingNo(2001);
+
+        Billingmaster deletedSameYear = new Billingmaster();
+        EntityDataGenerator.generateTestDataForModelClass(deletedSameYear);
+        deletedSameYear.setDemographicNo(201);
+        deletedSameYear.setBillingCode("YR001");
+        deletedSameYear.setBillingstatus("D");
+        deletedSameYear.setServiceDate("20260304");
+        deletedSameYear.setBillingNo(2002);
+
+        Billingmaster priorYear = new Billingmaster();
+        EntityDataGenerator.generateTestDataForModelClass(priorYear);
+        priorYear.setDemographicNo(201);
+        priorYear.setBillingCode("YR001");
+        priorYear.setBillingstatus("O");
+        priorYear.setServiceDate("20250304");
+        priorYear.setBillingNo(2003);
+        committed(inYear, deletedSameYear, priorYear);
+
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(2026, java.util.Calendar.MARCH, 4, 0, 0, 0);
+        List<Billingmaster> results = dao.findByDemoNoCodeStatusesAndYear(201, cal.getTime(), "YR001");
+        assertThat(results)
+                .extracting(Billingmaster::getBillingmasterNo)
+                .containsExactly(inYear.getBillingmasterNo());
     }
 
     @Test

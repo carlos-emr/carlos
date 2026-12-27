@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.DateRange;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
@@ -332,16 +333,32 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             params.put(String.valueOf(paramCounter++), providerNo);
         }
 
-        // Start date clause
-        if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
-            queryBuilder.append(" and ( to_days(service_date) >= to_days(?").append(paramCounter).append("))");
-            params.put(String.valueOf(paramCounter++), startDate);
+        boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
+        boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
+        if (hasStartDate || hasEndDate) {
+            queryBuilder.append(BcBillingDates.VALID_SERVICE_DATE);
+        }
+        if (hasStartDate) {
+            String ymd = BcBillingDates.compactOrNull(startDate);
+            if (ymd != null) {
+                queryBuilder.append(" and bm.service_date >= ?").append(paramCounter);
+                params.put(String.valueOf(paramCounter++), ymd);
+            } else {
+                queryBuilder.append(" and ( to_days(service_date) >= to_days(?").append(paramCounter).append("))");
+                params.put(String.valueOf(paramCounter++), startDate);
+            }
         }
 
         // End date clause
-        if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
-            queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
-            params.put(String.valueOf(paramCounter++), endDate);
+        if (hasEndDate) {
+            String ymd = BcBillingDates.compactOrNull(endDate);
+            if (ymd != null) {
+                queryBuilder.append(" and bm.service_date <= ?").append(paramCounter);
+                params.put(String.valueOf(paramCounter++), ymd);
+            } else {
+                queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
+                params.put(String.valueOf(paramCounter++), endDate);
+            }
         }
 
         // Demographic clause

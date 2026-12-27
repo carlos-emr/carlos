@@ -1984,6 +1984,72 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             assertThat(results).extracting(Demographic::getDemographicNo)
                     .containsExactly(alphaNullPostal.getDemographicNo(), zulu.getDemographicNo());
         }
+
+        @Test
+        @DisplayName("searchPatients should preserve accent-sensitive regex matching for both name prefixes")
+        void shouldDistinguishAccents_whenFilteringAndCountingNamePrefixes() {
+            String family = "Emery" + uniquePrefix;
+            String given = "Emile" + uniquePrefix;
+            Demographic plain = createDemographic(given, family, "ON", uniquePrefix + "4", "AC");
+            Demographic accented = createDemographic("É" + given.substring(1), "É" + family.substring(1),
+                    "ON", uniquePrefix + "5", "AC");
+
+            var request = new DemographicSearchRequest();
+            request.setMode(DemographicSearchRequest.SEARCHMODE.Name);
+            request.setActive(true);
+            request.setOutOfDomain(true);
+            for (String keyword : List.of("^" + family, ",^" + given, "^" + family + ",.+", "^" + family + ",^" + given)) {
+                request.setKeyword(keyword);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(keyword).isEqualTo(1);
+                assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                        .as(keyword).extracting(DemographicSearchResult::getDemographicNo)
+                        .containsExactly(plain.getDemographicNo());
+            }
+            request.setKeyword("^" + accented.getLastName() + ",^" + accented.getFirstName());
+            assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                    .extracting(DemographicSearchResult::getDemographicNo)
+                    .containsExactly(accented.getDemographicNo());
+        }
+
+        @Test
+        @DisplayName("searchPatients should filter anchored literal prefixes with LIKE while keeping regex fallbacks")
+        void shouldRewriteAnchoredLiteralPrefixesAndKeepRegexFallback_whenSearchingPatients() {
+            String family = "Sarg" + uniquePrefix;
+            String given = "Given" + uniquePrefix;
+            String chartNo = "CH" + uniquePrefix;
+            Demographic target = createDemographic(given, family, "ON", "H" + uniquePrefix, "AC");
+            target.setChartNo(chartNo);
+            demographicDao.save(target);
+            hibernateTemplate.flush();
+
+            for (String keyword : List.of(
+                    "^" + family,
+                    "^" + family + ",",
+                    ",^" + given,
+                    "^" + family + ",^" + given,
+                    "^" + family + "," + given,
+                    "^" + family.substring(0, 3) + "." + family.substring(4) + ",^" + given,
+                    family + "%," + given + "%")) {
+                var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+                request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Name);
+                request.setKeyword(keyword);
+                request.setActive(true);
+                request.setOutOfDomain(true);
+                assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                        .as("keyword=%s", keyword)
+                        .extracting(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult::getDemographicNo)
+                        .containsExactly(target.getDemographicNo());
+            }
+
+            var chartReq = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            chartReq.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.ChartNo);
+            chartReq.setKeyword("^" + chartNo);
+            chartReq.setActive(true);
+            chartReq.setOutOfDomain(true);
+            assertThat(demographicDao.searchPatients(null, chartReq, 0, 10))
+                    .extracting(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult::getDemographicNo)
+                    .containsExactly(target.getDemographicNo());
+        }
     }
 
 }

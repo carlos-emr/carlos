@@ -196,18 +196,25 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
             }
         }
         boolean workflowEnhance = CarlosProperties.getInstance().isPropertyActive("workflow_enhance");
-        // Pre-load all DemographicCust records to avoid N+1 queries in the render loop
-        Map<Integer, DemographicCust> dcMap = new HashMap<>();
+        // Batch-load all DemographicCust records in one query instead of N+1 find() calls per keystroke
+        List<Integer> demoIdsForCust = new ArrayList<>(list.size());
         for (Demographic demo : list) {
-            DemographicCust dc = demographicCustDao.find(demo.getDemographicNo());
-            dcMap.put(demo.getDemographicNo(), dc);
-            if (workflowEnhance && dc != null) {
-                String n = StringUtils.trimToNull(dc.getNurse());
-                String r = StringUtils.trimToNull(dc.getResident());
-                String m = StringUtils.trimToNull(dc.getMidwife());
-                if (n != null) providerNos.add(n);
-                if (r != null) providerNos.add(r);
-                if (m != null) providerNos.add(m);
+            demoIdsForCust.add(demo.getDemographicNo());
+        }
+        Map<Integer, DemographicCust> dcMap = demographicCustDao.findByDemographicNos(demoIdsForCust);
+        if (dcMap == null) {
+            dcMap = new HashMap<>();
+        }
+        if (workflowEnhance) {
+            for (DemographicCust dc : dcMap.values()) {
+                if (dc != null) {
+                    String n = StringUtils.trimToNull(dc.getNurse());
+                    String r = StringUtils.trimToNull(dc.getResident());
+                    String m = StringUtils.trimToNull(dc.getMidwife());
+                    if (n != null) providerNos.add(n);
+                    if (r != null) providerNos.add(r);
+                    if (m != null) providerNos.add(m);
+                }
             }
         }
         Map<String, ProviderSummaryDTO> providerMap = providerNos.isEmpty()

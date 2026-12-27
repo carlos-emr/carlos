@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,7 +62,7 @@ class CdsExportSchemaPassMariaDbIntegrationTest {
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Transactions {}
 
-    private BasicDataSource admin, source;
+    private CarlosDataSource admin, source;
     private JdbcTemplate sql;
     private AnnotationConfigApplicationContext context;
     private TransactionTemplate capture;
@@ -179,8 +179,8 @@ class CdsExportSchemaPassMariaDbIntegrationTest {
         }
     }
 
-    private static BasicDataSource pool(String url, String user, String password) {
-        var pool = new BasicDataSource();
+    private static CarlosDataSource pool(String url, String user, String password) {
+        var pool = new CarlosDataSource();
         pool.setUrl(url);
         pool.setUsername(user);
         pool.setPassword(password);
@@ -419,9 +419,7 @@ class CdsExportSchemaPassMariaDbIntegrationTest {
             // The legacy form table may be non-transactional; the capture pins it, as here.
             try (var pinned =
                     io.github.carlos_emr.carlos.demographic.cdsexport.support
-                            .CdsExportSourceReadLock.acquireUnpooled(
-                            java.sql.DriverManager.getConnection(
-                                    source.getUrl(), account, secret))) {
+                            .CdsExportSourceReadLock.acquireUnpooled(source.openUnpooledCdsMaintenanceConnection())) {
                 capture.executeWithoutResult(
                         status -> {
                             var none = new Object[1];

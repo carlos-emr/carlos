@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.form.util;
 
-import java.awt.Font;
+import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
+import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -29,10 +31,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -40,22 +44,13 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
-import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JRPrintElement;
-import net.sf.jasperreports.engine.JRPrintFrame;
-import net.sf.jasperreports.engine.JRPrintText;
-import net.sf.jasperreports.engine.JRTextElement;
-import net.sf.jasperreports.engine.JasperCompileManager;
-import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JasperReportsContext;
 import net.sf.jasperreports.engine.SimpleJasperReportsContext;
-import net.sf.jasperreports.engine.fonts.FontFace;
 import net.sf.jasperreports.engine.fonts.FontFamily;
-import net.sf.jasperreports.engine.fonts.FontInfo;
-import net.sf.jasperreports.engine.fonts.FontUtil;
+import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import net.sf.jasperreports.pdf.JRPdfExporter;
@@ -66,18 +61,8 @@ import net.sf.jasperreports.renderers.SimpleDataRenderer;
 /** Prints the fixed Rourke 2020 templates, caching only resources without patient data. */
 public final class Rourke2020PdfReport {
     private static final String RESOURCE_PATH = "/oscar/form/rourke2020/";
-    private static final String FONT_NAME = "DejaVu Sans";
-    /**
-     * Smallest size a field may shrink to. Fields that would otherwise overprint the form's own
-     * text use {@code textAdjust="ScaleFont"}, which Jasper shrinks without limit; 8pt matches the
-     * form's own footnotes, and longer text is refused like any other overflow.
-     */
-    private static final float MIN_FONT_SIZE = 8f;
     private static final JasperReportsContext REPORT_CONTEXT = reportContext();
-    private static final List<String> NOTE_FIELDS = List.of("p2_development2m", "p2_development4m",
-            "p2_development6m", "p2_physical2m", "p2_physical4m", "p2_physical6m", "p2_immunization6m");
     private static final Map<Integer, Template> TEMPLATES = new HashMap<>();
-    private static JasperReport notesReport;
 
     private record Template(JasperReport report, Renderable background) { }
 
@@ -119,6 +104,11 @@ public final class Rourke2020PdfReport {
         }
     }
 
+    /** One print of either fixed edition: which texts continue on the added sheet. */
+    static JasperContinuedText texts(FontFamily family) {
+        return new JasperContinuedText(REPORT_CONTEXT, family);
+    }
+
     /** The report context both fixed Rourke editions print in: a missing font is an error. */
     static JasperReportsContext context() {
         return REPORT_CONTEXT;
@@ -130,24 +120,21 @@ public final class Rourke2020PdfReport {
         return context;
     }
 
-    /** Writes selected pages, followed by expandable page II notes when page II is selected. */
+    /** Writes the selected pages, in order, followed by the texts that continue and by their nonempty note sheets. */
     public static void write(OutputStream output, Properties recordData, List<Integer> pagesToPrint)
             throws JRException {
         FontFamily family = fontFamily();
-        Map<String, Object> parameters = new HashMap<>();
-        recordData.forEach((key, value) -> parameters.put((String) key, value));
+        var parameters = Edition.GUIDE_2020.parameters(recordData);
         parameters.put("check_image", Rourke2020PdfReport.class.getResource(RESOURCE_PATH + "check.png").toString());
         parameters.put("cross_image", Rourke2020PdfReport.class.getResource(RESOURCE_PATH + "cross.png").toString());
         List<JasperPrint> pages = new ArrayList<>();
+        var texts = texts(family);
         for (Integer page : pagesToPrint) {
             Template template = template(page);
             parameters.put("background_image", template.background());
-            pages.add(fill(template.report(), parameters, family));
+            pages.add(fill(texts, template.report(), () -> resource("page" + page + ".jrxml"), parameters, page, Edition.GUIDE_2020));
         }
-        if (pagesToPrint.contains(2) && NOTE_FIELDS.stream()
-                .anyMatch(field -> !recordData.getProperty(field, "").isBlank())) {
-            pages.add(fill(notesReport(), parameters, family));
-        }
+        appendNotes(pages, texts, pagesToPrint, recordData, Edition.GUIDE_2020);
         JRPdfExporter exporter = new JRPdfExporter(REPORT_CONTEXT);
         SimplePdfExporterConfiguration configuration = new SimplePdfExporterConfiguration();
         configuration.setCompressed(true);
@@ -171,66 +158,116 @@ public final class Rourke2020PdfReport {
     /** The bundled DejaVu family, or {@code FONT_UNAVAILABLE} naming {@code form}. */
     static FontFamily fontFamily(String form) {
         try {
-            return loadFontFamily(form);
-        } catch (RenderingException e) {
-            throw e;
-        } catch (RuntimeException e) {
+            return JasperTextGuard.fontFamily(REPORT_CONTEXT);
+        } catch (JasperTextGuard.RenderingFailure _) {
             throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
         }
     }
 
-    private static FontFamily loadFontFamily(String form) {
-        FontInfo info = FontUtil.getInstance(REPORT_CONTEXT).getFontInfo(FONT_NAME, Locale.ROOT);
-        if (info == null) throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
-        FontFamily family = info.getFontFamily();
-        if (!"Identity-H".equals(family.getPdfEncoding()) || !Boolean.TRUE.equals(family.isPdfEmbedded())) {
-            throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
+    /** Fills one page. A text that is too long continues on the added sheet; a missing character refuses the print. */
+    static JasperPrint fill(JasperContinuedText texts, JasperReport report, JasperContinuedText.Template source, Map<String, Object> parameters, int page,
+                            Edition edition) throws JRException {
+        try {
+            return texts.fill(report, source, parameters, page, List.of((String) parameters.getOrDefault("c_pName", "")));
+        } catch (JasperTextGuard.RenderingFailure e) {
+            throw edition.refusal(e);
         }
-        FontFace[] faces = {family.getNormalFace(), family.getBoldFace(),
-                family.getItalicFace(), family.getBoldItalicFace()};
-        for (FontFace face : faces) {
-            // Require the classpath extension even if the OS happens to install the same family.
-            if (face == null || face.getTtf() == null || !face.getTtf().startsWith("net/sf/jasperreports/fonts/dejavu/")) {
-                throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
+    }
+
+    enum Edition {
+        GUIDE_2017("2017", FormRourke2017Constants.BOOLEAN_FIELD_NAMES, FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES),
+        GUIDE_2020("2020", FormRourke2020Constants.BOOLEAN_FIELD_NAMES, FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
+
+        private final String year;
+        private final Set<String> choices;
+
+        Edition(String year, String[] names, String[] suffixes) {
+            this.year = year;
+            var keys = new HashSet<String>();
+            for (String name : names) {
+                for (String suffix : suffixes) keys.add(name + suffix);
             }
-            if (face.getFont() == null) throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
+            choices = Set.copyOf(keys);
         }
-        return family;
+
+        String title() {
+            return "Rourke Baby Record " + year;
+        }
+
+        private RenderingException refusal(JasperTextGuard.RenderingFailure failure) {
+            return new RenderingException(RenderingException.Reason.valueOf(failure.reason().name()), "Rourke " + year);
+        }
+
+        /** The editor uses empty strings for false and SQL NULL. Jasper marks any non-null choice. */
+        Map<String, Object> parameters(Properties values) {
+            var result = new HashMap<String, Object>();
+            values.forEach((key, value) -> {
+                if (!"".equals(value) || !choices.contains(key)) result.put((String) key, value);
+            });
+            return result;
+        }
     }
 
-    private static JasperPrint fill(JasperReport report, Map<String, Object> parameters, FontFamily family)
-            throws JRException {
-        return fill(report, parameters, family, "Rourke 2020");
+    /** Leave every selected guide in place. Append the texts that continue, then only its own off-sheet answers, at most once. */
+    static void appendNotes(List<JasperPrint> output, JasperContinuedText texts, List<Integer> selected, Properties values, Edition edition) throws JRException {
+        String name = values.getProperty("c_pName", "");
+        String birthDate = values.getProperty("c_birthDate", "");
+        try {
+            texts.addSheet(output, edition.title(), name, birthDate);
+            for (int page : new LinkedHashSet<>(selected)) {
+                var notes = new GuideNotes(page, values);
+                if (!notes.rows.isEmpty()) output.add(texts.sheet(edition.title() + " — " + notes.caption, notes.caption, name, birthDate, notes.rows));
+            }
+        } catch (JasperTextGuard.RenderingFailure e) {
+            throw edition.refusal(e);
+        }
     }
 
-    /** Fills one page and refuses it when any text would print in another face, lose a character or clip. */
-    static JasperPrint fill(JasperReport report, Map<String, Object> parameters, FontFamily family, String form)
-            throws JRException {
-        JasperPrint print = JasperFillManager.getInstance(REPORT_CONTEXT)
-                .fill(report, parameters, new JREmptyDataSource());
-        for (var page : print.getPages()) validateText(page.getElements(), family, form);
-        return print;
-    }
+    /** The two fallback schemas share these text slots. Never infer answer keys from submitted properties. */
+    private static final class GuideNotes {
+        private static final List<String> ROMAN = List.of("I", "II", "III", "IV");
+        private static final List<List<String>> VISITS = List.of(
+                List.of("1w", "2w", "1m"), List.of("2m", "4m", "6m"),
+                List.of("9m", "12m", "15m"), List.of("18m", "24m", "48m"));
+        private final List<Map<String, ?>> rows = new ArrayList<>();
+        private final Properties values;
+        private final String caption;
+        private final String prefix;
 
-    private static void validateText(List<JRPrintElement> elements, FontFamily family, String form) {
-        for (JRPrintElement element : elements) {
-            if (element instanceof JRPrintFrame frame) validateText(frame.getElements(), family, form);
-            if (!(element instanceof JRPrintText text)) continue;
-            String original = text.getOriginalText();
-            if (original == null || original.isBlank()) continue;
-            if (!FONT_NAME.equals(text.getFontName())) {
-                throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
+        private GuideNotes(int page, Properties values) {
+            this.values = values;
+            caption = "Page " + ROMAN.get(page - 1) + " notes";
+            prefix = "p" + page + "_";
+            var visits = VISITS.get(page - 1);
+            series(page == 1 ? "pNutrition" : "nutrition", "Nutrition", visits);
+            series("education", "Education", visits);
+            series("development", "Development", visits);
+            if (page == 4) series("development", "Development", List.of("36m", "60m"));
+            series(page == 1 ? "pPhysical" : "physical", "Physical examination", visits);
+            if (page == 1) {
+                series("immunization", "Immunization", visits);
+            } else if (page == 2) {
+                add("immunization6m", "6 months — Immunization");
+            } else {
+                add("immunization", "Immunization");
             }
-            Font font = text.isBold()
-                    ? (text.isItalic() ? family.getBoldItalicFace() : family.getBoldFace()).getFont()
-                    : (text.isItalic() ? family.getItalicFace() : family.getNormalFace()).getFont();
-            if (original.codePoints().anyMatch(cp -> cp != '\n' && cp != '\r' && cp != '\t' && !font.canDisplay(cp))) {
-                throw new RenderingException(RenderingException.Reason.UNSUPPORTED_CHARACTER, form);
+        }
+
+        private void series(String key, String heading, List<String> visits) {
+            for (String visit : visits) {
+                String age = switch (visit) {
+                    case "1w" -> "1 week";
+                    case "2w" -> "2 weeks";
+                    case "1m" -> "1 month";
+                    default -> visit.substring(0, visit.length() - 1) + " months";
+                };
+                add(key + visit, age + " — " + heading);
             }
-            Integer cut = text.getTextTruncateIndex();
-            if ((cut != null && !original.substring(cut).isBlank()) || text.getFontSize() < MIN_FONT_SIZE) {
-                throw new RenderingException(RenderingException.Reason.TEXT_OVERFLOW, form);
-            }
+        }
+
+        private void add(String suffix, String heading) {
+            String answer = values.getProperty(prefix + suffix, "");
+            if (!answer.isBlank()) rows.add(Map.of("heading", heading, "answer", answer));
         }
     }
 
@@ -246,20 +283,9 @@ public final class Rourke2020PdfReport {
         return cached;
     }
 
-    private static synchronized JasperReport notesReport() throws JRException {
-        if (notesReport == null) {
-            notesReport = compile("page2-notes.jrxml");
-        }
-        return notesReport;
-    }
-
     private static JasperReport compile(String name) throws JRException {
         try (InputStream input = resource(name)) {
-            JasperReport report = JasperCompileManager.getInstance(REPORT_CONTEXT).compile(input);
-            // Preserve the original string and cut index so validation can detect silent clipping.
-            // Stretching continuation fields retain Jasper's normal multi-page overflow behavior.
-            report.getPropertiesMap().setProperty(JRTextElement.PROPERTY_PRINT_KEEP_FULL_TEXT, "true");
-            return report;
+            return JasperContinuedText.compile(REPORT_CONTEXT, JRXmlLoader.load(REPORT_CONTEXT, input));
         } catch (IOException e) {
             throw new JRException("Could not load Rourke 2020 template", e);
         }

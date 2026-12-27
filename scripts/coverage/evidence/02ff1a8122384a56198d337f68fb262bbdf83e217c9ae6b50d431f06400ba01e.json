@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1635d897c5497e98abba9490b9413f0738ab970a",
+  "comparisonSha256": "468a5c6efefb2e95e32ce1197121bfc11841cfd8bd028c8cbfd928dc496f2120",
+  "baselineCommit": "55be090cdbcfdbd566c27aaad842fe12f77c127f",
+  "baselineSourceTree": "1635d897c5497e98abba9490b9413f0738ab970a",
+  "baselineReportSha256": "bbe6dc9909d2225e6a240322e3002cc13f2a69fb6c6e1621a8e9b09614947d08",
+  "baselineLane": "focused JaCoCo measurement (OpenJDK 25, report/Drools compiler test suites)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/drools/CompilerStartupListener.java": {
+      "executableLines": 83,
+      "lines": 90.36144578313252,
+      "instructions": 91.42857142857143,
+      "branches": 81.57894736842105,
+      "sourceBlob": "d0bfb30ca21cd630e1f025574bd226ace55f5cbd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/JdkReportCompiler.java": {
+      "executableLines": 72,
+      "lines": 90.27777777777777,
+      "instructions": 80.18433179723502,
+      "branches": 56.81818181818182,
+      "sourceBlob": "3ac5d6f6243daeda8030400baa71e49a1ba3f89d"
+    }
+  }
+}

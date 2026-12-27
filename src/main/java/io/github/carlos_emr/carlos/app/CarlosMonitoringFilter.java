@@ -21,11 +21,17 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.bull.javamelody.MonitoringFilter;
@@ -47,8 +53,10 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>This subclass keeps the first step and drops the second, so JSP render timings are still
  * recorded for ordinary page requests while JavaMelody never reads, marks, or buffers an HTTP
- * request body. HTTP counter, SQL, response, and {@code /monitoring} loopback-only IP restriction
- * behaviour are unchanged.</p>
+ * request body. Static asset requests (CSS, JS, images, fonts, source maps) are passed straight
+ * through without JavaMelody overhead while keeping {@code web.xml}'s {@code url-exclude-pattern}
+ * unchanged for ONE ID and FHIR telemetry redaction. HTTP counter, SQL, response, and
+ * {@code /monitoring} loopback-only IP restriction behaviour are unchanged.</p>
  *
  * <p>{@code JspWrapper.createHttpRequestWrapper} is package-private in JavaMelody 2.9.0, so it is
  * resolved reflectively once at class load. It has no body access: it overrides only
@@ -62,9 +70,49 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    private static final Set<String> STATIC_ASSET_EXTENSIONS = Set.of(
+            "css", "js", "png", "gif", "jpg", "jpeg", "svg", "ico",
+            "woff", "woff2", "ttf", "eot", "map");
+
     /** JavaMelody's JSP-timing request decorator, or {@code null} when it cannot be resolved. */
     private static final Method JSP_TIMING_WRAPPER =
             resolveJspTimingWrapper(loadJavaMelodyJspWrapper(MonitoringFilter.class.getClassLoader()));
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+        if (request instanceof HttpServletRequest httpRequest
+                && isStaticAssetRequest(httpRequest.getRequestURI())) {
+            chain.doFilter(request, response);
+            return;
+        }
+        super.doFilter(request, response, chain);
+    }
+
+    private static final int MAX_STATIC_EXTENSION_LENGTH = 5;
+
+    static boolean isStaticAssetRequest(String requestUri) {
+        if (requestUri == null || requestUri.isEmpty()) {
+            return false;
+        }
+        int lastSlash = requestUri.lastIndexOf('/');
+        int end = requestUri.indexOf(';', lastSlash + 1);
+        if (end < 0) {
+            end = requestUri.length();
+        }
+        int lastDot = requestUri.lastIndexOf('.', end - 1);
+        int extStart = lastDot + 1;
+        int extLen = end - extStart;
+        if (lastDot <= lastSlash || extLen <= 0 || extLen > MAX_STATIC_EXTENSION_LENGTH) {
+            return false;
+        }
+        char[] extChars = new char[extLen];
+        for (int i = 0; i < extLen; i++) {
+            char c = requestUri.charAt(extStart + i);
+            extChars[i] = (c >= 'A' && c <= 'Z') ? (char) (c + ('a' - 'A')) : c;
+        }
+        return STATIC_ASSET_EXTENSIONS.contains(new String(extChars));
+    }
 
     /**
      * Installs JavaMelody's JSP-timing decorator on the request, without JavaMelody's

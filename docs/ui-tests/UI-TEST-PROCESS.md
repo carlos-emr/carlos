@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2026. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS EMR UI Test Process
 
 **Version**: 1.0
@@ -281,7 +307,7 @@ Navigate to: http://localhost:8080/oscar/index.jsp
 
 **Expected Behavior**:
 - Login form rendered with username, password, PIN fields
-- Roboto fonts displaying correctly
+- System fonts render the CARLOS name, sign-in heading and controls without clipping or downloading a text font
 - No 404 errors
 
 **Screenshot**: `ui-test-runs/$TIMESTAMP/test-1/screenshots/test-1-01-login-page.png`

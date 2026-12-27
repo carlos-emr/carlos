@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 
@@ -39,4 +40,17 @@ public interface FlowsheetDao extends AbstractDao<Flowsheet> {
     List<Flowsheet> findAll();
 
     Flowsheet findByName(String name);
+
+    /** Requested names whose first matching settings row is disabled. An absent row is enabled. */
+    default Set<String> findDisabledNames(List<String> names) {
+        // Older implementations can still answer the question using the original lookup.
+        Set<String> disabled = new java.util.HashSet<>();
+        for (String name : names) {
+            Flowsheet settings = findByName(name);
+            if (settings != null && !settings.isEnabled()) {
+                disabled.add(name);
+            }
+        }
+        return disabled;
+    }
 }

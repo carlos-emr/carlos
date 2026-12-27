@@ -109,6 +109,33 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldReturnLatestReadingUnderCatalogueCode_whenStorageSpellingDiffers() {
+        String code = "QFAK";
+        MeasurementType definition = new MeasurementType();
+        definition.setType(code);
+        definition.setTypeDisplayName("FAKE measurement");
+        definition.setTypeDescription("FAKE test description");
+        definition.setMeasuringInstruction("FAKE instruction");
+        definition.setValidation("1");
+        entityManager.persist(definition);
+
+        // H2 uses exact matching. Both MariaDB lanes exercise the actual column collation.
+        String stored = "true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO")) ? "qfák" : code;
+        createAndPersistWithCreateDate(DEMO_NO, code, "old", yesterday, today);
+        createAndPersistWithCreateDate(DEMO_NO, code, "first", today, today);
+        Measurement winner = createAndPersistWithCreateDate(DEMO_NO, stored, "second", today, today);
+        createAndPersistWithCreateDate(DEMO_NO_2, stored, "other patient", tomorrow, tomorrow);
+        entityManager.flush();
+        entityManager.clear();
+
+        var latest = measurementDao.findLatestByDemographicId(DEMO_NO);
+        assertThat(latest).containsKey(code);
+        assertThat(latest.get(code).getId()).isEqualTo(winner.getId());
+        assertThat(measurementDao.findHistoryPage(DEMO_NO, code, 0, 1))
+                .extracting(Measurement::getId).containsExactly(winner.getId());
+    }
+
+    @Test
     void shouldPageNewestFirstWithinPatientAndType_whenTimestampsTie() {
         createAndPersistWithCreateDate(DEMO_NO, "ECGT", "older", yesterday, today);
         createAndPersistWithCreateDate(DEMO_NO, "ECGT", "first", today, today);

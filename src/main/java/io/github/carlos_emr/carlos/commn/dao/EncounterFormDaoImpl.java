@@ -31,20 +31,19 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.sql.ResultSetMetaData;
-import java.sql.Types;
-import java.util.List;
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.LegacyFormColumns;
+import io.github.carlos_emr.carlos.form.LegacyFormColumns.Column;
+import io.github.carlos_emr.carlos.util.NativeQueryValues;
+import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
+import java.util.List;
 import java.util.Locale;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import jakarta.persistence.Query;
-
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.util.NativeQueryValues;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
@@ -114,29 +113,48 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
                 NativeQueryValues.asDate(row[2]), NativeQueryValues.asDate(row[3]));
     }
 
+    /** Keep the approved table, its physical columns and the operation's fixed predicate together. */
+    private record PatientProjection(String table, List<Column> columns, String statement) { }
+
+    private PatientProjection patientProjection(String table, boolean importing) {
+        String trusted = importing ? importTable(table) : requireTable(table);
+        var columns = LegacyFormColumns.read(entityManager, trusted);
+        String predicate = importing ? "demographic_no=? AND formEdited=? FOR UPDATE" : "ID=? AND demographic_no=?";
+        return new PatientProjection(trusted, columns, "SELECT " + LegacyFormColumns.projection(entityManager, columns)
+                + " FROM " + trusted + " WHERE " + predicate);
+    }
+
     @Override
     public Map<String, String> findPatientRecord(String table, int id, int demographicNo) {
-        String trusted = requireTable(table);
-        return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
-            try (var statement = preparePatientRecordSelect(connection, trusted)) {
-                statement.setInt(1, id);
-                statement.setInt(2, demographicNo);
-                try (var rows = statement.executeQuery()) {
-                    if (!rows.next()) return null;
-                    Map<String, String> result = new LinkedHashMap<>();
-                    var metadata = rows.getMetaData();
-                    for (int i = 1; i <= metadata.getColumnCount(); i++) result.put(metadata.getColumnName(i), rows.getString(i));
-                    return result;
-                }
-            }
-        });
+        var projection = patientProjection(table, false);
+        var row = (Tuple) entityManager.createNativeQuery(projection.statement(), Tuple.class)
+                .setParameter(1, id).setParameter(2, demographicNo).getSingleResultOrNull();
+        if (row == null) return null;
+        Map<String, String> result = new LinkedHashMap<>();
+        for (var column : projection.columns()) result.put(column.name(), Objects.toString(row.get(column.name()), null));
+        return result;
+    }
+
+    private String importTable(String table) {
+        return DIRECT_XML_TABLES.contains(java.util.Objects.requireNonNull(table)) ? table : requireTable(table);
+    }
+
+    @Override
+    public boolean matchesImportedRow(String table, String demographicNo, String edited,
+                                      Map<String, String> values, boolean explicitNulls, long expectedEpoch) {
+        var projection = patientProjection(table, true);
+        var rows = entityManager.createNativeQuery(projection.statement(), Tuple.class)
+                .setParameter(1, demographicNo).setParameter(2, edited).getResultList();
+        // The locking read pins the physical table while checking its engine and time zone.
+        FormImportChecks.requireStorage(entityManager, projection.table(), edited, expectedEpoch);
+        return FormImportChecks.matches(rows, projection.columns(), values, explicitNulls);
     }
 
     @Override
     // S2077: requireTable validates the only variable identifier; patient/timestamp are bound.
     @SuppressWarnings("java:S2077")
     public boolean importedRowExists(String table, String demographicNo, String edited) {
-        String trusted = requireTable(table);
+        String trusted = importTable(table);
         return !entityManager.createNativeQuery("SELECT ID FROM " + trusted
                         + " WHERE demographic_no=?1 AND formEdited=?2")
                 .setParameter(1, demographicNo).setParameter(2, edited).setMaxResults(1).getResultList().isEmpty();
@@ -144,97 +162,35 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
 
     @Override
     public long insertImportedRow(String table, String demographicNo, String edited, Map<String, String> values) {
-        String trusted = requireTable(table);
+        String trusted = importTable(table);
         // Read the real schema: form tables have different optional columns and defaults.
         // Values stay strings so MariaDB, as with updateString(), owns date/number conversion.
-        Map<String, ImportColumn> columns = entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
-            try (var statement = prepareFormSchemaSelect(connection, trusted);
-                 var rows = statement.executeQuery()) {
-                Map<String, ImportColumn> result = new LinkedHashMap<>();
-                var metadata = rows.getMetaData();
-                for (int i = 1; i <= metadata.getColumnCount(); i++) {
-                    String name = metadata.getColumnName(i);
-                    boolean blankAsNull = isNullableNonCharacterColumn(metadata.getColumnType(i), metadata.isNullable(i));
-                    result.put(name.toLowerCase(Locale.ROOT), new ImportColumn(name, blankAsNull));
-                }
-                return result;
-            }
-        });
+        Map<String, Column> columns = new LinkedHashMap<>();
+        for (var column : LegacyFormColumns.read(entityManager, trusted)) columns.put(column.name().toLowerCase(Locale.ROOT), column);
         Map<String, String> supplied = new LinkedHashMap<>();
         for (var entry : values.entrySet()) {
             String key = entry.getKey().toLowerCase(Locale.ROOT);
             if (Set.of("id", "demographic_no", "formedited").contains(key)) continue;
-            ImportColumn column = columns.get(key);
+            Column column = columns.get(key);
             if (column == null) throw new IllegalArgumentException("Unknown form import column");
             // Legacy XML writes SQL NULL as an empty element. Preserve NULL for nullable numeric and temporal columns.
             String value = entry.getValue();
-            supplied.put(key, column.blankAsNull() ? StringUtils.defaultIfBlank(value, null) : value);
+            supplied.put(key, column.blankMeansNull() ? StringUtils.defaultIfBlank(value, null) : value);
         }
         supplied.put("demographic_no", demographicNo);
         supplied.put("formedited", edited);
         if (!columns.keySet().containsAll(supplied.keySet())) throw new IllegalArgumentException("Invalid form import schema");
         List<String> keys = new ArrayList<>(supplied.keySet());
         // Every identifier comes from the physical metadata of the allowlisted table.
-        String fields = String.join(",", keys.stream().map(key -> "`" + columns.get(key).name().replace("`", "``") + "`").toList());
+        String fields = String.join(",", keys.stream().map(key -> columns.get(key).quoted()).toList());
         String binds = String.join(",", java.util.Collections.nCopies(keys.size(), "?"));
-        return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
-            try (var insert = prepareImportedInsert(connection, trusted, fields, binds)) {
-                for (int i = 0; i < keys.size(); i++) insert.setString(i + 1, supplied.get(keys.get(i)));
-                insert.executeUpdate();
-                try (var generated = insert.getGeneratedKeys()) {
-                    if (!generated.next()) throw new java.sql.SQLException("Form import returned no generated ID");
-                    return generated.getLong(1);
-                }
-            }
-        });
-    }
-
-    static boolean isNullableNonCharacterColumn(int jdbcType, int nullable) {
-        if (nullable != ResultSetMetaData.columnNullable) {
-            return false;
-        }
-        return switch (jdbcType) {
-            case Types.BIT, Types.BOOLEAN,
-                    Types.TINYINT, Types.SMALLINT, Types.INTEGER, Types.BIGINT,
-                    Types.FLOAT, Types.REAL, Types.DOUBLE, Types.NUMERIC, Types.DECIMAL,
-                    Types.DATE, Types.TIME, Types.TIMESTAMP,
-                    Types.TIME_WITH_TIMEZONE, Types.TIMESTAMP_WITH_TIMEZONE -> true;
-            default -> false;
-        };
-    }
-
-    private record ImportColumn(String name, boolean blankAsNull) { }
-
-    // The form registry and ASCII identifier check restrict the table used by this private read.
-    // Both the patient and record identifiers remain bound JDBC parameters.
-    @SuppressFBWarnings(value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
-            justification = "Private form SELECT uses requireTable's registry-approved ASCII identifier and binds patient/record values")
-    @SuppressWarnings("java:S2077") // Same audited identifier and binding boundary as the FindSecBugs exception.
-    private static java.sql.PreparedStatement preparePatientRecordSelect(java.sql.Connection connection,
-            String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE ID=? AND demographic_no=?");
-    }
-
-    // The form registry and ASCII identifier check guard this private metadata read.
-    // The statement reads no rows and contains no imported values.
-    @SuppressFBWarnings(value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
-            justification = "Private zero-row schema read uses only requireTable's registry-approved ASCII table identifier")
-    @SuppressWarnings("java:S2077") // Same audited identifier boundary as the FindSecBugs exception.
-    private static java.sql.PreparedStatement prepareFormSchemaSelect(java.sql.Connection connection,
-            String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE 1=0");
-    }
-
-    // The form registry and ASCII identifier check guard the table used by this private insert.
-    // Column names come from escaped physical metadata and placeholders are generated internally.
-    // Every imported value remains a bound parameter.
-    @SuppressFBWarnings(value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
-            justification = "Private insert uses a registry-approved ASCII table, quoted physical metadata columns and generated placeholders; values are bound separately")
-    @SuppressWarnings("java:S2077") // Same audited metadata identifiers and bound values as the FindSecBugs exception.
-    private static java.sql.PreparedStatement prepareImportedInsert(java.sql.Connection connection,
-            String trustedTable, String fields, String binds) throws java.sql.SQLException {
-        return connection.prepareStatement("INSERT INTO " + trustedTable + " (" + fields + ") VALUES (" + binds + ")",
-                java.sql.Statement.RETURN_GENERATED_KEYS);
+        String insert = "INSERT INTO " + trusted + " (" + fields + ") VALUES (" + binds + ")";
+        boolean h2 = LegacyFormColumns.isH2(entityManager);
+        var query = entityManager.createNativeQuery(h2 ? "SELECT ID FROM FINAL TABLE (" + insert + ")" : insert + " RETURNING ID");
+        for (int i = 0; i < keys.size(); i++) query.setParameter(i + 1, supplied.get(keys.get(i)));
+        Number id = (Number) query.getSingleResult();
+        if (id == null || id.longValue() <= 0) throw new IllegalStateException("Form import returned no generated ID");
+        return id.longValue();
     }
 
     private static final String ALL_KEY = "ef:all";

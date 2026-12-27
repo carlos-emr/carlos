@@ -290,6 +290,69 @@
       }
     }, true);
 
+    /**
+     * FullCalendar 7.2 gives up a touch that begins on a visit or a shift, and goes on taking a finger to be
+     * on the calendar (PointerDragging.cancel leaves isTouchDragging set): on a computer with a mouse too,
+     * a click on a free time then booked nothing. So a second touch follows, at the same place, on what lies
+     * under the visit. It ends as a touch should. It counts as one that scrolled, which books nothing, and
+     * nothing around the calendar takes it for a touch.
+     */
+    var touched = null;
+
+    root.addEventListener('touchstart', function (event) {
+      var finger = event.touches.length === 1 && event.touches[0];
+      if (finger) {
+        // Where the touch began, not where its element is now: a visit a finger has selected before is
+        // lifted, and so drawn again, before the window hears of the touch.
+        var path = event.composedPath();
+        var inside = path.slice(0, Math.max(0, path.indexOf(host)));
+        var visit = inside.filter(function (element) {
+          return element.classList.contains('sw-event-appointment') || element.classList.contains('sw-event-shift');
+        })[0];
+        touched = visit ? {under: inside.slice(inside.indexOf(visit) + 1), pageX: finger.pageX, pageY: finger.pageY} : null;
+      }
+      if (touched) {
+        // On the element itself, for the same reason: nothing around the old one hears of it any more.
+        event.target.addEventListener('touchmove', holdStill, {passive: false});
+        event.target.addEventListener('touchend', endTouch);
+        event.target.addEventListener('touchcancel', endTouch);
+      }
+    }, {passive: true});
+
+    /** For FullCalendar, which would keep the browser from scrolling the calendar under a drag, but on the window. */
+    function holdStill(event) {
+      if (activeDrags > 0 && event.cancelable) {
+        event.preventDefault();
+      }
+    }
+
+    function endTouch(event) {
+      var first = touched;
+      if (!first || event.touches.length) {
+        return;
+      }
+      touched = null;
+      var under = first.under.filter(function (element) {
+        return host.contains(element);
+      })[0];
+      if (!under) {
+        return;
+      }
+      ['touchstart', 'scroll', 'touchend'].forEach(function (type) {
+        // As in a browser, a scroll does not bubble. FullCalendar listens for it on the way down.
+        var second = new root.Event(type, {bubbles: type !== 'scroll'});
+        second.pageX = first.pageX;
+        second.pageY = first.pageY;
+        host.addEventListener(type, keepInside);
+        under.dispatchEvent(second);
+        host.removeEventListener(type, keepInside);
+      });
+    }
+
+    function keepInside(event) {
+      event.stopPropagation();
+    }
+
     function letGo() {
       if (pressed) {
         pressed = false;
@@ -511,8 +574,28 @@
     // The links whose pages ask the session which visit their patient was opened for.
     var VISIT_LINKS = ['encounter', 'master', 'rx'];
 
+    // The visit the server stored last, as far as this page knows: of several asked for at once, the last one.
+    var storedVisit = null;
+    var storesAsked = 0;
+
     function storeVisit(appointment) {
-      return api.postForm(ctx + '/provider/ViewStoreApptInSession', {appointment_no: appointment.appointmentNo});
+      var asked = ++storesAsked;
+      storedVisit = null;
+      return api.postForm(ctx + '/provider/ViewStoreApptInSession', {appointment_no: appointment.appointmentNo}).then(function () {
+        if (asked === storesAsked) {
+          storedVisit = appointment.appointmentNo;
+        }
+      });
+    }
+
+    /** A visit's link as the schedule has it now, or null when it has it no more: it may have been read again since. */
+    function linkNow(link, appointment) {
+      var now = ((range && range.appointments) || []).filter(function (visit) {
+        return visit.id === appointment.id;
+      })[0];
+      return !now ? link : (now.links || []).filter(function (other) {
+        return other && other.kind === link.kind;
+      })[0] || null;
     }
 
     // Those waiting for the server, so that a double click opens one window.
@@ -523,6 +606,8 @@
      * for (/provider/ViewStoreApptInSession). Health Tracker saves to that visit and the prescription
      * page takes its site from it: opened sooner, or after a failure, they would find the visit that
      * the same patient was opened for before. So a failure opens nothing, and its notice says why.
+     *
+     * @param {function(Object)} open opens the link it is given, and answers the window or null
      */
     function openForVisit(link, appointment, open) {
       var key = appointment.id + ' ' + link.kind;
@@ -533,9 +618,21 @@
       clearNotice('windowBlocked');
       function show() {
         clearNotice('windowBlocked');
-        if (!open()) {
+        // The visit may have been moved, or read again, during the wait.
+        var now = linkNow(link, appointment);
+        if (heldLink(link, appointment)) {
+          sayHeld(appointment);
+        } else if (!now) {
+          notice('stale', {level: 'warning'});
+        } else if (!open(now)) {
           // The answer took longer than the browser counts a click. On the button, it is one again.
-          notice('windowBlocked', {actions: [{label: label('retry', 'Retry'), run: show}]});
+          notice('windowBlocked', {actions: [{label: label('retry', 'Retry'), run: function () {
+            if (storedVisit === appointment.appointmentNo) {
+              show();
+            } else {
+              openForVisit(link, appointment, open);
+            }
+          }}]});
         }
       }
       storeVisit(appointment).then(function () {
@@ -607,8 +704,8 @@
         return false;
       }
       if (middle) {
-        openForVisit(link, appointment, function () {
-          return sync.openTab(link.url);
+        openForVisit(link, appointment, function (now) {
+          return sync.openTab(now.url);
         });
       } else {
         storeVisit(appointment).catch(function (failure) {
@@ -623,21 +720,26 @@
       return (moving[appointment.id] || staleMovedLinks[appointment.id] || []).indexOf(link.kind) >= 0;
     }
 
+    /** Says why such a link does not open yet, and reads the schedule if that is all it waits for. */
+    function sayHeld(appointment) {
+      if (unconfirmed[appointment.id]) {
+        // A read does not bring these back: they wait for the move's outcome to be looked at.
+        moveUnknown();
+        return;
+      }
+      notice('rangeLoading', {level: 'info'});
+      if (!inFlight) {
+        load();
+      }
+    }
+
     /** Opens a link from a cell or a header the way the legacy page opens it. */
     function openLink(link, appointment) {
       if (!render.openable(link, ctx, root.location.href)) {
         return;
       }
       if (appointment && heldLink(link, appointment)) {
-        if (unconfirmed[appointment.id]) {
-          // A read does not bring these back: they wait for the move's outcome to be looked at.
-          moveUnknown();
-          return;
-        }
-        notice('rangeLoading', {level: 'info'});
-        if (!inFlight) {
-          load();
-        }
+        sayHeld(appointment);
         return;
       }
       var height = link.height || 700;
@@ -652,15 +754,15 @@
         }
         return;
       }
-      function open() {
-        return link.kind === 'encounter' && sync.mode() === 'tab' ? sync.openTab(link.url)
-          : sync.openWindow(height, width, link.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
+      function open(now) {
+        return link.kind === 'encounter' && sync.mode() === 'tab' ? sync.openTab(now.url)
+          : sync.openWindow(height, width, now.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
       }
       if (appointment && VISIT_LINKS.indexOf(link.kind) >= 0) {
         openForVisit(link, appointment, open);
         return;
       }
-      open();
+      open(link);
     }
 
     // -------------------------------------------------------------- booking

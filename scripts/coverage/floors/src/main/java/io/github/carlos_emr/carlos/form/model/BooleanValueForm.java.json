@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/model/BooleanValueForm.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ad3247d836148db009d8251dfde1d61609dee3de"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 60,
+    "sourceBlob": "30da6fc72d899bf7e2cf29717e4a2f6ee7d61090"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

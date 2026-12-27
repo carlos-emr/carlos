@@ -71,6 +71,23 @@ SCHEDULE_REQUIRED_CASES = {
     "shouldRetainTheDaoHardPageLimit_atMaximumNativePageSize",
 }
 
+SCHEDULE_CONTEXT_PERSISTER_REQUIRED_CASES = {
+    "shouldSaveBothChoices_whenTwoSessionsSaveFirstChoiceAtOnce",
+    "shouldCreateThenUpdate_whenProviderSavesTwice",
+    "shouldReturnStoredCollections_whenReadAfterTransaction",
+    "shouldKeepOtherColumns_whenPreferencePageSavesAtOnce",
+    "shouldReturnCommittedRow_whenAlreadyReadInTransaction",
+}
+
+SCHEDULE_MOVE_PERSISTER_REQUIRED_CASES = {
+    "shouldAskForOverlap_whenAnotherMoveTakesTheSlotWhileItWaits",
+    "shouldStoreTheMove_whenTheUserConfirmedTheOverlap",
+    "shouldAskForOverlap_whenAnOvernightVisitFromTheDayBeforeReachesTheSlot",
+    "shouldStoreTheMove_whenTheSlotHoldsOnlyACancelledAppointment",
+    "shouldRefuseTheMove_whenTheAppointmentChangedSinceTheCheck",
+    "shouldRefuseTheMove_whenTheTargetProviderIsNotOnFile",
+}
+
 REPORTING_REQUIRED_CASES = {
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[1]',
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[2]',
@@ -94,6 +111,8 @@ APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES = {
 }
 
 JDBC_REQUIRED_CASES = {
+    "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+    "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
@@ -223,6 +242,43 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_bc_teleplan_requires_both_wcb_handoffs_in_the_physical_lane(self):
+        family = 'TeleplanExportMariaDbIntegrationTest'
+        suite = MODULE.BOUND_FAMILIES[family]
+        handoffs = {
+            'shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage',
+            'shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage',
+        }
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        h2, bc = checks['java-all'], checks['java-native-bc-flyway']
+        route = h2['routedSkips'][suite]
+        self.assertEqual(route['check'], bc['id'])
+        self.assertEqual(len(route['cases']), 36)
+        self.assertEqual(h2['requiredFamilies'][family], len(route['cases']))
+        destinations = {case['name'] for template in route['cases']
+                        for case in template.get('destinations', [template])}
+        self.assertEqual(len(destinations), 51)
+        self.assertEqual(bc['requiredFamilies'][family], len(destinations))
+        self.assertEqual(MODULE.REQUIRED['bc-flyway'][family], len(destinations))
+        self.assertTrue(handoffs <= MODULE.REQUIRED_CASES[family] <= destinations)
+        workflow = (root / '.github/workflows/maven-project.yml').read_text()
+        block = next(step for step in workflow.split('      - name: ')
+                     if step.startswith('Verify BC billing, encounter and day-sheet transactions against the Flyway schema\n'))
+        self.assertIn(family, re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(','))
+        self.assertIn(family, next(arg[7:] for arg in bc['command'] if arg.startswith('-Dtest=')).split(','))
+
+        self.seed()
+        report = self.reports / f'TEST-{suite}-bc-flyway.xml'
+        original = report.read_text()
+        for name in sorted(handoffs):
+            with self.subTest(case=name):
+                self.assertIn({'name': name, 'container': ''}, route['cases'])
+                # A passing replacement keeps the total at 51 but loses one clinical outcome.
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                self.assert_refused(self.invoke(), f'Required MariaDB bc-flyway cases missing: {family}: {name}')
+
     def test_prescribing_cases_and_native_counts_match_the_release_plan(self):
         family = 'RxPrescribeMariaDbIntegrationTest'
         suite = 'io.github.carlos_emr.carlos.managers.' + family
@@ -253,8 +309,20 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             for entry_point, selectors in (('GitHub Actions', hosted), ('release verification', release)):
                 with self.subTest(lane=lane, entry_point=entry_point):
                     self.assertIn('DrugDaoIntegrationTest', selectors)
+                    if lane == 'java-native-flyway':
+                        self.assertIn('ProviderLabRoutingDaoIntegrationTest', selectors)
                     # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
                     self.assertFalse(any('#' in selector for selector in selectors))
+
+    def test_generated_and_ontario_require_all_routing_dao_tests(self):
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        family = 'ProviderLabRoutingDaoIntegrationTest'
+        for mode in ('generated', 'flyway'):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], 3)
+                self.assertEqual(checks['java-native-' + mode]['requiredFamilies'][family], 3)
 
     def test_flyway_requires_the_dated_retry_and_original_form_regressions(self):
         root = Path(__file__).resolve().parents[2]
@@ -335,17 +403,39 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
                 self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
 
-    def test_reporting_statement_limit_is_routed_to_the_required_physical_case(self):
+    def test_native_lease_cases_are_routed_to_the_required_physical_suite(self):
         family = 'ReportConnectionLeaseIntegrationTest'
-        case = 'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection'
+        cases = [
+            'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection',
+            'shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows',
+        ]
         root = Path(__file__).resolve().parents[2]
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
         route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
         self.assertEqual(route['check'], 'java-native-generated')
-        self.assertEqual(route['cases'], [{'name': case, 'container': ''}])
-        self.assertIn(case, MODULE.REQUIRED_CASES[family])
+        self.assertEqual(route['cases'], [{'name': case, 'container': ''} for case in cases])
+        self.assertEqual(MODULE.REQUIRED_CASES[family], {
+            *cases,
+            'shouldRetainActiveReportConnection_untilItsQueryDeadline',
+            'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
+            'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',
+            'shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool',
+            'shouldCloseAnOutstandingLease_whenThePoolHasShutDown',
+            'shouldRetireDirtyLoans_whenPoolStops',
+            'shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState',
+            'shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection',
+            'shouldHonorConfiguredLeakDetection_andCheckoutValidation',
+        })
         self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
+        # A matching count cannot substitute an unrelated case for a required lease regression.
+        self.seed()
+        report = self.reports / f'TEST-{MODULE.BOUND_FAMILIES[family]}.xml'
+        original = report.read_text()
+        for name in sorted(MODULE.REQUIRED_CASES[family]):
+            with self.subTest(case=name):
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                self.assert_refused(self.invoke(), f'Required MariaDB generated cases missing: {family}: {name}')
 
     def test_appointment_status_filter_is_routed_to_the_required_physical_case(self):
         family = 'OscarAppointmentDaoStatusFilterIntegrationTest'
@@ -720,6 +810,8 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     "SiteRenameClockMariaDbIntegrationTest": SITE_CLOCK_REQUIRED_CASES,
                     "DemographicIdentifierPreservationMariaDbIntegrationTest": IDENTIFIER_REQUIRED_CASES,
                     "ScheduleSyncMariaDbIntegrationTest": SCHEDULE_REQUIRED_CASES,
+                    "ScheduleContextPersisterIntegrationTest": SCHEDULE_CONTEXT_PERSISTER_REQUIRED_CASES,
+                    "ScheduleMovePersisterIntegrationTest": SCHEDULE_MOVE_PERSISTER_REQUIRED_CASES,
                     "RxPrescribeMariaDbIntegrationTest": RX_REQUIRED_CASES,
                     "TicklerPatientAccessMariaDbIntegrationTest": TICKLER_REQUIRED_CASES,
                     "AppointmentUpdateDaoIntegrationTest": APPOINTMENT_REQUIRED_CASES,
@@ -1256,6 +1348,44 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 for optimized in (False, True):
                     self.assert_refused(self.invoke(optimized), f'Required MariaDB {mode} inbox case identities missing')
                 path.write_bytes(original)
+
+    def test_schedule_workspace_persister_races_are_required_on_the_generated_mariadb_lane(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        generated = checks["java-native-generated"]
+        block = next(step for step in workflow.split("      - name: ")
+                     if step.startswith("Run MariaDB DAO integration tests (generated schema)\n")
+                     or "CARLOS_TEST_MARIADB_SCHEMA=generated" in step)
+        hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+        planned = next(arg.removeprefix("-Dtest=") for arg in generated["command"]
+                       if arg.startswith("-Dtest=")).split(",")
+        self.seed()
+        self.assertEqual(self.invoke().returncode, 0)
+        for family, cases in (
+            ("ScheduleContextPersisterIntegrationTest", SCHEDULE_CONTEXT_PERSISTER_REQUIRED_CASES),
+            ("ScheduleMovePersisterIntegrationTest", SCHEDULE_MOVE_PERSISTER_REQUIRED_CASES),
+        ):
+            with self.subTest(family=family):
+                self.assertIn(family, hosted)
+                self.assertIn(family, planned)
+                self.assertEqual(generated["requiredFamilies"][family], len(cases))
+                self.assertEqual(MODULE.REQUIRED["generated"][family], len(cases))
+                self.assertEqual(MODULE.REQUIRED_CASES[family], cases)
+                report = self.reports / f"TEST-{self.suite(family)}.xml"
+                original = report.read_text()
+                for name in sorted(cases):
+                    report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                    try:
+                        self.assert_refused(self.invoke(), f"Required MariaDB generated cases missing: {family}: {name}")
+                    finally:
+                        report.write_text(original)
+                report.unlink()
+                try:
+                    self.assert_refused(self.invoke(), f"Required MariaDB generated coverage missing: {family}")
+                finally:
+                    report.write_text(original)
 
 
 if __name__ == "__main__":

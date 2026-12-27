@@ -1554,9 +1554,23 @@ public class EFormUtil {
         List<EFormData> currentEForms = eFormDataDao().findByDemographicIdCurrent(NumberUtils.toInt(demographicNo), true);
         if (currentEForms == null) return list;
 
+        // Compute the winning copy per formId in memory using the exact same CHART_ORDER comparator
+        // instead of executing O(N^2) full-table CLOB queries per showLatestFormOnly row.
+        Map<Integer, EFormData> latestByFormId = new HashMap<>();
+        for (EFormData eform : currentEForms) {
+            if (eform.getFormId() == null) {
+                continue;
+            }
+            EFormData existing = latestByFormId.get(eform.getFormId());
+            if (existing == null || EFormDataDao.CHART_ORDER.compare(eform, existing) > 0) {
+                latestByFormId.put(eform.getFormId(), eform);
+            }
+        }
+
         for (EFormData eform : currentEForms) {
             if (eform.isShowLatestFormOnly()) {
-                if (EFormUtil.isLatestShowLatestFormOnlyPatientForm(eform.getId())) {
+                EFormData latest = latestByFormId.get(eform.getFormId());
+                if (latest != null && Objects.equals(latest.getId(), eform.getId())) {
                     list.add(eform);
                 }
             } else {
@@ -1568,6 +1582,10 @@ public class EFormUtil {
 
     public static boolean isLatestShowLatestFormOnlyPatientForm(Integer fdid) {
         return eFormDataDao().isLatestShowLatestFormOnlyPatientForm(fdid);
+    }
+
+    public static java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId) {
+        return eFormDataDao().findLatestShowLatestFormOnlyIds(demographicId);
     }
 
     private static void requirePreventionDateSafety(ParameterizedSql sql, Integer demographicNo) {

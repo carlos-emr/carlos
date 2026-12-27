@@ -36,6 +36,8 @@
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
 
@@ -84,39 +86,14 @@
 
 
 <!DOCTYPE html>
-<html>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
-    <title>Login and Authorize 3rd Party Application</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CARLOS EMR - Authorize a third-party application</title>
     <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <style type="text/css">
-        body {
-            padding-top: 40px;
-            padding-bottom: 40px;
-            background-color: #f5f5f5;
-        }
-        .form-signin {
-            max-width: 300px;
-            padding: 19px 29px 29px;
-            margin: 0 auto 20px;
-            background-color: #fff;
-            border: 1px solid #e5e5e5;
-            border-radius: 5px;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
-        }
-        .form-signin .form-signin-heading,
-        .form-signin .form-check {
-            margin-bottom: 10px;
-        }
-        .form-signin input[type="text"],
-        .form-signin input[type="password"] {
-            font-size: 16px;
-            height: auto;
-            margin-bottom: 15px;
-            padding: 7px 9px;
-        }
-    </style>
+    <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
     <script>
         // tiny DOM helpers
         const el = (id) => document.getElementById(id);
@@ -252,56 +229,44 @@
         });
     </script>
 </head>
-<body>
-<div class="container">
-    <div class="row">
-        <div class="col-md-5">
-            <div style="margin-top:25px;">
-                <img src="${pageContext.request.contextPath}/images/OSCAR-LOGO.gif"
-                     width="450" height="274" alt="CARLOS Logo">
-                <p>
-                    <font size="-1" face="Verdana, Arial, Helvetica, sans-serif">
-                        CARLOS EMR<br>
-                        For more info, visit
-                        <a href="http://www.oscarcanada.org">www.oscarcanada.org</a><br>
-                    </font>
-                </p>
-            </div>
-        </div>
-        <div class="col-md-7">
+<body class="login-page">
+<div class="login-shell">
+    <%@ include file="/WEB-INF/jspf/login-brand-panel.jspf" %>
+    <main class="form-panel">
+        <div class="login-content">
 
             <!-- Username / Password Form -->
-            <div id="login_div" class="form-container">
-                <form class="form-signin">
-                    <h2 class="form-signin-heading">Please sign in</h2>
+            <div id="login_div" class="login-card" lang="en">
+                <form>
+                    <h1 class="login-card-title">Please sign in</h1>
                     <input class="form-control mb-2" placeholder="Username"
                            type="text" id="username">
                     <input class="form-control mb-2" placeholder="Password"
                            type="password" id="password">
-                    <input class="form-control mb-2" placeholder="Pin"
+                    <input class="form-control mb-2" placeholder="PIN"
                            type="password" id="pin">
 
-                    <button class="btn btn-lg btn-primary"
+                    <button class="login-button"
                             type="button"
                             onclick="submitCredentials()">
                         Sign in
                     </button>
                 </form>
             </div>
-            <form id="oauthMfaForm" class="form-signin" style="display:none;">
+            <form id="oauthMfaForm" class="login-card" style="display:none;">
                 <fmt:setBundle basename="oscarResources"/>
-                <img id="oauthMfaQr" style="display:none;" alt="Authenticator setup QR code">
+                <img id="oauthMfaQr" class="img-fluid" style="display:none;" alt="Authenticator setup QR code">
                 <label for="oauthMfaCode"><fmt:message key="mfa.otp.handler.placeholder"/></label>
                 <input class="form-control mb-2" id="oauthMfaCode" type="text" required
                        autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="\d{6}">
-                <button class="btn btn-lg btn-primary" type="submit"><fmt:message key="mfa.otp.handler.verify.button"/></button>
+                <button class="login-button" type="submit"><fmt:message key="mfa.otp.handler.verify.button"/></button>
             </form>
             <div id="login_error" class="form-text text-danger" style="display:none;" role="alert">
                 <strong>Login Failed: </strong><span id="oauthLoginErrorText"></span>
             </div>
 
             <!-- Out‐of‐band Verifier Display -->
-            <div id="oob_div">
+            <div id="oob_div" class="login-card-frame text-break" lang="en">
             <c:if test="${not empty oauthOobResponse}">
                 <h5>
                     Request token <carlos:encode value='${oauthOobResponse.requestToken}' context="html"/>
@@ -311,16 +276,13 @@
             </div>
 
             <!-- OAuth Scope Approval -->
-            <div id="loggedin_div">
+            <div id="loggedin_div" class="login-card-frame text-break" lang="en">
                 <c:if test="${not empty oauthData}">
-                    <form class="form-signin">
-                        <h2 class="form-signin-heading">Welcome</h2>
-                        <h4><span id="providerName"></span></h4>
-                    </form>
+                    <h1 class="login-card-title">Welcome <span id="providerName"></span></h1>
                     <h5>
                         The 3rd party application
                         &quot;<carlos:encode value='${oauthData.applicationName}' context="html"/>&quot;
-                        is requesting access to your OSCAR account.<br>
+                        is requesting access to your CARLOS account.<br>
                         URL: <carlos:encode value='${oauthData.applicationURI}' context="html"/>.
                     </h5>
                     <c:if test="${not oauthData.scopesEnforced and oauthData.legacyRestricted}">
@@ -388,8 +350,12 @@
                 </c:if>
             </div>
 
+            <p class="mt-3 mb-0 small" lang="en">
+                <a class="login-link" href="https://github.com/carlos-emr/carlos"
+                   target="_blank" rel="noopener noreferrer">CARLOS EMR on GitHub</a>
+            </p>
         </div>
-    </div>
+    </main>
 </div>
 </body>
 </html>

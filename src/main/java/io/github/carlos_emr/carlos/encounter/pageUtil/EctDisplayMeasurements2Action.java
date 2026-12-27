@@ -35,9 +35,10 @@ import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.Flowsheet;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,8 +54,11 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
@@ -108,7 +112,9 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             Dao.setMenuCallback("measurementLoaded");
             Dao.setRightURL("return !showMenu('" + menuId + "', event);");
 
-            ArrayList<String> flowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getUniveralFlowsheets();
+            // The configuration owns the universal list. Keep request-specific edits local.
+            MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();
+            List<String> flowsheets = new ArrayList<>(config.getUniveralFlowsheets());
 
             if (!CarlosProperties.getInstance().getBooleanProperty("new_flowsheet_enabled", "true")) {
                 flowsheets.remove("diab3");
@@ -143,113 +149,36 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 Dao.addItem(item);
             }
 
-            for (int f = 0; f < flowsheets.size(); f++) {
-                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                String flowsheetName = flowsheets.get(f);
-                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = null;
-                    if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-                        if (!fs.isEnabled()) {
-                            continue;
-                        }
-                    }
-                    String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
-
-                    winName = flowsheetName + bean.demographicNo;
-                    hash = Math.abs(winName.hashCode());
-                    url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
-                    item.setLinkTitle(dispname);
-                    dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(SafeEncode.forHtmlContent(dispname));
-                    item.setURL(url);
-                    Dao.addItem(item);
-                }
-            }
-
-            //next we add dx triggered flowsheets to the module items
             dxResearchBeanHandler dxRes = new dxResearchBeanHandler(bean.demographicNo);
             Vector dxCodes = dxRes.getActiveCodeListWithCodingSystem();
-            flowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetsFromDxCodes(dxCodes);
-
-            //let's figure out which ones to show
-
-            for (int f = 0; f < flowsheets.size(); f++) {
-                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                String flowsheetName = flowsheets.get(f);
-                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = null;
-                    if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-                        if (!fs.isEnabled()) {
-                            continue;
-                        }
-                    }
-                    String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
-
-                    winName = flowsheetName + bean.demographicNo;
-                    hash = Math.abs(winName.hashCode());
-                    url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
-                    item.setLinkTitle(dispname);
-                    dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(SafeEncode.forHtmlContent(dispname));
-                    item.setURL(url);
-                    Dao.addItem(item);
-                }
-            }
-/*
-			FlowSheetUserCreatedDao flowsheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
-			List<FlowSheetUserCreated> customFlowsheets = flowsheetUserCreatedDao.findActiveNoTemplate();
-			for(FlowSheetUserCreated cf : customFlowsheets) {
-				NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-				String flowsheetName = cf.getName();
-				if (securityMgr.hasReadAccess("_flowsheet." + flowsheetName, roleName$)) {
-					Flowsheet fs = null;
-					if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-						if (!fs.isEnabled()) {
-							continue;
-						}
-					}
-					String dispname = cf.getDisplayName();
-
-					winName = flowsheetName + bean.demographicNo;
-					hash = Math.abs(winName.hashCode());
-					url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&name=" + Encode.forUriComponent(flowsheetName) + "');return false;";
-					item.setLinkTitle(dispname);
-					dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-					item.setTitle(SafeEncode.forHtmlContent(dispname));
-					item.setURL(url);
-					Dao.addItem(item);
-				}
-			}
-*/
-            //next we add program based flowsheets
-            List<String> programs = new ArrayList<String>();
-            AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
-            List<Admission> admissions = admissionDao.getCurrentAdmissions(Integer.parseInt(bean.demographicNo));
-            for (Admission admission : admissions) {
+            flowsheets.addAll(config.getFlowsheetsFromDxCodes(dxCodes));
+            List<String> programs = new ArrayList<>();
+            AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
+            for (Admission admission : admissionDao.getCurrentAdmissions(Integer.parseInt(bean.demographicNo))) {
                 programs.add(String.valueOf(admission.getProgramId()));
             }
-            flowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetsFromPrograms(programs);
-            for (int f = 0; f < flowsheets.size(); f++) {
-                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                String flowsheetName = flowsheets.get(f);
-                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = null;
-                    if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-                        if (!fs.isEnabled()) {
-                            continue;
-                        }
-                    }
-                    String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
+            flowsheets.addAll(config.getFlowsheetsFromPrograms(programs));
 
-                    winName = flowsheetName + bean.demographicNo;
-                    hash = Math.abs(winName.hashCode());
-                    url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
-                    item.setLinkTitle(dispname);
-                    dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(SafeEncode.forHtmlContent(dispname));
-                    item.setURL(url);
-                    Dao.addItem(item);
+            // Preserve the order of universal, diagnosis and program links, including duplicates.
+            flowsheets.removeIf(name -> !canReadFlowsheet(loggedInInfo, name, patient));
+            Set<String> disabled = flowsheetDao.findDisabledNames(flowsheets);
+            for (String flowsheetName : flowsheets) {
+                if (disabled.contains(flowsheetName)) {
+                    continue;
                 }
+                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+                String dispname = config.getDisplayName(flowsheetName);
+                winName = flowsheetName + bean.demographicNo;
+                hash = Math.abs(winName.hashCode());
+                url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath()
+                        + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no="
+                        + Encode.forUriComponent(bean.demographicNo) + "&template="
+                        + Encode.forUriComponent(flowsheetName) + "');return false;";
+                item.setLinkTitle(dispname);
+                dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
+                item.setTitle(SafeEncode.forHtmlContent(dispname));
+                item.setURL(url);
+                Dao.addItem(item);
             }
 
             MeasurementGroupStyleDao groupDao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
@@ -276,6 +205,10 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             EctMeasurementsDataBeanHandler hd = new EctMeasurementsDataBeanHandler(demo);
             EctMeasurementsDataBean data;
             Vector measureTypes = (Vector) hd.getMeasurementsDataVector();
+            MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
+            Map<String, Measurement> latestByType = measureTypes.isEmpty()
+                    ? Collections.emptyMap()
+                    : measurementDao.findLatestByDemographicId(demo);
 
             for (int idx = 0; idx < measureTypes.size(); ++idx) {
                 data = (EctMeasurementsDataBean) measureTypes.get(idx);
@@ -285,27 +218,23 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 winName = type + bean.demographicNo;
                 hash = Math.abs(winName.hashCode());
 
-                hd = new EctMeasurementsDataBeanHandler(demo, data.getType(), 0, true);
-                Vector measures = (Vector) hd.getMeasurementsDataVector();
-
-                if (measures.size() > 0) {
+                Measurement latest = latestByType.get(type);
+                if (latest != null) {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                    data = (EctMeasurementsDataBean) measures.get(0);
-                    Date date = data.getDateObservedAsDate();
+                    Date date = latest.getDateObserved();
                     if (date == null) {
-                        date = data.getDateEnteredAsDate();
+                        date = latest.getCreateDate();
                     }
+                    String dataField = latest.getDataField();
 
                     String formattedDate = DateUtils.formatDate(date, request.getLocale());
-                    item.setLinkTitle(title + " " + data.getDataField() + " " + formattedDate);
-                    String preview = preview(data.getDataField());
+                    item.setLinkTitle(title + " " + dataField + " " + formattedDate);
+                    String preview = preview(dataField);
                     // Sized against the preview shown, not the stored value: a long text value
                     // (an OCR'd ECG report) must not crop the type's name away.
                     title = padd(title, preview);
                     String tmp = "<span class=\"measureCol1\">" + SafeEncode.forHtmlContent(title) + "</span>";
-                    //tmp += "<span class=\"measureCol2\">" + data.getDataField() + "&nbsp;</span>";
                     item.setValue(preview);
-                    //tmp += "<span class=\"measureCol3\">" + formattedDate + "</span><br style=\"clear:both\">";
                     item.setTitle(tmp);
                     item.setDate(date);
                     item.setURL("popupPage(300,800,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/SetupDisplayHistory?type=" + type + "&demographicNo=" + bean.demographicNo + "'); return false;");

@@ -9,6 +9,33 @@
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
 
+## Clinic reports and rules
+
+CARLOS now compiles JasperReports templates and Drools rules with the Java 25
+runtime compiler. Startup requires the `jdk.compiler` module, an unpacked WAR
+and a writable Tomcat work directory. JSP compilation is unchanged.
+
+Before upgrading, unpack the new WAR in a staging directory. Run this command
+from that directory with Java 25, your Tomcat installation's `lib/*` (for
+example `/usr/share/tomcat11/lib/*` on Debian/Ubuntu or `$CATALINA_HOME/lib/*`
+in a container image, so container-provided Servlet/JSP/EL APIs resolve without
+bundling them into `WEB-INF/lib`), and your own file paths. Only check trusted
+clinic files. Reports and rules can contain executable code.
+
+```sh
+java -cp 'WEB-INF/classes:WEB-INF/lib/*:/usr/share/tomcat11/lib/*' \
+  io.github.carlos_emr.carlos.report.ClinicCompilerCheck \
+  /site/label.xml /site/invoice.jrxml /site/prevention.drl
+```
+
+The check compiles each file without filling reports or firing rules. It
+prints the file name and compiler diagnostic for each failure and returns
+a nonzero status if any file fails. The JDK rejects Java imports of missing
+packages even when unused. Remove obsolete imports such as
+`net.sf.jasperreports.engine.images.*`, correct other errors and rerun the
+check before switching over. Verify flowsheet colours and recommendations
+and print a label, Rourke page and billing report with test data in staging.
+
 ## Annual review lists and prevention reminders
 
 Before replacing the old web application, [back up and transfer the clinic's
@@ -20,6 +47,15 @@ one row of a custom prevention selection, so check compatibility before rollback
 
 ## Changes to know before upgrading or rolling back
 
+- **Spring configuration.** CARLOS has removed AspectJ. REST auditing and CDS
+  authorization now use Spring advisors with Spring's infrastructure-only
+  auto-proxy creator. A second auto-proxy creator in the same context stops
+  startup because it can duplicate audit rows or move authorization checks
+  inside a transaction. Before upgrading, remove any extra proxy creator from
+  site-specific Spring configuration, convert any site-specific `@Aspect`
+  beans to Spring `Advisor` beans, and mark any custom auto-proxied `Advisor`
+  bean definitions with `BeanDefinition.ROLE_INFRASTRUCTURE` (ordinary
+  `Advisor` beans are no longer auto-proxied).
 - **PIN sign-in and rollback.** The first time a provider signs in where their
   PIN is required, CARLOS stores the PIN again as a BCrypt hash, and every PIN
   set or changed from now on is stored the same way. Earlier versions cannot read these hashes. After
@@ -1384,14 +1420,84 @@ and [modern chart cutover and rollback](modern-chart-cutover.md).
 
 ### JDBC and packaged installation
 
-The public `OscarTrackingBasicDataSource.debugMap` field has been removed.
-The packaged application has no extension that needs rebuilding for this change.
-Sites that added Java code or a JSP that accesses the field directly must update
-and rebuild that customization. Use `isConnectionTracked(connection)`
-for membership, `trackedConnectionCount()` for the current count, and
-`logDebugMapToError()` to log a snapshot of acquisition traces. Code that used
-`synchronized (debugMap)` for its own shared state must use its own lock.
-The data source owns tracking updates and shutdown cleanup.
+The JDBC pool now uses HikariCP through `CarlosDataSource`. The pool leaves a
+borrowed connection with its owner even during long gaps between SQL calls.
+This protects open transactions and advisory locks. If all connections are
+busy, a new request waits up to `db_max_wait` milliseconds for a slot.
+Request and worker cleanup still release legacy JDBC resources, and Report by
+Template still enforces `report_by_template.timeout_seconds`.
+
+**Pool limits on upgrade.** The web pool applies these limits in memory when
+it initializes. It logs a warning when it adjusts a value. A zero wait used
+to fail immediately when the pool was full. It now allows up to 20 seconds.
+
+| Setting | Legacy value | New limit |
+| --- | --- | --- |
+| `db_max_active` | Zero or negative (including unlimited) | 32 connections |
+| `db_max_wait` | Zero (immediate) or negative (unlimited) | 20,000 ms |
+| `db_max_wait` | 1–249 ms | 250 ms |
+
+Positive pool sizes and waits of at least 250 ms are unchanged. Check the
+combined capacity across application instances and dedicated connections.
+Set explicit limits if the defaults exceed database capacity or the request
+budget. Allow for cold startup and driver validation in that wait. A very
+short wait can expire before the first physical connection opens. Restart
+the service after changing settings.
+
+The pool also bounds MariaDB login and the initial server greeting so one
+stalled login cannot block all replacement connections. The effective
+`connectTimeout` is at most the checkout wait and Hikari's login timeout.
+Shorter positive driver limits still apply. This leaves `socketTimeout` for
+queries unchanged.
+
+Pooled MariaDB connections enforce `forceTransactionEnd=true` so the driver
+sends a rollback even when a streaming result still has unread rows. This
+prevents the pool from committing pending writes when it restores auto-commit.
+Ending a manual transaction can cost an extra round trip if it had no work.
+
+**Rollback.** The package preserves pool settings and their precedence in
+`carlos.properties` and legacy home overrides. Read-only deployments need no
+pool configuration writes. A previous DBCP version will use the original
+values. Keep `AbandonOldChart=true` and the existing encryption key. Check
+active and retained CDS jobs for compatibility before switching versions.
+
+**Site configuration.** The pool ignores `db_remove_abandoned`,
+`db_remove_abandoned_timeout`, `db_log_abandoned`, `db_max_idle` and
+`db_validationQuery`. Debian upgrades leave those overrides in place. You can
+remove them after the rollback window. The new `db_min_idle` (default 0) sets
+the minimum number of idle connections. A busy pool can retain up to
+`db_max_active` idle connections. HikariCP validates connections using JDBC.
+On return, CARLOS checks an autocommit connection if at least 500 ms have
+passed since it was opened or last validated. This detects idle sessions that
+expired during a long lease or a series of checkouts without SQL. Set
+`db_test_on_borrow=true` to check every checkout instead.
+
+**Capacity and monitoring.** Budget one `db_max_active` per web instance,
+four slots per active CDS CLI process, and separate capacity for dedicated
+lock sessions, reporting connections, other clients and database administration.
+Compare that total with MariaDB's `max_connections` before rollout. Read
+`getNumActive()`, `getNumIdle()` and `getNumWaiters()` on the Spring
+`dataSource` bean for current demand. `getCheckoutTimeoutCount()` counts
+acquisition and validation timeouts that reach callers. An immediate transient
+driver failure during a validation ping leaves this counter unchanged.
+`getDiscardFailureCount()` includes failed attempts that recover on retry.
+Both counters start at zero when Spring creates the bean. Check changes in these
+counters alongside request latency and database load. No pool tuning MBean
+or new HTTP endpoint is exposed.
+
+**Leak warnings.** The web pool logs a possible leak after a checkout lasts
+`db_leak_detection_threshold_ms` milliseconds (default 60000, 0 disables
+warnings). A long report may trigger a warning and still finish normally.
+If warnings persist and callers time out, check the allocation stack and fix
+the missing close. A leak can occupy a slot until cleanup or pool shutdown.
+
+**Custom Java and JSP code.** Rebuild extensions that use
+`OscarTrackingBasicDataSource`, its public `debugMap` field or Commons DBCP.
+Use `javax.sql.DataSource` for JDBC access. `CarlosDataSource` provides
+`isConnectionTracked(connection)` for membership and `trackedConnectionCount()`
+for the current count. For a diagnostic snapshot with acquisition traces, enable
+`db_capture_acquisition_traces=true` before calling `logDebugMapToError()`.
+Code that used `synchronized (debugMap)` for its own shared state must use its own lock.
 
 MariaDB Connector/J 3.5.11 replaces MySQL Connector/J. The compatibility adapter
 accepts legacy driver names and MySQL-style URLs, including those still produced

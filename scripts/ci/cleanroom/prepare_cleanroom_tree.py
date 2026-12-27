@@ -1106,16 +1106,26 @@ def prepare_track1_clean_base(
     out_dir = out_dir.resolve()
     protected_inputs = [source_repo]
     if specs_dir is not None:
+        if not specs_dir.exists():
+            raise FileNotFoundError(f"--specs-dir does not exist: {specs_dir}")
+        if not specs_dir.is_dir():
+            raise NotADirectoryError(f"--specs-dir is not a directory: {specs_dir}")
         protected_inputs.append(specs_dir.resolve())
     if char_tests_dir is not None:
+        if not char_tests_dir.exists():
+            raise FileNotFoundError(f"--char-tests-dir does not exist: {char_tests_dir}")
+        if not char_tests_dir.is_dir():
+            raise NotADirectoryError(f"--char-tests-dir is not a directory: {char_tests_dir}")
         protected_inputs.append(char_tests_dir.resolve())
     for inp in protected_inputs:
         if out_dir == inp or inp.is_relative_to(out_dir) or out_dir.is_relative_to(inp):
             raise ValueError(f"Refusing to overwrite input path via --out-dir: {out_dir} overlaps {inp}")
     if manifest_out is not None:
+        if manifest_out.is_symlink():
+            raise ValueError(f"Refusing symlink --manifest-out target: {manifest_out}")
         resolved_manifest = manifest_out.resolve()
         for inp in protected_inputs:
-            if resolved_manifest == inp or inp.is_relative_to(resolved_manifest):
+            if resolved_manifest == inp or inp.is_relative_to(resolved_manifest) or resolved_manifest.is_relative_to(inp):
                 raise ValueError(f"Refusing to overwrite input path via --manifest-out: {resolved_manifest} overlaps {inp}")
         if resolved_manifest == out_dir or resolved_manifest.is_relative_to(out_dir) or out_dir.is_relative_to(resolved_manifest):
             raise ValueError(f"Refusing overlapping --manifest-out and --out-dir: {resolved_manifest} overlaps {out_dir}")
@@ -1299,6 +1309,21 @@ def prepare_track1_clean_base(
 
     # 10. Initialize fresh zero-history orphan git repository (1 commit, 0 parents)
     #     NOTE: clean-base-manifest.json is written HOST-SIDE via --manifest-out (never inside CLEAN_BASE_SHA)
+    base_commit_ts = subprocess.check_output(
+        ["git", "-C", str(source_repo), "show", "-s", "--format=%ct", base_sha],
+        text=True,
+        env=git_env,
+    ).strip()
+    commit_date = f"{base_commit_ts} +0000"
+    commit_env = dict(git_env)
+    commit_env.update({
+        "GIT_AUTHOR_NAME": "CARLOS Clean-Room Builder",
+        "GIT_AUTHOR_EMAIL": "cleanroom@carlos-emr.org",
+        "GIT_AUTHOR_DATE": commit_date,
+        "GIT_COMMITTER_NAME": "CARLOS Clean-Room Builder",
+        "GIT_COMMITTER_EMAIL": "cleanroom@carlos-emr.org",
+        "GIT_COMMITTER_DATE": commit_date,
+    })
     subprocess.run(["git", "-C", str(out_dir), "init", "-b", "cleanroom-base"], check=True, capture_output=True, env=git_env)
     subprocess.run(["git", "-C", str(out_dir), "config", "user.name", "CARLOS Clean-Room Builder"], check=True, env=git_env)
     subprocess.run(["git", "-C", str(out_dir), "config", "user.email", "cleanroom@carlos-emr.org"], check=True, env=git_env)
@@ -1315,7 +1340,7 @@ def prepare_track1_clean_base(
     subprocess.run(
         ["git", "-C", str(out_dir), "commit", "-q", "-m", f"Clean-Room v2 orphan CLEAN_BASE_SHA from {base_sha[:10]}"],
         check=True,
-        env=git_env,
+        env=commit_env,
     )
     clean_base_sha = subprocess.check_output(
         ["git", "-C", str(out_dir), "rev-parse", "HEAD"], text=True, env=git_env

@@ -94,6 +94,35 @@ test('render writes each status as a text tag and a row class, never colour alon
   });
 });
 
+test('render shows the dates the provider\'s CPP preferences add after the line, and in the tooltip', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, block.toViewModel({ status: 'OK', items: [
+      { ...ITEM, dates: 'Start Date:2026-01-05 End Date:2026-02-05' }, ITEM] }), I18N);
+    const rows = byTag(body, 'li');
+    assert.deepEqual(rows.map((r) => byClass(r, 'cs-med-dates').map((d) => d.textContent)),
+      [['Start Date:2026-01-05 End Date:2026-02-05'], []]);
+    assert.match(rows[0].getAttribute('data-tip'), /Start Date:2026-01-05/);
+  });
+});
+
+test('CSS lets a medication\'s dates give way before its text in a narrow row, never cutting a text that fits', () => {
+  // Both preference dates (about 237px) used to be flex: none and squeezed the medication text to
+  // 0px in a 234px sidebar row. flex: 0 1000 auto then still took a fraction of a pixel from a short
+  // text whenever the dates were wider than their room, which cut its last word ("FAKE-ASA 81 ...").
+  // With a flex basis of 0 the dates never shrink into the text; they grow into what it leaves.
+  // Measured in headless Chromium: a 100px text keeps 100px in 231px to 379px sidebar rows, and a
+  // 377px text gets the row less the dates' 96px minimum.
+  const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
+  const dates = /\.cs-block-body > ul > li > \.cs-med-dates \{([^}]*)\}/.exec(css);
+  assert.ok(dates, 'a .cs-med-dates rule that outranks the row children\'s min-width: 0');
+  assert.match(dates[1], /flex: 1000000 1 0;/, 'the dates start from nothing and take the room the text leaves');
+  assert.match(dates[1], /min-width: min\(50%, 8em\);/, 'down to half the row at most');
+  assert.match(dates[1], /text-align: right;/, 'at the end of the row, as other boxes\' dates');
+  assert.doesNotMatch(css, /\.cs-med-dates[^{]*\{[^}]*flex: none/, 'the dates never refuse to shrink');
+  assert.doesNotMatch(css, /\.cs-med-dates[^{]*\{[^}]*flex: \d+ \d+ auto/, 'nor shrink from their own width into the text');
+});
+
 test('render shows markup-looking drug text as text and never creates elements from it', () => {
   withDom((block, doc) => {
     const body = doc.createElement('div');

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteLockLease.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 64,
+    "executableLines": 73,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3184d201e18c7f7246f4e530ab549f635bca09cb"
+    "sourceBlob": "827cf7cad2f8e018c252924842b3b3b9484dec23"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "06281a8ec0ff27e547dfa6b4d48f28854449938e24a02c6c5ca122cfb975b816"
 }

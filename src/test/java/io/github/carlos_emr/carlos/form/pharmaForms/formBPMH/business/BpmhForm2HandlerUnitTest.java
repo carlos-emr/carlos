@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.commn.model.Icd9Synonym;
 import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
@@ -65,6 +67,33 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("form")
 class BpmhForm2HandlerUnitTest {
+    private org.mockito.MockedStatic<SpringUtils> beans;
+
+    @org.junit.jupiter.api.AfterEach
+    void closeBeans() {
+        if (beans != null) beans.close();
+    }
+
+    /** What a save asks first. This one lets every save pass. */
+    private OriginalFormTable originals() {
+        var originals = mock(OriginalFormTable.class);
+        beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
+        beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
+        return originals;
+    }
+
+    @Test
+    void shouldNotStoreAHistory_whenAnInstalledFormKeepsThem() {
+        var dao = mock(FormBPMHDao.class);
+        var handler = new BpmhForm2Handler();
+        handler.setFormBPMHDao(dao);
+        var originals = originals();
+        org.mockito.Mockito.doThrow(new StaleFormRevisionException()).when(originals).requireWritable("formBPMH");
+
+        assertThatThrownBy(() -> handler.savePreparedHistory(new FormBPMH())).isInstanceOf(StaleFormRevisionException.class);
+
+        verifyNoInteractions(dao);
+    }
 
     @Test
     void shouldRetainThePreparerOnADraftWithoutUsingChartProviderOrAppointment() {
@@ -1026,6 +1055,18 @@ class BpmhForm2HandlerUnitTest {
         assertHistoryRequiresReview("[]", stored);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"time\":1797656400000,\"timezoneOffset\":300}",
+            "{\"time\":1797656400000,\"timezoneOffset\":300,\"date\":18,\"month\":11,\"year\":126,\"day\":6}",
+            "{\"time\":1797656400000,\"timezoneOffset\":300,\"date\":19,\"month\":11,\"year\":126,\"day\":6,\"nanos\":1000000}",
+            "{\"time\":1797656400000,\"timezoneOffset\":4294967596,\"date\":19,\"month\":11,\"year\":126,\"day\":6}"
+    })
+    void shouldRequireReview_whenOscarAllergyDateIsPartialOrContradictory(String date) {
+        assertHistoryRequiresReview("[]", "[{\"entryDate\":" + date + "}]");
+    }
+
     private static void assertHistoryRequiresReview(String medications, String allergies) {
         var saved = new FormBPMH();
         saved.setId(42);
@@ -1094,6 +1135,7 @@ class BpmhForm2HandlerUnitTest {
             stored.set(snapshot);
             return null;
         }).when(dao).persist(org.mockito.ArgumentMatchers.any());
+        originals();
         var saver = new BpmhForm2Handler();
         saver.setFormBPMHDao(dao);
 
@@ -1140,6 +1182,7 @@ class BpmhForm2HandlerUnitTest {
         bean.setDrugs(List.of(partial));
         bean.setAllergies(List.of());
 
+        originals();
         BpmhForm2Handler saver = new BpmhForm2Handler();
         saver.setFormBPMHDao(formDao);
         assertThat(saver.saveFormHistory(bean)).isEqualTo(42);
@@ -1177,6 +1220,27 @@ class BpmhForm2HandlerUnitTest {
         assertThat(loader.getBpmhFormBean().getAllergies()).extracting(Allergy::getDescription)
                 .containsExactly("First archived allergen", "Second archived allergen");
         assertThat(saved.getAllergies()).isEqualTo(archivedAllergies);
+
+        // OSCAR 19 json-lib encoded Date and Timestamp as nested JavaBeans, in local time.
+        String oscar19 = """
+                [{"description":"NKDA","allergyId":1,"id":1,"typeCode":0,"reaction":"","auditString":"NKDA",
+                  "entryDate":{"date":19,"day":6,"month":11,"time":1797656400000,"timezoneOffset":300,"year":126},
+                  "startDate":null,
+                  "lastUpdateDate":{"date":19,"day":6,"month":11,"nanos":123456789,"time":1797661767123,
+                                    "timezoneOffset":300,"year":126}},
+                 {"description":"Second","startDate":1797656400000,"entryDate":"2026-12-19T05:00:00Z"}]
+                """;
+        saved.setAllergies(oscar19);
+        loader.populateFormBean();
+        var dates = loader.getBpmhFormBean().getAllergies();
+        assertThat(dates).extracting(Allergy::getDescription).containsExactly("NKDA", "Second");
+        assertThat(dates.getFirst().getEntryDate().getTime()).isEqualTo(1797656400000L);
+        assertThat(dates.getFirst().getStartDate()).isNull();
+        assertThat(dates.getFirst().getLastUpdateDate().toInstant())
+                .isEqualTo(java.time.Instant.ofEpochSecond(1797661767L, 123456789L));
+        assertThat(dates.getLast().getStartDate()).isEqualTo(dates.getFirst().getEntryDate());
+        assertThat(dates.getLast().getEntryDate()).isEqualTo(dates.getFirst().getEntryDate());
+        assertThat(saved.getAllergies()).isEqualTo(oscar19);
 
         for (String legacyAllergies : new String[] {originalAllergies, "", null}) {
             saved.setAllergies(legacyAllergies);

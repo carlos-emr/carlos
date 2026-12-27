@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/config/ServiceBoundaryAdvisor.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.10526315789474,
+    "sourceBlob": "21ae3f414a20c792ec85302b24390a9bbd541572"
+  },
+  "evidenceSha256": "3200fdcb746544e22843f26aea65fe6c6bad67fbfe99fc007c95655bd16243c0"
+}

@@ -1,4 +1,32 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/**
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Extracted from newEncounterLayout.jsp and modified by CARLOS Contributors (2026).
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for
+ * Centre for Research on Inner City Health, St. Michael's Hospital,
+ * Toronto, Ontario, Canada
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
 // Shared with the classic chart and ChartSpace's notes frame.
 var encounter = document.currentScript.dataset;
 var chartSpaceNotesOnly = encounter.notesOnly === 'true';
@@ -42,12 +70,40 @@ jQuery(document).ready( function () {
 // Define even an empty value: a new chart must not inherit another tab's shared message.
 var pendingEncounterMessage = encounter.message;
 
+/*
+ * The parameters the Full/Quick chart reload sends: this chart's own request parameters (the
+ * chart-param meta tags), as the chart was opened.
+ *
+ * A chart opened on one note (the Rx paste flow sends noteId with forceNote=true) keeps that
+ * note in its parameters. Once the clinician selects another note, only the editor's form
+ * follows; sending the opening note again would reopen it in place of the one they are on. So
+ * when the editor holds a different note, the reload asks for that note instead, or, for a new
+ * note (id 0), for no particular note at all.
+ */
 function assembleMainChartParams(displayFullChart) {
     var params = "method=edit&ajaxview=ajaxView&fullChart=" + displayFullChart;
+    var selected = selectedNoteInsteadOfOpening();
     document.querySelectorAll('meta[name="chart-param"]').forEach(function (param) {
-        params += "&" + encodeURIComponent(param.dataset.key) + "=" + encodeURIComponent(param.content);
+        var key = param.dataset.key;
+        if (selected !== null && (key === 'noteId' || key === 'forceNote')) return;
+        params += "&" + encodeURIComponent(key) + "=" + encodeURIComponent(param.content);
     });
+    if (selected) params += "&noteId=" + encodeURIComponent(selected) + "&forceNote=true";
     return params;
+}
+
+/*
+ * The note the editor holds when it is not the note the chart was opened on: its id, or '' for
+ * a new note. null when the chart was not opened on a note, no editor form is on the page, or
+ * the editor still holds the opening note.
+ */
+function selectedNoteInsteadOfOpening() {
+    var opening = document.querySelector('meta[name="chart-param"][data-key="noteId"]');
+    var form = document.forms && document.forms["caseManagementEntryForm"];
+    if (!opening || !form || !form.noteId) return null;
+    var current = String(form.noteId.value || '');
+    if (current === opening.content) return null;
+    return /^[1-9][0-9]{0,9}$/.test(current) ? current : '';
 }
 
 function reorderNavBarElements(idToMove, afterThisId) {

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/HistoryPageAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.44444444444444,
+    "instructions": 95.91346153846153,
+    "branches": 79.54545454545455,
+    "missedLines": [
+      122,
+      123,
+      124
+    ],
+    "missedBranchLines": [
+      79,
+      87,
+      93,
+      100,
+      110,
+      111,
+      130,
+      132,
+      144
+    ],
+    "executableLines": 54,
+    "sourceBlob": "94124381547ff4b792ed0e238d9ee8c0cd3ef15b"
+  },
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
+}

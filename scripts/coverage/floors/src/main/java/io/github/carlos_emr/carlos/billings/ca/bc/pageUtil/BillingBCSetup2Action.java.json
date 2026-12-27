@@ -3,11 +3,17 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetup2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 90,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 83.33333333333333,
-    "sourceBlob": "f3b49deedc7a44c61a7c620bbd1a81273ea47a12"
+    "branches": 87.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      99,
+      123,
+      209
+    ],
+    "executableLines": 22,
+    "sourceBlob": "8e80c429eff06c5d6a2f9778fcb79de8bb0b4fd0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

@@ -815,16 +815,34 @@ The nightly timer produces three encrypted restic snapshots:
           account's replication right (never read from the datadir, which is
           0700 mysql:mysql). MariaDB's mariadb-binlog has no --raw, so these
           are decoded SQL and replay with "mariadb < file".
-  files   patient documents and the configuration
+  files   patient documents, the installed form packages and the configuration
 
 Together those support point-in-time recovery, not just "last night".
+
+The nightly run and the weekly drill both compare the files snapshot with the
+database: it must have the files of the documents and the form releases that
+saved records need. An unmounted disk, a directory named in a setting that is
+not there, or a link that leads out of the document store therefore fails the
+unit and sends the alert; it is never a successful backup. A few documents
+whose file is neither in the snapshot nor on this host any more are a warning
+in the journal, with their number. If that is so for most of them, the unit
+fails. A system with the demonstration data and no document of its own fails
+in this way ("0 of 1 documents"), because that data names a document and does
+not bring its file: that is expected there.
+
+  - The documents can be on another disk. Mount it at
+    /var/lib/carlos-emr/CarlosDocument, or let that path be a link to it: the
+    snapshot then has the link and the directory that it leads to.
+  - A link INSIDE the document store is not followed. Mount the other place
+    there (a bind mount, for example) instead.
 
   sudo carlos-ctl backup status       when the last backup and drill succeeded
   sudo carlos-ctl backup full         take one now (drives the same systemd
                                       unit as the nightly timer, so manual and
                                       scheduled runs are the same code path)
   sudo carlos-ctl backup verify        restore the newest dump into a scratch
-                                      database and check it loaded
+                                      database, check it loaded, and compare
+                                      the files snapshot with it
   sudo carlos-ctl backup snapshots     list the repository
 
 The weekly restore drill is the part that matters. A backup nobody has restored
@@ -876,6 +894,19 @@ sequence has been exercised end to end (DROP DATABASE and back):
   sudo rsync -a /var/backups/carlos-emr/dr-files/var/lib/carlos-emr/CarlosDocument/ \
       /var/lib/carlos-emr/CarlosDocument/
   sudo chown -R carlos:carlos /var/lib/carlos-emr/CarlosDocument
+  #    (If .../dr-files/var/lib/carlos-emr/CarlosDocument is a link, the
+  #    documents were on another disk. They are then in dr-files under the
+  #    path that the link names: take them from there.)
+  #    The form packages, if there are any (owned by root, so that the
+  #    application cannot change them). A saved form opens only with the
+  #    release that wrote it:
+  sudo rsync -a /var/backups/carlos-emr/dr-files/var/lib/carlos-emr/native-forms/ \
+      /var/lib/carlos-emr/native-forms/
+  sudo chown -R root:carlos /var/lib/carlos-emr/native-forms
+  #    The same for the directories that structured_forms_root and
+  #    structured_forms_catalog in carlos.properties name, if this site used
+  #    the forms that CARLOS had before the packages, and for
+  #    <structured_forms_root>.archive.
   #    Restore the AES key line into the freshly-generated carlos.properties
   #    (copy encryption.util.secret.key from the restored copy, or restore the
   #    whole file if this host has no newer local settings):
@@ -947,6 +978,9 @@ sequence has been exercised end to end (DROP DATABASE and back):
   #    run any manual DDL as `mariadb carlos` (not cross-schema) or it will be
   #    absent from the replay.
   sudo carlos-ctl db-validate
+  #    Every form release that a restored record names must be installed
+  #    (records of the forms before the packages are only a note):
+  sudo carlos-ctl forms status
   # If drugref2 is also gone (a decommissioned host, a fresh rebuild): it has
   # no backup leg BY DESIGN — the dataset rebuilds from the packaged seed:
   #   sudo mariadb -e 'DROP DATABASE IF EXISTS drugref2'   # only if half-present
@@ -1049,27 +1083,36 @@ also declares the upstream the site proxies to; configure says so, and
 "sudo cp /usr/share/carlos-emr/skel/carlos-emr-limits.conf /etc/nginx/conf.d/"
 restores it.
 
-Earlier packages copied a 15-second db_remove_abandoned_timeout into
-/etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting
-once when it is a single literal 15 and launch verification confirms that
-removing it restores the packaged 360-second default. The normal package
-restart applies the change. Configure
-preserves custom values, duplicate definitions and service-user home overrides.
+The web application uses HikariCP. Old db_remove_abandoned,
+db_remove_abandoned_timeout and db_log_abandoned options are ignored.
+Configure leaves these settings in existing carlos.properties files, including
+the former 15-second and 360-second defaults. You can remove them after your
+rollback window. The same applies to db_max_idle and db_validationQuery.
 
-Configure checks the effective systemd unit after reloading the manager. It
-reads the packaged defaults, the file selected by -Dcarlos_override_properties
-in CARLOS_JAVA_OPTS (or the managed file above), and any service-user home
-carlos.properties override in application startup order. It checks the installed
-Tomcat launch scripts and deployment descriptors against package checksums.
+The web pool applies compatibility limits in memory and logs a warning when
+it adjusts a setting. A zero or negative db_max_active means 32 connections.
+A zero or negative db_max_wait means 20,000 ms. A zero wait used to fail
+immediately when the pool was full. Waits of 1 to 249 ms become 250 ms.
+The wait includes opening the first connection after a restart. A very
+short wait can expire during pool startup. Check the combined capacity of
+all application instances and restart the service after changing limits.
 
-If the timeout still resolves to 15 or the launch cannot be verified, configure
-prints a warning. An offline manager, a customized launcher or deployment, or
-startup options that cannot be read as literal settings require manual
-verification. To adopt the 360-second default, remove the effective override
-or set it to 360, then run `sudo carlos-ctl restart`.
-For a site-specific timeout, set db_remove_abandoned_timeout in the effective
-carlos.properties and run `sudo carlos-ctl restart`. Choose a value above the
-longest legitimate query or transaction.
+The package leaves pool definitions in the managed file and any legacy home
+override intact. A read-only file needs no write for these settings. Keep
+AbandonOldChart=true and the original encryption key in place on rollback.
+Check for active or retained CDS jobs and verify compatibility before changing
+versions. A previous DBCP version will read the original pool settings.
+
+A borrowed connection can hold a transaction or a database lock while the
+application works between SQL calls. The pool leaves it with its owner even
+when other requests are waiting. db_max_wait limits the wait for a free
+connection in milliseconds. Report by Template keeps its own deadline in
+report_by_template.timeout_seconds.
+
+db_leak_detection_threshold_ms logs a warning for a long checkout (default
+60000 ms, 0 disables warnings). Reports can legitimately exceed this threshold.
+If the warnings persist and requests time out, trace the checkout to its caller
+and check that it closes the connection on success and failure.
 
 If a migration fails, the service will not start (the boot-time validate gate
 is doing its job). Fix the cause, run `carlos-ctl db-migrate`, then

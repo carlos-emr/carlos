@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -61,7 +62,7 @@ import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Properties;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -82,7 +83,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @Configuration(proxyBeanMethods = false)
 @Profile("cds-import-cli")
 @EnableTransactionManagement(proxyTargetClass=true)
-@org.springframework.context.annotation.EnableAspectJAutoProxy(proxyTargetClass=true)
 // The browser submission service is web-only: it accepts a staged browser upload and writes the
 // submission's chart audit row (client address) through the application's OscarLogDao. The CLI
 // never accepts browser uploads, so its one-shot context leaves it out instead of loading that DAO.
@@ -134,26 +134,26 @@ public class CdsCliSpringConfiguration {
     public CacheManager cacheManager() { return new NoOpCacheManager(); }
 
     @Bean(destroyMethod = "close")
-    public OscarTrackingBasicDataSource dataSource(@Qualifier("cdsImportProperties") Properties properties) {
+    public CarlosDataSource dataSource(@Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.dataSource(properties);
     }
 
     @Bean
-    public FlywaySchemaValidator cdsCliSchemaGate(OscarTrackingBasicDataSource source,
+    public FlywaySchemaValidator cdsCliSchemaGate(CarlosDataSource source,
             @Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.schemaGate(source, properties);
     }
 
     @Bean(initMethod = "initialize")
     @DependsOn("cdsCliSchemaGate")
-    public CdsJdbcAdmissionInitializer cdsCliAdmissionInitializer(OscarTrackingBasicDataSource source,
+    public CdsJdbcAdmissionInitializer cdsCliAdmissionInitializer(CarlosDataSource source,
             @Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.admissionInitializer(source);
     }
 
     @Bean(name = "entityManagerFactory")
     @DependsOn("cdsCliAdmissionInitializer")
-    public LocalContainerEntityManagerFactoryBean entityManagerFactory(OscarTrackingBasicDataSource source,
+    public LocalContainerEntityManagerFactoryBean entityManagerFactory(CarlosDataSource source,
             @Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.entityManagerFactory(source, properties);
     }

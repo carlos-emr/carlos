@@ -321,8 +321,10 @@ body.sw-page {
     line-height: 1;
 }
 
-/* The legacy schedule's clinic message banner. */
+/* The legacy schedule's clinic message banner. The page does not scroll, so a long message does. */
 .sw-clinic-messages {
+    max-height: 25vh;
+    overflow-y: auto;
     padding: 4px 10px;
     border-bottom: 1px solid #ffecb5;
     background-color: #fff3cd;

@@ -3,11 +3,25 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 472,
-    "lines": 93.05555555555556,
-    "instructions": 95.78454332552693,
+    "lines": 94.18604651162791,
+    "instructions": 96.22641509433963,
     "branches": 100.0,
-    "sourceBlob": "f44e5ced3b7ca833048175e1ca56117667eabb32"
+    "missedLines": [
+      711,
+      712,
+      876,
+      877,
+      1345
+    ],
+    "missedBranchLines": [
+      291,
+      293,
+      294,
+      299,
+      348
+    ],
+    "executableLines": 86,
+    "sourceBlob": "90b959ce17937b0c39067d8ccb34994ad978370c"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
 }

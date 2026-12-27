@@ -78,6 +78,25 @@ public final class NoteLockLease {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    /**
+     * Per-patient lock stripes replacing global {@code static synchronized} on {@link #acquire},
+     * so concurrent clinicians opening charts for unrelated patients never serialize behind each
+     * other's database lock queries while same-patient/same-note acquisitions remain serialized.
+     */
+    private static final java.util.concurrent.locks.ReentrantLock[] ACQUIRE_STRIPES = createStripes(64);
+
+    private static java.util.concurrent.locks.ReentrantLock[] createStripes(int count) {
+        java.util.concurrent.locks.ReentrantLock[] stripes = new java.util.concurrent.locks.ReentrantLock[count];
+        for (int i = 0; i < count; i++) {
+            stripes[i] = new java.util.concurrent.locks.ReentrantLock();
+        }
+        return stripes;
+    }
+
+    private static java.util.concurrent.locks.ReentrantLock stripeFor(Integer demographicNo) {
+        return ACQUIRE_STRIPES[Math.floorMod(Objects.hashCode(demographicNo), ACQUIRE_STRIPES.length)];
+    }
+
     private NoteLockLease() {
     }
 
@@ -130,36 +149,42 @@ public final class NoteLockLease {
      * @param now the current time in epoch milliseconds
      * @param timeoutMillis the lease length, from {@link #timeoutMillis()}
      */
-    static synchronized CasemgmtNoteLock acquire(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo,
-                                                 String providerNo, String ipAddress, String sessionId,
-                                                 long now, long timeoutMillis) {
-        CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
-        if (held != null && !heldBy(held, providerNo, sessionId) && isIdle(held, now, timeoutMillis)) {
-            Date claimed = new Date(now);
-            if (dao.claimIdle(held.getId(), held.getNoteId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
-                    providerNo, ipAddress, sessionId, claimed) > 0) {
-                held.setProviderNo(providerNo);
-                held.setIpAddress(ipAddress);
-                held.setSessionId(sessionId);
-                held.setLockAcquired(claimed);
-                return held;
+    static CasemgmtNoteLock acquire(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo,
+                                    String providerNo, String ipAddress, String sessionId,
+                                    long now, long timeoutMillis) {
+        java.util.concurrent.locks.ReentrantLock stripe = stripeFor(demographicNo);
+        stripe.lock();
+        try {
+            CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
+            if (held != null && !heldBy(held, providerNo, sessionId) && isIdle(held, now, timeoutMillis)) {
+                Date claimed = new Date(now);
+                if (dao.claimIdle(held.getId(), held.getNoteId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
+                        providerNo, ipAddress, sessionId, claimed) > 0) {
+                    held.setProviderNo(providerNo);
+                    held.setIpAddress(ipAddress);
+                    held.setSessionId(sessionId);
+                    held.setLockAcquired(claimed);
+                    return held;
+                }
+                // Its holder renewed, moved or released it at this very moment. Look once more and
+                // believe what is there now.
+                held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
             }
-            // Its holder renewed, moved or released it at this very moment. Look once more and
-            // believe what is there now.
-            held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
+            if (held == null) {
+                return create(dao, noteId, demographicNo, providerNo, ipAddress, sessionId, now);
+            }
+            if (heldBy(held, providerNo, sessionId)) {
+                renew(dao, held, now);
+                held.setLockedBySameUser(true);
+            } else if (Objects.equals(held.getProviderNo(), providerNo)) {
+                held.setLockedBySameUser(true);
+            } else {
+                held.setLocked(true);
+            }
+            return held;
+        } finally {
+            stripe.unlock();
         }
-        if (held == null) {
-            return create(dao, noteId, demographicNo, providerNo, ipAddress, sessionId, now);
-        }
-        if (heldBy(held, providerNo, sessionId)) {
-            renew(dao, held, now);
-            held.setLockedBySameUser(true);
-        } else if (Objects.equals(held.getProviderNo(), providerNo)) {
-            held.setLockedBySameUser(true);
-        } else {
-            held.setLocked(true);
-        }
-        return held;
     }
 
     /**

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/ReviewedMedication.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.69604863221885,
+    "instructions": 99.78708303761533,
+    "branches": 98.34710743801652,
+    "missedLines": [
+      853
+    ],
+    "missedBranchLines": [
+      366,
+      398,
+      850
+    ],
+    "executableLines": 329,
+    "sourceBlob": "035ab166057b5f8beebe49b5a543a6530d85a031"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}
