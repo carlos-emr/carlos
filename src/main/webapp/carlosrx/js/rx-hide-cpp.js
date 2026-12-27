@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
- * The medication profile's "Hide from CPP" checkboxes (ListDrugs.jsp, loaded into SearchDrug3.jsp).
+ * The medication profile's "Hide from CPP" checkboxes (ListDrugs.jsp, loaded into SearchDrug.jsp).
  *
  * Each change posts carlosrx/hideCpp, which answers "ok" once the flag is stored. The checkbox used to
  * fire the request and forget it, so a refused or failed save left it showing a state the

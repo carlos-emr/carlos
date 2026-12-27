@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
- * Input checks for the prescribing card (SearchDrug3.jsp / prescribe.jsp).
+ * Input checks for the prescribing card (SearchDrug.jsp / prescribe.jsp).
  *
  * The server repeats the date and dose checks (RxWriteScript2Action); these give the prescriber
  * the answer on the field they just left, before anything is sent.

@@ -192,7 +192,7 @@
 </aside>
 
 <script type="text/javascript">
-    // Pulled from function in SearchDrug3.jsp - function needs to be defined here
+    // Pulled from function in SearchDrug.jsp - function needs to be defined here
     // for ShowAllergies2.jsp for favorite staging in allergies page
     function useFav2(favoriteId) {
         const target = "<%= request.getContextPath() %>/carlosrx/prescribe?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);

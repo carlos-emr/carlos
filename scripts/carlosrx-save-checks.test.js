@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const gate = fs.readFileSync(path.join(web, 'carlosrx/js/rx-save-checks.js'), 'utf8');
-const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), 'utf8');
+const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
 const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
 
 function favoriteEditor() {
@@ -489,7 +489,7 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
 });
 
 test('the initial stash renders before staging controls, favorites and long-term renewals run', () => {
-    assert.match(page, /id="searchDrug3Wrapper" <% if \(hasRxWriteAccess\) \{ %>inert/);
+    assert.match(page, /id="searchDrugWrapper" <% if \(hasRxWriteAccess\) \{ %>inert/);
     assert.doesNotMatch(page, /<body[^>]*checkReRxLongTerm/);
     for (const installed of [true, false]) {
         const workspace = {inert: true}, calls = [];

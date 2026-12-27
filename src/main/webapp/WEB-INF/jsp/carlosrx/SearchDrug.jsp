@@ -30,7 +30,7 @@
 --%>
 
 <%--
-    SearchDrug3.jsp — Prescription Drug Search and Rx Writing Interface
+    SearchDrug.jsp — Prescription Drug Search and Rx Writing Interface
 
     Purpose:
     Provides the interactive drug search, Rx staging, and prescription writing UI for CARLOS EMR.
@@ -767,7 +767,7 @@ function renderRxStage() {
     <body class="yui-skin-sam carlosrx" onload="if (document.getElementById('drugForm')) { iterateStash(); rxPageSizeSelect(); } load();">
     <%@ include file="TopLinks2.jspf" %>
     <%=WebUtils.popErrorAndInfoMessagesAsHtml(session)%>
-    <div id="searchDrug3Wrapper" <% if (hasRxWriteAccess) { %>inert<% } %>>
+    <div id="searchDrugWrapper" <% if (hasRxWriteAccess) { %>inert<% } %>>
         <%@ include file="SideLinksEditFavorites2.jsp" %>
         <main>
             <output id="drugrefHeaderAlert" class="text-danger fw-bold" hidden></output>
@@ -1713,7 +1713,7 @@ function renderRxStage() {
              */
     function iterateStash() {
         // Staging before the initial read completes can append the same card twice.
-        const workspace = document.getElementById('searchDrug3Wrapper');
+        const workspace = document.getElementById('searchDrugWrapper');
         stageCards(ctx + '/carlosrx/WriteScript', {
             method: 'POST', parameters: 'parameterValue=iterateStash',
             requestHeaders: {'Accept': 'application/json'},

@@ -253,7 +253,7 @@ async function checkCarlosRxAllergySave(context) {
   const fs = require('node:fs');
   const path = require('node:path');
   const web = path.join(__dirname, '../src/main/webapp');
-  const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), 'utf8');
+  const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
   const probe = jsp.slice(jsp.indexOf('function checkAllergy('), jsp.indexOf('function checkIfInactive('));
   const wiring = jsp.slice(jsp.indexOf('const {afterChecks: afterRxChecks'), jsp.indexOf('// Nothing staged:'));
   const page = await context.newPage();

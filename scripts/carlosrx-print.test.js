@@ -542,7 +542,7 @@ test('imported profiles distinguish suspended treatment and partial dates from u
 });
 
 test('reopening Reprint fetches fresh history and ignores an older response', async () => {
-    const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+    const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
     const pending = [];
     const list = {hidden: true, replaceChildren(...rows) { this.rows = rows; }, setAttribute() {}, removeAttribute() {}};
     const state = {
@@ -658,7 +658,7 @@ test('saved preview and reprint use the latest prescription date regardless of p
 });
 
 test('Reprint sends one audited request and keeps an active preview until the modal closes', () => {
-    const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+    const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
     const requests = [], previews = [], events = {};
     const elements = {
         reprint: {}, carlosModalLabel: {textContent: 'Preview'}, carlosModalCloseBtn: {},
@@ -761,7 +761,7 @@ test('pharmacy details open below the sticky selector and stay within the viewpo
     const viewport = {clientHeight: 650, clientWidth: 900};
     const selector = {getBoundingClientRect: () => ({left: 480, bottom: 38})};
     const state = {document: {documentElement: viewport, getElementById: id => id === 'Calcs' ? selector : panel}};
-    assert.match(read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), /#Layer1\s*\{\s*position: fixed/);
+    assert.match(read('WEB-INF/jsp/carlosrx/SearchDrug.jsp'), /#Layer1\s*\{\s*position: fixed/);
     vm.runInNewContext(script.slice(script.indexOf('function showpic('), script.indexOf('function hidepic(')), state);
     state.showpic('Layer1');
     assert.deepEqual(panel.style, {left: '480px', top: '42px', visibility: 'visible'});
@@ -773,7 +773,7 @@ test('pharmacy details open below the sticky selector and stay within the viewpo
 });
 
 test('closing a reprint or reopening prescribing respects unsaved parent drafts', () => {
-    const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+    const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
     let consent = false, closed = 0;
     const parent = {
         window: {close() { closed++; }, location: {href: 'original'}, confirm: () => consent},

@@ -371,7 +371,7 @@
                         element.disabled = true;
                         longTerm.disabled = true;
                     }
-                    // RxHideCpp (carlosrx/js/rx-hide-cpp.js, loaded by SearchDrug3.jsp) restores
+                    // RxHideCpp (carlosrx/js/rx-hide-cpp.js, loaded by SearchDrug.jsp) restores
                     // the stored state and says so when the save is refused or fails (#5001).
                     element.addEventListener('change', function () {
                         longTerm.disabled = true;
@@ -386,7 +386,7 @@
                             // bootstrap audit still sees this page as an AJAX sender.
                             fetch: function (url, init) { return fetch(url, init); },
                             alert: function (message) { window.alert(message); },
-                            // SearchDrug3.jsp's profile loader re-reads the stored flags.
+                            // SearchDrug.jsp's profile loader re-reads the stored flags.
                             reload: () => rxProfileLoader.refresh()
                         });
                     });

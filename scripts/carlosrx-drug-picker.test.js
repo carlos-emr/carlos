@@ -12,7 +12,7 @@ const read = (moduleName, jsp) => fs.readFileSync(
     path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', moduleName, jsp + '.jsp'), 'utf8');
 
 function editorForm(moduleName) {
-    const form = read(moduleName, 'SearchDrug3').match(/<form\b[^>]*id="drugForm"[^>]*>/)[0];
+    const form = read(moduleName, moduleName === 'carlosrx' ? 'SearchDrug' : 'SearchDrug3').match(/<form\b[^>]*id="drugForm"[^>]*>/)[0];
     const action = form.match(/action="([^"]+)"/)[1].replace(/^\$\{[^}]+\}/, '/clinic');
     return {closest() { return null; }, getAttribute(name) { return name === 'action' ? action : null; }};
 }

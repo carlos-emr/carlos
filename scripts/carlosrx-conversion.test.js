@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug3.jsp'), 'utf8');
+const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
 const rename = page.slice(page.indexOf('function changeDrugName('), page.indexOf('function clearStashDisplay('));
 
 function fieldset(converted, unknown) {

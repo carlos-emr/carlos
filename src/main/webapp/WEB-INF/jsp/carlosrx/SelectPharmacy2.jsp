@@ -384,7 +384,7 @@
             function returnToRx() {
                 // The pharmacy screen is reached by a same-tab link from the Rx write
                 // screen, so the browser's own back navigation is the reliable return:
-                // it restores the write screen (SearchDrug3.jsp) with the staged
+                // it restores the write screen (SearchDrug.jsp) with the staged
                 // prescriptions still held in the server-side RxSessionBean.
                 //
                 // The previous implementation was broken three ways and did nothing:

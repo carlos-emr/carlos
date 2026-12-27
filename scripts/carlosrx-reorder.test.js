@@ -8,7 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = file => fs.readFileSync(path.join(__dirname, '../src/main/webapp', file), 'utf8');
-const page = read('WEB-INF/jsp/carlosrx/SearchDrug3.jsp');
+const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
 const list = read('WEB-INF/jsp/carlosrx/ListDrugs.jsp');
 
 test('moving a medication only refreshes the saved profile and leaves staged prescriptions intact', () => {
