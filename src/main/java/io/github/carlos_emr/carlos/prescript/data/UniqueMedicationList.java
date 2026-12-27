@@ -118,10 +118,19 @@ public final class UniqueMedicationList {
         if (StringUtils.isNotBlank(drug.getSpecial())) return drug.getSpecial();
         String name = StringUtils.firstNonBlank(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
                 drug.getRegionalIdentifier(), drug.getAtc());
-        String doseUnit = RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
+        String doseUnit = doseUnit(drug.isCustom(), drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
         return recordedRegimen(name, drug.getDosage(), drug.getUnit(), doseUnit,
                 recordedDose(drug.getTakeMin(), drug.getTakeMax(), drug.getCdsDoseText(), doseUnit),
                 drug.getRoute(), drug.getFreqCode(), drug.isPrn());
+    }
+
+    /** A catalogue product's unit can describe the strength, even when its strength field is blank. */
+    static String doseUnit(boolean custom, String unit, String form, String strength, String explicitDose) {
+        if (!custom && StringUtils.isBlank(explicitDose)
+                && !org.apache.commons.lang3.Strings.CI.equals(StringUtils.trimToNull(unit), StringUtils.trimToNull(form))) {
+            return null;
+        }
+        return RxUtil.recordedDoseUnit(unit, form, strength, explicitDose);
     }
 
     /** Legacy numeric fields use zero and -1 for missing bounds. Never turn them into a dose. */

@@ -432,6 +432,17 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotUseTheCatalogueStrengthUnitForATabletCount() {
+        Drug tablet = drug(1, "Synthetic 25 mg");
+        tablet.setCustomName(null);
+        tablet.setDrugForm("TAB");
+        tablet.setDosage(null);
+        tablet.setSpecial(null);
+        assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic 25 mg Dose: 1 oral OD");
+        assertThat(unique(tablet)[0].getFullOutLine()).doesNotContain("1 mg").contains("Dose: 1 oral OD");
+    }
+
+    @Test
     void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
         Drug planned = drug(1, "Synthetic future");
         planned.setEndDate(null);
