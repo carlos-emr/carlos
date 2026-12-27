@@ -855,6 +855,7 @@ class FhirR4RestAndRetryUnitTest {
     class ReconciliationRetry {
         private final EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
         private final EReferralDirectMessagingService messaging = mock(EReferralDirectMessagingService.class);
+        private final EReferralRequestDao requests = mock(EReferralRequestDao.class);
         private final EReferralConfig config = new EReferralConfig();
         private final EReferralRequest referral = new EReferralRequest();
         private final EReferralMessageLog notification = new EReferralMessageLog();
@@ -872,7 +873,6 @@ class FhirR4RestAndRetryUnitTest {
             referral.setFhirServiceRequestId("fake-sr-reconciled");
             referral.setDemographicNo(1001);
             referral.setStatus("active");
-            EReferralRequestDao requests = mock(EReferralRequestDao.class);
             when(requests.findByFhirServiceRequestId(referral.getFhirServiceRequestId()))
                     .thenReturn(Optional.of(referral));
 
@@ -884,6 +884,90 @@ class FhirR4RestAndRetryUnitTest {
             notification.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
             handler = new EReferralOutboundRetryDeliveryHandler(
                     transport, configs, requests, mock(EReferralCommunicationDao.class), messaging);
+        }
+
+        @Nested
+        class ManualRequeue {
+            private final EReferralMessageLogDao logs = mock(EReferralMessageLogDao.class);
+            private final SmartAuditService audit = mock(SmartAuditService.class);
+            private final EReferralRetryWorkerService worker = new EReferralRetryWorkerService(
+                    new SmartFeatureAvailability(() -> "ON"), mock(EReferralConfigDao.class), logs, audit, fixedClock);
+
+            @BeforeEach
+            void deadLetterNotification() {
+                notification.setId(87L);
+                notification.setDeadLettered(true);
+                notification.setOutcome(EReferralMessageLog.OUTCOME_DEAD_LETTER);
+                when(logs.find(87L)).thenReturn(notification);
+                when(logs.requeueDeadLetterIfCurrent(87L, "999998", LocalDateTime.now(fixedClock))).thenReturn(1);
+                worker.setRequestDao(requests);
+            }
+
+            @ParameterizedTest
+            @ValueSource(strings = {"rejected", "completed", "revoked", "entered-in-error", "data-correction-pending"})
+            void shouldRefuseRequeue_whenLockedReferralSupersedesNotification(String status) {
+                referral.setStatus(status);
+                when(requests.findByFhirServiceRequestIdForUpdate(referral.getFhirServiceRequestId()))
+                        .thenReturn(Optional.of(referral));
+
+                assertRequeueRefused();
+            }
+
+            @Test
+            void shouldRefuseRequeue_whenRevokedFlagIsSetDespiteActiveStatus() {
+                referral.setRevoked(true);
+                when(requests.findByFhirServiceRequestIdForUpdate(referral.getFhirServiceRequestId()))
+                        .thenReturn(Optional.of(referral));
+
+                assertRequeueRefused();
+            }
+
+            @Test
+            void shouldRequireExactLockedParent_evenWhenUnlockedLookupWouldFindAnActiveReferral() {
+                when(requests.findByFhirServiceRequestIdForUpdate(referral.getFhirServiceRequestId()))
+                        .thenReturn(Optional.empty());
+
+                assertRequeueRefused();
+                verify(requests).findByFhirServiceRequestIdForUpdate(referral.getFhirServiceRequestId());
+            }
+
+            @Test
+            void shouldRefuseRequeue_whenRequestDaoIsUnavailable() {
+                worker.setRequestDao(null);
+
+                assertRequeueRefused();
+            }
+
+            private void assertRequeueRefused() {
+                assertThat(worker.requeueDeadLetterMessage(87L, "999998", "corr-requeue")).isFalse();
+                verify(requests, never()).findByFhirServiceRequestId(any());
+                verify(logs, never()).requeueDeadLetterIfCurrent(eq(87L), any(), any());
+                verifyNoInteractions(audit);
+            }
+
+            @ParameterizedTest
+            @ValueSource(strings = {"active", "on-hold"})
+            void shouldRequeueCurrentReconciliation_whenLockedReferralIsOpen(String status) {
+                referral.setStatus(status);
+                assertRequeueAllowed();
+            }
+
+            @Test
+            void shouldPreserveOrdinaryUpdateRequeue_whenHeaderIsNotForReconciliation() {
+                notification.setMessageHeaderId("mh-update-fake");
+                referral.setStatus("completed");
+                assertRequeueAllowed();
+            }
+
+            private void assertRequeueAllowed() {
+                when(requests.findByFhirServiceRequestIdForUpdate(referral.getFhirServiceRequestId()))
+                        .thenReturn(Optional.of(referral));
+
+                assertThat(worker.requeueDeadLetterMessage(87L, "999998", "corr-requeue")).isTrue();
+                verify(requests).findByFhirServiceRequestIdForUpdate(referral.getFhirServiceRequestId());
+                verify(audit).recordInTransaction(eq("999998"), eq(null), eq("EREFERRAL_ADMIN_REQUEUE"),
+                        any(), eq(null), eq("REQUEUED"), eq("corr-requeue"), eq(null));
+            }
         }
 
         @ParameterizedTest

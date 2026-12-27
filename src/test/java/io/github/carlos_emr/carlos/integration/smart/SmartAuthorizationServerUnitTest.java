@@ -649,7 +649,7 @@ class SmartAuthorizationServerUnitTest {
     @Test
     void shouldFilterUserPatientSearchByIdentifierSystemOnlyWhenBounded() {
         var policy = new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC"), mock(EReferralConfigDao.class));
-        var rest = new FhirR4RestService(policy, patients, null, null, null, null, null, securityInfoManager, null);
+        var rest = new FhirR4RestService(policy, patients, null, null, null, null, securityInfoManager, null);
         rest.setDemographicMergedDao(mergedPatients);
         var userScoped = new SmartAuthorizationService.SmartPrincipal(
                 "FAKE-user-grant", CLIENT_ID, "999998", 42, 1001, null, null,

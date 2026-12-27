@@ -285,7 +285,7 @@ public class EReferralRetryWorkerService {
     /**
      * Safely re-queues a dead-lettered outbound message for manual redelivery by an authorized
      * administrator, refusing inbound logs and non-revocation messages belonging to revoked
-     * referrals.
+     * referrals. Reconciliation notifications also require a locked, open referral with no pending review.
      */
     @Transactional
     public boolean requeueDeadLetterMessage(long messageLogId, String adminProviderNo, String correlationId) {
@@ -297,7 +297,13 @@ public class EReferralRetryWorkerService {
                 || !EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection())) {
             return false;
         }
-        if (requestDao != null
+        if (entry.isReconciliationNotification()) {
+            // Only the exact, locked parent can establish that this notification is still current.
+            if (requestDao == null || requestDao.findByFhirServiceRequestIdForUpdate(entry.getServiceRequestRef())
+                    .filter(EReferralRequest::allowsReconciliationNotification).isEmpty()) {
+                return false;
+            }
+        } else if (requestDao != null
                 && entry.getServiceRequestRef() != null
                 && !entry.getServiceRequestRef().isBlank()
                 && !"revoke-service-request".equals(entry.getEventCode())) {

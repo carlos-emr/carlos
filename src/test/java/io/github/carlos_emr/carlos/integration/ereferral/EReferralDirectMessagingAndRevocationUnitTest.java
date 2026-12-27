@@ -1024,6 +1024,35 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(msgLogStore).doesNotContainKey("mh-update");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Order", "Task", "Routing"})
+    void shouldRetireQueuedReconciliation_whenReferralCloses(String event) {
+        EReferralRequest request = acceptCorrectionWithCard();
+        stageReconciliation(request);
+        org.mockito.Mockito.clearInvocations(messageLogDao);
+        if ("Order".equals(event)) {
+            updateServiceRequest(ServiceRequest.ServiceRequestStatus.COMPLETED);
+        } else {
+            Bundle message;
+            if ("Task".equals(event)) {
+                message = childMessage("Task", "Patient/1001");
+                ((Task) message.getEntry().get(1).getResource()).setStatus(Task.TaskStatus.REJECTED);
+            } else {
+                var order = buildFakeServiceRequest("fake-sr", "eReferral")
+                        .setStatus(ServiceRequest.ServiceRequestStatus.COMPLETED);
+                message = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                        EReferralEventCode.NOTIFY_UPDATE_SERVICE_RECORD, "mh-close-route",
+                        "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                        order, null, List.of());
+            }
+            messagingService.processInboundMessage(
+                    EReferralMessageBundleBuilder.encode(message), "fake-client", "999998", 1001, "corr-close");
+        }
+        assertThat(EReferralRequest.isTerminalStatus(request.getStatus())).isTrue();
+        assertThat(request.getReconciliationHcn()).isNull();
+        verify(messageLogDao).cancelSupersededReconciliations("fake-sr", "999998", LocalDateTime.now(fixedClock));
+    }
+
     @Test
     void shouldClosePendingCorrection_whenSourceCompletesServiceRequest() {
         addReferralForPatient("1001");
@@ -1428,6 +1457,54 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         Bundle add = addMessage(buildFakePatient(patientId));
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(add), "fake-client", "999998", 1001, "corr-add");
+    }
+
+    @Test
+    void shouldRejectDuplicateAdd_whenOnlyTheDatabaseTreatsTheIdsAsEqual() {
+        addReferralForPatient("1001");
+        EReferralRequest existing = requestStore.get("fake-sr");
+        // Model the case-insensitive lookup under Ontario's legacy unique index.
+        when(requestDao.findByFhirServiceRequestId("FAKE-SR")).thenReturn(Optional.of(existing));
+        Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add-other",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("FAKE-SR", "eReferral"), buildFakePatient("1001"), List.of());
+
+        assertThatThrownBy(() -> submit(add))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error -> {
+                    assertThat(error.getHttpStatus()).isEqualTo(409);
+                    assertThat(error.getErrorCategory()).isEqualTo("SERVICE_REQUEST_ID_CONFLICT");
+                });
+        assertThat(requestStore).containsOnlyKeys("fake-sr");
+        assertThat(msgLogStore).containsOnlyKeys("mh-add");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"NOTIFY_ADD_SERVICE_RECORD", "NOTIFY_UPDATE_SERVICE_RECORD"})
+    void shouldNotRouteToAnotherReferral_whenExplicitOriginDiffersInCase(EReferralEventCode event) {
+        addReferralForPatient("1001");
+        EReferralRequest other = new EReferralRequest();
+        other.setFhirServiceRequestId("fake-route");
+        other.setDemographicNo(1001);
+        other.setStatus("active");
+        requestStore.put("fake-route", other);
+        ServiceRequest routed = buildFakeServiceRequest("fake-route", "eReferral");
+        routed.addBasedOn(new Reference("ServiceRequest/FAKE-SR"));
+        routed.setStatus(ServiceRequest.ServiceRequestStatus.COMPLETED);
+        Bundle routing = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                event, "mh-route", "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                routed, null, List.of());
+
+        assertThatThrownBy(() -> submit(routing))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, error -> {
+                    assertThat(error.getHttpStatus()).isEqualTo(404);
+                    assertThat(error.getErrorCategory()).isEqualTo("SERVICE_REQUEST_NOT_FOUND");
+                });
+        assertThat(requestStore.values()).allSatisfy(row -> {
+            assertThat(row.getStatus()).isEqualTo("active");
+            assertThat(row.getCentralIntakeRoutingId()).isNull();
+        });
+        assertThat(msgLogStore).containsOnlyKeys("mh-add");
     }
 
     @ParameterizedTest

@@ -77,6 +77,11 @@ public class EReferralRequest extends AbstractModel<Long> {
         return status != null && Ascii.equalsIgnoreCase("data-correction-pending", status);
     }
 
+    /** A new review or a closed referral supersedes any earlier reconciliation notification. */
+    public boolean allowsReconciliationNotification() {
+        return !isRevoked() && !awaitsCorrection() && !isTerminalStatus(status);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

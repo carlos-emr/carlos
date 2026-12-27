@@ -610,6 +610,12 @@ public class EReferralDirectMessagingService {
         if (existingOpt.isPresent()) {
             EReferralRequest existing = existingOpt.get();
             authorizeOpaqueTargetForPatient(caller, existing.getDemographicNo(), eventCode, corr);
+            // Ontario's unique index can match IDs that subsequent FHIR updates treat as distinct.
+            if (!srId.equals(existing.getFhirServiceRequestId())) {
+                throw new EReferralMessageValidationException(
+                        409, ISSUE_CONFLICT, "SERVICE_REQUEST_ID_CONFLICT",
+                        "ServiceRequest.id conflicts with a different stored identifier");
+            }
             if (existing.isRevoked()) {
                 throw new EReferralMessageValidationException(
                         409, ISSUE_CONFLICT, "SERVICE_REQUEST_REVOKED",
@@ -697,9 +703,7 @@ public class EReferralDirectMessagingService {
             }
             entity.setPayloadJson(rawJson);
         }
-        entity.setLastUpdateUser(actor);
-        entity.setLastUpdateDate(now);
-        requestDao.merge(entity);
+        saveWorkflowStatus(entity, actor, now);
 
         if (!entity.awaitsCorrection()) {
             persistBundleQuestionnaireResponses(bundle, entity, actor, now);
@@ -709,6 +713,20 @@ public class EReferralDirectMessagingService {
         Bundle response = buildAcknowledgment(eventCode, header, endpoints, senderEndpoint,
                 srId, entity, "ServiceRequest updated");
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
+    }
+
+    /** Retire outstanding notifications in the same transaction that closes the referral. */
+    private void saveWorkflowStatus(EReferralRequest entity, String actor, LocalDateTime now) {
+        boolean terminal = EReferralRequest.isTerminalStatus(entity.getStatus());
+        if (terminal) {
+            entity.setReconciliationHcn(null);
+        }
+        entity.setLastUpdateUser(actor);
+        entity.setLastUpdateDate(now);
+        requestDao.merge(entity);
+        if (terminal) {
+            messageLogDao.cancelSupersededReconciliations(entity.getFhirServiceRequestId(), actor, now);
+        }
     }
 
     /** Allow a status notice to omit or repeat order fields. Never acknowledge new clinical data as stored. */
@@ -829,7 +847,6 @@ public class EReferralDirectMessagingService {
         String originSrId = extractOriginServiceRequestId(sr, routingSrId);
 
         EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(originSrId)
-                .or(() -> requestDao.findByFhirServiceRequestIdForUpdate(routingSrId))
                 .orElseThrow(() -> new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND,
                         "Originating ServiceRequest not found for Central Intake routing"));
@@ -842,9 +859,7 @@ public class EReferralDirectMessagingService {
         if (sr.hasStatus()) {
             entity.applyRelatedStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
         }
-        entity.setLastUpdateUser(actor);
-        entity.setLastUpdateDate(now);
-        requestDao.merge(entity);
+        saveWorkflowStatus(entity, actor, now);
         emitRedactedAnalytics(entity, eventCode, sr, false);
 
         Bundle response = buildAcknowledgment(eventCode, header, endpoints, senderEndpoint,
@@ -902,9 +917,7 @@ public class EReferralDirectMessagingService {
         }
         entity.applyRelatedStatus(mapReferralStatusFromTask(
                 task.getStatus(), previousStatus, entity.isInPersonVisitRequired()));
-        entity.setLastUpdateUser(actor);
-        entity.setLastUpdateDate(now);
-        requestDao.merge(entity);
+        saveWorkflowStatus(entity, actor, now);
 
         emitRedactedAnalytics(entity, eventCode, null, convertedFromEconsult);
 

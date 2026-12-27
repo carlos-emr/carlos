@@ -178,8 +178,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
             // A locally staged reconciliation is a status update. The incoming correction
             // carries the partner's header, clinical notes and potentially an obsolete status.
-            boolean reconciliation = eventCode == EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST
-                    && headerId != null && headerId.startsWith(EReferralMessageLog.RECONCILIATION_HEADER_PREFIX);
+            boolean reconciliation = entry.isReconciliationNotification();
             if (!reconciliation && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST
                     && req.getPayloadJson() != null && !req.getPayloadJson().isBlank()) {
                 return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
@@ -189,7 +188,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             if (eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST) {
                 srStub.setStatus(ServiceRequest.ServiceRequestStatus.REVOKED);
             } else if (reconciliation) {
-                if (req.awaitsCorrection() || EReferralRequest.isTerminalStatus(req.getStatus())) {
+                if (!req.allowsReconciliationNotification()) {
                     throw new EReferralMessageValidationException(409, "conflict", "RECONCILIATION_SUPERSEDED",
                             "The referral has closed or requires a new correction review");
                 }
