@@ -36,6 +36,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.Optional;
 import java.util.Properties;
 import javax.xml.transform.TransformerException;
 
@@ -117,19 +118,34 @@ public class UtilXML {
 
 
     public static String getText(Node node) {
+        return getEditableText(node).orElseGet(node::getTextContent);
+    }
+
+    /**
+     * Returns text and serialized child elements for an editable field. An unsupported
+     * child must not turn the entire field into a request to clear the stored value.
+     *
+     * @param node Node containing the field
+     * @return Optional containing the field value, including an intentional empty string,
+     *         or empty if the field cannot be represented for editing
+     * @since 2026-12-27
+     */
+    public static Optional<String> getEditableText(Node node) {
         StringBuilder result = new StringBuilder();
         for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child.getNodeType() == Node.TEXT_NODE) {
                 result.append(child.getNodeValue());
             } else if (child.getNodeType() == Node.ELEMENT_NODE) {
-                String xml = toXML(child);
-                if (xml.isEmpty()) {
-                    return "";
+                try {
+                    result.append(DomXml.serialize(child, false));
+                } catch (TransformerException unsupported) {
+                    return Optional.empty();
                 }
-                result.append(xml);
+            } else {
+                return Optional.empty();
             }
         }
-        return result.toString();
+        return Optional.of(result.toString());
     }
 
     public static void setText(Node node, String text) {

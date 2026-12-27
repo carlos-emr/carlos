@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -379,6 +380,58 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(xml).contains("provider=\"999998\"");
             assertThat(xml).contains("comments=\"Left arm\"");
             assertThat(xml).contains("<comments>Existing row note</comments>");
+        }
+    }
+
+    @Test
+    @DisplayName("should preserve unsupported and unchanged comment subtrees while saving other edits")
+    void shouldKeepStoredMarkup_whenSavingAnUnrelatedDose() throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        // An old page could submit an empty string when the HTML child failed to serialize.
+        request.setParameter("tdSet0_Row0_comments_text", "");
+        request.setParameter("tdSet0_Row1_comments_text", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><b>note</b>");
+        request.setParameter("tdSet0_Row2_comments_text", "");
+        String legacy = "<comments>before<html><b>value</b></html>after</comments>";
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet><columnList/><rowList>"
+                + "<row><cell index=\"0\"/>" + legacy + "</row>"
+                + "<row><comments><b>note</b></comments></row>"
+                + "<row><comments>clear me</comments></row>"
+                + "</rowList></immunizationSet></immunizations>");
+
+        var savedXml = org.mockito.ArgumentCaptor.forClass(String.class);
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> {
+                    when(data.getCurrentSchedule(A)).thenReturn(current);
+                    when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
+                })) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo("reload");
+            verify(schedules.constructed().getFirst())
+                    .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
+            assertThat(savedXml.getValue()).contains("lot=\"FAKE-LOT\"", legacy,
+                    "<row><comments><b>note</b></comments></row>", "<row><comments/></row>")
+                    .doesNotContain("clear me");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse to replace a stored schedule when serialization fails")
+    void shouldRejectSave_whenScheduleCannotBeSerialized() throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        request.setParameter("tdSet0_Row0_comments_text", "invalid\ud800");
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet><row/></immunizationSet></immunizations>");
+
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+            verify(schedules.constructed().getFirst(), never())
+                    .saveImmunizations(anyString(), anyString(), anyString(), anyInt());
         }
     }
 

@@ -56,6 +56,18 @@ class XmlSerializationUnitTest {
     }
 
     @Test
+    void shouldDistinguishEmptyComments_fromUnsupportedEmbeddedMarkup() {
+        Document doc = UtilXML.parseXML("<row><comments>before<html><b>value</b></html>after</comments>"
+                + "<comments/><comments>ordinary</comments><comments><![CDATA[legacy]]></comments></row>");
+        var fields = doc.getElementsByTagName("comments");
+        assertThat(UtilXML.getEditableText(fields.item(0))).isEmpty();
+        assertThat(UtilXML.getText(fields.item(0))).isEqualTo("beforevalueafter");
+        assertThat(UtilXML.getEditableText(fields.item(1))).contains("");
+        assertThat(UtilXML.getEditableText(fields.item(2))).contains("ordinary");
+        assertThat(UtilXML.getEditableText(fields.item(3))).isEmpty();
+    }
+
+    @Test
     void shouldPreserveMessengerXml_forAddressBookAttachmentAndQuery() {
         Document doc = UtilXML.newDocument();
         Element book = doc.createElement("addressBook");
