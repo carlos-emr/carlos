@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "de9f175c7be386c60dbd51816a8665573bb14212",
+  "comparisonSha256": "0b5d0a0126f630c3b0792ec862d4ed7f304c6f57dc01071623520a977e860644",
+  "baselineCommit": "fa5bbc2e1885ab589eba6280685077d1b5590a6d",
+  "baselineSourceTree": "de9f175c7be386c60dbd51816a8665573bb14212",
+  "baselineReportSha256": "8bd8d00599e35ebbe58543b18a37e78b749e31157c7a46442ad1059c155ec71f",
+  "baselineLane": "JDK 25 allergy action and status tests (Surefire and JaCoCo)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java": {
+      "executableLines": 144,
+      "lines": 93.05555555555556,
+      "instructions": 92.40331491712708,
+      "branches": 86.95652173913044,
+      "sourceBlob": "bd4d80c5401a77dfd0533d7af92ba1ff0c95f2e6"
+    }
+  }
+}
