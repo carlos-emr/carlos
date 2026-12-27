@@ -324,6 +324,11 @@
             // Search and reaction forms can arrive out of order. Never suppress
             // the outcome of an allergy status write.
             const latestAllergyRead = new Map();
+            document.addEventListener('rx-allergy-saving', () => {
+                // A delayed lookup must not replace the submitted form, even after a failed save.
+                latestAllergyRead.clear();
+                $('.ajax-loader').removeClass('ajax-loader');
+            });
             function sendSearchRequest(path, param, target) {
                 if (param === undefined || param === null) {
                     return;

@@ -75,7 +75,8 @@ test('later allergy choices supersede delayed forms and searches without suppres
     const page = read('jsp/carlosrx/ShowAllergies2.jsp');
     const requests = [], rendered = [];
     const state = {
-        $: {ajax: options => requests.push(options)},
+        document: {addEventListener(name, listener) { this[name] = listener; }},
+        $: Object.assign(() => ({removeClass() {}}), {ajax: options => requests.push(options)}),
         renderSearchResults(data) { rendered.push(data); return true; },
         reportAllergyRequestFailure() { rendered.push('failure'); },
         location: {reload() { rendered.push('reload'); }}
@@ -89,6 +90,9 @@ test('later allergy choices supersede delayed forms and searches without suppres
         requests[0].success('old');
         requests.length = 0;
     }
+    state.sendSearchRequest('/lookup', 'stale', '#addAllergyDialogue');
+    state.document['rx-allergy-saving']();
+    requests.shift().success('stale');
     state.sendSearchRequest('/deleteAllergy2', 'one', '.Step1Text');
     state.sendSearchRequest('/deleteAllergy2', 'two', '.Step1Text');
     requests[0].success('updated');
@@ -126,4 +130,29 @@ test('a later allergy lookup cannot erase or replace an unconfirmed status chang
     assert.equal(regions.allergyRequestStatus.style.display, 'none');
     assert.equal(regions.allergyChangeStatus.textContent, warning);
     assert.equal(regions.allergyChangeStatus.style.display, 'block');
+});
+
+test('an allergy save freezes edits and dialog changes until a failure restores the form', async () => {
+    const dialog = require('../src/main/webapp/carlosrx/js/rx-allergy-dialog.js');
+    const events = [];
+    const document = {body: {}, dispatchEvent(event) { events.push(event.type); }};
+    const attributes = new Map();
+    const button = {};
+    const form = {
+        action: '/clinic/carlosrx/addAllergy2',
+        setAttribute: attributes.set.bind(attributes), getAttribute: attributes.get.bind(attributes),
+        removeAttribute: attributes.delete.bind(attributes), querySelector: () => ({}), querySelectorAll: () => [button]
+    };
+    let reject;
+    const page = dialog.create({document, Event, URLSearchParams, FormData: class {},
+        fetch: () => new Promise((resolve, fail) => { reject = fail; })});
+    const result = page.save(form);
+    assert.equal(document.body.inert, true);
+    assert.equal(button.disabled, true);
+    assert.deepEqual(events, ['rx-allergy-saving']);
+    assert.equal(await page.save(form), 'ignored');
+    reject(new Error('offline'));
+    assert.equal(await result, 'failed');
+    assert.equal(document.body.inert, false);
+    assert.equal(button.disabled, false);
 });

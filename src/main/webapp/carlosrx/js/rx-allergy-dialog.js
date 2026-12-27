@@ -290,7 +290,11 @@
          * aria-busy tells assistive technology, and the submit buttons are disabled.
          */
         function setBusy(form, busy) {
+            // A successful save navigates away. Freeze the submitted values and
+            // the surrounding allergy controls until the result is known.
+            doc.body.inert = busy;
             if (busy) {
+                doc.dispatchEvent(new win.Event('rx-allergy-saving'));
                 form.setAttribute(SAVING_ATTRIBUTE, 'true');
                 form.setAttribute('aria-busy', 'true');
             } else {
