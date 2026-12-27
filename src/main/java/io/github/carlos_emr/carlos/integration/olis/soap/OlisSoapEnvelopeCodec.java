@@ -24,21 +24,15 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -201,7 +195,7 @@ public final class OlisSoapEnvelopeCodec {
     }
 
     /**
-     * Serializes a DOM {@link Document} to UTF-8 XML bytes using a secure {@link TransformerFactory}.
+     * Serializes a DOM {@link Document} to UTF-8 XML bytes in the CARLOS wire format.
      *
      * @param document Document DOM document to serialize
      * @return byte[] UTF-8 XML bytes
@@ -209,16 +203,7 @@ public final class OlisSoapEnvelopeCodec {
     public static byte[] serializeDocument(Document document) {
         Objects.requireNonNull(document, "document");
         try {
-            TransformerFactory tf = TransformerFactory.newInstance();
-            tf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-            Transformer transformer = tf.newTransformer();
-            transformer.setOutputProperty(OutputKeys.ENCODING, StandardCharsets.UTF_8.name());
-            transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "no");
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            transformer.transform(new DOMSource(document), new StreamResult(out));
-            return out.toByteArray();
+            return DomXml.utf8(document, false);
         } catch (TransformerException ex) {
             throw new OlisTransportException("SOAP_XML_SERIALIZE_ERROR", "XML_SERIALIZE_ERROR",
                     "Failed to serialize OLIS SOAP XML document", ex);

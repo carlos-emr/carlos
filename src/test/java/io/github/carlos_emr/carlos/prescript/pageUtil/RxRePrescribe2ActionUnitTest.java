@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -398,8 +399,8 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
         assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
-        // All three paths now load the staged card. Save rebuilds a single footer
-        // from the recorded quantity, unit and repeats without losing pharmacy notes.
+        // All three entry points carry the structured quantity and repeats separately.
+        assertThat(bean.getStashItem(0).getRepeat()).isEqualTo(2);
         assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("Take as directed\nPharmacy: dispense weekly");
         assertThat(ownSource.getSpecial()).isEqualTo("SOURCE DRUG\nTake as directed\nPharmacy: dispense weekly\nQty:"
                 + quantity + " " + unit + " Repeats:2");

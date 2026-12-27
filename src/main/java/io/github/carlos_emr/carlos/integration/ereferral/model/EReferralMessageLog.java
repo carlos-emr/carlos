@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.model;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -48,6 +49,9 @@ public class EReferralMessageLog extends AbstractModel<Long> {
 
     public static final String DIRECTION_INBOUND = "INBOUND";
     public static final String DIRECTION_OUTBOUND = "OUTBOUND";
+
+    /** Identifies locally staged status updates whose stored payload is the incoming correction. */
+    public static final String RECONCILIATION_HEADER_PREFIX = "mh-rec-";
 
     public static final String OUTCOME_PROCESSED = "PROCESSED";
     public static final String OUTCOME_SENT = "SENT";
@@ -126,6 +130,12 @@ public class EReferralMessageLog extends AbstractModel<Long> {
 
     public void setEventCode(String eventCode) {
         this.eventCode = eventCode;
+    }
+
+    /** Distinguishes a locally staged reconciliation from other ServiceRequest updates. */
+    public boolean isReconciliationNotification() {
+        return messageHeaderId != null && messageHeaderId.startsWith(RECONCILIATION_HEADER_PREFIX)
+                && EReferralEventCode.fromCode(eventCode).orElse(null) == EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST;
     }
 
     public String getDirection() {

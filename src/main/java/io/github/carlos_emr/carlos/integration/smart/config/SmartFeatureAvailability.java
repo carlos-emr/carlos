@@ -28,11 +28,8 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * Ontario-only activation guard for SMART-on-FHIR v2.0, OntarioMD Contextual Launch, and
- * Ontario eReferral-eConsult features.
- *
- * <p>Outside {@code billregion=ON}, all callers short-circuit immediately without issuing any SQL
- * queries against {@code fhir_smart_*} or {@code ereferral_*} tables.</p>
+ * Regional guard for ONE ID, OntarioMD Contextual Launch and eReferral-eConsult.
+ * Core SMART availability is determined by the common configuration.
  *
  * @since 2026-12-21
  */

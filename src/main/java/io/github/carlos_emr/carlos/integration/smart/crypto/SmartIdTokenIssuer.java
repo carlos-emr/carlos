@@ -81,6 +81,7 @@ public class SmartIdTokenIssuer {
             Instant issuedAt,
             Instant expiresAt) {
         SmartSigningKey activeKey = signingKeyDao.findPrimaryActiveKey()
+                .filter(k -> k.isActive() && k.getRetiredAt() == null)
                 .orElseThrow(() -> new SmartProtocolException(
                         503, "temporarily_unavailable", "No active SMART signing key configured"));
         JWK privateJwk = envelopeService.decryptPrivateJwk(activeKey);

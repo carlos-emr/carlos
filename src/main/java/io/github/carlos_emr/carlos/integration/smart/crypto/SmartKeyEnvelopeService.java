@@ -82,6 +82,32 @@ public class SmartKeyEnvelopeService {
     }
 
     /**
+     * Builds the canonical AES-GCM AAD context for a SMART OIDC signing key row.
+     *
+     * @param kid String JWK key identifier
+     * @return String domain-separated AAD context
+     */
+    public static String signingKeyAad(String kid) {
+        if (kid == null || kid.isBlank()) {
+            throw new IllegalArgumentException("Signing key kid is required for envelope AAD");
+        }
+        return "smart_signing_key:" + kid.trim();
+    }
+
+    /**
+     * Builds the canonical AES-GCM AAD context for an Ontario eReferral credential vault row.
+     *
+     * @param credentialKey String vault credential key name
+     * @return String domain-separated AAD context
+     */
+    public static String ereferralVaultAad(String credentialKey) {
+        if (credentialKey == null || credentialKey.isBlank()) {
+            throw new IllegalArgumentException("Vault credential key is required for envelope AAD");
+        }
+        return "ereferral_vault:" + credentialKey.trim();
+    }
+
+    /**
      * Encrypts sensitive UTF-8 material (JWK private keys, OAuth secrets, keystore material) with
      * AES-GCM authenticated encryption.
      *
@@ -89,11 +115,38 @@ public class SmartKeyEnvelopeService {
      * @return String encrypted envelope string
      */
     public String encrypt(String plaintext) {
+        return encrypt(plaintext, null);
+    }
+
+    /**
+     * Encrypts sensitive UTF-8 material with domain-separated AES-GCM Additional Authenticated Data
+     * (AAD) so ciphertexts cannot be substituted across tables or keys.
+     *
+     * @param plaintext  String non-null secret value
+     * @param aadContext String optional context binding (e.g. {@link #signingKeyAad(String)})
+     * @return String encrypted envelope string
+     */
+    public String encrypt(String plaintext, String aadContext) {
         if (plaintext == null || plaintext.isEmpty()) {
             throw new IllegalArgumentException("Secret plaintext must not be empty");
         }
+        if (aadContext != null && !aadContext.isBlank()) {
+            byte[] aad = buildV3Aad(aadContext);
+            if (overrideKey != null) {
+                return encryptWithKey(plaintext, overrideKey, ENVELOPE_V3_PREFIX, aad);
+            }
+            byte[] plainBytes = plaintext.getBytes(StandardCharsets.UTF_8);
+            try {
+                byte[] cipherBytes = EncryptionUtils.encrypt(plainBytes, aad);
+                return ENVELOPE_V3_PREFIX + Base64.getEncoder().encodeToString(cipherBytes);
+            } catch (Exception e) {
+                throw new IllegalStateException("SMART envelope encryption failed", e);
+            } finally {
+                Arrays.fill(plainBytes, (byte) 0);
+            }
+        }
         if (overrideKey != null) {
-            return encryptWithKey(plaintext, overrideKey);
+            return encryptWithKey(plaintext, overrideKey, ENVELOPE_V2_PREFIX, ENVELOPE_V2_AAD);
         }
         try {
             return EncryptionUtils.encrypt(plaintext);
@@ -102,18 +155,57 @@ public class SmartKeyEnvelopeService {
         }
     }
 
+    private static final String ENVELOPE_V2_PREFIX = "SMART_ENV_V2:";
+    private static final String ENVELOPE_V3_PREFIX = "SMART_ENV_V3:";
+    private static final byte[] ENVELOPE_V2_AAD = "CARLOS_SMART_ENVELOPE_V2".getBytes(StandardCharsets.UTF_8);
+
     /**
-     * Decrypts a previously sealed envelope string.
+     * Decrypts a previously sealed envelope string without a table-specific AAD context.
+     * Context-bound {@code SMART_ENV_V3:} ciphertexts are rejected unless decrypted with their
+     * matching expected AAD via {@link #decrypt(String, String)}.
      *
      * @param ciphertext String encrypted envelope string
      * @return String decrypted UTF-8 plaintext
      */
-    private static final String ENVELOPE_V2_PREFIX = "SMART_ENV_V2:";
-    private static final byte[] ENVELOPE_V2_AAD = "CARLOS_SMART_ENVELOPE_V2".getBytes(StandardCharsets.UTF_8);
-
     public String decrypt(String ciphertext) {
+        return decrypt(ciphertext, null);
+    }
+
+    /**
+     * Decrypts a previously sealed envelope string, enforcing AES-GCM AAD verification for
+     * context-bound {@code SMART_ENV_V3:} ciphertexts while preserving legacy envelope readability
+     * for pre-upgrade rows.
+     *
+     * @param ciphertext         String encrypted envelope string
+     * @param expectedAadContext String optional expected context binding
+     * @return String decrypted UTF-8 plaintext
+     */
+    public String decrypt(String ciphertext, String expectedAadContext) {
         if (ciphertext == null || ciphertext.isBlank()) {
             throw new IllegalArgumentException("Encrypted envelope must not be blank");
+        }
+        if (ciphertext.startsWith(ENVELOPE_V3_PREFIX)) {
+            if (expectedAadContext == null || expectedAadContext.isBlank()) {
+                throw new IllegalStateException("Context-bound SMART envelope requires matching AAD");
+            }
+            byte[] aad = buildV3Aad(expectedAadContext);
+            if (overrideKey != null) {
+                return decryptWithKey(ciphertext, overrideKey, ENVELOPE_V3_PREFIX, aad);
+            }
+            byte[] combined = Base64.getDecoder().decode(ciphertext.substring(ENVELOPE_V3_PREFIX.length()));
+            if (combined.length <= GCM_IV_BYTES + 16) {
+                throw new IllegalStateException("Malformed SMART envelope");
+            }
+            try {
+                byte[] plain = EncryptionUtils.decrypt(combined, aad);
+                try {
+                    return new String(plain, StandardCharsets.UTF_8);
+                } finally {
+                    Arrays.fill(plain, (byte) 0);
+                }
+            } catch (Exception e) {
+                throw new IllegalStateException("SMART envelope decryption failed", e);
+            }
         }
         if (overrideKey != null) {
             if (ciphertext.startsWith(ENVELOPE_V2_PREFIX)) {
@@ -132,6 +224,10 @@ public class SmartKeyEnvelopeService {
         } catch (Exception e) {
             throw new IllegalStateException("SMART envelope decryption failed", e);
         }
+    }
+
+    private static byte[] buildV3Aad(String aadContext) {
+        return ("CARLOS_SMART_ENVELOPE_V3:" + aadContext.trim()).getBytes(StandardCharsets.UTF_8);
     }
 
     /**
@@ -172,7 +268,7 @@ public class SmartKeyEnvelopeService {
         entity.setKid(kid);
         entity.setAlgorithm(alg);
         entity.setPublicJwkJson(jwk.toPublicJWK().toJSONString());
-        entity.setEncryptedPrivateJwk(encrypt(jwk.toJSONString()));
+        entity.setEncryptedPrivateJwk(encrypt(jwk.toJSONString(), signingKeyAad(kid)));
         entity.setActive(true);
         entity.setCreatedAt(now);
         entity.setLastUpdateUser(actorUser);
@@ -188,7 +284,7 @@ public class SmartKeyEnvelopeService {
      */
     public JWK decryptPrivateJwk(SmartSigningKey entity) {
         Objects.requireNonNull(entity, "entity");
-        String json = decrypt(entity.getEncryptedPrivateJwk());
+        String json = decrypt(entity.getEncryptedPrivateJwk(), signingKeyAad(entity.getKid()));
         try {
             JWK parsed = JWK.parse(json);
             if (!(parsed instanceof ECKey) && !(parsed instanceof RSAKey)) {
@@ -204,7 +300,7 @@ public class SmartKeyEnvelopeService {
      * Builds the public JWKS map ({@code {"keys":[...]}}) strictly stripping any private parameters.
      *
      * @param activeKeys List&lt;SmartSigningKey&gt; active public keys
-     * @return Map&lt;String, Object&gt; public JWKS document
+     * @return Map&lt;String, Object&gt; public JWK Set (never containing private material)
      */
     public Map<String, Object> exportPublicJwks(List<SmartSigningKey> activeKeys) {
         List<JWK> publicJwks = new ArrayList<>();
@@ -223,19 +319,21 @@ public class SmartKeyEnvelopeService {
         return new JWKSet(publicJwks).toJSONObject(true);
     }
 
-    private static String encryptWithKey(String plaintext, SecretKey key) {
+    private static String encryptWithKey(String plaintext, SecretKey key, String prefix, byte[] aad) {
         byte[] iv = new byte[GCM_IV_BYTES];
         RANDOM.nextBytes(iv);
         byte[] plainBytes = plaintext.getBytes(StandardCharsets.UTF_8);
         try {
             Cipher cipher = Cipher.getInstance(AES_GCM);
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
-            cipher.updateAAD(ENVELOPE_V2_AAD);
+            if (aad != null) {
+                cipher.updateAAD(aad);
+            }
             byte[] encrypted = cipher.doFinal(plainBytes);
             byte[] combined = new byte[iv.length + encrypted.length];
             System.arraycopy(iv, 0, combined, 0, iv.length);
             System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
-            return ENVELOPE_V2_PREFIX + Base64.getEncoder().encodeToString(combined);
+            return prefix + Base64.getEncoder().encodeToString(combined);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("AES-GCM envelope encryption failed", e);
         } finally {

@@ -1,7 +1,8 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or later.
  */
 package io.github.carlos_emr.carlos.login;
 
@@ -154,6 +155,27 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(logoutService).handleFullCarlosLogout(
                 eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
+    }
+
+    @Test
+    @DisplayName("should leave other devices alone on logout without a SMART binding")
+    void shouldPreserveRemoteSessions_whenLoggingOutWithoutSmartBinding() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.managers.UserSessionManager.class);
+        var smartRevocation = createAndRegisterMock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var beanFactory = org.mockito.Mockito.mock(org.springframework.beans.factory.BeanFactory.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory)
+                .thenReturn(beanFactory);
+
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        var sec = new io.github.carlos_emr.carlos.commn.model.Security();
+        sec.setSecurityNo(4242);
+        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
+        session.setAttribute("user", "999998");
+
+        assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
+        org.mockito.Mockito.verifyNoInteractions(smartRevocation);
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

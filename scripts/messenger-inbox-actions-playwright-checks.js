@@ -64,6 +64,7 @@
 const legacyHarness=require('./lib/legacy-check');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
+const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -253,11 +254,7 @@ async function openInboxFromSchedule(context) {
 
   const msgLink = page.locator('a[onclick*="/messenger/DisplayMessages"]').first();
   assert(await msgLink.count() > 0, 'the schedule top nav rendered no Msg link');
-  await Promise.all([
-    page.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    msgLink.click(),
-  ]);
-  await page.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
+  await clickAndAwaitReload(page, msgLink, { timeout: 45000, label: 'schedule Msg link' });
   await assertNotErrorPage(page, 'messenger inbox');
   assert(/\/messenger\/DisplayMessages/.test(page.url()),
     `the schedule Msg link landed on ${page.url()} instead of the inbox`);
@@ -282,11 +279,7 @@ async function sendSelfMessage(inbox, subjectText = subject, body = bodyText) {
   await openBox(inbox, BOX_INBOX);
   const composeLink = inbox.locator('a[href*="/messenger/ViewCreateMessage"]').first();
   await composeLink.waitFor({ state: 'visible', timeout: 30000 });
-  await Promise.all([
-    inbox.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    composeLink.click(),
-  ]);
-  await inbox.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
+  await clickAndAwaitReload(inbox, composeLink, { timeout: 45000, label: 'messenger compose' });
   await assertNotErrorPage(inbox, 'messenger compose');
   // The compose FORM is the proof the session bean was established; a login form
   // here means the /index redirect above fired.
@@ -308,15 +301,10 @@ async function sendSelfMessage(inbox, subjectText = subject, body = bodyText) {
   const [response] = await Promise.all([
     inbox.waitForResponse((r) => r.request().method() === 'POST'
       && /\/messenger\/CreateMessage$/.test(new URL(r.url()).pathname), { timeout: 45000 }),
-    inbox.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    inbox.locator('button[type="submit"]').first().click(),
+    clickAndAwaitReload(inbox, inbox.locator('button[type="submit"]').first(),
+      { timeout: 45000, label: 'messenger send' }),
   ]);
   assert(response.status() < 400, `messenger/CreateMessage returned HTTP ${response.status()}`);
-  // domcontentloaded alone is not enough to read this page's text. Under suite load the
-  // confirmation was called blank while the access log showed the POST answering 200 with
-  // 4133 bytes: the assertion had simply run before the body was there. Every other
-  // navigation in this check settles on networkidle first, so this one does too.
-  await inbox.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
   await assertNotErrorPage(inbox, 'messenger sent confirmation');
 
   const messageId = await waitFor(() => stampedMessageId(subjectText),
@@ -346,8 +334,7 @@ async function runBulkAction(page, boxType, messageId, buttonName, expectedStatu
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST'
       && /\/messenger\//.test(new URL(r.url()).pathname), { timeout: 45000 }),
-    page.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    button.click(),
+    clickAndAwaitReload(page, button, { timeout: 45000, label: buttonName }),
   ]);
   assert(response.status() < 400, `${buttonName} returned HTTP ${response.status()}`);
   const posted = new URLSearchParams(response.request().postData() || '');
@@ -388,21 +375,15 @@ async function searchAndClear(page, messageId, controlId) {
   // Searching the exact subject narrows the box to this message and excludes the
   // control, so the clear below has something concrete to restore.
   await searchInput.fill(subject);
-  await Promise.all([
-    page.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    page.locator('button[name="btnSearch"]').first().click(),
-  ]);
-  await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+  await clickAndAwaitReload(page, page.locator('button[name="btnSearch"]').first(),
+    { timeout: 45000, label: 'inbox search' });
   await assertNotErrorPage(page, 'inbox search results');
   await messageCheckbox(page, messageId).waitFor({ state: 'visible', timeout: 30000 });
   assert(await messageCheckbox(page, controlId).count() === 0,
     `the inbox search for "${subject}" still listed the control message ${controlId}, so it filtered nothing`);
 
-  await Promise.all([
-    page.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    page.locator('button[name="btnClearSearch"]').first().click(),
-  ]);
-  await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+  await clickAndAwaitReload(page, page.locator('button[name="btnClearSearch"]').first(),
+    { timeout: 45000, label: 'clear inbox search' });
   await assertNotErrorPage(page, 'inbox after clearing the search');
 
   // The filter lives in the session bean, so the proof it cleared is a FRESH load of

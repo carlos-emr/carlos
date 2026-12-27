@@ -23,16 +23,12 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
-import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -42,20 +38,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * {@code POST /ereferral/reconcileCorrection}: POST-only clinician mutator marking a pending
- * {@code notify-data-correction} review as reconciled ({@code _con w}).
+ * {@code notify-data-correction} review as reconciled ({@code _con w} or {@code _ereferral w}).
  *
  * @since 2026-12-21
  */
@@ -66,39 +58,38 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
-    private final transient SmartAuditService auditService;
-    private final transient Clock clock;
-    private transient SmartPlatformConfigDao configDao;
-    private transient EReferralMessageLogDao messageLogDao;
+    private final transient EReferralWorkflowService workflowService;
+    private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
+    private String correctionVersion;
 
     public ReconcileEReferralCorrection2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             EReferralRequestDao requestDao,
-            SmartAuditService auditService,
-            @Qualifier("smartClock") Clock clock) {
+            EReferralWorkflowService workflowService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
-        this.auditService = auditService;
-        this.clock = clock != null ? clock : Clock.systemUTC();
-        this.configDao = resolveOptionalBean(SmartPlatformConfigDao.class);
-        this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
+        this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
     }
 
-    public void setConfigDao(SmartPlatformConfigDao configDao) {
-        this.configDao = configDao;
-    }
-
-    public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
-        this.messageLogDao = messageLogDao;
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
+    }
+
+    @StrutsParameter
+    public void setCorrectionVersion(String correctionVersion) {
+        this.correctionVersion = correctionVersion;
     }
 
     @Override
@@ -107,8 +98,10 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
+        if (!hasGlobalWrite) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -125,68 +118,24 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
+        if (foundOpt.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
         }
-
-        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        int updated = requestDao.reconcileCorrectionIfActive(
-                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), now);
-        if (updated == 0) {
+        if (entity.isRevoked() || !workflowService.reconcileCorrection(entity, providerNo, correctionVersion)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
-        }
-
-        stageOutboundReconcileNotification(entity, loggedInInfo.getLoggedInProviderNo(), now);
-
-        if (auditService != null) {
-            auditService.record(
-                    loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo(),
-                    "EREFERRAL_DATA_CORRECTION_RECONCILED", "RMS_SOURCE", null,
-                    "SUCCESS", UUID.randomUUID().toString(), null);
         }
 
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
-    }
-
-    private void stageOutboundReconcileNotification(
-            EReferralRequest entity, String providerNo, LocalDateTime now) {
-        if (configDao == null || messageLogDao == null) {
-            return;
-        }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isEmpty() || !isDirectPartnerConfigured(configOpt.get())) {
-            return;
-        }
-        EReferralMessageLog staged = new EReferralMessageLog();
-        staged.setMessageHeaderId("mh-rec-" + UUID.randomUUID());
-        staged.setEventCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
-        staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
-        staged.setServiceRequestRef(entity.getFhirServiceRequestId());
-        staged.setCorrelationId(UUID.randomUUID().toString());
-        staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-        staged.setRetryCount(0);
-        staged.setNextRetryAt(now);
-        staged.setDeadLettered(false);
-        staged.setCreatedAt(now);
-        staged.setLastUpdateUser(providerNo);
-        staged.setLastUpdateDate(now);
-        messageLogDao.persist(staged);
-    }
-
-    private static boolean isDirectPartnerConfigured(SmartPlatformConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

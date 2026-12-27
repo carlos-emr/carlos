@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/OneIdProviderChangeInterceptor.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
+    "executableLines": 50,
     "lines": 86.49,
     "instructions": 88.89,
-    "branches": 68.18,
-    "sourceBlob": "e8422f04ef955b111a4ecd28928a5e1e4c676cc6"
+    "branches": 68.75,
+    "sourceBlob": "48df78b9d9b3546acb43afc92775c6cd5766b90c"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "9506d7df1d8a6ac24f7b0e9c7ef8b8ae3681251d7b179e6ad70246eb70edd98a"
 }

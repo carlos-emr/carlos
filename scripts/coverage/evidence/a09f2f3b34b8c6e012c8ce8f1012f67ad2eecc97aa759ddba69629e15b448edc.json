@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "45003b9d074d710c9792fa8c08f2c400fd98b45f",
+  "comparisonSha256": "33e12585858c20a93be8b6db33ec049f6e5b5f0d830ad1d779cf23358ab3f293",
+  "baselineCommit": "4eb3d450ae4f3700d1f92fba2b24c19987cba5d9",
+  "baselineSourceTree": "45003b9d074d710c9792fa8c08f2c400fd98b45f",
+  "baselineReportSha256": "f44dbc5b3c39973d361e92a7e6383f65e8695252c7cd6025218e53e8b33c4227",
+  "baselineLane": "Focused XML serializer, archive and provider tests for #7429 (74 JUnit tests passed on JDK 25.0.3, JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java": {
+      "executableLines": 203,
+      "lines": 98.0295566502463,
+      "instructions": 97.27361246348588,
+      "branches": 93.06930693069307,
+      "sourceBlob": "451d60589c28b32be04a78fbe23d4cc6a80f0142"
+    }
+  }
+}

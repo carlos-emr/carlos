@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "678ee6fcea61f9f17273684b3ae4614c5f824ea8",
+  "comparisonSha256": "55239b0ec3c2a76febe33af0def6cc5905e630db234543b47da3002e0589394e",
+  "baselineCommit": "b2bbcf07b8b322ea680d5abf66978a639c89cf07",
+  "baselineSourceTree": "678ee6fcea61f9f17273684b3ae4614c5f824ea8",
+  "baselineReportSha256": "991fb0c5fa0b9d8be8d998aa0c1d4271c9d541675a62fd307aaeb33ec89057dd",
+  "baselineLane": "SMART review, concurrent revocation, audit migration and FHIR directory tests (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java": {
+      "executableLines": 973,
+      "lines": 70.29804727646454,
+      "instructions": 68.03652968036529,
+      "branches": 51.878172588832484,
+      "sourceBlob": "7ff5b14a034b8e28a5e68165d34c0892600604ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartJtiReplayDao.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.88888888888889,
+      "sourceBlob": "72336c439e4248477f4bcce4361ac5b4b1e802f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartAuthorization.java": {
+      "executableLines": 86,
+      "lines": 94.18604651162791,
+      "instructions": 90.43062200956938,
+      "branches": 100.0,
+      "sourceBlob": "a40865db76789d16f6071af3b0a33a868b895763"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartClient.java": {
+      "executableLines": 43,
+      "lines": 86.04651162790698,
+      "instructions": 79.0909090909091,
+      "branches": 100.0,
+      "sourceBlob": "e33038cffa34f7cda03ca605adceacf68e2c4e71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartJtiReplay.java": {
+      "executableLines": 20,
+      "lines": 60.0,
+      "instructions": 51.92307692307692,
+      "branches": 100.0,
+      "sourceBlob": "d7db0d6a820cebc4214d604d978ba9d37610c482"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartLaunchContext.java": {
+      "executableLines": 47,
+      "lines": 91.48936170212765,
+      "instructions": 86.84210526315789,
+      "branches": 100.0,
+      "sourceBlob": "68b2b2bead4c2b6a7fe850ed6e2e6c651f3e12fd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartSigningKey.java": {
+      "executableLines": 34,
+      "lines": 79.41176470588235,
+      "instructions": 70.78651685393258,
+      "branches": 100.0,
+      "sourceBlob": "f5c3327f57218604dfd5c63bfe2ecfebd3105bd1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 209,
+      "lines": 86.60287081339713,
+      "instructions": 80.94321462945139,
+      "branches": 67.85714285714286,
+      "sourceBlob": "e5909b41cf96ffe16506c4d36e3e28816a47c406"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartEhrLaunchService.java": {
+      "executableLines": 84,
+      "lines": 97.61904761904762,
+      "instructions": 92.5925925925926,
+      "branches": 81.81818181818181,
+      "sourceBlob": "0e88f4fdb3ae516c1cf4d57cd167ffc02c0e383e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/EncryptionUtils.java": {
+      "executableLines": 74,
+      "lines": 78.37837837837837,
+      "instructions": 77.77777777777777,
+      "branches": 72.5,
+      "sourceBlob": "5f1173a093ac4695d677352356a29edc56b95497"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ValidatedHttpEndpoint.java": {
+      "executableLines": 118,
+      "lines": 82.20338983050847,
+      "instructions": 86.56195462478185,
+      "branches": 88.97058823529412,
+      "sourceBlob": "f5fb97f62ff978ce7fc9b14a02da3d79dd9f5d45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/OscarSessionListener.java": {
+      "executableLines": 76,
+      "lines": 89.47368421052632,
+      "instructions": 90.20408163265306,
+      "branches": 100.0,
+      "sourceBlob": "e6286c1835ac1ea9c9b6a7cd0d79218db6479464"
+    }
+  }
+}

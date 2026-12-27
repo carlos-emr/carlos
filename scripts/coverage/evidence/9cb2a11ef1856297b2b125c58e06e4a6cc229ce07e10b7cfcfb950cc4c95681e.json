@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a4559333e0e1947b66600810870475fde9de29bd",
+  "comparisonSha256": "ab91eb69ff275dd8c74c78cf1c53dfe594f741a413cf2b1f6df62df939265a2f",
+  "baselineCommit": "b4a90941d22582abaf991de4777a7af3add4ed67",
+  "baselineSourceTree": "a4559333e0e1947b66600810870475fde9de29bd",
+  "baselineReportSha256": "802bb6cfed6cf50385b95c6aecb41cbd495a8a50fc60c6b3cdbe90e26e5af612",
+  "baselineLane": "Focused XML, archive, antenatal, immunization, OLIS and SOAP tests for #7429 (209 JUnit tests passed on JDK 25.0.3, JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java": {
+      "executableLines": 209,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4677f79412158ff6f0f134fe14cbc6088ea64f3b"
+    }
+  }
+}

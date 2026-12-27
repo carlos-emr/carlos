@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -31,7 +32,6 @@
 package io.github.carlos_emr.carlos.util;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -47,18 +47,14 @@ import java.util.Set;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -137,27 +133,18 @@ public class JDBCUtil {
     }
 
     public static void saveAsXML(Document doc, String fileName) throws TransformerException, IOException {
-        File newXML = validateFormArchiveFile(fileName);
-        try {
-            TransformerFactory transFactory = XmlUtils.createSecureTransformerFactory();
-            Transformer transformer = transFactory.newTransformer();
-            DOMSource source = new DOMSource(doc);
-            try (FileOutputStream os = new FileOutputStream(newXML)) {
-                StreamResult result = new StreamResult(os);
-                transformer.transform(source, result);
-            }
-            //calling the zip function was commented out for a few reasons
-            //practically, it seems to be unsustainable at scale and has resulted in a server being shut down
-            //also, when reviewing the write2Zip function, it seems to be attempting to create a zip file of EVERY xml file EVERY SINGLE TIME a new XML file is generated
-            //the purpose of this approach is unclear
-            /*MiscUtils.getLogger().debug("Next is to call zip function!");
-            zip z = new zip();
-            z.write2Zip("xml");*/
-        } catch (TransformerException | IOException e) {
+        Path path = validateFormArchiveFile(fileName).toPath();
+        // Until this writer has opened the target, there is no partial write to clean up.
+        // The legacy caller may reuse a filename within the same second.
+        byte[] xml = DomXml.utf8(doc, false);
+        var output = Files.newOutputStream(path);
+        try (output) {
+            output.write(xml);
+        } catch (IOException e) {
             try {
-                Files.deleteIfExists(newXML.toPath());
+                Files.deleteIfExists(path);
             } catch (IOException cleanupException) {
-                MiscUtils.getLogger().warn("Unable to delete partial XML file {}", fileName, cleanupException);
+                e.addSuppressed(cleanupException);
             }
             throw e;
         }

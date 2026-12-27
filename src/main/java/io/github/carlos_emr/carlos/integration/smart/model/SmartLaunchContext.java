@@ -68,6 +68,9 @@ public class SmartLaunchContext extends AbstractModel<Long> implements Serializa
     @Column(name = "service_request_id", length = 128)
     private String serviceRequestId;
 
+    @Column(name = "client_id", length = 128)
+    private String clientId;
+
     @Column(name = "oneid_browser_grant_id")
     private Long oneIdBrowserGrantId;
 
@@ -83,7 +86,7 @@ public class SmartLaunchContext extends AbstractModel<Long> implements Serializa
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "lastUpdateUser", length = 16)
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)
@@ -144,6 +147,14 @@ public class SmartLaunchContext extends AbstractModel<Long> implements Serializa
 
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
+    }
+
+    public String getClientId() {
+        return clientId;
+    }
+
+    public void setClientId(String clientId) {
+        this.clientId = clientId;
     }
 
     public Long getOneIdBrowserGrantId() {
