@@ -59,8 +59,7 @@
     if (tableName == null) tableName = vecTableName.size() >= 1 ? (String) vecTableName.get(0) : "";
 
     // Writes are handled exclusively in POST-only ReportFormConfig2Action (#6628).
-    String submitGo = bundle.getString("report.reportFormConfig.button.go");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitGo)) {
+    if ("Go".equals(request.getParameter("submit"))) {
         String candidateTable = request.getParameter("selTable") != null ? request.getParameter("selTable") : "";
         tableName = tableObj.isAllowedTable(candidateTable) ? candidateTable : "";
     }
@@ -145,7 +144,7 @@
                     <option value="<carlos:encode value='<%= formTable %>' context="htmlAttribute"/>"><carlos:encode value='<%= formName %>' context="html"/>
                     </option>
                     <% } %>
-                    </select> <input type="submit" name="submit" value="<fmt:message key='report.reportFormConfig.button.go'/>"/></td>
+                    </select> <button type="submit" name="submit" value="Go"><fmt:message key="report.reportFormConfig.button.go"/></button></td>
             </tr>
             <% } %>
             <tr bgcolor="<%="#EEEEFF"%>">
@@ -176,9 +175,9 @@
                         <tr>
                             <td colspan="2"><fmt:message key="report.reportFormConfig.label.fields"/> | <fmt:message key="report.reportFormConfig.label.selected"/> <br>
                                 <br>
-                                ==<input type="submit" name="submit" value="<fmt:message key='global.btnAdd'/>"/>=&gt;&gt; <br>
+                                ==<button type="submit" name="submit" value="Add"><fmt:message key="global.btnAdd"/></button>=&gt;&gt; <br>
                                 <br>
-                                &lt;&lt;=<input type="submit" name="submit" value="<fmt:message key='global.btnDelete'/>"/>==
+                                &lt;&lt;=<button type="submit" name="submit" value="Delete"><fmt:message key="global.btnDelete"/></button>==
                         </tr>
                     </table>
                 </td>

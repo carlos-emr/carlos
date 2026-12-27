@@ -581,8 +581,8 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         String xml = "<report title=\"FAKE\" description=\"FAKE\"><query>SELECT 1</query></report>";
 
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class, (mock, context) -> {
-            when(mock.addTemplate(null, xml, loggedInInfo)).thenReturn("added");
-            when(mock.updateTemplate(null, "42", xml, loggedInInfo)).thenReturn("updated");
+            when(mock.saveUploadedTemplate(null, xml, loggedInInfo)).thenReturn("added");
+            when(mock.saveUploadedTemplate("42", xml, loggedInInfo)).thenReturn("updated");
         })) {
             request.setParameter("action", "add");
             UploadTemplates2Action add = new UploadTemplates2Action();
@@ -598,8 +598,8 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("message")).isEqualTo("updated");
 
             assertThat(reportManagers.constructed()).hasSize(2);
-            verify(reportManagers.constructed().get(0)).addTemplate(null, xml, loggedInInfo);
-            verify(reportManagers.constructed().get(1)).updateTemplate(null, "42", xml, loggedInInfo);
+            verify(reportManagers.constructed().get(0)).saveUploadedTemplate(null, xml, loggedInInfo);
+            verify(reportManagers.constructed().get(1)).saveUploadedTemplate("42", xml, loggedInInfo);
         }
     }
 
@@ -642,7 +642,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         String xml = "<report title=\"FAKE\" description=\"FAKE\"><query>DELETE FROM demographic</query></report>";
 
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class, (mock, context) ->
-                when(mock.addTemplate(null, xml, loggedInInfo))
+                when(mock.saveUploadedTemplate(null, xml, loggedInInfo))
                         .thenReturn("Error: The <query> was refused: Only SELECT statements are allowed"))) {
             request.setParameter("action", "add");
             UploadTemplates2Action upload = new UploadTemplates2Action();

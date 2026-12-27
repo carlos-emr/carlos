@@ -225,7 +225,7 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         }
 
         if (d.getProvider() != null) {
-            t.setProvider(providerConverter.getAsTransferObject(loggedInInfo, d.getProvider()));
+            t.setProvider(providerConverter.getAsNamedOnly(d.getProvider()));
         }
 
         return t;
