@@ -32,8 +32,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -89,40 +87,25 @@ class OscarSpringContextLoaderUnitTest {
     }
 
     @Test
-    @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    @DisplayName("should configure the CXF logger before the Spring context refresh")
-    void shouldConfigureCxfLogger_beforeSpringRefresh() {
-        String property = "org.apache.cxf.Logger";
-        String previous = System.getProperty(property);
+    @DisplayName("should load the application and REST contexts before refreshing Spring")
+    void shouldConfigureCoreContexts_beforeSpringRefresh() {
         var context = new MockServletContext();
         context.addInitParameter(ContextLoader.CONTEXT_CLASS_PARAM, RefreshProbeContext.class.getName());
-        try {
-            System.setProperty(property, "org.apache.cxf.commons.logging.Log4j2Logger");
-            var loader = new OscarSpringContextLoader();
-
-            assertThatThrownBy(() -> loader.createWebApplicationContext(context))
-                    .isInstanceOf(RefreshReached.class)
-                    .hasMessage("org.apache.cxf.common.logging.Slf4jLogger");
-        } finally {
-            if (previous == null) {
-                System.clearProperty(property);
-            } else {
-                System.setProperty(property, previous);
-            }
-        }
+        assertThatThrownBy(() -> new OscarSpringContextLoader().createWebApplicationContext(context))
+                .isInstanceOf(RefreshReached.class)
+                .hasMessageStartingWith(MAIN + "," + REST);
     }
 
     static class RefreshProbeContext extends XmlWebApplicationContext {
         @Override
         public void refresh() {
-            throw new RefreshReached(System.getProperty("org.apache.cxf.Logger"));
+            throw new RefreshReached(String.join(",", getConfigLocations()));
         }
     }
 
     private static class RefreshReached extends RuntimeException {
-        RefreshReached(String loggerClass) {
-            super(loggerClass);
+        RefreshReached(String locations) {
+            super(locations);
         }
     }
-
 }

@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
-import org.apache.cxf.binding.soap.SoapFault;
+import jakarta.xml.ws.soap.SOAPFaultException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class DocumentListProfileUnitTest {
     }
 
     @Test
-    @DisplayName("should use the header-less default outside a CXF exchange")
+    @DisplayName("should use the header-less default outside a Metro exchange")
     void shouldUseTheHeaderlessDefault_outsideACxfExchange() {
         assertThat(DocumentListProfile.current()).isSameAs(DocumentListProfile.PUBLISHED_DEFAULT);
     }
@@ -67,8 +67,9 @@ class DocumentListProfileUnitTest {
                 List.of("null"), List.of("published-default"))) {
             assertThatThrownBy(() -> DocumentListProfile.parse(values))
                     .as("values %s", values)
-                    .isInstanceOfSatisfying(SoapFault.class, fault ->
-                            assertThat(fault.getFaultCode()).isEqualTo(SoapFault.FAULT_CODE_CLIENT))
+                    .isInstanceOfSatisfying(SOAPFaultException.class, fault ->
+                            assertThat(fault.getFault().getFaultCodeAsQName()).isEqualTo(new javax.xml.namespace.QName(
+                                    jakarta.xml.soap.SOAPConstants.URI_NS_SOAP_1_1_ENVELOPE, "Client")))
                     .hasMessage("Unsupported document list profile");
         }
     }

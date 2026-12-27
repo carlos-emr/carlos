@@ -1,12 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-import io.github.carlos_emr.carlos.integration.ebs.client.ng.DownloadInInterceptor;
-import jakarta.activation.DataHandler;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsDiagnostics;
+import jakarta.xml.ws.handler.MessageContext;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,9 +13,6 @@ import java.util.AbstractCollection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import org.apache.cxf.message.Attachment;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -27,10 +23,11 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 /** Local, synthetic-only acceptance oracle; never contacts Ministry or SRFax. */
 public final class EbsPayloadPrivacyProbe {
     private static final String CANARY = "FAKE_5700_SOAP_PRIVACY_CANARY";
-    private static final String LOGGER = DownloadInInterceptor.class.getName();
+    private static final String LOGGER = EbsDiagnostics.class.getName();
 
     private static final class Capture extends AbstractAppender {
         private boolean leaked;
+        private boolean request, response;
 
         private Capture() {
             super("synthetic-ebs-privacy", null, null, false, null);
@@ -38,7 +35,10 @@ public final class EbsPayloadPrivacyProbe {
 
         @Override
         public void append(LogEvent event) {
-            leaked |= event.getMessage().getFormattedMessage().contains(CANARY);
+            var text = event.getMessage().getFormattedMessage();
+            request |= text.equals("EBS request prepared");
+            response |= text.equals("EBS response processed: httpStatus=200");
+            leaked |= text.contains(CANARY);
             // Include suppressed exceptions: a fixed message with a payload-bearing
             // exception still discloses content through its rendered stack trace.
             if (event.getThrown() != null) {
@@ -69,22 +69,11 @@ public final class EbsPayloadPrivacyProbe {
         @Override public void close() { touched = true; }
     }
 
-    private static final class Attachments extends AbstractCollection<Attachment> {
+    private static final class Attachments extends AbstractCollection<String> {
         private boolean touched;
-        private final Attachment attachment = (Attachment) Proxy.newProxyInstance(
-                Attachment.class.getClassLoader(), new Class<?>[]{Attachment.class}, (proxy, method, args) -> {
-                    touched = true;
-                    return switch (method.getName()) {
-                        case "getId", "toString", "getHeader" -> CANARY;
-                        case "getDataHandler" -> new DataHandler(CANARY, "text/plain");
-                        case "isXOP" -> false;
-                        case "getHeaderNames" -> List.of(CANARY).iterator();
-                        default -> null;
-                    };
-                });
-
-        @Override public Iterator<Attachment> iterator() {
-            touched = true; return List.of(attachment).iterator();
+        @Override public Iterator<String> iterator() {
+            touched = true;
+            return List.of(CANARY).iterator();
         }
         @Override public int size() { touched = true; return 1; }
     }
@@ -96,12 +85,12 @@ public final class EbsPayloadPrivacyProbe {
         var body = new Body();
         var request = new Request();
         var attachments = new Attachments();
-        var message = new MessageImpl();
-        message.setContent(InputStream.class, body);
-        message.setContent(OutputStream.class, request);
-        message.put(Message.ATTACHMENTS, attachments);
-        message.put(Message.RESPONSE_CODE, 200);
-        message.put(Message.PROTOCOL_HEADERS, Map.of("Authorization", List.of(CANARY)));
+        var message = new java.util.HashMap<String, Object>();
+        message.put("synthetic-input", body);
+        message.put("synthetic-output", request);
+        message.put(MessageContext.INBOUND_MESSAGE_ATTACHMENTS, attachments);
+        message.put(MessageContext.HTTP_RESPONSE_CODE, 200);
+        message.put(MessageContext.HTTP_REQUEST_HEADERS, Map.of("Authorization", List.of(CANARY)));
         message.put("synthetic-private-map-value", CANARY);
 
         var capturedOut = new ByteArrayOutputStream();
@@ -122,15 +111,9 @@ public final class EbsPayloadPrivacyProbe {
              var error = new PrintStream(capturedErr, true, StandardCharsets.UTF_8)) {
             System.setOut(output);
             System.setErr(error);
-            var inbound = new DownloadInInterceptor();
-            var factory = DownloadInInterceptor.class.getDeclaredMethod("outbound");
-            factory.setAccessible(true);
-            var outbound = (DownloadInInterceptor) factory.invoke(null);
-            for (var diagnostic : List.of(inbound, outbound)) {
-                diagnostic.handleMessage(message);
-                diagnostic.handleFault(message);
-            }
-            exercised = true;
+            EbsDiagnostics.record(false, message);
+            EbsDiagnostics.record(true, message);
+            exercised = capture.request && capture.response;
             if (args.length == 2) {
                 // A real logger event, with additivity disabled, proves that
                 // detecting disclosures does not depend on console routing.
@@ -146,9 +129,9 @@ public final class EbsPayloadPrivacyProbe {
         }
         boolean leaked = capture.leaked || capturedOut.toString(StandardCharsets.UTF_8).contains(CANARY)
                 || capturedErr.toString(StandardCharsets.UTF_8).contains(CANARY);
-        boolean streamsPreserved = message.getContent(InputStream.class) == body
-                && message.getContent(OutputStream.class) == request && !body.touched && !request.touched;
-        boolean attachmentsUntouched = message.get(Message.ATTACHMENTS) == attachments && !attachments.touched;
+        boolean streamsPreserved = message.get("synthetic-input") == body
+                && message.get("synthetic-output") == request && !body.touched && !request.touched;
+        boolean attachmentsUntouched = message.get(MessageContext.INBOUND_MESSAGE_ATTACHMENTS) == attachments && !attachments.touched;
         // Only booleans leave memory. Raw payload/log content is never retained.
         Files.writeString(Path.of(args[0]), "{\"schemaVersion\":2,\"syntheticOnly\":true,\"soapPayloadLeaked\":"
                 + leaked + ",\"messageStreamsPreserved\":" + streamsPreserved

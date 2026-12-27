@@ -28,7 +28,7 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
     }
 
     @Test
-    void shouldInvokeStaticMockOnCallerThread_throughCxf() {
+    void shouldInvokeStaticMockOnCallerThread_throughJersey() {
         Thread caller = Thread.currentThread();
         when(dependency.value()).thenAnswer(invocation -> {
             assertThat(Thread.currentThread()).isSameAs(caller);
@@ -41,7 +41,7 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
     }
 
     @Test
-    void shouldInjectAuthenticatedRequest_throughCxf() {
+    void shouldInjectAuthenticatedRequest_throughJersey() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         try (Response response = request().path("/probe/auth").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
@@ -100,7 +100,7 @@ class CarlosRestTestBaseTest extends CarlosRestTestBase {
         } finally {
             other.tearDownRestEndpoint();
         }
-        // The other bus is gone; this bus and a fresh request still work.
+        // The other servlet is gone. This servlet and a fresh request still work.
         try (Response response = request().path("/probe/instance").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(String.class)).contains(identity);

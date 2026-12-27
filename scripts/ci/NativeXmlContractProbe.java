@@ -14,8 +14,6 @@ import javax.xml.stream.*;
 import jakarta.xml.bind.*;
 import org.glassfish.jaxb.runtime.v2.model.runtime.*;
 import org.glassfish.jaxb.runtime.v2.runtime.JAXBContextImpl;
-import org.apache.cxf.message.*;
-import org.apache.cxf.phase.*;
 
 /** Same native fixture producer, run unchanged with each verified binary's own classes/libraries. */
 public final class NativeXmlContractProbe {
@@ -283,24 +281,11 @@ public final class NativeXmlContractProbe {
 
     @FunctionalInterface interface Operation {Object run() throws Exception;}
     private static Object selected(Operation operation) throws Exception {
-        var phases=new TreeSet<Phase>();phases.add(new Phase("native-contract",1));var chain=new PhaseInterceptorChain(phases);
-        var message=new MessageImpl();message.setExchange(new ExchangeImpl());message.setInterceptorChain(chain);
-        Object[] result=new Object[1];Throwable[] error=new Throwable[1];
-        chain.add(new AbstractPhaseInterceptor<Message>("native-contract") {
-            @Override public void handleMessage(Message message) {
-                try {
-                    if(!profile.equals("none")) {
-                        Class<?> type=Class.forName(BASE+"utility.xml.XmlWireProfile");
-                        Object selected=type.getMethod("parse",String.class).invoke(null,profile);
-                        type.getMethod("select",Message.class,type).invoke(null,message,selected);
-                    }
-                    result[0]=operation.run();
-                } catch(Throwable failed){error[0]=failed;}
-            }
-        });
-        chain.doIntercept(message);
-        if(error[0]!=null){if(error[0] instanceof Exception exception)throw exception;throw new IllegalStateException(error[0]);}
-        return result[0];
+        if (profile.equals("none")) return operation.run();
+        Class<?> type = Class.forName(BASE + "utility.xml.XmlWireProfile");
+        Object selected = type.getMethod("parse", String.class).invoke(null, profile);
+        var binding = (ScopedValue.Carrier) type.getMethod("bind", type).invoke(null, selected);
+        return binding.call(operation::run);
     }
     private static Throwable root(Throwable failure){while(failure.getCause()!=null && failure.getCause()!=failure)failure=failure.getCause();return failure;}
     public static void main(String[] args) throws Exception {

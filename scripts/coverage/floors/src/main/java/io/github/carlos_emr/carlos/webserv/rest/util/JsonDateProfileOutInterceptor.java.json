@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/JsonDateProfileOutInterceptor.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 14,
     "lines": 100.0,
-    "instructions": 72.29,
-    "branches": 30.0,
-    "sourceBlob": "7c0c06bb67e64962ec9faa97ace6e3a33e99f147"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 3,
+    "sourceBlob": "c05502e00f2b021749a563eb4a609f12355fab81"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "85490713fbf19618c10e5552418ba73cad6e9709ffb898265d736671cf99907e"
 }

@@ -21,9 +21,9 @@ import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.PrescriptionConverterImpl;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.phase.PhaseInterceptorChain;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.AopTestUtils;
 import jakarta.persistence.*;
 import java.lang.reflect.*;
@@ -300,12 +300,9 @@ class RxPrescribeMariaDbIntegrationTest {
         ReflectionTestUtils.setField(service, "rxManager", manager);
         ReflectionTestUtils.setField(service, "drugConverter", new DrugConverterImpl());
         ReflectionTestUtils.setField(service, "prescriptionConverter", new PrescriptionConverterImpl());
-        var message = new MessageImpl();
-        var exchange = new org.apache.cxf.message.ExchangeImpl();
-        exchange.setInMessage(message);
-        message.put(Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var chain = mockStatic(PhaseInterceptorChain.class)) {
-            chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var request = new MockHttpServletRequest();
+        request.setQueryString("includeMedicationDetails=true");
+        RestRequestContext.bind(request, new MockHttpServletResponse()).run(() -> {
             var draft = service.represcribe(source.getId()).getDrug();
             draft.setEndDate(new Date());
             // Only isolate the legacy patient/provider header text. The real manager sets and stores the signer.
@@ -327,7 +324,7 @@ class RxPrescribeMariaDbIntegrationTest {
                 textView.verify(() -> RxPrescriptionData.textViewHeader(isNull(), isNull(), isNull(), any(Date.class)));
                 textView.verifyNoMoreInteractions();
             }
-        }
+        });
         var original = drugs.find(source.getId());
         assertThat(original.isArchived()).isTrue();
         assertThat(original.getProviderNo()).isEqualTo("123");
