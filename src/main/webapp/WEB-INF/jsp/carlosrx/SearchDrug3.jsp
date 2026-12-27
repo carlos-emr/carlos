@@ -1226,50 +1226,33 @@ function renderRxStage() {
    function hideMedHistory(){
        mb.hide();
    }
-   var modalBox=function(){
-       this.show=function(randomId, displaySRC, H){
-           if(!document.getElementById("xmaskframe")){
-               var divFram=document.createElement('iframe');
-               divFram.setAttribute("id","xmaskframe");
-               divFram.setAttribute("name","xmaskframe");
-               //divFram.setAttribute("src","/carlosrx/ViewDisplayMedHistory?randomId="+randomId);
-               divFram.setAttribute("allowtransparency","false");
-               document.body.appendChild(divFram);
-               var divSty=document.getElementById("xmaskframe").style;
-               divSty.position="fixed";
-               divSty.top="0px";
-               divSty.right="0px";
-               divSty.width="390px"
-               //divSty.border="solid";
-               divSty.backgroundColor="#F5F5F5";
-               divSty.zIndex="45";
-               //divSty.cursor="move";
-           }
-           this.waitifrm=document.getElementById("xmaskframe");
+    var mb = {
+        hide() {
+            document.getElementById('xmaskframe')?.remove();
+        }
+    };
 
-           // An iframe src is not tagged by rx-patient-context.js, so name the patient here (#3908).
-           this.waitifrm.setAttribute("src",RxPatientContext.withPatient(displaySRC+"?randomId="+encodeURIComponent(randomId)));
-           this.waitifrm.style.display="block";
-           this.waitifrm.style.height=H;
-
-           document.getElementById("dragifm").appendChild(this.waitifrm);
-           document.getElementById('xmaskframe').style.display = '';
-           document.getElementById('xmaskframe').classList.remove('carlos-fade-out');
-       };
-        this.hide=function()
-            {
-                var frame = document.getElementById('xmaskframe');
-                if (frame) { frame.classList.add('carlos-fade-out'); setTimeout(function(){ frame.style.display = 'none'; }, 300); }
-
-            };
-    }
-    var mb=new modalBox();
-    function displayMedHistory(randomId){
-           var data="randomId="+randomId;
-           CarlosAjax.request(ctx + "/carlosrx/WriteScript?parameterValue=listPreviousInstructions",
-           {method: 'post',parameters:data,synchronous:true,onSuccess:function(transport){
-                 mb.show(randomId, ctx + '/carlosrx/ViewDisplayMedHistory', '200px');
-                }});
+    function displayMedHistory(randomId) {
+        const field = document.getElementById('draftRevision_' + randomId);
+        if (!field?.value) return reportRefusedRequest({status: 409});
+        const revision = field.value;
+        const params = new URLSearchParams({randomId, draftRevision: revision});
+        const frame = document.createElement('iframe');
+        frame.id = 'xmaskframe';
+        frame.title = 'Medication history';
+        Object.assign(frame.style, {position: 'fixed', top: '0px', right: '0px', width: '390px',
+            height: '200px', backgroundColor: '#F5F5F5', zIndex: '45'});
+        frame.addEventListener('load', () => {
+            // A replacement card may reuse the same numeric key while the examples are open.
+            frame.contentDocument?.addEventListener('click', event => {
+                if (field.isConnected && field.value === revision) return;
+                event.stopImmediatePropagation();
+                mb.hide();
+                reportRefusedRequest({status: 409});
+            }, true);
+        });
+        frame.src = RxPatientContext.withPatient(ctx + '/carlosrx/ViewDisplayMedHistory?' + params);
+        document.getElementById('dragifm').replaceChildren(frame);
     }
 
     function displayInstructions(randomId){

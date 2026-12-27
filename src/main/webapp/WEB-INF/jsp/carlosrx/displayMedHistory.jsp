@@ -50,6 +50,8 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@page import="java.util.*" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 
 
@@ -78,16 +80,14 @@
         if (bean != null && randomId != null && randomId.matches("\\d+")) {
             try {
                 RxPrescriptionData.Prescription rx = bean.getStashItem2(Integer.parseInt(randomId));
-                if (rx != null) {
-                    renderedHistory = true;
+                String revision = request.getParameter("draftRevision");
+                if (rx != null && revision != null && revision.equals(rx.getDraftRevision())) {
+                    // Resolve the heading and examples from one card in this request. A session-wide
+                    // previous-instructions list can be overwritten by another tab for this patient.
                     String drugName = rx.getPrescribingName();
-                    List<HashMap<String, String>> listMedHistory = (List<HashMap<String, String>>) bean.getListMedHistory();
-                    // The action always sets a list, but a null here would throw out of the
-                    // loop below and be swallowed by the catch at the foot of the page --
-                    // rendering the blank window this page exists to stop rendering.
-                    if (listMedHistory == null) {
-                        listMedHistory = new ArrayList<HashMap<String, String>>();
-                    }
+                    List<HashMap<String, String>> listMedHistory = RxUtil.getPreviousInstructions(rx,
+                            bean.getDemographicNo(), LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+                    renderedHistory = true;
 %>
 
 <button type="button" class="rx-link"

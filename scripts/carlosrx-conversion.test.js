@@ -82,3 +82,37 @@ test('custom conversion restores only applicable save-only fields after the veri
         assert.equal(fields.favoriteEndDate_1, undefined);
     }
 });
+
+test('instruction examples use the requested prescription and refuse a replaced draft', () => {
+    const history = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/displayMedHistory.jsp'), 'utf8');
+    assert.doesNotMatch(history, /getListMedHistory/);
+    assert.match(history, /revision.equals\(rx.getDraftRevision\(\)\)[^]*RxUtil.getPreviousInstructions\(rx,\s*bean.getDemographicNo\(\), LoggedInInfo/);
+    const field = {value: 'original', isConnected: true};
+    let frame, refused = 0, stopped = 0;
+    const state = {
+        URLSearchParams, ctx: '', RxPatientContext: {withPatient: url => url + '&demographicNo=2'},
+        reportRefusedRequest() { refused++; },
+        document: {
+            getElementById(id) {
+                if (id === 'dragifm') return {replaceChildren(child) { frame = child; }};
+                return id === 'xmaskframe' ? frame : field;
+            },
+            createElement() {
+                return {style: {}, remove() { frame = null; }, addEventListener(name, fn) { this[name] = fn; },
+                    contentDocument: {addEventListener(name, fn, capture) { assert.ok(capture); this[name] = fn; }}};
+            }
+        }
+    };
+    vm.runInNewContext(page.slice(page.indexOf('var mb = {'), page.indexOf('function displayInstructions(')), state);
+    state.displayMedHistory('7');
+    assert.equal(frame.src, '/carlosrx/ViewDisplayMedHistory?randomId=7&draftRevision=original&demographicNo=2');
+    frame.load();
+    const click = () => frame.contentDocument.click({stopImmediatePropagation() { stopped++; }});
+    click();
+    assert.equal(stopped, 0);
+    field.value = 'replaced';
+    click();
+    assert.equal(stopped, 1);
+    assert.equal(refused, 1);
+    assert.equal(frame, null);
+});
