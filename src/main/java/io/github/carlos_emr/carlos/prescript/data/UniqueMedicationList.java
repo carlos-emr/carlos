@@ -192,6 +192,9 @@ public final class UniqueMedicationList {
         String state = StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT);
         switch (state) {
             case "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> { return false; }
+            default -> {
+                // All other statuses use the course dates and history below.
+            }
         }
         // Past medication can also mean an existing home treatment explicitly marked Active.
         boolean historical = past && !"ACTIVE".equals(state);
