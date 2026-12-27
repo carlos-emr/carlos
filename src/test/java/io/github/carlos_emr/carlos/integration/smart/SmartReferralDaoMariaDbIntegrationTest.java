@@ -166,6 +166,37 @@ class SmartReferralDaoMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldRetireOnlySupersededReconciliations_whenUpgradingAnOntarioQueue() throws Exception {
+        try (var database = new IsolatedJpaTestDatabase("smart_reconcile")) {
+            var jdbc = legacySchema(database);
+            String update = "notify-update-service-request";
+            String correction = "notify-data-correction";
+            String insert = "INSERT INTO ereferral_message_log (message_header_id, event_code, direction, "
+                    + "service_request_ref, correlation_id, outcome, dead_lettered, created_at, next_retry_at, lastUpdateDate) "
+                    + "VALUES (?, ?, ?, ?, UUID(), ?, ?, NOW(3), NOW(3), NOW(3))";
+            jdbc.update(insert, "mh-rec-pending", update, "OUTBOUND", "fake-a", "RETRY_PENDING", 0);
+            jdbc.update(insert, "mh-rec-claimed", update, "OUTBOUND", "fake-a", "IN_FLIGHT", 0);
+            jdbc.update(insert, "mh-rec-sent", update, "OUTBOUND", "fake-a", "SENT", 0);
+            jdbc.update(insert, "other", update, "OUTBOUND", "fake-a", "RETRY_PENDING", 0);
+            jdbc.update(insert, "mh-rec-unrelated", update, "OUTBOUND", "fake-b", "DEAD_LETTER", 1);
+            jdbc.update(insert, "new-correction", correction, "INBOUND", "fake-a", "PROCESSED", 0);
+            jdbc.update(insert, "mh-rec-dead", update, "OUTBOUND", "fake-c", "DEAD_LETTER", 1);
+            jdbc.update(insert, "mh-rec-current", update, "OUTBOUND", "fake-c", "RETRY_PENDING", 0);
+            jdbc.update(insert, "rejected", correction, "INBOUND", "fake-c", "REJECTED", 0);
+
+            var migration = new ResourceDatabasePopulator(new ClassPathResource(COMMON));
+            migration.execute(database.dataSource());
+            migration.execute(database.dataSource());
+            assertThat(jdbc.queryForList("SELECT outcome FROM ereferral_message_log ORDER BY id", String.class))
+                    .containsExactly("CANCELLED", "CANCELLED", "SENT", "RETRY_PENDING", "DEAD_LETTER",
+                            "PROCESSED", "CANCELLED", "RETRY_PENDING", "REJECTED");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ereferral_message_log WHERE outcome='CANCELLED' "
+                    + "AND dead_lettered=0 AND next_retry_at IS NULL AND error_category='RECONCILIATION_SUPERSEDED'",
+                    Integer.class)).isEqualTo(3);
+        }
+    }
+
+    @Test
     void shouldSeedAdminGrantOnce_whenInstallingSharedSmart() throws Exception {
         try (var database = new IsolatedJpaTestDatabase("smart_seed_grant")) {
             var jdbc = baseSchema(database);

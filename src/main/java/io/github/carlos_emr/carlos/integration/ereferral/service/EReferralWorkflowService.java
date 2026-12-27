@@ -104,6 +104,9 @@ public class EReferralWorkflowService {
         if (requestDao.reconcileCorrectionIfActive(request.getFhirServiceRequestId(), providerNo, now) == 0) {
             return false;
         }
+        // A replacement accepted by the old Ontario handler may still have its predecessor
+        // queued. Retire it under the same lock, even when direct delivery is now disabled.
+        messageLogDao.cancelSupersededReconciliations(locked.get().getFhirServiceRequestId(), providerNo, now);
         notifyAndAudit(locked.get(), providerNo, now, EReferralMessageLog.RECONCILIATION_HEADER_PREFIX,
                 EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST,
                 "EREFERRAL_DATA_CORRECTION_RECONCILED");

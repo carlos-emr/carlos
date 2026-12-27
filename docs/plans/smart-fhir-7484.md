@@ -61,6 +61,8 @@ A rejected Task closes the referral. FHIR shows the Task as `rejected`, the Serv
 
 ### Check pending corrections
 
+Keep retry workers stopped during cutover. Older Ontario versions could leave a retry queued after a later correction replaced the one it described. Migration `V1.0.59.114` cancels an undelivered `mh-rec-` notification if the same referral has a later processed correction or reconciliation notification in the message log. The migration uses log insertion order and records `RECONCILIATION_SUPERSEDED`. It preserves sent messages. If an earlier attempt was in flight, confirm receipt with the partner before resuming delivery. A pending review also retires any prior reconciliation retry when the clinician confirms the current correction.
+
 Ontario's legacy database can match two referral IDs that differ in letter case. FHIR treats them as distinct. Before cutover, identify pending rows whose saved message lacks a matching ServiceRequest or a source message ID. This query returns only internal row numbers.
 
 ```sql

@@ -263,6 +263,13 @@ class EReferralWorkflowIntegrationTest {
                 assertThat(jdbc.queryForList("SELECT id FROM fhir_smart_audit_log")).isEmpty();
             }
 
+            if (!convert) {
+                // Legacy Ontario stored the replacement before retiring the prior notification.
+                jdbc.update("INSERT INTO ereferral_message_log (message_header_id, event_code, direction, "
+                        + "service_request_ref, correlation_id, outcome, retry_count, dead_lettered, created_at, lastUpdateDate) "
+                        + "VALUES ('mh-rec-legacy', 'notify-update-service-request', 'OUTBOUND', 'FAKE-workflow', "
+                        + "'FAKE-legacy', 'DEAD_LETTER', 1, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+            }
             assertThat(transition.getAsBoolean()).isTrue();
             assertThat(transition.getAsBoolean()).isFalse();
             var changed = requests.findByFhirServiceRequestId("FAKE-workflow").orElseThrow();
@@ -272,13 +279,17 @@ class EReferralWorkflowIntegrationTest {
             assertThat(jdbc.queryForMap("SELECT status_after_correction FROM ereferral_request"))
                     .containsEntry("status_after_correction", null);
             assertThat(changed.isInPersonVisitRequired()).isEqualTo(convert);
-            var message = jdbc.queryForMap("SELECT * FROM ereferral_message_log");
+            var message = jdbc.queryForMap("SELECT * FROM ereferral_message_log WHERE outcome = 'RETRY_PENDING'");
             assertThat(message).containsEntry("service_request_ref", "FAKE-workflow")
                     .containsEntry("outcome", EReferralMessageLog.OUTCOME_RETRY_PENDING)
                     .containsEntry("event_code", convert ? "notify-update-process-request" : "notify-update-service-request");
             if (!convert) {
+                assertThat(jdbc.queryForMap("SELECT outcome, error_category FROM ereferral_message_log "
+                        + "WHERE message_header_id = 'mh-rec-legacy'"))
+                        .containsEntry("outcome", "CANCELLED")
+                        .containsEntry("error_category", "RECONCILIATION_SUPERSEDED");
                 var staged = context.getBean(EReferralMessageLogDao.class)
-                        .findByServiceRequestRef("FAKE-workflow").getFirst();
+                        .findByMessageHeaderId((String) message.get("message_header_id")).orElseThrow();
                 assertReconciliationDelivery(context, config, staged, expected);
             }
             var audit = jdbc.queryForMap("SELECT * FROM fhir_smart_audit_log");

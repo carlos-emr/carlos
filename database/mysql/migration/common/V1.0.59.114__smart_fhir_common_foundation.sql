@@ -40,6 +40,30 @@ ALTER TABLE IF EXISTS ereferral_request
     ADD COLUMN IF NOT EXISTS status_after_correction VARCHAR(32) DEFAULT NULL,
     ADD COLUMN IF NOT EXISTS reconciliation_hcn VARCHAR(10) DEFAULT NULL;
 
+-- Older Ontario handlers left reconciliation retries live after replacing the correction.
+-- Use log insertion order, not timestamps (a retry changes lastUpdateDate). Keep the
+-- current notification, unrelated deliveries and all completed history intact.
+SET @smart_retire_reconciliations = IF(
+    EXISTS (SELECT 1 FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = 'ereferral_message_log'),
+    'UPDATE ereferral_message_log earlier
+     JOIN ereferral_message_log later
+       ON later.service_request_ref = earlier.service_request_ref AND later.id > earlier.id
+      AND ((later.direction = ''INBOUND'' AND later.event_code = ''notify-data-correction''
+            AND later.outcome = ''PROCESSED'')
+        OR (later.direction = ''OUTBOUND'' AND later.event_code = ''notify-update-service-request''
+            AND later.message_header_id LIKE ''mh-rec-%''))
+     SET earlier.outcome = ''CANCELLED'', earlier.next_retry_at = NULL, earlier.dead_lettered = 0,
+         earlier.error_category = ''RECONCILIATION_SUPERSEDED'',
+         earlier.lastUpdateUser = ''SYSTEM'', earlier.lastUpdateDate = UTC_TIMESTAMP(3)
+     WHERE earlier.direction = ''OUTBOUND'' AND earlier.event_code = ''notify-update-service-request''
+       AND earlier.message_header_id LIKE ''mh-rec-%''
+       AND earlier.outcome IN (''RETRY_PENDING'', ''IN_FLIGHT'', ''DEAD_LETTER'')',
+    'DO 0');
+PREPARE smart_retire_reconciliations FROM @smart_retire_reconciliations;
+EXECUTE smart_retire_reconciliations;
+DEALLOCATE PREPARE smart_retire_reconciliations;
+
 CREATE TABLE IF NOT EXISTS `fhir_smart_client` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `client_id` VARCHAR(128) NOT NULL,
