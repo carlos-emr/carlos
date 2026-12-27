@@ -4,6 +4,7 @@ version = 1
 
 # REUSE cannot separate the copyright and licence on these single-line headers.
 [[annotations]]
+precedence = "override"
 path = [
   "main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java",
   "main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java",
@@ -20,6 +21,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Record the full GPL notices in the inherited JDBC sources without replacing them.
 [[annotations]]
+precedence = "aggregate"
 path = [
   "main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java",
   "main/java/io/github/carlos_emr/carlos/utility/DbConnectionFilter.java",
@@ -31,6 +33,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+precedence = "aggregate"
 path = [
   "main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMFixMissingReportHelper.java",
   "main/resources/carlos.properties",
