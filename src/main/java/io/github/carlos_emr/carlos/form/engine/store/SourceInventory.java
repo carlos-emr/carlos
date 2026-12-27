@@ -314,8 +314,8 @@ public class SourceInventory {
         LiveTable.Column id = table.columns().get(record.path("id").asText());
         if (id == null) throw new Refused("The relation has no identifier column " + record.path("id").asText());
         // The counter also covers rows that were deleted, whose numbers may still be in links and audit records.
-        return ((Number) persistence.em.createNativeQuery("SELECT GREATEST(COALESCE((SELECT MAX(" + id.quoted() + ") FROM " + table.quoted() + "), 0), COALESCE((SELECT CASE WHEN AUTO_INCREMENT > 0 THEN AUTO_INCREMENT - 1 ELSE 0 END FROM information_schema.TABLES"
-                + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?), 0))").setParameter(1, table.name()).getSingleResult()).intValue();
+        return persistence.scalar("SELECT GREATEST(COALESCE((SELECT MAX(" + id.quoted() + ") FROM " + table.quoted() + "), 0), COALESCE((SELECT CASE WHEN AUTO_INCREMENT > 0 THEN AUTO_INCREMENT - 1 ELSE 0 END FROM information_schema.TABLES"
+                + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?), 0))", List.of(table.name()), Number.class).intValue();
     }
 
     private static HistorySource source(NativeFormSource row) {

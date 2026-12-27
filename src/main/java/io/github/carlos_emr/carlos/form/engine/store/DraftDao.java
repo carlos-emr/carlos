@@ -41,8 +41,11 @@ class DraftDao implements DraftStore {
     }
 
     // Scalar projection sees replacements made by the atomic upsert even within a single persistence context.
-    private record Stored(int baseId, String baseSource, String baseFingerprint, byte[] manifestSha256, LocalDate openingDay,
-                          LocalDateTime keptAt, String patch) { }
+    private record Stored(RecordRef base, String fingerprint, String manifest, LocalDate openingDay, LocalDateTime keptAt, String patch) {
+        private Stored(int baseId, String baseSource, String fingerprint, byte[] manifest, LocalDate openingDay, LocalDateTime keptAt, String patch) {
+            this(baseId == 0 ? null : new RecordRef(baseSource, baseId), fingerprint, HexFormat.of().formatHex(manifest), openingDay, keptAt, patch);
+        }
+    }
 
     @Override
     public List<Draft> find(int securityNo, int demographicNo, String formId) {
@@ -52,8 +55,7 @@ class DraftDao implements DraftStore {
                  order by d.keptAt desc, d.baseId desc
                 """, Stored.class)
                 .setParameter("user", securityNo).setParameter("patient", demographicNo).setParameter("form", formId)
-                .getResultList().stream().map(row -> new Draft(row.baseId() == 0 ? null : new RecordRef(row.baseSource(), row.baseId()),
-                        row.baseFingerprint(), HexFormat.of().formatHex(row.manifestSha256()), row.openingDay(), row.keptAt(),
+                .getResultList().stream().map(row -> new Draft(row.base(), row.fingerprint(), row.manifest(), row.openingDay(), row.keptAt(),
                         AnswerJson.readPatch(row.patch()))).toList());
     }
 

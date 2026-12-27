@@ -113,16 +113,25 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
                 NativeQueryValues.asDate(row[2]), NativeQueryValues.asDate(row[3]));
     }
 
+    /** Keep the approved table, its physical columns and the operation's fixed predicate together. */
+    private record PatientProjection(String table, List<Column> columns, String statement) { }
+
+    private PatientProjection patientProjection(String table, boolean importing) {
+        String trusted = importing ? importTable(table) : requireTable(table);
+        var columns = LegacyFormColumns.read(entityManager, trusted);
+        String predicate = importing ? "demographic_no=? AND formEdited=? FOR UPDATE" : "ID=? AND demographic_no=?";
+        return new PatientProjection(trusted, columns, "SELECT " + LegacyFormColumns.projection(entityManager, columns)
+                + " FROM " + trusted + " WHERE " + predicate);
+    }
+
     @Override
     public Map<String, String> findPatientRecord(String table, int id, int demographicNo) {
-        String trusted = requireTable(table);
-        var columns = LegacyFormColumns.read(entityManager, trusted);
-        var row = (Tuple) entityManager.createNativeQuery("SELECT " + LegacyFormColumns.projection(entityManager, columns)
-                        + " FROM " + trusted + " WHERE ID=? AND demographic_no=?", Tuple.class)
+        var projection = patientProjection(table, false);
+        var row = (Tuple) entityManager.createNativeQuery(projection.statement(), Tuple.class)
                 .setParameter(1, id).setParameter(2, demographicNo).getSingleResultOrNull();
         if (row == null) return null;
         Map<String, String> result = new LinkedHashMap<>();
-        for (var column : columns) result.put(column.name(), Objects.toString(row.get(column.name()), null));
+        for (var column : projection.columns()) result.put(column.name(), Objects.toString(row.get(column.name()), null));
         return result;
     }
 
@@ -133,14 +142,12 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @Override
     public boolean matchesImportedRow(String table, String demographicNo, String edited,
                                       Map<String, String> values, boolean explicitNulls, long expectedEpoch) {
-        String trusted = importTable(table);
-        var columns = LegacyFormColumns.read(entityManager, trusted);
-        var rows = entityManager.createNativeQuery("SELECT " + LegacyFormColumns.projection(entityManager, columns)
-                        + " FROM " + trusted + " WHERE demographic_no=? AND formEdited=? FOR UPDATE", Tuple.class)
+        var projection = patientProjection(table, true);
+        var rows = entityManager.createNativeQuery(projection.statement(), Tuple.class)
                 .setParameter(1, demographicNo).setParameter(2, edited).getResultList();
         // The locking read pins the physical table while checking its engine and time zone.
-        FormImportChecks.requireStorage(entityManager, trusted, edited, expectedEpoch);
-        return FormImportChecks.matches(rows, columns, values, explicitNulls);
+        FormImportChecks.requireStorage(entityManager, projection.table(), edited, expectedEpoch);
+        return FormImportChecks.matches(rows, projection.columns(), values, explicitNulls);
     }
 
     @Override

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormAnswer;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormInstance;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormRevision;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -73,22 +74,43 @@ class RevisionDao {
         }
     }
 
+    private static final String REVISION = """
+            select r.revisionId, r.instanceId, r.revisionNo,
+                   (select max(n.revisionNo) from NativeFormRevision n where n.instanceId = r.instanceId),
+                   r.sourceKey, coalesce(r.sourceRecordId, 0), r.providerNo, r.securityNo, i.createdAt, r.recordedAt, r.submission, r.isComplete,
+                   r.languageTag, l.manifestSha256, r.snapshot, r.snapshotSha256, coalesce(i.sourceRecordId, 0), b.manifestSha256, b.formRelease
+              from NativeFormRevision r
+              join NativeFormInstance i on i.instanceId = r.instanceId and i.demographicNo = r.demographicNo
+              join NativeFormRelease l on l.releaseId = r.releaseId
+              join NativeFormRevision f on f.instanceId = r.instanceId and f.revisionNo = 1
+              join NativeFormRelease b on b.releaseId = f.releaseId
+             where i.formKey = :form and r.demographicNo = :patient and
+            """;
+    private static final String LATEST = """
+             and r.revisionNo = (select max(m.revisionNo) from NativeFormRevision m where m.instanceId = r.instanceId)
+             order by r.recordedAt desc, r.revisionId desc
+            """;
+
     /** One revision of a form. {@code source} null means the engine's own numbering. */
     Optional<Row> find(String formKey, int demographicNo, String source, int id) {
-        return select(source == null ? "r.sourceKey is null and r.revisionId = ?3" : "r.sourceRecordId = ?3 and r.sourceKey = ?4",
-                source == null ? List.of(formKey, demographicNo, id) : List.of(formKey, demographicNo, id, source), false);
+        var query = source == null
+                ? persistence.em.createQuery(REVISION + "r.sourceKey is null and r.revisionId = :id", Stored.class)
+                : persistence.em.createQuery(REVISION + "r.sourceRecordId = :id and r.sourceKey = :source", Stored.class).setParameter("source", source);
+        return select(query.setParameter("id", id), formKey, demographicNo);
     }
 
     /** Rank revisions within a record by sequence, and records by save time. */
     Optional<Row> latest(String formKey, int demographicNo, String source) {
-        return select((source == null ? "r.sourceKey is null" : "r.sourceKey = ?3")
-                + " and r.revisionNo = (select max(m.revisionNo) from NativeFormRevision m where m.instanceId = r.instanceId)"
-                + " order by r.recordedAt desc, r.revisionId desc",
-                source == null ? List.of(formKey, demographicNo) : List.of(formKey, demographicNo, source), true);
+        var query = source == null
+                ? persistence.em.createQuery(REVISION + "r.sourceKey is null" + LATEST, Stored.class)
+                : persistence.em.createQuery(REVISION + "r.sourceKey = :source" + LATEST, Stored.class).setParameter("source", source);
+        return select(query.setMaxResults(1), formKey, demographicNo);
     }
 
     Optional<Row> newest(String formKey, int demographicNo, int instance) {
-        return select("r.instanceId = ?3 order by r.revisionNo desc", List.of(formKey, demographicNo, instance), true);
+        var query = persistence.em.createQuery(REVISION + "r.instanceId = :instance order by r.revisionNo desc", Stored.class)
+                .setParameter("instance", instance).setMaxResults(1);
+        return select(query, formKey, demographicNo);
     }
 
     /** Record that continues one row of a frozen source. */
@@ -102,13 +124,11 @@ class RevisionDao {
      * @param origin identifier of the source row that the record continues, 0 when it continues none
      * @param newest whether no later revision of the same record exists
      */
-    record Listed(int instance, int origin, RecordSummary summary, boolean newest) { }
-
-    private record Summary(int instance, int origin, String source, int record, String form, LocalDateTime created, LocalDateTime recorded,
-                           String provider, byte[] manifest, boolean complete, boolean newest) {
-        RecordSummary summary() {
-            return new RecordSummary(new RecordRef(source == null ? form : source, record), form, created, recorded, provider,
-                    HexFormat.of().formatHex(manifest), "carlos", complete, newest);
+    record Listed(int instance, int origin, RecordSummary summary, boolean newest) {
+        private Listed(int instance, int origin, String source, int record, String form, LocalDateTime created, LocalDateTime recorded,
+                       String provider, byte[] manifest, boolean complete, boolean newest) {
+            this(instance, origin, new RecordSummary(new RecordRef(source == null ? form : source, record), form, created, recorded, provider,
+                    HexFormat.of().formatHex(manifest), "carlos", complete, newest), newest);
         }
     }
 
@@ -123,46 +143,39 @@ class RevisionDao {
 
     /** All revisions of one patient. {@code sources} empty means those with the engine's own numbering. */
     List<Listed> list(int demographicNo, List<String> sources) {
-        var query = persistence.em.createQuery(SUMMARY + (sources.isEmpty() ? "r.sourceKey is null" : "r.sourceKey in :sources")
-                + " order by r.recordedAt desc, r.revisionId desc", Summary.class).setParameter("patient", demographicNo);
-        if (!sources.isEmpty()) query.setParameter("sources", sources);
-        return query.getResultList().stream().map(row -> new Listed(row.instance(), row.origin(), row.summary(), row.newest())).toList();
+        var query = sources.isEmpty()
+                ? persistence.em.createQuery(SUMMARY + "r.sourceKey is null order by r.recordedAt desc, r.revisionId desc", Listed.class)
+                : persistence.em.createQuery(SUMMARY + "r.sourceKey in :sources order by r.recordedAt desc, r.revisionId desc", Listed.class)
+                        .setParameter("sources", sources);
+        return query.setParameter("patient", demographicNo).getResultList();
     }
 
     Optional<RecordSummary> findSummary(int demographicNo, RecordRef ref) {
         return Optional.ofNullable(persistence.em.createQuery(SUMMARY
-                + "r.sourceKey is null and i.formKey = :form and r.revisionId = :id", Summary.class)
+                + "r.sourceKey is null and i.formKey = :form and r.revisionId = :id", Listed.class)
                 .setParameter("patient", demographicNo).setParameter("form", ref.source()).setParameter("id", ref.id())
-                .getSingleResultOrNull()).map(Summary::summary);
+                .getSingleResultOrNull()).map(Listed::summary);
     }
 
     /** Scalar projection also bypasses the persistence context during read-back verification. */
-    private record Stored(int id, int instance, int number, int newest, String source, int record, String provider, int security,
-                          LocalDateTime created, LocalDateTime recorded, String submission, boolean complete, String language,
-                          byte[] manifest, String snapshot, byte[] digest, int continued, byte[] firstManifest, String firstRelease) {
-        Row verified() {
-            if (!Arrays.equals(Fingerprint.sha256(snapshot), digest)) throw new StoreRefusal(Code.ALTERED, "A stored snapshot does not match its digest");
-            return new Row(id, instance, number, newest, source, record, provider, security, created.format(MICROSECOND), recorded.format(MICROSECOND),
+    private record Stored(Row row, boolean intact) {
+        private Stored(int id, int instance, int number, int newest, String source, int record, String provider, int security,
+                       LocalDateTime created, LocalDateTime recorded, String submission, boolean complete, String language,
+                       byte[] manifest, String snapshot, byte[] digest, int continued, byte[] firstManifest, String firstRelease) {
+            this(new Row(id, instance, number, newest, source, record, provider, security, created.format(MICROSECOND), recorded.format(MICROSECOND),
                     submission, complete, language, HexFormat.of().formatHex(manifest), snapshot, continued,
-                    new Beginning(HexFormat.of().formatHex(firstManifest), firstRelease));
+                    new Beginning(HexFormat.of().formatHex(firstManifest), firstRelease)), Arrays.equals(Fingerprint.sha256(snapshot), digest));
+        }
+
+        Row verified() {
+            if (!intact) throw new StoreRefusal(Code.ALTERED, "A stored snapshot does not match its digest");
+            return row;
         }
     }
 
-    private Optional<Row> select(String condition, List<Object> values, boolean first) {
-        var query = FormPersistence.bind(persistence.em.createQuery("""
-                select r.revisionId, r.instanceId, r.revisionNo,
-                       (select max(n.revisionNo) from NativeFormRevision n where n.instanceId = r.instanceId),
-                       r.sourceKey, coalesce(r.sourceRecordId, 0), r.providerNo, r.securityNo, i.createdAt, r.recordedAt, r.submission, r.isComplete,
-                       r.languageTag, l.manifestSha256, r.snapshot, r.snapshotSha256, coalesce(i.sourceRecordId, 0), b.manifestSha256, b.formRelease
-                  from NativeFormRevision r
-                  join NativeFormInstance i on i.instanceId = r.instanceId and i.demographicNo = r.demographicNo
-                  join NativeFormRelease l on l.releaseId = r.releaseId
-                  join NativeFormRevision f on f.instanceId = r.instanceId and f.revisionNo = 1
-                  join NativeFormRelease b on b.releaseId = f.releaseId
-                 where i.formKey = ?1 and r.demographicNo = ?2 and
-                """ + condition, Stored.class), values);
-        if (first) query.setMaxResults(1);
-        return Optional.ofNullable(query.getSingleResultOrNull()).map(Stored::verified);
+    private static Optional<Row> select(TypedQuery<Stored> query, String formKey, int demographicNo) {
+        return Optional.ofNullable(query.setParameter("form", formKey).setParameter("patient", demographicNo)
+                .getSingleResultOrNull()).map(Stored::verified);
     }
 
     void lock(int revision) {
@@ -175,8 +188,9 @@ class RevisionDao {
 
     int insertInstance(FormPlan plan, Revision revision, LocalDateTime created, String source, Integer record) {
         var time = created.truncatedTo(ChronoUnit.MICROS);
-        int id = persistence.insert(new NativeFormInstance(revision.demographicNo(), plan.id(), revision.providerNo(), revision.securityNo(),
+        Integer id = persistence.insert(new NativeFormInstance(revision.demographicNo(), plan.id(), revision.providerNo(), revision.securityNo(),
                 revision.appointmentNo(), time, source, record)).instanceId();
+        if (id == null || id <= 0) throw altered("instance identifier");
         // Verify the initial chart and appointment too. The first revision alone cannot establish these values.
         var expected = new Instance(revision.demographicNo(), plan.id(), revision.providerNo(), revision.securityNo(),
                 revision.appointmentNo(), time, source, record);
@@ -192,9 +206,10 @@ class RevisionDao {
     Row insert(FormPlan plan, Revision revision, int instance, int number, int release, String source, int record, Snapshot content) {
         String snapshot = content.json(plan);
         String recorded = revision.recorded().format(MICROSECOND);
-        int id = persistence.insert(new NativeFormRevision(instance, revision.demographicNo(), number, number == 1 ? null : number - 1, source,
+        Integer id = persistence.insert(new NativeFormRevision(instance, revision.demographicNo(), number, number == 1 ? null : number - 1, source,
                 source == null ? null : record, release, revision.providerNo(), revision.securityNo(), revision.recorded().truncatedTo(ChronoUnit.MICROS),
                 revision.submission(), revision.complete(), revision.language(), snapshot, Fingerprint.sha256(snapshot))).revisionId();
+        if (id == null || id <= 0) throw altered("revision identifier");
         var answers = answers(plan, content);
         for (var answer : answers) {
             persistence.em.persist(new NativeFormAnswer(id, revision.demographicNo(), answer.linkId(), answer.rowKey(), answer.ordinal(),
