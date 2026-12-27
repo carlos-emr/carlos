@@ -22,6 +22,12 @@ other node types outside this contract and HTML roots. CARLOS uses secure parser
 that reject DTDs, and none of the callers requests HTML output. The unused
 two-argument `UtilXML.toXML` overload that emitted a system doctype was removed.
 
+The immunization schedule serializes each child of a row comment separately.
+A legacy `<html>` child therefore becomes a serialization root. If a comment
+cannot be represented in the edit field, the page displays its text read-only.
+The save action checks the stored comment again and preserves its XML even
+if an older page submits an empty value.
+
 ## Legacy input
 
 These compatibility rules do **not** validate input. Some results cannot be read
@@ -101,7 +107,7 @@ then without Saxon and the two resolver jars.
 | Path | Result and disposition |
 | --- | --- |
 | HAPI DSTU3 Patient with accented, escaped and supplementary characters | XML round trip byte-identical. |
-| SAAJ message read | Same decoded body. Direct `SOAPMessage.writeTo` changed namespace order, quote escaping and supplementary-character references. CARLOS does not persist or transmit output from `SOAPMessage.writeTo` (`CxfOlisSoapClient` only passes the serialized inbound response bytes straight into `OlisSoapEnvelopeCodec.parseSoap11Response`). Keep the JDK provider in SAAJ. |
+| SAAJ message read | Same decoded body. Direct `SOAPMessage.writeTo` changed namespace order, quote escaping and supplementary-character references. A four-byte UTF-8 character can expand to a nine-byte reference and push a valid OLIS reply over its byte limit. CXF enforces the limit on the inbound stream and the client reads the SAAJ envelope directly. The separate raw-byte parser still checks its input size before parsing. |
 | SAAJ input with a processing instruction | Both reject it. The JDK path raises `SOAPExceptionImpl` where the previous path raised `IllegalStateException`. Retain rejection. Check the externally visible fault separately when exercising the deployed endpoints. |
 | WSS4J `XMLUtils.prettyDocumentToString` | Formatting, references and CDATA differ. No direct call in CARLOS or reference outside the defining class in the resolved WSS4J, CXF and xmlsec jars. Do not use this method for wire output. |
 

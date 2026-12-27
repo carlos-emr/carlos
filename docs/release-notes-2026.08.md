@@ -16,6 +16,12 @@ A dedicated [DOM serializer](dom-serialization.md) preserves the XML format used
 lab upload responses, OLIS messages, form archives, messenger, report queries,
 immunizations and antenatal risk settings.
 
+The immunization schedule shows legacy comments that contain unsupported
+markup as read-only text. Saving other changes preserves the original comments.
+
+OLIS applies its response size limit to incoming bytes. XML conversion can
+no longer push a reply over the limit by expanding Unicode characters.
+
 One change affects malformed UTF-16 in compact XML strings. After an unpaired
 high surrogate, CARLOS now applies the usual escaping to markup characters,
 control characters and U+2028. NUL follows the existing literal-output rule.
