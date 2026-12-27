@@ -461,8 +461,7 @@ final class CarlosHikariPoolBridge {
 
         HikariConfig config = new HikariConfig();
         config.setPoolName("carlos-hikari-" + POOL_SEQUENCE.incrementAndGet());
-        config.setDataSource(new ConnectionFactoryDataSource(
-                () -> returnPolicy.guard(connectionFactory.createConnection()), settings.connectionInitSqls()));
+        config.setDataSource(new ConnectionFactoryDataSource(connectionFactory, returnPolicy, settings));
         config.setMaximumPoolSize(settings.maxPoolSize());
         config.setMinimumIdle(settings.minIdle());
         config.setConnectionTimeout(settings.connectionTimeoutMs());
@@ -646,13 +645,18 @@ final class CarlosHikariPoolBridge {
     private static final class ConnectionFactoryDataSource implements DataSource {
 
         private final CarlosConnectionFactory factory;
+        private final ReturnPolicy returnPolicy;
+        private final int checkoutMillis;
         private final List<String> initSqls;
         private final AtomicReference<PrintWriter> logWriter = new AtomicReference<>();
         private volatile int loginTimeout;
 
-        private ConnectionFactoryDataSource(CarlosConnectionFactory factory, List<String> initSqls) {
+        private ConnectionFactoryDataSource(CarlosConnectionFactory factory, ReturnPolicy returnPolicy,
+                                            PoolSettings settings) {
             this.factory = factory;
-            this.initSqls = initSqls;
+            this.returnPolicy = returnPolicy;
+            this.checkoutMillis = Math.clamp(settings.connectionTimeoutMs(), 1, Integer.MAX_VALUE);
+            this.initSqls = settings.connectionInitSqls();
         }
 
         @Override
@@ -661,7 +665,13 @@ final class CarlosHikariPoolBridge {
                 value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE", "SQL_INJECTION_JDBC"},
                 justification = "Only the fixed session setup list captured at pool startup is executed here.")
         public Connection getConnection() throws SQLException {
-            Connection connection = factory.createConnection();
+            // Hikari has one connection adder. A borrower timeout cannot interrupt its handshake.
+            // Bound physical opens even when Hikari rounds its login timeout up to whole seconds.
+            int seconds = loginTimeout;
+            int limitMillis = seconds > 0
+                    ? (int) Math.min(checkoutMillis, TimeUnit.SECONDS.toMillis(seconds)) : checkoutMillis;
+            Connection connection = returnPolicy.guard(factory instanceof CarlosDriverConnectionFactory driver
+                    ? driver.createConnection(limitMillis) : factory.createConnection());
             if (!initSqls.isEmpty()) {
                 try (Statement statement = connection.createStatement()) {
                     for (String sql : initSqls) {

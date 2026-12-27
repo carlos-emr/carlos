@@ -60,7 +60,14 @@ public record CarlosDriverConnectionFactory(
 
     @Override
     public Connection createConnection() throws SQLException {
-        Connection connection = driver.connect(connectionString, copyProperties(properties));
+        return createConnection(0);
+    }
+
+    Connection createConnection(int connectLimitMillis) throws SQLException {
+        Properties options = copyProperties(properties);
+        Connection connection = connectLimitMillis > 0 && driver instanceof MariaDbCompatibilityDriver maria
+                ? maria.connectPooled(connectionString, options, connectLimitMillis)
+                : driver.connect(connectionString, options);
         if (connection == null) {
             throw new SQLException("JDBC driver returned null connection", "08001");
         }

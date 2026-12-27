@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.utility;
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.ResultSet;
@@ -20,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -27,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,6 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -110,6 +115,127 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
                 assertThat(lease.getTransactionIsolation()).isEqualTo(Connection.TRANSACTION_READ_COMMITTED);
             }
         }
+    }
+
+    @Test
+    void shouldReplenishThePool_whenMariaDbAcceptsButNeverSendsItsGreeting() throws Exception {
+        var transport = new org.mariadb.jdbc.Driver();
+        var opens = new AtomicInteger();
+        // Script healthy sessions on either side of a real, stalled Connector/J handshake.
+        var first = healthySession();
+        var replacement = healthySession();
+        try (var server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+             var drivers = mockConstruction(org.mariadb.jdbc.Driver.class, (driver, context) ->
+                     when(driver.connect(any(), any())).thenAnswer(call -> switch (opens.incrementAndGet()) {
+                         case 1 -> first;
+                         case 2 -> transport.connect(call.getArgument(0), call.getArgument(1));
+                         default -> replacement;
+                     }));
+             var pool = new CarlosDataSource()) {
+            server.setSoTimeout(5000);
+            pool.setUrl("jdbc:mariadb://127.0.0.1:" + server.getLocalPort() + "/fixture");
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            pool.setMaxWaitMillis(500);
+            // Initialize on this thread so the driver construction is in the mock scope.
+            pool.createDataSource();
+            assertThat(drivers.constructed()).hasSize(1);
+            try (var lease = pool.getConnection()) {
+                pool.invalidateConnection(lease);
+            }
+            try (var stalled = server.accept()) {
+                stalled.setSoTimeout(5000);
+                // The client must abandon the socket without a server-side close.
+                assertThat(stalled.getInputStream().read()).isEqualTo(-1);
+                try (var next = pool.getConnection()) {
+                    assertThat(next.unwrap(org.mariadb.jdbc.Connection.class)).isSameAs(replacement);
+                }
+            }
+        }
+    }
+
+    private static org.mariadb.jdbc.Connection healthySession() throws SQLException {
+        var session = mock(org.mariadb.jdbc.Connection.class, org.mockito.Answers.RETURNS_DEEP_STUBS);
+        when(session.unwrap(org.mariadb.jdbc.Connection.class)).thenReturn(session);
+        when(session.getContext().getConnectionTimeZone()).thenReturn(java.util.TimeZone.getTimeZone("UTC"));
+        when(session.getAutoCommit()).thenReturn(true);
+        when(session.isValid(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        return session;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "mariadb,0,65000,750", "mariadb,60000,65000,750", "mariadb,200,65000,200",
+            "mysql,0,65000,750", "mysql,100,65000,100",
+            "mariadb,0,150,150", "mariadb,400,150,400", "mysql,0,0,750"
+    })
+    void shouldCapOnlyTheHandshake_whenOpeningPooledMariaDbSessions(
+            String scheme, int configured, int socket, int expected) throws Exception {
+        var session = healthySession();
+        var captured = new Properties();
+        try (var drivers = mockConstruction(org.mariadb.jdbc.Driver.class, (driver, context) ->
+                     when(driver.connect(any(), any())).thenAnswer(call -> {
+                         captured.putAll(call.<Properties>getArgument(1));
+                         return session;
+                     }));
+             var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:" + scheme + "://localhost/fixture?connectTimeout=" + configured
+                    + "&socketTimeout=" + socket);
+            pool.setMaxWaitMillis(750);
+            pool.setMinIdle(1);
+            pool.setMaxTotal(1);
+            pool.createDataSource();
+            assertThat(drivers.constructed()).hasSize(1);
+            assertThat(captured).containsEntry("connectTimeout", Integer.toString(expected))
+                    .containsEntry("socketTimeout", Integer.toString(socket));
+        }
+    }
+
+    @Test
+    void shouldKeepPoolLoginAndReportDeadlinesSeparate_whenUsingTheSameDriver() throws Exception {
+        var url = "jdbc:mysql://localhost/fixture?connectTimeout=0&socketTimeout=65000";
+        var options = new Properties();
+        options.setProperty("connectTimeout", "3000");
+        var captured = new Properties();
+        try (var drivers = mockConstruction(org.mariadb.jdbc.Driver.class, (driver, context) ->
+                     when(driver.connect(any(), any())).thenAnswer(call -> {
+                         captured.putAll(call.<Properties>getArgument(1));
+                         return healthySession();
+                     }));
+             var pool = new CarlosDataSource()) {
+            var driver = new MariaDbCompatibilityDriver();
+            pool.setDriver(driver);
+            pool.setUrl(url);
+            pool.setConnectionProperties("connectTimeout=3000");
+            pool.setMaxWaitMillis(5000);
+            pool.setMinIdle(1);
+            pool.setMaxTotal(1);
+            var physical = ((HikariDataSource) pool.createDataSource()).getDataSource();
+            assertThat(drivers.constructed()).hasSize(1);
+            assertThat(captured).containsEntry("connectTimeout", "3000");
+            physical.setLoginTimeout(1);
+            try (var ignored = physical.getConnection()) {
+                assertThat(physical.getLoginTimeout()).isOne();
+                assertThat(captured).containsEntry("connectTimeout", "1000").containsEntry("socketTimeout", "65000");
+            }
+            physical.setLoginTimeout(0);
+            try (var ignored = physical.getConnection()) {
+                assertThat(captured).containsEntry("connectTimeout", "3000").containsEntry("socketTimeout", "65000");
+            }
+            try (var ignored = driver.connect(url, options, 250)) {
+                assertThat(captured).containsEntry("connectTimeout", "250").containsEntry("socketTimeout", "250");
+            }
+            assertThat(options).containsOnlyKeys("connectTimeout").containsEntry("connectTimeout", "3000");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "bad"})
+    void shouldRejectInvalidConnectTimeout_beforeOpeningAPooledSocket(String value) {
+        var factory = new CarlosDriverConnectionFactory(new MariaDbCompatibilityDriver(),
+                "jdbc:mariadb://localhost/fixture?connectTimeout=" + value, new Properties());
+        assertThatThrownBy(() -> factory.createConnection(750))
+                .isInstanceOfSatisfying(SQLException.class, failure -> assertThat(failure.getSQLState()).isEqualTo("08001"));
     }
 
     @Test

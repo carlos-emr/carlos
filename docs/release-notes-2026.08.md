@@ -1444,6 +1444,12 @@ budget. Allow for cold startup and driver validation in that wait. A very
 short wait can expire before the first physical connection opens. Restart
 the service after changing settings.
 
+The pool also bounds MariaDB login and the initial server greeting so one
+stalled login cannot block all replacement connections. The effective
+`connectTimeout` is at most the checkout wait and Hikari's login timeout.
+Shorter positive driver limits still apply. This leaves `socketTimeout` for
+queries unchanged.
+
 **Rollback.** The package preserves pool settings and their precedence in
 `carlos.properties` and legacy home overrides. Read-only deployments need no
 pool configuration writes. A previous DBCP version will use the original
