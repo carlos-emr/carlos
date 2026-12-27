@@ -129,3 +129,12 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The unchanged chartspace entry by José Martínez Ríos is not under AGPL-3.0-or-later.
+# It keeps the GPL-2+ terms recorded for the source package in #4627.
+# https://github.com/carlos-emr/carlos/blob/ceac4f1a1e6aace63175f3bf3da1b6cb19086068/debian/copyright
+[[annotations]]
+path = "playwright-suite.json"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 CARLOS Contributors", "2026 José Martínez Ríos"]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND GPL-2.0-or-later"
