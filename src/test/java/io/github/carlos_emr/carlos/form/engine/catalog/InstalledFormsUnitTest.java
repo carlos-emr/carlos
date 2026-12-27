@@ -548,6 +548,48 @@ class InstalledFormsUnitTest {
     }
 
     @Test
+    void shouldOfferAnApprovedCorrection_withoutChangingThePresenter() {
+        var generation = new SampleGeneration(root, 1);
+        String old = generation.add(SamplePackage.of("visit-check"), "history", _ -> { });
+        String next = generation.add(release("visit-check", "1.0.1"), "active", line -> line.putArray("printCorrections").add(old));
+        generation.use();
+
+        assertThat(forms().printCorrection(old).orElseThrow().manifest()).isEqualTo(next);
+        assertThat(forms().presenter(old)).isEmpty();
+        assertThat(forms().release(old).orElseThrow().release()).isEqualTo("1.0.0");
+        assertThat(forms().printCorrection(next)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseChangesToContent_whenApprovedOnlyForCorrectedPrinting() {
+        var generation = new SampleGeneration(root, 1);
+        String old = generation.add(SamplePackage.of("visit-check"), "history", _ -> { });
+        var changed = release("visit-check", "1.0.1").set("reports", "/reports/summary/title", "'FAKE relabelled'");
+        generation.add(changed, "active", line -> line.putArray("printCorrections").add(old));
+        generation.use();
+
+        assertThat(forms().active("visit-check")).isEmpty();
+        assertThat(forms().printCorrection(old)).isEmpty();
+        assertThat(forms().release(old)).isPresent();
+    }
+
+    @Test
+    void shouldRefuseTwoDifferentUsesOfTheSameApproval() {
+        var generation = new SampleGeneration(root, 1);
+        String old = generation.add(SamplePackage.of("visit-check"), "history", _ -> { });
+        generation.add(release("visit-check", "1.0.1"), "active", line -> {
+            line.putArray("printCorrections").add(old);
+            line.putArray("opens").add(old);
+        });
+        generation.use();
+
+        assertThat(forms().active("visit-check")).isEmpty();
+        assertThat(forms().printCorrection(old)).isEmpty();
+        assertThat(forms().presenter(old)).isEmpty();
+        assertThat(forms().release(old)).isPresent();
+    }
+
+    @Test
     @DisplayName("should never open a revoked release and say so")
     void shouldRefuseRelease_whenRevoked() {
         var generation = new SampleGeneration(root, 1);

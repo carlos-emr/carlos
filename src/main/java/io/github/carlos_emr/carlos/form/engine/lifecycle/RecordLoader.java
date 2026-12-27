@@ -159,8 +159,17 @@ public class RecordLoader {
      * @throws FormRefusal {@code NOT_FOUND} also for a record of another patient or another form, and for one that a rule hides
      */
     Loaded load(LoggedInInfo user, int demographicNo, String formId, String source, int id) throws FormRefusal {
-        RecordSummary summary = summary(demographicNo, formId, source, id, user);
-        FormAvailability.Handler handler = availability.toRead(summary.ref(), summary.formKey(), summary.manifest());
+        return load(user, demographicNo, formId, summary(demographicNo, formId, source, id, user), false);
+    }
+
+    /** Preserve the writing release even if the operator approved another release to present these records. */
+    Loaded asRecorded(LoggedInInfo user, int demographicNo, String formId, String source, int id) throws FormRefusal {
+        return load(user, demographicNo, formId, summary(demographicNo, formId, source, id, user), true);
+    }
+
+    private Loaded load(LoggedInInfo user, int demographicNo, String formId, RecordSummary summary, boolean asRecorded) throws FormRefusal {
+        FormAvailability.Handler handler = asRecorded ? availability.asRecorded(summary.ref(), summary.formKey(), summary.manifest())
+                : availability.toRead(summary.ref(), summary.formKey(), summary.manifest());
         FormAccess.Chart rights = access.chart(user, demographicNo);
         HistorySource.Access site = sourceRule(summary.ref().source());
         String right = handler.plan() == null ? Registration.FORM : handler.plan().right();
@@ -172,6 +181,7 @@ public class RecordLoader {
         if (!rights.mayRead(plan, record.author()) || !rights.mayRead(site, right, record.author())) throw hidden(user);
         FormPlan shown = presentation(plan, reader, record, user);
         if (shown != reader) record = read(shown, demographicNo, summary.ref(), user);
+        if (asRecorded && summary.manifest() != null && !summary.manifest().equals(record.manifest())) throw notFound(user);
         FormAvailability.Handler saving = availability.toWrite(plan, shown);
         // Whoever corrected the record would only learn at the save that nothing can be saved.
         boolean isFixed = saving.state() == HandlerState.STORAGE_MISMATCH;
@@ -190,6 +200,16 @@ public class RecordLoader {
         RecordRef ref = isMapped(plan) ? backend.latestRef(plan, demographicNo).orElse(record.ref())
                 : backend.newest(plan, demographicNo, record.ref());
         return ref.equals(record.ref()) ? Optional.empty() : Optional.of(about(user, plan, demographicNo, ref));
+    }
+
+    /** The digest from the page is a precondition. The site policy alone selects the report, again at print time. */
+    FormPlan correction(LoggedInInfo user, Loaded original, String digest) throws FormRefusal {
+        StoredRecord record = original.record();
+        if (record.manifest() == null || !original.plan().manifest().equals(record.manifest()) || record.edited() == null) throw notFound(user);
+        FormPlan target = catalog.printCorrection(record.manifest()).filter(plan -> plan.manifest().equals(digest))
+                .orElseThrow(() -> new FormRefusal(Code.STALE, messages.engine(language(user), "refusal.correction")));
+        if (!mayRead(user, record.demographicNo(), target, record)) throw hidden(user);
+        return target;
     }
 
     /** A record that somebody has saved since a new one was opened. The new one does not contain it, and would hide it from who opens the newest. */

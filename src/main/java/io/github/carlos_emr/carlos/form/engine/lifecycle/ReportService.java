@@ -78,12 +78,25 @@ public class ReportService {
     }
 
     byte[] saved(LoggedInInfo user, ReportCommand command) throws FormRefusal {
+        if (command.printCorrection() != null) return corrected(user, command);
         Opening opening = opener.open(user, new OpenRequest(command.formId(), command.demographicNo(), command.record(), command.source(), null, null, null,
                 Map.of(), true)).opening();
         if (opening.record() == null) throw records.notFound(user);
         Reports.Report report = report(opening, command);
         var context = new FormContext(opening.known(null, new WorkLimit()), new AnswerState(opening.stored()));
         return render(opening, report, command.selection(), context, remarks(opening, opening.outdated().keySet(), Set.of(), Set.of(), opening.stored()), Set.of(), Set.of());
+    }
+
+    /** The caller pins the selected correction. The original release still supplies the record and its meaning. */
+    private byte[] corrected(LoggedInInfo user, ReportCommand command) throws FormRefusal {
+        records.requireAccess(user, command.demographicNo(), records.right(command.formId()), "r");
+        if (Long.parseLong(command.record()) > Integer.MAX_VALUE) throw records.notFound(user);
+        var original = records.asRecorded(user, command.demographicNo(), command.formId(), command.source(), Integer.parseInt(command.record()));
+        FormPlan target = records.correction(user, original, command.printCorrection());
+        Opening opening = opener.forCorrection(user, target, original.record());
+        var context = new FormContext(opening.known(null, new WorkLimit()), new AnswerState(opening.stored()));
+        var remarks = remarks(opening, opening.outdated().keySet(), Set.of(), Set.of(), opening.stored());
+        return render(opening, report(opening, command), command.selection(), context, remarks, Set.of(), Set.of(), original.plan().release());
     }
 
     byte[] unsaved(LoggedInInfo user, Editor editor, ReportCommand command) throws FormRefusal {
@@ -172,6 +185,11 @@ public class ReportService {
 
     private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, Map<Cell, String> remarks,
                           Set<String> unsaved, Set<String> suggested) throws FormRefusal {
+        return render(opening, report, selection, context, remarks, unsaved, suggested, null);
+    }
+
+    private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, Map<Cell, String> remarks,
+                          Set<String> unsaved, Set<String> suggested, String correctedFrom) throws FormRefusal {
         StoredRecord record = opening.record();
         List<ReportRequest.Kept> undisplayed = record == null ? List.of() : record.undisplayed().stream().map(each -> kept(each, opening.language())).toList();
         FormPlan plan = opening.plan();
@@ -179,7 +197,7 @@ public class ReportService {
             Map<String, String> unavailable = unavailable(plan, context);
             unavailable.putAll(notReadable(opening));
             return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unavailable, remarks,
-                    unsaved, suggested, opening.language()));
+                    unsaved, suggested, opening.language(), correctedFrom));
         } catch (ReportRefused refused) {
             throw new FormRefusal(Code.REPORT, refused.getMessage(), refused.items().stream()
                     .map(item -> new Issue(item, null, messages.question(plan, opening.language(), item, 0), false)).toList());

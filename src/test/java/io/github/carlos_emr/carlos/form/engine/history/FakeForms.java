@@ -68,6 +68,7 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, FormPlan> releases = new HashMap<>();
     /** The release that opens the records of another manifest. */
     public final Map<String, FormPlan> presenters = new HashMap<>();
+    public final Map<String, FormPlan> printCorrections = new HashMap<>();
     public final Map<String, HandlerProblem> formProblems = new LinkedHashMap<>();
     public final Map<String, HandlerProblem> releaseProblems = new HashMap<>();
     public final Map<String, HandlerProblem> sourceProblems = new HashMap<>();
@@ -360,6 +361,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     @Override
     public Optional<FormPlan> presenter(String manifest) {
         return Optional.ofNullable(presenters.get(manifest));
+    }
+
+    @Override
+    public Optional<FormPlan> printCorrection(String manifest) {
+        return Optional.ofNullable(printCorrections.get(manifest));
     }
 
     @Override

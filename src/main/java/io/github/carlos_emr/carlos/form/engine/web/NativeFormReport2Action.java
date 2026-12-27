@@ -39,7 +39,7 @@ import java.util.Set;
  * and not half a page.
  */
 public class NativeFormReport2Action extends FormRouteAction {
-    private static final Set<String> FIELDS = Set.of("token", "record", "report", "selection", "set", "rows", "refresh");
+    private static final Set<String> FIELDS = Set.of("token", "record", "report", "selection", "set", "rows", "refresh", "printCorrection");
     /** Several selections stand in one text, separated by commas. A report has at most 64, with names of at most 128 characters. */
     private static final int SELECTION = 64 * 129;
     private static final byte[] PDF = "%PDF-".getBytes(StandardCharsets.US_ASCII);
@@ -66,19 +66,24 @@ public class NativeFormReport2Action extends FormRouteAction {
         if (token == null && !(body.object("set").isEmpty() && body.object("rows").isEmpty() && refresh.isEmpty())) {
             throw new RequestRefused("A saved record is printed as it is stored.");
         }
+        String correction = body.text("printCorrection", 64);
+        if (correction != null && (token != null || !correction.matches("[0-9a-f]{64}"))) {
+            throw new RequestRefused("A corrected copy needs a saved record and an approved report manifest.");
+        }
         String report = body.requiredText("report", 128);
         if (token != null) requireSame(forms, call, token);
         byte[] document = forms.report(call.user(), call.session(), new ReportCommand(address.form(), address.patient(), record, address.source(),
-                token, patch, refresh, report, body.text("selection", SELECTION)));
+                token, patch, refresh, report, body.text("selection", SELECTION), correction));
         if (document == null || document.length < PDF.length || !Arrays.equals(document, 0, PDF.length, PDF, 0, PDF.length)) {
             throw new IllegalStateException("The report is not a PDF document");
         }
-        audit.write(call.user(), token == null ? FormAudit.Event.PRINTED : FormAudit.Event.PRINTED_UNSAVED, address.form(), address.source(), record,
-                address.patient(), report);
+        FormAudit.Event event = token == null ? FormAudit.Event.PRINTED : FormAudit.Event.PRINTED_UNSAVED;
+        audit.write(call.user(), correction == null ? event : FormAudit.Event.PRINTED_CORRECTION, address.form(), address.source(), record,
+                address.patient(), correction == null ? report : report + " manifest=" + correction);
         JsonReply.noStore(response);
         response.setContentType("application/pdf");
         response.setContentLength(document.length);
-        response.setHeader("Content-Disposition", "inline; filename=\"" + file(address.form(), report) + ".pdf\"");
+        response.setHeader("Content-Disposition", "inline; filename=\"" + file(address.form(), report) + (correction == null ? "" : "-corrected") + ".pdf\"");
         response.getOutputStream().write(document);
     }
 

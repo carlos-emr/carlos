@@ -408,6 +408,16 @@ public class InstalledForms implements FormCatalog {
     }
 
     @Override
+    public Optional<FormPlan> printCorrection(String manifest) {
+        var now = loaded();
+        var written = now.byManifest.get(manifest);
+        if (written == null || !written.state().equals("history") || written.fault() != null) return Optional.empty();
+        FormPlan active = now.active.get(written.formId());
+        if (active == null || !now.byManifest.get(active.manifest()).texts("printCorrections").contains(manifest)) return Optional.empty();
+        return Optional.of(active);
+    }
+
+    @Override
     public Set<String> grantedSources(String manifest) {
         var installation = loaded().byManifest.get(manifest);
         return installation == null ? Set.of() : Collections.unmodifiableSet(installation.texts("sources"));

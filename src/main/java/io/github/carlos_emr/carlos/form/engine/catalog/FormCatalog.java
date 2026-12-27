@@ -94,6 +94,11 @@ public interface FormCatalog {
     /** Active releases that the policy lets present the records of this manifest. */
     Optional<FormPlan> presenter(String manifest);
 
+    /** Optional corrected copy of an earlier release. Never used to open, edit or export a saved response. */
+    default Optional<FormPlan> printCorrection(String manifest) {
+        return Optional.empty();
+    }
+
     /** Source keys that the site granted to this package. */
     Set<String> grantedSources(String manifest);
 

@@ -38,11 +38,18 @@ import java.util.Set;
  *        suggestion is not confirmed, that this site cannot store the answer
  * @param unsaved questions whose answer is not the one of the record. The paper is marked when one of them is on it, or a value that is made
  *        of one
+ * @param correctedFrom release at capture for an explicitly corrected copy, null for all ordinary output
  * @param suggested those of them with a remark that says so. They need no mark where that can be read
  */
 public record ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
                             List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
-                            Set<String> unsaved, Set<String> suggested, String language) {
+                            Set<String> unsaved, Set<String> suggested, String language, String correctedFrom) {
+    public ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
+                         List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
+                         Set<String> unsaved, Set<String> suggested, String language) {
+        this(plan, report, selection, answers, context, undisplayed, unavailable, remarks, unsaved, suggested, language, null);
+    }
+
     /** Key in {@code unavailable} of a question or repeating group whose stored text is damaged. No operation can have this name. */
     public static String stored(String linkId) {
         return "stored." + linkId;

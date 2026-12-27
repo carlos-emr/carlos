@@ -25,6 +25,7 @@ import com.google.common.base.Suppliers;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.expression.Release;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.JsonSchema;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
@@ -42,6 +43,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -335,7 +337,27 @@ final class Generation {
                 }
             }
         }
+        for (var target : installations) {
+            if (!target.isActive() || target.plan() == null) continue;
+            for (var digest : target.texts("printCorrections")) {
+                var originals = owners.getOrDefault("release " + digest, Set.of());
+                if (originals.size() != 1 || target.texts("opens").contains(digest) || !compatible(originals.iterator().next(), target)) {
+                    conflicts.putIfAbsent(target, "Not an installed, compatible earlier release for corrected printing: " + digest);
+                }
+            }
+        }
         conflicts.forEach(Installation::refuse);
+    }
+
+    /** An approved correction may only replace paper. It cannot reinterpret a different edition or presentation. */
+    private static boolean compatible(Installation original, Installation target) {
+        if (!original.state().equals("history") || !original.formId().equals(target.formId())
+                || Release.of(original.release()).compareTo(Release.of(target.release())) >= 0) return false;
+        var old = original.plan();
+        var next = target.plan();
+        return old != null && old.edition().equals(next.edition()) && Objects.equals(old.region(), next.region())
+                && old.alternates().isEmpty() && next.alternates().isEmpty()
+                && old.reports().correctionKey() != null && old.reports().correctionKey().equals(next.reports().correctionKey());
     }
 
     // ---- answers

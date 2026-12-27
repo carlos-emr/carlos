@@ -53,6 +53,48 @@ class PrintedFormUnitTest {
         return PrintedPdf.pages(renderer.render(site.printed.getLast()));
     }
 
+    private static final String PAPER = """
+            {"id": "fake-paper", "release": "1.0.0", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
+             "reports": {"reports": {"print": {"sheets": [{"id": "a", "marks": [
+               {"kind": "text", "value": {"item": "note"}, "x": 50, "y": 700, "width": 280, "height": 22}]}]}}}}
+            """;
+
+    @Test
+    void shouldPrintOnlyTheSelectedApprovedCopy_fromTheSavedAnswers() throws Exception {
+        FormPlan original = site.install(PAPER);
+        site.existing(original, values("note", "FAKE saved text"), Map.of());
+        FormPlan corrected = site.install(PAPER.replace("1.0.0", "1.0.1").replace("280", "400"));
+        assertThat(original.reports().correctionKey()).isNotNull().isEqualTo(corrected.reports().correctionKey());
+        assertThat(site.compile(PAPER.replace("FAKE note", "FAKE revised")).reports().correctionKey()).isNotEqualTo(original.reports().correctionKey());
+        site.forms.printCorrections.put(original.manifest(), corrected);
+        assertThat(print("1", null, null, "print", null)).singleElement().asString().contains("FAKE saved text").doesNotContain("CORRECTED COPY");
+        assertThat(site.printed.getLast().plan().manifest()).isEqualTo(original.manifest());
+
+        var command = new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, List.of(), "print", null, corrected.manifest());
+        site.lifecycle.report(site.user, site.session, command);
+        var copy = site.printed.getLast();
+        assertThat(copy.plan().manifest()).isEqualTo(corrected.manifest());
+        assertThat(PrintedPdf.pages(renderer.render(copy))).singleElement().asString().contains("CORRECTED COPY", "1.0.0", "1.0.1", "FAKE saved text");
+        assertThat(site.open(FORM, "1").plan().manifest()).isEqualTo(original.manifest());
+
+        site.forms.printCorrections.clear();
+        assertThatThrownBy(() -> site.lifecycle.report(site.user, site.session, command)).isInstanceOf(FormRefusal.class);
+    }
+
+    @Test
+    void shouldNeverExportAPresentersQuestionnaire_asTheOneThatRecordedTheAnswers() throws Exception {
+        FormPlan original = site.install(PAPER);
+        site.existing(original, values("note", "FAKE saved text"), Map.of());
+        FormPlan presenter = site.install(PAPER.replace("1.0.0", "1.0.1"));
+        site.forms.presenters.put(original.manifest(), presenter);
+
+        assertThat(site.open(FORM, "1").plan().manifest()).isEqualTo(presenter.manifest());
+        assertThat(site.lifecycle.export(site.user, FORM, FakeClinic.PATIENT, 1, null).plan().manifest()).isEqualTo(original.manifest());
+        site.forms.releases.remove(original.manifest());
+        assertThatThrownBy(() -> site.lifecycle.export(site.user, FORM, FakeClinic.PATIENT, 1, null)).isInstanceOf(FormRefusal.class);
+        assertThat(site.open(FORM, "1").plan().manifest()).isEqualTo(presenter.manifest());
+    }
+
     // A list that nobody can read
 
     /** Damaged text, or no table for it at this site. "No medication" would be a statement about the patient. */

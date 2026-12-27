@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -53,6 +54,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.TreeMap;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Turns an opened form into the page data of the specification (runtime.md, "Page data"). It decides nothing. */
@@ -66,7 +68,15 @@ public class FormPageAssembler {
     private final FactSource facts;
     private final OperationCatalogue operations;
 
+    private final FormCatalog catalog;
+
     public FormPageAssembler(FactSource facts, OperationCatalogue operations) {
+        this(facts, operations, null);
+    }
+
+    @Autowired
+    public FormPageAssembler(FactSource facts, OperationCatalogue operations, FormCatalog catalog) {
+        this.catalog = catalog;
         this.facts = facts;
         this.operations = operations;
     }
@@ -100,6 +110,10 @@ public class FormPageAssembler {
         data.set("behaviour", plan.behaviour().browser());
         data.set("plots", plan.reports() == null || plan.reports().plots() == null ? JSON.objectNode() : plan.reports().plots());
         data.set("reports", reports(plan.reports()));
+        if (catalog != null && opened.record() != null && opened.record().edited() != null && plan.manifest().equals(opened.record().manifest())) {
+            catalog.printCorrection(plan.manifest()).ifPresent(target -> data.putObject("printCorrection")
+                    .put("release", target.release()).put("manifest", target.manifest()));
+        }
         if (opened.record() == null) data.putObject("answers").set("values", JSON.objectNode());
         else data.set("answers", AnswerCodec.answers(opened.record().answers()));
         data.withObjectProperty("answers").withObjectProperty("rows");

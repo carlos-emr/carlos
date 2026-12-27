@@ -105,7 +105,17 @@ public class FormAvailability {
 
     /** What opens the records that one release wrote. */
     public Handler toReadRelease(String formKey, String manifest) {
-        Optional<FormPlan> plan = catalog.presenter(manifest).or(() -> catalog.release(manifest));
+        return release(formKey, manifest, catalog.presenter(manifest).or(() -> catalog.release(manifest)));
+    }
+
+    /** A versioned response must name the release that captured it, even when another may present it. */
+    public Handler asRecorded(RecordRef ref, String formKey, String manifest) {
+        if (manifest == null) return toRead(ref.source(), formKey);
+        Handler handler = release(formKey, manifest, catalog.release(manifest));
+        return ref.source().equals(formKey) ? handler : reads(handler, ref.source());
+    }
+
+    private Handler release(String formKey, String manifest, Optional<FormPlan> plan) {
         if (plan.isPresent()) return checked(plan.get());
         HandlerProblem problem = catalog.releaseProblem(manifest).orElse(null);
         // The release itself is not installed. A fault of the whole form explains more than that.

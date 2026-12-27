@@ -126,6 +126,7 @@ final class AuthoredForm {
             attachment.set("companions", companions);
             ((ObjectNode) root.at("/extension/0/valueAttachment")).put("data", Base64.getEncoder().encodeToString(bytes(attachment)));
             root.put("url", BASE + "Questionnaire/" + id).put("title", title);
+            if (source.has("release")) root.put("version", source.path("release").asText());
             var pages = root.putArray("item");
             for (JsonNode page : source.path("pages")) {
                 var item = pages.addObject().put("linkId", "page-" + pages.size()).put("text", "FAKE page").put("type", "group");
@@ -135,6 +136,7 @@ final class AuthoredForm {
         });
         files.edit("manifest.json", manifest -> {
             manifest.put("id", id).put("edition", "1").put("title", title);
+            if (source.has("release")) manifest.put("release", source.path("release").asText());
             var used = new TreeSet<String>();
             source.path("behaviour").path("operations").forEach(use -> used.add(use.path("operation").textValue()));
             source.path("behaviour").path("effects").forEach(use -> used.add(use.path("operation").textValue()));

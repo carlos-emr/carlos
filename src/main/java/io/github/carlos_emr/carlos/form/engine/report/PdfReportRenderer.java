@@ -104,6 +104,9 @@ public class PdfReportRenderer implements ReportRenderer {
         var printed = new PrintedAnswers(plan, request.answers(), Contradictions.remarks(values, request));
         var warnings = new ArrayList<String>();
         if (unsaved) warnings.add(values.word("unsaved"));
+        if (request.correctedFrom() != null) {
+            warnings.add(values.word("corrected", request.correctedFrom(), plan.release(), values.context().record("edited").toString()));
+        }
         if (source.flag("sampleMark", false)) warnings.add(values.word("sample"));
         String confidential = ReportValues.trimmed(Objects.requireNonNullElse(statement.get(), "").replaceAll("[\\p{Cc}&&[^\\s]]", "")).replaceAll("\\s+", " ");
         try (var paper = new Paper(values, values.message(report.title()), warnings, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {

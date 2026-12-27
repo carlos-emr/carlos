@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Page;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
@@ -47,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -164,6 +166,18 @@ public class RecordOpener {
         var offered = draft == null ? null
                 : new OfferedDraft(draft.patch(), draft.saved().truncatedTo(ChronoUnit.SECONDS), DraftService.page(plan, draft.patch()), draft.notice());
         return new Opened(opening, now, editable, filling.changes, List.copyOf(notices), offered, links(opening, call), operations.denied(plan, user, request.demographicNo()));
+    }
+
+    /**
+     * Read just the saved answers and identity for a corrected copy. No opening operations, draft, prefill,
+     * chart refresh or recalculation. The approved report must be independent of live clinical data.
+     */
+    Opening forCorrection(LoggedInInfo user, FormPlan plan, StoredRecord record) {
+        LocalDate day = LocalDate.now(clock);
+        var call = new OperationContext(user, plan.id(), record.demographicNo(), null, day, clock.getZone(), record.ref(), null, true, plan.right());
+        return new Opening(plan, null, null, record.demographicNo(), null, day, clock.getZone(), messages.language(plan, user.getLocale()), Map.of(),
+                true, record, record.ref(), outdated(plan, record), unavailable(plan, record), Map.of(), Map.of(),
+                facts.read(call, ReportRenderer.IDENTITY), Map.of(), Map.of(), Map.of(), null, List.of(), null);
     }
 
     /** Results that the clinician accepted at the last save although they do not belong to the answers beside them. */

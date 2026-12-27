@@ -23,11 +23,11 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /** Release of a package: three whole numbers without leading zeros. The first part that differs decides, so that 1.10.0 follows 1.9.12. */
-record Release(List<String> parts) implements Comparable<Release> {
+public record Release(List<String> parts) implements Comparable<Release> {
     private static final Pattern PARTS = Pattern.compile("(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)");
 
     /** Null when the text is not a release. */
-    static Release of(String text) {
+    public static Release of(String text) {
         if (text == null) return null;
         var parts = PARTS.matcher(text);
         return parts.matches() ? new Release(List.of(parts.group(1), parts.group(2), parts.group(3))) : null;

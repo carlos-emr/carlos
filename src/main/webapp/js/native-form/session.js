@@ -1280,6 +1280,18 @@ export class Session {
         const definition = data.reports?.[report];
         if (!definition) throw new Error('Unknown report ' + report);
         const title = view.wording(definition.title, {});
+        // A corrected copy must never pass through save, chart refresh or printing the contents of an editor.
+        if (data.printCorrection && this.record.id) {
+            const choice = await showDialog({title, body: [say('print.correctionOffer', {original: data.form.release, fixed: data.printCorrection.release})],
+                buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.original'), value: 'original'},
+                    {label: say('print.corrected'), value: 'corrected'}]});
+            if (!choice) return false;
+            if (choice === 'corrected') {
+                const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, title) : this.#chooseSelection(definition, title));
+                if (wanted === null) return false;
+                return this.#sendReport({record: this.record.id, report, selection: wanted || null, printCorrection: data.printCorrection.manifest}, title);
+            }
+        }
         const canSave = () => Boolean(!model.readOnly && this.token);
         const isDue = save === 'always' || save === 'changed' && model.isDirty;
         const wrong = canSave() ? this.refusals(isDue) : [];
@@ -1320,10 +1332,15 @@ export class Session {
             if (!wish || wish === 'save' && !await saves({isAsking: true})) return false;
             if (isOfPages()) return this.commands.printScreen({isAsked: true});
         }
-        view.setState(say('print.preparing'));
         const taken = this.#taken();
-        const result = await this.server.send(data.urls.report, {token: isCurrent ? this.token : null, record: isCurrent ? null : this.record.id, report,
-            selection: wanted === '' ? null : wanted, ...isCurrent ? {...model.patch(taken), ...taken.length ? {refresh: taken} : {}} : {set: {}, rows: {}}});
+        return this.#sendReport({token: isCurrent ? this.token : null, record: isCurrent ? null : this.record.id, report,
+            selection: wanted === '' ? null : wanted, ...isCurrent ? {...model.patch(taken), ...taken.length ? {refresh: taken} : {}} : {set: {}, rows: {}}}, title);
+    }
+
+    async #sendReport(body, title) {
+        const {data, model, view} = this;
+        view.setState(say('print.preparing'));
+        const result = await this.server.send(data.urls.report, body);
         view.setState(model.isDirty ? say('state.unsaved') : '');
         if (result.file) {
             await showFile(result.file, title);

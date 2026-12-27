@@ -34,6 +34,7 @@ public class FormAudit {
     /** What happened, with the action name that the audit report groups by. */
     public enum Event {
         OPENED(LogConst.READ), SAVED(LogConst.ADD), REPLAYED(LogConst.ADD), PRINTED(LogConst.REPRINT), PRINTED_UNSAVED(LogConst.REPRINT),
+        PRINTED_CORRECTION(LogConst.REPRINT),
         EXPORTED(LogConst.EXPORT), INVOKED(LogConst.READ), REFUSED(LogConst.REFUSED), UNAVAILABLE(LogConst.REFUSED);
         private final String action;
 

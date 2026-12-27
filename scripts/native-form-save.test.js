@@ -66,6 +66,23 @@ function editor(t, {values = {}, draft, unavailable = [], behaviour = {}, accept
     return {model, session, requests, events, dialogs, addresses, notices, restore: () => notices.draft.actions[0].run()};
 }
 
+it('requests a corrected copy using the saved revision even when the editor has unsaved changes', async t => {
+    const {session, model, requests} = editor(t, {accept: 'corrected'});
+    session.data.form.release = '1.0.0';
+    session.data.printCorrection = {release: '1.0.1', manifest: 'ab'.repeat(32)};
+    session.data.reports = {sheet: {title: 'FAKE', shows: 'current'}};
+    session.data.urls.report = '/report';
+    model.type(model.cell('note'), {state: 'VALUE', text: 'unsaved'});
+    session.server.send = async (url, body) => {
+        assert.equal(url, '/report');
+        requests.push(body);
+        return {state: 'refused'};
+    };
+    await session.printReport({report: 'sheet', selection: 'front', save: 'always'});
+    assert.deepEqual(requests, [{record: '5', report: 'sheet', selection: 'front', printCorrection: 'ab'.repeat(32)}]);
+    assert.deepEqual(model.patch().set, {note: 'unsaved'});
+});
+
 for (const accept of [false, true]) {
     it('confirms a draft that reverses a recorded choice before ' + (accept ? 'restoring' : 'cancelling'), async t => {
         const s = editor(t, {accept, values: {no: ['VALUE', 'true']}, draft: {isOlder: true, set: {yes: true}, rows: {}},

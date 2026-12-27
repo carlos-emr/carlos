@@ -462,6 +462,19 @@ class NativeFormRoutesUnitTest {
     }
 
     @Test
+    void shouldPinAndAuditCorrections_onlyForSavedRecords() throws Exception {
+        when(forms.report(any(), any(), any())).thenReturn(PDF);
+        String hash = "ab".repeat(32);
+        Exchange exchange = report("{'record':'41','report':'sheet','printCorrection':'" + hash + "'}");
+
+        verify(forms).report(same(WebFixture.USER), any(), eq(new ReportCommand("fake-visit", 12, "41", null, null, null, List.of(), "sheet", null, hash)));
+        verify(audit).write(WebFixture.USER, FormAudit.Event.PRINTED_CORRECTION, "fake-visit", null, "41", 12, "sheet manifest=" + hash);
+        assertThat(exchange.response.getHeader("Content-Disposition")).contains("-corrected.pdf");
+        assertRefused(report("{'token':'t','report':'sheet','printCorrection':'" + hash + "'}"), 400, "invalid");
+        assertRefused(report("{'record':'41','report':'sheet','printCorrection':'x'}"), 400, "invalid");
+    }
+
+    @Test
     void shouldPrintTheOpenEditor_withItsUnsavedChanges() throws Exception {
         when(forms.report(any(), any(), any())).thenReturn(PDF);
 

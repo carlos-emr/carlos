@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Page;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
@@ -50,6 +51,7 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.stereotype.Component;
 
 /** Compiles the primary Questionnaire and every alternate presentation of a package. */
@@ -84,7 +86,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
     }
 
     /** One presentation with the files that belong to it, the locale files by language. */
-    private record Source(Definition definition, Cursor layout, Cursor registration, Cursor behaviour, Cursor storage, Cursor reports,
+    private record Source(Cursor questionnaire, Definition definition, Cursor layout, Cursor registration, Cursor behaviour, Cursor storage, Cursor reports,
                           Map<String, Cursor> locales) {
         Map<String, Map<String, String>> wordings() {
             var result = new LinkedHashMap<String, Map<String, String>>();
@@ -183,7 +185,8 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         }
 
         private Source source(Cursor path, String name) throws SpecException {
-            var definition = QuestionnaireReader.read(files.json(path.text(), null), name, manifest.text("release", null), findings);
+            var questionnaire = files.json(path.text(), null);
+            var definition = QuestionnaireReader.read(questionnaire, name, manifest.text("release", null), findings);
             var companions = definition.attachment().at("companions");
             var locales = new LinkedHashMap<String, Cursor>();
             for (var link : companions.at("locales").entries()) {
@@ -203,7 +206,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var layout = definition.attachment().at("layout");
             var complete = DefaultPages.complete((ObjectNode) layout.node(), definition.questions(), definition.groups());
             var kept = KeptLanguage.of(behaviour, storage, definition.language());
-            return new Source(definition, new Cursor(layout.file(), layout.parent(), layout.key(), complete), registration, kept.getFirst(), kept.getLast(),
+            return new Source(questionnaire, definition, new Cursor(layout.file(), layout.parent(), layout.key(), complete), registration, kept.getFirst(), kept.getLast(),
                     reports, Collections.unmodifiableMap(locales));
         }
 
@@ -258,9 +261,41 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules), commands.targets()),
-                    storage, reports, source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
+                    storage, forPrinting(source, reports), source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()), alternateKey);
+        }
+
+        /**
+         * Optional corrected copies use exactly the same questions, behaviour, bindings, permissions and report
+         * expressions. Permit only direct mark placement and typography changes and replacement artwork. The
+         * companion links include digests, so changing even a translation requires separate clinical review.
+         * Never substitute an operation result, live value, or a fresh calculation for a stored answer.
+         */
+        private static Reports forPrinting(Source source, Reports reports) {
+            if (reports.reports().isEmpty() || reports.expressions().values().stream()
+                    .flatMap(expression -> expression.references().stream()).anyMatch(reference -> switch (reference.kind()) {
+                        case ITEM, WRITTEN, STORED, RECORD, GROUP, COLUMN -> false;
+                        default -> true;
+                    })) return reports;
+            ObjectNode form = source.questionnaire.node().deepCopy();
+            form.remove(List.of("version", "extension"));
+            ObjectNode attachment = source.definition.attachment().node().deepCopy();
+            ((ObjectNode) attachment.get("companions")).remove("reports");
+            form.set("layout", attachment);
+            ObjectNode paper = source.reports.node().deepCopy();
+            for (var report : paper.path("reports")) {
+                if (!report.path("requires").isEmpty()) return reports;
+                for (var sheet : report.path("sheets")) {
+                    for (var mark : sheet.path("marks")) {
+                        if (Set.of("text", "mark", "caption", "note").contains(mark.path("kind").asText())) {
+                            ((ObjectNode) mark).remove(List.of("x", "y", "width", "height", "align", "anchor", "font", "size"));
+                        }
+                    }
+                }
+            }
+            form.set("paper", paper);
+            return new Reports(reports.reports(), reports.plots(), reports.expressions(), DigestUtils.sha256Hex(form.toString()));
         }
 
         /** A form may ask for a comment in several places. But then a message, the history and a list of answers do not say which one they mean. */

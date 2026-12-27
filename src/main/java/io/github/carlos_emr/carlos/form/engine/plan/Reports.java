@@ -30,7 +30,11 @@ import java.util.stream.Stream;
  * Printed reports. Marks and sheet bodies are validated JSON; every expression in them is already compiled and found
  * by its JSON pointer in {@link #expressions()}.
  */
-public record Reports(Map<String, Report> reports, JsonNode plots, Map<String, Expression> expressions) {
+public record Reports(Map<String, Report> reports, JsonNode plots, Map<String, Expression> expressions, String correctionKey) {
+    public Reports(Map<String, Report> reports, JsonNode plots, Map<String, Expression> expressions) {
+        this(reports, plots, expressions, null);
+    }
+
     /** How the pointer of an expression of a plot begins. */
     public static final String PLOTS = "/plots/";
 

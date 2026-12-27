@@ -22,6 +22,7 @@
         "addresses": {"$comment": "Original addresses that this package answers. CARLOS never gives an address to a package by itself, because it could be one of its own pages. Names and addresses stay with the package while it has a fault, so that the original page never answers in its place.", "type": "array", "uniqueItems": true, "maxItems": 256, "items": {"$ref": "common.schema.json#/$defs/address"}},
         "operations": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
         "settings": {"$comment": "Settings of the site and the user that the package may read.", "type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
+        "printCorrections": {"$comment": "Earlier installed manifests for which the site reviewed this active release as an optional corrected print. Never selects a reader, writer or FHIR export.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/sha256"}},
         "opens": {"$comment": "Reviewed list of earlier manifests whose records this release presents unchanged.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/sha256"}}
       }}}
   }
