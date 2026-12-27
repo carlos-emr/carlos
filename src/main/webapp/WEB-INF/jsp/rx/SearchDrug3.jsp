@@ -3605,7 +3605,9 @@ function retryRxCalculation(button) {
         return form ? form.querySelectorAll('input[name^="drugName_"]').length : 0;
     }
 
-    const afterRxChecks = RxSaveChecks.create(document.getElementById('drugForm'),
+    // The prescription form and save controls are absent for read-only users.
+    const rxSaveForm = document.getElementById('drugForm');
+    const afterRxChecks = rxSaveForm && RxSaveChecks.create(rxSaveForm,
         document.getElementById('rxSaveStatus'), () => rxInteractionCheck.refresh(), checkAllergy);
 
     // Nothing staged: warn instead of posting an empty save (#3869). The ReRx selection is left
