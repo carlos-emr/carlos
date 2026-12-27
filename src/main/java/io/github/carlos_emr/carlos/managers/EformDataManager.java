@@ -126,7 +126,21 @@ public interface EformDataManager {
 
     public ArrayList<HashMap<String, ? extends Object>> getHRMDocumentsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
 
+    /**
+     * Resolves each saved encounter form attachment in packet order.
+     * @throws IllegalStateException if the complete attachment list cannot be resolved
+     */
     public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
+
+    /**
+     * Resolves every encounter form link for a PDF packet. A legacy lookup can omit
+     * unresolved links, so implementations must explicitly verify packet completeness.
+     * @throws PDFGenerationException if the implementation cannot verify every link
+     */
+    default List<EctFormData.PatientForm> resolveFormsForPdf(LoggedInInfo loggedInInfo, String fdid, String demographicId)
+            throws PDFGenerationException {
+        throw new PDFGenerationException("Cannot verify the complete list of attached encounter forms.");
+    }
 
     public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient);
 

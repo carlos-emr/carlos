@@ -157,10 +157,9 @@ for k in cfg.carlos-emr.env.sha cfg.backup.env.sha cfg.tls.cert.sha cfg.province
 # postinst is allowed to make on the upgrade that first writes each sentinel:
 # the old stock health_tracker=false becomes true (.health-tracker-default-migrated),
 # and each OSCAR_DEFAULT_MIGRATIONS key's old stock line becomes the OSCAR
-# installer value (.oscar-feature-defaults-migrated). The one other tolerated
-# difference is layout alone -- the same active settings, with keys commented
-# out and re-appended unchanged -- which the cfg.carlos.properties.active.sha
-# digest isolates. Any other changed, added or removed active setting is still
+# installer value (.oscar-feature-defaults-migrated). Layout changes may move
+# unchanged settings. Compare all definitions of each other key in order.
+# Any other changed, added or removed active setting is still
 # a failure. The exact mandatory-modern-chart suffix is also excluded from
 # preservation hashes, with its presence checked above. Prior chart values and
 # comments remain compared. Keep the pairs in step with debian/carlos-emr.postinst.
@@ -289,7 +288,7 @@ if [ -r "$CARLOS_SHARE_DIR/disable-legacy-chart-filters.py" ]; then
 fi
 cutover_normalized_pre=$(g "$PRE" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
 cutover_normalized_post=$(g "$POST" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
-lease_migrated_hash=$(g "$PRE" cfg.carlos.properties.afterLeaseMigration.sha 2>/dev/null || true)
+active_pre=$(g "$PRE" cfg.carlos.properties.active.sha 2>/dev/null || true)
 active_post=$(g "$POST" cfg.carlos.properties.active.sha 2>/dev/null || true)
 if [ "$(g "$PRE" cfg.carlos.properties.sha)" = "$(g "$POST" cfg.carlos.properties.sha)" ]; then
   ok "cfg.carlos.properties.sha preserved"
@@ -304,17 +303,9 @@ elif [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 
     && [ -n "$(g "$PRE" cfg.carlos.properties.otherKeys.sha 2>/dev/null || true)" ] \
     && [ "$(g "$PRE" cfg.carlos.properties.otherKeys.sha)" = "$(g "$POST" cfg.carlos.properties.otherKeys.sha)" ]; then
   ok "cfg.carlos.properties.sha changed only by the one-time stock-default migrations (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults:${od_changed:- none}; OAuth access:${oa_changed:- none}; lab filter: $lf_changed; Help link: $hu_changed; reporting account: $rp_changed)"
-elif [ -n "$(g "$PRE" cfg.carlos.properties.active.sha 2>/dev/null || true)" ] \
-    && [ "$(g "$PRE" cfg.carlos.properties.active.sha)" = "$(g "$POST" cfg.carlos.properties.active.sha)" ] \
+elif [ -n "$active_pre" ] && [ "$active_pre" = "$active_post" ] \
     && [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 ] && [ "$hu_ok" = 1 ] && [ "$rp_ok" = 1 ]; then
-  # Same active settings apart from any sanctioned migration, different bytes:
-  # a key was commented out and re-appended with its old value (see
-  # deb-upgrade-baseline.sh).
   ok "cfg.carlos.properties layout changed but every active setting is preserved (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults:${od_changed:- none}; lab filter: $lf_changed; Help link: $hu_changed; reporting account: $rp_changed)"
-elif [ -n "$lease_migrated_hash" ] && [ "$lease_migrated_hash" = "$active_post" ] \
-    && [ "$(g "$POST" sentinel..report-lease-default-migrated)" = yes ] \
-    && [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 ] && [ "$hu_ok" = 1 ] && [ "$rp_ok" = 1 ]; then
-  ok "cfg.carlos.properties adopted the packaged report lease timeout and preserved other active settings apart from sanctioned migrations"
 else
   bad "cfg.carlos.properties.sha changed: $(g "$PRE" cfg.carlos.properties.sha) -> $(g "$POST" cfg.carlos.properties.sha) (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults changed:${od_changed:- none}; OAuth access changed:${oa_changed:- none}; lab filter: '$lf_pre' -> '$lf_post', sanctioned=$lf_ok; Help link: '$hu_pre' -> '$hu_post', sanctioned=$hu_ok; reporting account: '$rp_user_pre' -> '$rp_user_post', password digest $([ "$rp_pw_pre" = "$rp_pw_post" ] && echo kept || echo changed), sanctioned=$rp_ok)"
 fi

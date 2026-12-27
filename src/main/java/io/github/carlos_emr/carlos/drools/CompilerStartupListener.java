@@ -26,6 +26,7 @@ import java.util.jar.JarOutputStream;
 import java.util.zip.Deflater;
 import javax.tools.ToolProvider;
 
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JRTextField;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -90,7 +91,11 @@ public final class CompilerStartupListener implements ServletContextListener {
         try (var stale = Files.newDirectoryStream(workDir, "carlos-rules-*.jar")) {
             for (Path candidate : stale) {
                 if (!Files.isSymbolicLink(candidate) && Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
-                    Files.deleteIfExists(candidate);
+                    try {
+                        Files.deleteIfExists(candidate);
+                    } catch (IOException e) {
+                        context.log("Failed to remove stale CARLOS rule compiler archive " + candidate.getFileName(), e);
+                    }
                 }
             }
         } catch (IOException e) {
@@ -116,7 +121,7 @@ public final class CompilerStartupListener implements ServletContextListener {
         }
     }
 
-    private static void verifyCompilers() throws Exception {
+    private static void verifyCompilers() throws DroolsCompilationException, JRException {
         var fact = new MeasurementDSHelper();
         var rules = DroolsHelper.createKieBaseFromDrl("""
                 package rules;
@@ -144,7 +149,8 @@ public final class CompilerStartupListener implements ServletContextListener {
         var report = JasperCompileManager.compileReport(new ByteArrayInputStream(template.getBytes(StandardCharsets.UTF_8)));
         // Load and run the compiled expression evaluator directly without JasperFillManager, which
         // initializes AWT's native font manager (libfontmanager/libharfbuzz) and is unnecessary for
-        // verifying Java compilation on minimal headless Tomcat containers.
+        // verifying Java compilation on minimal headless Tomcat containers. Uses JasperReports
+        // 7.1.0 protected fill constructors; RuntimeCompilerUnitTest guards upgrades.
         var evaluator = JasperCompileManager.loadEvaluator(report);
         var factory = new JRFillObjectFactory((JRBaseFiller) null, null);
         var parameters = new HashMap<String, JRFillParameter>();

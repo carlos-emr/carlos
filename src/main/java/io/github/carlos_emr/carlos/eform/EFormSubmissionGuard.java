@@ -43,9 +43,14 @@ public final class EFormSubmissionGuard {
     private static final int MAX_PENDING = 64;
 
     /** Server-side origin of a saved form. No attachment metadata belongs in the browser token. */
-    public record CopySource(int fdid, Set<String> visibleLabs) implements Serializable {
+    public record CopySource(int fdid, Set<String> visibleLabs, Set<String> visibleForms) implements Serializable {
         public CopySource {
             visibleLabs = Set.copyOf(visibleLabs);
+            visibleForms = visibleForms == null ? Set.of() : Set.copyOf(visibleForms);
+        }
+
+        public CopySource(int fdid, Set<String> visibleLabs) {
+            this(fdid, visibleLabs, Set.of());
         }
     }
 

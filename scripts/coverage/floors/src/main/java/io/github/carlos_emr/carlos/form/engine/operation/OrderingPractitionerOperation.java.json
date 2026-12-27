@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/OrderingPractitionerOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.05882352941177,
+    "missedLines": [],
+    "missedBranchLines": [
+      75
+    ],
+    "executableLines": 29,
+    "sourceBlob": "ab2e8fb069374a24c9bf61783cbf4a1af1910478"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

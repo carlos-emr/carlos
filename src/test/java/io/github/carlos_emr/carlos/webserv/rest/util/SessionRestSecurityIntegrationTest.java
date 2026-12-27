@@ -49,6 +49,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Form;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.XmlRootElement;
 
@@ -60,17 +61,10 @@ import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.valves.RemoteIpValve;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean;
-import org.apache.cxf.jaxrs.client.WebClient;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.staxutils.StaxUtils;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import org.springframework.mock.web.MockServletConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +72,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -93,7 +90,7 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptio
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 
 /**
- * End-to-end CXF local-transport integration tests verifying the full {@code /ws/rs} security
+ * End-to-end Jersey servlet integration tests verifying the full {@code /ws/rs} security
  * pipeline:
  * <ul>
  *   <li>{@link AuthenticationInInterceptor} in {@link Phase#READ} blocks unauthenticated requests
@@ -113,28 +110,12 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExcepti
 @DisplayName("Session REST (/ws/rs) security pipeline integration")
 class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
 
-    private static final String BASE_ADDRESS = "local://session-rest-security-it";
+    private static final String BASE_ADDRESS = "http://localhost/session-rest-security-it";
     private static final AtomicReference<HttpServletRequest> CURRENT_REQUEST = new AtomicReference<>();
     private static final AtomicInteger JSON_CREATOR_CALLS = new AtomicInteger();
     private static final AtomicInteger RESOURCE_CALLS = new AtomicInteger();
 
-    private static Bus bus;
-    private static Server server;
-
-    /** Injects the test servlet request before AuthenticationInInterceptor runs in Phase.READ. */
-    private static final class ServletRequestInjector extends AbstractPhaseInterceptor<Message> {
-        ServletRequestInjector() {
-            super(Phase.RECEIVE);
-        }
-
-        @Override
-        public void handleMessage(Message message) {
-            HttpServletRequest req = CURRENT_REQUEST.get();
-            if (req != null) {
-                message.put(AbstractHTTPDestination.HTTP_REQUEST, req);
-            }
-        }
-    }
+    private static RestServlet server;
 
     /** Probe DTO with a side-effect-detecting @JsonCreator to prove pre-auth unmarshalling never runs. */
     public static final class ProbeJsonDto {
@@ -203,37 +184,35 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
             RESOURCE_CALLS.incrementAndGet();
             return "{\"jobId\":\"" + jobId + "\"}";
         }
+
+        /** Same entity binding as OscarJobService's job and schedule forms. */
+        @POST
+        @Path("/form-map")
+        @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+        @Produces(MediaType.APPLICATION_JSON)
+        public MultivaluedMap<String, String> postFormMap(MultivaluedMap<String, String> fields) {
+            return fields;
+        }
     }
 
     @BeforeAll
-    static void startServer() {
-        bus = BusFactory.newInstance().createBus();
-        bus.setProperty(StaxUtils.MAX_ELEMENT_DEPTH, "15");
-        JAXRSServerFactoryBean factory = new JAXRSServerFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(BASE_ADDRESS);
-        factory.setServiceBean(new ProbeResource());
-        factory.setInInterceptors(List.of(new ServletRequestInjector(), new AuthenticationInInterceptor()));
+    static void startServer() throws Exception {
         JacksonJsonProvider jsonProvider = new JacksonJsonProvider();
         jsonProvider.setMapper(new ObjectMapper());
-        factory.setProviders(List.of(
+        server = new RestServlet(new RestApplication(List.of(new ProbeResource()), List.of(
                 new CompatibilityJaxbProvider(),
                 jsonProvider,
                 new RestCsrfRequestFilter(),
+                new SessionFormMapReader(),
                 new SecurityExceptionMapper(),
                 new AccessDeniedExceptionMapper(),
-                new GeneralExceptionMapper()));
-        server = factory.create();
+                new GeneralExceptionMapper()), List.of(new AuthenticationInInterceptor())));
+        server.init(new MockServletConfig());
     }
 
     @AfterAll
     static void stopServer() {
-        if (server != null) {
-            server.destroy();
-        }
-        if (bus != null) {
-            bus.shutdown(true);
-        }
+        if (server != null) server.destroy();
     }
 
     @BeforeEach
@@ -243,11 +222,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         CURRENT_REQUEST.set(null);
     }
 
-    private static WebClient client() {
-        JAXRSClientFactoryBean factory = new JAXRSClientFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(BASE_ADDRESS);
-        return factory.createWebClient();
+    private static RestTestClient client() {
+        return RestTestClient.local(BASE_ADDRESS, server, CURRENT_REQUEST::get, List.of());
     }
 
     private static MockHttpServletRequest anonymousRequest(String method, String path) {
@@ -275,7 +251,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @DisplayName("should refuse unauthenticated POST with malformed JSON with 401 before Jackson runs")
     void shouldReturn401BeforeUnmarshalling_whenUnauthenticatedPostsMalformedJson() {
         CURRENT_REQUEST.set(anonymousRequest("POST", "/probe/json"));
-        WebClient client = client();
+        RestTestClient client = client();
         try (Response response = client.path("/probe/json")
                 .type(MediaType.APPLICATION_JSON)
                 .post("{not-valid-json")) {
@@ -291,7 +267,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @DisplayName("should refuse unauthenticated POST with valid JSON before @JsonCreator executes")
     void shouldReturn401BeforeJsonCreator_whenUnauthenticatedPostsValidJson() {
         CURRENT_REQUEST.set(anonymousRequest("POST", "/probe/json"));
-        WebClient client = client();
+        RestTestClient client = client();
         try (Response response = client.path("/probe/json")
                 .type(MediaType.APPLICATION_JSON)
                 .post("{\"value\":\"probe\"}")) {
@@ -306,7 +282,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse unauthenticated nonexistent route, wrong method, OPTIONS, and unsupported content type with uniform 401")
     void shouldReturnUniform401_forUnauthenticatedProbes() {
-        WebClient client = client();
+        RestTestClient client = client();
         try {
             CURRENT_REQUEST.set(anonymousRequest("GET", "/nonexistent"));
             try (Response r = client.replacePath("/nonexistent").get()) {
@@ -337,7 +313,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @DisplayName("should refuse authenticated cross-site JSON POST and headerless form POST with 403 CSRF_FORBIDDEN")
     void shouldReturn403_whenSessionWriteViolatesCsrfPolicy() {
         // Cross-site JSON POST (sibling subdomain: Sec-Fetch-Site: same-site)
-        WebClient crossSiteClient = client();
+        RestTestClient crossSiteClient = client();
         try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/json"));
             try (Response r = crossSiteClient.replacePath("/probe/json")
@@ -353,7 +329,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         }
 
         // Form-encoded POST without X-Requested-With or CSRF-TOKEN (fresh client with no inherited headers)
-        WebClient formClient = client();
+        RestTestClient formClient = client();
         try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/form"));
             try (Response r = formClient.replacePath("/probe/form")
@@ -372,7 +348,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should admit authenticated same-origin AJAX form POST and JSON POST")
     void shouldReturn200_whenAuthenticatedSessionWriteIsCsrfValid() {
-        WebClient formClient = client();
+        RestTestClient formClient = client();
         try {
             MockHttpServletRequest formReq = authenticatedRequest("POST", "/probe/form");
             formReq.addHeader("X-Requested-With", "XMLHttpRequest");
@@ -390,7 +366,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
             formClient.close();
         }
 
-        WebClient jsonClient = client();
+        RestTestClient jsonClient = client();
         try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/json"));
             try (Response r = jsonClient.replacePath("/probe/json")
@@ -408,10 +384,36 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
         assertThat(RESOURCE_CALLS.get()).isEqualTo(2);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepRepeatedJobFormFields_withAndWithoutPriorServletParsing(boolean parsed) throws Exception {
+        var request = authenticatedRequest("POST", "/probe/form-map");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/rs");
+        request.setPathInfo("/probe/form-map");
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.setQueryString("minute=59");
+        request.setParameter("minute", "59");
+        request.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        request.setContent("minute=15&minute=45&job.name=A%2BB+report".getBytes(StandardCharsets.UTF_8));
+        if (parsed) {
+            // A configured token manager makes LoginFilter read parameters, consuming Tomcat's form stream.
+            request.getInputStream().readAllBytes();
+            request.addParameter("minute", "15", "45");
+            request.setParameter("job.name", "A+B report");
+        }
+        var response = new MockHttpServletResponse();
+        server.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        var mapper = new ObjectMapper();
+        assertThat(mapper.readTree(response.getContentAsByteArray()))
+                .isEqualTo(mapper.readTree("{\"minute\":[\"15\",\"45\"],\"job.name\":[\"A+B report\"]}"));
+    }
+
     @Test
     @DisplayName("should redact JAXB/Woodstox diagnostics on malformed XML while preserving 413 for StAX depth limits")
     void shouldReturnSafeJsonError_forMalformedAndOverlyNestedXml() {
-        WebClient client = client();
+        RestTestClient client = client();
         try {
             // Unexpected root element -> 400 safe JSON without schema/JAXB leakage
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/xml"));
@@ -447,8 +449,8 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                         .doesNotContain("JAXBException");
             }
 
-            // Deeply nested XML exceeding configured StAX depth (15) -> 413 PAYLOAD_TOO_LARGE
-            String deepXml = "<probeXml>" + "<a>".repeat(20) + "</a>".repeat(20) + "</probeXml>";
+            // Deeply nested XML exceeding configured StAX depth (100) -> 413 PAYLOAD_TOO_LARGE
+            String deepXml = "<probeXml>" + "<a>".repeat(101) + "</a>".repeat(101) + "</probeXml>";
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/xml"));
             try (Response r = client.replacePath("/probe/xml")
                     .type(MediaType.APPLICATION_XML)
@@ -496,18 +498,18 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 LoggedInInfo.setLoggedInInfoIntoSession(session, info);
 
                 CURRENT_REQUEST.set(req);
-                WebClient cxfClient = client();
-                try (Response cxfResponse = cxfClient.replacePath("/probe/json")
+                RestTestClient restClient = client();
+                try (Response restResponse = restClient.replacePath("/probe/json")
                         .type(MediaType.APPLICATION_JSON)
                         .header("Origin", req.getHeader("Origin"))
                         .header("Sec-Fetch-Site", req.getHeader("Sec-Fetch-Site"))
                         .post("{\"value\":\"proxied-8443\"}")) {
-                    resp.setStatus(cxfResponse.getStatus());
+                    resp.setStatus(restResponse.getStatus());
                     resp.setContentType(MediaType.APPLICATION_JSON);
-                    resp.getWriter().write(cxfResponse.readEntity(String.class));
+                    resp.getWriter().write(restResponse.readEntity(String.class));
                 } finally {
                     CURRENT_REQUEST.set(null);
-                    cxfClient.close();
+                    restClient.close();
                 }
             }
         });

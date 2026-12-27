@@ -33,6 +33,7 @@ class RxDrugDataAllergyResultUnitTest {
         try (MockedConstruction<RxDrugRef> ignored = response(List.of(Map.of("warnings", List.of("0"), "missing", List.of("1"))))) {
             assertThat(new RxDrugData().getAllergyWarnings("J01FA09", new Allergy[]{first, second}, missing)).containsExactly(first);
             assertThat(missing).containsExactly(second);
+            assertThat(new RxDrugData().getAllergyWarnings("J01FA09", new Allergy[]{first, second})).containsExactly(first);
         }
     }
 
@@ -65,6 +66,28 @@ class RxDrugDataAllergyResultUnitTest {
             List<Allergy> missing = new ArrayList<>();
             assertThat(new RxDrugData().getAllergyWarnings("J01FA09", new Allergy[]{new Allergy()}, missing)).isEmpty();
             assertThat(missing).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepConfirmedAndUnknownDrugs_whenOtherEntriesAreNonDrugOrNkda() throws Exception {
+        Allergy nkda = new Allergy();
+        nkda.setTypeCode(0);
+        nkda.setDescription("No Known Drug Allergies");
+        Allergy pollen = new Allergy();
+        pollen.setTypeCode(0);
+        pollen.setNonDrug(true);
+        Allergy legacy = new Allergy();
+        legacy.setNonDrug(null);
+        Allergy confirmed = new Allergy();
+        confirmed.setTypeCode(0);
+        confirmed.setNonDrug(true);
+        List<Allergy> missing = new ArrayList<>();
+        Allergy[] entries = {nkda, pollen, legacy, confirmed};
+        try (var ignored = response(List.of(Map.of("warnings", List.of("3"), "missing", List.of("0", "1", "2"))))) {
+            assertThat(new RxDrugData().getAllergyWarnings("J01FA09", entries, missing))
+                    .singleElement().isSameAs(confirmed);
+            assertThat(missing).singleElement().isSameAs(legacy);
         }
     }
 

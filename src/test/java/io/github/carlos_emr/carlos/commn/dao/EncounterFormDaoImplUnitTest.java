@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.LegacyFormColumns.Column;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.sql.Date;
@@ -120,22 +121,28 @@ class EncounterFormDaoImplUnitTest {
 
     @Test
     void shouldTreatOnlyNullableNumericBooleanAndTemporalColumns_asBlankToNullOnXmlImport() {
-        for (int jdbcType : List.of(
-                java.sql.Types.BIT, java.sql.Types.BOOLEAN,
-                java.sql.Types.TINYINT, java.sql.Types.SMALLINT, java.sql.Types.INTEGER, java.sql.Types.BIGINT,
-                java.sql.Types.FLOAT, java.sql.Types.REAL, java.sql.Types.DOUBLE,
-                java.sql.Types.NUMERIC, java.sql.Types.DECIMAL,
-                java.sql.Types.DATE, java.sql.Types.TIME, java.sql.Types.TIMESTAMP,
-                java.sql.Types.TIME_WITH_TIMEZONE, java.sql.Types.TIMESTAMP_WITH_TIMEZONE)) {
-            assertThat(EncounterFormDaoImpl.isNullableNonCharacterColumn(
-                    jdbcType, java.sql.ResultSetMetaData.columnNullable)).isTrue();
-            assertThat(EncounterFormDaoImpl.isNullableNonCharacterColumn(
-                    jdbcType, java.sql.ResultSetMetaData.columnNoNulls)).isFalse();
+        for (String type : List.of("bit", "boolean", "tinyint", "smallint", "mediumint", "int", "integer", "bigint",
+                "float", "real", "double", "double precision", "numeric", "decimal", "date", "time", "datetime",
+                "timestamp", "time with time zone", "timestamp with time zone")) {
+            assertThat(new Column("field", type, true).blankMeansNull()).as(type).isTrue();
+            assertThat(new Column("field", type, false).blankMeansNull()).as(type).isFalse();
         }
-        for (int charType : List.of(java.sql.Types.VARCHAR, java.sql.Types.CHAR, java.sql.Types.LONGVARCHAR,
-                java.sql.Types.CLOB, java.sql.Types.NVARCHAR)) {
-            assertThat(EncounterFormDaoImpl.isNullableNonCharacterColumn(
-                    charType, java.sql.ResultSetMetaData.columnNullable)).isFalse();
+        for (String type : List.of("varchar", "char", "longvarchar", "clob", "nvarchar", "text")) {
+            assertThat(new Column("field", type, true).blankMeansNull()).as(type).isFalse();
         }
+    }
+
+    @Test
+    void shouldAllowOnlyBuiltInDirectNamesWithoutExtendingTheMenuRegistry() {
+        var query = mock(Query.class);
+        when(entityManager.createNativeQuery("SELECT ID FROM formInvoice WHERE demographic_no=?1 AND formEdited=?2"))
+                .thenReturn(query);
+        when(query.setParameter(1, "41")).thenReturn(query);
+        when(query.setParameter(2, "20260518123456")).thenReturn(query);
+        when(query.setMaxResults(1)).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of(7));
+        assertThat(dao.importedRowExists("formInvoice", "41", "20260518123456")).isTrue();
+        assertThatThrownBy(() -> dao.importedRowExists("formInvoice;", "41", "20260518123456"))
+                .isInstanceOf(UnknownEncounterFormTableException.class);
     }
 }

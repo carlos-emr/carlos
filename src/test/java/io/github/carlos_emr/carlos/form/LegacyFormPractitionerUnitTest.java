@@ -22,10 +22,21 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
+import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.sql.ResultSet;
 import java.util.Properties;
@@ -44,13 +55,13 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Exercises the provider lookup in the legacy mental-health and lab requisition form records.
+ * Exercises the provider lookup in the mental-health statutory forms (migrated to JPA) and
+ * legacy lab requisition form records.
  *
  * <p>Each record builds its OHIP practitioner number through
  * {@code PractitionerNumber.ohipRequisition}. A provider without a billing number must leave the
  * field blank rather than producing the unsaveable {@code 0000--00} value, and a selected provider
- * without a number falls back to the patient's provider. JDBC results are mocked; the records'
- * real lookup logic runs unchanged.
+ * without a number falls back to the patient's provider.</p>
  *
  * @since 2026-09-20
  */
@@ -61,18 +72,28 @@ class LegacyFormPractitionerUnitTest extends CarlosUnitTestBase {
     private static final String SELECTED_NAME = "Selected, Provider";
     private static final String PATIENT_NAME = "Patient, Provider";
 
+    private ProviderDataDao providerDataDao;
+    private ClinicalFormService clinicalFormService;
+
     @BeforeEach
     void registerBeans() {
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
         registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+        providerDataDao = mock(ProviderDataDao.class);
+        clinicalFormService = new ClinicalFormService(
+                mock(ClinicalFormDao.class), mock(DemographicManager.class), mock(SecurityInfoManager.class),
+                mock(ClinicDAO.class), providerDataDao, mock(ProfessionalSpecialistDao.class),
+                mock(DemographicDao.class), mock(ProgramDao.class), mock(AdmissionDao.class),
+                mock(AllergyDao.class), mock(CaseManagementIssueDAO.class), mock(DrugDao.class));
+        registerMock(ClinicalFormService.class, clinicalFormService);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {1, 14, 42})
     void shouldLeavePractitionerNumberBlank_whenMentalHealthProviderHasNoBillingNumber(int formNumber) throws Exception {
         Properties props = mentalHealth(formNumber, SELECTED_PROVIDER, SELECTED_PROVIDER,
-                provider(SELECTED_NAME, "", ""), null);
+                providerData("Selected", "Provider", ""), null);
 
         assertThat(props.getProperty("practitionerNo")).isEmpty();
         assertThat(props.getProperty("reqProvName")).isEqualTo(SELECTED_NAME);
@@ -82,7 +103,7 @@ class LegacyFormPractitionerUnitTest extends CarlosUnitTestBase {
     @ValueSource(ints = {1, 14, 42})
     void shouldFormatPractitionerNumber_whenMentalHealthProviderHasBillingNumber(int formNumber) throws Exception {
         Properties props = mentalHealth(formNumber, SELECTED_PROVIDER, SELECTED_PROVIDER,
-                provider(SELECTED_NAME, "123456", ""), null);
+                providerData("Selected", "Provider", "123456"), null);
 
         assertThat(props.getProperty("practitionerNo")).isEqualTo("0000-123456-00");
     }
@@ -91,7 +112,7 @@ class LegacyFormPractitionerUnitTest extends CarlosUnitTestBase {
     @ValueSource(ints = {1, 14, 42})
     void shouldUsePatientProviderNumber_whenMentalHealthSelectedProviderHasNone(int formNumber) throws Exception {
         Properties props = mentalHealth(formNumber, PATIENT_PROVIDER, SELECTED_PROVIDER,
-                provider(SELECTED_NAME, "", ""), provider(PATIENT_NAME, "654321", ""));
+                providerData("Selected", "Provider", ""), providerData("Patient", "Provider", "654321"));
 
         assertThat(props.getProperty("practitionerNo")).isEqualTo("0000-654321-00");
         assertThat(props.getProperty("reqProvName")).isEqualTo(SELECTED_NAME);
@@ -102,7 +123,7 @@ class LegacyFormPractitionerUnitTest extends CarlosUnitTestBase {
     @ValueSource(ints = {1, 14, 42})
     void shouldKeepSelectedProviderNumber_whenMentalHealthSelectedProviderHasOne(int formNumber) throws Exception {
         Properties props = mentalHealth(formNumber, PATIENT_PROVIDER, SELECTED_PROVIDER,
-                provider(SELECTED_NAME, "123456", ""), provider(PATIENT_NAME, "654321", ""));
+                providerData("Selected", "Provider", "123456"), providerData("Patient", "Provider", "654321"));
 
         assertThat(props.getProperty("practitionerNo")).isEqualTo("0000-123456-00");
     }
@@ -142,20 +163,19 @@ class LegacyFormPractitionerUnitTest extends CarlosUnitTestBase {
     }
 
     private Properties mentalHealth(int formNumber, String patientProvider, String selectedProvider,
-            ResultSet selected, ResultSet fallback) throws Exception {
+            ProviderData selected, ProviderData fallback) throws Exception {
         Properties props = new Properties();
         props.setProperty("demoProvider", patientProvider);
-        try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("FROM provider"), any(String.class)))
-                    .thenAnswer(invocation -> patientProvider.equals(invocation.getArgument(1)) && fallback != null
-                            ? fallback : selected);
-            return switch (formNumber) {
-                case 1 -> new FrmMentalHealthForm1Record().getFormCustRecord(props, selectedProvider);
-                case 14 -> new FrmMentalHealthForm14Record().getFormCustRecord(props, selectedProvider);
-                case 42 -> new FrmMentalHealthForm42Record().getFormCustRecord(props, selectedProvider);
-                default -> throw new IllegalArgumentException("Unknown form " + formNumber);
-            };
+        when(providerDataDao.findByProviderNo(selectedProvider)).thenReturn(selected);
+        if (fallback != null) {
+            when(providerDataDao.findByProviderNo(patientProvider)).thenReturn(fallback);
         }
+        return switch (formNumber) {
+            case 1 -> new FrmMentalHealthForm1Record().getFormCustRecord(props, selectedProvider);
+            case 14 -> new FrmMentalHealthForm14Record().getFormCustRecord(props, selectedProvider);
+            case 42 -> new FrmMentalHealthForm42Record().getFormCustRecord(props, selectedProvider);
+            default -> throw new IllegalArgumentException("Unknown form " + formNumber);
+        };
     }
 
     private Properties labRequisition(String patientProvider, String selectedProvider,
@@ -173,6 +193,14 @@ class LegacyFormPractitionerUnitTest extends CarlosUnitTestBase {
 
     private static String specialty(String code) {
         return "<xml_p_specialty_code>" + code + "</xml_p_specialty_code>";
+    }
+
+    private static ProviderData providerData(String lastName, String firstName, String ohipNo) {
+        ProviderData provider = new ProviderData();
+        provider.setLastName(lastName);
+        provider.setFirstName(firstName);
+        provider.setOhipNo(ohipNo);
+        return provider;
     }
 
     private static ResultSet provider(String name, String billingNumber, String comments) throws Exception {

@@ -51,31 +51,31 @@
             <result name="error">/WEB-INF/jsp/error/500.jsp</result>
         </action>
         <action name="rx/chooseDrug" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrug2Action">
-            <result name="success">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
         </action>
         <action name="rx/viewScript" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxViewScript2Action">
             <result name="viewScript">/WEB-INF/jsp/rx/ViewScript2.jsp</result>
         </action>
         <action name="rx/WriteScript" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2Action">
             <result name="newRx">/WEB-INF/jsp/rx/prescribe.jsp</result>
-            <result name="refresh">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="refresh">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
             <result name="addAnother">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
             <result name="viewScript">/WEB-INF/jsp/rx/ViewScript2.jsp</result>
         </action>
         <action name="rx/writeScript" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2Action">
-            <result name="refresh">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="refresh">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
             <result name="addAnother">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
             <result name="viewScript">/WEB-INF/jsp/rx/ViewScript2.jsp</result>
         </action>
         <action name="rx/stash" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxStash2Action">
-            <result name="success">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
         </action>
         <action name="rx/rxStashDelete" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxStash2Action">
             <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
         </action>
         <action name="rx/UpdateScript" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2Action"/>
         <action name="rx/useFavorite" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavorite2Action">
-            <result name="success">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
             <result name="useFav2">/WEB-INF/jsp/rx/prescribe.jsp</result>
         </action>
         <action name="rx/addFavoriteStaticScript" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavorite2Action">
@@ -87,7 +87,7 @@
 
 
         <action name="rx/addFavoriteWriteScript" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavorite2Action">
-            <result name="success">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
         </action>
         <action name="rx/addFavorite2" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavorite2Action"/>
         <action name="rx/updateFavorite" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavorite2Action">
@@ -103,7 +103,7 @@
             <result name="success">/WEB-INF/jsp/rx/EditFavorites2.jsp</result>
         </action>
         <action name="rx/rePrescribe" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action">
-            <result name="success">/WEB-INF/jsp/rx/WriteScript.jsp</result>
+            <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
             <result name="reprint">/WEB-INF/jsp/rx/ViewScript2.jsp</result>
         </action>
         <action name="rx/rePrescribe2" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action">

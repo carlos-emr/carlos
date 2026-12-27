@@ -47,9 +47,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link DemographicWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link DemographicWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for demographic operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for demographic operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization of {@link DemographicTransfer} arrays.</p>
  *

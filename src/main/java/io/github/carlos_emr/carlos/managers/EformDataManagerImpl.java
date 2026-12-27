@@ -39,10 +39,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
@@ -285,7 +287,18 @@ public class EformDataManagerImpl implements EformDataManager {
         return filteredHRMDocuments;
     }
 
+    @Override
     public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId) {
+        try {
+            return resolveFormsForPdf(loggedInInfo, fdid, demographicId);
+        } catch (PDFGenerationException failure) {
+            throw new IllegalStateException("Cannot resolve all attached encounter forms.", failure);
+        }
+    }
+
+    @Override
+    public List<EctFormData.PatientForm> resolveFormsForPdf(LoggedInInfo loggedInInfo, String fdid, String demographicId)
+            throws PDFGenerationException {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, demographicId)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
@@ -295,17 +308,23 @@ public class EformDataManagerImpl implements EformDataManager {
         if (attachedForms.isEmpty()) {
             return List.of();
         }
-        List<EctFormData.PatientForm> filteredForms = new ArrayList<>(attachedForms.size());
-        List<EctFormData.PatientForm> allForms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, Integer.parseInt(demographicId), true, true);
-        for (String formId : attachedForms) {
-            for (EctFormData.PatientForm form : allForms) {
-                if ((form.getFormId()).equals(formId)) {
-                    filteredForms.add(form);
-                    break;
-                }
-            }
+        // The picker can lose a form when a package stops providing its attachment report.
+        // Stored links carry only a number, which can also occur in two different sources.
+        Map<String, List<EctFormData.PatientForm>> byId;
+        try {
+            byId = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, Integer.parseInt(demographicId), true, true)
+                    .stream().collect(Collectors.groupingBy(EctFormData.PatientForm::getFormId));
+        } catch (HistoryUnavailable unavailable) {
+            throw new PDFGenerationException("Cannot prepare the eForm PDF because the attached form history is unavailable.", unavailable);
         }
-
+        List<EctFormData.PatientForm> filteredForms = new ArrayList<>(attachedForms.size());
+        for (String formId : attachedForms) {
+            List<EctFormData.PatientForm> matches = byId.getOrDefault(formId, List.of());
+            if (matches.size() != 1) {
+                throw new PDFGenerationException("Cannot prepare the eForm PDF because an attached form is missing or ambiguous.");
+            }
+            filteredForms.add(matches.getFirst());
+        }
         return filteredForms;
     }
 

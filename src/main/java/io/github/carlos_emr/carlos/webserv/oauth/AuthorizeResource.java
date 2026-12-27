@@ -18,7 +18,7 @@
  *     the response body instead of redirecting.
  *
  * Context / Why Added:
- *   Part of OAuth 1.0a implementation replacing CXF’s generic handlers.
+ *   Handles the consent step of OAuth 1.0a.
  *   Explicit JAX-RS resource allows integration with OSCAR’s login/session
  *   model and JSP-based consent UI.
  *
@@ -33,7 +33,6 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import jakarta.inject.Inject;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,11 +43,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.apache.cxf.jaxrs.utils.JAXRSUtils;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -78,18 +73,15 @@ public class AuthorizeResource {
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
 
-    @Inject  private OscarOAuthDataProvider provider;
-    private ProviderDao providerDao;
-    private SecurityDao securityDao;
+    private final OscarOAuthDataProvider provider;
+    private final ProviderDao providerDao;
+    private final SecurityDao securityDao;
 
-    @Inject
-    void setAccountDaos(ProviderDao providerDao, SecurityDao securityDao) {
+    public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao) {
+        this.provider = provider;
         this.providerDao = providerDao;
         this.securityDao = securityDao;
     }
-
-    /** The CXF message being served. A field so a unit test can supply one outside a CXF chain. */
-    private Supplier<Message> currentMessage = JAXRSUtils::getCurrentMessage;
 
     private String getLoggedInProviderNo(HttpSession session) {
         Object u = session == null ? null : session.getAttribute("user");
@@ -183,7 +175,7 @@ public class AuthorizeResource {
         od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
         request.setAttribute("oauthData", od);
         rd.forward(request, response);
-        markResponseWritten();
+        io.github.carlos_emr.carlos.webserv.rest.RestServlet.markResponseWritten();
     }
 
     private boolean canShowConsent(RequestToken token) throws java.io.IOException {
@@ -196,24 +188,6 @@ public class AuthorizeResource {
             return false;
         }
         return true;
-    }
-
-    /**
-     * Tells CXF that the forwarded consent page is the response.
-     *
-     * <p>The forward does not commit the page. Response wrappers in the filter chain
-     * (PrivacyStatementAppendingFilter, LogoutBroadcastFilter, ResponseSanitizationFilter) hold the
-     * output until the chain unwinds. CXF then finished this void method as 204 with
-     * Content-Length 0, which discarded the page, and the browser showed nothing (issue #3446).
-     * With {@link AbstractHTTPDestination#REQUEST_REDIRECTED} on the exchange,
-     * {@code AbstractHTTPDestination.flushHeaders} leaves the status, headers and body alone. CXF
-     * uses the same flag when a servlet redirect has already produced the response.
-     */
-    private void markResponseWritten() {
-        Message message = currentMessage.get();
-        if (message != null && message.getExchange() != null) {
-            message.getExchange().put(AbstractHTTPDestination.REQUEST_REDIRECTED, Boolean.TRUE);
-        }
     }
 
     /** POST /ws/oauth/authorize — approve and redirect (or OOB) */
@@ -253,12 +227,9 @@ public class AuthorizeResource {
         // Durable OAuth 1.0a token guard (§7.1): Direct ONE ID primary sessions must supply
         // independent native local credential proof so link revocation cannot be outlived by a
         // durable third-party access token. Password-authenticated OAuth 1 flows stay unchanged.
-        HttpSession activeSession = request.getSession(false);
-        if (activeSession != null
-                && activeSession.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) != null) {
-            if (!verifyIndependentLocalProofForDirectOneId(request)) {
-                return textResponse(403, "local_credential_proof_required");
-            }
+        if (session.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) != null
+                && !verifyIndependentLocalProofForDirectOneId(session)) {
+            return textResponse(403, "local_credential_proof_required");
         }
 
         URI callbackUri;
@@ -287,20 +258,17 @@ public class AuthorizeResource {
      * Verifies independent native CARLOS local password proof submitted with the OAuth 1.0a
      * approval POST when the current session is a Direct ONE ID primary session.
      */
-    private boolean verifyIndependentLocalProofForDirectOneId(HttpServletRequest req) {
-        String localPassword = req.getParameter("localPassword");
+    private boolean verifyIndependentLocalProofForDirectOneId(HttpSession session) {
+        String localPassword = request.getParameter("localPassword");
         if (localPassword == null || localPassword.isEmpty()) {
             return false;
         }
         io.github.carlos_emr.carlos.utility.LoggedInInfo info =
-                io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(req);
+                io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(session);
         if (info == null || info.getLoggedInSecurity() == null || info.getLoggedInSecurity().getSecurityNo() == null) {
             return false;
         }
         try {
-            io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao =
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.commn.dao.SecurityDao.class);
             io.github.carlos_emr.carlos.managers.SecurityManager securityManager =
                     io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             io.github.carlos_emr.carlos.managers.SecurityManager.class);

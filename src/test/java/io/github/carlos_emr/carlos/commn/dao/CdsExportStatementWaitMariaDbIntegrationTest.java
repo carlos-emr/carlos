@@ -6,20 +6,26 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportDatabaseUnavailableException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -48,7 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Isolated("Owned temporary database and deliberately slow statements")
 @EnabledIfSystemProperty(named = "cds.export.test.properties", matches = ".+")
 class CdsExportStatementWaitMariaDbIntegrationTest {
-    private BasicDataSource admin, source;
+    private CarlosDataSource admin, source;
     private JdbcTemplate sql;
     private LocalContainerEntityManagerFactoryBean factory;
     private TransactionTemplate snapshot;
@@ -94,8 +101,8 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
                         + "` (id int primary key) engine=Aria");
     }
 
-    private BasicDataSource pool(String jdbcUrl, int size) {
-        var pool = new BasicDataSource();
+    private CarlosDataSource pool(String jdbcUrl, int size) {
+        var pool = new CarlosDataSource();
         pool.setUrl(jdbcUrl);
         pool.setUsername(account);
         pool.setPassword(secret);
@@ -150,6 +157,10 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
 
     /** One physical connection with the given socket timeout, behind a real entity manager. */
     private void open(int socketTimeoutMillis) {
+        open(socketTimeoutMillis, java.util.function.UnaryOperator.identity());
+    }
+
+    private void open(int socketTimeoutMillis, java.util.function.UnaryOperator<DataSource> decorate) {
         String ownedUrl = url.replace("/cds_export_test", "/" + owned);
         source =
                 pool(
@@ -158,7 +169,7 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
                                 + "socketTimeout="
                                 + socketTimeoutMillis,
                         1);
-        DataSource bound = source;
+        DataSource bound = decorate.apply(source);
         factory = new LocalContainerEntityManagerFactoryBean();
         factory.setPersistenceUnitName("entityManagerFactory");
         factory.setDataSource(bound);
@@ -351,6 +362,35 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldRecognizeLostSnapshot_whenJpaRollbackReplacesTheDisconnect() {
+        open(60_000);
+        assertThatThrownBy(() -> snapshot.executeWithoutResult(status -> {
+            long session = ((Number) em.createNativeQuery("select connection_id()").getSingleResult()).longValue();
+            sql.execute("kill connection " + session);
+            em.createNativeQuery("select 1").getSingleResult();
+        })).matches(CdsExportDatabaseUnavailableException::lost);
+    }
+
+    @Test
+    void shouldReportTheDatabase_whenAnArmedReadSwallowsTheDisconnect() {
+        open(60_000);
+        var sendings = new int[1];
+        assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.transaction(units(), status -> {
+            if (++sendings[0] > 1) return "repeated";
+            CdsExportStatementWaitReadSupport.arm();
+            long session = ((Number) em.createNativeQuery("select connection_id()").getSingleResult()).longValue();
+            sql.execute("kill connection " + session);
+            try {
+                em.createNativeQuery("select 1").getSingleResult();
+                return "unexpected";
+            } catch (RuntimeException failed) {
+                return "refused";
+            }
+        })).isInstanceOf(CdsExportDatabaseUnavailableException.class);
+        assertThat(sendings[0]).isOne();
+    }
+
+    @Test
     void shouldPassASharedReadsOwnFailureOn_withoutReadingTheUnitAgain() {
         open(1_500);
         var sendings = new int[1];
@@ -483,6 +523,45 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
         assertThat(renewals()).isEqualTo(1);
         // Back in its pool as it was: its own socket timeout and no deadline left behind.
         assertThat(pooled()).containsExactly(1_500, 0.0d);
+    }
+
+    @Test
+    void shouldRetryAfterDeliberateAbort_whenJpaRollsBackTheRetiredLease() {
+        verifyRetryAfterAbort(false);
+    }
+
+    @Test
+    void shouldRetryAfterDeliberateAbort_whenRestorationFailsDuringTimeoutRollback() {
+        verifyRetryAfterAbort(true);
+    }
+
+    private void verifyRetryAfterAbort(boolean timeout) {
+        var refuseRestore = new java.util.concurrent.atomic.AtomicBoolean();
+        open(30_000, pool -> new DelegatingDataSource(pool) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                var lease = super.getConnection();
+                var connection = mock(Connection.class, delegatesTo(lease));
+                // Only the restore fails. Abort and JPA rollback both reach the real lease.
+                doAnswer(call -> {
+                    if (refuseRestore.getAndSet(false)) throw new SQLException("restore", "HY000", 1105);
+                    return lease.prepareStatement(CdsExportStatementWaitReadSupport.DEADLINE);
+                }).when(connection).prepareStatement(CdsExportStatementWaitReadSupport.DEADLINE);
+                return connection;
+            }
+        });
+        var sendings = new int[1];
+        CdsExportStatementWaitReadSupport.writing(writes(), status -> {
+            int inserted = em.createNativeQuery("insert into journal values ('checkpoint')").executeUpdate();
+            if (++sendings[0] == 1) {
+                refuseRestore.set(true);
+                if (timeout) em.createNativeQuery("set statement max_statement_time=0.05 for select sleep(1)")
+                        .getSingleResult();
+            }
+            return inserted;
+        });
+        assertThat(sendings[0]).isEqualTo(2);
+        assertThat(count("journal")).isEqualTo(1);
     }
 
     @Test

@@ -1,20 +1,17 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility.xml;
 
-import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
-import org.apache.cxf.staxutils.DelegatingXMLStreamWriter;
-import org.apache.cxf.staxutils.StaxUtils;
 
 /** Explicit MOXy AppointmentExtTo sequence: hPhoneExt precedes lastName.
  * Buffers only the intervening scalar members of a populated appointment row.
  * The required appointmentNo/demographicNo shape avoids changing unrelated DTOs.
  */
-public final class MoxyAppointmentOrderWriter extends DelegatingXMLStreamWriter {
+public final class MoxyAppointmentOrderWriter extends XmlWriterSupport {
     private static final class Frame {
         boolean appointmentNo;
         boolean demographicNo;
@@ -87,14 +84,6 @@ public final class MoxyAppointmentOrderWriter extends DelegatingXMLStreamWriter 
         }
     }
 
-    private void replay(String xml) throws XMLStreamException {
-        // StaxUtils configures its reader to disallow external entities. The source is our escaped scalar.
-        var reader = StaxUtils.createXMLStreamReader(new StringReader(xml));
-        try {
-            reader.nextTag();
-            StaxUtils.copy(reader, delegate);
-        } finally { reader.close(); }
-    }
 
     @Override public void writeEndElement() throws XMLStreamException {
         finishEmpty();

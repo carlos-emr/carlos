@@ -15,6 +15,7 @@ path = [
   "*.txt",
   "*.json",
   "ci/*",
+  "ci/wsdl/**",
   "ci/cleanroom/*",
   "ci/cleanroom/tests/**",
   "ci/cleanroom/workflows/**",
@@ -38,16 +39,42 @@ path = [
   "migration/o19/fixtures/documents/**",
   "migration/o19/fixtures/oscar15-site/**",
   "migration/o19/platform-check/**",
+  "native-form-browser/**",
+  "native-form-pixel-check.py",
+  "native-forms/**",
+  "native-forms-check/**",
   "npm/argparse-compat/**",
   "npm/braces-compat/**",
   "opencode/**",
   "release-maven/**",
   "report-budget-probe/**",
   "sql/**",
+  "test-native-form-history-migrations.py",
+  "VerifyNativeFormProfiles.java",
   "waf/**",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The Galaxy declarations and the historical formInvoice.jsp schema are documented
+# in migration/o19/fixtures/PROVENANCE.md. Include the authors of the original tables.
+[[annotations]]
+path = "migration/o19/fixtures/galaxy-native-tables.sql"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "migration/o19/fixtures/legacy-invoice.sql"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Python and shell scripts at the top level, by name: older ones sit beside them.
 [[annotations]]

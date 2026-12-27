@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.to;
 
-import java.io.InputStream;
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -57,7 +57,6 @@ import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import com.fasterxml.jackson.databind.ser.PropertyWriter;
 import com.fasterxml.jackson.databind.ser.std.BeanSerializerBase;
 import com.fasterxml.jackson.databind.util.TokenBuffer;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers;
 import jakarta.ws.rs.HttpMethod;
 import org.junit.jupiter.api.DisplayName;
@@ -66,11 +65,7 @@ import org.junit.jupiter.api.Test;
 import org.objenesis.ObjenesisStd;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.type.filter.RegexPatternTypeFilter;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -109,7 +104,6 @@ class RestTransferObjectDateShapeContractUnitTest {
 
     private static final String BASE_PACKAGE = "io.github.carlos_emr.carlos.";
     private static final String TO_PACKAGE = BASE_PACKAGE + "webserv.rest.to";
-    private static final String JAXRS_NAMESPACE = "http://cxf.apache.org/jaxrs";
     private static final String OAUTH_SERVER_ID = "restServices";
 
     private static final String DATE = "calendar date (DATE column): always local midnight, always \"yyyy-MM-dd\"";
@@ -282,30 +276,11 @@ class RestTransferObjectDateShapeContractUnitTest {
         return node != null && node.isIntegralNumber() && node.longValue() == expected.getTime();
     }
 
-    /** The service classes the OAuth {@code restServices} CXF server publishes, read from its XML. */
+    /** The service classes the OAuth {@code restServices} Jersey application publishes, read from its XML. */
     private static List<Class<?>> restServiceClasses() throws Exception {
-        ClassPathResource resource = new ClassPathResource("applicationContextREST.xml");
-        Document document;
-        try (InputStream stream = resource.getInputStream()) {
-            var parser = XmlUtils.createSecureDocumentBuilderFactory();
-            parser.setNamespaceAware(true);
-            document = parser.newDocumentBuilder().parse(stream);
-        }
         List<Class<?>> services = new ArrayList<>();
-        var servers = document.getElementsByTagNameNS(JAXRS_NAMESPACE, "server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element server = (Element) servers.item(i);
-            if (!OAUTH_SERVER_ID.equals(server.getAttribute("id"))) {
-                continue;
-            }
-            var beanLists = server.getElementsByTagNameNS(JAXRS_NAMESPACE, "serviceBeans");
-            for (int j = 0; j < beanLists.getLength(); j++) {
-                for (Node bean = beanLists.item(j).getFirstChild(); bean != null; bean = bean.getNextSibling()) {
-                    if (bean instanceof Element element && "bean".equals(element.getLocalName())) {
-                        services.add(Class.forName(element.getAttribute("class")));
-                    }
-                }
-            }
+        for (var name : RestConfiguration.classes(OAUTH_SERVER_ID, "resources")) {
+            services.add(Class.forName(name));
         }
         return services;
     }

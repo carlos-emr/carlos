@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/AuthenticationInWSS4JInterceptor.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 85,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "2549e2db645c9305448eb240ce750408072bd17f"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/AuthenticationInWSS4JInterceptor.java"
 }

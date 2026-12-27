@@ -39,6 +39,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -80,6 +81,17 @@ public class ViewWCB2Action extends ActionSupport {
         String providerNo = request.getParameter("provNo");
         BillingFormData data = new BillingFormData();
         String formId = request.getParameter("formId");
+        final int patient;
+        try {
+            patient = Integer.parseInt(demoNo);
+            int source = Integer.parseInt(formId);
+            if (!Integer.toString(patient).equals(demoNo) || !Integer.toString(source).equals(formId)) {
+                throw new IllegalArgumentException("Expected canonical WCB identifiers");
+            }
+        } catch (RuntimeException failed) {
+            LegacyFormRefusal.reject(request, response, failed);
+            return NONE;
+        }
         // formwcb.jsp reads its fields from this bean (request attribute "WCBForm"); nothing set it since the
         // page left Struts 1, so every open of the page failed on a null bean (#4864).
         WCBForm form = new WCBForm();
@@ -146,7 +158,9 @@ public class ViewWCB2Action extends ActionSupport {
             // rest of BC billing uses.
             BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
 
-            form.setWCBForms(billingmasterDAO.getWCBForm(formId));
+            var saved = BillingCreateBilling2Action.patientsWcbForm(billingmasterDAO, formId, patient);
+            if (saved == null) throw new SecurityException("WCB report unavailable for this patient");
+            form.setWCBForms(saved);
         }
         request.setAttribute("WCBForm", form);
         return SUCCESS;

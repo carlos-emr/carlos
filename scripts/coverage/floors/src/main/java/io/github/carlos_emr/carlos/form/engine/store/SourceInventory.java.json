@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/SourceInventory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.68508287292818,
+    "instructions": 93.35199440167949,
+    "branches": 84.55882352941177,
+    "missedLines": [
+      137,
+      174,
+      199,
+      200,
+      390,
+      392
+    ],
+    "missedBranchLines": [
+      112,
+      173,
+      200,
+      214,
+      260,
+      261,
+      270,
+      283,
+      308,
+      323,
+      340,
+      368
+    ],
+    "executableLines": 181,
+    "sourceBlob": "1c893495cc12bdd05ee3bf376bc1a91ed3c9b02c"
+  },
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
+}

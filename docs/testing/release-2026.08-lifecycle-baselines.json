@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.5.2",
-    "version": "1.5.2",
-    "name": "carlos-ctl_1.5.2_all.deb",
-    "bytes": 445418,
-    "sha256": "d0315546ea85b1db3cba9e17b5f73afb304828198bdb8eeea47a933a817c317a",
+    "tag": "1.6.2",
+    "version": "1.6.2",
+    "name": "carlos-ctl_1.6.2_all.deb",
+    "bytes": 510392,
+    "sha256": "4b4ebeafa886aed7f123b767edb1549e0325a8ee3df71ae58ced1b12d1063b5d",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "4d2d2e95b025fbd4eca8677a108957a0dd70ec67"
+    "sourceCommit": "2bec33bebc5b45b800178f9af24d2b92673912d5"
   },
   "candidateCliEvidence": {
-    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.2 (4d2d2e95b025fbd4eca8677a108957a0dd70ec67) with format-6 OSCAR 19 clinic preference migration and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
+    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.6.2 from the pinned companion commit. Package smoke verifies the exact source, size, SHA-256 and Debian control fields. Release attachment still requires a published, attested asset matching these bytes."
   }
 }

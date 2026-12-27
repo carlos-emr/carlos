@@ -63,6 +63,17 @@ Files inherited from OSCAR or OpenO and code contributed under the GPL keep
 their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace
 files carry both licences. Their headers identify the parts from the older day sheet.
 
+CARLOS's JDBC connection factories, checkout logic, HikariCP bridge and generated
+JDBC forwarding classes are under AGPL-3.0-or-later. `CarlosDataSource` continues
+the work of St. Michael's Hospital in `OscarTrackingBasicDataSource` and retains
+the hospital's copyright notice and GPL-3.0-or-later licence.
+
+New native form engine code, tools and synthetic packages written by CARLOS
+use AGPL-3.0-or-later. Adaptations of GPL code retain their original attribution
+under GPL-3.0-or-later where permitted. The native form migration entries in
+[`database/mysql/REUSE.toml`](database/mysql/REUSE.toml) preserve the original
+Flyway checksums. Clinical content and third-party materials keep their own terms.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway
@@ -78,17 +89,18 @@ copyright CARLOS Contributors, unless the file or its directory names someone
 else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
 cannot hold a notice of their own.
 
-The optional [WSDL comparison](docs/soap-wsdl-provider.md) resolves
-[EasyWSDL 2.9.0](https://repo.maven.apache.org/maven2/org/ow2/easywsdl/easywsdl-parent/2.9.0/easywsdl-parent-2.9.0.pom)
-(BSD-3-Clause) in a separate Maven project. No EasyWSDL binary or resource is
-vendored or included in the CARLOS WAR. Before distributing any of these
-libraries, review the IBM/Microsoft and W3C schema terms, required notices, and
-the three icons under `open-icon-library` in `hisrc-basicjaxb-runtime` 2.1.0
-(two with GPL 2.0 metadata and one with LGPL 2.1 metadata). The trial uses
-BasicJAXB runtime classes without those images. The control uses CARLOS's
-existing wsdl4j 1.6.3 (CPL-1.0) dependency. By default the trial uses only its
-`javax.wsdl` API classes in a temporary directory. No extracted API or
-BasicJAXB files are redistributed by the comparison.
+## Web services
+
+The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
+[Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
+for SOAP and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.12/jersey-container-servlet-core-3.1.12.pom)
+for REST. The Metro runtime and Jersey servlet JARs retain their original
+`META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
+
+The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
+project with [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)
+to generate temporary clients from the published WSDLs. The tools and
+generated comparison clients stay outside the WAR.
 
 ## Images
 

@@ -36,13 +36,14 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.lang.reflect.Method;
 import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Role;
@@ -81,8 +82,10 @@ public class WebServiceLoggingAdvice extends ServiceBoundaryAdvisor {
 
     @Override
     public boolean matches(Method method, Class<?> targetClass) {
+        // The matcher follows interfaces across packages. Filters run before the request is bound.
         return isPublicAndDeclaredBy(method, targetClass,
-                type -> !type.isMemberClass() && REST_PACKAGE.equals(type.getPackageName()));
+                type -> !type.isMemberClass() && REST_PACKAGE.equals(type.getPackageName())
+                        && type != RestApplication.class && type != RestRequestFilter.class);
     }
 
     private String getServiceCallDescription(MethodInvocation invocation) {
@@ -128,8 +131,7 @@ public class WebServiceLoggingAdvice extends ServiceBoundaryAdvisor {
     }
 
     private HttpServletRequest currentRequest() {
-        Message currentMessage = PhaseInterceptorChain.getCurrentMessage();
-        return (HttpServletRequest) currentMessage.get("HTTP.REQUEST");
+        return RestRequestContext.current();
     }
 
     /**

@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 133,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 93.33333333333333,
-    "sourceBlob": "a386dbef6b4374f83483396c00f8a8378a37ff5e"
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 100,
+    "sourceBlob": "19302f05c386998e7600e71adc304e24b0c26902"
   },
-  "evidenceSha256": "84c91fadfae1fd5834b028d9152c1a477063e25b361fccc6baf537cb71458fbd"
+  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
 }

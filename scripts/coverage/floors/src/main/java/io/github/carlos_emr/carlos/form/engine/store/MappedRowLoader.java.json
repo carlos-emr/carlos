@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedRowLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 241,
+    "lines": 99.16666666666667,
+    "instructions": 98.928238583411,
+    "branches": 95.54455445544555,
+    "sourceBlob": "c605ed86fe49c4ba0053c5fc32e354b76d1b4f3a"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

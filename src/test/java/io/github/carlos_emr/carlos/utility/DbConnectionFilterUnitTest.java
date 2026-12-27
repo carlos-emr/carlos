@@ -53,15 +53,15 @@ class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
     @Tag("delete")
     void shouldContinueThreadCleanup_whenLegacyJdbcQueryCleanupFails() {
         try (MockedStatic<LegacyJdbcQuery> legacyJdbcQuery = mockStatic(LegacyJdbcQuery.class);
-             MockedStatic<OscarTrackingBasicDataSource> trackingDataSource =
-                     mockStatic(OscarTrackingBasicDataSource.class)) {
+             MockedStatic<CarlosDataSource> trackingDataSource =
+                     mockStatic(CarlosDataSource.class)) {
             legacyJdbcQuery.when(LegacyJdbcQuery::releaseThreadResources)
                     .thenThrow(new IllegalStateException("cleanup failure"));
 
             DbConnectionFilter.releaseAllThreadDbResources();
 
             legacyJdbcQuery.verify(LegacyJdbcQuery::releaseThreadResources);
-            trackingDataSource.verify(OscarTrackingBasicDataSource::releaseThreadConnections);
+            trackingDataSource.verify(CarlosDataSource::releaseThreadConnections);
         }
     }
 

@@ -139,12 +139,12 @@ public final class OlisSoapEnvelopeCodec {
             throw new OlisTransportException("SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR",
                     "OLIS SOAP XML response could not be parsed safely", ex);
         }
-
-        return readSoap11Envelope(doc.getDocumentElement(), httpStatus, durationMs);
+        return readBoundedResponse(doc, httpStatus, durationMs);
     }
 
-    /** Reads an envelope after the raw parser or the CXF inbound interceptor enforced the byte limit. */
-    static OlisSoapResponse readSoap11Envelope(Element root, Integer httpStatus, long durationMs) {
+    /** Extract the result after the transport or the raw XML parser has bounded the input bytes. */
+    static OlisSoapResponse readBoundedResponse(Document doc, Integer httpStatus, long durationMs) {
+        Element root = doc.getDocumentElement();
         if (root == null || !"Envelope".equals(root.getLocalName())) {
             throw new OlisTransportException("SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE",
                     "OLIS SOAP response root element is not Envelope");

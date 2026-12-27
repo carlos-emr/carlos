@@ -41,16 +41,11 @@ public class RxInformation {
     private String allergies;
 
     public String getCurrentMedication(String demographic_no) {
-        RxPrescriptionData prescriptData = new RxPrescriptionData();
-        RxPrescriptionData.Prescription[] arr = {};
-        arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographic_no));
+        RxPrescriptionData.Prescription[] medications = new RxPrescriptionData()
+                .getCurrentUniquePrescriptionsByPatient(Integer.parseInt(demographic_no));
         StringBuilder stringBuffer = new StringBuilder();
-        for (int i = 0; i < arr.length; i++) {
-            if (arr[i].isCurrent()) {
-
-                stringBuffer.append(arr[i].getFullOutLine().replaceAll(";", " ") + "\n");
-                // stringBuffer.append(arr[i].getRxDisplay()+"\n");
-            }
+        for (RxPrescriptionData.Prescription medication : medications) {
+            stringBuffer.append(medication.getFullOutLine().replace(';', ' ')).append('\n');
         }
         this.currentMedication = stringBuffer.toString();
         return this.currentMedication;

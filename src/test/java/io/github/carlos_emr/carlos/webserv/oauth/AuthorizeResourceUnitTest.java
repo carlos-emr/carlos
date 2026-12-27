@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  */
 package io.github.carlos_emr.carlos.webserv.oauth;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -17,19 +19,16 @@ import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.ws.rs.core.Response;
 
 import java.util.Date;
 import java.util.Map;
-import java.util.function.Supplier;
 
-import org.apache.cxf.message.Exchange;
-import org.apache.cxf.message.ExchangeImpl;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -147,13 +146,9 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
-    @DisplayName("should tell CXF the forwarded consent page is already the response")
+    @DisplayName("should tell Jersey the forwarded consent page is already the response")
     void shouldMarkResponseWritten_whenConsentPageForwarded() throws Exception {
-        // Issue #3446: showConsent is a void JAX-RS method that forwards to a JSP. The filter
-        // chain's response wrappers keep that output uncommitted, so CXF finished the void call
-        // as 204 with Content-Length 0 and the consent page reached the browser empty.
-        // AbstractHTTPDestination.flushHeaders leaves the response alone when the exchange
-        // carries REQUEST_REDIRECTED.
+        // The outer servlet filters may still be buffering the forwarded page.
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
         RequestToken pending = requestToken("request-token");
         pending.setVerifier(" ");
@@ -162,15 +157,11 @@ class AuthorizeResourceUnitTest {
         request.setContextPath("/carlos");
         MockHttpServletResponse response = new MockHttpServletResponse();
         AuthorizeResource resource = resource(request, response, provider);
-        Exchange exchange = new ExchangeImpl();
-        Message message = new MessageImpl();
-        message.setExchange(exchange);
-        ReflectionTestUtils.setField(resource, "currentMessage", (Supplier<Message>) () -> message);
-
-        resource.showConsent("request-token");
-
-        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
-        assertThat(exchange.get(AbstractHTTPDestination.REQUEST_REDIRECTED)).isEqualTo(Boolean.TRUE);
+        try (var dispatch = org.mockito.Mockito.mockStatic(RestServlet.class)) {
+            resource.showConsent("request-token");
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
+            dispatch.verify(RestServlet::markResponseWritten);
+        }
     }
 
     @Test
@@ -229,22 +220,18 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
-    @DisplayName("should leave the CXF exchange alone when the request token is unknown")
+    @DisplayName("should leave the servlet response alone when the request token is unknown")
     void shouldNotMarkResponseWritten_whenRequestTokenUnknown() throws Exception {
-        // The 400 is an ordinary error response, which CXF must finish as usual.
+        // The 400 is an ordinary error response, which Jersey must finish as usual.
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
         MockHttpServletResponse response = new MockHttpServletResponse();
         AuthorizeResource resource = resource(request, response, provider);
-        Exchange exchange = new ExchangeImpl();
-        Message message = new MessageImpl();
-        message.setExchange(exchange);
-        ReflectionTestUtils.setField(resource, "currentMessage", (Supplier<Message>) () -> message);
-
-        resource.showConsent("unknown-token");
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(exchange.get(AbstractHTTPDestination.REQUEST_REDIRECTED)).isNull();
+        try (var dispatch = org.mockito.Mockito.mockStatic(RestServlet.class)) {
+            resource.showConsent("unknown-token");
+            assertThat(response.getStatus()).isEqualTo(400);
+            dispatch.verifyNoInteractions();
+        }
     }
 
     @Test
@@ -845,6 +832,50 @@ class AuthorizeResourceUnitTest {
         verify(provider).finalizeAuthorization(token, "999");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"empty", "missingInfo", "missingSecurity", "missingId", "unavailable", "rejected", "verified"})
+    void shouldRequireIndependentProof_forDirectOneIdConsent(String scenario) {
+        var request = approveRequest();
+        var session = request.getSession();
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "fixture");
+        request.setParameter("localPassword", scenario.equals("empty") ? "" : "fixture");
+        if (!scenario.equals("missingInfo")) {
+            var info = new LoggedInInfo();
+            if (!scenario.equals("missingSecurity")) {
+                info.setLoggedInSecurity(scenario.equals("missingId") ? new Security() : activeSecurity());
+            }
+            LoggedInInfo.setLoggedInInfoIntoSession(session, info);
+        }
+        var provider = mock(OscarOAuthDataProvider.class);
+        var token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        when(provider.finalizeAuthorization(token, "999")).thenReturn("verifier");
+        var account = activeSecurity();
+        account.setPassword("fixture-hash");
+        var accounts = mock(SecurityDao.class);
+        when(accounts.find(Integer.valueOf(42))).thenReturn(account);
+        when(accounts.find(42)).thenReturn(account);
+        var resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), accounts);
+        var verifier = mock(SecurityManager.class);
+        when(verifier.matchesPassword("fixture", account.getPassword())).thenReturn(scenario.equals("verified"));
+        try (var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            if (scenario.equals("unavailable")) {
+                spring.when(() -> SpringUtils.getBean(SecurityManager.class)).thenThrow(new IllegalStateException());
+            } else {
+                spring.when(() -> SpringUtils.getBean(SecurityManager.class)).thenReturn(verifier);
+            }
+            Response result = resource.approve("request-token", "nonce-123", "allow");
+            if (scenario.equals("verified")) {
+                assertThat(result.getStatus()).isEqualTo(200);
+                verify(provider).finalizeAuthorization(token, "999");
+            } else {
+                assertThat(result.getStatus()).isEqualTo(403);
+                assertThat(result.getEntity()).isEqualTo("local_credential_proof_required");
+                verify(provider, never()).finalizeAuthorization(token, "999");
+            }
+        }
+    }
+
     private static MockHttpServletRequest approveRequest() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
@@ -937,11 +968,9 @@ class AuthorizeResourceUnitTest {
                                               OscarOAuthDataProvider provider,
                                               ProviderDao providerDao,
                                               SecurityDao securityDao) {
-        AuthorizeResource resource = new AuthorizeResource();
+        AuthorizeResource resource = new AuthorizeResource(provider, providerDao, securityDao);
         ReflectionTestUtils.setField(resource, "request", request);
         ReflectionTestUtils.setField(resource, "response", response);
-        ReflectionTestUtils.setField(resource, "provider", provider);
-        resource.setAccountDaos(providerDao, securityDao);
         return resource;
     }
 

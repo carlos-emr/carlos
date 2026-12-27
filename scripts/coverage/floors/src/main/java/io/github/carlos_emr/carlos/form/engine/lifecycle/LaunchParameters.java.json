@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/LaunchParameters.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.22222222222223,
+    "branches": 77.77777777777777,
+    "missedLines": [],
+    "missedBranchLines": [
+      42,
+      43,
+      53
+    ],
+    "executableLines": 16,
+    "sourceBlob": "19d82c7b80ec4c5e924470fb65505833f838283c"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

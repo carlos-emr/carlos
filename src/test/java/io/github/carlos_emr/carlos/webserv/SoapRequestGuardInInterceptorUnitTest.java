@@ -22,22 +22,6 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import jakarta.activation.DataHandler;
-import org.apache.cxf.attachment.AttachmentDataSource;
-import org.apache.cxf.attachment.AttachmentDeserializer;
-import org.apache.cxf.attachment.AttachmentImpl;
-import org.apache.cxf.attachment.LazyAttachmentCollection;
-import org.apache.cxf.interceptor.AttachmentInInterceptor;
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.interceptor.StaxInInterceptor;
-import org.apache.cxf.io.DelegatingInputStream;
-import org.apache.cxf.message.Attachment;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.common.gzip.GZIPInInterceptor;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,38 +40,32 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for {@link SoapRequestGuardInInterceptor} and {@link SoapAttachmentSpillDirectory}
- * (issues #6592, #6676, #6854).
- *
- * @since 2026-12-06
- */
 @Tag("unit")
 @Tag("security")
-@DisplayName("SoapRequestGuardInInterceptor and SoapAttachmentSpillDirectory")
-class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
+class SoapRequestGuardInInterceptorUnitTest {
+    private final SoapRequestGuardInInterceptor guard = new SoapRequestGuardInInterceptor(4);
+    private final MockHttpServletRequest request = spy(new MockHttpServletRequest());
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
 
-    @Test
-    @DisplayName("should register in RECEIVE phase before GZIP, attachment, and StAX interceptors")
-    void shouldOrderInReceivePhase_beforeGzipAttachmentAndStax() {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
+    private InputStream open() throws IOException {
+        return guard.open(new SoapRequestContext(request, response));
+    }
 
-        assertThat(interceptor.getPhase()).isEqualTo(Phase.RECEIVE);
-        assertThat(interceptor.getBefore()).contains(
-                GZIPInInterceptor.class.getName(),
-                AttachmentInInterceptor.class.getName(),
-                StaxInInterceptor.class.getName());
+    private void rejectBeforeRead(int status) throws Exception {
+        assertThatThrownBy(this::open).isInstanceOfSatisfying(SoapRequestRejection.class, rejection -> {
+            assertThat(rejection.getStatusCode()).isEqualTo(status);
+            assertThat(rejection.getFaultCode()).isEqualTo("Client");
+        });
+        verify(request, never()).getInputStream();
+        assertThat(response.getHeader("Connection")).isEqualTo("close");
     }
 
     @ParameterizedTest
@@ -95,239 +73,155 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
             "multipart/related; type=\"application/xop+xml\"; boundary=\"b\"",
             "MULTIPART/FORM-DATA; boundary=abc",
             "  multipart/mixed; boundary=xyz",
-            // CXF's AttachmentInInterceptor parses MIME whenever "multipart/related" appears anywhere
-            // in the value (AttachmentUtil.isTypeSupported), not only as the media type.
             "text/xml; x=\"multipart/related\"; boundary=b",
             "application/soap+xml; charset=UTF-8; type=\"Multipart/Related\""
     })
     @DisplayName("should reject inbound multipart SOAP requests with HTTP 415 without reading stream")
-    void shouldRejectMultipartSoap_withHttp415(String contentType) {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
-        AtomicBoolean read = new AtomicBoolean();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        Message message = inboundMessage("text/xml", null, trackingStream(read), response);
-        message.put(Message.CONTENT_TYPE, contentType);
-
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
-
-        assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(415);
-        assertThat(read.get()).isFalse();
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
-        assertThat(response.getHeader("Connection")).isEqualTo("close");
+    void shouldRejectMultipartSoap_withHttp415(String contentType) throws Exception {
+        request.setContentType(contentType);
+        rejectBeforeRead(415);
     }
 
     @Test
-    @DisplayName("should reject inbound multipart detected via servlet request or protocol headers with HTTP 415")
-    void shouldRejectMultipartFromHeaders_withHttp415() {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
-
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/ws/ScheduleService");
-        req.setContentType("multipart/related; boundary=abc");
-        Message viaServlet = new MessageImpl();
-        viaServlet.put(AbstractHTTPDestination.HTTP_REQUEST, req);
-        assertThat(catchThrowableOfType(() -> interceptor.handleMessage(viaServlet), Fault.class).getStatusCode())
-                .isEqualTo(415);
-
-        Message viaHeader = new MessageImpl();
-        viaHeader.put(Message.PROTOCOL_HEADERS, Map.of("Content-Type", List.of("multipart/related; boundary=abc")));
-        assertThat(catchThrowableOfType(() -> interceptor.handleMessage(viaHeader), Fault.class).getStatusCode())
-                .isEqualTo(415);
+    void shouldRejectMultipartFromHeaders_withHttp415() throws Exception {
+        request.setContentType("text/xml");
+        request.addHeader("Content-Type", "multipart/related");
+        rejectBeforeRead(415);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"gzip", "x-gzip", "deflate", "identity, gzip", "br"})
-    @DisplayName("should reject compressed inbound SOAP requests with HTTP 415")
-    void shouldRejectCompressedSoap_withHttp415(String encoding) {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
-        AtomicBoolean read = new AtomicBoolean();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        Message message = inboundMessage("text/xml; charset=UTF-8", encoding, trackingStream(read), response);
+    void shouldRejectCompressedSoap_withHttp415(String encoding) throws Exception {
+        request.addHeader("Content-Encoding", "identity");
+        request.addHeader("content-encoding", encoding);
+        rejectBeforeRead(415);
+    }
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"identity", "  IDENTITY ", "identity, identity"})
+    void shouldAllowPlainSoap_withAbsentOrIdentityEncoding(String encoding) throws Exception {
+        if (encoding != null) request.addHeader("Content-Encoding", encoding);
+        request.setContentType("text/xml; action=MultipartUpload");
+        request.setContent("test".getBytes(StandardCharsets.UTF_8));
+        assertThat(open().readAllBytes()).isEqualTo("test".getBytes(StandardCharsets.UTF_8));
+        assertThat(response.containsHeader("Connection")).isFalse();
+    }
 
-        assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(415);
-        assertThat(read.get()).isFalse();
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+    @Test
+    void shouldRejectOversizedContentLength_withHttp413() throws Exception {
+        request.setContent(new byte[2]);
+        request.addHeader("Content-Length", "5");
+        rejectBeforeRead(413);
+    }
+
+    @Test
+    void shouldRefuseOversizedDeclaredBodyWithoutOpeningTheInputStream() throws Exception {
+        request.setContent(new byte[5]);
+        rejectBeforeRead(413);
+    }
+
+    private InputStream chunked(int size) throws IOException {
+        var chunked = new MockHttpServletRequest() {
+            @Override public long getContentLengthLong() { return -1; }
+        };
+        chunked.setContent(new byte[size]);
+        return guard.open(new SoapRequestContext(chunked, response));
+    }
+
+    @Test
+    void shouldAbortOversizedStreamedBody_withHttp413() throws Exception {
+        assertThatThrownBy(() -> chunked(6).readAllBytes()).isInstanceOfSatisfying(SoapRequestRejection.class,
+                rejection -> assertThat(rejection.getStatusCode()).isEqualTo(413));
         assertThat(response.getHeader("Connection")).isEqualTo("close");
+        assertThat(chunked(4).readAllBytes()).hasSize(4);
     }
 
     @Test
-    @DisplayName("should allow uncompressed text/xml SOAP requests with identity or absent Content-Encoding")
-    void shouldAllowPlainSoap_withAbsentOrIdentityEncoding() throws Exception {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(1024);
-        byte[] xml = "<soap:Envelope/>".getBytes(StandardCharsets.UTF_8);
+    void shouldEnforceByteCap_onSingleByteReadSkipAndTransferTo() throws Exception {
+        var input = chunked(5);
+        assertThat(input.markSupported()).isFalse();
+        assertThatThrownBy(input::reset).isInstanceOf(IOException.class);
+        assertThat(input.skip(4)).isEqualTo(4);
+        assertThatThrownBy(input::read).isInstanceOf(SoapRequestRejection.class);
+        assertThatThrownBy(() -> chunked(5).skip(5)).isInstanceOf(SoapRequestRejection.class);
+        assertThatThrownBy(() -> chunked(5).transferTo(java.io.OutputStream.nullOutputStream()))
+                .isInstanceOf(SoapRequestRejection.class);
+    }
 
-        Message noEncoding = inboundMessage("text/xml; charset=UTF-8", null, new ByteArrayInputStream(xml), null);
-        interceptor.handleMessage(noEncoding);
-        InputStream stream = noEncoding.getContent(InputStream.class);
-        assertThat(stream.markSupported()).isFalse();
-        assertThatThrownBy(stream::reset).isInstanceOf(IOException.class);
-        assertThat(stream.readAllBytes()).isEqualTo(xml);
-
-        Message identity = inboundMessage("application/soap+xml", "identity", new ByteArrayInputStream(xml), null);
-        interceptor.handleMessage(identity);
-        assertThat(identity.getContent(InputStream.class).readAllBytes()).isEqualTo(xml);
+    @ParameterizedTest
+    @ValueSource(strings = {"/ws/LabUploadService", "/ws/LabUploadService/"})
+    void shouldKeepFiveMinuteReceiveBudgetForBatchLabUploads(String path) throws Exception {
+        var clock = new AtomicLong();
+        var timed = new SoapRequestGuardInInterceptor(16, clock::get);
+        request.setServletPath(path);
+        request.setContent(new byte[10]);
+        var stream = timed.open(new SoapRequestContext(request, response));
+        clock.set(java.time.Duration.ofMinutes(5).toNanos() - 1);
+        assertThat(stream.read()).isZero();
+        clock.incrementAndGet();
+        assertThatThrownBy(stream::read).isInstanceOfSatisfying(SoapRequestRejection.class,
+                rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
     }
 
     @Test
-    @DisplayName("should allow a SOAP 1.2 action that merely mentions multipart, which CXF does not parse as MIME")
-    void shouldAllowSoapAction_withMultipartWordButNoMimeType() throws Exception {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(1024);
-        byte[] xml = "<soap:Envelope/>".getBytes(StandardCharsets.UTF_8);
-        Message message = inboundMessage("application/soap+xml; action=\"urn:multipartSync\"", null,
-                new ByteArrayInputStream(xml), null);
-
-        interceptor.handleMessage(message);
-
-        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(xml);
+    void shouldPreserveEndOfStreamAtLimit_afterEmptyReadsAndSkips() throws Exception {
+        var input = chunked(4);
+        var bytes = new byte[4];
+        assertThat(input.read(bytes)).isEqualTo(4);
+        assertThat(input.read(bytes, 0, 0)).isZero();
+        assertThat(input.skip(0)).isZero();
+        assertThat(input.skip(1)).isZero();
+        assertThat(input.read()).isEqualTo(-1);
+        assertThat(input.read(bytes)).isEqualTo(-1);
     }
 
     @Test
-    @DisplayName("should reject a multipart/related parameter in protocol headers with HTTP 415")
-    void shouldRejectMultipartParameter_inProtocolHeaders() {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
-        Message viaHeader = new MessageImpl();
-        viaHeader.put(Message.PROTOCOL_HEADERS,
-                Map.of("Content-Type", List.of("text/xml; x=\"multipart/related\"; boundary=b")));
-
-        assertThat(catchThrowableOfType(() -> interceptor.handleMessage(viaHeader), Fault.class).getStatusCode())
-                .isEqualTo(415);
+    void shouldCheckLabDeadlineWhenReadingEndOfStreamAtByteLimit() throws Exception {
+        var clock = new AtomicLong();
+        var timed = new SoapRequestGuardInInterceptor(4, clock::get);
+        var chunked = new MockHttpServletRequest() {
+            @Override public long getContentLengthLong() { return -1; }
+        };
+        chunked.setServletPath("/ws/LabUploadService");
+        chunked.setContent(new byte[4]);
+        var stream = timed.open(new SoapRequestContext(chunked, response));
+        var buffer = new byte[8];
+        assertThat(stream.read(buffer)).isEqualTo(4);
+        clock.set(SoapRequestGuardInInterceptor.LAB_RECEIVE_TIMEOUT.toNanos());
+        assertThatThrownBy(() -> stream.read(buffer)).isInstanceOfSatisfying(SoapRequestRejection.class,
+                rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
     }
 
-    @Test
-    @DisplayName("should reject declared oversized Content-Length with HTTP 413 without reading body")
-    void shouldRejectOversizedContentLength_withHttp413() {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(128);
-        AtomicBoolean read = new AtomicBoolean();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        Message message = inboundMessage("text/xml", null, trackingStream(read), response);
-        message.put(Message.PROTOCOL_HEADERS, Map.of("Content-Length", List.of("129")));
-
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
-
-        assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(413);
-        assertThat(read.get()).isFalse();
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
-        assertThat(response.getHeader("Connection")).isEqualTo("close");
-    }
-
-    @Test
-    @DisplayName("should abort streamed body exceeding ceiling with HTTP 413 and clear DelegatingInputStream")
-    void shouldAbortOversizedStreamedBody_withHttp413() {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(64);
-        byte[] oversized = new byte[128];
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        Message message = inboundMessage("text/xml", null, new ByteArrayInputStream(oversized), response);
-
-        interceptor.handleMessage(message);
-        InputStream bounded = message.getContent(InputStream.class);
-
-        Fault fault = catchThrowableOfType(bounded::readAllBytes, Fault.class);
-        assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(413);
-        assertThat(fault.getFaultCode()).isEqualTo(Fault.FAULT_CODE_CLIENT);
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
-        assertThat(response.getHeader("Connection")).isEqualTo("close");
-
-        // CXF's WireTapIn wraps faults thrown while reading the stream.
-        message.setContent(Exception.class, new Fault(fault));
-        interceptor.handleFault(message);
-        assertThat(message.getContent(Exception.class)).isSameAs(fault);
-    }
-
-    @Test
-    @DisplayName("should leave other wrapped faults unchanged when the stream stays within the limit")
-    void shouldPreserveUnrelatedFault_whenStreamIsAtLimit() throws IOException {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(64);
-        Message message = inboundMessage("text/xml", null, new ByteArrayInputStream(new byte[64]), null);
-        interceptor.handleMessage(message);
-        assertThat(message.getContent(InputStream.class).readAllBytes()).hasSize(64);
-        Fault wrapped = new Fault(new Fault(new IllegalArgumentException("unrelated")));
-        message.setContent(Exception.class, wrapped);
-
-        interceptor.handleFault(message);
-
-        assertThat(message.getContent(Exception.class)).isSameAs(wrapped);
-    }
-
-    @Test
-    @DisplayName("should wrap DelegatingInputStream target without recursion when both message keys point to it")
-    void shouldWrapDelegatingInputStream_whenSharedAcrossContentKeys() throws Exception {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(32);
-        byte[] payload = "<soap:Envelope/>".getBytes(StandardCharsets.UTF_8);
-        DelegatingInputStream delegating = new DelegatingInputStream(new ByteArrayInputStream(payload));
-        Message message = new MessageImpl();
-        message.put(Message.CONTENT_TYPE, "text/xml");
-        message.setContent(InputStream.class, delegating);
-        message.setContent(DelegatingInputStream.class, delegating);
-
-        interceptor.handleMessage(message);
-
-        assertThat(message.getContent(InputStream.class)).isSameAs(delegating);
-        assertThat(delegating.getInputStream().markSupported()).isFalse();
-        assertThat(delegating.readAllBytes()).isEqualTo(payload);
-    }
-
-    @Test
-    @DisplayName("should ignore outbound requestor messages so outbound MCEDT clients are unaffected")
-    void shouldIgnoreOutboundMessages_forRequestorClientCalls() {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
-        Message outbound = new MessageImpl();
-        outbound.put(Message.REQUESTOR_ROLE, Boolean.TRUE);
-        outbound.put(Message.CONTENT_TYPE, "multipart/related; boundary=mcedt");
-
-        interceptor.handleMessage(outbound);
-    }
-
-    @Test
-    @DisplayName("should release and close cached AttachmentDataSource streams and delete real spill files on fault")
-    void shouldCloseCachedAttachmentStreams_onHandleFault(@TempDir Path tempDir) throws Exception {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
-        InputStream stream = mock(InputStream.class);
-        AttachmentDataSource dataSource = mock(AttachmentDataSource.class);
-        when(dataSource.isCached()).thenReturn(true);
-        when(dataSource.getInputStream()).thenReturn(stream);
-        AttachmentImpl attachment = new AttachmentImpl("cid:part1", new DataHandler(dataSource));
-
-        LazyAttachmentCollection lazy = mock(LazyAttachmentCollection.class);
-        when(lazy.getLoadedAttachments()).thenReturn(List.of(attachment));
-
-        Message message = new MessageImpl();
-        message.setAttachments(lazy);
-
-        interceptor.handleFault(message);
-
-        verify(dataSource).release();
-        verify(stream).close();
-
-        // Exercise a real spilled AttachmentDataSource held via hold(message) and verify immediate deletion.
-        File spillDir = SoapAttachmentSpillDirectory.resolveOrCreate(tempDir);
-        Message realMsg = new MessageImpl();
-        realMsg.put(AttachmentDeserializer.ATTACHMENT_DIRECTORY, spillDir);
-        realMsg.put(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD, "1");
-        AttachmentDataSource realSpill = new AttachmentDataSource(
-                "application/octet-stream",
-                new ByteArrayInputStream("spilled-payload-bytes".getBytes(StandardCharsets.UTF_8)));
-        realSpill.hold(realMsg);
-        try (var before = Files.list(spillDir.toPath())) {
-            assertThat(before.toList()).hasSize(1);
+    @ParameterizedTest
+    @ValueSource(ints = {20, SoapRequestBody.MEMORY_LIMIT, SoapRequestBody.MEMORY_LIMIT + 1,
+            SoapRequestBody.MEMORY_LIMIT + 32770})
+    void shouldReplayTheOriginalBytesAndReleaseTheSpillOnClose(int size, @TempDir Path directory) throws Exception {
+        byte[] data = new byte[size];
+        data[0] = 3;
+        data[size - 1] = 7;
+        try (var body = SoapRequestBody.capture(new ByteArrayInputStream(data), directory)) {
+            try (var first = body.open()) { assertThat(first.readAllBytes()).isEqualTo(data); }
+            try (var second = body.open()) { assertThat(second.readAllBytes()).isEqualTo(data); }
         }
-        realMsg.setAttachments(List.<Attachment>of(new AttachmentImpl("cid:real", new DataHandler(realSpill))));
-
-        interceptor.handleFault(realMsg);
-
-        try (var after = Files.list(spillDir.toPath())) {
-            assertThat(after.toList())
-                    .as("held attachment spill temp file must be deleted immediately on fault")
-                    .isEmpty();
-        }
+        assertThat(directory).isEmptyDirectory();
     }
 
     @Test
-    @DisplayName("should initialize dedicated CXF spill directory, tighten permissions, verify owner, and refuse symlinks")
+    void shouldRemoveIncompleteSpillWhenTheStreamFails(@TempDir Path directory) {
+        var broken = new InputStream() {
+            int remaining = SoapRequestBody.MEMORY_LIMIT + 10;
+            @Override public int read() throws IOException {
+                if (--remaining < 0) throw new IOException("fixture ended");
+                return 1;
+            }
+        };
+        assertThatThrownBy(() -> SoapRequestBody.capture(broken, directory)).isInstanceOf(IOException.class);
+        assertThat(directory).isEmptyDirectory();
+    }
+
+    @Test
+    @DisplayName("should initialize dedicated SOAP spill directory, tighten permissions, verify owner, and refuse symlinks")
     void shouldInitializeSpillDirectoryAndRefuseSymlink_whenResolved(@TempDir Path tempDir) throws Exception {
         File defaultDir = SoapAttachmentSpillDirectory.resolveOrCreate();
         assertThat(defaultDir).isDirectory();
@@ -364,7 +258,7 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, otherAccount))
                 .isInstanceOf(java.io.UncheckedIOException.class)
-                .hasRootCauseMessage("CXF attachment spill directory is not owned by the current service account");
+                .hasRootCauseMessage("SOAP request spill directory is not owned by the current service account");
     }
 
     @ParameterizedTest
@@ -420,62 +314,5 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(dir.getName()).startsWith(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME + "-");
         assertThat(Files.getPosixFilePermissions(dir.toPath()))
                 .isEqualTo(SoapAttachmentSpillDirectory.OWNER_ONLY_DIR_PERMS);
-    }
-
-    @Test
-    @DisplayName("should enforce byte cap on single-byte read, skip, and non-delegating input streams")
-    void shouldEnforceByteCap_onSingleByteReadSkipAndPlainStream() throws Exception {
-        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(4);
-        Message plain = new MessageImpl();
-        plain.put(Message.CONTENT_TYPE, "text/xml");
-        plain.setContent(InputStream.class, new ByteArrayInputStream("abcde".getBytes(StandardCharsets.UTF_8)));
-
-        interceptor.handleMessage(plain);
-        InputStream bounded = plain.getContent(InputStream.class);
-        assertThat(bounded.read()).isEqualTo('a');
-        assertThat(bounded.skip(2)).isEqualTo(2L);
-        assertThat(bounded.read()).isEqualTo('d');
-        Fault fault = catchThrowableOfType(bounded::read, Fault.class);
-        assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(413);
-
-        // Null message and message without attachments must be safe no-ops in handleFault.
-        interceptor.handleFault(null);
-        interceptor.handleFault(new MessageImpl());
-    }
-
-    private static Message inboundMessage(
-            String contentType,
-            String contentEncoding,
-            InputStream body,
-            MockHttpServletResponse response) {
-        Message message = new MessageImpl();
-        message.put(Message.CONTENT_TYPE, contentType);
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/LoginService");
-        request.setContentType(contentType);
-        if (contentEncoding != null) {
-            request.addHeader("Content-Encoding", contentEncoding);
-            message.put(Message.PROTOCOL_HEADERS, Map.of("Content-Encoding", List.of(contentEncoding)));
-        }
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
-        if (response != null) {
-            message.put(AbstractHTTPDestination.HTTP_RESPONSE, response);
-        }
-        if (body != null) {
-            DelegatingInputStream delegating = new DelegatingInputStream(body);
-            message.setContent(InputStream.class, delegating);
-            message.setContent(DelegatingInputStream.class, delegating);
-        }
-        return message;
-    }
-
-    private static InputStream trackingStream(AtomicBoolean readFlag) {
-        return new InputStream() {
-            @Override
-            public int read() {
-                readFlag.set(true);
-                return -1;
-            }
-        };
     }
 }

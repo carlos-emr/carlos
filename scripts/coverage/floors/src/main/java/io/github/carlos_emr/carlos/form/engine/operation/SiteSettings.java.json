@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/SiteSettings.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.0,
+    "instructions": 78.92857142857143,
+    "branches": 85.41666666666667,
+    "missedLines": [
+      80,
+      81,
+      82,
+      83
+    ],
+    "missedBranchLines": [
+      82,
+      83,
+      108,
+      109,
+      125
+    ],
+    "executableLines": 38,
+    "sourceBlob": "437605db3f8741d755c7d68d573b53a9948a3eb8"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

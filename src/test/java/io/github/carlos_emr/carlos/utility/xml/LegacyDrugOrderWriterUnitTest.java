@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.utility.xml;
 
 import java.io.StringWriter;
 import javax.xml.stream.XMLStreamException;
-import org.apache.cxf.staxutils.StaxUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
@@ -12,11 +11,28 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("xml")
 class LegacyDrugOrderWriterUnitTest {
     private static LegacyDrugOrderWriter drug(StringWriter output) throws Exception {
-        var writer = new LegacyDrugOrderWriter(StaxUtils.createXMLStreamWriter(output));
+        var writer = new LegacyDrugOrderWriter(javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output));
         writer.writeStartElement("drug");
         writer.writeEmptyElement("archived");
         writer.writeEmptyElement("customInstructions");
         return writer;
+    }
+
+    @Test
+    void shouldPreserveDefaultNamespaceAndPlainAttributes_whenReplayingAnEscapedScalar() throws Exception {
+        var output = new StringWriter();
+        var writer = new LegacyDrugOrderWriter(javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output));
+        writer.writeStartDocument("UTF-8", "1.0");
+        writer.replay("<value xmlns=\"urn:example\" label=\"x &amp; y\">a &lt; b</value>");
+        writer.writeEndDocument();
+        writer.flush();
+        var parser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
+        parser.setNamespaceAware(true);
+        var value = parser.newDocumentBuilder().parse(new org.xml.sax.InputSource(
+                new java.io.StringReader(output.toString()))).getDocumentElement();
+        assertThat(value.getNamespaceURI()).isEqualTo("urn:example");
+        assertThat(value.getAttribute("label")).isEqualTo("x & y");
+        assertThat(value.getTextContent()).isEqualTo("a < b");
     }
 
     @Test
@@ -51,7 +67,7 @@ class LegacyDrugOrderWriterUnitTest {
     @Test
     void shouldLeaveUnrelatedTreatmentElementsInPlace() throws Exception {
         var output = new StringWriter();
-        var writer = new LegacyDrugOrderWriter(StaxUtils.createXMLStreamWriter(output));
+        var writer = new LegacyDrugOrderWriter(javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output));
         writer.writeStartElement("other");
         writer.writeStartElement("eTreatmentType"); writer.writeCharacters("value"); writer.writeEndElement();
         writer.writeEmptyElement("unit"); writer.writeEndElement(); writer.flush();
@@ -69,14 +85,8 @@ class LegacyDrugOrderWriterUnitTest {
 
     @Test
     void shouldPropagateTheDestinationWriteFailure_whenReplayingDeferredContent() throws Exception {
-        var sink = new org.apache.cxf.staxutils.DelegatingXMLStreamWriter(StaxUtils.createXMLStreamWriter(new StringWriter())) {
-            @Override public void writeCharacters(String text) throws XMLStreamException {
-                throw new XMLStreamException("destination failed");
-            }
-            @Override public void writeCharacters(char[] text, int offset, int length) throws XMLStreamException {
-                throw new XMLStreamException("destination failed");
-            }
-        };
+        var sink = org.mockito.Mockito.mock(javax.xml.stream.XMLStreamWriter.class);
+        org.mockito.Mockito.doThrow(new XMLStreamException("destination failed")).when(sink).writeCharacters("value");
         var writer = new LegacyDrugOrderWriter(sink);
         writer.writeStartElement("drug"); writer.writeEmptyElement("archived"); writer.writeEmptyElement("customInstructions");
         writer.writeStartElement("eTreatmentType"); writer.writeCharacters("value"); writer.writeEndElement();

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "specification": "1.0.0",
+  "id": "episode-note",
+  "edition": "standard",
+  "release": "1.0.0",
+  "title": "FAKE episode note",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-or-later",
+  "formStandard": {"type": "carlos-modular", "version": "1.0.0"},
+  "questionnaire": "assets/questionnaire.json",
+  "requires": {"operations": ["directory.provider@1", "episode.advance@1", "episode.list@1", "prevention.append@1", "prevention.list@1"]},
+  "sha256": {
+    "LICENSE.md": "53f9e24b11a63e11d531e54dd57d81cdacb83c8bbad8f32567c92b7eac0a65cc",
+    "assets/behaviour.json": "4e9d396c60a0386ef82eecbb982c6c1e52a4e853c32ef6182ddb491065cbbcf8",
+    "assets/questionnaire.json": "81b31a20f81c08b8cc92b4bdfe70f06764ff911e0355e329b1dc4c2e320f5da1",
+    "assets/registration.json": "21b0710fbdd6dcf0d767e83fbac5c6a40566126058c93e353658084afdd4766e",
+    "assets/storage.json": "e5bb91303ce5443ae4323331e294e512258a9f75614b5100345dbf93a1607810"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "17518436787ca329c52fbd28f11d29f6faf42551",
+  "comparisonSha256": "5d7b3a4b6f2f81ef0e6291575a895b026e1ef3fdb4fc69a6bd220cd97eba28ed",
+  "baselineCommit": "aa9abbb8f7b026d1e648320c796dffdd0c3bf9a1",
+  "baselineSourceTree": "17518436787ca329c52fbd28f11d29f6faf42551",
+  "baselineReportSha256": "411a79b33a57060c5babe4fbca2377b2f0338c3b94e8db984cd688970ec953d2",
+  "baselineLane": "Focused Rx editor retirement: WriteIsolation, CardCorrection and StrutsBinding (JDK 25, JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2057,
+      "lines": 67.33106465726786,
+      "instructions": 69.98897464167585,
+      "branches": 64.20289855072464,
+      "sourceBlob": "43ab0430f60dd9ec1b452d0c1a6a0cb383f239fd"
+    }
+  }
+}

@@ -27,118 +27,24 @@
 
 package io.github.carlos_emr.carlos.form;
 
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Date;
 import java.util.Properties;
 
-import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+/**
+ * JPA-backed form record for Ontario Mental Health Form 14 ({@code formMentalHealthForm14}),
+ * retaining {@link #getFormCustRecord} for {@code formMentalHealthForm14.jsp}.
+ */
+public class FrmMentalHealthForm14Record extends ClinicalForm {
 
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-
-public class FrmMentalHealthForm14Record extends FrmRecord {
-
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) throws SQLException {
-        Properties props = new Properties();
-        if (existingID <= 0) {
-
-            String demoProvider = "000000";
-            String sql = "SELECT demographic_no, CONCAT(CONCAT(last_name, ', '), first_name) AS clientName, year_of_birth, month_of_birth, date_of_birth, provider_no FROM demographic WHERE demographic_no = ?";
-            try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
-                if (rs.next()) {
-                    Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), Misc.getString(rs, "month_of_birth"),
-                            Misc.getString(rs, "date_of_birth"));
-                    props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                    props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                            "yyyy/MM/dd"));
-                    props.setProperty("formEdited", UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd HH:mm:ss"));
-                    props.setProperty("clientDOB", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                    props.setProperty("clientName", Misc.getString(rs, "clientName"));
-                    props.setProperty("demoProvider", Misc.getString(rs, "provider_no"));
-
-                    demoProvider = Misc.getString(rs, "provider_no");
-                }
-            }
-        } else {
-            String sql = "SELECT * FROM formMentalHealthForm14 WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
-        }
-
-        return props;
+    public FrmMentalHealthForm14Record() {
+        super(ClinicalForms.MENTAL_HEALTH_FORM_14);
     }
 
+    FrmMentalHealthForm14Record(ClinicalFormService service) {
+        super(ClinicalForms.MENTAL_HEALTH_FORM_14, service);
+    }
 
     public Properties getFormCustRecord(Properties props, String provNo) throws SQLException {
-        String demoProvider = props.getProperty("demoProvider", "");
-
-        String sql = null;
-
-        if (!demoProvider.isEmpty()) {
-
-            if (demoProvider.equals(provNo)) {
-                // from provider table
-                sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no "
-                        + "FROM provider WHERE provider_no = ?";
-                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo)) {
-                    if (rs.next()) {
-                        String num = Misc.getString(rs, "ohip_no");
-                        props.setProperty("reqProvName", Misc.getString(rs, "provName"));
-                        props.setProperty("provName", Misc.getString(rs, "provName"));
-                        props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, "00"));
-                    }
-                }
-            } else {
-                // from provider table
-                sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no FROM provider WHERE provider_no = ?";
-
-                String num = "";
-                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo)) {
-                    if (rs.next()) {
-                        num = Misc.getString(rs, "ohip_no");
-                        props.setProperty("reqProvName", Misc.getString(rs, "provName"));
-                        props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, "00"));
-                    }
-                }
-
-                // from provider table
-                sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no FROM provider WHERE provider_no = ?";
-                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demoProvider)) {
-                    if (rs.next()) {
-                        if (num.isEmpty()) {
-                            num = Misc.getString(rs, "ohip_no");
-                            props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, "00"));
-                        }
-                        props.setProperty("provName", Misc.getString(rs, "provName"));
-
-                    }
-                }
-            }
-        }
-
-
-        return props;
+        return service().populateMentalHealthStatutoryProviders(props, provNo);
     }
-
-    public int saveFormRecord(Properties props) throws SQLException {
-        String demographic_no = props.getProperty("demographic_no");
-        String sql = "SELECT * FROM formMentalHealthForm14 WHERE demographic_no=? AND ID=0";
-        return ((new FrmRecordHelp()).saveFormRecord(props, sql, demographic_no));
-    }
-
-    public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
-        String sql = "SELECT * FROM formMentalHealthForm14 WHERE demographic_no = ? AND ID = 0";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo));
-    }
-
-    public String findActionValue(String submit) throws SQLException {
-        return ((new FrmRecordHelp()).findActionValue(submit));
-    }
-
-    public String createActionURL(String where, String action, String demoId, String formId) throws SQLException {
-        return ((new FrmRecordHelp()).createActionURL(where, action, demoId, formId));
-    }
-
-
 }

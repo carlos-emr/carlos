@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.allergy.dto.AllergyListItemDTO;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 
 import jakarta.persistence.Query;
 import java.util.Date;
@@ -77,24 +78,26 @@ public class AllergyDaoImpl extends AbstractDaoImpl<Allergy> implements AllergyD
     @Override
     public List<Allergy> findAllergies(Integer demographic_no) {
         String sql = "select x from " + modelClass.getSimpleName()
-                + " x where x.demographicNo=?1 order by x.archived,x.severityOfReaction desc";
+                + " x where x.demographicNo=?1 order by x.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographic_no);
 
         @SuppressWarnings("unchecked")
         List<Allergy> allergies = query.getResultList();
+        allergies.sort(AllergyAlerts.DISPLAY_ORDER);
         return allergies;
     }
 
     @Override
     public List<Allergy> findActiveAllergies(Integer demographic_no) {
         String sql = "select x from " + modelClass.getSimpleName()
-                + " x where x.demographicNo=?1 and x.archived = false order by x.severityOfReaction";
+                + " x where x.demographicNo=?1 and x.archived = false order by x.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographic_no);
 
         @SuppressWarnings("unchecked")
         List<Allergy> allergies = query.getResultList();
+        allergies.sort(AllergyAlerts.DISPLAY_ORDER);
         return allergies;
     }
 

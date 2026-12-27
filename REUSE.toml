@@ -5,8 +5,8 @@ version = 1
 # Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
 # This file records them so that .github/, which only the repository owner edits, does not have to
 # change, and JSON/checksum/lock files stay valid. src/, docs/, scripts/ and database/mysql/ have
-# their own REUSE.toml. Not listed: .github/agents/, which reuses text from guides written in
-# 2025, before CARLOS. Other files that are not listed here have not been reviewed.
+# their own REUSE.toml. Guides under .github/agents/ reuse text from 2025, before CARLOS.
+# Only the database guide has been reviewed here.
 [[annotations]]
 path = [
   ".claude/hooks/test-sql-safety-fixtures.json",
@@ -35,13 +35,17 @@ path = [
   ".github/workflows/opencode-report.yml",
   ".github/workflows/opencode-validation.yml",
   ".github/workflows/opencode.yml",
+  ".github/workflows/package-smoke.yml",
   ".github/workflows/pmd.yml",
   ".github/workflows/pr-quality-diagnostics.yml",
   ".github/workflows/pr-type-labels.yml",
   ".github/workflows/publish-release.yml",
   ".github/workflows/script-regressions.yml",
+  ".github/workflows/secret-scan.yml",
   ".github/workflows/semgrep.yml",
   ".github/workflows/spotbugs.yml",
+  ".gitleaks.toml",
+  ".gitleaksignore",
   ".mvn/checksums/checksums.sha512",
   "codeql/customizations/codeql-pack.lock.yml",
 ]
@@ -63,7 +67,6 @@ path = [
   ".github/workflows/cleanroom-pr-verify.yml",
   ".github/workflows/deb-packages.yml",
   ".github/workflows/debian-python-tests.yml",
-  ".github/workflows/package-smoke.yml",
   ".github/workflows/release-verification.yml",
   ".github/workflows/waf-policy.yml",
 ]
@@ -126,6 +129,15 @@ path = ["debian/chromium.pin", "debian/fetch-chromium.sh"]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+[[annotations]]
+path = ".devcontainer/development/config/shared/volumes/carlos.properties"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2024 OpenOSP",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # The build file descends from OSCAR's Maven conversion (69c9d5578d6).
 # This entry covers the file itself. The licenses element describes the project.
 [[annotations]]
@@ -161,9 +173,11 @@ path = [
   ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/performance.yml",
   ".github/ISSUE_TEMPLATE/regression.yml",
+  ".github/agents/carlos-database.agent.md",
   ".github/copilot-instructions.md",
   ".github/workflows/dependency-submission.yml",
   ".github/workflows/maven-project.yml",
+  "GEMINI.md",
   "package-lock.json",
   "package.json",
 ]
