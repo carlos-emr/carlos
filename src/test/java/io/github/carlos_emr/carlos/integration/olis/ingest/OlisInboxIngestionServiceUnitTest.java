@@ -35,6 +35,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -1390,6 +1391,26 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(storedMessages).isEmpty();
         assertThat(storedPatientRoutings).isEmpty();
         assertThat(storedProviderRoutings).isEmpty();
+    }
+
+    @Test
+    void shouldNotLookUpUnrelatedOrders_whenLegacyRowsHaveBlankAccessionAndFiller() {
+        var unknown = new OlisHl7v251ResponseParser().parseSingleReport(
+                namedReport("", "").rawHl7Message().replace("^^^ON^JHN", "^^^^JHN"));
+        var byAccession = new Hl7TextInfo();
+        byAccession.setLabNumber(100);
+        byAccession.setAccessionNumber("ACC");
+        byAccession.setFillerOrderNum(null);
+        var byFiller = new Hl7TextInfo();
+        byFiller.setLabNumber(101);
+        byFiller.setAccessionNumber(" ");
+        byFiller.setFillerOrderNum("FILL");
+        var index = mock(Hl7TextInfoDao.class);
+
+        OlisOrderEvidence.checkIssuers(index, unknown, "ACC", "FILL", List.of(byAccession, byFiller),
+                Map.of(100, unknown, 101, unknown), rows -> { throw new AssertionError("Unexpected indirect lookup"); });
+
+        verifyNoInteractions(index);
     }
 
     @ParameterizedTest
