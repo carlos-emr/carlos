@@ -90,6 +90,54 @@ class DomXmlUnitTest {
                 .isInstanceOf(TransformerException.class);
     }
 
+    @Test
+    void shouldCombineStrayLowSurrogates_whenSameValueContainsSupplementaryText() throws Exception {
+        var doc = parse("<r/>", false);
+        var root = doc.getDocumentElement();
+        root.setTextContent("😀\udc00a");
+        root.setAttribute("v", "\udc00a&😀");
+        // The legacy result for DC00 followed by 'a' is U+102461.
+        String combined = Character.toString(0x102461);
+        String body = "<r v=\"" + combined + "&amp;😀\">😀" + combined + "</r>";
+        for (boolean indent : new boolean[]{false, true}) {
+            String expected = XML + (indent ? "\n" + body + "\n" : body);
+            assertThat(DomXml.serialize(doc, indent)).isEqualTo(expected);
+            assertThat(DomXml.utf8(doc, indent)).isEqualTo(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void shouldKeepSurrogateHandlingLocal_toEachDomValue() throws Exception {
+        var doc = parse("<r/>", false);
+        var root = doc.getDocumentElement();
+        root.appendChild(doc.createTextNode("😀"));
+        root.appendChild(doc.createTextNode("\udc00a"));
+        assertThat(DomXml.serialize(doc, false)).isEqualTo(XML + "<r>😀\udc00a</r>");
+        assertThatThrownBy(() -> DomXml.utf8(doc, false)).isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldPreserveLegacyPairing_whenCompactTextNeedsEscapingOrAttributeStartsWithLowSurrogate() throws Exception {
+        var doc = parse("<r/>", false);
+        var root = doc.getDocumentElement();
+        root.setAttribute("v", "\udc00\ud800");
+        root.setTextContent("\ud800a&");
+        String expected = XML + "<r v=\"" + Character.toString(0x10fc00) + "\">②&amp;</r>";
+        assertThat(DomXml.serialize(doc, false)).isEqualTo(expected);
+        assertThat(DomXml.utf8(doc, false)).isEqualTo(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> DomXml.serialize(doc, true)).isInstanceOf(TransformerException.class);
+    }
+
+    @Test
+    void shouldRejectIncompleteOrOutOfRangePairs_whenCombiningSurrogates() throws Exception {
+        var doc = parse("<r/>", false);
+        for (String value : new String[]{"😀\udc00", "😀\udfffa", "\ud800\ud800"}) {
+            doc.getDocumentElement().setTextContent(value);
+            assertThatThrownBy(() -> DomXml.serialize(doc, false)).isInstanceOf(TransformerException.class);
+            assertThatThrownBy(() -> DomXml.utf8(doc, false)).isInstanceOf(TransformerException.class);
+        }
+    }
+
     static String[][] malformedText() {
         return new String[][]{
             {"<tag>&", "&lt;tag&gt;&amp;"}, {"&", "&amp;"}, {">", "&gt;"}, {"\r", "&#xD;"},

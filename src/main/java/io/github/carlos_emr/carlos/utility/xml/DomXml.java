@@ -44,8 +44,8 @@ public final class DomXml {
      * representation used in form fields and database columns.
      *
      * <p>Refuses {@code null}, non-document/element sources, HTML root elements, DTDs,
-     * entity references, unprefixed namespaced attributes, incomplete surrogates, and
-     * out-of-range surrogate combinations.
+     * entity references and unprefixed namespaced attributes. Malformed UTF-16 follows
+     * the legacy rules in docs/dom-serialization.md and may survive in a Java string.
      *
      * @param source Node the XML {@code Document} or {@code Element} to serialize
      * @param indent boolean {@code true} to apply three-space indentation and attribute wrapping
@@ -61,8 +61,7 @@ public final class DomXml {
 
     /**
      * Serializes a DOM {@code Document} or {@code Element} to UTF-8 bytes for files and
-     * wire messages, rejecting any unpaired surrogate or unencodable UTF-16 sequence before
-     * returning.
+     * wire messages. Rejects any unpaired surrogate remaining after legacy conversion.
      *
      * @param source Node the XML {@code Document} or {@code Element} to serialize
      * @param indent boolean {@code true} to apply three-space indentation and attribute wrapping
@@ -228,7 +227,81 @@ public final class DomXml {
             return true;
         }
 
-        private void escape(String value, boolean attribute, boolean indent) throws TransformerException {
+        // Saxon 11.6 chose how to handle malformed UTF-16 per DOM value. Even a
+        // supplementary character later in the same value can change the result.
+        private static String legacySurrogates(String value, boolean attribute, boolean indent)
+                throws TransformerException {
+            int highCount = 0;
+            boolean malformed = false;
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (Character.isHighSurrogate(c)) {
+                    highCount++;
+                    if (i + 1 < value.length() && Character.isLowSurrogate(value.charAt(i + 1))) {
+                        i++;
+                    } else if (indent) {
+                        throw new TransformerException("Unmatched surrogate in indented text");
+                    } else {
+                        malformed = true;
+                    }
+                } else if (Character.isLowSurrogate(c)) {
+                    malformed = true;
+                }
+            }
+            if (!malformed || highCount == 0 || !shouldCombineSurrogates(value, highCount, attribute)) {
+                return value;
+            }
+
+            StringBuilder converted = new StringBuilder(value.length());
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (Character.isSurrogate(c)) {
+                    int codePoint = Character.toCodePoint(c, value.charAt(++i));
+                    if (!Character.isValidCodePoint(codePoint)) {
+                        throw new TransformerException("Invalid surrogate pair in XML");
+                    }
+                    converted.appendCodePoint(codePoint);
+                } else {
+                    converted.append(c);
+                }
+            }
+            return converted.toString();
+        }
+
+        // With a high surrogate present, each surrogate starts a two-unit
+        // group, even a stray low. Check all groups before combining them.
+        private static boolean shouldCombineSurrogates(String value, int highCount, boolean attribute)
+                throws TransformerException {
+            int groups = 0;
+            boolean requiresEscaping = false;
+            boolean escapeAfterHigh = false;
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (Character.isSurrogate(c)) {
+                    if (++i == value.length()) {
+                        throw new TransformerException("Incomplete surrogate in XML");
+                    }
+                    groups++;
+                    escapeAfterHigh |= Character.isHighSurrogate(c) && needsTextEscape(value.charAt(i));
+                } else {
+                    requiresEscaping |= needsTextEscape(c);
+                }
+            }
+            if (groups < highCount) {
+                throw new TransformerException("Incomplete surrogate in XML");
+            }
+            // Plain compact text retains the original units. Preserve the approved
+            // escaping after an unmatched high even when other text needs escaping.
+            return attribute || groups > highCount || (requiresEscaping && !escapeAfterHigh);
+        }
+
+        private static boolean needsTextEscape(char c) {
+            return c == '&' || c == '<' || c == '>' || c == 0x2028
+                    || (Character.isISOControl(c) && c != '\t' && c != '\n');
+        }
+
+        private void escape(String input, boolean attribute, boolean indent) throws TransformerException {
+            String value = legacySurrogates(input, attribute, indent);
             // The previous serializer treated NUL as a paired escape-state marker within
             // one DOM value. Preserve even this non-XML input for existing records (#7429).
             boolean literal = false;
@@ -253,28 +326,6 @@ public final class DomXml {
                     default -> {
                         if (c < 32 || (c >= 127 && c <= 159) || c == 0x2028) {
                             out.append("&#x").append(Integer.toHexString(c)).append(';');
-                        } else if (Character.isHighSurrogate(c)) {
-                            if (++i == value.length() || Character.isHighSurrogate(value.charAt(i))) {
-                                throw new TransformerException("Incomplete surrogate in XML");
-                            }
-                            char next = value.charAt(i);
-                            // A legacy attribute combines the next unit even for a malformed pair.
-                            // Compact text keeps an unpaired high surrogate without bypassing escaping for next.
-                            if (indent && !Character.isLowSurrogate(next)) {
-                                throw new TransformerException("Unmatched surrogate in indented text");
-                            }
-                            if (attribute) {
-                                int codePoint = Character.toCodePoint(c, next);
-                                if (!Character.isValidCodePoint(codePoint)) {
-                                    throw new TransformerException("Invalid surrogate pair in XML attribute");
-                                }
-                                out.appendCodePoint(codePoint);
-                            } else if (Character.isLowSurrogate(next)) {
-                                out.append(c).append(next);
-                            } else {
-                                out.append(c);
-                                i--;
-                            }
                         } else {
                             out.append(c);
                         }

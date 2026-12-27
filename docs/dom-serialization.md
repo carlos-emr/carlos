@@ -40,12 +40,19 @@ boundary, including how to handle existing database values.
 - A NUL is absent from output. It also toggles literal output for the remainder
   of that text node or attribute until another NUL. That can leave even markup
   characters unescaped. Do not treat this format as a sanitizer.
-- A lone low surrogate can survive in a Java string. In compact text an unpaired
-  high surrogate is retained without bypassing XML escaping for the following
-  character; in an attribute it combines when the resulting code point is valid
-  and fails with `TransformerException` otherwise. An incomplete high surrogate
-  at the end fails. Encoding to UTF-8 refuses any unpaired surrogate left in the
-  result.
+- Surrogate handling is local to each text node, CDATA section or attribute.
+  With no high surrogate, a stray low surrogate survives in a Java string.
+  With a high surrogate anywhere in the value, the legacy serializer groups
+  each surrogate with the next UTF-16 unit, even when a group starts with a
+  stray low surrogate. For example, `😀\uDC00a` becomes U+1F600 followed by
+  U+102461 in both string and UTF-8 output. A high surrogate in a neighboring
+  node does not trigger this conversion.
+- Attributes use the combined code points. Compact text can retain its original
+  units when the group count equals the high-surrogate count and no character
+  outside a group needs escaping. The approved escaping exception below also
+  applies. Indented text rejects unmatched high surrogates. Incomplete groups,
+  too few groups and out-of-range conversions fail with `TransformerException`.
+  UTF-8 encoding rejects any unpaired surrogate left in the result.
 
 ### Approved exception for malformed text
 
@@ -65,6 +72,14 @@ to the next character. For example, an ampersand there becomes `&amp;`.
 The string still contains invalid UTF-16. In these cases both implementations
 reject UTF-8 output and indented text. Attribute handling is unchanged.
 Well-formed input cannot contain an unpaired surrogate.
+
+### Additional malformed sequences
+
+Normal escaping also applies when malformed surrogate groups put a markup
+character after a low surrogate. For example, with `\uD800😀&` in a single
+text node, Saxon returns a literal ampersand in the compact Java string.
+CARLOS writes `&amp;`. Both reject UTF-8 output. This case extends beyond
+the single high surrogate examples above.
 
 ## Reproducing the comparison
 

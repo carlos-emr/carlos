@@ -104,6 +104,21 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
+    void shouldWriteCompleteArchive_whenSupplementaryTextContainsStrayLowSurrogate() throws Exception {
+        Document doc = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
+        Element column = doc.createElement("Column");
+        doc.appendChild(column);
+        column.setTextContent("😀\udc00a");
+        Path file = Files.createFile(archive.resolve("form.xml"));
+
+        JDBCUtil.saveAsXML(doc, file.toString());
+
+        String expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Column>😀"
+                + Character.toString(0x102461) + "</Column>";
+        assertThat(Files.readAllBytes(file)).isEqualTo(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
     void shouldDeleteArchive_onUnpairedOrInvalidSurrogate() throws Exception {
         for (String value : List.of("a\ud800b", "a\udc00b")) {
             Document doc = document(22);

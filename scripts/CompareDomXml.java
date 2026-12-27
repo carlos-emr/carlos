@@ -107,7 +107,8 @@ public class CompareDomXml {
 
     private void run(long seed, int count) throws Exception {
         Random random = new Random(seed);
-        String[] malformed = {"a\ud800b", "a\udc00b", "\ud800", "\udc00", "a\ud800", "\ud800\ud800", "\udbff\uffff"};
+        String[] malformed = {"a\ud800b", "a\udc00b", "\ud800", "\udc00", "a\ud800", "\ud800\ud800", "\udbff\uffff",
+                "😀\udc00a", "\udc00a&😀", "\udc00\ud800", "😀\udc00", "😀\udfffa", "\ud800a&"};
         for (int i = 0; i < count; i++) {
             boolean parsed = i % 3 == 0;
             DocumentBuilder builder = random.nextBoolean() ? aware : plain;
