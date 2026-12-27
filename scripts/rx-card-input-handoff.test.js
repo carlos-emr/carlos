@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const searchDrug = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
 const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
@@ -130,7 +131,13 @@ function cardFields() {
     document: { getElementById: id => elements[id], querySelectorAll: () => [] },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
-  vm.runInNewContext(slice(searchDrug, 'function isStaleRxCalculationConflict(', 'function requestRxCalculation('), context);
+  const sigCard = RxSigCard.create(context);
+  Object.assign(context, {
+    isStaleRxCalculationConflict: RxSigCard.isStaleRxCalculationConflict,
+    markRxDoseInput: sigCard.markRxDoseInput,
+    markRxQuantityInput: sigCard.markRxQuantityInput,
+    markRxTextInput: sigCard.markRxTextInput,
+  });
   vm.runInNewContext(source, context);
   const element = (id, props) => (elements[id] = {
     id, className: '', ownerDocument: context.document, dataset: {}, attributes: {},
@@ -683,4 +690,30 @@ test('programmatic instruction insertion and autocomplete refresh the dose notat
   context.addInstruction('Take 0.5 tablet daily', '9');
   assert.equal(elements.rxDoseNotation_9.textContent, '');
   assert.match(prescribe, /RxInputValidation\.showDoseNotation\(this,\s*'rxDoseNotation_'\s*\+\s*this\.id\.split\("_"\)\[1\]\)/);
+});
+
+test('calculateRxData skips updateQty and clears drug price when parseIntr leaves quantity blank', () => {
+  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
+  const updated = [];
+  const cleared = [];
+  const elements = {
+    instructions_88: { id: 'instructions_88', value: 'Use as discussed' },
+    quantity_88: { id: 'quantity_88', value: '' },
+  };
+  const context = {
+    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {},
+    parseIntr() { return true; },
+    updateQty(el) { updated.push(el.id); },
+    clearDrugPrice(id) { cleared.push(id); },
+    document: { getElementById: id => elements[id] },
+    CarlosAjax: { updater() {} },
+  };
+  vm.runInNewContext(source, context);
+  context.calculateRxData('88', null, false);
+  assert.deepEqual(updated, [], 'blank quantity after parseIntr must not send a second updateQty');
+  assert.deepEqual(cleared, ['cost_88']);
+
+  elements.quantity_88.value = '20';
+  context.calculateRxData('88', null, false);
+  assert.deepEqual(updated, ['quantity_88']);
 });

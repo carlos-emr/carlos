@@ -22,12 +22,13 @@ function slice(startMarker, endMarker) {
 
 const saveChecks = slice('function updateSaveAllDrugsPrintCheckContinue(', 'const CONFIRMATION_MESSAGE');
 
-function run(call, staged) {
+function run(call, staged, valid = true) {
     const calls = [];
     const context = {
         jsMsg: { pleaseAddDrugFirst: 'add a drug first' },
         alert: (message) => calls.push(['alert', message]),
         countStagedMedications: () => staged,
+        validateCardProperties: () => { calls.push(['validate']); return valid; },
         afterRxChecks: (resume, confirmSelection) => confirmSelection(resume),
         showUnstagedReRxConfirmation: (onConfirm) => calls.push(['confirm', onConfirm.name]),
         updateSaveAllDrugsPrintContinue: function updateSaveAllDrugsPrintContinue() { calls.push(['save+print']); },
@@ -39,17 +40,22 @@ function run(call, staged) {
 
 test('Save And Print asks about unstaged ReRx selections before saving', () => {
     assert.deepEqual(run('updateSaveAllDrugsPrintCheckContinue();', 2),
-        [['confirm', 'updateSaveAllDrugsPrintContinue']]);
+        [['validate'], ['confirm', 'updateSaveAllDrugsPrintContinue']]);
 });
 
 test('Save Only asks about unstaged ReRx selections before saving', () => {
     assert.deepEqual(run('updateSaveAllDrugsCheckContinue();', 1),
-        [['confirm', 'updateSaveAllDrugsContinue']]);
+        [['validate'], ['confirm', 'updateSaveAllDrugsContinue']]);
 });
 
 test('an empty stash is refused before any confirmation or save', () => {
     assert.deepEqual(run('updateSaveAllDrugsPrintCheckContinue();', 0), [['alert', 'add a drug first']]);
     assert.deepEqual(run('updateSaveAllDrugsCheckContinue();', 0), [['alert', 'add a drug first']]);
+});
+
+test('invalid card properties abort Save And Print and Save Only before unstaged ReRx confirmation', () => {
+    assert.deepEqual(run('updateSaveAllDrugsPrintCheckContinue();', 2, false), [['validate']]);
+    assert.deepEqual(run('updateSaveAllDrugsCheckContinue();', 1, false), [['validate']]);
 });
 
 // rx_strict_med_term: every staged card must say whether the drug is taken long term.
