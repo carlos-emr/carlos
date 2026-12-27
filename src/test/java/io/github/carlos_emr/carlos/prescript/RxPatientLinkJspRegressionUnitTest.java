@@ -170,8 +170,16 @@ class RxPatientLinkJspRegressionUnitTest {
         String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml"),
                 StandardCharsets.UTF_8);
         // The shared "Patient" session attribute is gone (#3875); the action exposes the patient.
-        assertThat(struts).doesNotContain("#session.Patient")
-                .contains("/rx/showAllergy?demographicNo=${demographicNo}");
+        assertThat(struts).doesNotContain("#session.Patient");
+        for (String action : new String[]{"rx/addAllergy", "rx/addAllergy2"}) {
+            int start = struts.indexOf("<action name=\"" + action + "\"");
+            assertThat(struts.substring(start, struts.indexOf("</action>", start))).as(action)
+                    .contains("<param name=\"location\">/rx/showAllergy</param>",
+                            "<param name=\"demographicNo\">${demographicNo}</param>",
+                            "<param name=\"identifiersUnresolved\">${identifiersUnresolved}</param>",
+                            "<param name=\"chartContext\">${chartContext}</param>",
+                            "<param name=\"suppressEmptyParameters\">true</param>");
+        }
     }
 
     @Test
@@ -326,7 +334,7 @@ class RxPatientLinkJspRegressionUnitTest {
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             String jsp = read(name);
             assertThat(jsp).as(name).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-            assertThat(jsp).contains("<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
+            assertThat(jsp).contains("CarlosRxAllergyWrite.summary(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
             String[] favoriteText = name.equals("rx/SideLinksEditFavorites2.jsp")
                     ? new String[] {"favorite.name() != null && favorite.name().length() > 13 ? favorite.name().substring(0, 10) + \"...\" : favorite.name()"}
                     : new String[] {"favorites[j].getFavoriteName()", "favorites[j].getFavoriteName().substring(0, 10) + \"...\""};
@@ -371,7 +379,8 @@ class RxPatientLinkJspRegressionUnitTest {
         for (String jsp : new String[] {"rx/SideLinksEditFavorites2.jsp", "rx/SideLinksNoEditFavorites.jsp",
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             assertThat(read(jsp)).as(jsp)
-                    .contains("/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true");
+                    .contains("/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true")
+                    .contains("RxPatientContext.withPatient(target)");
         }
         assertThat(read("rx/SearchDrug3.jsp"))
                 .contains("window.location.href = RxPatientContext.withPatient(ctx + \"/rx/choosePatient\");")

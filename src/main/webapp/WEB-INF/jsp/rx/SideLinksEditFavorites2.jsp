@@ -69,7 +69,7 @@
     }
 
     Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.summary(
                     LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
                     RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
@@ -92,8 +92,7 @@
 
         <p class="PropSheetLevel1CurrentItem<%=alle%>">
             <fmt:message key="oscarRx.sideLinks.msgAllergies"/>
-            <a href="javascript:void(0);" name="cmdAllergies"
-               onclick="javascript:window.location.href='<%= request.getContextPath() %>/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(bean2.getDemographicNo()) %>' context="javaScriptAttribute"/>';"
+            <a name="cmdAllergies" href="${pageContext.request.contextPath}/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(bean2.getDemographicNo()) %>' context="uriComponent"/>"
                style="width: 200px">+</a>
         </p>
         <%@ include file="activeAllergies.jspf" %>
@@ -192,6 +191,7 @@
     // Pulled from function in SearchDrug3.jsp - function needs to be defined here
     // for ShowAllergies2.jsp for favorite staging in allergies page
     function useFav2(favoriteId) {
-        location.href = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
+        const target = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
+        location.href = window.RxPatientContext ? RxPatientContext.withPatient(target) : target;
     }
 </script>

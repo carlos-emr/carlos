@@ -56,7 +56,7 @@
     }
 
     Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forReview(
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.summary(
                     LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
                     RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
@@ -98,7 +98,8 @@
 <script type="text/javascript">
 
     function goSD3(favoriteId) {
-        location.href = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
+        const target = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
+        location.href = window.RxPatientContext ? RxPatientContext.withPatient(target) : target;
     }
 
 </script>
