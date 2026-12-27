@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/RootEntryRedirectFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 25,
+    "executableLines": 28,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f068d4d21d99b73778ab36a8e72e7b0d61428421"
+    "sourceBlob": "518b01e05f1edb49438b2a750e33d586eadf11da"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

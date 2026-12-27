@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdBackchannelLogout2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 33,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "28b6375c78387ae566e74f4fadac66630d498bbf"
+    "executableLines": 67,
+    "lines": 97.01492537313433,
+    "instructions": 95.88477366255144,
+    "branches": 97.29729729729729,
+    "sourceBlob": "e8989d81c8971df8872e7a7dbc3cc7a88739220d"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

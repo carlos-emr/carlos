@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderTokenService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 123,
-    "lines": 92.68,
-    "instructions": 93.32,
-    "branches": 69.23,
-    "sourceBlob": "9e3400795fc027d19ee94e28ba38b69201e6ce5d"
+    "executableLines": 128,
+    "lines": 92.96875,
+    "instructions": 93.5632183908046,
+    "branches": 71.42857142857143,
+    "sourceBlob": "280f2e795b0fb78dc59c24597429b01348097e74"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

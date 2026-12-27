@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdDirectLoginService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 549,
-    "lines": 86.33879781420765,
-    "instructions": 85.65143824027072,
-    "branches": 72.0125786163522,
-    "sourceBlob": "193ba16ae7ed8eba6cf8f81d62ac55479a584b6a"
+    "executableLines": 573,
+    "lines": 86.56195462478185,
+    "instructions": 86.04044357469014,
+    "branches": 72.09302325581395,
+    "sourceBlob": "2be50954ea7484c2dab6d482cf53168ddf9db1a0"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

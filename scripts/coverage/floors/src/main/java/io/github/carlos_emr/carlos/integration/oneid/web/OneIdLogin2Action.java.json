@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdLogin2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 27,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "5bb2a0169ca6688cac95313480681b07d369df89"
+    "executableLines": 93,
+    "lines": 83.87096774193549,
+    "instructions": 85.75268817204301,
+    "branches": 71.7948717948718,
+    "sourceBlob": "139a21dc62ba7ea4f0550e9a676fe4a70e0a1ce3"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

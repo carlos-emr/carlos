@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/CpsoSearch2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 67,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "42c5ac16e3fd3e725295901fa8bdf16d323c4f85"
+    "executableLines": 73,
+    "lines": 93.15068493150685,
+    "instructions": 95.33333333333333,
+    "branches": 72.22222222222223,
+    "sourceBlob": "6a568b3b59f43d7a4d55a08467178ffc676dfd46"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

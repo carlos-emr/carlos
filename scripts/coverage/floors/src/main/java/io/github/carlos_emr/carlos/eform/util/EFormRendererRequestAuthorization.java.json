@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRendererRequestAuthorization.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 152,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "70c31822323eef85a073535181990cb77811f226"
+    "sourceBlob": "d0a4a7eb0c099b1b18a5c8999440dc67fef0522d"
   },
-  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }
