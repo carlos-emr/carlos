@@ -395,8 +395,9 @@ class EdtClientBuilderTransportUnitTest {
         peer.assertHealthy();
     }
 
-    @Test
-    void shouldPresentJvmClientCertificate_withoutReplacingThePortSocketFactory() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPresentJvmClientCertificate_withoutReplacingThePortSocketFactory(boolean useHomeStore) throws Exception {
         peer.close();
         peer = new EbsHttpsTestFixture(keys, true);
         var defaults = HttpsURLConnection.getDefaultSSLSocketFactory();
@@ -406,6 +407,10 @@ class EdtClientBuilderTransportUnitTest {
                 System.setProperty(store + "Type", "PKCS12");
                 System.setProperty(store + "Password", EbsHttpsTestFixture.PASSWORD);
             }
+            if (useHomeStore) {
+                Files.copy(keyDirectory.resolve("client.p12"), temporaryDirectory.resolve(".keystore"));
+                System.clearProperty("javax.net.ssl.keyStore");
+            }
             var client = builder(peer.address(), false).build(HCValidation.class);
             try (var ignored = (Closeable) client) {
                 assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
@@ -413,6 +418,25 @@ class EdtClientBuilderTransportUnitTest {
             assertThat(peer.requests).hasSize(1);
             peer.assertHealthy();
             assertThat(HttpsURLConnection.getDefaultSSLSocketFactory()).isSameAs(defaults);
+        }
+    }
+
+    @Test
+    void shouldKeepOptionalIdentityOptional_whenDefaultStoreIsUnusable() throws Exception {
+        var builder = builder(peer.address(), false);
+        try (var restore = isolateTlsProperties()) {
+            Files.writeString(temporaryDirectory.resolve(".keystore"), "unrelated file");
+            try (var ignored = (Closeable) builder.build(HCValidation.class)) {
+                assertThat(peer.requests).isEmpty();
+            }
+            System.clearProperty("user.home");
+            try (var ignored = (Closeable) builder.build(HCValidation.class)) {
+                assertThat(peer.requests).isEmpty();
+            }
+            System.setProperty("javax.net.ssl.keyStore", "");
+            try (var ignored = (Closeable) builder.build(HCValidation.class)) {
+                assertThat(peer.requests).isEmpty();
+            }
         }
     }
 
@@ -437,9 +461,9 @@ class EdtClientBuilderTransportUnitTest {
         }
     }
 
-    private static Closer isolateTlsProperties() {
+    private Closer isolateTlsProperties() {
         var restore = Closer.create();
-        for (String key : List.of("javax.net.ssl.keyStore", "javax.net.ssl.keyStoreType",
+        for (String key : List.of("user.home", "javax.net.ssl.keyStore", "javax.net.ssl.keyStoreType",
                 "javax.net.ssl.keyStorePassword", "javax.net.ssl.keyPassword",
                 "javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType", "javax.net.ssl.trustStorePassword")) {
             String previous = System.clearProperty(key);
@@ -448,6 +472,7 @@ class EdtClientBuilderTransportUnitTest {
                 else System.setProperty(key, previous);
             });
         }
+        System.setProperty("user.home", temporaryDirectory.toString());
         return restore;
     }
 

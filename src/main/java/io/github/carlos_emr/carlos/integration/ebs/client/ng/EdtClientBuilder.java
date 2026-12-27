@@ -100,11 +100,22 @@ public class EdtClientBuilder {
     /** A fresh TLS context needs the deployment's client identity separately from SOAP signing keys. */
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "Administrator-provisioned JVM key store")
     private static KeyManager[] clientKeyManagers() {
-        String location = System.getProperty("javax.net.ssl.keyStore", "");
-        if (location.isBlank()) return null;
-        String password = System.getProperty("javax.net.ssl.keyStorePassword", "");
-        char[] storePassword = password.toCharArray();
-        char[] keyPassword = System.getProperty("javax.net.ssl.keyPassword", password).toCharArray();
+        String location = System.getProperty("javax.net.ssl.keyStore");
+        boolean optional = location == null;
+        if (optional) {
+            // CXF also searched the runtime account's default keystore when no path was set.
+            String home = System.getProperty("user.home", "");
+            if (home.isBlank()) return null;
+            File fallback = new File(home, ".keystore");
+            if (!fallback.isFile()) return null;
+            location = fallback.getPath();
+        } else if (location.isBlank()) {
+            return null;
+        }
+        String password = System.getProperty("javax.net.ssl.keyStorePassword");
+        String privateKeyPassword = System.getProperty("javax.net.ssl.keyPassword", password);
+        char[] storePassword = password == null ? null : password.toCharArray();
+        char[] keyPassword = privateKeyPassword == null ? null : privateKeyPassword.toCharArray();
         try (var input = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(location)))) {
             var keys = KeyStore.getInstance(System.getProperty("javax.net.ssl.keyStoreType", "JKS"));
             keys.load(input, storePassword);
@@ -112,11 +123,12 @@ public class EdtClientBuilder {
             factory.init(keys, keyPassword);
             return factory.getKeyManagers();
         } catch (GeneralSecurityException | IOException failure) {
+            if (optional) return null;
             // Keep provider diagnostics and the deployment path out of service errors.
             throw new WebServiceException("Unable to initialize EBS client identity");
         } finally {
-            Arrays.fill(storePassword, '\0');
-            Arrays.fill(keyPassword, '\0');
+            if (storePassword != null) Arrays.fill(storePassword, '\0');
+            if (keyPassword != null) Arrays.fill(keyPassword, '\0');
         }
     }
 
