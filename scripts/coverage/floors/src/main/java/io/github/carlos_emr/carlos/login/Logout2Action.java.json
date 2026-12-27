@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 91,
+    "executableLines": 87,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0577495f7c3e4782d20f5e1171d0ef2ac2bf5f57"
+    "sourceBlob": "5eaabbedcc5334675dc2f36c36d1c43ff3c1c2b8"
   },
-  "evidenceSha256": "f92756d700cb344b4399b254d155cabbce50b4664bee744e70cc9261e3be1f37"
+  "evidenceSha256": "4e8d354cfa9fedb8072b6b422f543645db3c98890cc947758cd2e75328e39b00"
 }
