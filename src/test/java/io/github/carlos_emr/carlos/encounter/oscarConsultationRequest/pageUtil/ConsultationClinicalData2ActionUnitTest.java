@@ -99,6 +99,16 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
                 .contains("left arm", "right leg");
     }
 
+    @Test
+    void keepsTwoDifferentProductsWithTheSameWrittenDirections() {
+        Drug first = medication(1, "First");
+        Drug second = medication(2, "Second");
+        first.setSpecial("Take one daily");
+        second.setSpecial("Take one daily");
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(List.of(first, second)))
+                .isEqualTo("Take one daily\nTake one daily\n");
+    }
+
     private static Drug medication(int id, String name) {
         Drug drug = new Drug();
         drug.setId(id);

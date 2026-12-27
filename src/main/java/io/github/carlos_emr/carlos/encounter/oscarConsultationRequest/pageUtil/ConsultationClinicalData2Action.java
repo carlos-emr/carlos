@@ -353,12 +353,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
     /** Preserve distinct written directions (including application sites) on explicit chart imports. */
     static String currentMedicationText(List<Drug> medications) {
         StringBuilder text = new StringBuilder();
-        medications.stream().filter(UniqueMedicationList::isActive)
-                .map(UniqueMedicationList::displayText)
-                .map(line -> line.replace('\n', ' ').replace('\r', ' '))
-                .filter(line -> !line.isBlank())
-                .distinct()
-                .forEachOrdered(line -> text.append(line).append('\n'));
+        for (String line : UniqueMedicationList.currentImportLines(medications)) text.append(line).append('\n');
         return text.toString();
     }
 

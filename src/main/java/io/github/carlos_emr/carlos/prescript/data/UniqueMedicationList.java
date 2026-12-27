@@ -113,6 +113,20 @@ public final class UniqueMedicationList {
         return select(drugs).stream().filter(UniqueMedicationList::isActive).toList();
     }
 
+    /** An explicit import keeps separate products and sites even if their rendered directions overlap. */
+    public static List<String> currentImportLines(List<Drug> drugs) {
+        record Line(Object regimen, String directions) {}
+        Map<Line, String> lines = new LinkedHashMap<>();
+        for (Drug drug : drugs) {
+            if (!isActive(drug)) continue;
+            String text = displayText(drug).replace('\n', ' ').replace('\r', ' ');
+            if (text.isBlank()) continue;
+            Object regimen = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
+            lines.putIfAbsent(new Line(regimen, text), text);
+        }
+        return List.copyOf(lines.values());
+    }
+
     /** Text for chart views, including legacy records without written instructions. */
     public static String displayText(Drug drug) {
         if (io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) return drug.getSpecial();
