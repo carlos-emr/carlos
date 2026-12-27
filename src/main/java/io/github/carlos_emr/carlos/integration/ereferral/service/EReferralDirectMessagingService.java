@@ -67,6 +67,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Appointment;
@@ -75,6 +76,7 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
@@ -589,7 +591,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot update a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot update a terminal ServiceRequest");
-        verifyBundledPatientConsistencyIfPresent(bundle, entity.getDemographicNo());
+        verifyReferralPatient(bundle, sr, entity.getDemographicNo());
 
         // Apply authoritative Source updates without clobbering RMS Target taskStatus history.
         entity.setPayloadJson(rawJson);
@@ -637,7 +639,7 @@ public class EReferralDirectMessagingService {
         authorizeOpaqueTargetForPatient(caller, entity.getDemographicNo(), eventCode, corr);
         rejectIfRevoked(entity, "Cannot apply data correction to a revoked ServiceRequest");
         rejectIfTerminal(entity, "Cannot apply data correction to a terminal ServiceRequest");
-        verifyBundledPatientConsistencyIfPresent(bundle, entity.getDemographicNo());
+        verifyReferralPatient(bundle, sr, entity.getDemographicNo());
 
         // Record pending data-correction payload & review flag without auto-overwriting patient chart demographics.
         entity.setPayloadJson(rawJson);
@@ -1147,8 +1149,15 @@ public class EReferralDirectMessagingService {
         }
     }
 
-    private void verifyBundledPatientConsistencyIfPresent(Bundle bundle, Integer expectedDemographicNo) {
-        if (bundle == null || expectedDemographicNo == null || expectedDemographicNo <= 0) {
+    private void verifyReferralPatient(Bundle bundle, ServiceRequest sr, Integer expectedDemographicNo) {
+        // The subject can identify a patient even when the sender omits the Patient entry.
+        Integer subjectDemo = extractSubjectPatientId(sr);
+        if (subjectDemo != null && !subjectDemo.equals(expectedDemographicNo)) {
+            throw new EReferralMessageValidationException(
+                    422, "invariant", "PATIENT_SUBJECT_MISMATCH",
+                    "ServiceRequest.subject does not match the referral patient");
+        }
+        if (expectedDemographicNo == null || expectedDemographicNo <= 0) {
             return;
         }
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
@@ -1172,29 +1181,28 @@ public class EReferralDirectMessagingService {
     }
 
     private static Integer extractNumericPatientId(Patient patient) {
-        String id = extractResourceId(patient);
-        if (id != null && id.matches("^[0-9]{1,9}$")) {
-            int parsed = Integer.parseInt(id);
-            return parsed > 0 ? Integer.valueOf(parsed) : null;
-        }
-        return null;
+        return parsePatientNumber(extractResourceId(patient));
     }
 
     private static Integer extractSubjectPatientId(ServiceRequest sr) {
         if (sr == null || !sr.hasSubject() || !sr.getSubject().hasReference()) {
             return null;
         }
-        String raw = sr.getSubject().getReference().trim();
-        String marker = "Patient/";
-        int idx = raw.indexOf(marker);
-        if (idx >= 0 && raw.length() > idx + marker.length()) {
-            String candidate = raw.substring(idx + marker.length());
-            if (candidate.matches("^[0-9]{1,9}$")) {
-                int parsed = Integer.parseInt(candidate);
-                return parsed > 0 ? Integer.valueOf(parsed) : null;
-            }
+        IdType reference = new IdType(sr.getSubject().getReference().trim());
+        return "Patient".equals(reference.getResourceType()) ? parsePatientNumber(reference.getIdPart()) : null;
+    }
+
+    private static Integer parsePatientNumber(String id) {
+        if (id == null || !id.matches("[0-9]+")) {
+            return null;
         }
-        return null;
+        // Zero and overflowing numeric ids must not fall back to another chart.
+        int number = NumberUtils.toInt(id);
+        if (number <= 0) {
+            throw new EReferralMessageValidationException(
+                    422, "value", "INVALID_PATIENT_ID", "Invalid numeric patient identifier");
+        }
+        return number;
     }
 
     private void persistBundleQuestionnaireResponses(
@@ -1291,17 +1299,22 @@ public class EReferralDirectMessagingService {
                 entity, eventCode.getCode(), priority, category, null, null, converted);
     }
 
+    private static String normalizeOntarioHcn(String value) {
+        String compacted = value == null ? "" : value.replaceAll("[\\s-]", "");
+        return ONTARIO_HCN_PATTERN.matcher(compacted).matches() ? compacted.substring(0, 10) : null;
+    }
+
     private static String validateAndExtractOntarioPatientHcn(Patient patient) {
         for (Identifier id : patient.getIdentifier()) {
             if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(id.getSystem())
                     && id.getValue() != null && !id.getValue().isBlank()) {
-                String compacted = id.getValue().replaceAll("[\\s-]", "");
-                if (!ONTARIO_HCN_PATTERN.matcher(compacted).matches()) {
+                String hcn = normalizeOntarioHcn(id.getValue());
+                if (hcn == null) {
                     throw new EReferralMessageValidationException(
                             422, "value", "INVALID_ONTARIO_HCN",
                             "Patient Ontario HCN must contain 10 digits with optional 2-letter version code");
                 }
-                return compacted.substring(0, 10);
+                return hcn;
             }
         }
         throw new EReferralMessageValidationException(
@@ -1516,7 +1529,8 @@ public class EReferralDirectMessagingService {
 
     private void verifyExplicitDemographicMatchesHcn(int demographicNo, String ontarioHcn) {
         if (demographicDao == null) {
-            return;
+            throw new EReferralMessageValidationException(
+                    503, "transient", "PATIENT_LOOKUP_UNAVAILABLE", "Patient verification unavailable");
         }
         Demographic demo = demographicDao.getDemographicById(demographicNo);
         if (demo == null || SmartPrivileges.isMergedChart(demographicMergedDao, demo)) {
@@ -1524,16 +1538,10 @@ public class EReferralDirectMessagingService {
                     422, "not-found", "PATIENT_NOT_FOUND",
                     "Target patient demographic record does not exist");
         }
-        if (ontarioHcn != null && !ontarioHcn.isBlank()) {
-            String storedHin = demo.getHin() == null ? "" : demo.getHin().replaceAll("[^0-9]", "");
-            if (storedHin.length() > 10) {
-                storedHin = storedHin.substring(0, 10);
-            }
-            if (!storedHin.isEmpty() && !ontarioHcn.equals(storedHin)) {
-                throw new EReferralMessageValidationException(
-                        422, "invariant", "PATIENT_HCN_MISMATCH",
-                        "Bundle Patient Ontario HCN does not match target patient chart");
-            }
+        if (!isOntarioHealthCardRecord(demo) || !ontarioHcn.equals(normalizeOntarioHcn(demo.getHin()))) {
+            throw new EReferralMessageValidationException(
+                    422, "invariant", "PATIENT_HCN_MISMATCH",
+                    "Bundle Patient Ontario HCN does not match target patient chart");
         }
     }
 

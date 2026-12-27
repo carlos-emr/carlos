@@ -32,6 +32,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
@@ -81,6 +83,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -119,6 +122,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private io.github.carlos_emr.carlos.managers.SecurityInfoManager securityInfoManager;
     private EReferralRevocationService revocationService;
     private EReferralDirectMessagingService messagingService;
+    private Demographic chart;
 
     @BeforeEach
     void setUp() {
@@ -232,6 +236,99 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, null, null,
                 securityInfoManager, null, fixedClock);
+        chart = new Demographic();
+        chart.setDemographicNo(1001);
+        chart.setHcType("ON");
+        chart.setHin(CANARY_HIN);
+        DemographicDao demographics = mock(DemographicDao.class);
+        when(demographics.getDemographicById(1001)).thenReturn(chart);
+        messagingService.setDemographicDao(demographics);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "1001, ON, ''",
+        "1001, BC, 9991112222",
+        "1001, ON, 99911122223",
+        "external, ON,",
+        "external, BC, 9991112222",
+        "external, , 9991112222"
+    })
+    void shouldRejectUnverifiedOntarioCard_forExplicitOrFallbackChart(
+            String patientId, String issuer, String hin) {
+        chart.setHcType(issuer);
+        chart.setHin(hin);
+        assertThatThrownBy(() -> addReferralForPatient(patientId))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(422);
+                    assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_HCN_MISMATCH");
+                });
+        assertThat(requestStore).isEmpty();
+        assertThat(msgLogStore).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "2147483648"})
+    void shouldRejectInvalidPatientNumber_withoutUsingFallbackChart(String patientId) {
+        assertThatThrownBy(() -> addReferralForPatient(patientId))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(422);
+                    assertThat(ex.getErrorCategory()).isEqualTo("INVALID_PATIENT_ID");
+                });
+        assertThat(requestStore).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseUnverifiedReferral_whenPatientLookupIsUnavailable() {
+        messagingService.setDemographicDao(null);
+        assertThatThrownBy(() -> addReferralForPatient("1001"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(503);
+                    assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_LOOKUP_UNAVAILABLE");
+                });
+        assertThat(requestStore).isEmpty();
+    }
+
+    private void addReferralForPatient(String patientId) {
+        Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr", "eReferral"), buildFakePatient(patientId), List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(add), "fake-client", "999998", 1001, "corr-add");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "NOTIFY_UPDATE_SERVICE_REQUEST, Patient/2002, false",
+        "NOTIFY_UPDATE_SERVICE_REQUEST, Patient/2002, true",
+        "NOTIFY_DATA_CORRECTION, https://emr.example.test/fhir/r4/Patient/2002, false",
+        "NOTIFY_DATA_CORRECTION, Patient/2002/_history/1, true"
+    })
+    void shouldPreserveReferral_whenSubjectConflictsWithStoredPatient(
+            EReferralEventCode event, String subject, boolean includePatient) {
+        EReferralRequest existing = new EReferralRequest();
+        existing.setFhirServiceRequestId("fake-sr");
+        existing.setDemographicNo(1001);
+        existing.setStatus("active");
+        existing.setPayloadJson("original");
+        requestStore.put("fake-sr", existing);
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr", "eReferral");
+        sr.setSubject(new Reference(subject));
+        Bundle update = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                event, "mh-update", "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, includePatient ? buildFakePatient("1001") : null, List.of());
+
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(update), "fake-client", "999998", 1001, "corr-update"))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(422);
+                    assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH");
+                });
+        assertThat(existing.getPayloadJson()).isEqualTo("original");
+        assertThat(existing.getStatus()).isEqualTo("active");
+        verify(requestDao, never()).merge(any());
+        assertThat(msgLogStore).isEmpty();
     }
 
     @ParameterizedTest
@@ -303,6 +400,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     void shouldProcessAllTenPlusEventsAcrossAllFourMessageFamilies_andEnforceIdempotency() {
         String srId = "fake-sr-all-events";
         ServiceRequest sr = buildFakeServiceRequest(srId, "eConsult");
+        sr.setSubject(new Reference("Patient/1001"));
+        chart.setHin("999-111 2222 AB");
         Patient patient = buildFakePatient("1001");
         QuestionnaireResponse qr = buildFakeQr("fake-qr-1");
 

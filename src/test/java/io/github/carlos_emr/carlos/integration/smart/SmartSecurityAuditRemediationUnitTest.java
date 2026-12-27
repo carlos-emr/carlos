@@ -451,6 +451,9 @@ class SmartSecurityAuditRemediationUnitTest {
                 onAvail, refCfgDao, reqDao, mock(EReferralMessageLogDao.class),
                 mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 revSvc, new SdcQuestionnaireService(), null, null, null, sec, null, FIXED_CLOCK);
+        DemographicDao demoDao = mock(DemographicDao.class);
+        when(demoDao.getDemographicById(1001)).thenReturn(buildDemo(1001, "FAKE-Pat", "9991112222", "ON", "AC"));
+        msgSvc.setDemographicDao(demoDao);
         SmartAuthorizationService.SmartPrincipal writePrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "g-h2-w", CLIENT_ID, "999998", 42, 1001, null, null,
                 "patient/Bundle.c patient/ServiceRequest.cruds", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
