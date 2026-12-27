@@ -1586,7 +1586,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        val = val.trim();
+        val = elem.startsWith("instructions_") ? val.replace("\r\n", "\n").replace('\r', '\n') : val.trim();
         String[] strArr = elem.split("_");
         if (strArr.length > 1) {
             String num = strArr[1];
@@ -1680,6 +1680,19 @@ public final class RxWriteScript2Action extends ActionSupport {
                         clinicalFieldUpdated = true;
                     }
                 }
+            } else if (elem.equals("instructions_" + num)) {
+                // A Limited Use annotation must not reparse the dose or replace a reviewed quantity.
+                // Ordinary directions changes still go through parseInstructions.
+                String previous = Objects.toString(current.getSpecial(), "").replace("\r\n", "\n").replace('\r', '\n');
+                if (!previous.equals(val)) {
+                    String prefix = previous + " LU Code: ";
+                    if (!val.startsWith(prefix) || val.substring(prefix.length()).isBlank()) {
+                        refuseStaleStash();
+                        return NONE;
+                    }
+                    rx.setSpecial(val);
+                    clinicalFieldUpdated = true;
+                }
             } else if (elem.equals("siInput_" + num)) {
                 String instruction = specialInstructionValue(val);
                 if (!Objects.equals(instruction, current.getSpecialInstruction())) {
@@ -1710,7 +1723,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             current.applyCalculation(rx, rx.getCalculationSequence());
             if (clinicalFieldUpdated && Set.of("method", "route", "frequency", "minimum", "maximum",
-                    "duration", "durationUnit", "prnVal").contains(strArr[0])) current.retainStructuredDirections();
+                    "duration", "durationUnit", "prnVal", "instructions").contains(strArr[0])) current.retainStructuredDirections();
             if (elem.equals("repeats_" + num) && clinicalFieldUpdated) current.setRepeat(rx.getRepeat());
             if (elem.equals("siInput_" + num) && clinicalFieldUpdated) current.setSpecialInstruction(rx.getSpecialInstruction());
         }

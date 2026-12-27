@@ -769,6 +769,42 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCalculationSequence()).isEqualTo(2);
     }
 
+    @Test
+    void shouldKeepReviewedDoseAndPartialDispense_whenAppendingLimitedUseCodes() throws Exception {
+        String directions = "1 tab PO BID x 14 days";
+        card.setSpecial(directions);
+        card.setQuantity("14");
+        card.setFrequencyCode("BID");
+        card.setDuration("14");
+        card.setDurationUnit("D");
+        request.setParameter("elementId", "instructions_1");
+        request.setParameter("propertyValue", directions + " LU Code: 123 LU Code: 321");
+
+        assertThat(action.updateProperty()).isNull();
+
+        assertThat(card.getSpecial()).isEqualTo(directions + " LU Code: 123 LU Code: 321");
+        assertThat(card.getQuantity()).isEqualTo("14");
+        assertThat(card.getRepeat()).isEqualTo(2);
+        assertThat(card.getTakeMin()).isEqualTo(1f);
+        assertThat(card.getTakeMax()).isEqualTo(1f);
+        assertThat(card.getFrequencyCode()).isEqualTo("BID");
+        assertThat(card.getDuration()).isEqualTo("14");
+        assertThat(card.getDurationUnit()).isEqualTo("D");
+        assertThat(card.getCalculationSequence()).isEqualTo(1);
+        assertThat(response.getContentAsString()).contains("\"calculationSequence\":1");
+    }
+
+    @Test
+    void shouldRefuseLimitedUseAnnotation_whenTheStagedDirectionsDiffer() throws Exception {
+        request.setParameter("elementId", "instructions_1");
+        request.setParameter("propertyValue", "2 tab PO BID LU Code: 123");
+        assertThat(action.updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getSpecial()).isEqualTo("1 tab PO OD");
+        assertThat(card.getQuantity()).isEqualTo("30");
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
     @ParameterizedTest
     @CsvSource({"minimum,-1,2,200", "maximum,2,-1,200", "minimum,-1,0,400", "maximum,0,-1,400",
             "minimum,1,2,400", "maximum,1,2,400"})

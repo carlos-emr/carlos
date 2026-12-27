@@ -2868,6 +2868,12 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
             card._rxCalculationConflict = false;
             card._rxObservedSequence = sequence;
             delete card._rxCalculationErrors[action];
+            // A successful full directions edit supersedes a refused LU annotation.
+            if (instructions && card._rxFailedPropertyEdits?.instructions) {
+                delete card._rxFailedPropertyEdits.instructions;
+                element.removeAttribute('aria-invalid');
+                delete element._rxInvalidMessage;
+            }
             const acknowledgement = document.getElementById('calculationAck_' + rand);
             if (acknowledgement) acknowledgement.value = sequence;
             card._rxPolicy = result.policyViolations;
@@ -3012,8 +3018,9 @@ function retryRxCalculation(button) {
         const instructions = document.getElementById(eleId);
         if (!instructions) return;
         instructions.value += " LU Code: " + luCode;
-        // A programmatic value change does not fire the textarea's change handler.
-        parseIntr(instructions);
+        // Append the annotation without recalculating a reviewed dose or dispense quantity.
+        // updateProperty queues it behind any quantity change still awaiting acknowledgement.
+        updateProperty(eleId);
     }
 
          function getRenalDosingInformation(divId,atcCode){

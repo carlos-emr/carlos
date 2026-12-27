@@ -42,9 +42,10 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     if (/^javascript:/i.test(href)) new vm.Script(href.slice('javascript:'.length));
     const selected = {value: '1 tab daily '}, control = {value: 'control directions'};
     const elements = {instructions_selected: selected, instructions_control: control};
-    const parsed = [];
+    const edits = [];
     const context = vm.createContext({
-      parseIntr(field) { assert.equal(field, selected); parsed.push(field.value); },
+      updateProperty(id) { assert.equal(id, 'instructions_selected'); edits.push(elements[id].value); },
+      parseIntr() { assert.fail('An LU code must not recalculate the prescribed dose or quantity'); },
       frm: {special: selected, control},
       document: {getElementById(id) {
         assert.ok(Object.hasOwn(elements, id), 'LU selection must target an existing medication');
@@ -72,8 +73,15 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     if (page === 'WriteScript.jsp') {
       assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);
     } else {
-      assert.equal(parsed.length, 3);
-      assert.equal(parsed.at(-1), selected.value);
+      assert.equal(edits.length, 3);
+      assert.equal(edits.at(-1), selected.value);
+      const optIn = fs.readFileSync(path.join(rxDirectory, '../carlosrx/SearchDrug.jsp'), 'utf8');
+      const append = optIn.match(/function addLuCode\([^]*?\n\s*\}/)[0];
+      vm.runInContext(append, context);
+      context.addLuCode('instructions_selected', '321');
+      assert.equal(edits.length, 4);
+      assert.equal(edits.at(-1), selected.value);
+      assert.ok(selected.value.endsWith(' LU Code: 321'));
     }
   });
 }
