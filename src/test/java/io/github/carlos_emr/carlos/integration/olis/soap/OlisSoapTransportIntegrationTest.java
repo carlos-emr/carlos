@@ -9,8 +9,6 @@ import com.sun.net.httpserver.HttpsExchange;
 import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
-import io.github.carlos_emr.carlos.integration.olis.soap.OlisHl7AndSoapUnitTest.TestKeyMaterial;
-import org.apache.wss4j.common.WSS4JConstants;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
@@ -18,17 +16,15 @@ import org.w3c.dom.Element;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
-import javax.xml.crypto.dsig.Reference;
-import javax.xml.crypto.dsig.XMLSignature;
-import javax.xml.crypto.dsig.XMLSignatureFactory;
-import javax.xml.crypto.dsig.dom.DOMValidateContext;
 import java.io.ByteArrayInputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -36,36 +32,34 @@ import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelope
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.SOAP_11_NS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
 /** Verify the bytes sent by the actual CXF Dispatch, including signatures after SAAJ serialization. */
 @Tag("integration")
 class OlisSoapTransportIntegrationTest {
-    private static final int LIMIT = 1024;
-    private static final String SUCCESS = "<h:HIALResponse><h:ServerTransactionID>fixture-1</h:ServerTransactionID>"
-            + "<h:Payload>MSH|fixture</h:Payload></h:HIALResponse>";
+    private static final int LIMIT = 8192;
+    private static final String ANSWER = "MSH|fixture\rMSA|AA|fixture-1\r";
     private static final String FAULT = "<s:Fault><faultcode>s:Client</faultcode>"
             + "<faultstring>fixture fault text</faultstring></s:Fault>";
-    private static final OlisSoapRequest QUERY = new OlisSoapRequest(
-            "fixture-1", "fixture", "Test", "PRACTITIONER", "Test", "MSH|fixture");
+    private static final OlisSoapRequest QUERY = new OlisSoapRequest("fixture-1", "MSH|fixture");
 
     private record Reply(int status, String content, boolean chunked) { }
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
     void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingCxfDispatch() throws Exception {
-        var client = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), false);
-        var server = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), true);
-        var certificate = store(client).getCertificate("fake-olis-alias");
+        var authority = OlisTestCertificates.authority("FAKE authority");
+        var client = authority.issue("FAKE client", null);
+        var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
+        String success = signedResponse(server, authority);
         var requests = new ConcurrentLinkedQueue<Request>();
         var replies = new ConcurrentLinkedQueue<>(List.of(
-                new Reply(200, SUCCESS, false),
+                new Reply(200, success, false),
                 new Reply(500, FAULT, false),
-                new Reply(200, SUCCESS.replace("fixture</h:Payload>", "x".repeat(LIMIT) + "</h:Payload>"), false),
+                new Reply(200, success + " ".repeat(LIMIT), false),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true)));
-        var https = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        https.setHttpsConfigurator(requireClientCertificate(server, certificate));
-        https.createContext("/OLIS", exchange -> {
+        var https = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        https.setHttpsConfigurator(requireClientCertificate(server, client.certificate()));
+        https.createContext("/olis", exchange -> {
             try (exchange) {
                 var session = ((HttpsExchange) exchange).getSSLSession();
                 requests.add(new Request(session.getPeerCertificates()[0], exchange.getRequestHeaders().getFirst("SOAPAction"),
@@ -79,62 +73,69 @@ class OlisSoapTransportIntegrationTest {
             }
         });
         https.start();
-        URI loopback = URI.create("https://127.0.0.1:" + https.getAddress().getPort() + "/OLIS");
-        // Route only this synthetic URL to the local fixture. Keep peer and host verification enabled.
-        String endpoint = "https://olis.example.invalid/OLIS";
-        try (var routes = mockStatic(OlisSoapEndpointValidator.class);
-             var credentials = new OlisDecryptedSoapCredentials(endpoint, "fixture", "fixture", "fixture", "Test",
-                     5, 10, LIMIT, client.pkcs12Bytes(), client.password().toCharArray(),
-                     client.pkcs12Bytes(), client.password().toCharArray(), server.certPem())) {
-            routes.when(() -> OlisSoapEndpointValidator.validateEndpointUrl(endpoint)).thenReturn(loopback);
-            var transport = new CxfOlisSoapClient(Clock.systemUTC(), false);
-            var success = transport.send(QUERY, credentials);
-            assertThat(success.success()).isTrue();
-            assertThat(success.serverTransactionId()).isEqualTo("fixture-1");
-            assertThat(success.hl7ResponsePayload()).isEqualTo("MSH|fixture");
+        String endpoint = OlisHttpsStandIn.url(https.getAddress().getPort());
+        try (var credentials = new OlisDecryptedSoapCredentials(endpoint, "fixture", "fixture", "fixture", "Test",
+                5, 10, LIMIT, client.keystoreBytes(), OlisTestCertificates.PASSWORD.toCharArray(),
+                client.keystoreBytes(), OlisTestCertificates.PASSWORD.toCharArray(), authority.pem())) {
+            var transport = OlisHttpsStandIn.client(Clock.systemUTC());
+            var successReply = transport.send(QUERY, credentials);
+            assertThat(successReply.success()).isTrue();
+            assertThat(successReply.httpStatus()).isEqualTo(200);
+            assertThat(successReply.hl7ResponsePayload()).isEqualTo(ANSWER);
             var fault = transport.send(QUERY, credentials);
             assertThat(fault.success()).isFalse();
+            assertThat(fault.httpStatus()).isEqualTo(500);
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
             assertThat(fault.faultCode()).isEqualTo("Client");
             assertThat(fault.hl7ResponsePayload()).isNull();
-            for (String response : List.of("fixed-length success", "chunked fault")) {
-                // CXF maps exceptions during inbound processing to a local Server fault.
-                // A remote Client fault would survive if the chunked response were accepted.
-                var rejected = transport.send(QUERY, credentials);
-                assertThat(rejected.success()).as(response).isFalse();
-                assertThat(rejected.httpStatus()).as(response).isEqualTo(500);
-                assertThat(rejected.faultCode()).as(response).isEqualTo("Server");
-                assertThat(rejected.faultCategory()).as(response).isEqualTo("SOAP_FAULT");
-                assertThat(rejected.hl7ResponsePayload()).as(response).isNull();
-            }
+
+            var fixed = transport.send(QUERY, credentials);
+            assertThat(fixed.success()).isFalse();
+            assertThat(fixed.httpStatus()).isEqualTo(200);
+            assertThat(fixed.faultCategory()).isEqualTo("SOAP_RESPONSE_TOO_LARGE");
+            assertThat(fixed.faultCode()).isEqualTo("RESPONSE_TOO_LARGE");
+            assertThat(fixed.hl7ResponsePayload()).isNull();
+
+            // The byte cap prevents reading the remote Client fault, leaving only the HTTP error.
+            var chunked = transport.send(QUERY, credentials);
+            assertThat(chunked.success()).isFalse();
+            assertThat(chunked.httpStatus()).isEqualTo(500);
+            assertThat(chunked.faultCategory()).isEqualTo("HTTP_ERROR");
+            assertThat(chunked.faultCode()).isEqualTo("HTTP_500");
+            assertThat(chunked.hl7ResponsePayload()).isNull();
+
             assertThat(requests).hasSize(4);
-            for (Request request : requests) verifyRequest(request, certificate);
+            for (Request request : requests) verifyRequest(request, client.certificate());
         } finally {
             https.stop(0);
         }
     }
 
-    private static void verifyRequest(Request request, Certificate certificate) throws Exception {
+    private static String signedResponse(OlisTestCertificates server, OlisTestCertificates authority) throws Exception {
+        String response = "<Response xmlns=\"" + HIAL_NS + "\"><Content><![CDATA[" + ANSWER + "]]></Content></Response>";
+        try (var credentials = OlisHttpsStandIn.credentials(OlisHttpsStandIn.url(443), server, server, authority)) {
+            String signed = Base64.getEncoder().encodeToString(OlisSignedMessage.sign(response.getBytes(UTF_8), credentials));
+            return "<h:HIALResponse><ClientTransactionID>" + QUERY.clientTransactionId() + "</ClientTransactionID>"
+                    + "<SignedResponse><SignedData>" + signed + "</SignedData></SignedResponse></h:HIALResponse>";
+        }
+    }
+
+    private static void verifyRequest(Request request, X509Certificate certificate) throws Exception {
         assertThat(request.peer()).isEqualTo(certificate);
         assertThat(request.action()).isEqualTo("\"" + OlisSoapEnvelopeCodec.OLIS_SOAP_ACTION + "\"");
         var document = OlisSoapEnvelopeCodec.newHardenedDocumentBuilder().parse(new ByteArrayInputStream(request.body()));
-        var signature = document.getElementsByTagNameNS(XMLSignature.XMLNS, "Signature").item(0);
-        var context = new DOMValidateContext(certificate.getPublicKey(), signature);
         var body = (Element) document.getElementsByTagNameNS(SOAP_11_NS, "Body").item(0);
-        var timestamp = (Element) document.getElementsByTagNameNS(WSS4JConstants.WSU_NS, "Timestamp").item(0);
-        context.setIdAttributeNS(body, WSS4JConstants.WSU_NS, "Id");
-        context.setIdAttributeNS(timestamp, WSS4JConstants.WSU_NS, "Id");
-        var signed = XMLSignatureFactory.getInstance("DOM").unmarshalXMLSignature(context);
-        assertThat(signed.validate(context)).isTrue();
-        assertThat(signed.getSignedInfo().getReferences()).extracting(Reference::getURI).containsExactlyInAnyOrder(
-                "#" + body.getAttributeNS(WSS4JConstants.WSU_NS, "Id"),
-                "#" + timestamp.getAttributeNS(WSS4JConstants.WSU_NS, "Id"));
-        assertThat(body.getElementsByTagNameNS(HIAL_NS, "Payload").item(0).getTextContent()).isEqualTo(QUERY.hl7Payload());
+        var hial = (Element) body.getElementsByTagNameNS(HIAL_NS, "HIALRequest").item(0);
+        assertThat(hial.getElementsByTagName("ClientTransactionID").item(0).getTextContent())
+                .isEqualTo(QUERY.clientTransactionId());
+        String signed = hial.getElementsByTagName("SignedData").item(0).getTextContent();
+        assertThat(OlisSignedMessage.open(signed, List.of(certificate), Instant.now()))
+                .isEqualTo(OlisSoapEnvelopeCodec.requestMessage(QUERY.hl7Payload()));
     }
 
-    private static HttpsConfigurator requireClientCertificate(TestKeyMaterial server, Certificate client) throws Exception {
+    private static HttpsConfigurator requireClientCertificate(OlisTestCertificates server, Certificate client) throws Exception {
         var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        keys.init(store(server), server.password().toCharArray());
+        keys.init(server.keystore(), OlisTestCertificates.PASSWORD.toCharArray());
         var peers = KeyStore.getInstance("PKCS12");
         peers.load(null, null);
         peers.setCertificateEntry("client", client);
@@ -149,11 +150,5 @@ class OlisSoapTransportIntegrationTest {
                 parameters.setSSLParameters(options);
             }
         };
-    }
-
-    private static KeyStore store(TestKeyMaterial material) throws Exception {
-        var result = KeyStore.getInstance("PKCS12");
-        result.load(new ByteArrayInputStream(material.pkcs12Bytes()), material.password().toCharArray());
-        return result;
     }
 }
