@@ -141,6 +141,20 @@ class CdsImportStatementWaitsUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {1205, 1213})
+    void shouldPropagateLockFailureOnce_whenTheDriverChainsAStatementTimeout(int code) {
+        var failure = new SQLException("lock failure", "HY000", code);
+        failure.setNextException(new SQLTimeoutException("statement timeout", "70100", 1969));
+        var connection = mock(Connection.class);
+        var attempts = new AtomicInteger();
+        assertThatThrownBy(() -> CdsImportStatementWaits.await(null, connection, seconds -> {
+            if (attempts.incrementAndGet() == 1) throw failure;
+            return null;
+        })).isSameAs(failure);
+        assertThat(attempts).hasValue(1);
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {1205, 1213, 2013})
     void shouldPassTheFailureOnUnsent_whenTheServerEndedTheStatementForAnotherReason(int code) {
         AtomicInteger sent = new AtomicInteger();

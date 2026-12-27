@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransactionRollbackException;
 import java.sql.SQLTransientConnectionException;
 import java.util.ArrayDeque;
 import java.util.Collections;
@@ -20,6 +21,8 @@ import org.springframework.transaction.TransactionTimedOutException;
 
 /** Shared import and export classification for retrying a statement on the same session. */
 public final class CdsStatementTimeouts {
+    private static final int ER_LOCK_WAIT_TIMEOUT = 1205;
+    private static final int ER_LOCK_DEADLOCK = 1213;
     private static final int ER_STATEMENT_TIMEOUT = 1969;
 
     private CdsStatementTimeouts() {}
@@ -43,7 +46,7 @@ public final class CdsStatementTimeouts {
                     || cause instanceof SQLRecoverableException
                     || cause instanceof IOException) return false;
             if (cause instanceof SQLException sql) {
-                if (sql.getSQLState() != null && sql.getSQLState().startsWith("08")) return false;
+                if (preventsStatementRetry(sql)) return false;
                 if (sql instanceof SQLTimeoutException || sql.getErrorCode() == ER_STATEMENT_TIMEOUT)
                     timeout = true;
                 if (sql.getNextException() != null) pending.add(sql.getNextException());
@@ -51,5 +54,14 @@ public final class CdsStatementTimeouts {
             if (cause.getCause() != null) pending.add(cause.getCause());
         }
         return timeout;
+    }
+
+    // A lock failure can undo the whole transaction, even if another entry reports a deadline.
+    private static boolean preventsStatementRetry(SQLException sql) {
+        String state = sql.getSQLState();
+        return sql instanceof SQLTransactionRollbackException
+                || sql.getErrorCode() == ER_LOCK_WAIT_TIMEOUT
+                || sql.getErrorCode() == ER_LOCK_DEADLOCK
+                || (state != null && (state.startsWith("08") || state.startsWith("40")));
     }
 }

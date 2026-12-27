@@ -21,6 +21,7 @@ import jakarta.persistence.QueryTimeoutException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransactionRollbackException;
 import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.List;
@@ -87,6 +88,24 @@ class CdsExportStatementWaitReadSupportUnitTest {
         assertThat(CdsExportStatementWaitReadSupport.expired(root)).isTrue();
         timeout.setNextException(new SQLException("dropped", "08000"));
         assertThat(CdsExportStatementWaitReadSupport.expired(root)).isFalse();
+    }
+
+    @Test
+    void shouldStopAfterOneRead_whenAStatementTimeoutChainsATransactionRollback() {
+        for (SQLException rollback : List.of(
+                new SQLException("serialization failure", "40001"),
+                new SQLTransactionRollbackException("transaction rolled back"))) {
+            var timeout = ended();
+            timeout.setNextException(rollback);
+            var connection = mock(Connection.class);
+            var waits = new ArrayList<Integer>();
+            assertThatThrownBy(() -> CdsExportStatementWaitReadSupport.await(null, connection, seconds -> {
+                waits.add(seconds);
+                if (waits.size() == 1) throw timeout;
+                return null;
+            })).isSameAs(timeout);
+            assertThat(waits).containsExactly(30);
+        }
     }
 
     @Test
