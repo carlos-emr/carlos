@@ -54,6 +54,14 @@ function consumeSingleExpectedFailure(recorder, status, pathSuffix, responseStar
   if (consoles.length > 0) recorder.consoleIssues.splice(consoleStart, consoles.length);
 }
 
+// Saving while interaction checks are pending pauses for review when a new
+// warning arrives. Wait for the fixture's current medication to be identified
+// as lacking an ATC code before submitting the reviewed card.
+async function reviewUncheckedCurrent(page, name) {
+  const result = page.locator('#interactingDrugErrorMsg[data-check-status="checked"][data-has-unchecked="true"][data-has-warnings="false"]');
+  await result.filter({hasText: name}).waitFor({state: 'visible', timeout: TIMEOUT});
+}
+
 async function workflow(s) {
   h.assert(process.env.EXCLUSIVE === '1', 'Medication preservation checks require an exclusive disposable installation');
   const { sql, patient, provider, marker, context, config, recorder } = s;
@@ -148,6 +156,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(source), 'The original medication was not saved');
     await rx.reload();
     const renewal = await stageExisting(rx, source);
+    await reviewUncheckedCurrent(rx, `${marker}-decimal`);
     const note = rx.locator(`#siInput_${renewal}`);
     h.assert(await note.inputValue() === pharmacyNote, 'ReRx lost a line break from the recorded pharmacy note');
     const edits = [];
@@ -445,6 +454,7 @@ async function workflow(s) {
         || (input.getAttribute('onchange') || '').includes('saveCustomName') };
     }, [...existing]);
     h.assert(card.name === basePayload.brandName && !card.savesCustom, 'Zero-GCN favorite lost its brand name or selected the custom-name handler');
+    await reviewUncheckedCurrent(editor, `FAKE ${tag} ibuprofen`);
     await saveOnly(editor);
     await expectValue(sql, 'SELECT COUNT(*) FROM drugs WHERE demographic_no=' + patient
       + ' AND GCN_SEQNO=0 AND BN=' + q(basePayload.brandName) + ' AND (customName IS NULL OR customName=' + q('') + ')',
