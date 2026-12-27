@@ -57,7 +57,16 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldLeaveInlineDocumentResponsesOnTheStreamingWriter() throws Exception {
-        try (var wsdl = getClass().getResourceAsStream("/wsdl/published/DocumentService.wsdl")) {
+        assertStreamingResponse("DocumentService");
+    }
+
+    @Test
+    void shouldLeaveBulkPrescriptionResponsesOnTheStreamingWriter() throws Exception {
+        assertStreamingResponse("PrescriptionService");
+    }
+
+    private void assertStreamingResponse(String service) throws Exception {
+        try (var wsdl = getClass().getResourceAsStream("/wsdl/published/" + service + ".wsdl")) {
             var parser = XmlUtils.createSecureDocumentBuilderFactory();
             parser.setNamespaceAware(true);
             var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), null);
@@ -66,7 +75,7 @@ class PublishedSoapWireIntegrationTest {
                 when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
                 when(context.getMessage()).thenReturn(MessageFactory.newInstance().createMessage());
                 XmlWireProfile.bind(profile).run(() -> assertThat(handler.handleMessage(context)).isTrue());
-                // getMessage() alone makes Metro materialize the whole page, including inline files.
+                // SOAPMessageContext.getMessage() alone makes Metro materialize the whole page.
                 verify(context, never()).getMessage();
             }
         }

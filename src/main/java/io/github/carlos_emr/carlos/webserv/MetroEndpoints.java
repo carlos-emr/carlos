@@ -106,7 +106,9 @@ public final class MetroEndpoints implements AutoCloseable {
         var binding = BindingID.SOAP11_HTTP.createBinding();
         try (var stream = resource.getInputStream()) {
             var contract = parser.newDocumentBuilder().parse(stream).getDocumentElement();
-            binding.setHandlerChain(List.of(new MetroSoapHandler(contract, requiresAuthentication(type) ? authentication : null)));
+            var handler = new MetroSoapHandler(contract, requiresAuthentication(type) ? authentication : null);
+            binding.setHandlerChain(type == PrescriptionWs.class
+                    ? List.of(handler, new MetroSoapHandler.PrescriptionOrder()) : List.of(handler));
         }
         var invoker = new Invoker() {
             @Override public void start(WSWebServiceContext context, WSEndpoint owner) {

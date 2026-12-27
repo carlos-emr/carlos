@@ -89,6 +89,7 @@ final class CompatibilityProbe {
         labUploadArguments();
         characterResponses();
         inlineDocumentResponses();
+        bulkPrescriptionResponses();
         for (var profile : XmlWireProfile.values()) {
             dates(profile.wireName());
         }
@@ -143,6 +144,33 @@ final class CompatibilityProbe {
         } finally {
             responseOverride = null;
         }
+    }
+
+    // Verify the HTTP codec writes the deferred field for each drug, without leaking order between rows.
+    private void bulkPrescriptionResponses() throws Exception {
+        String operation = "PrescriptionService.getPrescriptionUpdatedAfterDate";
+        var row = (PrescriptionTransfer) populated("getPrescription");
+        responseOverride = new PrescriptionTransfer[] {row, row};
+        try {
+            for (var profile : List.of(XmlWireProfile.PUBLISHED, XmlWireProfile.GLASSFISH_LEGACY)) {
+                var request = request(operation, "<arg0>2026-01-01T00:00:00Z</arg0><arg1>2</arg1>", profile.wireName());
+                var bytes = exchange("bulk-rx-" + profile.wireName(), "uncaptured", request, 200, operation);
+                var body = MessageFactory.newInstance().createMessage(null, new ByteArrayInputStream(bytes)).getSOAPBody();
+                var drugs = body.getElementsByTagName("drugs");
+                assertThat(drugs.getLength()).isEqualTo(4);
+                for (int i = 0; i < drugs.getLength(); i++) {
+                    var drug = (org.w3c.dom.Element) drugs.item(i);
+                    var treatment = drug.getElementsByTagName("eTreatmentType");
+                    assertThat(treatment.getLength()).isEqualTo(1);
+                    assertThat(treatment.item(0).getTextContent()).isEqualTo(TEXT);
+                    assertThat(drug.getLastChild().getLocalName()).isEqualTo(
+                            profile == XmlWireProfile.GLASSFISH_LEGACY ? "eTreatmentType" : "unitName");
+                }
+            }
+        } finally {
+            responseOverride = null;
+        }
+        post("bulk-rx-invalid", "uncaptured", operation, "<arg1>invalid</arg1>", "glassfish-legacy", 500);
     }
 
     private void inlineDocumentResponses() throws Exception {
