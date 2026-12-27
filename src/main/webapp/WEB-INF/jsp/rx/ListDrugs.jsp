@@ -56,6 +56,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@ page import="static io.github.carlos_emr.carlos.prescript.util.RxUtil.DateToString" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     RxPatientData.Patient patient = null;
@@ -250,17 +251,12 @@
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
+            String status = request.getParameter("status");
             for (int x = 0; x < prescriptDrugs.size(); x++) {
                 Drug prescriptDrug = prescriptDrugs.get(x);
-                String styleColor = "";
-
-                if (request.getParameter("status") != null) { //TODO: Redo this in a better way
-                    String stat = request.getParameter("status");
-                    if (stat.equals("active") && !prescriptDrug.isLongTerm() && !prescriptDrug.isCurrent()) {
-                        continue;
-                    } else if (stat.equals("inactive") && prescriptDrug.isCurrent()) {
-                        continue;
-                    }
+                boolean active = UniqueMedicationList.isActive(prescriptDrug);
+                if (("active".equals(status) && !active) || ("inactive".equals(status) && active)) {
+                    continue;
                 }
                 if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("true")) {
                     if (!prescriptDrug.isLongTerm()) {
@@ -277,8 +273,7 @@
                     if (!prescriptDrug.isExternal())
                         continue;
                 }
-//add all long term med drugIds to an array.
-                styleColor = getClassColour(prescriptDrug, now, month);
+                String styleColor = getClassColour(prescriptDrug, active, now, month);
                 String specialText = prescriptDrug.getSpecial();
                 specialText = specialText == null ? "" : specialText.replace("\n", " ");
                 Integer prescriptIdInt = prescriptDrug.getId();
@@ -306,9 +301,7 @@
                 <% } %>
             </td>
             <td>
-                <% if (startDateUnknown) { %>
-
-                <% } else { %>
+                <% if (!startDateUnknown && prescriptDrug.getEndDate() != null) { %>
                 <%=prescriptDrug.daysToExpire()%>
                 <% } %>
             </td>
@@ -474,22 +467,17 @@
 </script>
 <%!
 
-    String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
+    String getClassColour(Drug drug, boolean active, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder("class=\"");
 
-        if (!drug.isLongTerm() && (drug.isCurrent() && drug.getEndDate() != null && (drug.getEndDate().getTime() - referenceTime <= durationToSoon))) {
-            sb.append("expireInReference ");
-        }
-
-        if ((drug.isCurrent() && !drug.isArchived()) || drug.isLongTerm()) {
+        if (active) {
+            if (!drug.isLongTerm() && drug.getEndDate() != null && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
+                sb.append("expireInReference ");
+            }
             sb.append("currentDrug ");
-        }
-
-        if (drug.isArchived()) {
+        } else if (drug.isArchived()) {
             sb.append("archivedDrug ");
-        }
-
-        if (!drug.isLongTerm() && !drug.isCurrent()) {
+        } else if (drug.isExpired()) {
             sb.append("expiredDrug ");
         }
 

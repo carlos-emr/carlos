@@ -27,9 +27,13 @@
         function snapshot() {
             const fields = new URLSearchParams(new FormData(form));
             fields.delete('searchString');
+            // Dose, PRN and special instructions are saved separately on blur or change.
+            // FormData omits these unnamed fields even while the prescriber is editing them.
+            const inline = form.querySelectorAll('#rxText :is(input, textarea):not([name]):not([type="button"])');
             // The pharmacy selector is outside the form. Its hidden ID is only set at submission.
             const pharmacy = form.ownerDocument.getElementById('Calcs');
-            return JSON.stringify([fields.toString(), pharmacy?.value ?? '']);
+            return JSON.stringify([fields.toString(), Array.from(inline, field => [field.id, field.value]),
+                pharmacy?.value ?? '']);
         }
 
         function visibleInteractions() {

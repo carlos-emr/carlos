@@ -10,7 +10,9 @@ function fixture(t, ...states) {
         ownerDocument: {getElementById: id => id === 'Calcs' ? pharmacy : null},
         fields: {drugName_1: 'FAKE'}, contains: check => checks.includes(check),
         querySelector: () => form.interaction,
-        querySelectorAll: selector => selector.startsWith('#') ? [form.interaction].filter(Boolean) :
+        inlineFields: [],
+        querySelectorAll: selector => selector.startsWith('#rxText ') ? form.inlineFields :
+            selector.startsWith('#') ? [form.interaction].filter(Boolean) :
             selector === '[data-check-status]' ? checks :
             selector === '[data-rx-allergy]' ? checks.filter(check => check.dataset.rxAllergy) :
             checks.filter(check => check.dataset.checkStatus === 'pending')
@@ -359,3 +361,29 @@ test('only the latest unchanged ReRx cleanup callback can submit', t => {
     callbacks.forEach(callback => callback());
     assert.deepEqual(f.saved, ['save']);
 });
+
+for (const action of ['save', 'print']) {
+    for (const id of ['minimum_1', 'maximum_1', 'siInput_1']) {
+        test(`${action} stops for an unblurred ${id} edit during checks or ReRx cleanup`, t => {
+            const f = fixture(t, 'pending');
+            // These fields persist separately and are absent from FormData.
+            const field = {id, value: '1'};
+            f.form.inlineFields.push(field);
+            f.save(action);
+            field.value = '2';
+            f.answer(0, 'checked');
+            assert.equal(f.state(), 'changed');
+            assert.deepEqual(f.saved, []);
+
+            let cleared;
+            f.save(action, callback => { cleared = callback; });
+            field.value = '3';
+            cleared();
+            assert.equal(f.state(), 'changed');
+            assert.deepEqual(f.saved, []);
+
+            f.save(action, callback => callback());
+            assert.deepEqual(f.saved, [action]);
+        });
+    }
+}
