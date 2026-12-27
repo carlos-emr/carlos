@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/PrintReferralLabel2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 74,
+    "executableLines": 76,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3c8b4c1c6c18e8d39b01825b45b7c5aed1098f80"
+    "sourceBlob": "7c5fdeb60072dd9c1c3ce5e54bf1160e8508a8e4"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "3b8ffca39a667fb6730025c165c2bc63ef298bf95708e4d110c1bda274476b56"
 }
