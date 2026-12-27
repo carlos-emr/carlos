@@ -25,6 +25,10 @@
                         <fmt:message key="oscarRx.timeline.reversedDates"/>
                     <% } else if (item.reason() == Reason.ENTERED_IN_ERROR) { %>
                         <fmt:message key="oscarRx.discontinuedReason.EnteredInError"/>
+                    <% } else if (item.reason() == Reason.NULLIFIED) { %>
+                        <fmt:message key="WriteScript.msgRxStatus.Nullified"/>
+                    <% } else if (item.reason() == Reason.PRESCRIBING_ERROR) { %>
+                        <fmt:message key="oscarRx.discontinuedReason.PrescribingError"/>
                     <% } else if (item.reason() == Reason.NO_DATE) { %>
                         <fmt:message key="oscarRx.timeline.noDate"/>
                     <% } else { %>

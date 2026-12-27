@@ -128,7 +128,7 @@
                     if (i > 0) { %></div><% } %>
                     <div class="reprintRxItem">
                         <div class="reprintRxItemHeading">
-                            <strong><carlos:encode value='<%= String.valueOf(drug.getRxDate()) %>'/></strong>
+                            <%@ include file="/WEB-INF/jspf/rx-script-entered-date.jspf" %>
                             <button type="button" class="rx-link" <% if (!localScript) { %>disabled<% } %> data-script="<carlos:encode value='<%= drug.getScript_no() %>' context="htmlAttribute"/>" onclick="showPreviousPrints(this.dataset.script);return false;">
                                 <fmt:message key="SearchDrug.Print"/> (<carlos:encode value='<%= String.valueOf(drug.getNumPrints()) %>'/>)
                             </button>

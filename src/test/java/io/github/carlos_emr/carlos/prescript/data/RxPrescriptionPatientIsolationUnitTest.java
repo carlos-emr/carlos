@@ -102,6 +102,9 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         other.setScriptNo(88);
         last.setScriptNo(77);
         var script = new Prescription();
+        script.setDatePrescribed(java.sql.Date.valueOf("2026-02-02"));
+        first.setRxDate(java.sql.Date.valueOf("2026-03-01"));
+        last.setRxDate(java.sql.Date.valueOf("2026-04-01"));
         script.setDemographicId(1001);
         var secondScript = new Prescription();
         secondScript.setDemographicId(1001);
@@ -112,6 +115,8 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
 
         assertThat(history).extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(4, 2, 3);
         assertThat(history).extracting(RxPrescriptionData.Prescription::getScript_no).containsExactly("77", "77", "88");
+        assertThat(history).extracting(RxPrescriptionData.Prescription::getScriptEnteredDate)
+                .containsExactly(script.getDatePrescribed(), script.getDatePrescribed(), null);
     }
 
     @Test

@@ -27,7 +27,7 @@ import java.util.Set;
 public record MedicationTimeline(Map<String, List<Course>> products, Set<String> selected,
                                  List<Omission> omissions, int notes) {
     public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DAY }
-    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR }
+    public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR, NULLIFIED, PRESCRIBING_ERROR }
     public record Omission(String name, Reason reason) {}
     public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
                          boolean archived, String importedStatus) {}
@@ -62,8 +62,9 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
                 continue;
             }
             String name = UniqueMedicationList.productName(drug);
-            if (drug.isArchived() && "enteredInError".equals(drug.getArchivedReason())) {
-                omissions.add(new Omission(name, Reason.ENTERED_IN_ERROR));
+            Reason correction = correctionReason(drug);
+            if (correction != null) {
+                omissions.add(new Omission(name, correction));
                 continue;
             }
             if (name.isBlank()) {
@@ -112,6 +113,20 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             });
         }
         return new MedicationTimeline(products, selected, omissions, notes);
+    }
+
+    /** A voided order is not a historical course, even when it still has scheduled dates. */
+    private static Reason correctionReason(Drug drug) {
+        if ("Nullified".equalsIgnoreCase(java.util.Objects.toString(drug.getRxStatus(), "").trim())) {
+            return Reason.NULLIFIED;
+        }
+        if (!drug.isArchived()) return null;
+        return switch (java.util.Objects.toString(drug.getArchivedReason(), "")) {
+            case "enteredInError" -> Reason.ENTERED_IN_ERROR;
+            case "cds:Nullified" -> Reason.NULLIFIED;
+            case Drug.PRESCRIBING_ERROR -> Reason.PRESCRIBING_ERROR;
+            default -> null;
+        };
     }
 
     private static LocalDate date(Date stored) {

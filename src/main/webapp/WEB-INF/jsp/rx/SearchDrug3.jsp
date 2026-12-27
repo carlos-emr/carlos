@@ -1102,7 +1102,7 @@ function renderRxStage() {
                                                     <div class="reprintRxItem">
                                                         <div class="reprintRxItemHeading">
                                                             <div>
-                                                            <strong>Rx: <%=drug.getRxDate()%></strong>
+                                                            <%@ include file="/WEB-INF/jspf/rx-script-entered-date.jspf" %>
                                                             </div>
                                                             <div>
                                                             <a href="javascript:void(0)" onclick="showPreviousPrints(<%=drug.getScript_no() %>);return false;">

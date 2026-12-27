@@ -160,10 +160,14 @@ public final class UniqueMedicationList {
      * exact day when it has a reliable basis. Discontinuations carry an independent date.
      */
     public static Date recordedEnd(Drug drug, boolean partialStart) {
-        if (!drug.isDiscontinued() && drug.getCdsCurrentness() == null
-                && (partialStart || drug.getStartDateUnknown())
-                && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug)) return null;
-        return drug.getEndDate();
+        Date scheduled = drug.scheduledEndDate();
+        if (drug.getCdsCurrentness() == null && (partialStart || drug.getStartDateUnknown())
+                && !RxPrescriptionData.Prescription.requiresAuthoredEnd(drug)) scheduled = null;
+        if (!drug.isDiscontinued()) return scheduled;
+        // Re-prescribing an expired course archives it today. Preserve the gap between courses.
+        Date stopped = drug.getArchivedDate();
+        if (stopped == null || scheduled == null) return stopped;
+        return scheduled.before(stopped) ? scheduled : stopped;
     }
 
     /** A profile reports when a row was archived, even when its scheduled end was in the future. */

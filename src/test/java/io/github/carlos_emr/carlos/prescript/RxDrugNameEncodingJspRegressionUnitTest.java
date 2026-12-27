@@ -58,6 +58,15 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
     private static final Path PREVIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp");
 
     @Test
+    void shouldDisplayTheWrittenDateWithItsOwnPrecisionInBothMedicationRecords() throws IOException {
+        for (String editor : java.util.List.of("rx", "carlosrx")) {
+            String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp", editor, "DisplayRxRecord.jsp"));
+            assertThat(jsp).containsSubsequence("Rx Date:", "Rx End Date:", "Written Date:",
+                    "partialDateDao.getDatePartial(drug.getWrittenDate()", "PartialDate.DRUGS_WRITTENDATE", "Create Date:");
+        }
+    }
+
+    @Test
     @DisplayName("should hand the staging card the raw name, without hand escaping or charset re-decoding")
     void shouldKeepDrugNameRaw_beforeOutputEncoding() throws IOException {
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);

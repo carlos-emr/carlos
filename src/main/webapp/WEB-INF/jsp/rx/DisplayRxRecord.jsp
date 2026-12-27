@@ -248,6 +248,12 @@
                     <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
                 </tr>
                 <tr>
+                    <td class="label">Written Date:</td>
+                    <td><% if (drug.getWrittenDate() != null) { %>
+                        <carlos:encode value='<%= partialDateDao.getDatePartial(drug.getWrittenDate(), PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_WRITTENDATE) %>' context="html"/>
+                    <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %></td>
+                </tr>
+                <tr>
                     <td class="label">Create Date:</td>
                     <td><%= dateTimeFormatter.format(drug.getCreateDate()) %>
                     </td>

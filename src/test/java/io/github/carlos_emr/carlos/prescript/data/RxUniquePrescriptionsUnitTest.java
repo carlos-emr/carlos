@@ -260,6 +260,54 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExplainVoidedOrdersEvenAlongsideAValidCourseOfTheSameProduct() {
+        Drug valid = drug(1, "Product");
+        Drug voided = drug(2, "Product");
+        Drug imported = drug(3, "Imported");
+        Drug error = drug(4, "Other");
+        valid.setRegionalIdentifier("99000001");
+        voided.setRegionalIdentifier("99000001");
+        voided.setRxStatus("Nullified");
+        imported.setArchived(true);
+        imported.setCdsCurrentness("HISTORICAL");
+        imported.setArchivedReason("cds:Nullified");
+        error.setArchived(true);
+        error.setArchivedReason(Drug.PRESCRIBING_ERROR);
+        error.setArchivedDate(daysFromToday(-2));
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(valid, voided, imported, error));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products()).containsOnlyKeys("99000001");
+        assertThat(timeline.products().get("99000001")).extracting(MedicationTimeline.Course::id).containsExactly(1);
+        assertThat(timeline.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Product", MedicationTimeline.Reason.NULLIFIED),
+                new MedicationTimeline.Omission("Imported", MedicationTimeline.Reason.NULLIFIED),
+                new MedicationTimeline.Omission("Other", MedicationTimeline.Reason.PRESCRIBING_ERROR));
+    }
+
+    @Test
+    void shouldKeepAnExpiredCourseSeparateFromALaterRenewalAndRespectEarlyStops() {
+        Drug shortCourse = drug(1, "Compound");
+        shortCourse.setEndDate(daysFromToday(-53));
+        shortCourse.setArchived(true);
+        shortCourse.setArchivedReason(Drug.REPRESCRIBED);
+        shortCourse.setArchivedDate(daysFromToday(-1));
+        Drug stopped = drug(2, "Stopped early");
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ALLERGY);
+        stopped.setArchivedDate(daysFromToday(-30));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(shortCourse, stopped));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products().get("#1").getFirst().last()).isEqualTo(TODAY.minusDays(53));
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(TODAY.minusDays(30));
+        assertThat(shortCourse.getEndDate()).isEqualTo(shortCourse.getArchivedDate());
+    }
+
+    @Test
     void shouldRenderEverySelectedRowAcrossBoundedImagesAndDetectChangesBetweenRequests() {
         var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();
         createAndRegisterMock(PartialDateDao.class);

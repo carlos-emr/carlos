@@ -574,6 +574,7 @@ public class RxPrescriptionData {
         if (!rx.isReprinted()) prescription.setNumPrints(1);
         else prescription.setNumPrints(rx.getReprintCount() + 1);
 
+        prescription.scriptEnteredDate = rx.getDatePrescribed();
         prescription.setPrintDate(rx.getDatePrinted());
         prescription.setDatesReprinted(rx.getDatesReprinted());
 		prescription.setDigitalSignatureId(rx.getDigitalSignatureId());
@@ -906,6 +907,7 @@ public class RxPrescriptionData {
             copy.cdsProjectionIncomplete = cdsProjectionIncomplete;
             copy.cdsSubstitutionNotAllowed = cdsSubstitutionNotAllowed;
             copy.cdsNonAuthoritative = cdsNonAuthoritative;
+            copy.scriptEnteredDate = scriptEnteredDate;
             copy.printDate = printDate;
             copy.numPrints = numPrints;
             copy.BN = BN;
@@ -1094,6 +1096,7 @@ public class RxPrescriptionData {
         private Boolean cdsProjectionIncomplete;
         private Boolean cdsSubstitutionNotAllowed;
         private Boolean cdsNonAuthoritative;
+        private java.util.Date scriptEnteredDate;
         java.util.Date printDate = null;
         int numPrints = 0;
         String BN = null; // regular
@@ -1447,6 +1450,11 @@ public class RxPrescriptionData {
 
         public void setNumPrints(int numPrints) {
             this.numPrints = numPrints;
+        }
+
+        /** Reprint headings use the saved script date, independent of the order of its medication lines. */
+        public java.util.Date getScriptEnteredDate() {
+            return scriptEnteredDate;
         }
 
         public java.util.Date getPrintDate() {
