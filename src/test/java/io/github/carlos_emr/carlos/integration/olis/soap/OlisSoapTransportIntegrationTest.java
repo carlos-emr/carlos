@@ -8,6 +8,7 @@ import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsExchange;
 import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisHl7AndSoapUnitTest.TestKeyMaterial;
 import org.apache.wss4j.common.WSS4JConstants;
@@ -38,6 +39,7 @@ import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelope
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mockStatic;
 
 /** Verify the bytes sent by the actual Metro Dispatch, including signatures after SAAJ serialization. */
@@ -66,8 +68,9 @@ class OlisSoapTransportIntegrationTest {
         var requests = new ConcurrentLinkedQueue<Request>();
         var replies = new ConcurrentLinkedQueue<>(List.of(
                 new Reply(200, SUCCESS.replace("MSH|fixture", "MSH|Québec"), false,
-                        "Text/Xml; charset=\"ISO-8859-1\"", ISO_8859_1),
+                        "Text/Xml;; charset=\"ISO-8859-1\"; ; note=a", ISO_8859_1),
                 new Reply(500, FAULT, false, "TEXT/XML", UTF_8),
+                new Reply(200, SUCCESS, false, "text/html; charset=UTF-8", UTF_8),
                 new Reply(200, SUCCESS.replace("fixture</h:Payload>", "x".repeat(LIMIT) + "</h:Payload>"), false,
                         "text/xml; charset=UTF-8", UTF_8),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true,
@@ -105,6 +108,8 @@ class OlisSoapTransportIntegrationTest {
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
             assertThat(fault.faultCode()).isEqualTo("Client");
             assertThat(fault.hl7ResponsePayload()).isNull();
+            assertThatExceptionOfType(OlisTransportException.class).isThrownBy(() -> transport.send(QUERY, credentials))
+                    .satisfies(error -> assertThat(error.getDiagnosticCode()).isEqualTo("SOAP_DISPATCH_FAILED"));
             for (String response : List.of("fixed-length success", "chunked fault")) {
                 // The adapter maps oversized responses to a local Server fault.
                 // A remote Client fault would survive if the chunked response were accepted.
@@ -115,7 +120,7 @@ class OlisSoapTransportIntegrationTest {
                 assertThat(rejected.faultCategory()).as(response).isEqualTo("SOAP_FAULT");
                 assertThat(rejected.hl7ResponsePayload()).as(response).isNull();
             }
-            assertThat(requests).hasSize(4);
+            assertThat(requests).hasSize(5);
             for (Request request : requests) verifyRequest(request, certificate);
         } finally {
             https.stop(0);

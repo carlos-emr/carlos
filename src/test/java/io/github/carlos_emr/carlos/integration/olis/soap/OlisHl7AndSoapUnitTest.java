@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -289,12 +290,12 @@ public class OlisHl7AndSoapUnitTest {
     @Test
     void shouldNormalizeOnlySoap11MediaType_whenDecodingOlisReplies() {
         String parameters = "; charset=\"ISO-8859-1\"; profile=\"Case;Sensitive\"";
-        assertThat(MetroOlisSoapClient.responseContentType("Text/Xml" + parameters))
+        assertThat(SoapMediaType.normalize("Text/Xml" + parameters))
                 .isEqualTo("text/xml" + parameters);
-        assertThat(MetroOlisSoapClient.responseContentType("TEXT/XML")).isEqualTo("text/xml");
-        assertThat(MetroOlisSoapClient.responseContentType(null)).isNull();
+        assertThat(SoapMediaType.normalize("TEXT/XML")).isEqualTo("text/xml");
+        assertThat(SoapMediaType.normalize(null)).isNull();
         for (String type : List.of("TEXT/XML-OTHER", "text/html", "application/soap+xml", "multipart/related")) {
-            assertThat(MetroOlisSoapClient.responseContentType(type + parameters)).isEqualTo(type + parameters);
+            assertThat(SoapMediaType.normalize(type + parameters)).isEqualTo(type + parameters);
         }
     }
 

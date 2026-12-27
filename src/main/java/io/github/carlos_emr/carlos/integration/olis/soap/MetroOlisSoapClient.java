@@ -25,8 +25,8 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
-import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.api.pipe.Codec;
 import com.sun.xml.ws.api.pipe.ContentType;
@@ -194,15 +194,6 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         }
     }
 
-    /** Metro's SOAP 1.1 decoder matches text/xml case-sensitively. Retain the gateway's charset. */
-    static String responseContentType(String value) {
-        if (value == null) return null;
-        int separator = value.indexOf(';');
-        String type = separator < 0 ? value : value.substring(0, separator);
-        return AsciiStrings.equalsIgnoreCase(type.trim(), "text/xml")
-                ? "text/xml" + value.substring(type.length()) : value;
-    }
-
     private record OlisCodec(Codec delegate) implements Codec {
         @Override public Codec copy() { return new OlisCodec(delegate.copy()); }
         @Override public String getMimeType() { return delegate.getMimeType(); }
@@ -214,10 +205,10 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             return delegate.encode(packet, output);
         }
         @Override public void decode(InputStream input, String type, Packet packet) throws IOException {
-            delegate.decode(input, responseContentType(type), packet);
+            delegate.decode(input, SoapMediaType.normalize(type), packet);
         }
         @Override public void decode(ReadableByteChannel input, String type, Packet packet) {
-            delegate.decode(input, responseContentType(type), packet);
+            delegate.decode(input, SoapMediaType.normalize(type), packet);
         }
     }
 

@@ -296,7 +296,8 @@ final class CompatibilityProbe {
         responseOverride = result;
         try {
             int index = 0;
-            for (String alias : List.of("\"ISO_8859-1:1987\"", "8859_1", "819")) {
+            for (String alias : List.of("\"ISO_8859-1:1987\"", "8859_1", "819",
+                    "819;", "\"ISO_8859-1:1987\";", "819; ; note=a", "ISO-8859-1;;note=a")) {
                 var request = request(LOGIN, LOGIN_ARGS, "published").setHeader("Content-Type", "Text/Xml; charset=" + alias)
                         .POST(HttpRequest.BodyPublishers.ofString(xml, ISO_8859_1));
                 byte[] bytes = exchange("charset-alias-" + ++index, "uncaptured", request, 200, LOGIN);

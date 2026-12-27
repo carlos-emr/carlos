@@ -14,6 +14,7 @@ import com.sun.xml.ws.api.server.ContainerResolver;
 import com.sun.xml.ws.client.WSServiceDelegate;
 import com.sun.xml.ws.developer.JAXWSProperties;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
 import jakarta.xml.soap.SOAPException;
@@ -228,6 +229,7 @@ final class MetroEbsClientBuilder {
         }
         @Override public void decode(InputStream input, String type, Packet packet) {
             try (var replay = new BufferedInputStream(input); var streams = Closer.create()) {
+                type = SoapMediaType.normalize(type);
                 var inspection = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
                 MimeHeaders headers = new MimeHeaders();
                 if (type.regionMatches(true, 0, "multipart/", 0, 10)) {

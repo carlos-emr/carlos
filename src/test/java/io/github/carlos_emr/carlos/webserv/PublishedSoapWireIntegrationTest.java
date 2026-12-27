@@ -121,6 +121,13 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
+    void shouldIgnoreEmptySoapParametersOutsideQuotedValues() {
+        assertThat(MetroSoapServlet.soapContentType("Text/XML; ;\t; charset=UTF-8;; note=\"a\\\";;b\";"))
+                .isEqualTo("text/xml; charset=UTF-8; note=\"a\\\";;b\"");
+        assertThat(MetroSoapServlet.soapContentType("text/xml;;")).isEqualTo("text/xml");
+    }
+
+    @Test
     void shouldReplayEveryByteAfterXmlPreflight() throws Exception {
         var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
         request.setContextPath("/carlos");

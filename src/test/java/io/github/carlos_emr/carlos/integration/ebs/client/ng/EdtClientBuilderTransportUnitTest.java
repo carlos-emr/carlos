@@ -128,6 +128,17 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldReadSignedSoap_withEmptyHttpContentTypeParameter() throws Exception {
+        peer.mode = EbsHttpsTestFixture.Mode.EMPTY_HTTP_PARAMETER;
+
+        var types = client(EDTDelegate.class).getTypeList();
+
+        peer.assertHealthy();
+        assertThat(types.getData().getFirst().getDescriptionFr()).isEqualTo("Synthétique");
+        assertReplaysReleased();
+    }
+
+    @Test
     void shouldReadUtf8BomOnSignedResponses_withPlainSoapAndMtom() throws Exception {
         peer.prependUtf8Bom = true;
         var validation = client(HCValidation.class).validate(hcvRequest, "en");
@@ -357,7 +368,7 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {"UNQUOTED_START", "MISSING_START_INFO"})
+    @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {"UNQUOTED_START", "MISSING_START_INFO", "EMPTY_HTTP_PARAMETER"})
     void shouldDownloadEncryptedAttachment_withLegacyMimeParameters(EbsHttpsTestFixture.Mode mode) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = mode;

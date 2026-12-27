@@ -119,7 +119,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
 
     enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, MISSING_START_INFO,
-        DUPLICATE_ATTACHMENT,
+        EMPTY_HTTP_PARAMETER, DUPLICATE_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT, DROP_REPLY }
 
     record Keys(Path clientProperties, KeyManager[] clientIdentity, TrustManager[] trust,
@@ -202,7 +202,12 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             if (responseMode == Mode.STALLED_HEADERS) {
                 pause(1500);
             }
-            exchange.getResponseHeaders().set("Content-Type", reply.contentType());
+            String responseType = reply.contentType();
+            if (responseMode == Mode.EMPTY_HTTP_PARAMETER) {
+                // RFC 9110 section 5.6.6 permits empty parameter slots in the HTTP field.
+                responseType = responseType.replaceFirst(";", ";;");
+            }
+            exchange.getResponseHeaders().set("Content-Type", responseType);
             exchange.sendResponseHeaders(isSoapFault(responseMode) ? 500 : 200, reply.bytes().length);
             if (responseMode == Mode.TRUNCATED) {
                 exchange.getResponseBody().write(reply.bytes(), 0, reply.bytes().length / 2);

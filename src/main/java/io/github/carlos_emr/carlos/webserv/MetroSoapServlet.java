@@ -5,6 +5,7 @@ import com.google.common.net.MediaType;
 import com.sun.xml.ws.transport.http.servlet.WSServletDelegate;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -214,13 +215,11 @@ public final class MetroSoapServlet extends HttpServlet {
         }
     }
 
-    // Metro matches text/xml case-sensitively and uses the HTTP charset in the reply's
-    // XML declaration. Some HTTP aliases, such as 819, violate the XML 1.0 EncName grammar.
+    // Metro uses the HTTP charset in the reply's XML declaration. Some HTTP
+    // aliases, such as 819, violate the XML 1.0 EncName grammar.
     static String soapContentType(String value) {
-        int separator = value.indexOf(';');
-        String type = separator < 0 ? value : value.substring(0, separator);
-        if (!AsciiStrings.equalsIgnoreCase(type.trim(), "text/xml")) return value;
-        String normalized = "text/xml" + value.substring(type.length());
+        String normalized = SoapMediaType.normalize(value);
+        if (!normalized.startsWith("text/xml;")) return normalized;
         try {
             var mime = MediaType.parse(normalized);
             var charsets = mime.parameters().get("charset");
