@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/PrintEReferralPacket2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 121,
-    "lines": 14.049586776859504,
-    "instructions": 13.533834586466165,
-    "branches": 3.488372093023256,
-    "sourceBlob": "1b78e077598e8a368eabeff0bf8b87d5be1d5301"
+    "executableLines": 128,
+    "lines": 25.0,
+    "instructions": 23.958333333333332,
+    "branches": 12.5,
+    "sourceBlob": "43dd69a32e87bf056dc334a25a523a10024377a8"
   },
-  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

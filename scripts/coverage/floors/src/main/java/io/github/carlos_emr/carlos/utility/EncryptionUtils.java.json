@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/EncryptionUtils.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 68,
+    "executableLines": 74,
     "lines": 91.18,
     "instructions": 94.12,
     "branches": 96.88,
-    "sourceBlob": "185fc6b47ee88be971e74e52ba45ece14f48cf5d"
+    "sourceBlob": "10ffbd182fdf7f4f7095c4bff488349c2be5d347"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

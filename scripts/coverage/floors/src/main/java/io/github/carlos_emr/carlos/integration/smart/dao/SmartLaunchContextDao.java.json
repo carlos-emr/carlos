@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartLaunchContextDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
-    "lines": 35.18518518518518,
-    "instructions": 37.93103448275862,
-    "branches": 27.77777777777778,
-    "sourceBlob": "41a6a5dd23c97cf872c96173a7d5eca8ec3a1919"
+    "executableLines": 66,
+    "lines": 43.93939393939394,
+    "instructions": 47.417840375586856,
+    "branches": 34.61538461538461,
+    "sourceBlob": "6049a471c16dd0c5f2d8cfd2ac90ff9792259b67"
   },
-  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

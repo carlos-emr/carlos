@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuditService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 30,
-    "lines": 86.66666666666667,
-    "instructions": 81.93548387096774,
-    "branches": 50.0,
-    "sourceBlob": "7e9e7352fb287f1f24db55f249eb2726ad583994"
+    "executableLines": 51,
+    "lines": 92.15686274509804,
+    "instructions": 88.93442622950819,
+    "branches": 63.888888888888886,
+    "sourceBlob": "0a2d96b6378aa2154edec38e035d2e1fe39c2600"
   },
-  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

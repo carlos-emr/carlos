@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartExpiryService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 47,
+    "executableLines": 56,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "057841c07b0ce3f227685622ef9da4475c28808d"
+    "sourceBlob": "b7801a176ac659fde3ef84ecb56050afecbe54e8"
   },
-  "evidenceSha256": "1cb4d536bb333477c38d3a30ee4354c93326845326cf88698f8e6491c685abba"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

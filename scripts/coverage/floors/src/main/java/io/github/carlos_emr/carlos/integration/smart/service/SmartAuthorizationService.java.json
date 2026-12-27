@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 563,
-    "lines": 76.02131438721136,
-    "instructions": 70.80152671755725,
-    "branches": 57.853403141361255,
-    "sourceBlob": "9a77818479913b28df5990232662f034f8eccff7"
+    "executableLines": 623,
+    "lines": 77.36757624398074,
+    "instructions": 71.47435897435898,
+    "branches": 58.056872037914694,
+    "sourceBlob": "26383139ec40736eec6a4ca85b054f6333556052"
   },
-  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

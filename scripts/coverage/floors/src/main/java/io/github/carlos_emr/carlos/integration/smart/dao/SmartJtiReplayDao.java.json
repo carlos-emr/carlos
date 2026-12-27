@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartJtiReplayDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 47,
-    "lines": 85.1063829787234,
-    "instructions": 89.04109589041096,
-    "branches": 73.07692307692308,
-    "sourceBlob": "dbd53c70e14b53e26d08fa0ef3962fc6a1552bae"
+    "executableLines": 25,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 88.88888888888889,
+    "sourceBlob": "2ce9a3b1451876621c5ec71d83e033fea18b1e05"
   },
-  "evidenceSha256": "de20f75083622171d9fa29be89c4ee52bdc57b1cfbd7e37d1a5cd7c0724edc52"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartOriginValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 162,
-    "lines": 43.21,
-    "instructions": 38.95,
-    "branches": 28.8,
-    "sourceBlob": "9d6d21d8f1c85f8550a323b5f1d881dbb6251d83"
+    "executableLines": 168,
+    "lines": 64.28571428571429,
+    "instructions": 61.61825726141079,
+    "branches": 49.645390070921984,
+    "sourceBlob": "58d037f387e26b15d2e633fe241a00cf2cb8b222"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "b811f632839115325dd34bc6faac0ab9e294506760969c087cc01ae4047d91df"
 }
