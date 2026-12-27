@@ -156,11 +156,25 @@ class EReferralWorkflowIntegrationTest {
             requests.persist(request);
             assertStatusSearchMatchesRead(requests, request);
             var workflow = context.getBean(EReferralWorkflowService.class);
+            String reviewedVersion = EReferralWorkflowService.correctionVersion(request);
             BooleanSupplier transition = convert
                     ? () -> workflow.convertToReferral(request, "999998")
-                    : () -> workflow.reconcileCorrection(request, "999998");
+                    : () -> workflow.reconcileCorrection(request, "999998", reviewedVersion);
 
             var jdbc = new JdbcTemplate(ds);
+            if (!convert) {
+                assertThat(reviewedVersion).hasSize(64);
+                assertThat(workflow.reconcileCorrection(request, "999998", null)).isFalse();
+                // A second correction arrives between opening the detail page and taking the row lock.
+                String replacement = request.getPayloadJson().replace("mh-incoming-correction", "mh-next-correction");
+                assertThat(replacement).isNotEqualTo(request.getPayloadJson());
+                jdbc.update("UPDATE ereferral_request SET payload_json = ?", replacement);
+                assertThat(transition.getAsBoolean()).isFalse();
+                assertThat(requests.findByFhirServiceRequestId("FAKE-workflow").orElseThrow().awaitsCorrection()).isTrue();
+                assertThat(jdbc.queryForList("SELECT id FROM ereferral_message_log")).isEmpty();
+                assertThat(jdbc.queryForList("SELECT id FROM fhir_smart_audit_log")).isEmpty();
+                jdbc.update("UPDATE ereferral_request SET payload_json = ?", request.getPayloadJson());
+            }
             // Force the message insert to fail, then force the later audit insert to fail.
             for (String table : new String[]{"ereferral_message_log", "fhir_smart_audit_log"}) {
                 jdbc.execute("ALTER TABLE " + table + " ADD CONSTRAINT reject_insert CHECK (1 = 0)");

@@ -453,7 +453,10 @@ class Pr7562EReferralRemediationUnitTest {
             ServletActionContext.setResponse(r2);
             ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(
                     sec, onAvail, reqDao, workflow);
+            reqRow.beginCorrectionReview();
+            reqRow.setPayloadJson("FAKE correction");
             rec.setServiceRequestId("FAKE-sr-mut");
+            rec.setCorrectionVersion(EReferralWorkflowService.correctionVersion(reqRow));
             rec.execute();
             assertThat(r2.getStatus()).isEqualTo(303);
             assertThat(txCommits.get()).isEqualTo(2);
@@ -504,7 +507,7 @@ class Pr7562EReferralRemediationUnitTest {
         when(requests.findByFhirServiceRequestIdForUpdate("FAKE-sr-mut")).thenReturn(Optional.of(locked));
 
         assertThat(workflow.convertToReferral(original, "999998")).isFalse();
-        assertThat(workflow.reconcileCorrection(original, "999998")).isFalse();
+        assertThat(workflow.reconcileCorrection(original, "999998", "FAKE-version")).isFalse();
         verify(requests, never()).convertToReferralIfActive(any(), any(), any());
         verify(requests, never()).reconcileCorrectionIfActive(any(), any(), any());
         verifyNoInteractions(config, messages, audit);

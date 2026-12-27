@@ -99,6 +99,7 @@
                     <c:if test="${ereferralCanReconcile}">
                         <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>">
                             <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
+                            <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(ereferralCorrectionVersion)}">
                             <button type="submit" class="btn btn-outline-info btn-sm">
                                 <fmt:message key="ereferral.btn.reconcileCorrection"/>
                             </button>

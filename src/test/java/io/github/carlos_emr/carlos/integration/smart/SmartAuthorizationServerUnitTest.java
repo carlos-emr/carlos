@@ -622,6 +622,9 @@ class SmartAuthorizationServerUnitTest {
         verify(patients, never()).searchByNormalizedHealthCard(any());
         demo.setHin("999-111 2222");
         when(patients.searchByNormalizedHealthCard("9991112222")).thenReturn(List.of(demo));
+        when(securityInfoManager.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
+                .thenReturn(true);
         assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|9991112222"),
                 BASE_FHIR_URL, "corr-bc-formatted", false).getEntry()).hasSize(1);
         assertThat(rest.searchResources(userScoped, "Patient",

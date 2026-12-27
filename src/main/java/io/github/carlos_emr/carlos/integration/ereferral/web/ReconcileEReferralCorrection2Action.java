@@ -62,6 +62,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     private transient CaseManagementManager caseManagementManager;
 
     private String serviceRequestId;
+    private String correctionVersion;
 
     public ReconcileEReferralCorrection2Action(
             SecurityInfoManager securityInfoManager,
@@ -84,6 +85,11 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
+    }
+
+    @StrutsParameter
+    public void setCorrectionVersion(String correctionVersion) {
+        this.correctionVersion = correctionVersion;
     }
 
     @Override
@@ -123,7 +129,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic/_con)");
         }
-        if (entity.isRevoked() || !workflowService.reconcileCorrection(entity, providerNo)) {
+        if (entity.isRevoked() || !workflowService.reconcileCorrection(entity, providerNo, correctionVersion)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }

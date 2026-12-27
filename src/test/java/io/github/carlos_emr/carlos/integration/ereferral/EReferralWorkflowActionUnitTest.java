@@ -108,6 +108,7 @@ class EReferralWorkflowActionUnitTest {
         request.setMethod("GET");
         referral.setWorkflowKind(kind);
         referral.setStatus(status);
+        referral.setPayloadJson("FAKE correction");
         referral.setRevoked(revoked);
         when(security.hasPrivilege(staff, SmartPrivileges.CON, "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(staff, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
@@ -129,6 +130,8 @@ class EReferralWorkflowActionUnitTest {
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(canSend);
         assertThat(request.getAttribute("ereferralCanConvert")).isEqualTo(canConvert);
         assertThat(request.getAttribute("ereferralCanReconcile")).isEqualTo(canReconcile);
+        assertThat(request.getAttribute("ereferralCorrectionVersion")).isEqualTo(
+                canReconcile ? EReferralWorkflowService.correctionVersion(referral) : null);
         config.setPccgEndpointUrl("/gateway");
         assertThat(action.execute()).isEqualTo("success");
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(false);
@@ -148,8 +151,9 @@ class EReferralWorkflowActionUnitTest {
             action.setServiceRequestId("FAKE-workflow");
             action.execute();
         } else {
-            when(workflow.reconcileCorrection(referral, "999998")).thenReturn(changed);
+            when(workflow.reconcileCorrection(referral, "999998", "FAKE-version")).thenReturn(changed);
             var action = new ReconcileEReferralCorrection2Action(security, availability, requests, workflow);
+            action.setCorrectionVersion("FAKE-version");
             action.setCaseManagementManager(programs);
             action.setServiceRequestId("FAKE-workflow");
             action.execute();

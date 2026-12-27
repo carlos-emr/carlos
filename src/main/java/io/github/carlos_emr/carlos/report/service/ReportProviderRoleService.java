@@ -96,8 +96,14 @@ public class ReportProviderRoleService {
                 .filter(row -> row.getRoleName() != null && CLINICAL_ROLES.contains(row.getRoleName())).toList();
         if (existing.isEmpty()) throw new IllegalArgumentException("No clinical role exists for this provider.");
         // Never replace unrelated administrator/program roles from this clinical-role report.
-        for (Secuserrole row : existing) roles.updateRoleName(row.getId(), role);
-        revokeDelegatedGrantsForProvider(user, provider);
+        boolean changed = false;
+        for (Secuserrole row : existing) {
+            if (!role.equals(row.getRoleName())) {
+                roles.updateRoleName(row.getId(), role);
+                changed = true;
+            }
+        }
+        if (changed) revokeDelegatedGrantsForProvider(user, provider);
     }
 
     @Transactional

@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -173,7 +174,9 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralCanConvert", canTransition
                 && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())
                 && !EReferralRequest.isTerminalStatus(entity.getStatus()));
-        request.setAttribute("ereferralCanReconcile", canTransition && entity.awaitsCorrection());
+        String correctionVersion = canTransition ? EReferralWorkflowService.correctionVersion(entity) : null;
+        request.setAttribute("ereferralCanReconcile", correctionVersion != null);
+        request.setAttribute("ereferralCorrectionVersion", correctionVersion);
         return SUCCESS;
     }
 

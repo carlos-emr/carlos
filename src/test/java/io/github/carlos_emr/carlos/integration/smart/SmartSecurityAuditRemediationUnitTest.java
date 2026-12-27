@@ -799,6 +799,9 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(audit).record(eq("999998"), eq(2002), eq("FHIR_READ:Patient"),
                 eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("SUCCESS"), eq("corr-h6-read"), isNull());
 
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("3003"))).thenReturn(true);
         // H-6 + MED-6: Multi-patient search MUST batch-audit BOTH 2002 and 3003 outside read TX!
         rest.searchResources(userPrincipal, "Patient", Map.of("family", "FAKE"), BASE_FHIR_URL, "corr-h6-search");
         @SuppressWarnings("unchecked")
@@ -1360,13 +1363,14 @@ class SmartSecurityAuditRemediationUnitTest {
         mergeRow.setMergedTo(1001);
         mergeRow.setDeleted(0);
         when(mergedDao.findCurrentByDemographicNo(1002)).thenReturn(List.of(mergeRow));
-        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
-        when(mergedDao.findCurrentByDemographicNo(1003)).thenReturn(List.of());
+        when(mergedDao.findCurrentByDemographicNos(any())).thenReturn(List.of(mergeRow));
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
         for (int id : List.of(1001, 1002, 1003)) {
             when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(id)))).thenReturn(true);
+            when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq(String.valueOf(id)))).thenReturn(true);
             when(sec.isAllowedAccessToPatientRecord(any(), eq(id))).thenReturn(true);
         }
 

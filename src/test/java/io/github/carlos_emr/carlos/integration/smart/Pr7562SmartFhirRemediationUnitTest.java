@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -63,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
@@ -228,6 +230,8 @@ class Pr7562SmartFhirRemediationUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         for (int id : List.of(1001, 2002)) {
             when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(id)))).thenReturn(true);
             when(sec.isAllowedAccessToPatientRecord(any(), eq(id))).thenReturn(true);
@@ -275,6 +279,12 @@ class Pr7562SmartFhirRemediationUnitTest {
         // Case-insensitive Quebec RAMQ HIN matching works.
         Bundle qcHin = rest.searchResources(userWithLaunch1001, "Patient", Map.of("identifier", "abcd12345678"), BASE_FHIR_URL, "c7");
         assertThat(qcHin.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("1001");
+        when(sec.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(false);
+        Bundle deniedHin = rest.searchResources(userWithLaunch1001, "Patient",
+                Map.of("identifier", "abcd12345678"), BASE_FHIR_URL, "c7-denied");
+        assertThat(deniedHin.getEntry()).isEmpty();
+        verify(audit).record(eq("999998"), eq(1001), eq("FHIR_SEARCH:Patient"),
+                eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("DENIED"), eq("c7-denied"), eq("CHART_ACCESS_DENIED"));
 
         // H-1: user/* queries with explicit cross-patient focus/based-on/identifier find patient 2002 even when launch patient is 1001.
         Bundle taskCross = rest.searchResources(userWithLaunch1001, "Task", Map.of("focus", "ServiceRequest/FAKE-sr-2002"), BASE_FHIR_URL, "c8");
@@ -374,37 +384,69 @@ class Pr7562SmartFhirRemediationUnitTest {
     }
 
     @Test
-    void shouldScanPastFiftyRowsWithoutStarvingProgramBAndOmitTotalWhenTruncated_onPatientFamilySearch() {
+    void shouldBatchChartChecksAndPageOnlyVisiblePatients_onPatientFamilySearch() {
         DemographicDao demoDao = mock(DemographicDao.class);
         List<Demographic> page1 = new ArrayList<>();
+        List<String> firstObjects = new ArrayList<>(List.of("_demographic"));
         for (int i = 1; i <= 200; i++) {
             page1.add(buildDemo(i, "FAKE-Common", "999000" + String.format("%04d", i), "BC", "AC"));
+            firstObjects.add("_demographic$" + i);
+            firstObjects.add("_eChart$" + i);
         }
-        Demographic programBPatient = buildDemo(201, "FAKE-Common", "9990000201", "BC", "AC");
+        List<Demographic> page2 = new ArrayList<>();
+        for (int i = 201; i <= 207; i++) {
+            page2.add(buildDemo(i, "FAKE-Common", "9990000" + i, "BC", i == 201 ? " MERGED " : "AC"));
+        }
         when(demoDao.searchDemographicByName(eq("FAKE-Common"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true)))
                 .thenReturn(page1);
         when(demoDao.searchDemographicByName(eq("FAKE-Common"), eq(200), eq(200), eq("demographic_no"), isNull(), eq(true)))
-                .thenReturn(List.of(programBPatient));
+                .thenReturn(page2);
+        DemographicMergedDao merges = mock(DemographicMergedDao.class);
+        DemographicMerged merged = new DemographicMerged();
+        merged.setDemographicNo(202);
+        merged.setMergedTo(200);
+        when(merges.findCurrentByDemographicNos(any())).thenReturn(List.of()).thenReturn(List.of(merged));
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
-        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("201"))).thenReturn(true);
-        when(sec.isAllowedAccessToPatientRecord(any(), eq(201))).thenReturn(true);
+        var access = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(sec.readOnlySnapshot(any(), any())).thenReturn(access);
+        when(access.hasPrivilege(eq("_demographic"), eq("r"), anyString())).thenReturn(true);
+        when(access.hasPrivilege("_demographic", "r", "203")).thenReturn(false);
+        when(access.isAllowedAccessToPatientRecord(anyInt())).thenReturn(true);
+        when(access.isAllowedAccessToPatientRecord(204)).thenReturn(false);
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(eq("999998"), anyString())).thenReturn(true);
+        when(programs.isClientInProgramDomain("999998", "205")).thenReturn(false);
 
         FhirR4RestService rest = new FhirR4RestService(
                 new FhirR4ResourcePolicy(new SmartFeatureAvailability(() -> "BC")),
                 demoDao, mock(ProviderDao.class), mock(DocumentDao.class), mock(CtlDocumentDao.class),
                 mock(ClinicDAO.class), sec, null);
-        rest.setDemographicMergedDao(mock(DemographicMergedDao.class));
+        rest.setDemographicMergedDao(merges);
+        rest.setCaseManagementManager(programs);
 
         SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "g-fam", CLIENT_ID, "999998", 42, null, null, null,
                 "user/Patient.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
 
-        Bundle found = rest.searchResources(userPrincipal, "Patient", Map.of("family", "FAKE-Common"), BASE_FHIR_URL, "corr-fam");
-        assertThat(found.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("201");
-        assertThat(found.hasTotal()).isTrue();
-        assertThat(found.getTotal()).isEqualTo(1);
+        Bundle found = rest.searchResources(userPrincipal, "Patient",
+                Map.of("family", "FAKE-Common", "_count", "2", "_offset", "199"), BASE_FHIR_URL, "corr-fam");
+        assertThat(found.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart())
+                .containsExactly("200", "206");
+        assertThat(found.getTotal()).isEqualTo(202);
+        assertThat(found.getLink("next").getUrl()).contains("_offset=201");
+        verify(merges, times(2)).findCurrentByDemographicNos(any());
+        verify(merges).findCurrentByDemographicNos(page1.stream().map(Demographic::getDemographicNo).toList());
+        verify(merges).findCurrentByDemographicNos(List.of(202, 203, 204, 205, 206, 207));
+        verify(merges, never()).findCurrentByDemographicNo(anyInt());
+        verify(sec, times(2)).readOnlySnapshot(any(), any());
+        verify(sec).readOnlySnapshot(any(), eq(firstObjects));
+        verify(sec).readOnlySnapshot(any(), eq(List.of("_demographic", "_demographic$203", "_eChart$203",
+                "_demographic$204", "_eChart$204", "_demographic$205", "_eChart$205",
+                "_demographic$206", "_eChart$206", "_demographic$207", "_eChart$207")));
+        verify(sec, never()).hasPrivilege(any(), anyString(), anyString(), anyString());
+        verify(sec, never()).isAllowedAccessToPatientRecord(any(), anyInt());
 
         // When global _demographic r is revoked, user/Patient.rs search fails closed with 403.
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(false);

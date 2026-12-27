@@ -1101,6 +1101,7 @@ public class FhirR4RestService {
             filterId = requested;
         }
         Integer target = filterId;
+        LoggedInInfo clinician = buildSyntheticLoggedInInfo(principal);
         if (scopeCtx.patientScopedOnly()) {
             target = requireBoundPatient(principal, op, correlationId, pendingAudits);
             if (filterId != null && !filterId.equals(target)) {
@@ -1109,9 +1110,8 @@ public class FhirR4RestService {
                 return emptyDeniedPage();
             }
         } else {
-            LoggedInInfo syntheticInfo = buildSyntheticLoggedInInfo(principal);
-            if (securityInfoManager == null || syntheticInfo == null
-                    || !securityInfoManager.hasPrivilege(syntheticInfo, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)) {
+            if (securityInfoManager == null || clinician == null
+                    || !securityInfoManager.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)) {
                 queueAudit(pendingAudits, principal, null, op, OUTCOME_DENIED, correlationId, "CHART_ACCESS_DENIED");
                 throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Clinician lacks demographic read privilege");
             }
@@ -1137,31 +1137,76 @@ public class FhirR4RestService {
         String filterBirthdate = normalize(params.get("birthdate"));
 
         boolean identifierLookup = identifier != null && !identifier.isBlank();
-        List<Resource> out = new ArrayList<>();
+        List<Demographic> candidates = loaded.candidates().stream()
+                .filter(d -> d != null && d.getDemographicNo() != null && d.getDemographicNo() > 0)
+                .filter(d -> matchesPatientIdentifierSystem(d, system, filterHin))
+                .filter(d -> matchesPatientFilters(d, filterHin, filterFamily, filterGiven, filterBirthdate))
+                .toList();
+        List<Resource> page = new ArrayList<>();
+        Set<Integer> matchedPatients = new LinkedHashSet<>();
         Set<Integer> deniedTargetedPatients = new LinkedHashSet<>();
-        for (Demographic demo : loaded.candidates()) {
-            if (demo == null || !matchesPatientIdentifierSystem(demo, system, filterHin)
-                    || !matchesPatientFilters(demo, filterHin, filterFamily, filterGiven, filterBirthdate)) {
-                continue;
-            }
+        int total = 0;
+        for (int start = 0; start < candidates.size(); start += SCAN_BATCH_SIZE) {
+            List<Demographic> batch = candidates.subList(start, Math.min(start + SCAN_BATCH_SIZE, candidates.size()));
             // Bound and explicit-ID searches already checked their single chart before filtering.
-            if (target == null && (isMergedDemographic(demo)
-                    || !hasChartPrivileges(principal, demo.getDemographicNo()))) {
-                if (identifierLookup && demo.getDemographicNo() != null && demo.getDemographicNo() > 0) {
-                    deniedTargetedPatients.add(demo.getDemographicNo());
+            Set<Integer> readable = target == null ? readablePatientIds(clinician, batch) : Set.of(target);
+            for (Demographic demo : batch) {
+                Integer id = demo.getDemographicNo();
+                if (!readable.contains(id)) {
+                    if (identifierLookup) {
+                        deniedTargetedPatients.add(id);
+                    }
+                    continue;
                 }
-                continue;
+                matchedPatients.add(id);
+                if (total >= offset && page.size() < count) {
+                    page.add(ClinicalResourceMapper.toFhirPatient(demo));
+                }
+                total++;
             }
-            out.add(ClinicalResourceMapper.toFhirPatient(demo));
         }
-        if (out.isEmpty() && !deniedTargetedPatients.isEmpty()) {
+        if (total == 0 && !deniedTargetedPatients.isEmpty()) {
             for (Integer deniedDemo : deniedTargetedPatients) {
                 queueAudit(pendingAudits, principal, deniedDemo, op, OUTCOME_DENIED, correlationId,
                         "CHART_ACCESS_DENIED");
             }
             return emptyDeniedPage();
         }
-        return slicePage(out, offset, count, loaded.truncated());
+        return new SearchPage(page, loaded.truncated() ? -1 : total, matchedPatients, false, null,
+                offset + page.size() < total);
+    }
+
+    /** Load merge links and privilege rows once per batch while applying the chart rules to each patient. */
+    private Set<Integer> readablePatientIds(LoggedInInfo clinician, List<Demographic> batch) {
+        List<Integer> ids = batch.stream()
+                .filter(d -> !SmartPrivileges.hasMergedStatus(d))
+                .map(Demographic::getDemographicNo)
+                .toList();
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        Set<Integer> current = new LinkedHashSet<>(ids);
+        demographicMergedDao.findCurrentByDemographicNos(ids)
+                .forEach(link -> current.remove(link.getDemographicNo()));
+        if (current.isEmpty()) {
+            return Set.of();
+        }
+        List<String> objects = new ArrayList<>();
+        objects.add(SmartPrivileges.DEMOGRAPHIC);
+        for (Integer id : current) {
+            objects.add(SmartPrivileges.DEMOGRAPHIC + "$" + id);
+            objects.add("_eChart$" + id);
+        }
+        SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(clinician, objects);
+        Set<Integer> readable = new LinkedHashSet<>();
+        for (Integer id : current) {
+            if (access.hasPrivilege(SmartPrivileges.DEMOGRAPHIC, "r", id.toString())
+                    && access.isAllowedAccessToPatientRecord(id)
+                    && SmartPrivileges.isInProgramDomain(caseManagementManager, clinician.getLoggedInProviderNo(), id)) {
+                readable.add(id);
+            }
+        }
+        return readable;
     }
 
     private static boolean matchesPatientIdentifierSystem(Demographic demo, String system, String filterHin) {
@@ -2168,10 +2213,6 @@ public class FhirR4RestService {
         p.setProviderNo(principal.providerNo());
         syntheticInfo.setLoggedInProvider(p);
         return syntheticInfo;
-    }
-
-    private boolean isMergedDemographic(Demographic demo) {
-        return SmartPrivileges.isMergedChart(demographicMergedDao, demo);
     }
 
     private int requireBoundPatient(

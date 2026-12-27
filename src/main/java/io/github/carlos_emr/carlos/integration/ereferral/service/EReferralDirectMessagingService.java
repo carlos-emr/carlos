@@ -642,13 +642,12 @@ public class EReferralDirectMessagingService {
         rejectIfTerminal(entity, "Cannot update a terminal ServiceRequest");
         verifyReferralPatient(bundle, entity.getDemographicNo(), endpoints.resourceBase());
 
-        // Apply authoritative Source updates without clobbering RMS Target taskStatus history.
-        entity.setPayloadJson(rawJson);
+        // Keep the correction under review until reconciliation or an authoritative completion.
         if (sr.hasStatus()) {
-            entity.setStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
-            if (EReferralRequest.isTerminalStatus(entity.getStatus())) {
-                entity.setInPersonVisitRequired(false);
-            }
+            entity.applyRelatedStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
+        }
+        if (!entity.awaitsCorrection()) {
+            entity.setPayloadJson(rawJson);
         }
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);

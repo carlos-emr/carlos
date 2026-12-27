@@ -885,6 +885,51 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @Test
+    void shouldKeepCorrectionUnderReview_whenSourceHoldsAndResumesServiceRequest() {
+        addReferralForPatient("1001");
+        String payload = EReferralMessageBundleBuilder.encode(correction(new Reference("Patient/1001"), null));
+        messagingService.processInboundMessage(payload, "fake-client", "999998", 1001, "corr-review");
+        EReferralRequest request = requestStore.get("fake-sr");
+
+        updateServiceRequest(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        assertThat(request.awaitsCorrection()).isTrue();
+        assertThat(request.workflowStatus()).isEqualTo("on-hold");
+        assertThat(request.getPayloadJson()).isEqualTo(payload);
+
+        updateServiceRequest(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        assertThat(request.awaitsCorrection()).isTrue();
+        assertThat(request.workflowStatus()).isEqualTo("active");
+        assertThat(request.getPayloadJson()).isEqualTo(payload);
+    }
+
+    @Test
+    void shouldClosePendingCorrection_whenSourceCompletesServiceRequest() {
+        addReferralForPatient("1001");
+        EReferralRequest request = requestStore.get("fake-sr");
+        request.setInPersonVisitRequired(true);
+        request.setTaskStatus("accepted");
+        String payload = EReferralMessageBundleBuilder.encode(correction(new Reference("Patient/1001"), null));
+        messagingService.processInboundMessage(payload, "fake-client", "999998", 1001, "corr-review");
+
+        String completion = updateServiceRequest(ServiceRequest.ServiceRequestStatus.COMPLETED);
+        assertThat(request.awaitsCorrection()).isFalse();
+        assertThat(request.getStatus()).isEqualTo("completed");
+        assertThat(request.getPayloadJson()).isEqualTo(completion);
+        assertThat(request.isInPersonVisitRequired()).isFalse();
+        assertThat(request.getTaskStatus()).isEqualTo("accepted");
+    }
+
+    private String updateServiceRequest(ServiceRequest.ServiceRequestStatus status) {
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr", "eReferral").setStatus(status);
+        String payload = EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-" + status.toCode(),
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, null, List.of()));
+        messagingService.processInboundMessage(payload, "fake-client", "999998", 1001, "corr-update");
+        return payload;
+    }
+
+    @Test
     void shouldAcceptAppointmentOnlyAfterReconciliation_whenLegacyConversionLooksCompleted() {
         EReferralRequest request = addEconsult();
         request.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);

@@ -36,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -80,11 +81,18 @@ public class EReferralWorkflowService {
         return true;
     }
 
-    /** Returns false when the request no longer has a pending correction. */
+    /** Opaque form version for the pending message. Do not expose clinical data in the form. */
+    public static String correctionVersion(EReferralRequest request) {
+        String payload = request.getPayloadJson();
+        return request.awaitsCorrection() && payload != null && !payload.isBlank()
+                ? DigestUtils.sha256Hex(payload) : null;
+    }
+
+    /** Compare the submitted version with the locked row, including changes after the action's read. */
     @Transactional
-    public boolean reconcileCorrection(EReferralRequest request, String providerNo) {
+    public boolean reconcileCorrection(EReferralRequest request, String providerNo, String reviewedVersion) {
         Optional<EReferralRequest> locked = lockAuthorizedRequest(request);
-        if (locked.isEmpty()) {
+        if (locked.isEmpty() || reviewedVersion == null || !reviewedVersion.equals(correctionVersion(locked.get()))) {
             return false;
         }
         LocalDateTime now = LocalDateTime.now(clock);

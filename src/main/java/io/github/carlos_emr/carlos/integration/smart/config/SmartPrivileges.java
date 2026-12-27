@@ -187,14 +187,14 @@ public final class SmartPrivileges {
      * @return boolean {@code true} if the demographic record is a merged child chart
      */
     public static boolean isMergedChart(DemographicMergedDao demographicMergedDao, Demographic demo) {
-        if (demo == null) {
-            return false;
-        }
-        if (demo.getPatientStatus() != null
-                && com.google.common.base.Ascii.equalsIgnoreCase("MERGED", demo.getPatientStatus().trim())) {
-            return true;
-        }
-        return isMergedChart(demographicMergedDao, demo.getDemographicNo());
+        return demo != null && (hasMergedStatus(demo)
+                || isMergedChart(demographicMergedDao, demo.getDemographicNo()));
+    }
+
+    /** Checks the legacy marker independently when current merge links are loaded in bulk. */
+    public static boolean hasMergedStatus(Demographic demo) {
+        return demo != null && demo.getPatientStatus() != null
+                && com.google.common.base.Ascii.equalsIgnoreCase("MERGED", demo.getPatientStatus().trim());
     }
 
     /**

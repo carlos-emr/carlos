@@ -88,9 +88,18 @@ class ReportProviderRoleServiceUnitTest {
         Secuserrole clinical = new Secuserrole();
         clinical.setId(1);
         clinical.setRoleName("nurse");
-        when(roles.findByProviderNo("999998")).thenReturn(List.of(clinical));
+        Secuserrole current = new Secuserrole();
+        current.setId(2);
+        current.setRoleName("doctor");
+        when(roles.findByProviderNo("999998")).thenReturn(List.of(current), List.of(current, clinical));
 
         service.update(user, "999998", "doctor");
+        verify(roles, never()).updateRoleName(any(), any());
+        verifyNoInteractions(smartRevocation, oneIdLifecycle);
+
+        service.update(user, "999998", "doctor");
+        verify(roles).updateRoleName(1, "doctor");
+        verify(roles, never()).updateRoleName(eq(2), any());
         verify(smartRevocation).revokeByProviderNo("999998", "PROVIDER_OR_ROLE_CHANGED");
         verify(oneIdLifecycle).onProviderOrRoleChanged("999998", "999990", null);
 
