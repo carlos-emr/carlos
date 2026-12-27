@@ -317,8 +317,12 @@ class OlisPostMergeReviewFixesUnitTest {
         samePatRoute.setDemographicNo(111);
         when(patDao.findByLabNoAndLabType(103, PatientLabRoutingDao.HL7)).thenReturn(List.of(samePatRoute));
 
-        when(infoDao.searchByAccessionNumber("FAKE-ACC-COLLIDE"))
-                .thenReturn(List.of(nonOlisInfo, otherPatientInfo, samePatientInfo));
+        var candidates = List.of(nonOlisInfo, otherPatientInfo, samePatientInfo);
+        for (var info : candidates) {
+            info.setAccessionNumber("FAKE-ACC-COLLIDE");
+            info.setObrDate("2026-12-21 00:00:00");
+        }
+        when(infoDao.searchByAccessionNumber("FAKE-ACC-COLLIDE")).thenReturn(candidates);
         when(infoDao.findByFillerOrderNumber(any())).thenReturn(List.of());
         when(infoDao.findLabelHistory(any(), any(), any(), any())).thenReturn(List.of());
         when(provDao.findAllLabRoutingByIdandType(any(Integer.class), eq(ProviderLabRoutingDao.LAB_TYPE.HL7.name())))

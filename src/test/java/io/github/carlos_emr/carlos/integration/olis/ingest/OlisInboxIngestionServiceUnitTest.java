@@ -922,6 +922,30 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(extension("datetime")).isEqualTo(collected);
     }
 
+    @ParameterizedTest
+    @CsvSource({"9.1,true", "6.1,false"})
+    void shouldRecogniseOnlyAnExactRepeat_whenAnUndatedReportIsImportedMonthsLater(String value, boolean repeat) {
+        String original = a1cBundle("PGN-UNDATED", "final", "9.1", "", "")
+                .replace("\"effectiveDateTime\": \"\",", "").replace("\"issued\": \"\",", "");
+        var first = service.ingestFhirBundle(original, false, 601, "999998", false, "999998").getFirst();
+        // With no reported date, the stored date is the day of import. The clock is fixed in December.
+        storedInfos.getFirst().setObrDate("2026-01-01 12:00:00");
+
+        var later = service.ingestFhirBundle(original.replace("9.1", value),
+                false, 601, "999998", false, "999998").getFirst();
+
+        if (repeat) {
+            assertThat(later.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+            assertThat(later.labNumber()).isEqualTo(first.labNumber());
+            assertThat(storedMessages).hasSize(1);
+            assertThat(storedProviderRoutings).hasSize(1);
+        } else {
+            assertThat(later.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+            assertThat(later.priorVersionLabNumbers()).isEmpty();
+            assertThat(storedMessages).hasSize(2);
+        }
+    }
+
     @Test
     void shouldNotFileResult_whenNoDateOfTheReportCanBeRead() {
         String er7 = String.join("\r",

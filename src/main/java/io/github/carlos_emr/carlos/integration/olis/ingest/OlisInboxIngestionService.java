@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -65,6 +66,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -78,6 +80,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
 import java.util.concurrent.locks.Lock;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -385,9 +388,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 ? new OlisPatientResolver.Match(patientResolver.remainingChart(explicitDemographicNo), null)
                 : patientResolver.resolve(report.patient());
 
+        String sourceDate = firstNonBlank(handler.getServiceDate(), handler.getMsgDate());
+        String obrDate = truncate(formatObrDateForStorage(sourceDate), 20);
         // Locate existing version chain (never overwriting or deleting prior versions)
         List<Hl7TextInfo> existingVersions = findExistingVersionChain(
-                accessionNum, fillerOrderNum, matchedPatient.demographicNo(), handler);
+                accessionNum, fillerOrderNum, matchedPatient.demographicNo(), handler.getNormalizedReport(), obrDate,
+                sourceDate.isEmpty() ? encodedBase64 : null);
         List<Integer> priorLabNos = extractSortedLabNumbers(existingVersions);
 
         // The forwarding rules are for reports that arrive, not for one that its reader looked for.
@@ -438,8 +444,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         info.setHealthNumber(truncate(handler.getHealthNum(), 12));
         info.setResultStatus(MessageHandler.hasCurrentAbnormalResult(handler) ? "A" : "");
         info.setFinalResultCount(handler.getOBXFinalResultCount());
-        info.setObrDate(truncate(
-                formatObrDateForStorage(firstNonBlank(handler.getServiceDate(), handler.getMsgDate())), 20));
+        info.setObrDate(obrDate);
         info.setPriority(truncate(handler.getMsgPriority(), 1));
         info.setRequestingProvider(truncate(handler.getDocName(), 100));
         info.setDiscipline(truncate(resolveDiscipline(report, handler), 100));
@@ -734,7 +739,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     }
 
     private List<Hl7TextInfo> findExistingVersionChain(
-            String accessionNum, String fillerOrderNum, Integer incomingDemographicNo, OlisHl7DisplayHandler incoming) {
+            String accessionNum, String fillerOrderNum, Integer incomingDemographicNo,
+            OlisNormalizedReport order, String obrDate, String undatedCopy) {
         Map<Integer, Hl7TextInfo> candidates = new LinkedHashMap<>();
         if (accessionNum != null && !accessionNum.isBlank()) {
             List<Hl7TextInfo> byAcc = hl7TextInfoDao.searchByAccessionNumber(accessionNum);
@@ -759,24 +765,35 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (candidates.isEmpty()) {
             return List.of();
         }
+        // An undated report is indexed by receipt time. Reopening the very same copy months
+        // later must use its original window, without admitting unrelated recycled numbers.
+        String versionDate = undatedCopy == null ? obrDate : candidates.values().stream()
+                .filter(info -> {
+                    var message = hl7TextMessageDao.find(info.getLabNumber());
+                    return message != null && undatedCopy.equals(message.getBase64EncodedeMessage())
+                            && reportForSamePatient(incomingDemographicNo, info.getLabNumber(), order) != null;
+                })
+                .map(Hl7TextInfo::getObrDate).filter(Objects::nonNull).min(String::compareTo).orElse(obrDate);
         Map<Integer, OlisNormalizedReport> patientReports = new LinkedHashMap<>();
-        for (Hl7TextInfo candidate : candidates.values()) {
-            Hl7TextMessage stored = hl7TextMessageDao.find(candidate.getLabNumber());
-            if (stored == null || !LabType.OLIS_HL7.name().equals(stored.getType())) {
-                continue;
+        Consumer<Collection<Hl7TextInfo>> loadForPatient = rows -> {
+            for (var candidate : rows) {
+                if (!LabVersionChain.withinVersionWindow(candidate.getObrDate(), versionDate)) continue;
+                var copy = reportForSamePatient(incomingDemographicNo, candidate.getLabNumber(), order);
+                if (copy != null) patientReports.put(candidate.getLabNumber(), copy);
             }
-            Integer existingDemo = resolveExistingPatient(candidate.getLabNumber());
-            OlisNormalizedReport copy = reportForSamePatient(
-                    incomingDemographicNo, existingDemo, stored, incoming.getNormalizedReport());
-            if (copy != null) {
-                patientReports.put(candidate.getLabNumber(), copy);
-            }
-        }
-        return incoming.getNormalizedReport().matchingOrderVersions(patientReports).stream().map(candidates::get).toList();
+        };
+        loadForPatient.accept(candidates.values());
+        OlisOrderEvidence.checkIssuers(hl7TextInfoDao, order, accessionNum, fillerOrderNum,
+                candidates.values(), patientReports, loadForPatient);
+        return order.matchingOrderVersions(patientReports).stream()
+                .filter(candidates::containsKey).map(candidates::get).toList();
     }
 
     private OlisNormalizedReport reportForSamePatient(
-            Integer incomingDemo, Integer existingDemo, Hl7TextMessage stored, OlisNormalizedReport incoming) {
+            Integer incomingDemo, int labNumber, OlisNormalizedReport incoming) {
+        Hl7TextMessage stored = hl7TextMessageDao.find(labNumber);
+        if (stored == null || !LabType.OLIS_HL7.name().equals(stored.getType())) return null;
+        Integer existingDemo = resolveExistingPatient(labNumber);
         boolean bothFiled = incomingDemo != null && incomingDemo > 0 && existingDemo != null && existingDemo > 0;
         if (bothFiled && !incomingDemo.equals(existingDemo)
                 && !patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo)) {

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -390,6 +391,73 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(known.priorVersionLabNumbers()).containsExactly(first);
         assertThat(onChart()).containsExactly("5.4", "6.1", "6.8");
         assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepAnAmbiguousReportSeparate_whenItSharesAFillerWithOneLabAndAnAccessionWithAnother() {
+        // All three reports have one placer group. The first lab supplies both other identifiers,
+        // the second supplies neither. The unidentified report omits only the accession.
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        int first = importCopy(patient, withFiller(fromLaboratory("4004", original), true)).labNumber();
+        int second = importCopy(patient, fromLaboratory("5407", original.replace("9.1", "5.4"))).labNumber();
+        String earlier = copy("final", "2025-03-04T11:00:00-05:00", result(A1C, "6.1", "final"));
+        var unknown = ingestion.ingestFhirBundle(withFiller(earlier, false), false, patient, "999997", false, "999997")
+                .getFirst();
+        reports.add(unknown.labNumber());
+        assertThat(unknown.priorVersionLabNumbers()).isEmpty();
+        assertThat(inbox(unknown.labNumber())).containsExactly("999997:N");
+        assertThat(onChart()).containsExactly("5.4", "6.1", "9.1");
+
+        List<Integer> reportsToOpen = List.of(first, second, unknown.labNumber());
+        List<String> histories = reportsToOpen.stream()
+                .map(id -> Hl7textResultsData.getMatchingLabsForDisplay(id.toString()).labIds()).toList();
+        List<Integer> older = olderWhenReviewed(first);
+
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected"));
+        var replacement = importCopy(patient, withFiller(fromLaboratory("4004", corrected), true));
+        assertAll(
+                () -> assertThat(histories).containsExactlyElementsOf(reportsToOpen.stream().map(String::valueOf).toList()),
+                () -> assertThat(older).isEmpty(),
+                () -> assertThat(replacement.priorVersionLabNumbers()).containsExactly(first),
+                () -> assertThat(inbox(replacement.labNumber())).containsExactly("999998:N"),
+                () -> assertThat(onChart()).containsExactly("5.4", "6.1", "6.8"),
+                () -> assertThat(archived()).isEqualTo(1));
+
+        // Without a filler this correction can see lab 4004 only through the unnamed original.
+        // It must not replace lab 5407's reading or notify that lab's reader.
+        var unnamed = ingestion.ingestFhirBundle(corrected.replace("6.8", "7.2"), false, patient, "999997", false, "999997")
+                .getFirst();
+        reports.add(unnamed.labNumber());
+        assertAll(
+                () -> assertThat(unnamed.priorVersionLabNumbers()).containsExactly(unknown.labNumber()),
+                () -> assertThat(inbox(unnamed.labNumber())).containsExactly("999997:N"),
+                () -> assertDisplayOrder(unknown.labNumber(), unnamed.labNumber()),
+                () -> assertThat(onChart()).containsExactly("5.4", "6.8", "7.2"),
+                () -> assertThat(archived()).isEqualTo(2));
+    }
+
+    @Test
+    void shouldDeliverTheCorrection_whenAnotherLabUsedTheAccessionLastYear() {
+        String original = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        String previousYear = original.replace("2025-03-", "2024-03-").replace("9.1", "5.4");
+        int unrelated = importCopy(patient, fromLaboratory("5407", previousYear)).labNumber();
+
+        // Last year's report shares the original's accession. The correction finds it only
+        // through the original, which shares the correction's filler and omits its issuer.
+        var first = ingestion.ingestFhirBundle(withFiller(original, false), false, patient, "999997", false, "999997")
+                .getFirst();
+        reports.add(first.labNumber());
+        String corrected = copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "6.8", "corrected"));
+        var replacement = importCopy(patient, withFiller(fromLaboratory("4004", corrected), true));
+
+        assertAll(
+                () -> assertThat(first.priorVersionLabNumbers()).isEmpty(),
+                () -> assertThat(replacement.priorVersionLabNumbers()).containsExactly(first.labNumber()),
+                () -> assertThat(inbox(unrelated)).containsExactly("999998:N"),
+                () -> assertThat(inbox(replacement.labNumber())).containsExactly("999997:N", "999998:N"),
+                () -> assertDisplayOrder(first.labNumber(), replacement.labNumber()),
+                () -> assertThat(onChart()).containsExactly("5.4", "6.8"),
+                () -> assertThat(archived()).isEqualTo(1));
     }
 
     @ParameterizedTest

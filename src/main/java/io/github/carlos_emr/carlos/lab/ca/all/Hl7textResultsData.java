@@ -72,6 +72,7 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisOrderEvidence;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisReportMeasurements;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
@@ -84,10 +85,10 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ReferenceRange;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class Hl7textResultsData {
 
@@ -860,10 +861,28 @@ public class Hl7textResultsData {
         return candidates;
     }
 
+    /** Other identifiers on an unnamed copy may disclose another issuer. These additional reports
+     * never enter the eligible set: filing only locks the original accession and filler. */
+    private static void checkOtherOlisIssuers(OlisNormalizedReport order, List<Object[]> candidates,
+                                             java.util.Map<Integer, OlisNormalizedReport> reports) {
+        if (reports.size() < 2) return;
+        var selected = (Hl7TextInfo) candidates.getFirst()[1];
+        var direct = candidates.stream().map(row -> (Hl7TextInfo) row[0]).toList();
+        OlisOrderEvidence.checkIssuers(currentInfoDao(), order, selected.getAccessionNumber(),
+                selected.getFillerOrderNum(), direct, reports, others -> {
+                    var confirmed = Set.copyOf(reports.keySet());
+                    for (var other : others) {
+                        if (!LabVersionChain.withinVersionWindow(other.getObrDate(), selected.getObrDate())) continue;
+                        var copy = olisReport(currentMessageDao().find(other.getLabNumber()));
+                        if (copy != null) reports.put(other.getLabNumber(), copy);
+                    }
+                    retainOlisPatient(selected.getLabNumber(), reports, confirmed);
+                });
+    }
+
     private static String getMatchingLabs(String lab_no, IntPredicate includeReport,
                                           BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches, OlisPatientScope scope) {
         String ret = "";
-        int monthsBetween = 0;
 
         Hl7TextMessage hl7Msg = currentMessageDao().find(Integer.parseInt(lab_no));
         if (hl7Msg != null && "CLS".equals(hl7Msg.getType())) {
@@ -904,30 +923,14 @@ public class Hl7textResultsData {
         java.util.Map<Integer, io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler> cmlVersions = new java.util.LinkedHashMap<>();
         java.util.Set<Integer> seenVersions = new java.util.HashSet<>();
 
-        for (Object[] o : versionCandidates(ConversionUtils.fromIntString(lab_no), olis)) {
+        var candidates = versionCandidates(ConversionUtils.fromIntString(lab_no), olis);
+        for (Object[] o : candidates) {
             Hl7TextInfo a = (Hl7TextInfo) o[0];
             Hl7TextInfo b = (Hl7TextInfo) o[1];
 
             int labNo = a.getLabNumber();
 
-
-            //Accession numbers may be recycled, accession
-            //numbers for a lab should have lab dates within less than 4
-            //months of each other even this is a large time span
-            Date dateA = ConversionUtils.fromTimestampString(a.getObrDate());
-            Date dateB = ConversionUtils.fromTimestampString(b.getObrDate());
-            if (dateA == null || dateB == null) continue;
-
-            if (dateA.before(dateB)) {
-                monthsBetween = UtilDateUtilities.getNumMonths(dateA, dateB);
-            } else {
-                monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
-            }
-
-            logger.debug("monthsBetween: " + monthsBetween);
-            logger.debug("lab_no: " + labNo + " lab: " + lab_no);
-
-            if (monthsBetween < 4) {
+            if (LabVersionChain.withinVersionWindow(a.getObrDate(), b.getObrDate())) {
                 boolean eligible = sourceMatches.test(a, b) && includeReport.test(labNo);
                 if (olis) {
                     // An unlinked report for the same patient can identify a second laboratory
@@ -964,6 +967,7 @@ public class Hl7textResultsData {
         if (olis) {
             retainOlisPatient(Integer.parseInt(lab_no), olisVersions,
                     scope == OlisPatientScope.FILING ? eligibleOlis : Set.of());
+            checkOtherOlisIssuers(order, candidates, olisVersions);
             List<Integer> matches = order.matchingOrderVersions(olisVersions).stream().filter(eligibleOlis::contains).toList();
             ret = OlisNormalizedReport.orderedOlisVersions(matches, id -> parseObservationDate(olisVersions.get(id).issuedTimestamp()))
                     .stream().map(String::valueOf).collect(Collectors.joining(","));
