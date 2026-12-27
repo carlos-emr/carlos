@@ -45,7 +45,7 @@ function favouriteFunctions() {
  * given: the form editor lets one code be a favourite in more than one group.
  */
 function billForm(codes = ['00100', '00200', '00300']) {
-  const field = () => ({ value: '' });
+  const field = () => ({ value: '', dataset: {} });
   const form = {
     service: codes.map((value) => ({ value, checked: false })),
     xml_other1: field(), xml_other2: field(), xml_other3: field(),
@@ -63,8 +63,18 @@ function billForm(codes = ['00100', '00200', '00300']) {
     form.service[index].checked = checked;
     context.addSvcCode(form.service[index].value, form.service[index]);
   };
+  /** Editing the text box fires its actual input handler. Setting a prefilled value does not. */
+  const edit = (row, code) => {
+    const name = 'xml_other' + row;
+    const tag = SOURCE.slice(SOURCE.indexOf('name="' + name + '"')).split('/>', 1)[0];
+    const handler = /oninput="([^"]+)"/.exec(tag);
+    assert.ok(handler, name + ' has an input handler');
+    form[name].value = code;
+    vm.runInContext('(function () { ' + handler[1] + ' })', context).call(form[name]);
+    context.checkSelectedCodes();
+  };
   const billed = () => [form.xml_other1.value, form.xml_other2.value, form.xml_other3.value];
-  return { form, context, alerts, click, billed };
+  return { form, context, alerts, click, edit, billed };
 }
 
 test('shouldCallAddSvcCode_whenAFavouriteIsTickedInAnyGroup', () => {
@@ -325,4 +335,66 @@ test('shouldReuseTheTrayFee_whenReplacingAServiceClearedByHand', () => {
     click(2, false);
     assert.deepEqual(billed(), ['', '', thirdCode]);
   }
+});
+
+test('shouldKeepManualAndPrefilledTrayUnits_whenAFavouriteUsesTheSameFee', () => {
+  for (const [row, code] of [[1, '00044'], [2, '00044'], [3, ' 00044 ']]) {
+    const { form, context, alerts, click, edit, billed } = billForm();
+    context.trayAssocCodes = [['00100', '00044']];
+    if (row === 2) form.xml_other2.value = code; // Prefilled by the JSP.
+    else edit(row, code);
+    const units = form['xml_other' + row + '_unit'];
+    units.value = '2';
+    const before = billed();
+
+    click(0, true);
+    assert.deepEqual(billed().filter(Boolean).map(value => value.trim()).sort(), ['00044', '00100']);
+    assert.equal(units.value, '2');
+    assert.deepEqual(alerts, []);
+    click(0, false);
+    assert.deepEqual(billed(), before);
+    assert.equal(units.value, '2');
+  }
+});
+
+test('shouldKeepAFormerAutomaticTray_whenItsCodeWasReenteredByHand', () => {
+  const { form, context, click, edit, billed } = billForm();
+  context.trayAssocCodes = [['00100', '00044']];
+  click(0, true);
+  assert.deepEqual(billed(), ['00100', '00044', '']);
+  edit(2, '');
+  edit(2, '00044');
+  form.xml_other2_unit.value = '3';
+
+  click(0, false);
+  assert.deepEqual(billed(), ['', '00044', '']);
+  assert.equal(form.xml_other2_unit.value, '3');
+});
+
+test('shouldKeepTheReplacementFee_whenAnotherFavouriteUsesTheEditedTrayRow', () => {
+  const { form, context, alerts, click, edit, billed } = billForm();
+  context.trayAssocCodes = [['00100', '00044'], ['00300', '00045']];
+  click(0, true);
+  edit(2, '00045');
+  form.xml_other2_unit.value = '2';
+  click(2, true);
+  assert.deepEqual(billed(), ['00100', '00045', '00300']);
+  assert.deepEqual(alerts, []);
+
+  click(0, false);
+  click(2, false);
+  assert.deepEqual(billed(), ['', '00045', '']);
+  assert.equal(form.xml_other2_unit.value, '2');
+});
+
+test('shouldRemoveOnlyTheAutomaticTray_whenAnotherRowHasTheSameFee', () => {
+  const { form, context, click, edit, billed } = billForm();
+  context.trayAssocCodes = [['00100', '00044']];
+  click(0, true);
+  edit(3, '00044');
+  form.xml_other3_unit.value = '2';
+
+  click(0, false);
+  assert.deepEqual(billed(), ['', '', '00044']);
+  assert.equal(form.xml_other3_unit.value, '2');
 });

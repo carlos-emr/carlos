@@ -625,7 +625,9 @@
 
         // Units belong to the previous code. A blank quantity bills one unit for a newly selected service or tray.
         function setFavouriteCode(myform, row, code) {
-            myform["xml_other" + row].value = code;
+            var field = myform["xml_other" + row];
+            delete field.dataset.favouriteTray;
+            field.value = code;
             myform["xml_other" + row + "_unit"].value = "";
         }
 
@@ -681,21 +683,25 @@
             }
         }
 
-        // Count the trays after the service changes. Clearing a service by hand can leave its tray
-        // on the bill. Reuse it unless another service or a separately ticked tray needs it.
+        // A typed or prefilled fee can cover the service too. Only remove a fee we inserted
+        // ourselves, and only if no remaining service or separately ticked tray needs it.
         function updateTrayCode(myform, svcCode, adding) {
             var trayCode = getAssocCode(svcCode, trayAssocCodes);
             if (trayCode == '') {
                 return;
             }
             var fields = [myform.xml_other1, myform.xml_other2, myform.xml_other3];
-            var last = -1;
+            var automatic = -1;
             var spare = 0;
             for (var i = 0; i < fields.length; i++) {
-                if (fields[i].value == trayCode) {
-                    last = i;
+                // BillingCreateBilling2Action trims the three codes before combining their units.
+                var entered = fields[i].value.trim();
+                if (entered == trayCode) {
+                    if (fields[i].dataset.favouriteTray === trayCode) {
+                        automatic = i;
+                    }
                     spare++;
-                } else if (getAssocCode(fields[i].value, trayAssocCodes) == trayCode) {
+                } else if (getAssocCode(entered, trayAssocCodes) == trayCode) {
                     spare--;
                 }
             }
@@ -710,12 +716,13 @@
                 for (var row = 0; row < fields.length; row++) {
                     if (fields[row].value == "") {
                         setFavouriteCode(myform, row + 1, trayCode);
+                        fields[row].dataset.favouriteTray = trayCode;
                         return;
                     }
                 }
                 alert("There are already three service codes entered");
-            } else if (!adding && spare > 0) {
-                setFavouriteCode(myform, last + 1, "");
+            } else if (!adding && spare > 0 && automatic >= 0) {
+                setFavouriteCode(myform, automatic + 1, "");
             }
         }
 
@@ -2110,6 +2117,7 @@
 							</span>
                                             <input type="text" class="form-control" name="xml_other1"
                                                        value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other1()) %>"
+                                                       oninput="delete this.dataset.favouriteTray"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2137,6 +2145,7 @@
 							</span>
                                             <input type="text" class="form-control" name="xml_other2"
                                                        value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other2()) %>"
+                                                       oninput="delete this.dataset.favouriteTray"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2163,6 +2172,7 @@
 								3
 							</span>
                                             <input type="text" class="form-control" name="xml_other3"
+                                                       oninput="delete this.dataset.favouriteTray"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
