@@ -21,7 +21,17 @@ def check(path):
         if (len(sources) != 1 or sources[0].get('class') != UTILITY.replace('/', '.') + 'CarlosDataSource'
                 or sources[0].get('destroy-method') != 'close'):
             raise ValueError('spring_jpa.xml must bind dataSource to CarlosDataSource with close on shutdown')
-        for name in ('CarlosDataSource', 'CarlosHikariPoolBridge', 'ForwardingConnection'):
+        properties = {item.get('name', '') for item in sources[0].findall('{*}property')}
+        required = {'minIdle', 'maxLifetimeMillis', 'keepaliveTimeMillis', 'leakDetectionThresholdMillis'}
+        legacy = {'maxIdle', 'validationQuery', 'maxOpenPreparedStatements', 'poolPreparedStatements'}
+        if properties & legacy or any('abandoned' in name.lower() for name in properties):
+            raise ValueError('Legacy JDBC property on CarlosDataSource')
+        if required - properties:
+            raise ValueError('Missing JDBC property: ' + ', '.join(sorted(required - properties)))
+        for name in ('CarlosDataSource', 'CarlosConnectionFactory', 'CarlosDriverConnectionFactory',
+                     'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ForwardingConnection',
+                     'ForwardingStatement', 'ForwardingPreparedStatement', 'ForwardingCallableStatement',
+                     'ForwardingDatabaseMetaData', 'ForwardingResultSet'):
             if CLASSES + UTILITY + name + '.class' not in names:
                 raise ValueError('Missing JDBC pool class: ' + name)
 

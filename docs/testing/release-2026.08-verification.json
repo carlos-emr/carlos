@@ -12878,6 +12878,19 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibilityUnitTest.java"
       ]
     },
+    "scripts/build/GenerateJdbcRows.java": {
+      "reason": "The Maven build generates JDBC delegates shipped in the WAR. Check lease ownership and forwarding across all JDBC overloads.",
+      "workstreams": [
+        "T21"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/CarlosJdbcLeaseUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridgeUnitTest.java"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
       "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
       "workstreams": [

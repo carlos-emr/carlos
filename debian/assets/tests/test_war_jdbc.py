@@ -29,10 +29,12 @@ class CarlosJdbcWarTest(unittest.TestCase):
         self.entries = {
             CONFIG: (ROOT / 'src/main/resources/spring_jpa.xml').read_bytes(),
             HIKARI: archive({'com/zaxxer/hikari/HikariDataSource.class': b'fixture'}),
-            UTILITY + 'CarlosDataSource.class': b'fixture',
-            UTILITY + 'CarlosHikariPoolBridge.class': b'fixture',
-            UTILITY + 'ForwardingConnection.class': b'fixture',
         }
+        for name in ('CarlosDataSource', 'CarlosConnectionFactory', 'CarlosDriverConnectionFactory',
+                     'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ForwardingConnection',
+                     'ForwardingStatement', 'ForwardingPreparedStatement', 'ForwardingCallableStatement',
+                     'ForwardingDatabaseMetaData', 'ForwardingResultSet'):
+            self.entries[UTILITY + name + '.class'] = b'fixture'
 
     def check(self, entries, refusal=None):
         with tempfile.TemporaryDirectory() as temp:
@@ -58,9 +60,18 @@ class CarlosJdbcWarTest(unittest.TestCase):
                     DBCP: archive({})}, 'must bind dataSource')
         self.check({**self.entries, CONFIG: old}, 'must bind dataSource')
 
+    def test_mixed_spring_properties_are_refused(self):
+        for name in (b'maxIdle', b'validationQuery', b'removeAbandonedOnBorrow', b'poolPreparedStatements'):
+            with self.subTest(legacy=name):
+                config = self.entries[CONFIG].replace(b'</bean>', b'<property name="' + name + b'" value="1"/></bean>', 1)
+                self.check({**self.entries, CONFIG: config}, 'Legacy JDBC property')
+        config = self.entries[CONFIG].replace(b'name="minIdle"', b'name="maxIdle"')
+        self.check({**self.entries, CONFIG: config}, 'Legacy JDBC property')
+        config = self.entries[CONFIG].replace(b'name="minIdle"', b'name="other"')
+        self.check({**self.entries, CONFIG: config}, 'Missing JDBC property')
+
     def test_incomplete_or_mixed_pool_is_refused(self):
-        for name in (HIKARI, UTILITY + 'CarlosDataSource.class', UTILITY + 'CarlosHikariPoolBridge.class',
-                     UTILITY + 'ForwardingConnection.class'):
+        for name in self.entries.keys() - {CONFIG}:
             with self.subTest(missing=name):
                 entries = self.entries.copy()
                 del entries[name]
