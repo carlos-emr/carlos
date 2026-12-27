@@ -552,7 +552,7 @@ public class OlisHl7v251ResponseParser {
     }
 
     private static void extractHinAndVersion(String raw, String explicitVersion, PatientBuilder pb) {
-        String compact = raw.replaceAll("\\s+", "");
+        String compact = PatientSnapshot.canonicalHin(raw);
         // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
         if (compact.matches("\\d{10}[A-Za-z]{2}")) {
             pb.hin = compact.substring(0, 10);

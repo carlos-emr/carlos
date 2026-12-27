@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.parser;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -250,6 +251,13 @@ public record OlisNormalizedReport(
         /** Empty fallback patient snapshot. */
         public static final PatientSnapshot EMPTY =
                 new PatientSnapshot("", "", "", "", "", "", "", "", "", false, List.of());
+
+        /** Use one spelling when combining repeated identifiers and comparing them with a chart. */
+        @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+                justification = "Locale.ROOT folding of the ASCII letters some provinces use in a health number")
+        public static String canonicalHin(String raw) {
+            return nonNull(raw).replaceAll("[\\s-]+", "").toUpperCase(Locale.ROOT);
+        }
 
         /** Compact constructor enforcing non-null strings and immutable note list. */
         public PatientSnapshot {

@@ -200,11 +200,8 @@ public final class OlisPatientIdentity {
      * @param raw String the number (nullable)
      * @return String the number in upper case, empty when there is none
      */
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "Locale.ROOT folding of the ASCII letters some provinces use in a health number")
-    // Locale.ROOT folding: health numbers hold ASCII digits and, in some provinces, letters.
     public static String healthNumber(String raw) {
-        return StringUtils.defaultString(raw).replaceAll("[\\s-]+", "").toUpperCase(Locale.ROOT);
+        return PatientSnapshot.canonicalHin(raw);
     }
 
     /** Laboratories write names without accents, apostrophes and hyphens, or with other ones than the chart. */

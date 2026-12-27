@@ -1145,7 +1145,7 @@ public class OlisFhirBundleParser {
             boolean legacySystem = !"MR".equals(typeCode)
                     && (sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip"));
             if (systemOnly || "JHN".equals(typeCode) || legacySystem) {
-                String raw = id.getValue().trim().replaceAll("\\s+", "");
+                String raw = PatientSnapshot.canonicalHin(id.getValue());
                 // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
                 boolean hasVersion = raw.matches("\\d{10}[A-Za-z]{2}");
                 String number = hasVersion ? raw.substring(0, 10) : raw;

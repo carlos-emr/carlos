@@ -606,7 +606,8 @@ class OlisFhirAndHl7ParserUnitTest {
     @ValueSource(strings = {
             "PID|1|9999999997^^^BC^JHN|", "PID|1||9999999997^^^CA-BC^JHN",
             "PID|1||9999999997^^^BC&1.2.3&ISO^JHN", "PID|1||9999999997^^^LAB^JHN^^^^BC",
-            "PID|1||9999999997^^^BC^JHN~9999999997^^^^JHN"
+            "PID|1||9999999997^^^BC^JHN~9999999997^^^^JHN",
+            "PID|1||9999999997^^^BC^JHN~9999-999-997^^^^JHN"
     })
     void shouldKeepTheIssuer_whenReadingAHealthCardFromEitherPatientIdField(String identifiers) {
         String message = String.join("\r",
@@ -978,7 +979,9 @@ class OlisFhirAndHl7ParserUnitTest {
         String bare = "{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999999\"}";
         String provincial = "{\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id\","
                 + " \"value\": \"9999999999\"}";
-        for (String identifiers : List.of(bare + "," + provincial, provincial + "," + bare)) {
+        String formatted = bare.replace("9999999999", "9999-999-999");
+        for (String identifiers : List.of(bare + "," + provincial, provincial + "," + bare,
+                formatted + "," + provincial, provincial + "," + formatted)) {
             String bundle = FAKE_CONTAINED_CULTURE_JSON.replace(bare, identifiers);
             var patient = new OlisFhirBundleParser().parseJson(bundle).reports().getFirst().patient();
 
