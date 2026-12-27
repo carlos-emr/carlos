@@ -121,6 +121,20 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldStopBeforeSending_whenConfiguredSigningAliasIsMissing() throws Exception {
+        var builder = builder(peer.address(), true);
+        builder.getConfig().setKeystoreUser("missing-fixture-alias");
+        var client = configure(builder.build(EDTDelegate.class), keys);
+
+        assertThatThrownBy(() -> client.download(RESOURCE_IDS))
+                .isInstanceOf(WebServiceException.class)
+                .hasMessageContaining("EBS security processing failed");
+        peer.assertHealthy();
+        assertThat(peer.requests).isEmpty();
+        assertReplaysReleased();
+    }
+
+    @Test
     void shouldKeepPortIdentity_whenBuilderConfigurationChanges() throws Exception {
         var builder = builder(peer.address(), false);
         var client = configure(builder.build(HCValidation.class), keys);
