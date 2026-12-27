@@ -56,8 +56,8 @@ import java.util.stream.Collectors;
  * stay apart. Dates, quantity, repeats, duration, dispensing details, prescriber, pharmacy,
  * comments and term flags are prescription history, not regimen, and do not split an entry.
  *
- * <p>Of the rows that make up one entry the newest current, unarchived row is listed; when
- * none is current and unarchived, the newest row is. A newer archived copy therefore does not
+ * <p>Of the rows that make up one entry the newest current, unarchived row with directions is preferred; when
+ * directions are absent the newest current row is used. Only inactive groups fall back to history. A newer archived copy therefore does not
  * hide a sibling the patient is still taking, and a discontinued renewal is not replaced by an
  * expired predecessor. Deleted rows never appear, and rows that do not identify their product
  * are never merged. The full history stays available through
@@ -81,15 +81,6 @@ public final class UniqueMedicationList {
      * @return the selected rows, newest (highest id) first
      */
     public static List<Drug> select(List<Drug> drugs) {
-        return select(drugs, false);
-    }
-
-    /** Current text views prefer an active copy with directions over an otherwise identical blank renewal. */
-    public static List<Drug> currentForDisplay(List<Drug> drugs) {
-        return select(drugs, true);
-    }
-
-    private static List<Drug> select(List<Drug> drugs, boolean currentOnly) {
         List<Drug> newestFirst = new ArrayList<>(drugs);
         newestFirst.sort(new Drug.ComparatorIdDesc());
 
@@ -100,14 +91,13 @@ public final class UniqueMedicationList {
             }
             // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
             // but must not become a "Current Medications" line through the legacy fallback.
-            if ((currentOnly || drug.getCdsCurrentness() != null) && !isActive(drug)) {
+            if (drug.getCdsCurrentness() != null && !isActive(drug)) {
                 continue;
             }
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
             Object key = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
             Drug current = chosen.get(key);
-            if (current == null || (!isActive(current) && isActive(drug))
-                    || (currentOnly && StringUtils.isBlank(current.getSpecial()) && StringUtils.isNotBlank(drug.getSpecial()))) {
+            if (current == null || prefer(drug, current)) {
                 chosen.put(key, drug);
             }
         }
@@ -115,6 +105,19 @@ public final class UniqueMedicationList {
         List<Drug> result = new ArrayList<>(chosen.values());
         result.sort(new Drug.ComparatorIdDesc());
         return result;
+    }
+
+    private static boolean prefer(Drug candidate, Drug newest) {
+        if (!isActive(candidate)) return false;
+        if (!isActive(newest)) return true;
+        // Do not change profile visibility to recover directions from an earlier active copy.
+        return StringUtils.isBlank(newest.getSpecial()) && StringUtils.isNotBlank(candidate.getSpecial())
+                && newest.isHideFromDrugProfile().equals(candidate.isHideFromDrugProfile());
+    }
+
+    /** One current row per regimen without the inactive history fallback. */
+    public static List<Drug> currentForDisplay(List<Drug> drugs) {
+        return select(drugs).stream().filter(UniqueMedicationList::isActive).toList();
     }
 
     private static boolean hasProductIdentity(Drug drug) {
@@ -148,7 +151,7 @@ public final class UniqueMedicationList {
             return !past && !"NEW".equals(state)
                     && (startDate == null || DateUtils.truncatedCompareTo(startDate, new Date(), Calendar.DATE) <= 0);
         }
-        if (longTerm) return true;
+        if (longTerm && !past) return true;
         // Compare calendar days, including the whole last day of the course.
         return !DateUtils.truncate(new Date(), Calendar.DATE).after(endDate);
     }

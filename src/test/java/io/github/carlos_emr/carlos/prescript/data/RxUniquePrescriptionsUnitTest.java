@@ -374,7 +374,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug renewal = drug(2, "Synthetic X");
         renewal.setEndDate(null);
         renewal.setSpecial(null);
-        assertThat(uniqueIds(older, renewal)).containsExactly(2);
+        assertThat(uniqueIds(older, renewal)).containsExactly(1);
         RxInformation consultation = new RxInformation();
         assertThat(consultation.getCurrentMedication("1001")).contains("1 tab once daily").doesNotContain("null");
         older.setArchived(true);

@@ -83,7 +83,7 @@ class RxSummaryUnitTest {
         var user = new LoggedInInfo();
         var active = new Drug();
         active.setId(7);
-        active.setSpecial("Synthetic undated");
+        active.setCustomName("Synthetic undated");
         active.setRxDate(Date.valueOf("2024-01-01"));
         active.setEndDate(null);
         var expired = new Drug();
@@ -93,7 +93,8 @@ class RxSummaryUnitTest {
         hidden.setHideFromDrugProfile(true);
         when(manager.getUniqueDrugsByPatient(user, 11)).thenReturn(List.of(active, expired, hidden));
         var summary = new RxSummary(manager, mock(CdsLegacyProjectionService.class));
-        assertThat(summary.getSummary(user, 11, "meds").getSummaryItem()).hasSize(1);
+        assertThat(summary.getSummary(user, 11, "meds").getSummaryItem()).singleElement()
+                .satisfies(item -> assertThat(item.getDisplayName()).isEqualTo("Synthetic undated"));
     }
 
     @Test void shouldWireTheRequiredCapabilityGuard_inTheActualSpringSummaryBean() {

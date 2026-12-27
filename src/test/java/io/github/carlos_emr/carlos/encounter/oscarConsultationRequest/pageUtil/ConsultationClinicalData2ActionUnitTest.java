@@ -63,6 +63,9 @@ class ConsultationClinicalData2ActionUnitTest extends CarlosUnitTestBase {
         List<Drug> medications = List.of(active, renewal, maintenance);
         assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
                 .isEqualTo("Maintenance Once Daily\nCurrent Once Daily\n");
+        maintenance.setPastMed(true);
+        assertThat(ConsultationClinicalData2Action.currentMedicationText(medications)).isEqualTo("Current Once Daily\n");
+        maintenance.setPastMed(false);
         for (String status : List.of("Completed", "Suspended")) {
             maintenance.setRxStatus(status);
             assertThat(ConsultationClinicalData2Action.currentMedicationText(medications))
