@@ -155,6 +155,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(timeline.omissions()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "00000000", " 0 ", "NULL", " "})
+    void shouldNeverGroupUnrelatedImportsByAMissingProductIdentifier(String placeholder) {
+        Drug first = drug(1, "Product A");
+        Drug second = drug(2, "Product B");
+        Drug unnamed = drug(3, null);
+        for (Drug row : List.of(first, second, unnamed)) {
+            row.setCdsCurrentness("CURRENT");
+            row.setRegionalIdentifier(placeholder);
+        }
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(first, second, unnamed));
+
+        var timeline = MedicationTimeline.load(1001, new String[]{"#1"});
+        assertThat(timeline.products()).containsOnlyKeys("#1", "#2");
+        assertThat(timeline.products().get("#1").getFirst().name()).isEqualTo("Product A");
+        assertThat(timeline.selected()).containsExactly("#1");
+        assertThat(timeline.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Product B", MedicationTimeline.Reason.NOT_SELECTED),
+                new MedicationTimeline.Omission("", MedicationTimeline.Reason.NO_NAME));
+    }
+
     @Test
     void shouldGraphEachDatedCustomProductSeparatelyAndDistinguishUncheckedRowsFromMissingDates() {
         Drug first = drug(1, "Compound");

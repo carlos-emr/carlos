@@ -99,8 +99,8 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             }
 
             // A DIN groups renewals. Unidentified products must never be merged by name or a blank DIN.
-            String key = drug.getRegionalIdentifier();
-            if (!StringUtils.filled(key)) key = "#" + drug.getId();
+            String key = UniqueMedicationList.productIdentifier(drug);
+            if (key == null) key = "#" + drug.getId();
             else if (key.startsWith("#")) key = "#" + key;
             String directions = RxPrescriptionData.Prescription.withDispensingRestrictions(
                     UniqueMedicationList.displayText(drug), drug.isNoSubs(), drug.getRefillQuantity(),

@@ -144,10 +144,17 @@ public final class UniqueMedicationList {
                 drug.getRoute(), drug.getFreqCode(), drug.isPrn());
     }
 
+    /** Legacy and imported records may use a zero DIN for unrelated products. */
+    static String productIdentifier(Drug drug) {
+        String identifier = StringUtils.trimToNull(drug.getRegionalIdentifier());
+        return io.github.carlos_emr.carlos.util.StringUtils.filled(identifier) && !identifier.matches("0+")
+                ? identifier : null;
+    }
+
     /** Product identity without directions or note text for views that only identify a medication. */
     static String productName(Drug drug) {
         return java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
-                drug.getRegionalIdentifier(), drug.getAtc())
+                productIdentifier(drug), drug.getAtc())
                 .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
     }
 
