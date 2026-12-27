@@ -31,6 +31,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Date;
@@ -63,6 +65,7 @@ class EFormFollowUpTicklerServiceIntegrationTest extends CarlosTestBase {
     @Autowired private ProviderDao providerDao;
     @Autowired private EFormDataDao eFormDataDao;
     @Autowired private SecurityInfoManager securityInfoManager;
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entities;
 
     private EFormFollowUpTicklerService service;
     private LoggedInInfo signedIn;
@@ -239,6 +242,48 @@ class EFormFollowUpTicklerServiceIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         assertThat(ensure(savedForm(), moved, 7)).isEqualTo(Outcome.CREATED);
         assertThat(ticklers()).filteredOn(t -> OTHER_DOCTOR.equals(t.getTaskAssignedTo())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should create an active reminder when the one in memory has since been completed")
+    void shouldRecheckTheReminder_whenResendingWithAnOlderCopyOfTheTickler() {
+        int first = savedForm();
+        ensure(first, null, 5);
+        Tickler earlier = ticklers().getFirst();
+        // Bulk updates bypass the persistence context, leaving it as stale as a resend that
+        // started reading before another clinician completed the task.
+        assertThat(entities.createQuery("update Tickler t set t.status = :done where t.id = :id")
+                .setParameter("done", Tickler.STATUS.C).setParameter("id", earlier.getId()).executeUpdate()).isOne();
+        assertThat(earlier.getStatus()).isEqualTo(Tickler.STATUS.A);
+
+        int resent = savedForm();
+        assertThat(ensure(resent, first, 5)).isEqualTo(Outcome.CREATED);
+
+        assertThat(ticklers()).singleElement().satisfies(active -> {
+            assertThat(active.getId()).isNotEqualTo(earlier.getId());
+            assertThat(ticklerDocsDao.findByTicklerId(active.getId())).extracting(TicklerDocs::getDocumentNo)
+                    .containsExactly(resent);
+        });
+        assertThat(ticklerDocsDao.findByTicklerId(earlier.getId())).extracting(TicklerDocs::getDocumentNo)
+                .containsExactly(first);
+    }
+
+    @Test
+    @DisplayName("should recheck a link that was detached and manually reattached while resending")
+    void shouldRecheckTheAutomaticLink_whenOnlyTheCachedLinkIsAutomatic() {
+        int first = savedForm();
+        ensure(first, null, 5);
+        TicklerDocs earlier = ticklerDocsDao.findByDocument(first, TicklerDocs.DOCTYPE_EFORM).getFirst();
+        // The attachment picker revives the same row, clearing the automatic flag.
+        assertThat(entities.createQuery("update TicklerDocs d set d.eformFollowUp = false where d.id = :id")
+                .setParameter("id", earlier.getId()).executeUpdate()).isOne();
+        assertThat(earlier.isEformFollowUp()).isTrue();
+
+        assertThat(ensure(savedForm(), first, 5)).isEqualTo(Outcome.CREATED);
+
+        assertThat(ticklers()).hasSize(2);
+        assertThat(ticklerDocsDao.findByTicklerId(earlier.getTicklerId())).extracting(TicklerDocs::getDocumentNo)
+                .containsExactly(first);
     }
 
     @Test

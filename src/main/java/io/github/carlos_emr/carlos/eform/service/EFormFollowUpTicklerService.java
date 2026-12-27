@@ -147,13 +147,20 @@ public class EFormFollowUpTicklerService {
         if (followUp.sourceFdid() == null) {
             return null;
         }
-        for (TicklerDocs attached : ticklerDocsDao.findByDocument(followUp.sourceFdid(), TicklerDocs.DOCTYPE_EFORM)) {
-            // Staff can also attach a form to an unrelated task with the very same due date.
-            if (!attached.isEformFollowUp()) {
-                continue;
-            }
-            Tickler tickler = ticklerDao.find(attached.getTicklerId());
-            if (tickler != null && keepsThePromise(tickler, followUp, providerNo)) {
+        // The reverse lookup gives candidates only. Another clinician may have completed the
+        // reminder or detached the form since this transaction's snapshot. Lock the parent
+        // before its links, as attachment edits do, and check both before promising reuse.
+        var candidates = ticklerDocsDao.findByDocument(followUp.sourceFdid(), TicklerDocs.DOCTYPE_EFORM).stream()
+                .filter(TicklerDocs::isEformFollowUp)
+                .map(TicklerDocs::getTicklerId).distinct().sorted().toList();
+        if (!candidates.isEmpty()) {
+            // The locking read refreshes any managed tickler. Keep changes made in this transaction.
+            ticklerDao.flush();
+        }
+        for (int id : candidates) {
+            Tickler tickler = ticklerDao.lockForAttachmentSync(id);
+            if (tickler != null && keepsThePromise(tickler, followUp, providerNo)
+                    && ticklerDocsDao.hasAutomaticFollowUpForUpdate(id, followUp.sourceFdid())) {
                 return tickler;
             }
         }
