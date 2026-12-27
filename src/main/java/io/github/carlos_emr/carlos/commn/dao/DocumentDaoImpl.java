@@ -606,11 +606,19 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
         if (demographicId <= 0 || (beforeDocumentNo != null && beforeDocumentNo <= 0)) {
             return Collections.emptyList();
         }
-        String jpql = "SELECT DISTINCT d FROM Document d, CtlDocument c "
-                + "WHERE d.documentNo = c.id.documentNo "
-                + "AND c.id.module = 'demographic' AND c.id.moduleId = :demographicId "
-                + "AND d.status <> 'D' AND d.status <> 'd' "
-                + "AND (c.status IS NULL OR (c.status <> 'D' AND c.status <> 'd')) "
+        // Match the two live ownership sources used by DocumentReference reads. IN keeps a
+        // document with both links on a single page, without DISTINCT over the document body.
+        String jpql = """
+                SELECT d FROM Document d
+                WHERE d.status NOT IN ('D', 'd') AND d.documentNo IN (
+                    SELECT c.id.documentNo FROM CtlDocument c
+                    WHERE c.id.module = 'demographic' AND c.id.moduleId = :demographicId
+                      AND (c.status IS NULL OR c.status NOT IN ('D', 'd'))
+                    UNION ALL
+                    SELECT r.labNo FROM PatientLabRouting r
+                    WHERE r.labType = 'DOC' AND r.demographicNo = :demographicId
+                )
+                """
                 + (beforeDocumentNo != null ? "AND d.documentNo < :beforeDocumentNo " : "")
                 + "ORDER BY d.documentNo DESC";
         jakarta.persistence.TypedQuery<Document> query = entityManager.createQuery(jpql, Document.class);

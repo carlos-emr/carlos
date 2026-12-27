@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -235,6 +236,25 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         assertThat(documentDao.findConstultDocsDocsAndProvidersByModule(DocumentDao.Module.DEMOGRAPHIC, DEMO_ID))
                 .extracting(row -> ((Document) row[0]).getDocumentNo()).containsExactly(visible.getDocumentNo());
+    }
+
+    @Test
+    void shouldPageRoutedDocumentsOnce_whenLiveOwnershipUsesEitherSource() {
+        Document routed = createAndPersist("lab", PROVIDER_NO, 'A');
+        Document both = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+        Document deleted = createAndPersist("lab", PROVIDER_NO, 'D');
+        Document unrelated = createAndPersist("lab", PROVIDER_NO, 'A');
+        for (Document doc : List.of(routed, both, deleted)) {
+            entityManager.persist(new PatientLabRouting(doc.getDocumentNo(), "DOC", DEMO_ID));
+        }
+        entityManager.persist(new PatientLabRouting(unrelated.getDocumentNo(), "DOC", DEMO_ID + 1));
+        entityManager.persist(new PatientLabRouting(unrelated.getDocumentNo(), "HL7", DEMO_ID));
+        entityManager.flush();
+
+        assertThat(documentDao.findActiveByDemographicId(DEMO_ID))
+                .extracting(Document::getDocumentNo).containsExactly(both.getDocumentNo(), routed.getDocumentNo());
+        assertThat(documentDao.findActiveByDemographicId(DEMO_ID, both.getDocumentNo(), 1))
+                .extracting(Document::getDocumentNo).containsExactly(routed.getDocumentNo());
     }
 
     @Test

@@ -220,8 +220,8 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
     public List<Document> findByDemographicAndDoctype(int demographicId, DocumentType documentType);
 
     /**
-     * Finds all non-deleted documents linked to a demographic via a live ({@code NULL} or non-{@code D})
-     * {@code ctl_document} row, ordered newest-first. Callers remain responsible for stored-document
+     * Finds all non-deleted documents linked to a demographic via a live
+     * {@code ctl_document} link or {@code DOC} route, ordered newest-first. Callers remain responsible for stored-document
      * RBAC, program-restriction, inbox queue, and multi-patient ownership enforcement.
      *
      * @param demographicId int target patient demographic number
@@ -231,7 +231,7 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
 
     /**
      * Finds a bounded newest-first keyset page of non-deleted documents linked to a demographic via
-     * a live ({@code NULL} or non-{@code D}) {@code ctl_document} row. Callers remain responsible for
+     * a live {@code ctl_document} link or {@code DOC} route. Callers remain responsible for
      * stored-document RBAC, program-restriction, inbox queue, and multi-patient ownership enforcement.
      *
      * @param demographicId    int target patient demographic number
