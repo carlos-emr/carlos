@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4757619306bc7a761e8e412fdb341b8cde0f463c",
+  "comparisonSha256": "882b63f5e22d148c62d277defd20816ebc83f31d2d6d7c3d7c1b6565dfa5e917",
+  "baselineCommit": "d59bbcb9801e719cbbd76f6d346393e26c3fcee6",
+  "baselineSourceTree": "4757619306bc7a761e8e412fdb341b8cde0f463c",
+  "baselineReportSha256": "a2dca76d6eeb6e448ef63ba13fe971199da9f56c62c1d1df5f50b751b6d7d7e5",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, eForm PDF and form attachment regression tests. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "294ba91bf8c58a2a17e9f7fc4602c35d315267df"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

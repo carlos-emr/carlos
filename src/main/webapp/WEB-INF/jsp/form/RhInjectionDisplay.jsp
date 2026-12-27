@@ -49,6 +49,7 @@
 
 <%@ page
         import="io.github.carlos_emr.carlos.util.*, java.util.*, io.github.carlos_emr.carlos.providers.data.*, io.github.carlos_emr.carlos.prevention.*" %>
+<%@ page import="io.github.carlos_emr.carlos.form.LegacyPregnancyWeeks" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
@@ -88,8 +89,9 @@
             String refused = (String) hdata.get("refused");
             Date injectionDate = (Date) hdata.get("prevention_date_asDate");
             Date dueDate = UtilDateUtilities.StringToDate(date);
+            // Completed weeks: calculateGestationAge() counts the week that is still running.
             String weeks = injectionDate != null && dueDate != null
-                    ? String.valueOf(UtilDateUtilities.calculateGestationAge(injectionDate, dueDate)) : "Unknown";
+                    ? LegacyPregnancyWeeks.weeks(UtilDateUtilities.DateToString(injectionDate), UtilDateUtilities.DateToString(dueDate)) : "Unknown";
 %>
 <fieldset>
     <legend><fmt:message key="form.rhInjectionDisplay.legendTitle"/> <%= shown %> &nbsp;

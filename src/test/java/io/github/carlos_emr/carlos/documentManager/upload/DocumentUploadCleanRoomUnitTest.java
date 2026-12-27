@@ -386,7 +386,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnErrorJsonAndPreservePersistedMetadata_whenInboxRoutingThrows(@TempDir Path tempRoot)
+    void shouldIsolatePostSaveFailureAndStillReturnSuccessJson_whenInboxRoutingThrows(@TempDir Path tempRoot)
             throws Exception {
         Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
@@ -417,8 +417,11 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
-            assertThat(root.get(0).get("error").asText()).isNotBlank();
-            assertThat(root.get(0).has("name")).isFalse();
+            assertThat(root.get(0).get("name").asText()).isEqualTo("scan.pdf");
+            assertThat(root.get(0).get("size").asLong()).isEqualTo(MINIMAL_PDF.length);
+            // The lost routing is reported, and never as an error: the page offers files with an error again.
+            assertThat(root.get(0).get("warning").asText()).startsWith("The document was saved");
+            assertThat(root.get(0).has("error")).isFalse();
             assertThat(docCaptor.getValue().getProgramId()).isEqualTo(12);
             assertThat(docCaptor.getValue().getSource()).isEqualTo("scanner");
             assertThat(docCaptor.getValue().getContentType()).isEqualTo("application/pdf");

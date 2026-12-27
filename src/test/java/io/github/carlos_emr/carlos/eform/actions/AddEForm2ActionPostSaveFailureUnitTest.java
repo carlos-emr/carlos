@@ -252,6 +252,22 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStopSaveAndDownloadBeforeStorage_whenAnAttachedFormWasHidden() throws Exception {
+        var source = new EFormSubmissionGuard.CopySource(66, java.util.Set.of());
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
+                EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source));
+        mockRequest.setParameter("saveAndDownloadEForm", "true");
+        when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any()))
+                .thenThrow(new DocumentAttachmentManager.UnresolvedFormLinksException());
+
+        assertThat(action().execute()).isEqualTo("none");
+        assertNonSuccessPlainText();
+        assertThat(mockResponse.getContentAsString()).contains("not saved", "review the attached forms").doesNotContain(PATIENT);
+        verify(mockEformDataManager, times(0)).saveEformData(any(), any());
+        verifyTemplateWrites(0);
+    }
+
+    @Test
     void shouldRequireReviewBeforeSaving_whenImportedLinksCannotBeDistinguished() throws Exception {
         var source = new EFormSubmissionGuard.CopySource(66, java.util.Set.of("UNRESOLVED:77"));
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,

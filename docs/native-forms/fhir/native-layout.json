@@ -1,0 +1,71 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "native-layout",
+  "url": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout",
+  "version": "1.0.0",
+  "name": "CarlosNativeLayout",
+  "title": "CARLOS native form layout",
+  "status": "draft",
+  "publisher": "CARLOS Contributors",
+  "description": "Required layout for a CARLOS native form Questionnaire. The attachment contains the ordered, versioned CARLOS presentation data for this edition. The SDC rendering-critical modifier identifies this extension as essential for end-user presentation and data capture.",
+  "purpose": "Preserve the reviewed layout and interaction of a native form while retaining its FHIR item identities. A renderer unable to process this layout must report the problem and withhold the form from clinical presentation and data capture.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Questionnaire"
+    }
+  ],
+  "contextInvariant": [
+    "implicitRules.exists() and implicitRules = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension'",
+    "modifierExtension.where(url = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension' and value.ofType(canonical) = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout').count() = 1"
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Required CARLOS native layout",
+        "definition": "One inline attachment containing UTF-8 JSON with format 1. CARLOS validates its structure and item references against the selected form package before use.",
+        "comment": "Place the layout in Questionnaire.extension. Use Questionnaire.modifierExtension for SDC RenderingCriticalExtension and point implicitRules to its SDC definition. The layout itself grants no access to patient data or authority to perform actions.",
+        "min": 1,
+        "max": "1",
+        "isModifier": false,
+        "constraint": [
+          {
+            "key": "carlos-layout-1",
+            "severity": "error",
+            "human": "Supply inline application/json data and omit external URLs.",
+            "expression": "value.ofType(Attachment).where(contentType = 'application/json' and data.exists() and url.empty()).exists()"
+          }
+        ]
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Attachment"
+          }
+        ]
+      }
+    ]
+  }
+}

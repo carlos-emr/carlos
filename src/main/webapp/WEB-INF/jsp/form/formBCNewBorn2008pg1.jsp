@@ -660,7 +660,7 @@
                             <td colspan="2"><span class="small9">
                 
 <a href="javascript: function myFunction() {return false; }"
-   onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid'); return false;">
+   onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">
                 <fmt:message key='form.bcnewborn.physicianMidwifeName'/>
                     </a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"
@@ -676,9 +676,9 @@
                 <td width="40%" align="left" valign="top">
 
                     <table cellpadding="0" cellspacing="0" border="1" width="100%" style="font-size: 10px;"
-                           summary="2. <fmt:message key='form.bcnewborn.apgarScore'/>">
+                           summary="<fmt:message key='form.bcnewborn.apgarScore'/>">
                         <tr>
-                            <td colspan="7" style="font-size: 14; "><b>2. <fmt:message key='form.bcnewborn.apgarScore'/></b></td>
+                            <td colspan="7" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.apgarScore'/></b></td>
                         </tr>
                         <tr>
                             <td>&nbsp;</td>
@@ -692,8 +692,8 @@
                         <tr>
                             <td><b><fmt:message key='form.bcnewborn.heartRate'/></b></td>
                             <td><fmt:message key='form.bcnewborn.absent'/></td>
-                            <td><fmt:message key='form.bcnewborn.below100'/></td>
-                            <td><fmt:message key='form.bcnewborn.above100'/></td>
+                            <td>&lt; 100</td>
+                            <td>&#8805; 100</td>
                             <td align="center"><input size="1" name="HeartRate1min" type="text"
                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("HeartRate1min", "")) %>"/></td>
                             <td align="center"><input size="1" name="HeartRate5min" type="text"
@@ -702,9 +702,9 @@
                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("HeartRate10min", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td><b><fmt:message key='form.bcnewborn.respEffect'/></b></td>
+                            <td><b style="white-space: pre-line;"><fmt:message key='form.bcnewborn.2008.respEffort'/></b></td>
                             <td><fmt:message key='form.bcnewborn.absent'/></td>
-                            <td><fmt:message key='form.bcnewborn.slowIrregular'/></td>
+                            <td aria-label="<fmt:message key='form.bcnewborn.2008.weakCryHypoventilationLabel'/>"><span aria-hidden="true" style="white-space: pre-line;"><fmt:message key='form.bcnewborn.2008.weakCryHypoventilation'/></span></td>
                             <td><fmt:message key='form.bcnewborn.goodCrying'/></td>
                             <td align="center"><input size="1" name="Resp1min" type="text"
                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Resp1min", "")) %>" @oscar.formDB/>
@@ -735,7 +735,7 @@
                             <td><b><fmt:message key='form.bcnewborn.respToStim'/></b></td>
                             <td><fmt:message key='form.bcnewborn.none'/></td>
                             <td><fmt:message key='form.bcnewborn.grimace'/></td>
-                            <td><fmt:message key='form.bcnewborn.coughOrSneeze'/></td>
+                            <td aria-label="<fmt:message key='form.bcnewborn.2008.activeWithdrawalLabel'/>"><span aria-hidden="true" style="white-space: pre-line;"><fmt:message key='form.bcnewborn.2008.activeWithdrawal'/></span></td>
                             <td align="center"><input size="1" name="ResptoStim1min" type="text"
                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ResptoStim1min", "")) %>"
                                                       @oscar.formDB/></td>
@@ -781,7 +781,7 @@
                     <table cellpadding="0" cellspacing="0" border="1" width="60%" style="font-size: 10px;"
                            summary="3. Transistion to One Hour of Age">
                         <tr>
-                            <td colspan="3" style="font-size: 14;"><b>3. <fmt:message key='form.bcnewborn.resuscitationSummary'/></b></td>
+                            <td colspan="3" style="font-size: 14;"><b><fmt:message key='form.bcnewborn.2008.transitionToOneHour'/></b></td>
                         </tr>
                         <tr>
                             <td colspan="3">
@@ -863,7 +863,7 @@
                                 <br>
                                 <fmt:message key='form.bcnewborn.heartRate'/>: <input name="Section3HeartRate" type="text"
                                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section3HeartRate", "")) %>"
-                                                   @oscar.formDB/> <fmt:message key='form.bcnewborn.timeToHr100'/>
+                                                   @oscar.formDB/> <fmt:message key='form.bcnewborn.2008.timeToHr'/> &#8805;100
                                 <input name="Section3HeartRateMin" type="text"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section3HeartRateMin", "")) %>" @oscar.formDB/> <fmt:message key='form.bcnewborn.minShort'/>
                                 <input name="Section3HeartRateSec" type="text"
@@ -883,11 +883,11 @@
                         <tr>
                             <td><fmt:message key='form.bcnewborn.signature'/><br><input name="Section3SigRMRN1" type="text"
                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section3SigRMRN1", "")) %>"
-                                                    @oscar.formDB/> <br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<fmt:message key='form.bcnewborn.mdRm'/>
+                                                    @oscar.formDB/> <br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<fmt:message key='form.bcnewborn.2008.rmRn'/>
                             </td>
                             <td><fmt:message key='form.bcnewborn.signature'/><br><input name="Section3SigRMRN2" type="text"
                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section3SigRMRN2", "")) %>"
-                                                    @oscar.formDB/> <br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<fmt:message key='form.bcnewborn.mdRm'/>
+                                                    @oscar.formDB/> <br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<fmt:message key='form.bcnewborn.2008.rmRn'/>
                             </td>
                             <td><fmt:message key='form.bcnewborn.signature'/><br><input name="Section3SigMD" type="text"
                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section3SigMD", "")) %>"
@@ -996,7 +996,7 @@
                            style="font-size: 10; " summary="Physical Examination at Birth">
 
                         <tr>
-                            <td colspan="5" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.physicalExaminationAtBirth'/></b> (<fmt:message key='form.bcnewborn.stillbirths'/>)
+                            <td colspan="5" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.physicalExaminationAtBirth'/></b> <fmt:message key='form.bcnewborn.stillbirthsSuffix'/>
                             </td>
                         </tr>
                         <tr>
@@ -1260,7 +1260,7 @@
                         </tr>
 
                         <tr>
-                            <td width="10"><fmt:message key='form.bcnewborn.other'/></td>
+                            <td width="10"><fmt:message key='form.bcnewborn.examOther'/></td>
                             <td colspan="4"><input type="text" name="Section12Other"
                                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section12Other", "")) %>"
                                                    @oscar.formDB/></td>
@@ -1284,7 +1284,7 @@
 
 
                         <tr>
-                            <td colspan="1" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.routineProcedures'/></b></td>
+                            <td colspan="1" style="font-size: 14; "><b>5. <fmt:message key='form.bcnewborn.routineProcedures'/></b></td>
                         </tr>
                         <tbody>
                         <tr>
@@ -1502,13 +1502,13 @@
                             <td><fmt:message key='form.bcnewborn.signature'/></td>
                         </tr>
                         <tr>
-                            <td><input type="text" name="Section8Date" id="Section8Date"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8Date", props.getProperty("Section8DATE", ""))) %>" @oscar.formDB/><img
-                                    src="<%= request.getContextPath() %>/images/cal.gif" id="Section8Date_cal"></td>
+                            <td><input type="text" name="Section8DATE" id="Section8Date"
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8DATE", props.getProperty("Section8Date", ""))) %>" @oscar.formDB/><img
+                                    src="<%= request.getContextPath() %>/images/cal.gif" id="Section8Date_cal" alt=""></td>
                             <td><input type="text" name="Section8TIME"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8TIME", "")) %>" @oscar.formDB/></td>
-                            <td><input type="text" name="Section8Signature"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8Signature", props.getProperty("Section8SIGNATURE", ""))) %>" @oscar.formDB/></td>
+                            <td><input type="text" name="Section8SIGNATURE"
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8SIGNATURE", props.getProperty("Section8Signature", ""))) %>" @oscar.formDB/></td>
                         </tr>
                     </table>
 

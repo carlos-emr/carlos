@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/spec/JsonSchema.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.27906976744185,
+    "instructions": 95.91029023746702,
+    "branches": 92.45283018867924,
+    "missedLines": [
+      131,
+      132,
+      133,
+      134,
+      204,
+      269,
+      270,
+      304
+    ],
+    "missedBranchLines": [
+      96,
+      129,
+      185,
+      268,
+      296,
+      311,
+      335,
+      343,
+      357,
+      374,
+      388,
+      393,
+      409
+    ],
+    "executableLines": 215,
+    "sourceBlob": "c4f679444474f71d08a483ecda93c7ac61815752"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

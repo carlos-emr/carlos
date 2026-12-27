@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "specification": "1.0.0",
+  "id": "visit-check",
+  "edition": "2026",
+  "release": "1.0.0",
+  "title": "FAKE visit check",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-or-later",
+  "formStandard": {"type": "carlos-modular", "version": "1.0.0"},
+  "questionnaire": "assets/questionnaire.json",
+  "requires": {"operations": []},
+  "sha256": {
+    "LICENSE.md": "39cb532b5c98f066b9cf87d215ac65d4f368caa6c6704a7435b60dcbdf3abf6d",
+    "assets/behaviour.json": "ed058a48b0cf97c4c2f86296bbb376fe800b3e1c7eb82905a4bcc742bb783672",
+    "assets/locale/en.json": "67dc329b612d1b4da33d9f51385ae8b2ba8bcf5b0ffd6a9c5831ca583816ce58",
+    "assets/locale/fr.json": "678518628fe2a6da8a72e21778f23fb594f5fa1bdb0dffe525e439c951b27d43",
+    "assets/questionnaire.json": "76329563a19532ea3b80b85cef6324fdf63697ca985030c238d26d1ef51bc0ec",
+    "assets/registration.json": "3e07c364a5be27a90ce4dad6062f9f4c36678ea1ed4034f436057a01c6dc6ac2",
+    "assets/reports.json": "1f91974f10457e6634f4e79fe8f550f8f4149c8626bb02cb0d8bb50f4a25269a",
+    "assets/storage.json": "e5bb91303ce5443ae4323331e294e512258a9f75614b5100345dbf93a1607810"
+  }
+}

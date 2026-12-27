@@ -55,10 +55,10 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(569);
+        assertThat(catalogue.tables()).hasSize(579);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(516, 505);
+                .containsExactly(529, 515);
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
                 "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
                 "dhdr_config", "dhdr_transaction_log", "cms_context_session",
@@ -67,18 +67,34 @@ class CdsExportSourceCatalogueUnitTest {
                 "olis_transaction_log", "olis_consent_override_log", "olis_alert_event",
                 "fhir_smart_client", "fhir_smart_launch_context", "fhir_smart_authorization",
                 "fhir_smart_jti_replay", "fhir_smart_signing_key",
-                "ereferral_config", "ereferral_credential_vault",
-                "ereferral_message_log", "ereferral_audit_log")) {
+                "ereferral_config", "ereferral_credential_vault", "ereferral_message_log", "ereferral_audit_log")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         }
-        for (String table : List.of("ereferral_request", "ereferral_communication",
-                "ereferral_questionnaire_response")) {
+        // The referral, its messages and its questionnaire answers are chart content.
+        for (String table : List.of("ereferral_request", "ereferral_communication", "ereferral_questionnaire_response")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
+            assertThat(catalogue.required(Set.of(CdsCategory.REPORTS))).contains(table);
+        }
+        assertThat(catalogue.patientScopes().get("ereferral_request")).containsExactly("demographic_no");
+        // A saved revision holds the clinical content of a form; the other tables of the store only serve it.
+        for (String table : List.of("native_form_revision", "native_form_answer")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
+            assertThat(catalogue.required(Set.of(CdsCategory.REPORTS))).contains(table);
+            assertThat(catalogue.patientScopes().get(table)).containsExactly("demographic_no");
+        }
+        for (String table : List.of("native_form_instance", "native_form_draft", "native_form_delivery")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        }
+        for (String table : List.of("native_form_source", "native_form_release")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
         }
         for (String table : List.of("olis_request_nomenclature", "olis_result_nomenclature")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
         }
         assertThat(catalogue.tables())
+                .containsEntry("formInvoice", CdsExportSourceCatalogue.Disposition.DOCUMENT)
+                .containsEntry("native_form_ledger", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
+                .containsEntry("native_form_note", CdsExportSourceCatalogue.Disposition.DOCUMENT)
                 .containsEntry("AppointmentSearch", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
                 .containsEntry("chartspace_layout", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
                 .containsEntry("phone_number_original", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
@@ -146,6 +162,12 @@ class CdsExportSourceCatalogueUnitTest {
         var catalogue = CdsExportSourceCatalogue.current();
         // Encounter forms are now exported as data summaries (decision 6) and keep their scope.
         assertThat(catalogue.patientScopes().get("form2MinWalk")).containsExactly("demographic_no");
+        assertThat(catalogue.patientScopes().get("formInvoice")).containsExactly("demographic_no");
+        assertThat(catalogue.patientScopes().get("native_form_note")).containsExactly("demographic_no");
+        assertThat(catalogue.patientScopes()).doesNotContainKey("native_form_ledger");
+        assertThat(catalogue.required(Set.of(CdsCategory.REPORTS)))
+                .contains("formInvoice", "native_form_note")
+                .doesNotContain("native_form_ledger");
         assertThat(catalogue.tables().get("form2MinWalk"))
                 .isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
         // The Disease Registry is now exported as ProblemList; the legacy pre-prevention

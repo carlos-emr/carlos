@@ -172,7 +172,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
             eforms.when(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null))
                     .thenReturn(new ArrayList<>());
-            paperForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101)).thenReturn(new ArrayList<>());
+            paperForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(any(), eq(101))).thenReturn(new ArrayList<>());
             ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCmeNotes", "101", "0");
             eforms.verify(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null));
         } finally {
