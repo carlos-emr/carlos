@@ -41,7 +41,7 @@ test('moving a medication only refreshes the saved profile and leaves staged pre
 
 test('manual reordering uses neighboring rows in the filtered position order', () => {
     assert.doesNotMatch(list, /START_DATE_COMPARATOR/);
-    assert.match(list, /prescriptDrugs\.removeIf\([\s\S]+?for \(int x = 0; x < prescriptDrugs\.size\(\)/);
+    assert.match(list, /prescriptDrugs = RxPatientData\.getMedicationProfile\([\s\S]+?for \(int x = 0; x < prescriptDrugs\.size\(\)/);
     assert.match(list, /moveDrug\('down',.*prescriptDrugs\.get\(x\+1\)\.getId\(\)/);
     assert.match(list, /moveDrug\('up',.*prescriptDrugs\.get\(x-1\)\.getId\(\)/);
     assert.match(list, /current\.getPosition\(\) != null && neighbor\.getPosition\(\) != null/);
@@ -49,18 +49,22 @@ test('manual reordering uses neighboring rows in the filtered position order', (
 });
 
 test('the combined profile renders external prescriptions only once so each Hide CPP control has one target', () => {
-    const loader = require('../src/main/webapp/carlosrx/js/rx-profile-loader.js');
-    const locations = [];
-    loader.create({
-        url: '/carlosrx/ViewListDrugs', demographicNo: '13', loading() {},
-        updater(container, url, options) {
-            locations.push(new URL(url, 'https://example.test').searchParams.get('drugLocation'));
-            options.onComplete({status: 200, updateSucceeded: true});
-        }
-    }).select('combined');
-    assert.deepEqual(locations, ['internal', 'internal', 'internal', 'external']);
-    assert.match(list, /"internal".equals\(location\) && hasOutsideProvider\(drug\)/);
-    assert.match(list, /"external".equals\(location\) && !hasOutsideProvider\(drug\)/);
+    for (const script of ['carlosrx/js', 'share/javascript']) {
+        const loader = require('../src/main/webapp/' + script + '/rx-profile-loader.js');
+        const sections = [];
+        loader.create({
+            url: '/clinic/ViewListDrugs', demographicNo: '13', loading() {},
+            updater(container, url, options) {
+                const params = new URL(url, 'https://example.test').searchParams;
+                sections.push(['status', 'longTermOnly', 'drugLocation'].map(key => params.get(key)));
+                options.onComplete({status: 200, updateSucceeded: true});
+            }
+        }).select('combined');
+        assert.deepEqual(sections, [
+            [null, 'true', 'internal'], ['active', 'acute', 'internal'],
+            ['inactive', 'acute', 'internal'], [null, null, 'external']
+        ]);
+    }
 });
 
 test('both editors use the shared medication rules for Active, Inactive and the displayed regimen', () => {
@@ -68,7 +72,7 @@ test('both editors use the shared medication rules for Active, Inactive and the 
         assert.match(profile, /UniqueMedicationList\.isActive\(/);
         assert.match(profile, /UniqueMedicationList\.displayText\(prescriptDrug\)/);
         assert.doesNotMatch(profile, /\.isCurrent\(\)/);
-        assert.match(profile, /RxPatientData.getMedicationProfile\(\s*loggedInInfo, patient.getDemographicNo\(\), showall, request.getParameter\("status"\)\)/);
+        assert.match(profile, /RxPatientData.getMedicationProfile\(\s*loggedInInfo, patient.getDemographicNo\(\), showall, request.getParameter\("status"\),\s*request.getParameter\("longTermOnly"\), request.getParameter\("drugLocation"\)\)/);
         assert.doesNotMatch(profile, /getCurrentPrescriptions\(/);
     }
 });
@@ -92,14 +96,10 @@ test('the profile uses the shared active state for colours and still explains im
 });
 
 test('external grouping accepts either prescriber field without displaying an OHIP number', () => {
-    const expression = list.match(/boolean hasOutsideProvider\(Drug drug\) \{\s*return ([^;]+);/)[1];
-    const org = {apache: {commons: {lang3: {StringUtils: {isNotBlank: value => !!value?.trim()}}}}};
-    for (const [name, ohip, external] of [['Outside', null, true], [null, '123', true],
-        ['Outside', '123', true], [null, null, false], [' ', '', false]]) {
-        const drug = {getOutsideProviderName: () => name, getOutsideProviderOhip: () => ohip};
-        assert.equal(vm.runInNewContext(expression, {drug, org}), external);
+    for (const profile of [list, read('WEB-INF/jsp/rx/ListDrugs.jsp')]) {
+        assert.match(profile, /else if \(RxPatientData.hasOutsideProvider\(prescriptDrug\)\)[^]*chartspace.chartSpace.medExternal/);
+        assert.doesNotMatch(profile, /getOutsideProviderOhip\(/);
     }
-    assert.match(list, /else if \(hasOutsideProvider\(prescriptDrug\)\)[^]*chartspace.chartSpace.medExternal/);
 });
 
 test('merged profile rows direct edits to the owning chart and cannot be renewed or swapped locally', () => {

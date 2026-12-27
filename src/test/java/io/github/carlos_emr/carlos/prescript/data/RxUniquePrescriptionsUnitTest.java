@@ -496,11 +496,47 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         when(manager.getPrescriptions(caller, 1001, true)).thenReturn(history);
         when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(current, expired));
 
-        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive")).containsExactly(suspended, expired);
-        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active")).containsExactly(current);
-        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null)).containsExactly(current, expired);
-        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, null)).containsExactlyElementsOf(history);
-        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, "inactive")).containsExactly(suspended, expired, archived);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive", null, null)).containsExactly(suspended, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active", null, null)).containsExactly(current);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, null)).containsExactly(current, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, null, null, null)).containsExactlyElementsOf(history);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, "inactive", null, null)).containsExactly(suspended, expired, archived);
+    }
+
+    @Test
+    void shouldPlaceEveryUnarchivedMedicationInExactlyOneCombinedProfileSection() {
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        var caller = new LoggedInInfo();
+        Drug active = drug(1, "Current acute");
+        Drug longTerm = drug(2, "Suspended long term");
+        longTerm.setLongTerm(true);
+        longTerm.setCdsCurrentness("SUSPENDED");
+        Drug acute = drug(3, "Suspended acute");
+        acute.setCdsCurrentness("SUSPENDED");
+        Drug outside = drug(4, "External");
+        outside.setOutsideProviderName("Outside");
+        Drug imported = drug(5, "External suspended");
+        imported.setOutsideProviderOhip("123");
+        imported.setLongTerm(true);
+        imported.setCdsCurrentness("SUSPENDED");
+        Drug archived = drug(6, "Archived");
+        archived.setArchived(true);
+        when(manager.getPrescriptions(caller, 1001, true))
+                .thenReturn(List.of(active, longTerm, acute, outside, imported, archived));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "true", "internal"))
+                .containsExactly(longTerm);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active", "acute", "internal"))
+                .containsExactly(active);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive", "acute", "internal"))
+                .containsExactly(acute);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, "external"))
+                .containsExactly(outside, imported);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "true", null))
+                .containsExactly(longTerm, imported);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "acute", null))
+                .containsExactly(active, acute, outside);
     }
 
     @Test

@@ -38,6 +38,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -118,22 +119,33 @@ public class RxPatientData {
     /**
      * Select the rows for both prescribing profiles in saved position order.
      * The Current query excludes non-current imports, including suspended courses.
-     * Inactive therefore needs history, with archived rows reserved for All.
+     * Inactive and the grouped views need history, with archived rows reserved for All.
      * Each editor can sort or group its own copy without changing the source list.
      */
     public static List<Drug> getMedicationProfile(LoggedInInfo loggedInInfo, int demographicNo,
-                                                  boolean showAll, String status) {
+                                                  boolean showAll, String status, String term, String location) {
         var manager = SpringUtils.getBean(CaseManagementManager.class);
         boolean inactive = "inactive".equals(status);
-        var rows = new ArrayList<>(showAll || inactive
+        boolean active = "active".equals(status);
+        boolean grouped = "true".equals(term) || "acute".equals(term)
+                || "internal".equals(location) || "external".equals(location);
+        var rows = new ArrayList<>(showAll || inactive || grouped
                 ? manager.getPrescriptions(loggedInInfo, demographicNo, true)
                 : manager.getCurrentPrescriptions(demographicNo));
-        if (inactive) {
-            rows.removeIf(drug -> (!showAll && drug.isArchived()) || UniqueMedicationList.isActive(drug));
-        } else if ("active".equals(status)) {
-            rows.removeIf(drug -> !UniqueMedicationList.isActive(drug));
-        }
+        rows.removeIf(drug -> (!showAll && drug.isArchived())
+                || (inactive && UniqueMedicationList.isActive(drug))
+                || (active && !UniqueMedicationList.isActive(drug))
+                || ("true".equals(term) && !drug.isLongTerm())
+                || ("acute".equals(term) && drug.isLongTerm())
+                || ("internal".equals(location) && hasOutsideProvider(drug))
+                || ("external".equals(location) && !hasOutsideProvider(drug)));
         return rows;
+    }
+
+    /** Imported prescribers can have just a name or just an identifier. */
+    public static boolean hasOutsideProvider(Drug drug) {
+        return StringUtils.isNotBlank(drug.getOutsideProviderName())
+                || StringUtils.isNotBlank(drug.getOutsideProviderOhip());
     }
 
     public static class Patient {

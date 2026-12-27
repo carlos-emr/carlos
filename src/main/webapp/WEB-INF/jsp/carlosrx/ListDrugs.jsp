@@ -187,15 +187,8 @@
 
         <%
             List<Drug> prescriptDrugs = RxPatientData.getMedicationProfile(
-                    loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"));
-            String term = request.getParameter("longTermOnly");
-            String location = request.getParameter("drugLocation");
-            prescriptDrugs.removeIf(drug ->
-                    ("true".equals(term) && !drug.isLongTerm())
-                    || ("acute".equals(term) && drug.isLongTerm())
-                    || ("internal".equals(location) && hasOutsideProvider(drug))
-                    || ("external".equals(location) && !hasOutsideProvider(drug)));
-
+                    loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"),
+                    request.getParameter("longTermOnly"), request.getParameter("drugLocation"));
             DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
 
             List<String> reRxDrugList = bean.getReRxDrugIdList();
@@ -276,7 +269,7 @@
                 <% } else if (!noteRow && !prescriptDrug.isArchived() && !UniqueMedicationList.isActive(prescriptDrug)) { %>
                     <strong class="rx-import-status"><fmt:message key="SearchDrug.msgInactive"/></strong>
                 <% } %>
-                <% if (hasOutsideProvider(prescriptDrug)) { %>
+                <% if (RxPatientData.hasOutsideProvider(prescriptDrug)) { %>
                     <span class="rx-external"><fmt:message key="WriteScript.msgPrescribedByOutsideProvider"/> <carlos:encode value='<%= prescriptDrug.getOutsideProviderName() %>'/></span>
                 <% } %>
                 <% if (xComment != null && !xComment.isBlank()) { %>
@@ -343,7 +336,7 @@
             <td class="rx-extra">
                 <% if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().isBlank()) { %>
                     <span class="external"><carlos:encode value='<%=prescriptDrug.getOutsideProviderName()%>'/></span>
-                <% } else if (hasOutsideProvider(prescriptDrug)) { %>
+                <% } else if (RxPatientData.hasOutsideProvider(prescriptDrug)) { %>
                     <span class="external"><fmt:message key="chartspace.chartSpace.medExternal"/></span>
                 <% } else { %>
                     local
@@ -416,11 +409,6 @@
     }
 
 
-    private static boolean hasOutsideProvider(Drug drug) {
-        return org.apache.commons.lang3.StringUtils.isNotBlank(drug.getOutsideProviderName())
-                || org.apache.commons.lang3.StringUtils.isNotBlank(drug.getOutsideProviderOhip());
-    }
-
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();
 
@@ -448,7 +436,7 @@
 
         }
 
-        if (hasOutsideProvider(drug)) {
+        if (RxPatientData.hasOutsideProvider(drug)) {
             sb.append("external ");
         }
         return sb.toString().strip();

@@ -8,9 +8,11 @@ var RxProfileLoader = (function () {
         active: ['status=active'],
         inactive: ['status=inactive'],
         longTermAcute: ['longTermOnly=true&heading=Long%20Term%20Meds', 'longTermOnly=acute&heading=Acute'],
-        combined: ['longTermOnly=true&heading=Long%20Term%20Meds',
-            'longTermOnly=acute&heading=Acute&status=active',
-            'longTermOnly=acute&heading=Inactive&status=inactive',
+        // Each row has one set of controls keyed by drug ID. External
+        // medications have their own section regardless of term or status.
+        combined: ['drugLocation=internal&longTermOnly=true&heading=Long%20Term%20Meds',
+            'drugLocation=internal&longTermOnly=acute&heading=Acute&status=active',
+            'drugLocation=internal&longTermOnly=acute&heading=Inactive&status=inactive',
             'heading=External&drugLocation=external']
     };
 

@@ -661,7 +661,7 @@
 57	0	src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp
 19	0	src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp
 9	0	src/main/webapp/WEB-INF/jsp/rx/InteractionDisplay.jsp
-43	0	src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp
+42	0	src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp
 23	1	src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/Print.jsp
