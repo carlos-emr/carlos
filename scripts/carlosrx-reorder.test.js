@@ -110,3 +110,12 @@ test('external grouping accepts either prescriber field without displaying an OH
     }
     assert.match(list, /else if \(hasOutsideProvider\(prescriptDrug\)\)[^]*chartspace.chartSpace.medExternal/);
 });
+
+test('update-only providers can reorder and hide medications without the prescribing form', () => {
+    assert.match(list, /boolean hasRxUpdateAccess = [^;]+SecurityInfoManager.UPDATE, rxDemoNo\)/);
+    assert.match(list, /if \(hasRxUpdateAccess\) \{ %>\s*<th [^>]+><span class="visually-hidden"><fmt:message key="carlosrx.moveUp"/);
+    assert.match(list, /id="hidecpp_[^]*?if \(!hasRxUpdateAccess\) \{ %> disabled <% \} %>\/>\s*<\/td>\s*<% if \(hasRxUpdateAccess\) \{ %>\s*<td class="rx-extra rx-reorder">/);
+    assert.match(list, /if \(hasRxWriteAccess\) \{ %>\s*<th [^>]+><fmt:message key="SearchDrug.msgReprescribe"/);
+    const updateOnly = page.slice(page.indexOf('id="previewForm"'), page.indexOf('key="carlosrx.readOnly"'));
+    assert.match(updateOnly, /else if [^;]+SecurityInfoManager.UPDATE[^;]+<csrf:tokenname\/>[^;]+<csrf:tokenvalue\/>/);
+});

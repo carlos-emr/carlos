@@ -62,6 +62,7 @@
 <fmt:message key="oscarRx.draftReviewRequired" var="msg_rxDraftReviewRequired"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
@@ -875,6 +876,11 @@ function renderRxStage() {
                 <input type="hidden" id="rxPharmacyId" name="rxPharmacyId" value="" />
             </form>
             <div id="previewForm" style="display:none"></div>
+            <% } else if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    loggedInInfo, roleName2$, "_rx", null, SecurityInfoManager.UPDATE, String.valueOf(demoNo))) { %>
+            <%-- Profile updates still need a token when the prescribing form is absent. --%>
+            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+            <p class="rx-readonly"><fmt:message key="carlosrx.updateOnly"/></p>
             <% } else { %>
             <p class="rx-readonly"><fmt:message key="carlosrx.readOnly"/></p>
             <% } %>

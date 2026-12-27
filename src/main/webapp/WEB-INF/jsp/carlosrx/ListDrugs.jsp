@@ -106,6 +106,8 @@
             ? String.valueOf(patient.getDemographicNo()) : null;
     boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
+    boolean hasRxUpdateAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.UPDATE, rxDemoNo);
     if ("true".equals(request.getParameter("history"))) {
         if (!hasRxWriteAccess || patient == null) { response.sendError(403); return; }
         RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
@@ -178,7 +180,7 @@
             <th scope="col" class="rx-extra"><fmt:message key="SearchDrug.msgPastMed"/></th>
             <th scope="col" class="rx-extra"><fmt:message key="SearchDrug.msgLocationPrescribed"/></th>
             <th scope="col" class="rx-extra rx-action" title="<fmt:message key="SearchDrug.msgHideCPP_help"/>"><fmt:message key="SearchDrug.msgHideCPP"/></th>
-            <% if (hasRxWriteAccess) { %>
+            <% if (hasRxUpdateAccess) { %>
                 <th scope="col" class="rx-extra rx-action"><span class="visually-hidden"><fmt:message key="carlosrx.moveUp"/> / <fmt:message key="carlosrx.moveDown"/></span></th>
             <% } %>
         </tr>
@@ -345,9 +347,9 @@
             <td class="rx-extra">
                 <input type="checkbox" id="hidecpp_${profileDrugId}" aria-label="<fmt:message key="SearchDrug.msgHideCPP"/>"
                        <% if (prescriptDrug.getHideFromCpp()) { %> checked <% } %>
-                       <% if (!hasRxWriteAccess) { %> disabled <% } %>/>
+                       <% if (!hasRxUpdateAccess) { %> disabled <% } %>/>
             </td>
-            <% if (hasRxWriteAccess) { %>
+            <% if (hasRxUpdateAccess) { %>
             <td class="rx-extra rx-reorder">
                 <% if (x + 1 < prescriptDrugs.size() && canSwapPositions(prescriptDrug, prescriptDrugs.get(x + 1))) { %>
                     <button type="button" aria-label="<fmt:message key="carlosrx.moveDown"/>"
