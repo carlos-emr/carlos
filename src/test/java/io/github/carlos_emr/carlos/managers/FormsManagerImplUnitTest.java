@@ -137,13 +137,13 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         EformDataManagerImpl packets = new EformDataManagerImpl(securityInfoManager, mock(EFormBrowserPdfService.class));
         injectDependency(packets, "documentAttachmentManager", links);
         injectDependency(packets, "formsManager", manager);
-        assertThat(packets.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+        assertThat(packets.resolveFormsForPdf(loggedInInfo, "77", "123"))
                 .extracting(EctFormData.PatientForm::getFormId).containsExactly("12");
 
         site.installFor("_form", "annual", "formAnnual");
         assertThat(site.history().records(site.user, 123, "Annual")).extracting(entry -> entry.ref().id()).contains(12);
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true)).isEmpty();
-        assertThatThrownBy(() -> packets.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+        assertThatThrownBy(() -> packets.resolveFormsForPdf(loggedInInfo, "77", "123"))
                 .isInstanceOf(PDFGenerationException.class).hasMessageContaining("attached form");
     }
 

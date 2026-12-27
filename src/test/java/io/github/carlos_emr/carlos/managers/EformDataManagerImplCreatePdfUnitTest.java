@@ -99,14 +99,23 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSkipEncounterFormHistory_whenThePacketHasNoFormLinks() throws Exception {
+    void shouldSkipEncounterFormHistory_whenThePacketHasNoFormLinks() {
         when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of());
-        assertThat(manager.getFormsAttachedToEForm(loggedInInfo, "77", "123")).isEmpty();
+        EformDataManager lookup = manager;
+        assertThat(lookup.getFormsAttachedToEForm(loggedInInfo, "77", "123")).isEmpty();
         verifyNoInteractions(formsManager);
     }
 
     @Test
-    void shouldPreserveLinkOrderAndDuplicates_whenEachNumberHasOneMatch() throws Exception {
+    void shouldUseTheExistingLookup_whenAnImplementationOnlyProvidesTheOriginalMethod() throws PDFGenerationException {
+        EformDataManager lookup = org.mockito.Mockito.mock(EformDataManager.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        PatientForm form = new PatientForm("formAnnual", "Annual", 11, 123);
+        when(lookup.getFormsAttachedToEForm(loggedInInfo, "77", "123")).thenReturn(List.of(form));
+        assertThat(lookup.resolveFormsForPdf(loggedInInfo, "77", "123")).containsExactly(form);
+    }
+
+    @Test
+    void shouldPreserveLinkOrderAndDuplicates_whenEachNumberHasOneMatch() {
         PatientForm older = new PatientForm("formAnnual", "Annual", 11, 123);
         PatientForm newer = new PatientForm("formAnnual", "Annual", 12, 123);
         when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123))
@@ -123,8 +132,11 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
                 new PatientForm("formAnnual", "Annual", 11, 123),
                 new PatientForm("formAnnual", "Annual", 12, 123),
                 new PatientForm("annual", "Annual", 12, 123)));
-        assertThatThrownBy(() -> manager.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+        assertThatThrownBy(() -> manager.resolveFormsForPdf(loggedInInfo, "77", "123"))
                 .isInstanceOf(PDFGenerationException.class).hasMessageContaining("ambiguous").hasMessageNotContaining("12");
+        assertThatThrownBy(() -> manager.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+                .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(PDFGenerationException.class)
+                .hasMessageNotContaining("12");
     }
 
     @Test
@@ -132,7 +144,7 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.FORM, 123)).thenReturn(List.of("11"));
         HistoryUnavailable failure = new HistoryUnavailable(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, "FAKE"));
         when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true)).thenThrow(failure);
-        assertThatThrownBy(() -> manager.getFormsAttachedToEForm(loggedInInfo, "77", "123"))
+        assertThatThrownBy(() -> manager.resolveFormsForPdf(loggedInInfo, "77", "123"))
                 .isInstanceOf(PDFGenerationException.class).hasCause(failure).hasMessageNotContaining("FAKE");
     }
 

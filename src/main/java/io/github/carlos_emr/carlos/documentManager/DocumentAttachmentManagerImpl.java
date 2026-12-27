@@ -1015,7 +1015,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
             CommonLabResultData labResultData = new CommonLabResultData();
             List<LabResultData> attachedLabs = labResultData.populateLabResultsDataEForm(loggedInInfo, demographicId, fdid, CommonLabResultData.ATTACHED);
             ArrayList<HashMap<String, ? extends Object>> attachedHRMs = eformDataManager.getHRMDocumentsAttachedToEForm(loggedInInfo, fdid, demographicId);
-            List<EctFormData.PatientForm> attachedForms = eformDataManager.getFormsAttachedToEForm(loggedInInfo, fdid, demographicId);
+            List<EctFormData.PatientForm> attachedForms = eformDataManager.resolveFormsForPdf(loggedInInfo, fdid, demographicId);
             long attachmentsLocatedNanos = System.nanoTime();
 
             logger.debug("Rendering eForm with attachments: fdid={} eforms={} edocs={} labs={} hrms={} forms={}",

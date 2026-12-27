@@ -128,10 +128,19 @@ public interface EformDataManager {
 
     /**
      * Resolves each saved encounter form attachment in packet order.
-     * @throws PDFGenerationException if a stored number cannot be matched to exactly one form
+     * @throws IllegalStateException if the complete attachment list cannot be resolved
      */
-    public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId)
-            throws PDFGenerationException;
+    public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
+
+    /**
+     * Resolves all encounter form links for a PDF packet. Existing implementations
+     * that already return the complete list can use their ordinary lookup.
+     * @throws PDFGenerationException if form history is unavailable or a link has no unique match
+     */
+    default List<EctFormData.PatientForm> resolveFormsForPdf(LoggedInInfo loggedInInfo, String fdid, String demographicId)
+            throws PDFGenerationException {
+        return getFormsAttachedToEForm(loggedInInfo, fdid, demographicId);
+    }
 
     public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient);
 

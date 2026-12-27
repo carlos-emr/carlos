@@ -288,7 +288,16 @@ public class EformDataManagerImpl implements EformDataManager {
     }
 
     @Override
-    public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId)
+    public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId) {
+        try {
+            return resolveFormsForPdf(loggedInInfo, fdid, demographicId);
+        } catch (PDFGenerationException failure) {
+            throw new IllegalStateException("Cannot resolve all attached encounter forms.", failure);
+        }
+    }
+
+    @Override
+    public List<EctFormData.PatientForm> resolveFormsForPdf(LoggedInInfo loggedInInfo, String fdid, String demographicId)
             throws PDFGenerationException {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, demographicId)) {
             throw new RuntimeException("missing required sec object (_eform)");
