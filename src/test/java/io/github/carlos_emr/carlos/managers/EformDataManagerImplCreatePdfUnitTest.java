@@ -107,11 +107,11 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseTheExistingLookup_whenAnImplementationOnlyProvidesTheOriginalMethod() throws PDFGenerationException {
+    void shouldRefuseAnUnverifiedPacket_whenAnImplementationOnlyProvidesTheOriginalMethod() {
         EformDataManager lookup = org.mockito.Mockito.mock(EformDataManager.class, org.mockito.Mockito.CALLS_REAL_METHODS);
-        PatientForm form = new PatientForm("formAnnual", "Annual", 11, 123);
-        when(lookup.getFormsAttachedToEForm(loggedInInfo, "77", "123")).thenReturn(List.of(form));
-        assertThat(lookup.resolveFormsForPdf(loggedInInfo, "77", "123")).containsExactly(form);
+        assertThatThrownBy(() -> lookup.resolveFormsForPdf(loggedInInfo, "77", "123"))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("Cannot verify");
+        verify(lookup, never()).getFormsAttachedToEForm(loggedInInfo, "77", "123");
     }
 
     @Test

@@ -133,13 +133,13 @@ public interface EformDataManager {
     public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
 
     /**
-     * Resolves all encounter form links for a PDF packet. Existing implementations
-     * that already return the complete list can use their ordinary lookup.
-     * @throws PDFGenerationException if form history is unavailable or a link has no unique match
+     * Resolves every encounter form link for a PDF packet. A legacy lookup can omit
+     * unresolved links, so implementations must explicitly verify packet completeness.
+     * @throws PDFGenerationException if the implementation cannot verify every link
      */
     default List<EctFormData.PatientForm> resolveFormsForPdf(LoggedInInfo loggedInInfo, String fdid, String demographicId)
             throws PDFGenerationException {
-        return getFormsAttachedToEForm(loggedInInfo, fdid, demographicId);
+        throw new PDFGenerationException("Cannot verify the complete list of attached encounter forms.");
     }
 
     public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient);
