@@ -26,6 +26,8 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.logging.log4j.Logger;
@@ -37,7 +39,8 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
  * Stores Ministry (MOH) return files in the document directory and copies them to the MOH
- * inbox without ever overwriting a stored file. Shared by the RA upload
+ * inbox without ever overwriting a stored file. Shared by the MCEDT download
+ * ({@code Download2Action}), the RA upload
  * ({@code DocumentUploadServlet}) and the billing report upload
  * ({@code BillingDocumentErrorReportUpload2Action}), because both write into
  * {@code DOCUMENT_DIR}, which also holds patient documents and stored RA files, and into
@@ -168,23 +171,65 @@ public final class MohFileStore {
     }
 
     /**
+     * Stores a file downloaded from the Ministry in the MOH inbox under the name the Ministry gave it.
+     * When the inbox holds a different file of that name, the new one takes the first free numbered
+     * form of it: a Ministry name has a month but no year, so it can come back while last year's file
+     * is not archived yet. The inbox pages tell the kind of a file from the start of its name and from
+     * a final {@code .zip} or {@code .xml}; a numbered name keeps both.
+     *
+     * @param content the bytes of the file
+     * @param ministryName the validated file name the Ministry gave
+     * @param inboxDirectory the MOH inbox
+     * @return the name of the file in {@code inboxDirectory}
+     * @throws IOException if the file cannot be written, or every numbered name is taken
+     * @throws SecurityException if a numbered name would leave {@code inboxDirectory}
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: every name is validated for containment before it is written
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "every name is validated for containment before it is written")
+    public static String storeDownload(byte[] content, String ministryName, File inboxDirectory) throws IOException {
+        java.util.Objects.requireNonNull(content, "content must not be null");
+        STORE_LOCK.lock();
+        try {
+            for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
+                String name = number == 1 ? ministryName : numberedName(ministryName, number);
+                Path target = PathValidationUtils.validatePath(name, inboxDirectory).toPath();
+                if (writeUnderName(content, target)) {
+                    return target.getFileName().toString();
+                }
+            }
+            throw new IOException("No free name left for the downloaded file");
+        } finally {
+            STORE_LOCK.unlock();
+        }
+    }
+
+    /**
      * Returns {@code name} for {@code number} 1, otherwise {@code name-number}, shortening
-     * the name so the result fits {@link #MAX_STORED_NAME_LENGTH}: a longer stored name
-     * would not match the one {@code raheader.filename} records. The leading letter, which
-     * says what kind of Ministry file it is, is kept.
+     * the stem so the result (including any preserved {@code .zip} or {@code .xml} extension) fits
+     * {@link #MAX_STORED_NAME_LENGTH}: a longer stored name would not match the one
+     * {@code raheader.filename} records. The leading letter, which says what kind of Ministry file
+     * it is, is kept.
      *
      * @param name the requested file name
      * @param number 1 for the name itself, 2 and up for its numbered forms
      * @return the candidate name, at most {@link #MAX_STORED_NAME_LENGTH} characters
      */
     public static String numberedName(String name, int number) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        int extLen = (lower.endsWith(".zip") || lower.endsWith(".xml")) ? 4 : 0;
+        String stem = name.substring(0, name.length() - extLen);
+        String ext = name.substring(name.length() - extLen);
         if (number == 1) {
-            return name.length() > MAX_STORED_NAME_LENGTH ? name.substring(0, MAX_STORED_NAME_LENGTH) : name;
+            if (name.length() <= MAX_STORED_NAME_LENGTH) {
+                return name;
+            }
+            int room = MAX_STORED_NAME_LENGTH - ext.length();
+            return stem.substring(0, Math.min(stem.length(), room)) + ext;
         }
         String suffix = "-" + number;
-        int room = MAX_STORED_NAME_LENGTH - suffix.length();
-        String base = name.length() > room ? name.substring(0, room) : name;
-        return base + suffix;
+        int room = MAX_STORED_NAME_LENGTH - suffix.length() - ext.length();
+        String base = stem.length() > room ? stem.substring(0, room) : stem;
+        return base + suffix + ext;
     }
 
     /**
@@ -207,6 +252,24 @@ public final class MohFileStore {
             return true;
         } catch (FileAlreadyExistsException taken) {
             return Files.isRegularFile(target) && Files.mismatch(source, target) == -1L;
+        }
+    }
+
+    /** The counterpart of {@link #storeUnderName} for a file that is held in memory. */
+    private static boolean writeUnderName(byte[] content, Path target) throws IOException {
+        java.util.Objects.requireNonNull(content, "content must not be null");
+        try {
+            Files.createFile(target);
+        } catch (FileAlreadyExistsException taken) {
+            return Files.isRegularFile(target) && Arrays.equals(content, Files.readAllBytes(target));
+        }
+        try {
+            Files.write(target, content);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            // Half a file would keep the name, and the next attempt would store a second one beside it.
+            Files.deleteIfExists(target);
+            throw e;
         }
     }
 }

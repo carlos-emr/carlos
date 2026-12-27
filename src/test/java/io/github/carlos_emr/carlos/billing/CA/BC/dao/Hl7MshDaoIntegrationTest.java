@@ -25,16 +25,21 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Msh;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obx;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Orc;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid;
 import io.github.carlos_emr.carlos.billing.CA.BC.util.PathNetLabResults;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.sql.Timestamp;
 import java.util.List;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -118,6 +123,72 @@ public class Hl7MshDaoIntegrationTest extends CarlosTestBase {
 
             Hl7Msh found = hl7MshDao.find(entity.getId());
             assertThat(found.getSendingApp()).isEqualTo("UpdatedApp");
+        }
+    }
+
+    /**
+     * The reports of one patient, on data where the row numbers of the message, its header and its patient
+     * segment differ. An upload that failed half way, or data from an older system, leaves them like that.
+     */
+    @Nested
+    @DisplayName("PathNet reports of one patient")
+    class PatientReports {
+        private static final int PATIENT = 990_001;
+        private static final int OTHER_PATIENT = 990_002;
+        private int report;
+
+        @BeforeEach
+        void storeReportsWithDifferentRowNumbers() throws Exception {
+            Hl7Pid own = new Hl7Pid();
+            Hl7Pid others = new Hl7Pid();
+            em.persist(own);
+            em.persist(others);
+            // The number of the patient's own report is the row number of another patient's segment.
+            report = others.getId();
+            fill(own, report, "FAKE-OWN^PATIENT", PATIENT, "2090-01-02 08:00:00");
+            fill(others, report + 1, "FAKE-OTHER^PATIENT", OTHER_PATIENT, "2020-01-02 08:00:00");
+            em.flush();
+        }
+
+        private void fill(Hl7Pid pid, int messageId, String name, int patient, String sent) {
+            pid.setMessageId(messageId);
+            pid.setPatientName(name);
+            Hl7Msh msh = new Hl7Msh();
+            msh.setMessageId(messageId);
+            msh.setDateTime(Timestamp.valueOf(sent));
+            em.persist(msh);
+            Hl7Orc orc = new Hl7Orc();
+            orc.setPidId(pid.getId());
+            em.persist(orc);
+            Hl7Obr obr = new Hl7Obr();
+            obr.setPidId(pid.getId());
+            obr.setResultStatus("F");
+            em.persist(obr);
+            em.persist(new PatientLabRouting(messageId, "BCP", patient));
+        }
+
+        /** H2 refuses the {@code GROUP BY} of this query, see {@link PathnetReportStatus}. */
+        @Test
+        @Tag("query")
+        @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")
+        void shouldListThePatientsOwnReport_whenTheRowNumbersDiffer() {
+            assertThat(hl7MshDao.findPathnetResultsDeomgraphicNo(PATIENT, "BCP")).singleElement().satisfies(row -> {
+                assertThat(row.getHl7Pid().getPatientName()).isEqualTo("FAKE-OWN^PATIENT");
+                assertThat(row.getHl7Pid().getMessageId()).isEqualTo(report);
+                assertThat(row.getHl7Msh().getMessageId()).isEqualTo(report);
+                assertThat(row.getHl7Orc().getPidId()).isEqualTo(row.getHl7Pid().getId());
+            });
+            assertThat(hl7MshDao.findPathnetResultsDeomgraphicNo(OTHER_PATIENT, "BCP")).singleElement()
+                    .satisfies(row -> assertThat(row.getHl7Pid().getPatientName()).isEqualTo("FAKE-OTHER^PATIENT"));
+        }
+
+        @Test
+        @Tag("query")
+        void shouldReturnTheNumberOfANewReport_whenTheRowNumbersDiffer() {
+            var since = Timestamp.valueOf("2090-01-01 00:00:00");
+
+            assertThat(hl7MshDao.getLabResultsSince(PATIENT, since)).containsExactly(report);
+            assertThat(hl7MshDao.getLabResultsSince(OTHER_PATIENT, since)).isEmpty();
         }
     }
 
