@@ -353,6 +353,11 @@
                                         </a>
                                         <%}%>
 
+                                        <% if (drug.isLocal && !drug.belongsTo(currentDemographicNo) && drug.ownerDemographicNo != null) { %>
+                                        <br/><a target="_blank" rel="noopener"
+                                           href="${pageContext.request.contextPath}/rx/choosePatient?demographicNo=<carlos:encode value='<%= String.valueOf(drug.ownerDemographicNo) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
+                                        <% } %>
+
                                         <% if (drug.cdsCurrentness != null) { %>
                                         <br/>Imported medication state: <carlos:encode value='<%= drug.cdsCurrentness %>' context="html"/>
                                         <br/>Source non-authoritative indicator: <carlos:encode value='<%= drug.cdsNonAuthoritative == null ? "Unknown" : drug.cdsNonAuthoritative.toString() %>' context="html"/>
@@ -406,13 +411,9 @@
                         <%if (hasRxWriteAccess) {%>
                         <td>
                             <%
-                                if (drug.isLocal && !drug.belongsTo(currentDemographicNo)) {
-                                    if (drug.ownerDemographicNo != null) { %>
-                                        <a target="_blank" rel="noopener"
-                                           href="${pageContext.request.contextPath}/rx/choosePatient?demographicNo=<carlos:encode value='<%= String.valueOf(drug.ownerDemographicNo) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
-                                    <% }
-                                } else if (drug.isLocal) {
-                                    if (drug.cdsCurrentness == null || "CURRENT".equals(drug.cdsCurrentness)) {
+                                if (drug.isLocal) {
+                                    if (drug.belongsTo(currentDemographicNo)
+                                            && (drug.cdsCurrentness == null || "CURRENT".equals(drug.cdsCurrentness))) {
                             %>
                             <input type="button" align="top" value="Represcribe" style="width: 100px"
                                    class="ControlPushButton"

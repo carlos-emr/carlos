@@ -282,8 +282,10 @@ class RxPatientLinkJspRegressionUnitTest {
             String jsp = read(workspace + "/StaticScript2.jsp");
             assertThat(jsp).contains("window.location.reload();")
                     .doesNotContain("/ViewStaticScript2?regionalIdentifier=")
-                    .contains("if (drug.isLocal && !drug.belongsTo(currentDemographicNo))")
-                    .contains("String.valueOf(drug.ownerDemographicNo)", "carlosrx.reviewOwner")
+                    .containsSubsequence("if (drug.isLocal && !drug.belongsTo(currentDemographicNo) && drug.ownerDemographicNo != null)",
+                            "String.valueOf(drug.ownerDemographicNo)", "carlosrx.reviewOwner",
+                            "if (hasRxWriteAccess)", "if (drug.isLocal)", "if (drug.belongsTo(currentDemographicNo)",
+                            "reRxDrugSearch3(", "addFavorite2(")
                     .contains("drug.cdsCurrentness == null || \"CURRENT\".equals(drug.cdsCurrentness)");
         }
     }
