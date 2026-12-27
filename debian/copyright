@@ -25,6 +25,7 @@ Files: .github/workflows/secret-scan.yml
        .gitleaks.toml
        .gitleaksignore
        database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
+       database/mysql/migration/bc/V1.0.59.113__preserve_bc_rourke_2009_history.sql
        database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
        database/mysql/migration/common/V1.0.59.104__native_form_store.sql
@@ -195,8 +196,7 @@ Files: src/main/java/io/github/carlos_emr/carlos/prescript/util/ReviewedMedicati
 Copyright: 2015-2019 The Pharmacists Clinic, Faculty of Pharmaceutical Sciences, University of British Columbia
 License: GPL-3+
 
-Files: database/mysql/migration/bc/V1.0.59.113__preserve_bc_rourke_2009_history.sql
-       scripts/fixtures/nginx-proxy-params-legacy.conf
+Files: scripts/fixtures/nginx-proxy-params-legacy.conf
        scripts/migration/o19/fixtures/oscar15-site/README.md
        scripts/migration/o19/fixtures/oscar15-site/reproduce.py
        scripts/migration/o19/tests/test_oscar15_site_fixture.py

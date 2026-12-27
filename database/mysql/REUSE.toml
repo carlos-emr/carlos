@@ -87,6 +87,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 [[annotations]]
 path = [
   "migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql",
+  "migration/bc/V1.0.59.113__preserve_bc_rourke_2009_history.sql",
   "migration/common/V1.0.59.100__native_form_ledger.sql",
   "migration/common/V1.0.59.102__preserve_optional_invoice_history.sql",
   "migration/common/V1.0.59.104__native_form_store.sql",
