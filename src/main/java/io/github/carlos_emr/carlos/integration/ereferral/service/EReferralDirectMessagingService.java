@@ -1105,26 +1105,46 @@ public class EReferralDirectMessagingService {
         }
         String stored = entity.getAppointmentsJson();
         boolean allApplied = !reported.removeIf(entry -> EReferralAppointments.isOvertaken(stored, entry));
+        if (reported.isEmpty()) {
+            return allApplied;
+        }
         if (EReferralAppointments.changesAny(stored, reported)) {
             authorizeCallerForPatient(forChanges.get(), entity.getDemographicNo());
         }
         String merged = EReferralAppointments.merge(stored, reported);
         entity.setAppointmentsJson(merged);
-        syncConsultationAppointment(entity);
+        syncConsultationAppointment(entity, stored);
         return allApplied;
     }
 
-    private void syncConsultationAppointment(EReferralRequest entity) {
+    private void syncConsultationAppointment(EReferralRequest entity, String previous) {
         if (consultationRequestDao == null || entity.getConsultationRequestId() == null) {
+            return;
+        }
+        // Clinic staff can edit the linked appointment. Do not replay the old time when a
+        // message only adds an unrelated appointment or repeats information we already held.
+        Instant chosen = consultationStart(entity.getAppointmentsJson());
+        if (Objects.equals(chosen, consultationStart(previous))) {
             return;
         }
         ConsultationRequest consult = consultationRequestDao.find(entity.getConsultationRequestId());
         if (consult == null) {
             return;
         }
+        Date synced = chosen != null ? Date.from(chosen) : null;
+        Date syncedTime = io.github.carlos_emr.carlos.utility.TimeOfDay.of(synced);
+        if (!Objects.equals(consult.getAppointmentDate(), synced)
+                || !Objects.equals(consult.getAppointmentTime(), syncedTime)) {
+            consult.setAppointmentDate(synced);
+            consult.setAppointmentTime(synced);
+            consultationRequestDao.merge(consult);
+        }
+    }
+
+    private static Instant consultationStart(String appointments) {
         Instant latestActive = null;
         Instant latestFulfilled = null;
-        for (EReferralAppointments.Entry entry : EReferralAppointments.read(entity.getAppointmentsJson())) {
+        for (EReferralAppointments.Entry entry : EReferralAppointments.read(appointments)) {
             if (entry.start() == null || entry.start().isBlank()) {
                 continue;
             }
@@ -1146,15 +1166,7 @@ public class EReferralDirectMessagingService {
                 latestActive = start;
             }
         }
-        Instant chosen = latestActive != null ? latestActive : latestFulfilled;
-        Date synced = chosen != null ? Date.from(chosen) : null;
-        Date syncedTime = io.github.carlos_emr.carlos.utility.TimeOfDay.of(synced);
-        if (!Objects.equals(consult.getAppointmentDate(), synced)
-                || !Objects.equals(consult.getAppointmentTime(), syncedTime)) {
-            consult.setAppointmentDate(synced);
-            consult.setAppointmentTime(synced);
-            consultationRequestDao.merge(consult);
-        }
+        return latestActive != null ? latestActive : latestFulfilled;
     }
 
     private DispatchOutcome handleCommunication(

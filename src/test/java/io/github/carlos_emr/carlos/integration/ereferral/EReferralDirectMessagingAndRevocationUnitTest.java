@@ -1567,8 +1567,33 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(referral).hasFieldOrPropertyWithValue("appointmentsJson", null);
     }
 
-    @Test
-    void shouldKeepDateOfNextVisit_whenAnotherAppointmentIsOverOrCancelled() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveLocalAppointment_whenNoChangeToTheSelectedVisitArrives(boolean includeOtherVisit) {
+        ConsultationRequest consultation = linkedConsultation();
+        Bundle current = appointmentMessage(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-current",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK));
+        current.setTimestamp(Date.from(Instant.parse("2026-12-20T08:00:00Z")));
+        receiveMessage(current);
+        assertThat(consultation.getAppointmentDate()).isEqualTo(Date.from(Instant.parse(NEXT_WEEK)));
+
+        // Clinic staff then reschedule the consultation locally.
+        Date local = Date.from(Instant.parse("2027-01-28T14:00:00Z"));
+        consultation.setAppointmentDate(local);
+        consultation.setAppointmentTime(local);
+        Bundle stale = appointmentMessage(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-stale",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.CANCELLED, MORNING));
+        if (includeOtherVisit) {
+            stale.addEntry().setResource(appointment("fake-appt-2", Appointment.AppointmentStatus.FULFILLED, MORNING));
+        }
+        stale.setTimestamp(Date.from(Instant.parse("2026-12-19T08:00:00Z")));
+        receiveMessage(stale);
+
+        assertThat(consultation.getAppointmentDate()).isEqualTo(local);
+        assertThat(consultation.getAppointmentTime()).isEqualTo(io.github.carlos_emr.carlos.utility.TimeOfDay.of(local));
+    }
+
+    private ConsultationRequest linkedConsultation() {
         storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active").setConsultationRequestId(77);
         ConsultationRequest consultation = new ConsultationRequest();
         ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
@@ -1577,7 +1602,12 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, consultations, null,
                 securityInfoManager, null, fixedClock);
+        return consultation;
+    }
 
+    @Test
+    void shouldKeepDateOfNextVisit_whenAnotherAppointmentIsOverOrCancelled() {
+        ConsultationRequest consultation = linkedConsultation();
         receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-next",
                 appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK));
         receiveAppointments(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-over",
