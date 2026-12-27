@@ -37,6 +37,7 @@ import java.util.Set;
 final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     private static final String WSDL = "http://schemas.xmlsoap.org/wsdl/";
     private final Schema schema;
+    private final MetroLegacyInputs legacyInputs;
     private final String namespace;
     private final String portName;
     private final Set<String> operations = new HashSet<>();
@@ -101,6 +102,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        legacyInputs = new MetroLegacyInputs((Element) types.item(0), operations);
         schema = factory.newSchema(new DOMSource(types.item(0)));
     }
 
@@ -112,7 +114,9 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         try {
             if (Boolean.TRUE.equals(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY))) {
                 var profile = XmlWireProfile.current();
-                if (profile == XmlWireProfile.GLASSFISH_LEGACY || profile == XmlWireProfile.MOXY_LEGACY) {
+                // Only PrescriptionWs publishes DrugTransfer. AppointmentExtTo is REST-only.
+                // Avoid copying unrelated payloads (including inline documents) through SAAJ.
+                if (profile == XmlWireProfile.GLASSFISH_LEGACY && "PrescriptionWs".equals(portName)) {
                     var body = context.getMessage().getSOAPBody();
                     var payload = firstElement(body);
                     if (payload != null) reorder(payload, profile);
@@ -165,7 +169,7 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
         try {
             schema.newValidator().validate(new DOMSource(input));
         } catch (SAXException invalid) {
-            Element compatible = MetroLegacyInputs.forValidation(input);
+            Element compatible = legacyInputs.forValidation(input);
             if (compatible == null) throw validationFault(invalid);
             try {
                 schema.newValidator().validate(new DOMSource(compatible));

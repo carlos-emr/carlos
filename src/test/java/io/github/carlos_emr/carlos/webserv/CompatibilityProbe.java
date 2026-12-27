@@ -3,6 +3,8 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.CalendarScheduleCodePairTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DrugTransfer;
@@ -50,10 +52,12 @@ final class CompatibilityProbe {
     private Path output;
     private String base;
     private volatile boolean populate;
+    private volatile Object characterResult;
     private volatile List<?> received;
 
     Object reply(String name, List<?> args) {
         received = args;
+        if (characterResult != null) return characterResult;
         return populate ? populated(name) : null;
     }
 
@@ -78,6 +82,7 @@ final class CompatibilityProbe {
         login("no-action", "LoginService", UTF_8, null, 200);
         login("ws-action", "LoginService", UTF_8, ACTION, 200);
         login("wrong-action", "LoginService", UTF_8, "\"login\"", 500);
+        checkCharacterFault();
         legacyArguments();
         labUploadArguments();
         for (var profile : XmlWireProfile.values()) {
@@ -109,6 +114,39 @@ final class CompatibilityProbe {
         if (status == 200) assertThat(received).as(key).isEqualTo(List.of("42", "école"));
     }
 
+    private void checkCharacterFault() throws Exception {
+        var code = new ScheduleTemplateCodeTransfer();
+        code.setCode((char) 1);
+        var slot = new CalendarScheduleCodePairTransfer();
+        slot.setScheduleCode((char) 1);
+        var day = new DayWorkScheduleTransfer();
+        day.setTimeSlots(new CalendarScheduleCodePairTransfer[]{slot});
+        var document = new DocumentTransfer();
+        document.setStatus((char) 1);
+        checkCharacterOutput("ScheduleService", "getScheduleTemplateCodes", "", new ScheduleTemplateCodeTransfer[]{code}, "code");
+        checkCharacterOutput("ScheduleService", "getDayWorkSchedule", "", day, "scheduleCode");
+        checkCharacterOutput("DocumentService", "getDocument", "", document, "status");
+        checkCharacterOutput("DocumentService", "getDocumentsUpdateAfterDate", "<arg1>1</arg1>",
+                new DocumentTransfer[]{document}, "status");
+    }
+
+    private void checkCharacterOutput(String service, String method, String args, Object result, String field) throws Exception {
+        String operation = service + "." + method;
+        var request = HttpRequest.newBuilder(URI.create(base + service))
+                .header("Content-Type", "text/xml; charset=UTF-8").header("SOAPAction", EMPTY_ACTION)
+                .POST(HttpRequest.BodyPublishers.ofString(WireProbe.envelope(WireProbe.operation(method, args), "fixture-only")));
+        characterResult = result;
+        try {
+            var fault = exchange("illegal-" + method, "uncaptured", request, 500, operation);
+            assertThat(new String(fault, UTF_8)).contains("Fault", "Server");
+            request.header(XmlWireProfile.HEADER, "glassfish-numeric-characters");
+            var numeric = exchange("numeric-" + method, "uncaptured", request, 200, operation);
+            assertThat(new String(numeric, UTF_8)).contains("<" + field + ">1</" + field + ">");
+        } finally {
+            characterResult = null;
+        }
+    }
+
     private void legacyArguments() throws Exception {
         for (String method : List.of(LOGIN, "LoginService.login2")) {
             post(method + "-reversed", "arguments", method, "<arg1>alpha</arg1><arg0>42</arg0>", "published", 200);
@@ -122,6 +160,31 @@ final class CompatibilityProbe {
         assertThat(received).isEqualTo(List.of(0));
         post("no-bool", "arguments", "ScheduleService.getAppointment2", "<arg0>42</arg0>", "published", 200);
         assertThat(received).isEqualTo(List.of(42, false));
+        for (String method : List.of("getAppointmentsForProvider2", "getAppointmentsUpdatedAfterDate",
+                "getAppointmentArchivesUpdatedAfterDate", "getAppointmentsForPatient2",
+                "getAppointmentsForDateRangeAndProvider2", "getAppointmentsByProgramProviderDemographicDate",
+                "getAppointmentsByDemographicIdAfter", "testTimeZone_1492_05_12_18_26_32")) {
+            String args = switch (method) {
+                case "getAppointmentsForProvider2" -> "<arg0>42</arg0><arg1>2026-01-01T00:00:00Z</arg1>";
+                case "getAppointmentsUpdatedAfterDate", "getAppointmentArchivesUpdatedAfterDate" -> "<arg1>1</arg1>";
+                case "getAppointmentsForPatient2" -> "<arg1>1</arg1><arg2>1</arg2>";
+                case "getAppointmentsByProgramProviderDemographicDate" -> "<arg4>1</arg4>";
+                default -> "";
+            };
+            post("no-gmt-" + method, "uncaptured", "ScheduleService." + method, args, "published", 200);
+            assertThat(received.getLast()).as(method).isEqualTo(false);
+        }
+        post("no-active", "uncaptured", "ProviderService.getProviders", "", "published", 200);
+        assertThat(received).isEqualTo(List.of(false));
+        post("calendar-date", "uncaptured", "ScheduleService.getAppointmentsForProvider2",
+                "<arg0>42</arg0><arg1>2026-01-01Z</arg1><arg2>true</arg2>", "published", 200);
+        assertThat(((Calendar) received.get(1)).toInstant().toString()).isEqualTo("2026-01-01T00:00:00Z");
+        post("range-dates", "uncaptured", "ScheduleService.getAppointmentsForDateRangeAndProvider2",
+                "<arg0>2026-01-01Z</arg0><arg1>2026-01-02+02:00</arg1><arg2>42</arg2>", "published", 200);
+        assertThat(((Date) received.get(1)).toInstant().toString()).isEqualTo("2026-01-01T22:00:00Z");
+        assertThat(received.getLast()).isEqualTo(false);
+        post("invalid-calendar", "uncaptured", "ScheduleService.getAppointmentsForProvider2",
+                "<arg1>2026-02-30</arg1><arg2>true</arg2>", "published", 500);
         for (String flag : List.of("True", "1", "true")) {
             post("bool-" + flag, "arguments", "ScheduleService.getAppointment2",
                     "<arg0>42</arg0><arg1>" + flag + "</arg1>", "published", 200);

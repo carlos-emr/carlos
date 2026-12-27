@@ -11,6 +11,12 @@ import com.sun.xml.ws.api.server.WSWebServiceContext;
 import com.sun.xml.ws.transport.http.servlet.ServletAdapter;
 import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.CharacterXmlAdapter;
+import io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException;
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import org.springframework.aop.framework.AopProxyUtils;
@@ -115,7 +121,11 @@ public final class MetroEndpoints implements AutoCloseable {
             @Override public Object invoke(Packet packet, Method method, Object... args)
                     throws InvocationTargetException, IllegalAccessException {
                 try {
-                    return method.invoke(beans.getBean(bean, type), args);
+                    Object result = method.invoke(beans.getBean(bean, type), args);
+                    checkCharacterOutput(result);
+                    return result;
+                } catch (XmlCompatibilityValueException invalid) {
+                    throw new InvocationTargetException(SoapServiceFaults.server("Invalid character in SOAP response"));
                 } finally {
                     MetroSoapServlet.responseHeaders(SoapRequestContext.current());
                 }
@@ -125,6 +135,26 @@ public final class MetroEndpoints implements AutoCloseable {
         var publishedEndpoint = WSEndpoint.create(type, false, invoker, null, null, Container.NONE, binding, source, List.of(source), null, true);
         published.add(publishedEndpoint);
         return publishedEndpoint;
+    }
+
+    // Metro writes JAXB values after committing the HTTP status. Check only the published
+    // character fields here so a conversion failure can still become a SOAP Server fault.
+    private static void checkCharacterOutput(Object value) {
+        if (XmlWireProfile.current().numericCharacters()) return;
+        var adapter = new CharacterXmlAdapter();
+        switch (value) {
+            case ScheduleTemplateCodeTransfer[] codes -> {
+                for (var code : codes) if (code != null) adapter.marshal(code.getCode());
+            }
+            case DayWorkScheduleTransfer day when day.getTimeSlots() != null -> {
+                for (var slot : day.getTimeSlots()) if (slot != null) adapter.marshal(slot.getScheduleCode());
+            }
+            case DocumentTransfer document -> adapter.marshal(document.getStatus());
+            case DocumentTransfer[] documents -> {
+                for (var document : documents) if (document != null) adapter.marshal(document.getStatus());
+            }
+            case null, default -> { }
+        }
     }
 
     @Override public void close() throws java.io.IOException {
