@@ -79,3 +79,13 @@ test('a retry with a non-drug reaction leaves NKDA active and preserves the orig
     assert.equal(editor({nonDrug: ''}).save(), false);
     assert.equal(editor({nonDrug: 'off', count: 2}).save(), false);
 });
+
+test('reaction-only amendments can retain an unknown classification on imported rows', () => {
+    assert.match(reaction, /editing && nonDrug == null && \("0".equals\(type\) \|\| "8".equals\(type\)\)[^%]*%>\s*<option value="unchanged">Keep unknown/);
+    for (const type of [0, 8]) {
+        const edit = editor({type, editing: '85', nonDrug: 'unchanged', count: 0});
+        assert.equal(edit.save(), true);
+        assert.equal(edit.archiveId(), '85');
+    }
+    assert.equal(editor({nonDrug: '', count: 0}).save(), false);
+});

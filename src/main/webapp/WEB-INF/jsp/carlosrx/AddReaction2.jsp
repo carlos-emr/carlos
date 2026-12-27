@@ -335,7 +335,11 @@
                                 <tr>
                                     <td><label for="nonDrug" class="label">Non Drug Indicator:</label>
                                         <select name="nonDrug" id="nonDrug">
+                                            <% if (editing && nonDrug == null && ("0".equals(type) || "8".equals(type))) { %>
+                                            <option value="unchanged">Keep unknown</option>
+                                            <% } else { %>
                                             <option value="">Select Below</option>
+                                            <% } %>
                                             <option value="on" <%=nonDrug != null && nonDrug.booleanValue() == true ? " selected=\"selected\" " : ""%>>
                                                 Allergy to non-drug substance
                                             </option>
