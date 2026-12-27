@@ -369,6 +369,17 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepRegimenCurrentForChartPrinting_whenNewestCopyHasNoEndDate() {
+        Drug dated = drug(1, "Synthetic maintenance");
+        Drug undated = drug(2, "Synthetic maintenance");
+        undated.setEndDate(null);
+        assertThat(unique(dated, undated)).singleElement().satisfies(prescription -> {
+            assertThat(prescription.getDrugId()).isEqualTo(2);
+            assertThat(prescription.isCurrent()).isTrue();
+        });
+    }
+
+    @Test
     void shouldKeepNotesAndUndatedHistoryOutOfCurrentMedications_withoutLosingHistory() {
         Drug note = drug(1, "Synthetic note");
         note.setCustomNote(true);

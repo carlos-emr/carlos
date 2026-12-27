@@ -1585,28 +1585,11 @@ public class RxPrescriptionData {
             this.pharmacyId = pharmacyId;
         }
 
-        /*
-         * Current should contain non-expired drugs, as well as long terms drugs that are not deleted/discontinued
-         */
+        /** Keep chart and print consumers consistent with the regimen chosen by UniqueMedicationList. */
         public boolean isCurrent() {
-            if (cdsCurrentness != null) return "CURRENT".equals(cdsCurrentness) && !isArchived();
-            if (isLongTerm() && !isDiscontinued() && !isArchived()) {
-                return true;
-            }
-            boolean b = false;
-
-            try {
-                GregorianCalendar cal = new GregorianCalendar(Locale.CANADA);
-                cal.add(GregorianCalendar.DATE, -1);
-
-                if (this.getEndDate().after(cal.getTime())) {
-                    b = true;
-                }
-            } catch (Exception e) {
-                b = false;
-            }
-
-            return b;
+            if (isArchived() || isDiscontinued() || isCustomNote()) return false;
+            if (cdsCurrentness != null) return "CURRENT".equals(cdsCurrentness);
+            return UniqueMedicationList.isActiveCourse(isLongTerm(), getEndDate(), isPastMed(), getRxStatus());
         }
 
         /** Whether this draft carries an explicitly recorded course from a prescription favorite. */

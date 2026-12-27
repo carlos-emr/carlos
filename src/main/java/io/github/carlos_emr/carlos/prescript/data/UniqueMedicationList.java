@@ -121,17 +121,22 @@ public final class UniqueMedicationList {
     public static boolean isActive(Drug drug) {
         if (drug.isArchived() || drug.isCustomNote()) return false;
         if (drug.getCdsCurrentness() != null) return drug.isCurrent();
-        if (drug.isLongTerm()) return true;
-        if (drug.getEndDate() == null) {
+        return isActiveCourse(drug.isLongTerm(), drug.getEndDate(), drug.isPastMed(), drug.getRxStatus());
+    }
+
+    /** Shared by stored drugs and their prescription views, including chart printouts. */
+    static boolean isActiveCourse(boolean longTerm, Date endDate, boolean past, String status) {
+        if (longTerm) return true;
+        if (endDate == null) {
             // Do not infer an open-ended course from an explicitly historical or stopped entry.
-            if (drug.isPastMed()) return false;
-            return switch (StringUtils.defaultString(drug.getRxStatus())) {
+            if (past) return false;
+            return switch (StringUtils.defaultString(status)) {
                 case "Suspended", "Aborted", "Completed", "Obsolete", "Nullified" -> false;
                 default -> true;
             };
         }
         // Compare calendar days, including the whole last day of the course.
-        return !DateUtils.truncate(new Date(), Calendar.DATE).after(drug.getEndDate());
+        return !DateUtils.truncate(new Date(), Calendar.DATE).after(endDate);
     }
 
     /** GCN {@code 0} is the "no code" value custom and drugref entries carry. */
