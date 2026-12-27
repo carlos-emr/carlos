@@ -61,6 +61,12 @@ public final class DhdrFhirSystems {
     /** Last part of the Canadian Clinical Drug Data Set system, whose text describes the product. */
     public static final String PRODUCT_DESCRIPTION_SUFFIX = "hc-ccdd";
 
+    /**
+     * Last part of the older name of that system. Ontario's examples give a product's brand name
+     * under it, with no strength or form, so it names the product and does not describe it.
+     */
+    public static final String PRODUCT_DESCRIPTION_LEGACY_SUFFIX = "canadianclinicaldrugdataset";
+
     /** Last part of the strength description extension on a Medication. */
     public static final String STRENGTH_DESCRIPTION_SUFFIX = "ext-medication-strength-description";
 

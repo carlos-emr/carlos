@@ -59,9 +59,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * The time limits the DHDR viewlet window shows: the shortest inactivity limit that applies
- * ({@code INACTIVITY_LIMIT_MINS}, the container's session timeout and, for a ONE ID session, the
- * profile's idle limit), the end of a ONE ID sign-in grant that no activity moves, and how long
- * the page waits for each load of the frame. The grant DAO and profile loader are mocks; the
+ * ({@code INACTIVITY_LIMIT_MINS} and the container's session timeout, for a ONE ID session as for
+ * any other), the end of a ONE ID sign-in grant that no activity moves, and how long the page
+ * waits for each load of the frame. The grant DAO and profile loader are mocks; the
  * request and session are Spring's servlet mocks; every handle and time is synthetic.
  *
  * @since 2026-12-08
@@ -183,16 +183,20 @@ class DhdrSessionLimitResolverUnitTest {
     }
 
     @Nested
-    @DisplayName("the ONE ID profile's idle limit")
+    @DisplayName("the inactivity limit of a session opened with ONE ID")
     class OneIdIdleLimit {
 
-        @Test
-        @DisplayName("should apply the ONE ID idle limit when the session holds a ONE ID grant handle")
-        void shouldApplyOneIdIdleLimit_whenSessionHoldsGrantHandle() {
+        // The profile's idle limit belongs to connections made with "Connect ONE ID", which end
+        // on their own while the CARLOS session goes on.
+        @ParameterizedTest(name = "profile idle limit {0}")
+        @ValueSource(ints = {900, 7200, 0})
+        @DisplayName("should be the same limit as any other session's, whatever the ONE ID profile's own idle limit")
+        void shouldKeepTheCarlosLimit_forASessionOpenedWithOneId(int profileIdleSeconds) {
             oneIdSession(1800);
-            activeProfile(900, 30);
+            activeProfile(profileIdleSeconds, 30);
 
-            assertThat(resolve(null).idleSeconds()).isEqualTo(900);
+            assertThat(resolve(null).idleSeconds()).isEqualTo(1800);
+            assertThat(resolve("20").idleSeconds()).isEqualTo(1200);
         }
 
         @Test
@@ -243,24 +247,6 @@ class DhdrSessionLimitResolverUnitTest {
             assertThat(limits.idleSeconds()).isEqualTo(1800);
             assertThat(limits.fixedEndAt()).isNull();
             verifyNoInteractions(grantDao);
-        }
-
-        @Test
-        @DisplayName("should keep the shorter limit when the ONE ID idle limit is longer")
-        void shouldKeepShorterLimit_whenOneIdIdleLonger() {
-            oneIdSession(1800);
-            activeProfile(7200, 30);
-
-            assertThat(resolve(null).idleSeconds()).isEqualTo(1800);
-        }
-
-        @Test
-        @DisplayName("should ignore a ONE ID idle limit that is not positive")
-        void shouldIgnoreOneIdIdleLimit_whenNotPositive() {
-            oneIdSession(1800);
-            activeProfile(0, 30);
-
-            assertThat(resolve(null).idleSeconds()).isEqualTo(1800);
         }
 
         @Test
@@ -441,7 +427,7 @@ class DhdrSessionLimitResolverUnitTest {
             try (LogCapture capture = LogCapture.forLogger(DhdrSessionLimitResolver.class)) {
                 DhdrSessionLimits limits = resolve(null);
 
-                assertThat(limits.idleSeconds()).isEqualTo(900);
+                assertThat(limits.idleSeconds()).isEqualTo(1800);
                 assertThat(limits.fixedEndAt()).isNull();
                 assertThat(limits.loadSeconds()).isEqualTo(45);
                 assertThat(capture.events()).singleElement()

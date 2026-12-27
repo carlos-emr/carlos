@@ -39,8 +39,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
+import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prev.reports.Report;
@@ -51,10 +54,12 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -116,6 +121,35 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
         }
         candidates.retainAll(seeded);
         return candidates;
+    }
+
+    /** A CDS import window installs a guard that must understand every statement of the report. */
+    @Test
+    void shouldSendSqlTheMaintenanceGuardUnderstands_forEveryAgeCriterion() {
+        for (String mode : new String[] {"1", "2", "3", "4"}) {
+            for (String asOf : new String[] {null, "2026-01-15"}) {
+                PreventionSearchTo1 criteria = new PreventionSearchTo1();
+                if (asOf != null) {
+                    criteria.setAgeAsOf(Date.valueOf(asOf));
+                    criteria.setAgeCalc("1");
+                }
+                criteria.setAgeStyle(mode);
+                criteria.setAge1("2");
+                criteria.setAge2("18m");
+                criteria.setSex("1");
+                LoggedInInfo user = AuthUtils.initLoginContext();
+                FormsDao forms = mock(FormsDao.class);
+                try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+                    beans.when(() -> SpringUtils.getBean(FormsDao.class)).thenReturn(forms);
+                    new ReportBuilder().runReport(user, "-1", criteria);
+                }
+                var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+                verify(forms).runParameterizedNativeQuery(sql.capture(), anyMap());
+                Boolean clinical = ReflectionTestUtils.invokeMethod(CdsJdbcAdmissionGuard.class, "clinical",
+                        sql.getValue().replaceAll(":[A-Za-z]+", "?"));
+                assertThat(clinical).as(sql.getValue()).isTrue();
+            }
+        }
     }
 
     @Test

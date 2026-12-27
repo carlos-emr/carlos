@@ -53,7 +53,7 @@
 
     /** Columns of the drug views (DHDR04.01 a to p). */
     var DRUG_COLUMNS = [
-        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date'},
+        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date', render: dispensedDateCell},
         {field: 'pickupDate', label: 'col.pickupDate'},
         {field: 'genericName', label: 'col.genericName', sort: 'name', render: genericNameCell},
         {field: 'strength', label: 'col.strength', render: strengthCell},
@@ -72,7 +72,7 @@
 
     /** Columns of the pharmacy service views (DHDR07.01 a to h). */
     var SERVICE_COLUMNS = [
-        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date'},
+        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date', render: dispensedDateCell},
         {field: 'pickupDate', label: 'col.pickupDate'},
         {field: 'serviceType', label: 'col.serviceType'},
         {field: 'serviceDescription', label: 'col.serviceDescription', sort: 'name'},
@@ -101,9 +101,11 @@
 
     /** Everything a drug dispense's detail shows: summary a to p and detail b to h (DHDR06.01). */
     var DRUG_DETAIL = [
-        ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
-        ['genericName', 'col.genericName'], ['strength', 'col.strength'], ['dosageForm', 'col.dosageForm'],
+        ['status', 'col.status'], ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
+        ['genericName', 'col.genericName'], ['productName', 'col.productName'],
+        ['ingredients', 'col.ingredients'], ['strength', 'col.strength'], ['dosageForm', 'col.dosageForm'],
         ['dose', 'col.dose'], ['frequency', 'col.frequency'], ['instructions', 'col.instructions'],
+        ['route', 'col.route'], ['patientInstruction', 'col.patientInstruction'],
         ['daysSupply', 'col.daysSupply'], ['quantity', 'col.quantity'],
         ['refillsRemaining', 'col.refillsRemaining'], ['quantityRemaining', 'col.quantityRemaining'],
         ['prescriberFirstName', 'col.prescriberFirstName'], ['prescriberLastName', 'col.prescriberLastName'],
@@ -116,11 +118,12 @@
 
     /** Everything a pharmacy service's detail shows. */
     var SERVICE_DETAIL = [
-        ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
+        ['status', 'col.status'], ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
         ['serviceType', 'col.serviceType'], ['serviceDescription', 'col.serviceDescription'],
         ['rxNumber', 'col.rxNumber'], ['otherRxNumber', 'col.otherRxNumber'], ['pharmacyName', 'col.pharmacy'],
         ['pharmacist', 'col.pharmacist'], ['pharmacyFax', 'col.pharmacyFax'], ['pharmacyPhone', 'col.pharmacyPhone'],
-        ['genericName', 'col.genericName'], ['prescriber', 'col.prescriber'], ['drugIdentifier', 'col.din'],
+        ['genericName', 'col.genericName'], ['productName', 'col.productName'], ['ingredients', 'col.ingredients'],
+        ['prescriber', 'col.prescriber'], ['drugIdentifier', 'col.din'],
         ['category', 'col.category']
     ];
 
@@ -219,12 +222,40 @@
         return rowValue.toUpperCase().toLowerCase() === String(chosen).toUpperCase().toLowerCase();
     }
 
+    /** Whether an event counts: a reversed or uncompleted one is listed, but not as something the patient received. */
+    function counts(row) {
+        return !row.notCompleted;
+    }
+
+    /** The first column of every list, which cannot be hidden, so it carries the event's mark. */
+    function dispensedDateCell(td, row) {
+        td.appendChild(doc.createTextNode(value(row, 'dispensedDate')));
+        if (row.status) {
+            td.appendChild(doc.createTextNode(' '));
+            td.appendChild(element('span', 'badge ' + (counts(row) ? 'text-bg-light border' : 'text-bg-danger'),
+                row.status));
+        }
+    }
+
+    /**
+     * The generic name with the product's own name and its ingredients beneath it. Without a generic
+     * name the first of those stands in the cell, under its own label: it is not a generic name.
+     */
     function genericNameCell(td, row, labels) {
-        td.appendChild(doc.createTextNode(value(row, 'genericName')));
+        var others = [['productName', 'col.productName'], ['ingredients', 'col.ingredients']].filter(function (item) {
+            return value(row, item[0]);
+        });
+        var generic = value(row, 'genericName');
+        td.appendChild(doc.createTextNode(generic || (others.length ? value(row, others[0][0]) : '')));
         if (row.category) {
             td.appendChild(doc.createTextNode(' '));
             td.appendChild(element('span', 'badge text-bg-light border', row.category));
         }
+        others.forEach(function (item, index) {
+            var name = text(labels, item[1]);
+            td.appendChild(element('div', 'small text-body-secondary',
+                generic || index > 0 ? name + ': ' + value(row, item[0]) : name));
+        });
     }
 
     function strengthCell(td, row, labels) {
@@ -234,10 +265,14 @@
         }
     }
 
-    function frequencyCell(td, row) {
+    function frequencyCell(td, row, labels) {
         td.appendChild(doc.createTextNode(value(row, 'frequency')));
         if (row.instructions) {
             td.appendChild(element('div', 'small text-body-secondary', row.instructions));
+        }
+        if (row.patientInstruction) {
+            td.appendChild(element('div', 'small text-body-secondary',
+                text(labels, 'col.patientInstruction') + ': ' + row.patientInstruction));
         }
     }
 
@@ -355,8 +390,8 @@
 
         /**
          * Groups the events the filter left (DHDR04.02, DHDR07.02). A group is two or more events
-         * with one key, shown as its most recent event; the entries are ordered as the sort says,
-         * a group by its most recent event or by its name.
+         * with one key, shown as its most recent event that counts; the entries are ordered as the
+         * sort says, a group by the event it is shown as or by its name.
          */
         function grouped(rows) {
             var byKey = {};
@@ -371,7 +406,7 @@
             });
             var entries = keys.map(function (key) {
                 var members = byKey[key].slice().sort(byDateDesc);
-                var head = members[0];
+                var head = members.filter(counts)[0] || members[0];
                 return {key: key, head: head, members: members, dispensedSort: head.dispensedSort,
                     genericSort: head.genericSort, __order: head.__order};
             });
@@ -454,6 +489,9 @@
             (scope === 'service' ? SERVICE_DETAIL : DRUG_DETAIL).forEach(function (item) {
                 var field = item[0];
                 var key = item[1];
+                if ((field === 'status' || field === 'ingredients') && !row[field]) {
+                    return;
+                }
                 if (field === 'drugIdentifier' && row.drugIdentifierType === 'PIN') {
                     key = 'col.pin';
                 }
@@ -468,8 +506,35 @@
             return tr;
         }
 
+        /**
+         * Whose record the event above it is, when that is not the chart's patient. Always shown: a
+         * user cannot check what is behind a button nothing points to.
+         */
+        function patientRow(patient, span) {
+            var danger = patient.level === 'danger';
+            var tr = element('tr', 'dhdr-event-patient ' + (danger ? 'table-danger' : 'table-warning'));
+            var td = element('td', 'small');
+            td.colSpan = span;
+            var line = element('div');
+            line.appendChild(icon(danger ? 'fa-triangle-exclamation' : 'fa-not-equal'));
+            line.appendChild(doc.createTextNode(' '));
+            line.appendChild(element('strong', null, patient.text));
+            (patient.items || []).forEach(function (item, index) {
+                var shown = item.value || '';
+                if (item.mark) {
+                    shown = shown ? shown + ' (' + item.mark + ')' : item.mark;
+                }
+                line.appendChild(doc.createTextNode(index ? ' | ' : ' '));
+                line.appendChild(element(item.mark ? 'strong' : 'span', null, item.label + ': ' + shown));
+            });
+            td.appendChild(line);
+            tr.appendChild(td);
+            return tr;
+        }
+
         function eventRow(tbody, row, scope, summary, tableId, span, child) {
             var tr = element('tr', child ? 'dhdr-group-member' : '');
+            tr.classList.toggle('dhdr-not-completed', !counts(row));
             tr.setAttribute('data-row', row.id);
             if (summary) {
                 tr.appendChild(element('td'));
@@ -479,6 +544,9 @@
             last.appendChild(detailButton(row, scope, tableId));
             tr.appendChild(last);
             tbody.appendChild(tr);
+            if (row.patient) {
+                tbody.appendChild(patientRow(row.patient, span));
+            }
             if (state.scopes[scope].details[tableId + row.id]) {
                 tbody.appendChild(detailRow(row, scope, span));
             }
@@ -487,6 +555,8 @@
         function groupRow(tbody, entry, scope, tableId, span) {
             var open = !!state.scopes[scope].expanded[entry.key];
             var tr = element('tr', 'table-light dhdr-group');
+            tr.classList.toggle('dhdr-not-completed', !counts(entry.head));
+            var counted = entry.members.filter(counts).length;
             var first = element('td', 'text-nowrap');
             var button = element('button', 'btn btn-sm btn-outline-secondary py-0');
             button.type = 'button';
@@ -496,7 +566,23 @@
             button.appendChild(doc.createTextNode(' '));
             button.appendChild(icon('fa-layer-group'));
             button.appendChild(doc.createTextNode(' '));
-            button.appendChild(element('span', 'badge text-bg-primary', entry.members.length));
+            button.appendChild(element('span', 'badge text-bg-primary', counted));
+            if (counted < entry.members.length) {
+                button.appendChild(doc.createTextNode(' '));
+                button.appendChild(element('span', 'badge text-bg-danger',
+                    text(labels, 'label.notCounted', [entry.members.length - counted])));
+            }
+            var patients = entry.members.filter(function (member) {
+                return member.patient;
+            });
+            if (patients.length) {
+                var danger = patients.some(function (member) {
+                    return member.patient.level === 'danger';
+                });
+                button.appendChild(doc.createTextNode(' '));
+                button.appendChild(element('span', 'badge ' + (danger ? 'text-bg-danger' : 'text-bg-warning'),
+                    text(labels, 'label.eventPatient.group', [patients.length])));
+            }
             button.appendChild(element('span', 'visually-hidden',
                 text(labels, open ? 'label.group.collapse' : 'label.group.expand', [entry.members.length])));
             first.appendChild(button);
@@ -632,8 +718,8 @@
         }
 
         function renderCounts() {
-            var drug = events('drug').length;
-            var service = events('service').length;
+            var drug = events('drug').filter(counts).length;
+            var service = events('service').filter(counts).length;
             var emr = ((state.result && state.result.emrMedications) || []).length;
             root.querySelectorAll('[data-count]').forEach(function (badge) {
                 var kind = badge.getAttribute('data-count');
@@ -641,9 +727,12 @@
             });
             var scope = scopeOf(state.view);
             var shown = toolbar.querySelector('#dhdrShownCount');
-            var total = events(scope).length;
+            var total = events(scope).filter(counts).length;
+            var rows = filtered(scope);
+            var counted = rows.filter(counts).length;
             shown.textContent = hasActiveFilter(scope)
-                ? text(labels, 'label.shownOf', [filtered(scope).length, total]) : '';
+                ? text(labels, 'label.shownOf', [counted, total]) + (counted < rows.length
+                    ? ' (' + text(labels, 'label.notCounted', [rows.length - counted]) + ')' : '') : '';
         }
 
         function renderSortButtons() {

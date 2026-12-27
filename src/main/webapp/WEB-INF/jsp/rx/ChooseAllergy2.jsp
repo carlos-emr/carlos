@@ -293,7 +293,7 @@
                                                     <c:if test="${flatResults}">
                                                         <c:forEach var="allergy" items="${flatMap}">
                                                             <a href="javascript:void(0)" data-id="${fn:escapeXml(allergy.value.drugrefId)}" data-type="${fn:escapeXml(allergy.value.typeCode)}" data-desc="${fn:escapeXml(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                    ${allergy.value.description}
+                                                                    ${carlos:forHtmlContent(allergy.value.description)}
                                                             </a>
 
                                                             <!-- 显示药物分类 -->
@@ -321,7 +321,7 @@
                                                                 <div id="${type}_content" style="display: ${type == 11 || type == 12 ? 'none' : 'block'}">
                                                                     <c:forEach var="allergy" items="${allergyResults[type]}">
                                                                         <a href="javascript:void(0)" data-id="${fn:escapeXml(allergy.drugrefId)}" data-type="${fn:escapeXml(allergy.typeCode)}" data-desc="${fn:escapeXml(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                ${allergy.description}
+                                                                                ${carlos:forHtmlContent(allergy.description)}
                                                                         </a>
 
                                                                         <!-- 显示药物分类 -->
