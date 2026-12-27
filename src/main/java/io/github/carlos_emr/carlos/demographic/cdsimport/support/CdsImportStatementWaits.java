@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -21,10 +22,10 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.support;
 
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashSet;
 import java.util.Objects;
 import org.hibernate.Session;
 import org.springframework.transaction.support.ResourceHolderSupport;
@@ -78,9 +79,6 @@ public final class CdsImportStatementWaits {
 
     /** The JPA hint that carries a statement's deadline, in milliseconds. */
     public static final String TIMEOUT_HINT = "jakarta.persistence.query.timeout";
-
-    /** MariaDB: the statement was ended by its own {@code max_statement_time}. */
-    private static final int ER_STATEMENT_TIMEOUT = 1969;
 
     private static final ThreadLocal<Observer> OBSERVER = new ThreadLocal<>();
 
@@ -258,16 +256,7 @@ public final class CdsImportStatementWaits {
 
     /** Whether the server ended the statement at its own deadline; the connection is intact. */
     public static boolean expired(Throwable failure) {
-        var seen = new HashSet<Throwable>();
-        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
-            // The transaction's own deadline, not the statement's: the transaction is over.
-            if (cause instanceof org.springframework.transaction.TransactionTimedOutException)
-                return false;
-            if (cause instanceof java.sql.SQLTimeoutException) return true;
-            if (cause instanceof SQLException sql && sql.getErrorCode() == ER_STATEMENT_TIMEOUT)
-                return true;
-        }
-        return false;
+        return CdsStatementTimeouts.expired(failure);
     }
 
     /** A transaction marked for rollback cannot use an answer: the failure is passed on. */

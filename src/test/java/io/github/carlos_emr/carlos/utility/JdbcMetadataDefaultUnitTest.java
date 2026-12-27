@@ -10,19 +10,20 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.sql.SQLException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Tests legacy configuration retention and MariaDB option precedence without opening a connection. */
+/** Tests driver selection and MariaDB option precedence using local fixtures. */
 @Tag("unit")
 class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
     private static final String URL = "jdbc:mysql://127.0.0.1/fixture";
 
     @Test
     void shouldRetainOrdinaryWarBehavior_withoutMetadataDefault() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setUrl(URL);
             assertThat(source.getUrl()).startsWith("jdbc:mariadb://127.0.0.1/fixture?");
             assertThat(options(source)).containsKey("connectiontimezone").doesNotContainKey("useinformationschema");
@@ -31,8 +32,8 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyTheSameMetadataDefault_regardlessOfSetterOrder() throws Exception {
-        try (OscarTrackingBasicDataSource before = new OscarTrackingBasicDataSource();
-             OscarTrackingBasicDataSource after = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource before = new CarlosDataSource();
+             CarlosDataSource after = new CarlosDataSource()) {
             before.setDefaultUseInformationSchema(false);before.setUrl(URL);
             after.setUrl(URL);after.setDefaultUseInformationSchema(false);
             assertThat(before.getUrl()).isEqualTo(after.getUrl());
@@ -45,7 +46,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
         for (String query : new String[]{"useInformationSchema=true", "useInformationSchema=false",
                 "%75seInformationSchema=%74rue", "USEINFORMATIONSCHEMA=false"}) {
             for (boolean defaultValue : new boolean[]{false, true}) {
-                try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+                try (CarlosDataSource source = new CarlosDataSource()) {
                     source.setUrl(URL + "?" + query);source.setDefaultUseInformationSchema(defaultValue);
                     String expected = query.contains("true") || query.contains("%74rue") ? "true" : "false";
                     assertThat(options(source)).containsEntry("useinformationschema", expected)
@@ -57,7 +58,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecomputeFromOriginalUrl_whenMetadataDefaultChanges() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setUrl(URL + "?serverTimezone=America/Toronto&connectTimeout=1234");
             String original = source.getUrl();
             source.setDefaultUseInformationSchema(false);
@@ -72,7 +73,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyDefaultsOnce_whenUrlIsRepeatedOrReplaced() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);source.setUrl(URL);
             String first = source.getUrl();source.setUrl(URL);
             assertThat(source.getUrl()).isEqualTo(first);
@@ -85,7 +86,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreferExplicitDriverProperties_overUrlDefaults() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setConnectionProperties("useInformationSchema=true;connectTimeout=1234");
             source.setDefaultUseInformationSchema(false);source.setUrl(URL);
             Properties properties = (Properties) ReflectionTestUtils.getField(source, "connectionProperties");
@@ -101,7 +102,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldIgnoreOptionText_insideAnotherValue() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);
             source.setUrl(URL + "?label=useInformationSchema%3Dtrue");
             assertThat(options(source)).containsEntry("useinformationschema", "false")
@@ -111,16 +112,105 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectMalformedEncoding_beforeApplyingDefaults() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);
             assertThatThrownBy(() -> source.setUrl(URL + "?%not-encoded=true")).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
     @Test
+    void shouldPreserveSignificantWhitespaceInDriverPropertyValues() throws Exception {
+        try (var source = new CarlosDataSource()) {
+            source.setUrl(URL);
+            source.setConnectionProperties("user= fixture ;password=  ;trustStorePassword= ab=c ;"
+                    + "clientCertificateKeyStorePassword= padded ;  =ignored");
+            var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+            assertThat(factory.properties()).containsEntry("user", " fixture ")
+                    .containsEntry("password", "  ").containsEntry("trustStorePassword", " ab=c ")
+                    .containsEntry("clientCertificateKeyStorePassword", " padded ").doesNotContainKey("");
+        }
+    }
+
+    @Test
+    void shouldPreferAnExplicitDriverAndCredentials_overTheClassNameAndConnectionProperties() throws Exception {
+        try (var source = new CarlosDataSource()) {
+            var explicit = new org.h2.Driver();
+            source.setDriverClassName("missing.jdbc.Driver");
+            source.setDriver(explicit);
+            source.setUrl("jdbc:h2:mem:explicit_driver");
+            source.setConnectionProperties("user=old;password=old; ;malformed; MODE = MariaDB ;TRACE_LEVEL_FILE=1");
+            source.addConnectionProperty("TRACE_LEVEL_FILE", null);
+            source.setUsername("fixture");
+            source.setPassword("");
+            var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+            assertThat(factory.driver()).isSameAs(explicit).isSameAs(source.getDriver());
+            assertThat(factory.properties()).containsEntry("user", source.getUsername())
+                    .containsEntry("password", source.getPassword()).containsEntry("MODE", "MariaDB")
+                    .doesNotContainKeys("malformed", "TRACE_LEVEL_FILE");
+            source.setConnectionProperties(null);
+            var reset = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+            assertThat(reset.properties()).doesNotContainKey("MODE");
+            assertThat(factory.properties()).containsEntry("MODE", "MariaDB");
+        }
+    }
+
+    /** A webapp-local driver without a JDBC service descriptor or static registration. */
+    public static final class WebappDriver extends org.h2.Driver {}
+
+    @Test
+    void shouldOmitConnectionDetails_whenFormattingTheFactory() {
+        var options = new Properties();
+        options.setProperty("password", "fixture-password");
+        var factory = new CarlosDriverConnectionFactory(new WebappDriver(), "jdbc:h2:mem:private", options);
+        assertThat(factory.toString()).contains(WebappDriver.class.getName())
+                .doesNotContain("fixture-password", "password", "private");
+    }
+
+    @Test
+    void shouldInstantiateNamedDriver_whenDriverManagerHasNotRegisteredIt() throws Exception {
+        Thread caller = Thread.currentThread();
+        ClassLoader original = caller.getContextClassLoader();
+        try (var source = new CarlosDataSource()) {
+            source.setDriverClassName(WebappDriver.class.getName());
+            source.setUrl("jdbc:h2:mem:named_driver");
+            for (ClassLoader loader : new ClassLoader[]{original, new ClassLoader(original) {},
+                    null, ClassLoader.getPlatformClassLoader()}) {
+                caller.setContextClassLoader(loader);
+                var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+                assertThat(factory.driver()).isInstanceOf(WebappDriver.class);
+                try (var connection = factory.createConnection()) {
+                    assertThat(connection.isValid(1)).isTrue();
+                }
+            }
+        } finally {
+            caller.setContextClassLoader(original);
+        }
+    }
+
+    @Test
+    void shouldFailWithoutFallingBack_whenTheConfiguredClassIsInvalid() throws Exception {
+        try (var source = new CarlosDataSource()) {
+            assertThatThrownBy(source::createConnectionFactory).isInstanceOf(SQLException.class)
+                    .hasMessageContaining("JDBC URL is not configured");
+            source.setUrl("jdbc:h2:mem:invalid_driver");
+            for (String name : new String[]{"missing.jdbc.Driver", String.class.getName()}) {
+                source.setDriverClassName(name);
+                assertThatThrownBy(source::createConnectionFactory).isInstanceOf(SQLException.class)
+                        .hasMessageContaining("Cannot load the configured JDBC driver");
+            }
+            source.setUrl("jdbc:other:fixture");
+            for (String name : new String[]{WebappDriver.class.getName(), "org.h2.Driver"}) {
+                source.setDriverClassName(name);
+                assertThatThrownBy(source::createConnectionFactory).isInstanceOf(SQLException.class)
+                        .hasMessageContaining("does not accept");
+            }
+        }
+    }
+
+    @Test
     void shouldSelectCompatibilityDriver_forLegacyAndNativeClassNames() throws Exception {
         for (String configured : new String[]{"com.mysql.cj.jdbc.Driver", "com.mysql.jdbc.Driver", "org.mariadb.jdbc.Driver"}) {
-            try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+            try (CarlosDataSource source = new CarlosDataSource()) {
                 source.setDriverClassName(configured);
                 assertThat(source.getDriverClassName()).isEqualTo(MariaDbCompatibilityDriver.class.getName());
             }
@@ -142,7 +232,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainAnExplicitNativeTimezone_withoutAddingAJvmTimezoneDefault() throws Exception {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             source.setUrl("jdbc:mariadb://127.0.0.1/fixture?timezone=UTC");
             assertThat(options(source)).containsEntry("timezone", "UTC").doesNotContainKey("connectiontimezone");
         }
@@ -150,7 +240,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseInvalidNativeSettings_beforeAddingTimezoneDefaults() throws Exception {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             assertThatThrownBy(() -> source.setUrl("jdbc:mariadb://127.0.0.1/fixture?carlosLegacyMysqlScheme=false"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Invalid database connection configuration").hasNoCause();
@@ -159,13 +249,13 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainOtherDriversUrls_withoutAddingMariaDbOptions() throws Exception {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             source.setUrl("jdbc:h2:mem:FAKE-unchanged-driver");
             assertThat(source.getUrl()).isEqualTo("jdbc:h2:mem:FAKE-unchanged-driver");
         }
     }
 
-    private static java.util.Map<String, String> options(OscarTrackingBasicDataSource source) {
+    private static java.util.Map<String, String> options(CarlosDataSource source) {
         var result = new java.util.HashMap<String, String>();
         for (String option : source.getUrl().substring(source.getUrl().indexOf('?') + 1).split("&")) {
             String[] pair = option.split("=", 2);

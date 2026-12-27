@@ -2176,7 +2176,7 @@
           "check": "java-cds-native",
           "cases": [
             {
-              "name": "shouldRetainOrdinaryAdmission_whenDbcpActuallyReclaimsTheJdbcIdleCopyTransaction",
+              "name": "shouldRetainOrdinaryAdmission_whenPoolPressureDuringFileCopyLeavesTransactionIdle",
               "container": ""
             },
             {
@@ -2856,6 +2856,14 @@
                   "container": ""
                 }
               ]
+            },
+            {
+              "name": "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+              "container": ""
+            },
+            {
+              "name": "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
+              "container": ""
             },
             {
               "name": "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
@@ -5027,6 +5035,16 @@
               "check": "java-cds-transfer-export"
             },
             {
+              "name": "shouldRecognizeLostSnapshot_whenJpaRollbackReplacesTheDisconnect",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldReportTheDatabase_whenAnArmedReadSwallowsTheDisconnect",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldPassASharedReadsOwnFailureOn_withoutReadingTheUnitAgain",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -5038,6 +5056,16 @@
             },
             {
               "name": "shouldWriteAUnitOnce_whenTheServerEndsItsLockedStatementAndItIsWrittenAgain",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldRetryAfterDeliberateAbort_whenRestorationFailsDuringTimeoutRollback",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldRetryAfterDeliberateAbort_whenJpaRollsBackTheRetiredLease",
               "container": "",
               "check": "java-cds-transfer-export"
             },
@@ -5523,6 +5551,10 @@
           "cases": [
             {
               "name": "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
               "container": ""
             }
           ]
@@ -9596,7 +9628,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 47,
+        "JdbcConnectorMariaDbIntegrationTest": 49,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -9629,7 +9661,7 @@
         "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 4,
+        "ReportConnectionLeaseIntegrationTest": 11,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,
@@ -16790,7 +16822,20 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibilityUnitTest.java"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java": {
+    "scripts/build/GenerateJdbcRows.java": {
+      "reason": "The Maven build generates JDBC delegates shipped in the WAR. Check lease ownership and forwarding across all JDBC overloads.",
+      "workstreams": [
+        "T21"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/CarlosJdbcLeaseUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridgeUnitTest.java"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
       "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
       "workstreams": [
         "T21"
@@ -18535,6 +18580,19 @@
         "T26"
       ]
     },
+    "debian/check-war-jdbc.py": {
+      "reason": "Both prebuilt and source-built WARs must use the HikariCP datasource before the package can leave legacy abandoned-connection settings in place.",
+      "tests": [
+        "debian/assets/tests/test_war_jdbc.py"
+      ],
+      "checks": [
+        "debian-python"
+      ],
+      "workstreams": [
+        "T21",
+        "T26"
+      ]
+    },
     "debian/drugref.pin": {
       "reason": "Pins that the DrugRef build is taken from one full commit SHA through the rules recipe and that the WAR built from it passes the MariaDB compatibility gate, and the installed DrugRef still answers CARLOS's update probe and drug lookups (#5969, #5968).",
       "tests": [
@@ -18553,7 +18611,7 @@
       ]
     },
     "scripts/ci/installed_o19_manifests.py": {
-      "reason": "The package build and installed upgrade checks require OSCAR 19 schema format 8 with the pinned CLI. The recipe also refuses unregistered package manifests.",
+      "reason": "The package build and installed upgrade checks require OSCAR 19 schema format 9 with the pinned CLI. The recipe also refuses unregistered package manifests.",
       "tests": [
         "scripts/ci/test_installed_o19_manifests.py",
         "scripts/ci/test_upgrade_manifest_contract.py",
@@ -18570,11 +18628,12 @@
       ]
     },
     "debian/rules": {
-      "reason": "Rules build the configuration-preflight jar and install the 0755 wrapper and 0644 jar to the paths the service unit uses (#6133). The build recipe verifies the complete OSCAR 19 manifest inventory before packaging.",
+      "reason": "Rules check the JDBC pool in the selected CARLOS WAR, build the configuration-preflight jar and install the 0755 wrapper and 0644 jar to the paths the service unit uses (#6133). The build recipe verifies the complete OSCAR 19 manifest inventory before packaging.",
       "tests": [
         "scripts/debian-build.test.js",
         "debian/assets/tests/test_packaging.py",
         "debian/assets/tests/test_modern_chart_cutover.py",
+        "debian/assets/tests/test_war_jdbc.py",
         "scripts/ci/run-package-lifecycle-cell.py",
         "scripts/ci/test_package_lifecycle.py"
       ],
