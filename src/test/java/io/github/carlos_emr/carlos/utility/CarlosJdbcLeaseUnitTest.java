@@ -214,8 +214,10 @@ class CarlosJdbcLeaseUnitTest extends CarlosUnitTestBase {
                 assertThatThrownBy(() -> tables.unwrap(org.h2.jdbc.JdbcResultSet.class))
                         .isInstanceOf(SQLException.class);
             }
+            var physicalTables = guard == Guard.ADMISSION ? null : tables.unwrap(org.h2.jdbc.JdbcResultSet.class);
             first.close();
             try (var next = pool.getConnection()) {
+                if (physicalTables != null) assertThat(physicalTables.isClosed()).isTrue();
                 assertThatThrownBy(first::beginRequest).isInstanceOf(SQLException.class);
                 assertThatThrownBy(first::endRequest).isInstanceOf(SQLException.class);
                 assertThatThrownBy(() -> first.setShardingKey(null)).isInstanceOf(SQLException.class);

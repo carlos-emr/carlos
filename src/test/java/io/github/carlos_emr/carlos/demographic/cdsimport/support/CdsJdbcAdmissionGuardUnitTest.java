@@ -216,8 +216,11 @@ class CdsJdbcAdmissionGuardUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"unpooled", "explicit", "retiring"})
-    void shouldLeaveImplicitRollbackToTheLease_whenRetirementClosesAbandonedStatements(String path)
+    @org.junit.jupiter.params.provider.CsvSource({
+            "unpooled,false", "explicit,false", "retiring,false",
+            "unpooled,true", "explicit,true", "retiring,true"
+    })
+    void shouldLeaveImplicitRollbackToTheLease_whenRetirementClosesAbandonedStatements(String path, boolean withCursor)
             throws Exception {
         var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
         when(raw.getAutoCommit()).thenReturn(true, false);
@@ -230,6 +233,14 @@ class CdsJdbcAdmissionGuardUnitTest {
         var pending = guard.prepareStatement(sql);
         boolean retiring = path.equals("retiring");
         when(lease.isClosed()).thenReturn(retiring);
+        if (withCursor) {
+            var metadata = mock(java.sql.DatabaseMetaData.class);
+            var cursor = mock(java.sql.ResultSet.class);
+            when(raw.getMetaData()).thenReturn(metadata);
+            when(metadata.getCatalogs()).thenReturn(cursor);
+            guard.getMetaData().getCatalogs().close();
+            verify(cursor).close();
+        }
         pending.close();
         guard.close();
         verify(statement).close();

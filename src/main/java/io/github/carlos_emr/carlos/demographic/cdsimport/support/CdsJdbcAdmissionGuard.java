@@ -523,7 +523,9 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                 || name.equals("next")
                                                         && Boolean.FALSE.equals(result))) {
                                     releaseResult(rawRows);
-                                    finishImplicit();
+                                    // Closing an abandoned metadata cursor during lease return
+                                    // must leave the implicit transaction for rollback.
+                                    if (lease == null || !lease.isClosed()) finishImplicit();
                                 }
                                 return result;
                             } catch (Throwable failure) {

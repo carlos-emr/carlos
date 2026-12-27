@@ -1390,6 +1390,43 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
 
     // Instrument the physical driver below Hikari. A failure outside Hikari's
     // proxy cannot reproduce a failure inside its rollback/reset/recycle path.
+    @Test
+    void shouldDiscardTheSession_whenClosingAnAbandonedMetadataCursorFails() throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver); var observer = DriverManager.getConnection(pool.getUrl());
+                var lease = pool.getConnection()) {
+            long original = sessionId(lease);
+            var metadata = mock(java.sql.DatabaseMetaData.class);
+            var cursor = mock(ResultSet.class);
+            when(driver.get().getMetaData()).thenReturn(metadata);
+            when(metadata.getCatalogs()).thenReturn(cursor);
+            doThrow(new SQLException("cursor cleanup failed")).when(cursor).close();
+            lease.getMetaData().getCatalogs();
+            assertThatThrownBy(lease::close).isInstanceOf(SQLException.class).hasMessage("cursor cleanup failed");
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isNotEqualTo(original);
+                assertThat(observer.isValid(1)).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldCloseLateMetadataResults_whenTheLeaseRetiresDuringTheDriverCall() throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver); var lease = pool.getConnection()) {
+            var metadata = mock(java.sql.DatabaseMetaData.class);
+            var cursor = mock(ResultSet.class);
+            when(driver.get().getMetaData()).thenReturn(metadata);
+            when(metadata.getCatalogs()).thenAnswer(call -> {
+                lease.close();
+                return cursor;
+            });
+            var tracked = lease.getMetaData();
+            assertThatThrownBy(tracked::getCatalogs).isInstanceOf(SQLException.class);
+            verify(cursor).close();
+        }
+    }
+
     private static CarlosDataSource singleSlotPool(AtomicReference<Connection> driver) {
         var pool = new CarlosDataSource() {
             @Override
@@ -1784,6 +1821,43 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         var pool = new CarlosDataSource();
         pool.close();
         assertFrozen(pool);
+    }
+
+    @Test
+    void shouldAllowShutdownDuringDriverDiscovery_whenAcceptsUrlBlocks() throws Exception {
+        var probing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var driver = new org.h2.Driver() {
+            @Override
+            public boolean acceptsURL(String url) {
+                probing.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return false;
+            }
+        };
+        DriverManager.registerDriver(driver);
+        try (var pool = new CarlosDataSource(); var executor = Executors.newFixedThreadPool(2)) {
+            pool.setDriverClassName(driver.getClass().getName());
+            pool.setUrl("jdbc:h2:mem:stalled_discovery");
+            var startup = executor.submit(pool::createDataSource);
+            try {
+                assertThat(probing.await(3, TimeUnit.SECONDS)).isTrue();
+                var shutdown = executor.submit(() -> {
+                    pool.close();
+                    return pool.isClosed();
+                });
+                assertThat(shutdown.get(2, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                release.countDown();
+            }
+            assertThatThrownBy(() -> startup.get(3, TimeUnit.SECONDS)).hasCauseInstanceOf(SQLException.class);
+        } finally {
+            DriverManager.deregisterDriver(driver);
+        }
     }
 
     @Test

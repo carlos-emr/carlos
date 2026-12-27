@@ -590,33 +590,35 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         return false;
     }
 
-    protected synchronized CarlosConnectionFactory createConnectionFactory() throws SQLException {
-        CarlosConnectionFactory configured = baseConnectionFactory();
-        return boundedCdsConnections
-                ? CdsJdbcConnectionTimeouts.bounded(configured)
-                : configured;
+    protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+        return connectionFactory(false);
     }
 
-    private synchronized CarlosConnectionFactory controlledConnectionFactory() throws SQLException {
-        return CdsJdbcConnectionTimeouts.bounded(baseConnectionFactory());
+    private CarlosConnectionFactory controlledConnectionFactory() throws SQLException {
+        return connectionFactory(true);
     }
 
-    private CarlosConnectionFactory baseConnectionFactory() throws SQLException {
-        Driver resolvedDriver = resolveDriver();
+    private CarlosConnectionFactory connectionFactory(boolean controlled) throws SQLException {
+        Driver configured;
+        String className;
+        String jdbcUrl;
+        boolean bounded;
         Properties props = new Properties();
-        for (String name : connectionProperties.stringPropertyNames()) {
-            props.setProperty(name, connectionProperties.getProperty(name));
+        synchronized (this) {
+            configured = driver;
+            className = driverClassName;
+            jdbcUrl = url;
+            bounded = controlled || boundedCdsConnections;
+            props.putAll(connectionProperties);
+            if (username != null) props.setProperty("user", username);
+            if (password != null) props.setProperty("password", password);
         }
-        if (username != null) {
-            props.setProperty("user", username);
-        }
-        if (password != null) {
-            props.setProperty("password", password);
-        }
-        return new CarlosDriverConnectionFactory(resolvedDriver, url, props);
+        // Driver discovery, initialization and acceptsURL may block. Shutdown needs this monitor.
+        var factory = new CarlosDriverConnectionFactory(resolveDriver(configured, className, jdbcUrl), jdbcUrl, props);
+        return bounded ? CdsJdbcConnectionTimeouts.bounded(factory) : factory;
     }
 
-    private Driver resolveDriver() throws SQLException {
+    private static Driver resolveDriver(Driver driver, String driverClassName, String url) throws SQLException {
         if (driver != null) {
             return driver;
         }
@@ -634,19 +636,19 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         }
         for (Driver registered : DriverManager.drivers().toList()) {
             if (registered.getClass().getName().equals(driverClassName)) {
-                return requireMatchingDriver(registered);
+                return requireMatchingDriver(registered, url);
             }
         }
         // A named driver in WEB-INF/lib may have no service descriptor, or Tomcat
         // may already have discovered drivers before this webapp was deployed.
         try {
-            return requireMatchingDriver(loadConfiguredDriver().getConstructor().newInstance());
+            return requireMatchingDriver(loadConfiguredDriver(driverClassName).getConstructor().newInstance(), url);
         } catch (ReflectiveOperationException | ClassCastException | LinkageError failure) {
             throw new SQLException("Cannot load the configured JDBC driver", "08001", failure);
         }
     }
 
-    private Class<? extends Driver> loadConfiguredDriver() throws ClassNotFoundException {
+    private static Class<? extends Driver> loadConfiguredDriver(String driverClassName) throws ClassNotFoundException {
         // Only operator configuration names a driver. Load without initialization and
         // check the JDBC type before invoking any configured class's constructor.
         ClassLoader context = Thread.currentThread().getContextClassLoader();
@@ -661,7 +663,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         return webapp.loadClass(driverClassName).asSubclass(Driver.class);
     }
 
-    private Driver requireMatchingDriver(Driver configured) throws SQLException {
+    private static Driver requireMatchingDriver(Driver configured, String url) throws SQLException {
         if (!configured.acceptsURL(url)) {
             throw new SQLException("Configured JDBC driver does not accept the JDBC URL", "08001");
         }
@@ -1160,6 +1162,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         // Native CDS reads use Connector/J directly, outside Hikari's statement list.
         // Allocate only for leases using that capability. Guarded by closeLock.
         private Set<PreparedStatement> binaryReads;
+        // Metadata cursors can have no backing statement for Hikari to close.
+        private Set<ResultSet> metadataRows;
 
         public TrackingJdbcConnection(Connection connection) {
             this(connection, null, currentOwner());
@@ -1336,8 +1340,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             }
 
             @Override
-            ResultSet wrapRows(ResultSet rows) {
-                return ownedRows(rows, null);
+            ResultSet wrapRows(ResultSet rows) throws SQLException {
+                if (rows == null) return null;
+                synchronized (closeLock) {
+                    if (claimed.get()) {
+                        rows.close();
+                        throw new SQLException("JDBC connection is closed", SQL_STATE_CONNECTION_CLOSED);
+                    }
+                    if (metadataRows == null) metadataRows = Collections.newSetFromMap(new IdentityHashMap<>());
+                    metadataRows.add(rows);
+                    return new OwnedRows(rows, null);
+                }
             }
 
             @Override
@@ -1390,8 +1403,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
             @Override
             public void close() throws SQLException {
-                if (!claimed.get()) {
+                if (statement != null) {
+                    if (!claimed.get()) cursor.close();
+                    return;
+                }
+                synchronized (closeLock) {
+                    if (claimed.get() || !metadataRows.contains(cursor)) return;
                     cursor.close();
+                    metadataRows.remove(cursor);
                 }
             }
 
@@ -1487,6 +1506,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 }
                 Connection target = delegate;
                 try {
+                    if (metadataRows != null) {
+                        for (ResultSet rows : metadataRows) rows.close();
+                        metadataRows.clear();
+                    }
                     if (binaryReads != null) {
                         for (PreparedStatement statement : binaryReads) statement.close();
                         binaryReads.clear();

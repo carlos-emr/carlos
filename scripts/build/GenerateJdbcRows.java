@@ -90,7 +90,7 @@ final class GenerateJdbcRows {
         generate(packageDir, "ForwardingDatabaseMetaData", DatabaseMetaData.class, false, "",
                 """
                     abstract java.sql.DatabaseMetaData metaData() throws java.sql.SQLException;
-                    abstract java.sql.ResultSet wrapRows(java.sql.ResultSet rows);
+                    abstract java.sql.ResultSet wrapRows(java.sql.ResultSet rows) throws java.sql.SQLException;
                 """,
                 "metaData()", OWNED_METADATA, true, false, false);
 
