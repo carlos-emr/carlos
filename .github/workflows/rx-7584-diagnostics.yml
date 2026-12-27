@@ -8,11 +8,13 @@ on:
 
 permissions:
   actions: read
+  checks: read
+  contents: read
 
 jobs:
   diagnostics:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 12
     steps:
       - name: Identify the failing Debian regression
         env:
@@ -21,3 +23,24 @@ jobs:
           set -euo pipefail
           gh run download 52078753785 --repo carlos-emr/carlos -n strict-debian-python-outcomes -D reports
           jq -c '.cases[] | select(.outcomes != ["PASS"])' reports/*-python-ci.json
+      - name: Check the release branch's H2 test name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'repos/carlos-emr/carlos/check-runs/161021432320/annotations?per_page=100' \
+            --jq '.[] | select((.title // "") | startswith("Java test")) | [.title,.message] | @tsv'
+      - name: Check out the exact draft regression candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9322a025a3c0cda0d16eac5b2475cc3b46b9cdc4
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify full and incompatible draft behavior
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+          node --test --test-name-pattern='keeps unsaved answers privately|keeps the offer and leaves the editor' scripts/native-form-browser/native-form-browser-checks.js
