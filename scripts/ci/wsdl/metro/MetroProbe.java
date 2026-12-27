@@ -18,9 +18,9 @@ public final class MetroProbe {
             String authority = server.start(Files.createTempDirectory("metro"));
             try (var probe = new WireProbe(authority, server.calls, Path.of(args[0]))) {
                 probe.run(started, server.operations, server.samples);
+                server.samples.checkInvalidInputs();
             }
             LegacyClients.verify(authority, server.calls);
-            server.samples.checkInvalidInputs();
         }
         new MetroIngressChecks().verify();
         MetroProfileChecks.verify();
