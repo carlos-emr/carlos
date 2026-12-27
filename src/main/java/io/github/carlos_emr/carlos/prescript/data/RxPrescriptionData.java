@@ -614,7 +614,7 @@ public class RxPrescriptionData {
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
-            if (!p.isArchived() && !p.isDiscontinued() && p.isCurrent()) {
+            if (UniqueMedicationList.isActive(drug)) {
                 lst.add(p);
             }
         }

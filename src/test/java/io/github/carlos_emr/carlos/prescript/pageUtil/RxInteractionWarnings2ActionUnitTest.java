@@ -245,8 +245,13 @@ class RxInteractionWarnings2ActionUnitTest {
         Drug codedNote = medication(7, "A note with a code");
         codedNote.setCustomNote(true);
         codedNote.setAtc(THEOPHYLLINE);
+        Drug undated = medication(8, "Undated");
+        undated.setEndDate(null);
+        Drug suspended = medication(9, "Suspended");
+        suspended.setCdsCurrentness("SUSPENDED");
         DrugDao drugs = mock(DrugDao.class);
-        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(custom, imported, stopped, expired, note, coded, codedNote));
+        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(
+                custom, imported, stopped, expired, note, coded, codedNote, undated, suspended));
         DemographicExtDao settings = mock(DemographicExtDao.class);
         DemographicExt high = new DemographicExt();
         high.setValue("3");
@@ -267,7 +272,7 @@ class RxInteractionWarnings2ActionUnitTest {
         assertThat(json.get("warnings")).isEmpty();
         assertThat(json.get("unchecked")).isEmpty();
         assertThat(json.path("uncheckedCurrent")).extracting(JsonNode::asText)
-                .containsExactly("Synthetic <cream> & gel", "Synthetic imported");
+                .containsExactly("Synthetic <cream> & gel", "Synthetic imported", "Undated");
         assertThat(json.get("level").asInt()).isEqualTo(3);
         assertThat(json.path("levelSource").asText()).isEqualTo("patient");
     }
