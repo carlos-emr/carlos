@@ -83,8 +83,8 @@
                 <prop key="db_name">;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;IGNORECASE=TRUE;NON_KEYWORDS=VALUE,VIEW,HOUR,KEY,TYPE,FILE,USER,YEAR,MONTH,DAY,COMMENT,ORDER</prop>
                 <prop key="db_username">sa</prop>
                 <prop key="db_password"></prop>
-                <prop key="db_max_active">10</prop>
-                <prop key="db_max_wait">10000</prop>
+                <prop key="db_max_active">32</prop>
+                <prop key="db_max_wait">20000</prop>
                 <prop key="hibernate.dialect">org.hibernate.dialect.H2Dialect</prop>
                 <prop key="hibernate.show_sql">false</prop>
                 <prop key="hibernate.generate_statistics">false</prop>
@@ -98,12 +98,19 @@
     <bean id="dataSource" class="io.github.carlos_emr.carlos.utility.CarlosDataSource" destroy-method="close">
         <property name="driverClassName" value="${db_driver}" />
         <property name="url" value="${db_uri}${db_name}" />
+        <property name="defaultUseInformationSchema" value="${db_default_use_information_schema:}" />
+        <property name="boundedCdsConnections" value="${cds.import.maintenanceGuardEnabled:false}" />
         <property name="username" value="${db_username}" />
         <property name="password" value="${db_password}" />
         <property name="defaultAutoCommit" value="true" />
         <property name="maxTotal" value="${db_max_active}" />
+        <property name="minIdle" value="${db_min_idle:0}" />
         <property name="maxWaitMillis" value="${db_max_wait}" />
-        <property name="testOnBorrow" value="true" />
+        <property name="maxLifetimeMillis" value="${db_max_lifetime_ms:540000}" />
+        <property name="keepaliveTimeMillis" value="${db_keepalive_time_ms:120000}" />
+        <property name="leakDetectionThresholdMillis" value="${db_leak_detection_threshold_ms:60000}" />
+        <property name="captureAcquisitionTraces" value="${db_capture_acquisition_traces:false}" />
+        <property name="testOnBorrow" value="${db_test_on_borrow:false}" />
     </bean>
 
     <!-- Transaction-aware DataSource proxy for Hibernate/JPA mixed-mode support.

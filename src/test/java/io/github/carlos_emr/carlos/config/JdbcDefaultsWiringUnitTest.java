@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.config;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -100,10 +101,38 @@ class JdbcDefaultsWiringUnitTest {
     }
 
     @Test
+    void shouldUseDedicatedPoolAndStrictSessionSettings_whenBuildingTheCdsCli() throws Exception {
+        var properties = new java.util.Properties();
+        properties.setProperty("db_driver", "org.mariadb.jdbc.Driver");
+        properties.setProperty("db_uri", "jdbc:mariadb://localhost/");
+        properties.setProperty("db_name", "fixture");
+        properties.setProperty("db_username", "fixture");
+        properties.setProperty("db_password", "fixture");
+        properties.setProperty("db_max_active", "32");
+        properties.setProperty("db_max_wait", "20000");
+        try (var cli = CdsProcessPersistence.dataSource(properties)) {
+            assertThat(cli.isPoolInitialized()).isFalse();
+            assertThat(cli.getMaxTotal()).isEqualTo(4);
+            assertThat(cli.getMinIdle()).isZero();
+            assertThat(cli.getMaxWaitDuration()).isEqualTo(java.time.Duration.ofSeconds(30));
+            assertThat(cli.getValidationQueryTimeoutDuration()).isEqualTo(java.time.Duration.ofSeconds(10));
+            assertThat(cli.isTestOnBorrow()).isTrue();
+            assertThat(cli.isBoundedCdsConnections()).isTrue();
+            assertThat(cli.getConnectionInitSqls()).singleElement().asString().contains("STRICT_ALL_TABLES");
+        }
+    }
+
+    @Test
     void shouldUseFiniteLimits_whenPoolSettingsAreAbsent() throws Exception {
         var defaults = resolveConfig(null, null, Map.of());
         assertThat(defaults.maxTotal()).isEqualTo(32);
         assertThat(defaults.waitMillis()).isEqualTo(20_000L);
+        assertThat(defaults.validate()).isFalse();
+        assertThat(defaults.trace()).isFalse();
+        var optedIn = resolveConfig(null, null, Map.of(
+                "db_test_on_borrow", "true", "db_capture_acquisition_traces", "true"));
+        assertThat(optedIn.validate()).isTrue();
+        assertThat(optedIn.trace()).isTrue();
     }
 
     @ParameterizedTest
@@ -125,7 +154,7 @@ class JdbcDefaultsWiringUnitTest {
         return resolveConfig(defaults, classpathOverride, operator).url();
     }
 
-    private record PoolConfig(String url, int maxTotal, long waitMillis) {}
+    private record PoolConfig(String url, int maxTotal, long waitMillis, boolean validate, boolean trace) {}
 
     private PoolConfig resolveConfig(byte[] defaults, String classpathOverride, Map<String, String> operator)
             throws Exception {
@@ -160,7 +189,8 @@ class JdbcDefaultsWiringUnitTest {
             context.refresh();
             CarlosDataSource source = context.getBean("dataSource", CarlosDataSource.class);
             assertThat(source.getNumActive()).isZero();
-            return new PoolConfig(source.getUrl(), source.getMaxTotal(), source.getMaxWaitMillis());
+            return new PoolConfig(source.getUrl(), source.getMaxTotal(), source.getMaxWaitMillis(),
+                    source.isTestOnBorrow(), source.isCaptureAcquisitionTraces());
         }
     }
 
