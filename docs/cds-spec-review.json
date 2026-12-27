@@ -4520,7 +4520,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d85c5a895e010b869f08bb73590c4ebdccbb9a407ce07c7cc22f0caa53237768",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java": "b9be1f3bd768382054fe3e93fa79360cfe1ae6d7f33315c1a335c23949985ad5",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "bc82b5272079c7af64b631f4d0d180ec89dd72348771843c9821d331611570bb",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "c1a5621491beda50aa59a331ee5ed0b0ec1490bf679cf61baf13d0958cc800d6",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "b4eb7b694886bd828ed3fb6f95f64832882a0fd3dfeafb05e1b6462ef0a035b1",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "2ba5f53a1dcc78921dc301d19c9adc158cb8c9cdcea3145c0956bbc7900f255f",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "27186dde1ce00312f20007c6759647c3f213ddd516448a2a089c3d418b695bc3",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "e1dce349a1bc2b3e02135d4ef711cf5db9422e98b6812f36d26c72f85cda7205",
