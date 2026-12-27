@@ -78,13 +78,38 @@ test('a favourite uses the reviewed dosage form and stops if it changes during c
 
 test('a limited use code updates the staged instructions before they can become a favourite', () => {
     for (const source of [page, fs.readFileSync(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8')]) {
-        const field = {value: 'Once daily'};
-        const parsed = [];
-        const scope = {document: {getElementById: () => field}, parseIntr: element => parsed.push(element.value)};
-        const start = source.indexOf('function addLuCode(');
-        vm.runInNewContext(source.slice(start, source.indexOf('function getRenalDosingInformation(', start)), scope);
+        const field = {value: '1 tab PO BID x 14 days', removeAttribute() {}};
+        const card = {_rxCalculationPending: true};
+        const fields = {
+            set_42: card, instructions_42: field, quantity_42: {value: '14'},
+            draftRevision_42: {value: 'draft'}, calculationAck_42: {value: '0'}
+        };
+        const requests = [];
+        const scope = {
+            ctx: '/clinic', document: {getElementById: id => fields[id]},
+            CarlosAjax: {request(url, options) { requests.push({url, ...options}); }},
+            parseIntr() { assert.fail('LU codes must not reparse directions'); }
+        };
+        vm.runInNewContext(source.slice(source.indexOf('function updateProperty('), source.indexOf('function checkPickupField('))
+            + source.slice(source.indexOf('function addLuCode('), source.indexOf('function getRenalDosingInformation(')), scope);
         scope.addLuCode('instructions_42', '123');
-        assert.deepEqual(parsed, ['Once daily LU Code: 123']);
+        assert.equal(requests.length, 0);
+        // The partial dispense finishes before the queued annotation is sent.
+        card._rxCalculationPending = false;
+        card._rxObservedSequence = 1;
+        card._rxPendingPropertyEdits.instructions_42();
+        assert.equal(requests.length, 1);
+        const request = requests[0];
+        assert.ok(request.url.endsWith('/WriteScript?parameterValue=updateProperty'));
+        assert.equal(request.synchronous, true);
+        const body = new URLSearchParams(request.parameters);
+        assert.equal(body.get('elementId'), 'instructions_42');
+        assert.equal(body.get('propertyValue'), '1 tab PO BID x 14 days LU Code: 123');
+        assert.equal(body.get('draftRevision'), 'draft');
+        assert.equal(body.get('calculationAck'), '1');
+        request.onSuccess({responseJSON: {calculationSequence: 2}});
+        assert.equal(fields.calculationAck_42.value, '2');
+        assert.equal(fields.quantity_42.value, '14');
     }
 });
 
