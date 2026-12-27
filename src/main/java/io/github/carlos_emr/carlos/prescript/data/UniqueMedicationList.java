@@ -178,12 +178,14 @@ public final class UniqueMedicationList {
         switch (state) {
             case "SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED" -> { return false; }
         }
+        // Past medication can also mean an existing home treatment explicitly marked Active.
+        boolean historical = past && !"ACTIVE".equals(state);
         if (endDate == null) {
             // Do not infer an open-ended course from a planned or historical entry.
-            return !past && !"NEW".equals(state)
+            return !historical && !"NEW".equals(state)
                     && (startDate == null || DateUtils.truncatedCompareTo(startDate, new Date(), Calendar.DATE) <= 0);
         }
-        if (longTerm && !past) return true;
+        if (longTerm && !historical) return true;
         // Compare calendar days, including the whole last day of the course.
         return !DateUtils.truncate(new Date(), Calendar.DATE).after(endDate);
     }

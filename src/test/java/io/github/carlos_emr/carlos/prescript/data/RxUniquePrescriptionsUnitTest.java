@@ -478,6 +478,21 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCheckExplicitlyActiveHomeMaintenanceMedicationEvenWhenMarkedPast() {
+        Drug home = drug(1, "Synthetic home medication");
+        home.setPastMed(true);
+        home.setLongTerm(true);
+        home.setRxStatus("Active");
+        home.setEndDate(null);
+        assertThat(unique(home)[0].isCurrent()).isTrue();
+        assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+        home.setEndDate(daysFromToday(-5));
+        assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+        home.setRxStatus("Suspended");
+        assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
+    }
+
+    @Test
     void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
         Drug planned = drug(1, "Synthetic future");
         planned.setEndDate(null);
