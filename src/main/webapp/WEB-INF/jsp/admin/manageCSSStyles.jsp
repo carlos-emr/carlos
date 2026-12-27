@@ -94,12 +94,14 @@
 
         var color = "";
         var bgcolor = "";
+        var colorPickerBinding = null;
+        var bgColorPickerBinding = null;
 
         function normalizeSwatchHex(value, fallback) {
             if (typeof CarlosColourPicker !== "undefined" && CarlosColourPicker.normalizeHex) {
                 return CarlosColourPicker.normalizeHex(value) || fallback;
             }
-            var match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(value || "").trim());
+            var match = String(value || "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
             if (!match) return fallback;
             var hex = match[1].toLowerCase();
             if (hex.length === 3) {
@@ -109,13 +111,44 @@
         }
 
         function syncColourSwatches() {
-            var colorSwatch = getEl("colorSwatch");
-            if (colorSwatch) {
-                colorSwatch.value = normalizeSwatchHex(getEl("color").value, "#000000");
+            if (colorPickerBinding) {
+                colorPickerBinding.syncFromField();
+            } else {
+                var colorSwatch = getEl("colorSwatch");
+                if (colorSwatch) {
+                    colorSwatch.value = normalizeSwatchHex(getEl("color").value, "#000000");
+                }
             }
-            var bgSwatch = getEl("backgroundColorSwatch");
-            if (bgSwatch) {
-                bgSwatch.value = normalizeSwatchHex(getEl("background-color").value, "#ffffff");
+            if (bgColorPickerBinding) {
+                bgColorPickerBinding.syncFromField();
+            } else {
+                var bgSwatch = getEl("backgroundColorSwatch");
+                if (bgSwatch) {
+                    bgSwatch.value = normalizeSwatchHex(getEl("background-color").value, "#ffffff");
+                }
+            }
+        }
+
+        function bindColourSwatches() {
+            if (typeof CarlosColourPicker === "undefined" || typeof CarlosColourPicker.bind !== "function") {
+                syncColourSwatches();
+                return;
+            }
+            if (!colorPickerBinding && getEl("colorSwatch") && getEl("color")) {
+                colorPickerBinding = CarlosColourPicker.bind({
+                    swatch: getEl("colorSwatch"),
+                    field: getEl("color"),
+                    fallbackSwatch: "#000000",
+                    onChange: function () { checkColours(); }
+                });
+            }
+            if (!bgColorPickerBinding && getEl("backgroundColorSwatch") && getEl("background-color")) {
+                bgColorPickerBinding = CarlosColourPicker.bind({
+                    swatch: getEl("backgroundColorSwatch"),
+                    field: getEl("background-color"),
+                    fallbackSwatch: "#ffffff",
+                    onChange: function () { checkColours(); }
+                });
             }
         }
 
@@ -227,9 +260,14 @@
         }
 
         function init() {
+            bindColourSwatches();
             reinit();
             color = getEl("color").value;
             bgcolor = getEl("background-color").value;
+        }
+
+        if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+            document.addEventListener("DOMContentLoaded", bindColourSwatches);
         }
 
     </script>
@@ -340,15 +378,13 @@
 
                 <label for="color"><fmt:message key="admin.manageCodeStyles.TextColour"/></label><br>
                 <input id="colorSwatch" type="color" value="#000000"
-                       aria-label="<fmt:message key="admin.manageCodeStyles.TextColour"/>"
-                       oninput="pickColour('color', this.value);" onchange="pickColour('color', this.value);"/>
+                       aria-label="<fmt:message key="admin.manageCodeStyles.TextColour"/>"/>
                 <input id="color" type="text" size="7" oninput="checkColours();" onchange="checkColours();"/>
                 <br>
 
                 <label for="background-color"><fmt:message key="admin.manageCodeStyles.BackgroundColour"/></label><br>
                 <input id="backgroundColorSwatch" type="color" value="#ffffff"
-                       aria-label="<fmt:message key="admin.manageCodeStyles.BackgroundColour"/>"
-                       oninput="pickColour('background-color', this.value);" onchange="pickColour('background-color', this.value);"/>
+                       aria-label="<fmt:message key="admin.manageCodeStyles.BackgroundColour"/>"/>
                 <input id="background-color" type="text" size="7" oninput="checkColours();" onchange="checkColours();"/>
                 <br>
 

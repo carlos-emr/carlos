@@ -32,7 +32,7 @@
     var layerEl = null;
     var pointerX = 24;
     var pointerY = 24;
-    var pointerOverLayer = false;
+    var hasPointer = false;
 
     /**
      * Decodes a minimal set of benign character references found in static Rourke
@@ -68,6 +68,7 @@
             '  position: fixed;' +
             '  z-index: 1080;' +
             '  max-width: 340px;' +
+            '  pointer-events: none;' +
             '  padding: 6px 10px;' +
             '  background-color: #ffffdd;' +
             '  color: #111111;' +
@@ -111,13 +112,6 @@
             layerEl.className = 'carlos-hover-layer';
             layerEl.setAttribute('role', 'tooltip');
             layerEl.hidden = true;
-            layerEl.addEventListener('mouseenter', function () {
-                pointerOverLayer = true;
-            });
-            layerEl.addEventListener('mouseleave', function () {
-                pointerOverLayer = false;
-                hideLayer();
-            });
             doc.body.appendChild(layerEl);
         }
         return layerEl;
@@ -165,28 +159,29 @@
         var targetDoc = doc || (typeof document !== 'undefined' ? document : null);
         var text = decodePlainEntities(content).trim();
         if (!targetDoc || text === '') {
-            hideLayer(true);
+            hideLayer();
             return false;
         }
         if (!ensureLayer(targetDoc)) {
             return false;
         }
+        var view = win || (targetDoc.defaultView) || (typeof window !== 'undefined' ? window : null);
+        if (!hasPointer && view && view.event
+            && typeof view.event.clientX === 'number' && typeof view.event.clientY === 'number') {
+            pointerX = view.event.clientX;
+            pointerY = view.event.clientY;
+            hasPointer = true;
+        }
         layerEl.textContent = text;
         layerEl.hidden = false;
-        positionLayer(pointerX, pointerY, win);
+        positionLayer(pointerX, pointerY, view);
         return true;
     }
 
     /**
-     * Hides the hover help box unless the pointer is currently over it (or force is true).
-     *
-     * @param {boolean} [force=false] Ignore hover state and hide immediately
+     * Hides the hover help box.
      */
-    function hideLayer(force) {
-        if (!force && pointerOverLayer) {
-            return;
-        }
-        pointerOverLayer = false;
+    function hideLayer() {
         if (layerEl) {
             layerEl.hidden = true;
         }
@@ -196,22 +191,26 @@
         if (!doc || typeof doc.addEventListener !== 'function') {
             return;
         }
-        doc.addEventListener('mousemove', function (event) {
-            if (typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+        hasPointer = false;
+        function recordPointer(event) {
+            if (event && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
                 pointerX = event.clientX;
                 pointerY = event.clientY;
-                if (layerEl && !layerEl.hidden && !pointerOverLayer) {
+                hasPointer = true;
+                if (layerEl && !layerEl.hidden) {
                     positionLayer(pointerX, pointerY, win);
                 }
             }
-        });
+        }
+        doc.addEventListener('mousemove', recordPointer);
+        doc.addEventListener('mouseover', recordPointer);
         doc.addEventListener('keydown', function (event) {
             if (event.key === 'Escape') {
-                hideLayer(true);
+                hideLayer();
             }
         });
         if (win && typeof win.addEventListener === 'function') {
-            win.addEventListener('scroll', function () { hideLayer(true); }, true);
+            win.addEventListener('scroll', hideLayer, true);
         }
         if (doc.readyState === 'loading') {
             doc.addEventListener('DOMContentLoaded', function () {
@@ -232,7 +231,7 @@
         popLayer: popLayer,
         hideLayer: hideLayer,
         install: install,
-        setPointer: function (x, y) { pointerX = x; pointerY = y; },
+        setPointer: function (x, y) { pointerX = x; pointerY = y; hasPointer = true; },
         getLayerElement: function () { return layerEl; }
     };
 

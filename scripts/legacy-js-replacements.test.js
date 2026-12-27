@@ -495,3 +495,119 @@ test('hasCssDeclaration matches complete CSS property boundaries without matchin
     assert.equal(hasCssDeclaration('color:#1248AB;background-color:#F0E8D0;', 'background-color', '#F0E8D0'), true);
     assert.equal(hasCssDeclaration('color:#1248AB;', 'background-color', '#1248AB'), false);
 });
+
+test('CarlosColourPicker defers OS modal blur until window focus and resolves CSS named colours via canvas', () => {
+    // 1. When OS colour dialog opens, doc.hasFocus() turns false on swatch blur: must NOT commit yet.
+    const env = createTestDocument();
+    let focused = true;
+    env.doc.hasFocus = () => focused;
+    const swatch = env.doc.createElement('input');
+    swatch.type = 'color';
+    const field = env.doc.createElement('input');
+    field.value = 'ivory';
+    const seen = [];
+    colourPicker.bind({
+        swatch,
+        field,
+        fallbackSwatch: '#ffffff',
+        onChange: (val) => seen.push(val),
+    });
+
+    swatch.dispatch('click');
+    focused = false;
+    swatch.dispatch('blur');
+    assert.equal(field.value, 'ivory', 'swatch blur while OS modal steals focus must not prematurely commit');
+    assert.deepEqual(seen, []);
+
+    // If the user cancels before window regains focus, ivory remains intact.
+    swatch.dispatch('cancel');
+    focused = true;
+    env.win.dispatch('focus');
+    assert.equal(field.value, 'ivory');
+    assert.deepEqual(seen, []);
+
+    // If the user confirms fallback colour and OS dialog closes (window focus), #FFFFFF commits.
+    swatch.dispatch('click');
+    focused = false;
+    swatch.dispatch('blur');
+    assert.equal(field.value, 'ivory');
+    focused = true;
+    env.win.dispatch('focus');
+    assert.equal(field.value, '#FFFFFF');
+    assert.deepEqual(seen, ['#FFFFFF']);
+
+    // 2. Canvas-backed named colour resolution initializes swatch to #fffff0 for ivory while preserving field.value.
+    const envNamed = createTestDocument();
+    const origCreate = envNamed.doc.createElement.bind(envNamed.doc);
+    envNamed.doc.createElement = (tag) => {
+        const el = origCreate(tag);
+        if (String(tag).toLowerCase() === 'canvas') {
+            el.getContext = () => {
+                let current = '#000000';
+                return {
+                    get fillStyle() { return current; },
+                    set fillStyle(val) {
+                        if (val === 'ivory') current = '#fffff0';
+                        else if (/^#[0-9a-f]{6}$/i.test(val)) current = val.toLowerCase();
+                    },
+                };
+            };
+        }
+        return el;
+    };
+    assert.equal(colourPicker.resolveNamedColourHex('ivory', envNamed.doc), '#fffff0');
+    assert.equal(colourPicker.resolveNamedColourHex('notacolour', envNamed.doc), null);
+
+    const swatchNamed = envNamed.doc.createElement('input');
+    swatchNamed.type = 'color';
+    const fieldNamed = envNamed.doc.createElement('input');
+    fieldNamed.value = 'ivory';
+    colourPicker.bind({ swatch: swatchNamed, field: fieldNamed, fallbackSwatch: '#ffffff' });
+    assert.equal(swatchNamed.value, '#fffff0');
+    assert.equal(fieldNamed.value, 'ivory');
+});
+
+test('CarlosHoverLayer uses pointer-events: none and positions first popLayer from mouseover or win.event', () => {
+    const { doc, win } = createTestDocument();
+    hoverLayer.install(doc, win);
+
+    // First hover before any mousemove uses win.event fallback coordinates.
+    win.event = { clientX: 210, clientY: 180 };
+    assert.equal(hoverLayer.popLayer('First hover text', doc, win), true);
+    const layer = hoverLayer.getLayerElement();
+    assert.equal(layer.hidden, false);
+    assert.equal(layer.style.left, '225px');
+    assert.equal(layer.style.top, '192px');
+
+    const styleEl = doc.getElementById('carlos-hover-layer-styles');
+    assert.ok(styleEl && styleEl.textContent.includes('pointer-events: none;'));
+
+    // Subsequent mouseover updates coordinates even without mousemove, and hideLayer hides immediately.
+    doc.dispatch('mouseover', { clientX: 100, clientY: 90 });
+    assert.equal(layer.style.left, '115px');
+    assert.equal(layer.style.top, '102px');
+    hoverLayer.hideLayer();
+    assert.equal(layer.hidden, true);
+});
+
+test('CarlosTooltip preserves pre-existing aria-describedby tokens and hides when active trigger detaches', () => {
+    const { doc, win } = createTestDocument();
+    tooltip.install(doc, win);
+
+    const trigger = doc.createElement('div');
+    trigger.isConnected = true;
+    trigger.setAttribute('aria-describedby', 'existing-hint');
+    trigger.setAttribute('data-carlos-tooltip-header', 'Lab Result');
+    doc.body.appendChild(trigger);
+
+    doc.dispatch('mouseover', { target: trigger, clientX: 50, clientY: 50 });
+    const tip = tooltip.getTooltipElement();
+    assert.equal(tip.hidden, false);
+    assert.equal(trigger.getAttribute('aria-describedby'), 'existing-hint ' + tooltip.TOOLTIP_ID);
+
+    // Simulate Ajax container replacement detaching the active trigger without mouseout.
+    trigger.isConnected = false;
+    doc.dispatch('mousemove', { clientX: 80, clientY: 80 });
+    assert.equal(tip.hidden, true);
+    assert.equal(trigger.getAttribute('aria-describedby'), 'existing-hint');
+});

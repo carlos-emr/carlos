@@ -261,7 +261,15 @@
             restoreDescribedBy();
             activeTrigger = trigger;
             previousDescribedBy = trigger.getAttribute('aria-describedby');
-            trigger.setAttribute('aria-describedby', TOOLTIP_ID);
+            if (!previousDescribedBy || previousDescribedBy.trim() === '') {
+                trigger.setAttribute('aria-describedby', TOOLTIP_ID);
+            } else {
+                var describedTokens = previousDescribedBy.trim().split(/\s+/);
+                if (describedTokens.indexOf(TOOLTIP_ID) === -1) {
+                    describedTokens.push(TOOLTIP_ID);
+                }
+                trigger.setAttribute('aria-describedby', describedTokens.join(' '));
+            }
             renderContent(targetDoc, spec);
         }
 
@@ -301,7 +309,18 @@
         var hoveredTrigger = null;
         var focusedTrigger = null;
 
+        function clearIfDetached() {
+            if (activeTrigger && activeTrigger.isConnected === false) {
+                hoveredTrigger = null;
+                if (focusedTrigger === activeTrigger) {
+                    focusedTrigger = null;
+                }
+                hide();
+            }
+        }
+
         doc.addEventListener('mouseover', function (event) {
+            clearIfDetached();
             var trigger = findTrigger(event.target);
             hoveredTrigger = trigger;
             if (!trigger) {
@@ -318,6 +337,7 @@
         });
 
         doc.addEventListener('mousemove', function (event) {
+            clearIfDetached();
             if (hoveredTrigger && activeTrigger === hoveredTrigger && tooltipEl && !tooltipEl.hidden) {
                 positionAt(event.clientX, event.clientY, win);
             }

@@ -80,6 +80,47 @@
     }
 
     /**
+     * Resolves a CSS colour keyword (such as 'ivory') to its lowercase '#rrggbb'
+     * hex string when a browser 2D canvas context is available. Returns null if
+     * the value is not a valid CSS named colour or canvas resolution is unavailable.
+     *
+     * @param {string} value Candidate CSS colour keyword
+     * @param {Document|null} [doc] Document used to create a detached canvas
+     * @returns {string|null} Resolved '#rrggbb' hex or null
+     */
+    function resolveNamedColourHex(value, doc) {
+        if (!isNamedColour(value)) {
+            return null;
+        }
+        var targetDoc = doc || (typeof document !== 'undefined' ? document : null);
+        if (!targetDoc || typeof targetDoc.createElement !== 'function') {
+            return null;
+        }
+        var canvas = targetDoc.createElement('canvas');
+        if (!canvas || typeof canvas.getContext !== 'function') {
+            return null;
+        }
+        var ctx = canvas.getContext('2d');
+        if (!ctx) {
+            return null;
+        }
+        var trimmed = value.trim().toLowerCase();
+        ctx.fillStyle = '#010203';
+        ctx.fillStyle = trimmed;
+        var first = normalizeHex(ctx.fillStyle);
+        if (!first || first === '#010203') {
+            ctx.fillStyle = '#040506';
+            ctx.fillStyle = trimmed;
+            var second = normalizeHex(ctx.fillStyle);
+            if (!second || second === '#040506') {
+                return null;
+            }
+            return second;
+        }
+        return first;
+    }
+
+    /**
      * Applies a validated colour to a preview element's backgroundColor.
      * Ignores invalid or non-colour input without altering the existing preview.
      *
@@ -117,11 +158,11 @@
      * hidden input and an optional preview element.
      *
      * Opening a form with an empty or legacy named colour preserves the backing
-     * input value verbatim while showing fallbackSwatch on the native swatch.
-     * If the user activates the picker and closes it with the fallback colour
-     * still selected (where browsers such as Chromium may not dispatch input or
-     * change events), the fallback colour is committed to the backing field
-     * unless the picker was explicitly cancelled.
+     * input value verbatim while showing its resolved hex (or fallbackSwatch) on
+     * the native swatch. If the user activates the picker and closes it with the
+     * fallback colour still selected (where browsers such as Chromium may not
+     * dispatch input or change events), the fallback colour is committed to the
+     * backing field unless the picker was explicitly cancelled.
      *
      * @param {Object} options
      * @param {HTMLInputElement} options.swatch Native <input type="color"> element
@@ -142,6 +183,7 @@
         var fallbackSwatch = normalizeHex(options.fallbackSwatch) || '#ffffff';
         var fallbackPreview = options.fallbackPreview;
         var onChange = typeof options.onChange === 'function' ? options.onChange : null;
+        var ownerDoc = swatch.ownerDocument || (typeof document !== 'undefined' ? document : null);
         var pickerPendingFallback = false;
         var windowBlurredDuringPick = false;
 
@@ -158,7 +200,7 @@
 
         function syncFromField() {
             cancelFallbackPick();
-            var normalized = normalizeHex(field.value);
+            var normalized = normalizeHex(field.value) || resolveNamedColourHex(field.value, ownerDoc);
             swatch.value = normalized || fallbackSwatch;
             if (preview) {
                 applyPreview(preview, field.value, fallbackPreview);
@@ -219,13 +261,22 @@
             }
         });
         swatch.addEventListener('cancel', cancelFallbackPick);
-        swatch.addEventListener('blur', commitFallbackPick);
+        swatch.addEventListener('blur', function () {
+            if (!pickerPendingFallback) {
+                return;
+            }
+            if (ownerDoc && typeof ownerDoc.hasFocus === 'function' && !ownerDoc.hasFocus()) {
+                windowBlurredDuringPick = true;
+                return;
+            }
+            commitFallbackPick();
+        });
 
         if (swatch.form && typeof swatch.form.addEventListener === 'function') {
             swatch.form.addEventListener('submit', commitFallbackPick);
         }
 
-        var ownerWin = (swatch.ownerDocument && swatch.ownerDocument.defaultView)
+        var ownerWin = (ownerDoc && ownerDoc.defaultView)
             || (typeof window !== 'undefined' ? window : null);
         if (ownerWin && typeof ownerWin.addEventListener === 'function') {
             ownerWin.addEventListener('blur', function () {
@@ -253,6 +304,7 @@
         normalizeHex: normalizeHex,
         formatHex: formatHex,
         isNamedColour: isNamedColour,
+        resolveNamedColourHex: resolveNamedColourHex,
         applyPreview: applyPreview,
         bind: bind
     };
