@@ -126,7 +126,7 @@ public final class UniqueMedicationList {
 
     /** A catalogue product's unit can describe the strength, even when its strength field is blank. */
     static String doseUnit(boolean custom, String unit, String form, String strength, String explicitDose) {
-        if (!custom && StringUtils.isBlank(explicitDose)
+        if (!custom && StringUtils.isBlank(explicitDose) && !RxUtil.isCountedForm(StringUtils.trimToEmpty(unit))
                 && !org.apache.commons.lang3.Strings.CI.equals(StringUtils.trimToNull(unit), StringUtils.trimToNull(form))) {
             return null;
         }
@@ -217,9 +217,10 @@ public final class UniqueMedicationList {
         private static String freeTextRegimen(Drug drug) {
             String special = StringUtils.defaultString(drug.getSpecial());
             // Parsed fields describe only the first step of a taper.
-            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())
-                    && !RxUtil.hasMultipleDosingSteps(special)) {
-                return null;
+            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())) {
+                if (!RxUtil.hasMultipleDosingSteps(special)) return null;
+                special = RxUtil.renewalDirections(drug);
+                if (!RxUtil.hasMultipleDosingSteps(special)) return null;
             }
             String instructions = Arrays.stream(special.split("\\R"))
                     .map(String::trim)

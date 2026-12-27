@@ -453,6 +453,31 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void countedFormAbbreviationIsADoseUnitEvenForACatalogueDrug() {
+        Drug tablet = drug(1, "Synthetic tablet");
+        tablet.setCustomName(null);
+        tablet.setDrugForm("Tablet");
+        tablet.setDosage("250");
+        tablet.setUnit("tab");
+        tablet.setSpecial(null);
+        assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic tablet 250 Dose: 1 tab oral OD");
+    }
+
+    @Test
+    void shouldIgnorePharmacyNotesAndRepeatCountsOnOtherwiseIdenticalTapers() {
+        Drug first = drug(1, "Synthetic taper");
+        Drug second = drug(2, "Synthetic taper");
+        for (Drug row : List.of(first, second)) {
+            row.setSpecialInstruction("Pharmacy note " + row.getId());
+            row.setQuantity(null);
+            row.setRepeat(row.getId());
+            row.setSpecial("Synthetic taper\n1 tab daily then half a tab daily\n" + row.getSpecialInstruction()
+                    + "\nRepeats:" + row.getRepeat());
+        }
+        assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
     void shouldWaitForKnownStartDay_whenCourseHasNoEndDate() {
         Drug planned = drug(1, "Synthetic future");
         planned.setEndDate(null);

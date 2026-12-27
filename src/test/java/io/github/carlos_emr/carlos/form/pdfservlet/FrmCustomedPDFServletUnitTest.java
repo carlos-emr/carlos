@@ -1980,6 +1980,18 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheEntireFaxWhenOneDrugOnlyHasChartDisplayFields() throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        stubStoredSignature();
+        Drug missing = drugRow(6, null);
+        missing.setBrandName("Synthetic product");
+        missing.setImportedArchiveRegimen("30", null, "", null);
+        missing.setRepeat(2);
+        stubRecordDrugs(prescriptionDao.find(SCRIPT_ID), drugRow(5, RECORD_DRUG_LINE), missing);
+        assertThat(new FrmCustomedPDFServlet().bindFaxContentToRecord(request)).isNull();
+    }
+
+    @Test
     @DisplayName("should refuse to fax when the prescription record has no drug lines")
     void shouldRefuseFax_whenPrescriptionRecordHasNoDrugs() throws Exception {
         MockHttpServletRequest request = createFaxRequest();

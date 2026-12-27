@@ -673,6 +673,7 @@ public class RxPrescriptionData {
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
+            if (StringUtils.isBlank(drug.getSpecial())) prescription.chartDescription = UniqueMedicationList.displayText(drug);
             result.add(prescription);
         }
         return result.toArray(new Prescription[0]);
@@ -2093,6 +2094,9 @@ public class RxPrescriptionData {
             return getFullOutLine();
         }
 
+        // Only unique chart views populate this. Signed scripts must use the stored prescription text.
+        private transient String chartDescription;
+
         public String getFullOutLine() {
             String extra = "";
 
@@ -2107,15 +2111,8 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
-            String description = getSpecial();
-            if (StringUtils.isBlank(description)) {
-                String name = StringUtils.firstNonBlank(getPrescribingName(), getRegionalIdentifier(), getAtcCode());
-                String doseUnit = UniqueMedicationList.doseUnit(isCustom(), getUnit(), getDrugForm(),
-                        getRecordedDosage(), getCdsDoseText());
-                description = UniqueMedicationList.recordedRegimen(name, getRecordedDosage(), getUnit(), doseUnit,
-                        UniqueMedicationList.recordedDose(getTakeMin(), getTakeMax(), getCdsDoseText(), doseUnit),
-                        getRoute(), getFrequencyCode(), getPrn());
-            }
+            String description = StringUtils.defaultIfBlank(getSpecial(), chartDescription);
+            if (StringUtils.isBlank(description)) return "";
             return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }
 

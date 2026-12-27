@@ -1181,9 +1181,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 new RxPrescriptionData().getPrescriptionsByScriptNo(scriptNo, prescription.getDemographicId());
         for (RxPrescriptionData.Prescription drug : recordDrugs) {
             String line = recordBlock(drug, newline);
-            if (line != null && !line.isBlank()) {
-                recordLines.add(line);
+            if (line == null || line.isBlank()) {
+                logger.warn("Refusing to fax prescription with an incomplete drug line");
+                return null;
             }
+            recordLines.add(line);
         }
         if (recordLines.isEmpty()) {
             logger.warn("Refusing to fax prescription: its record has no drug lines");
