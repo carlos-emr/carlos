@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -611,9 +612,29 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should bind the discontinuation note and link to the verified patient despite a forged demoNo")
-        void shouldUseVerifiedPatient_whenDiscontinueNoteRequestNamesAnotherChart() throws Exception {
+        void shouldRejectInvalidChartContextBeforeDiscontinuing() {
             namePatient();
+            request.setParameter("drugId", "77");
+            request.setParameter("reason", "adverse reaction");
+            request.setParameter(ChartProgramContext.PARAMETER, "invalid");
+            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(drug);
+
+            assertThatThrownBy(() -> new RxDeleteRx2Action().Discontinue()).isInstanceOf(SecurityException.class);
+            verify(mockDrugDao, org.mockito.Mockito.never()).archiveIfActive(anyInt(), anyInt(), anyString(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        @DisplayName("should bind the discontinuation note and link to the verified patient and chart program")
+        void shouldUseVerifiedPatient_whenDiscontinueNoteRequestNamesAnotherChart(boolean fromChart) throws Exception {
+            namePatient();
+            if (fromChart) {
+                ChartProgramContext.remember(request, "2");
+                request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+            }
             request.setParameter("drugId", "77");
             request.setParameter("demoNo", "2002");
             request.setParameter("drugSpecial", "Unverified browser directions");
@@ -657,6 +678,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
             assertThat(note.getValue().getNote()).contains("Recorded directions").doesNotContain("Unverified browser directions");
+            assertThat(note.getValue().getProgram_no()).isEqualTo(fromChart ? "2" : "1");
             assertThat(note.getValue().getDemographic_no()).isEqualTo(String.valueOf(DEMOGRAPHIC_NO));
             assertThat(link.getValue().getTableId()).isEqualTo(77L);
             assertThat(link.getValue().getNoteId()).isEqualTo(123L);

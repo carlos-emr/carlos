@@ -185,6 +185,8 @@
                                     <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
                                     <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
                                     <% } else if (importedStatus != null) { %><fmt:message key="WriteScript.msgUnknown"/>
+                                    <% } else if (drug.isLongTerm()) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
+                                        <% if (statusDate != null) { %> · <fmt:message key="WriteScript.endDate"/><% } %>
                                     <% } else if (unknownStart) { %>&mdash;
                                     <% } else if (statusDate == null) { %><fmt:message key="carlosrx.print.noDate"/>
                                     <% } else if (new java.sql.Date(statusDate.getTime()).toLocalDate().isBefore(today)) { %><fmt:message key="carlosrx.print.ended"/>

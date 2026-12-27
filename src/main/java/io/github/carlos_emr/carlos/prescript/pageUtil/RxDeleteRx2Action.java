@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -409,6 +410,10 @@ public final class RxDeleteRx2Action extends ActionSupport {
             return NONE;
         }
 
+        // Validate the submitting window before changing the medication. A standalone
+        // request must not inherit the program captured by a different chart window.
+        String chartProgram = ChartProgramContext.token(request) == null ? null
+                : ChartProgramContext.resolveForPatient(request, bean.getDemographicNo());
         Date date = new Date();
         String logStatement = "Prescription discontinued";
         // The database transition, rather than the earlier read, arbitrates simultaneous
@@ -438,7 +443,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             MiscUtils.getLogger().debug("value="+request.getSession().getAttribute(s));
         }*/
         try {
-            createDiscontinueNote(request, bean.getDemographicNo(), drug);
+            createDiscontinueNote(request, bean.getDemographicNo(), drug, chartProgram);
         } catch (Exception e) {
             // Archival has already been persisted. Report the incomplete note/link operation,
             // rather than implying success or inviting an automatic repeat of the archive.
@@ -484,8 +489,9 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * @param request HttpServletRequest containing discontinuation details
      * @param sessionDemographicNo the Rx session's patient, already verified to own the drug
      * @param drug the discontinued medication, with its stored identity and directions
+     * @param chartProgram program selected in the submitting chart, or null for the provider default
      */
-    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug) {
+    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug, String chartProgram) {
         //create a note and store this info in casemanagement_note table
         //note_id, update_date, observation_date, demographic_no, provider_no, note:, signed, include_issue_innote, archived, position, uuid
         //signing_provider_no, encounter_type:  billing_code:  program_no, reporter_caisi_role, reporter_program_team, history, password, locked
@@ -496,7 +502,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         String user = request.getSession().getAttribute("user").toString();
         String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
         HttpSession se = request.getSession();
-        String prog_no = new EctProgram(se).getProgram(user);
+        String prog_no = chartProgram != null ? chartProgram : new EctProgram(se).getProgram(user);
 
         //set parameter values
         cmn.setUpdate_date(now);

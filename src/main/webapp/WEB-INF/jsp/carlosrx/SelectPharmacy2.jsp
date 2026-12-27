@@ -197,6 +197,8 @@
                                 }
 
                                 $(".prefUnlink").click(function () {
+                                    if (!preferredListReady) return;
+                                    preferredListReady = false;
                                     var data = "pharmacyId=" + $(this).closest("div").attr("pharmId") + "&demographicNo=" + demo;
                                     ShowSpin(true);
                                     $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=unlink",
@@ -205,69 +207,37 @@
                                                 window.location.reload(false);
                                             } else {
                                                 alert("Unable to unlink pharmacy");
-                                                HideSpin(true);  //hiding the spinner is deliberately only in the "else" case of the callback because reloading is slow.  It's better to leave the spinner in place while the page is reloading.
+                                                window.location.reload(false);
                                             }
-                                        }, "json");
+                                        }, "json").fail(function () { window.location.reload(false); });
                                 });
 
-                                $(".prefUp").click(function () {
-                                    if ($(this).closest("div").prev() != null) {
-                                        var $curr = $(this).closest("div");
-                                        var $prev = $(this).closest("div").prev();
+                                // The DAO moves a pharmacy up by shifting the intervening rows
+                                // in the same transaction. To move down, promote the next row.
+                                function promotePharmacy(row, target) {
+                                    if (!preferredListReady) return;
+                                    preferredListReady = false;
+                                    ShowSpin(true);
+                                    const data = {pharmId: row.attr("pharmId"), demographicNo: demo,
+                                        preferredOrder: target.attr("prefOrder")};
+                                    $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=setPreferred",
+                                        data, function (result) {
+                                            if (!result?.id) alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
+                                        }, "json").always(function () { window.location.reload(false); });
+                                }
 
-                                        if ($curr.prev().length == 0) {
-                                            alert("This pharmacy is already this patient's most preferred pharmacy.");
-                                        } else {
-                                            var data = "pharmId=" + $curr.attr("pharmId") + "&demographicNo=" + demo + "&preferredOrder=" + (parseInt($curr.attr("prefOrder")) - 1);
-                                            ShowSpin(true);
-                                            $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=setPreferred",
-                                                data, function (data2) {
-                                                    if (data2.id) {
-                                                        data = "pharmId=" + $prev.attr("pharmId") + "&demographicNo=" + demo + "&preferredOrder=" + (parseInt($prev.attr("prefOrder")) + 1);
-                                                        $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=setPreferred",
-                                                            data, function (data3) {
-                                                                if (data3.id) {
-                                                                    window.location.reload(false);
-                                                                } else {
-                                                                    HideSpin(true);  //hiding the spinner is deliberately only in the "else" case of the callback because reloading is slow.  It's better to leave the spinner in place while the page is reloading.
-                                                                }
-                                                            }, "json");
-                                                    } else {
-                                                        HideSpin(true);  //hiding the spinner is deliberately only in the "else" case of the callback because reloading is slow.  It's better to leave the spinner in place while the page is reloading.
-                                                    }
-                                                }, "json");
-                                        }
-                                    }
+                                $(".prefUp").click(function () {
+                                    const row = $(this).closest("div");
+                                    const previous = row.prev();
+                                    if (previous.length) promotePharmacy(row, previous);
+                                    else alert("This pharmacy is already this patient's most preferred pharmacy.");
                                 });
 
                                 $(".prefDown").click(function () {
-                                    if ($(this).closest("div").next() != null) {
-                                        var $curr = $(this).closest("div");
-                                        var $next = $(this).closest("div").next();
-
-                                        if ($curr.next().length == 0) {
-                                            alert("This pharmacy is already this patient's least preferred pharmacy.");
-                                        } else {
-                                            var data = "pharmId=" + $curr.attr("pharmId") + "&demographicNo=" + demo + "&preferredOrder=" + (parseInt($curr.attr("prefOrder")) + 1);
-                                            ShowSpin(true);
-                                            $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=setPreferred",
-                                                data, function (data2) {
-                                                    if (data2.id) {
-                                                        data = "pharmId=" + $next.attr("pharmId") + "&demographicNo=" + demo + "&preferredOrder=" + (parseInt($next.attr("prefOrder")) - 1);
-                                                        $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=setPreferred",
-                                                            data, function (data3) {
-                                                                if (data3.id) {
-                                                                    window.location.reload(false);
-                                                                } else {
-                                                                    HideSpin(true);  //hiding the spinner is deliberately only in the "else" case of the callback because reloading is slow.  It's better to leave the spinner in place while the page is reloading.
-                                                                }
-                                                            }, "json");
-                                                    } else {
-                                                        HideSpin(true);  //hiding the spinner is deliberately only in the "else" case of the callback because reloading is slow.  It's better to leave the spinner in place while the page is reloading.
-                                                    }
-                                                }, "json");
-                                        }
-                                    }
+                                    const row = $(this).closest("div");
+                                    const next = row.next();
+                                    if (next.length) promotePharmacy(next, row);
+                                    else alert("This pharmacy is already this patient's least preferred pharmacy.");
                                 });
                             }
                             preferredListReady = true;

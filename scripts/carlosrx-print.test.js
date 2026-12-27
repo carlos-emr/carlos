@@ -679,3 +679,34 @@ test('Reprint sends one audited request and keeps an active preview until the mo
     state.reprint2(6);
     assert.equal(requests.length, 3);
 });
+
+test('printed long-term medications stay current with a separate end date after imported status checks', () => {
+    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    const status = profile.slice(profile.indexOf('carlosrx.print.archived'), profile.indexOf('carlosrx.print.ended'));
+    assert.match(status, /importedStatus != null[^]*else if \(drug.isLongTerm\(\)\).*SearchDrug.msgShowCurrent\S*\s*<% if \(statusDate != null\).*WriteScript.endDate/);
+});
+
+test('moving a pharmacy in either direction promotes the lower row in a single request', () => {
+    const source = read('WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp');
+    const start = source.indexOf('function promotePharmacy(');
+    const code = source.slice(start, source.indexOf('preferredListReady = true;', start)).trim().slice(0, -1);
+    for (const up of [false, true]) {
+        const handlers = {}, requests = [];
+        const first = {length: 1, attr: key => key === 'pharmId' ? 'A' : '1', next: () => second};
+        const second = {length: 1, attr: key => key === 'pharmId' ? 'B' : '2', prev: () => first};
+        const $ = selector => ({click(fn) { handlers[selector] = fn; }, closest: () => selector});
+        $.post = (url, data, success) => {
+            requests.push({...data});
+            success({id: 'B'});
+            return {always(done) { done(); }};
+        };
+        let reloads = 0;
+        vm.runInNewContext(code, {$, preferredListReady: true, demo: '33', ShowSpin() {},
+            window: {location: {reload() { reloads++; }}}});
+        const move = () => up ? handlers['.prefUp'].call(second) : handlers['.prefDown'].call(first);
+        move();
+        move();
+        assert.deepEqual(requests, [{pharmId: 'B', demographicNo: '33', preferredOrder: '1'}]);
+        assert.equal(reloads, 1);
+    }
+});
