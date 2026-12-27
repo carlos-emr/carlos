@@ -611,6 +611,28 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("search")
+        @DisplayName("should find both formatted and plain health cards without changing exact lookup")
+        void shouldFindFormattedHealthCards_whenSearchingByNormalizedHin() {
+            String hin = "AB" + uniquePrefix;
+            demo1.setHin("AB-" + uniquePrefix.substring(0, 4) + " " + uniquePrefix.substring(4));
+            demo2.setHin(hin);
+            demo3.setHin(hin + "9");
+            demographicDao.save(demo1);
+            demographicDao.save(demo2);
+            demographicDao.save(demo3);
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.searchByNormalizedHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo());
+            assertThat(demographicDao.searchByHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            assertThat(demographicDao.searchByNormalizedHealthCard(null)).isEmpty();
+            assertThat(demographicDao.searchByNormalizedHealthCard(" ")).isEmpty();
+        }
+
+        @Test
+        @Tag("search")
         @DisplayName("should search demographics by name pattern")
         void shouldSearchDemographics_byNamePattern() {
             // When

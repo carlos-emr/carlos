@@ -2446,6 +2446,21 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return rs;
     }
 
+    @Override
+    public List<Demographic> searchByNormalizedHealthCard(String hin) {
+        if (hin == null || hin.isBlank()) {
+            return List.of();
+        }
+        // Match the identifier projected by the FHIR Patient mapper, including legacy formatted cards.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE cast(function('regexp_replace', d.hin, '[^0-9A-Za-z]', '') as String) = :hin
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("hin", hin)
+                .getResultList();
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Demographic> getDemographicWithLastFirstDOB(String lastname, String firstname, String year_of_birth,

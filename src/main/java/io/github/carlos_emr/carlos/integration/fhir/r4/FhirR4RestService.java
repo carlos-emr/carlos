@@ -489,9 +489,15 @@ public class FhirR4RestService {
                 }
                 if (searchPage.nextCursor() != null) {
                     bundle.addLink().setRelation("next").setUrl(documentLink(base, searchPage.nextCursor()));
-                } else if (!postSearch && !page.isEmpty() && nextOffset < total) {
-                    bundle.addLink().setRelation("next")
-                            .setUrl(buildSearchLink(base, resourceType, safeParams, count, nextOffset));
+                } else if (!page.isEmpty() && nextOffset < total) {
+                    if (!postSearch) {
+                        bundle.addLink().setRelation("next")
+                                .setUrl(buildSearchLink(base, resourceType, safeParams, count, nextOffset));
+                    } else if ("Practitioner".equals(resourceType) || "PractitionerRole".equals(resourceType)) {
+                        // Only an unfiltered directory can have multiple matches. Never copy form values into links.
+                        bundle.addLink().setRelation("next")
+                                .setUrl(buildSearchLink(base, resourceType, Map.of(), count, nextOffset));
+                    }
                 }
                 Set<Integer> accessedPatients = new LinkedHashSet<>();
                 for (Resource res : page) {
@@ -1055,7 +1061,7 @@ public class FhirR4RestService {
         if (identifier != null && !identifier.isBlank()) {
             String hin = extractPatientHinValue(identifier);
             if (hin != null) {
-                List<Demographic> byHin = demographicDao.searchByHealthCard(hin);
+                List<Demographic> byHin = demographicDao.searchByNormalizedHealthCard(hin);
                 if (byHin != null) {
                     candidates.addAll(byHin);
                 }

@@ -498,7 +498,14 @@ class SmartAuthorizationServerUnitTest {
                 "user/Patient.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
         assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|"),
                 BASE_FHIR_URL, "corr-bc-sys", false).getEntry()).isEmpty();
-        verify(patients, never()).searchByHealthCard(any());
+        verify(patients, never()).searchByNormalizedHealthCard(any());
+        demo.setHin("999-111 2222");
+        when(patients.searchByNormalizedHealthCard("9991112222")).thenReturn(List.of(demo));
+        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|9991112222"),
+                BASE_FHIR_URL, "corr-bc-formatted", false).getEntry()).hasSize(1);
+        assertThat(rest.searchResources(userScoped, "Patient",
+                Map.of("identifier", root + "on-patient-hcn|999-111 2222"),
+                BASE_FHIR_URL, "corr-bc-other-issuer", false).getEntry()).isEmpty();
         assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);

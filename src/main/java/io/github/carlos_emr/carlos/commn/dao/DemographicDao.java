@@ -477,6 +477,9 @@ public interface DemographicDao {
 
     public List<Demographic> searchByHealthCard(String hin);
 
+    /** Finds all candidate charts for an alphanumeric HIN, regardless of stored formatting or issuer. */
+    List<Demographic> searchByNormalizedHealthCard(String hin);
+
     public Demographic getDemographicByNamePhoneEmail(String firstName, String lastName, String hPhone, String wPhone,
                                                       String email);
 

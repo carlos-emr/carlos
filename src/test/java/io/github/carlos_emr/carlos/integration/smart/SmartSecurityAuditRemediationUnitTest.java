@@ -1166,6 +1166,18 @@ class SmartSecurityAuditRemediationUnitTest {
         assertThat(page.getTotal()).isEqualTo(2);
         assertThat(page.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("999998");
         assertThat(page.getLink("next").getUrl()).contains("_offset=1");
+        for (String type : List.of("Practitioner", "PractitionerRole")) {
+            Bundle first = rest.searchResources(chart, type, Map.of("_count", "1", "_pretty", "true"),
+                    BASE_FHIR_URL, "directory-post", true);
+            assertThat(first.getTotal()).isEqualTo(2);
+            assertThat(first.getLink("self").getUrl()).isEqualTo(BASE_FHIR_URL + "/" + type + "/_search");
+            assertThat(first.getLink("next").getUrl()).isEqualTo(BASE_FHIR_URL + "/" + type + "?_count=1&_offset=1");
+            Bundle last = rest.searchResources(chart, type, Map.of("_count", "1", "_offset", "1"),
+                    BASE_FHIR_URL, "directory-next");
+            assertThat(last.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart())
+                    .containsExactly("Practitioner".equals(type) ? "999997" : "pr-999997");
+            assertThat(last.getLink("next")).isNull();
+        }
         assertThat(rest.searchResources(chart, "PractitionerRole", Map.of("_offset", "1"), BASE_FHIR_URL, "roles", true)
                 .getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("pr-999997");
         assertThat(rest.searchResources(chart, "Practitioner", Map.of("_id", "999996"), BASE_FHIR_URL, "other")
