@@ -346,6 +346,8 @@
         /* The start of pregnancy may be missing. The server refuses the same dates: RourkeStartOfPregnancyValidator. */
         function checkStartOfPregnancy() {
             const text = document.getElementById("c_startOfGestation").value.trim();
+            // The server accepts d/M/yyyy or ISO yyyy-MM-dd. Only the slash format allows single digits.
+            if (text.includes("-") && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
             const start = calendarDay(text);
             const ageAtBirth = completedAge(text, document.getElementById("c_birthDate").value);
             return text === "" || (start !== null && start.year >= 1900 && !(ageAtBirth && ageAtBirth.days < 0));

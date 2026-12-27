@@ -381,7 +381,9 @@ for (const edition of ['2017', '2020']) {
   });
 
   // A record of an earlier version may hold a year that the short box had cut off.
-  for (const date of ['28/03/2', '28/3/23', '31/02/2024', '28/03/0002', 'about March', '31/08/2024', '23/11/2026']) {
+  // The server also requires two digits for both month and day in ISO dates.
+  for (const date of ['28/03/2', '28/3/23', '31/02/2024', '28/03/0002', 'about March', '31/08/2024', '23/11/2026',
+    '2024-1-3', '2024-1-03', '2024-01-3', '2024-02-30', '2024-08-31']) {
     test(`Rourke ${edition}: no save takes the start of pregnancy "${date}" of a child born on 30/08/2024`, () => {
       const page = rourkePage(edition, { formId: '8', startOfPregnancy: date });
       page.pressSave();
@@ -402,7 +404,7 @@ for (const edition of ['2017', '2020']) {
     });
   }
 
-  for (const date of ['', '23/11/2023', '3/1/2024', '30/08/2024']) {
+  for (const date of ['', '23/11/2023', '3/1/2024', '03/1/2024', '3/01/2024', '30/08/2024', '2024-01-03', '2024-02-29']) {
     test(`Rourke ${edition}: a save takes the start of pregnancy "${date}"`, () => {
       const page = rourkePage(edition, { formId: '8', startOfPregnancy: date });
       page.pressSave();
