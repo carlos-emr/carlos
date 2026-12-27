@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/contract/OperationContract.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.3529411764706,
+    "instructions": 92.3076923076923,
+    "branches": 100.0,
+    "missedLines": [
+      90,
+      103,
+      108
+    ],
+    "missedBranchLines": [],
+    "executableLines": 17,
+    "sourceBlob": "c90f21f8f7f8630815b17fc4de511e218b1511d2"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

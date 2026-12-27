@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAnnualV2.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 238,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "22e19b2772a2ac939163d4d2907b586730767458"
+  },
+  "evidenceSha256": "fc90a17503c50cfc95996769383799d447d1c0a639c84567966432a2ae43b0be"
+}

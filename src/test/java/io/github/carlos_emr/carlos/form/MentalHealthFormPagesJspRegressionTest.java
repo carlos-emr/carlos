@@ -211,6 +211,17 @@ class MentalHealthFormPagesJspRegressionTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"formMentalHealthForm1.jsp", "formMentalHealthForm14.jsp", "formMentalHealthForm42.jsp"})
+    @DisplayName("should post the version opened by the Mental Health Act form")
+    void shouldPostSourceVersion_whenSavingMentalHealthActForm(String name) throws IOException {
+        // These tables expose lowercase id. Reading ID from the record used to post zero on every edit.
+        String page = jsp(name).replaceAll("\\s+", " ");
+        assertThat(page).contains("<input type=\"hidden\" name=\"formId\" "
+                + "value=\"<carlos:encode value='<%= String.valueOf(formId) %>' context=\"htmlAttribute\"/>\"/>")
+                .doesNotContain("name=\"ID\"");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"formMentalHealthForm14.jsp", "formMentalHealthForm42.jsp"})
     @DisplayName("should validate the form's own dates, not the lab requisition's")
     void shouldNotCheckLabRequisitionDates_onSave(String name) throws IOException {

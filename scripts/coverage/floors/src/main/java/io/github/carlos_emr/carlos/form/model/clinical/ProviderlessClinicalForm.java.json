@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/ProviderlessClinicalForm.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 95.23809523809524,
+    "instructions": 96.15384615384616,
+    "branches": 100.0,
+    "sourceBlob": "b7ec9d53b1d8e9eb2ceb31dd2832877d8adebdf3"
+  },
+  "evidenceSha256": "fc90a17503c50cfc95996769383799d447d1c0a639c84567966432a2ae43b0be"
+}

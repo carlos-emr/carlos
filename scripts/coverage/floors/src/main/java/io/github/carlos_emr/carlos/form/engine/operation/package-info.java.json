@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation file (package-info.java) has no executable Java bytecode; package behavior is exercised by the form engine test suite.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/operation/BillingOperationsTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/operation/ChartFactsTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/operation/ChartLoadersIntegrationTest.java"
+    ]
+  },
+  "sourceBlob": "28841e9108699bb6e454118d26bbd72c7cf42e7e",
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

@@ -471,6 +471,17 @@ class ExportScalingEvidenceTest(unittest.TestCase):
             GATE.GATE.statement_digest_snapshot([row])
         self.assertTrue(GATE.GATE.STATEMENT_CLASSES < GATE.STATEMENT_CLASSES)
 
+    def test_export_reads_the_same_complete_digest_inventory_as_the_import_gate(self):
+        size = GATE.GATE.SERVER_DIGESTS_SIZE
+        rows = [["%032x" % number, "b" * 64, "PRIVILEGE_READ", "1", "0"] for number in range(size + 1)]
+        self.assertEqual(
+            len(GATE.GATE.statement_digest_snapshot(rows[:size], GATE.STATEMENT_CLASSES)), size)
+        with self.assertRaisesRegex(RuntimeError, "inventory capacity exceeded"):
+            GATE.GATE.statement_digest_snapshot(rows, GATE.STATEMENT_CLASSES)
+        self.assertTrue(GATE.STATEMENT_DIGEST_SQL.endswith(f" ORDER BY DIGEST LIMIT {size + 1}"))
+        longest = ["f" * 64, "f" * 64, max(GATE.STATEMENT_CLASSES, key=len), "9" * 20, "9" * 20]
+        self.assertLessEqual(len("\t".join(longest) + "\n") * size, GATE.METRIC_OUTPUT_BYTES)
+
     def test_classifier_names_only_authorization_tables_before_ledger_and_native_reads(self):
         sql = GATE.STATEMENT_DIGEST_SQL
         order = [sql.index("'" + name + "'") for name in (

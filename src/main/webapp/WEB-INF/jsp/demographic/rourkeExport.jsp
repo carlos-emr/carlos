@@ -75,6 +75,9 @@
 </head>
 <body>
 <div class="container-fluid card card-body bg-body-tertiary">
+    <c:if test="${not empty visitsMissing}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="rourkeExport.visitsMissing"><fmt:param value="${visitsMissing}"/></fmt:message></div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/demographic/eRourkeExport" method="post">
 
         <h3><fmt:message key="rourkeExport.vendorInformation"/></h3>

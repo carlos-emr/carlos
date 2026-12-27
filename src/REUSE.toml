@@ -44,6 +44,15 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The native forms engine, translations and synthetic authoring fixtures.
+[[annotations]]
+path = [
+  "main/resources/native-forms/**",
+  "test/resources/native-forms/**",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Images made for CARLOS in 2026, which cannot carry a notice of their own.
 # Oscar.ico and oscar_logo_small.png keep their old names but hold the CARLOS logo.
 # This file stays outside src/main/webapp, which is served and packaged as it is.

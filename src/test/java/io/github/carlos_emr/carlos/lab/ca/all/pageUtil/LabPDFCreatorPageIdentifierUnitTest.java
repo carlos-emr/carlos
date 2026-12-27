@@ -13,6 +13,7 @@ import org.apache.pdfbox.text.PDFTextStripperByArea;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -33,9 +34,26 @@ class LabPDFCreatorPageIdentifierUnitTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"  ", "\u00a0", " UNKNOWN ", "n/a"})
+    @ValueSource(strings = {"  ", "\u00a0", " UNKNOWN ", "n/a", "\"\""})
     void shouldUseDob_whenExcellerisHinIsUnavailable(String hin) throws Exception {
         assertHeaders(new ExcellerisOntarioHandler(), "Alex Test", hin, "1980-01-02", "Alex Test 1980-01-02");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "UNKNOWN, 1980-01-02",
+            "n/a, 1980-01-02",
+            "NULL, 1980-01-02",
+            "NA, 1980-01-02",
+            "\"\", 1980-01-02",
+            "1234567890, 1234567890AB",
+            "******1234, ******1234AB"
+    })
+    void shouldCheckHinBeforeVersionCode_whenPrintingExcelleris(String hin, String expected) throws Exception {
+        var handler = new ExcellerisOntarioHandler();
+        handler.init(labMessage("2.3.1", hin + "^^^^JHN^^^^ON&Ontario&HL70347^^AB"));
+        assertThat(handler.getHealthNum()).isEqualTo(hin + "AB");
+        assertHeaders(handler, "Alex Test " + expected);
     }
 
     @Test
@@ -47,9 +65,19 @@ class LabPDFCreatorPageIdentifierUnitTest {
     private static void assertHeaders(MessageHandler source, String name, String hin, String dob,
                                       String expected) throws Exception {
         String version = source instanceof CMLHandler ? "2.3" : "2.3.1";
+        source.init(labMessage(version, ""));
+        MessageHandler handler = spy(source);
+        doReturn(name).when(handler).getPatientName();
+        doReturn(hin).when(handler).getHealthNum();
+        doReturn(dob).when(handler).getDOB();
+        doReturn("").when(handler).getAge();
+        assertHeaders(handler, expected);
+    }
+
+    private static String labMessage(String version, String patientIdentifier) {
         StringBuilder message = new StringBuilder(String.join("\r",
                 "MSH|^~\\&|LAB|TEST|CARLOS|TEST|20261005120000||ORU^R01|TEST7380|P|" + version,
-                "PID|1||||Test^Alex||19800102|F",
+                "PID|1||" + patientIdentifier + "||Test^Alex||19800102|F",
                 "ORC|RE||ACC7380|||||||||99999^FAKE^DOC",
                 "OBR|1||ACC7380|CHEM^Chemistry||20261005100000|20261005100000|||||||20261005100000"
                         + "||99999^FAKE^DOC||||||20261005115500||CHEM4|F"));
@@ -57,13 +85,10 @@ class LabPDFCreatorPageIdentifierUnitTest {
             message.append("\rOBX|").append(row).append("|NM|TEST-").append(row)
                     .append("^Test result ").append(row).append("|^^Chemistry|4.1|mmol/L|3-5|N|||F|||20261005115500");
         }
-        source.init(message.toString());
-        MessageHandler handler = spy(source);
-        doReturn(name).when(handler).getPatientName();
-        doReturn(hin).when(handler).getHealthNum();
-        doReturn(dob).when(handler).getDOB();
-        doReturn("").when(handler).getAge();
+        return message.toString();
+    }
 
+    private static void assertHeaders(MessageHandler handler, String expected) throws Exception {
         var output = new ByteArrayOutputStream();
         var creator = new LabPDFCreator();
         creator.setOs(output);

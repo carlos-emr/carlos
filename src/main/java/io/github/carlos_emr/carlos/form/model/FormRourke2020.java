@@ -1850,9 +1850,8 @@ public class FormRourke2020 extends AbstractModel<Integer> implements Serializab
         setFormProperty(props, "p5_1CommentsOther", getP5_1CommentsOther());
         setFormProperty(props, "p5_1NaciOther", getP5_1NaciOther());
 
-        for (FormBooleanValue booleanValue : getBooleanValueMap().values()) {
-            setFormProperty(props, booleanValue.getId().getFieldName(), booleanValue.getValue() ? "checked='checked'" : "");
-        }
+        projectBooleanValues(props, FormRourke2020Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
 
         return props;
 
@@ -1901,6 +1900,11 @@ public class FormRourke2020 extends AbstractModel<Integer> implements Serializab
 
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
+    }
+
+    @Override
+    public Integer choiceOwner() {
+        return demographicNo;
     }
 
     public Integer getDemographicNo() {

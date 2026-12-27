@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedRowPersister.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.55907780979827,
+    "instructions": 96.14745931584191,
+    "branches": 89.02743142144638,
+    "missedLines": [
+      213,
+      376,
+      377,
+      578,
+      579
+    ],
+    "missedBranchLines": [
+      179,
+      194,
+      201,
+      209,
+      212,
+      229,
+      243,
+      276,
+      282,
+      285,
+      288,
+      301,
+      309,
+      315,
+      326,
+      338,
+      341,
+      342,
+      343,
+      395,
+      405,
+      502,
+      510,
+      534,
+      539,
+      543,
+      554,
+      573,
+      586,
+      594,
+      595
+    ],
+    "executableLines": 346,
+    "sourceBlob": "c031713b2c3038f1582b2b859007b3382f3354f1"
+  },
+  "evidenceSha256": "19b04bf02117e4354c7594885bbe87ffc6c0bf57bcf53754826e11c7b04220f0"
+}

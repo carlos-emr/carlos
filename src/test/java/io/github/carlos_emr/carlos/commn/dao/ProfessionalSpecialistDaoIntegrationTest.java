@@ -65,6 +65,74 @@ public class ProfessionalSpecialistDaoIntegrationTest extends CarlosTestBase {
         return ps;
     }
 
+    @Test
+    @DisplayName("Active referral lookup matches exact spellings and reports ambiguity without a third result")
+    void activeReferralCandidatesIgnoreDeletedAndDoNotInterpretWildcards() throws Exception {
+        var first = createSpecialist("Ada", "Example");
+        first.setReferralNo("5801");
+        var second = createSpecialist("Ben", "Example");
+        second.setReferralNo("005801");
+        var removed = createSpecialist("Cara", "Removed");
+        removed.setReferralNo("5801");
+        removed.setDeleted(true);
+        dao.flush();
+
+        assertThat(dao.findActiveReferralCandidates(List.of())).isEmpty();
+        assertThat(dao.findActiveReferralCandidates(List.of("58%"))).isEmpty();
+        assertThat(dao.findActiveReferralCandidates(List.of("5801"))).containsExactly(first);
+        var aliases = List.of("5801", "005801");
+        assertThat(dao.findActiveReferralCandidates(aliases)).containsExactlyInAnyOrder(first, second);
+
+        var third = createSpecialist("Dana", "Example");
+        third.setReferralNo("005801");
+        dao.flush();
+        assertThat(dao.findActiveReferralCandidates(aliases))
+                .hasSize(2).doesNotHaveDuplicates().isSubsetOf(first, second, third);
+    }
+
+    private ProfessionalSpecialist entry(String last, String first, String specialty, String number, boolean isHidden) throws Exception {
+        var entry = createSpecialist(first, last);
+        entry.setSpecialtyType(specialty);
+        entry.setReferralNo(number);
+        entry.setHideFromView(isHidden);
+        return entry;
+    }
+
+    @Test
+    void shouldFindEveryEntry_byReferralNumber() throws Exception {
+        var town = entry("FAKE-Li", "Lea", "Cardiology", "005801", false);
+        var hidden = entry("FAKE-Li", "Ada", "Cardiology", "5801", true);
+        var other = entry("FAKE-Ang", "Zoe", "Cardiology", "5801", false);
+        entry("FAKE-Li", "Gone", "Cardiology", "5801", false).setDeleted(true);
+        entry("FAKE-Li", "Else", "Cardiology", "58010", false);
+        dao.flush();
+
+        assertThat(dao.findByReferralNumbers(List.of("5801", "005801"), 10)).containsExactly(other, hidden, town);
+        assertThat(dao.findByReferralNumbers(List.of("5801", "005801"), 2)).containsExactly(other, hidden);
+        assertThat(dao.findByReferralNumbers(List.of("58%"), 10)).isEmpty();
+        assertThat(dao.findByReferralNumbers(List.of(), 10)).isEmpty();
+    }
+
+    @Test
+    void shouldSearchVisibleEntries_byNameOrAnyWord() throws Exception {
+        var heart = entry("FAKE-Li", "Wei", "Cardiology", "7001", false);
+        var skin = entry("FAKE-Li", "Ada", "Dermatology", "7002", false);
+        var alone = entry("FAKE-100%", "Una", null, null, false);
+        entry("FAKE-Li", "Hal", "Cardiology", "7003", true);
+        entry("FAKE-Li", "Gus", "Cardiology", "7004", false).setDeleted(true);
+        dao.flush();
+
+        assertThat(dao.searchDirectory("", "", "", List.of("FAKE-", "Cardio"), 10)).containsExactly(heart);
+        assertThat(dao.searchDirectory("", "", "", List.of("7002"), 10)).containsExactly(skin);
+        assertThat(dao.searchDirectory("", "", "", List.of("FAKE-L"), 10)).containsExactly(skin, heart);
+        assertThat(dao.searchDirectory("", "", "", List.of("FAKE-"), 2)).containsExactly(alone, skin);
+        assertThat(dao.searchDirectory("KE-Li", "We", "", List.of(), 10)).containsExactly(heart);
+        assertThat(dao.searchDirectory("FAKE-Li", "", "Derma", List.of(), 10)).containsExactly(skin);
+        assertThat(dao.searchDirectory("FAKE-", "", "", List.of("0%"), 10)).as("no wildcard").containsExactly(alone);
+        assertThat(dao.searchDirectory("", "", "", List.of("FAKE_L"), 10)).as("no wildcard").isEmpty();
+        assertThat(dao.searchDirectory("", "", "", List.of(), 500)).contains(alone, skin, heart).allMatch(one -> !one.getHideFromView());
+    }
+
     @Nested
     @DisplayName("Read operations")
     class ReadOperations {

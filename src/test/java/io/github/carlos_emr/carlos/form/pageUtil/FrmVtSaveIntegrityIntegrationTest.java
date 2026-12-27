@@ -41,12 +41,15 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.h2.api.Trigger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +67,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,7 +105,6 @@ import static org.mockito.Mockito.when;
 @Tag("controller")
 @DisplayName("Vascular Tracker save: validation and atomic persistence")
 class FrmVtSaveIntegrityIntegrationTest {
-
     private Connection keeper;
     private JdbcTemplate jdbc;
     private MockedStatic<SpringUtils> spring;
@@ -109,6 +112,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MeasurementDao measurements;
+    private PlatformTransactionManager transactions;
     /** Fails the measurement write with this 1-based number; 0 never fails. */
     private final AtomicInteger failMeasurementWrite = new AtomicInteger();
     private final AtomicInteger measurementWrites = new AtomicInteger();
@@ -123,7 +127,13 @@ class FrmVtSaveIntegrityIntegrationTest {
                 + "provider_no VARCHAR(10), visitCod VARCHAR(10), "
                 + "BPValue VARCHAR(10), BPDate VARCHAR(10), BPComments VARCHAR(255), "
                 + "WTValue VARCHAR(10), WTDate VARCHAR(10), WTComments VARCHAR(255), "
-                + "HTValue VARCHAR(10), HTDate VARCHAR(10), HTComments VARCHAR(255))");
+                + "HTValue VARCHAR(10), HTDate VARCHAR(10), HTComments VARCHAR(255), "
+                + "FTNeValue VARCHAR(10), FTNeDate VARCHAR(10), FTNeComments VARCHAR(255), FTExComments VARCHAR(255), "
+                + "iHypValue VARCHAR(10), iHypDate VARCHAR(10), iDiaDate VARCHAR(10), iDiaComments VARCHAR(255), "
+                + "iHypComments VARCHAR(255), iExComments VARCHAR(255))");
+        jdbc.execute("CREATE SEQUENCE vtIds START WITH 101");
+        jdbc.execute("CREATE TRIGGER vtIdentity BEFORE INSERT ON formVTForm FOR EACH ROW CALL '"
+                + GeneratedFormId.class.getName() + "'");
         jdbc.execute("CREATE TABLE measurements (id INT AUTO_INCREMENT PRIMARY KEY, demographicNo INT, "
                 + "type VARCHAR(10), dataField VARCHAR(30))");
 
@@ -161,12 +171,15 @@ class FrmVtSaveIntegrityIntegrationTest {
 
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+        var originals = mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         spring.when(() -> SpringUtils.getBean(EncounterFormDao.class)).thenReturn(forms);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
+        transactions = spy(new DataSourceTransactionManager(source));
         spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class))
-                .thenReturn(new DataSourceTransactionManager(source));
+                .thenReturn(transactions);
         var config = mock(CarlosProperties.class);
         when(config.getProperty("db_type", "")).thenReturn("mysql");
         when(config.getProperty("save_as_xml", "false")).thenReturn("false");
@@ -197,6 +210,23 @@ class FrmVtSaveIntegrityIntegrationTest {
         request.setParameter("value(visitCod)", "2026-10-15");
         for (String name : List.of("diagnosisVT", "subjective", "objective", "assessment", "plan")) {
             request.setParameter("value(" + name + ")", "");
+        }
+    }
+
+    /**
+     * FrmRecordHelp inserts zero in the ID column. MySQL and MariaDB normally allocate the next
+     * auto-increment key here. H2 keeps zero even in MySQL mode. Generate a key on the same
+     * connection so that the real LAST_INSERT_ID() and the stored row must agree.
+     */
+    public static final class GeneratedFormId implements Trigger {
+        @Override
+        public void fire(Connection connection, Object[] previous, Object[] inserted) throws SQLException {
+            if (!Integer.valueOf(0).equals(inserted[0])) return;
+            try (var statement = connection.createStatement();
+                 var rows = statement.executeQuery("SELECT NEXT VALUE FOR vtIds")) {
+                if (!rows.next()) throw new SQLException("Missing form ID");
+                inserted[0] = rows.getInt(1);
+            }
         }
     }
 
@@ -307,6 +337,17 @@ class FrmVtSaveIntegrityIntegrationTest {
                 .containsEntry("visitCod", request.getParameter("value(visitCod)"));
         // The VT history carriers have no editor; a refused form shows the stored record's, not a forged one.
         assertThat(shown).doesNotContainKeys("iExValue", "WHRValue");
+    }
+
+    /** H2 reads committed data by default, so only the request for this level can be observed here. */
+    @Test
+    @DisplayName("should read what another save has committed when it checks for a newer revision and for repeated measurements")
+    void shouldReadCommittedData_whileTheFormAndItsMeasurementsAreSaved() throws Exception {
+        submit("exit");
+
+        var definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactions).getTransaction(definition.capture());
+        assertThat(definition.getValue().getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     @Test

@@ -51,6 +51,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import org.apache.logging.log4j.Logger;
 import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -70,6 +71,7 @@ import io.github.carlos_emr.carlos.util.ConcatPDF;
 import java.awt.Color;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
+import org.openpdf.text.Element;
 import org.openpdf.text.Font;
 import org.openpdf.text.PageSize;
 import org.openpdf.text.Rectangle;
@@ -115,6 +117,12 @@ import org.openpdf.text.pdf.PdfWriter;
  * @since 2001 (McMaster University)
  */
 public class FrmPDFServlet extends HttpServlet {
+
+    /**
+     * Request attribute of a growth chart that has no points for records which the user may not see. Only an attribute counts: the
+     * browser cannot send one.
+     */
+    public static final String WITHHELD = "__measurementsWithheld";
 
     Logger log = MiscUtils.getLogger();
 
@@ -339,6 +347,7 @@ public class FrmPDFServlet extends HttpServlet {
      * For multi-line text (textarea)
      * ie.  aci : left, 20, 308, 0, BaseFont.HELVETICA, 8, _, 238, 222, 10
      * requestParamName : alignment, bottomLeftXcoord, bottomLeftYcoord, 0, font, fontSize, _, topRightXcoord, topRightYcoord, spacingBtwnLines
+     * An eleventh column is the Ycoord of an answer that has one line only, where that is not the first line of the box.
      * <p>
      * NOTE: When working on these forms in linux, it helps to load the PDF file into gimp, switch to pt. coordinate system and use the mouse to find the coordinates.
      * Prepare to be bored!
@@ -922,6 +931,13 @@ public class FrmPDFServlet extends HttpServlet {
 	                            }
 	                        } // end of first pic */
                     } // end of for loop
+                    // A curve with missing points must never look complete. The heading of the charts leaves the upper edge free.
+                    if (req.getAttribute(WITHHELD) != null) {
+                        String words = LocaleUtils.getMessage(req, "form.engine.operation.measurementsWithheld");
+                        ColumnText edge = new ColumnText(cb);
+                        edge.setSimpleColumn(PdfFonts.phrase(9, words, PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8)), 72, height - 32, pSize.getWidth() - 36, height - 9, 9, Element.ALIGN_LEFT);
+                        edge.go();
+                    }
                 } //end if there are properties to process
 
             }

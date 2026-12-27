@@ -41,8 +41,11 @@ path = [
   ".github/workflows/pr-type-labels.yml",
   ".github/workflows/publish-release.yml",
   ".github/workflows/script-regressions.yml",
+  ".github/workflows/secret-scan.yml",
   ".github/workflows/semgrep.yml",
   ".github/workflows/spotbugs.yml",
+  ".gitleaks.toml",
+  ".gitleaksignore",
   ".mvn/checksums/checksums.sha512",
   "codeql/customizations/codeql-pack.lock.yml",
 ]

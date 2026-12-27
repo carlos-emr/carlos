@@ -815,16 +815,34 @@ The nightly timer produces three encrypted restic snapshots:
           account's replication right (never read from the datadir, which is
           0700 mysql:mysql). MariaDB's mariadb-binlog has no --raw, so these
           are decoded SQL and replay with "mariadb < file".
-  files   patient documents and the configuration
+  files   patient documents, the installed form packages and the configuration
 
 Together those support point-in-time recovery, not just "last night".
+
+The nightly run and the weekly drill both compare the files snapshot with the
+database: it must have the files of the documents and the form releases that
+saved records need. An unmounted disk, a directory named in a setting that is
+not there, or a link that leads out of the document store therefore fails the
+unit and sends the alert; it is never a successful backup. A few documents
+whose file is neither in the snapshot nor on this host any more are a warning
+in the journal, with their number. If that is so for most of them, the unit
+fails. A system with the demonstration data and no document of its own fails
+in this way ("0 of 1 documents"), because that data names a document and does
+not bring its file: that is expected there.
+
+  - The documents can be on another disk. Mount it at
+    /var/lib/carlos-emr/CarlosDocument, or let that path be a link to it: the
+    snapshot then has the link and the directory that it leads to.
+  - A link INSIDE the document store is not followed. Mount the other place
+    there (a bind mount, for example) instead.
 
   sudo carlos-ctl backup status       when the last backup and drill succeeded
   sudo carlos-ctl backup full         take one now (drives the same systemd
                                       unit as the nightly timer, so manual and
                                       scheduled runs are the same code path)
   sudo carlos-ctl backup verify        restore the newest dump into a scratch
-                                      database and check it loaded
+                                      database, check it loaded, and compare
+                                      the files snapshot with it
   sudo carlos-ctl backup snapshots     list the repository
 
 The weekly restore drill is the part that matters. A backup nobody has restored
@@ -876,6 +894,19 @@ sequence has been exercised end to end (DROP DATABASE and back):
   sudo rsync -a /var/backups/carlos-emr/dr-files/var/lib/carlos-emr/CarlosDocument/ \
       /var/lib/carlos-emr/CarlosDocument/
   sudo chown -R carlos:carlos /var/lib/carlos-emr/CarlosDocument
+  #    (If .../dr-files/var/lib/carlos-emr/CarlosDocument is a link, the
+  #    documents were on another disk. They are then in dr-files under the
+  #    path that the link names: take them from there.)
+  #    The form packages, if there are any (owned by root, so that the
+  #    application cannot change them). A saved form opens only with the
+  #    release that wrote it:
+  sudo rsync -a /var/backups/carlos-emr/dr-files/var/lib/carlos-emr/native-forms/ \
+      /var/lib/carlos-emr/native-forms/
+  sudo chown -R root:carlos /var/lib/carlos-emr/native-forms
+  #    The same for the directories that structured_forms_root and
+  #    structured_forms_catalog in carlos.properties name, if this site used
+  #    the forms that CARLOS had before the packages, and for
+  #    <structured_forms_root>.archive.
   #    Restore the AES key line into the freshly-generated carlos.properties
   #    (copy encryption.util.secret.key from the restored copy, or restore the
   #    whole file if this host has no newer local settings):
@@ -947,6 +978,9 @@ sequence has been exercised end to end (DROP DATABASE and back):
   #    run any manual DDL as `mariadb carlos` (not cross-schema) or it will be
   #    absent from the replay.
   sudo carlos-ctl db-validate
+  #    Every form release that a restored record names must be installed
+  #    (records of the forms before the packages are only a note):
+  sudo carlos-ctl forms status
   # If drugref2 is also gone (a decommissioned host, a fresh rebuild): it has
   # no backup leg BY DESIGN — the dataset rebuilds from the packaged seed:
   #   sudo mariadb -e 'DROP DATABASE IF EXISTS drugref2'   # only if half-present

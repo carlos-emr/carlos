@@ -11,7 +11,12 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Properties;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -33,21 +38,26 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class RehabStudyFormService {
     private static final String NOT_ENROLLED = "N/A";
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuu/MM/dd", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final RehabStudyFormDao forms;
     private final DemographicManager demographics;
     private final SecurityInfoManager security;
+    private final OriginalFormTable originals;
 
     /**
      * @param forms the patient-bound questionnaire DAO
      * @param demographics reads the master record a new form copies from
      * @param security checks form and patient-record access
+     * @param originals tells whether an original page may still save a questionnaire
      */
     public RehabStudyFormService(RehabStudyFormDao forms, DemographicManager demographics,
-            SecurityInfoManager security) {
+            SecurityInfoManager security, OriginalFormTable originals) {
         this.forms = forms;
         this.demographics = demographics;
         this.security = security;
+        this.originals = originals;
     }
 
     /**
@@ -66,6 +76,10 @@ public class RehabStudyFormService {
      */
     @Transactional
     public Properties load(LoggedInInfo actor, RehabStudyFormType<?> type, int patient, int id) {
+        return loadValues(actor, type, patient, id);
+    }
+
+    private Properties loadValues(LoggedInInfo actor, RehabStudyFormType<?> type, int patient, int id) {
         require(actor, patient, "r");
         if (id > 0) {
             return savedValues(type, patient, id);
@@ -77,10 +91,16 @@ public class RehabStudyFormService {
             values.setProperty("formCreated",
                     UtilDateUtilities.DateToString(new Date(), RehabStudyFormValues.DATE_FORMAT));
             if (type.prefill().contains(Prefill.BIRTH_DATE)) {
-                Date birth = UtilDateUtilities.calcDate(StringUtils.trimToEmpty(demographic.getYearOfBirth()),
-                        StringUtils.trimToEmpty(demographic.getMonthOfBirth()),
-                        StringUtils.trimToEmpty(demographic.getDateOfBirth()));
-                values.setProperty("dob", UtilDateUtilities.DateToString(birth, RehabStudyFormValues.DATE_FORMAT));
+                String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
+                String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
+                String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
+                // A malformed date must never roll into another day. Nullable DOB copies stay blank.
+                try {
+                    values.setProperty("dob", birthDate(year, month, day));
+                } catch (IllegalArgumentException _) {
+                    values.setProperty("dob", "");
+                    MiscUtils.getLogger().warn("Invalid chart birth date omitted from rehabilitation form prefill");
+                }
             }
             if (type.prefill().contains(Prefill.SEX)) {
                 values.setProperty("sex", StringUtils.trimToEmpty(demographic.getSex()));
@@ -91,6 +111,17 @@ public class RehabStudyFormService {
         }
         values.setProperty("studyID", forms.findStudyId(patient).orElse(NOT_ENROLLED));
         return values;
+    }
+
+    private static String birthDate(String year, String month, String day) {
+        if (year.isEmpty() || month.isEmpty() || day.isEmpty()) return "";
+        try {
+            int y = Integer.parseInt(year);
+            if (y < 1 || y > 9999) throw new IllegalArgumentException("Invalid demographic birth year");
+            return LocalDate.of(y, Integer.parseInt(month), Integer.parseInt(day)).format(DAY);
+        } catch (DateTimeException | NumberFormatException _) {
+            throw new IllegalArgumentException("Invalid demographic birth date");
+        }
     }
 
     /**
@@ -141,6 +172,12 @@ public class RehabStudyFormService {
         Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
                 forms.lockAndFindEditsSince(type.entity(), patient, now));
         E form = RehabStudyFormValues.fromProperties(type, values, edited);
+        return persist(actor, type, patient, form, edited);
+    }
+
+    private int persist(LoggedInInfo actor, RehabStudyFormType<?> type, int patient,
+            RehabStudyAssessment form, Date edited) {
+        originals.requireWritable(type.table());
         form.setDemographicNo(patient);
         form.setProviderNo(Integer.valueOf(actor.getLoggedInProviderNo()));
         forms.persist(form);

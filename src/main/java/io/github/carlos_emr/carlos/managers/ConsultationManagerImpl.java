@@ -855,6 +855,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<EctFormData.PatientForm> filterAttachedForms(LoggedInInfo loggedInInfo, int demographicNo,
             List<ConsultDocs> attachedForms) {
         List<EctFormData.PatientForm> filteredForms = new ArrayList<>(attachedForms.size());
+        // Forms that cannot be read stop only a consultation that has some attached.
+        if (attachedForms.isEmpty()) return filteredForms;
         /*
          * Sure wish we didn't have to do this.  It's the only option without having to refactor a
          * whole string of dated code.
