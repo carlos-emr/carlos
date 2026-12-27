@@ -37,6 +37,7 @@ import org.apache.wss4j.dom.message.WSSecTimestamp;
 import org.apache.wss4j.dom.message.WSSecUsernameToken;
 import org.w3c.dom.Element;
 
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 import javax.security.auth.callback.UnsupportedCallbackException;
 import javax.xml.XMLConstants;
@@ -86,6 +87,11 @@ final class MetroEbsClientBuilder {
     <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type, boolean mtom) {
         URI endpoint = URI.create(security.config().getServiceUrl());
         var transport = new MetroHttpsTransport(endpoint, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES) {
+            @Override protected HttpsURLConnection connect(URL url) throws IOException {
+                // HCV and MCEDT use the JVM proxy selector, including clinic HTTPS proxies.
+                return (HttpsURLConnection) url.openConnection();
+            }
+
             @Override protected Codec codec(Codec original) {
                 return new VerifiedCodec(original, security);
             }
@@ -256,7 +262,9 @@ final class MetroEbsClientBuilder {
                 var file = new Attachment();
                 file.setId(contentId(part.getContentId().replace("<", "").replace(">", "")));
                 file.setMimeType(part.getContentType());
-                file.addHeaders(Map.of("Content-ID", part.getContentId()));
+                // SwA complete signatures cover the MIME headers as well as the bytes.
+                part.getAllMimeHeaders().forEachRemaining(header ->
+                        file.addHeader(header.getName(), header.getValue()));
                 file.setSourceStream(streams.register(part.getRawContent()));
                 if (parts.size() >= MAX_ATTACHMENTS || parts.putIfAbsent(file.getId(), file) != null) {
                     throw new WebServiceException("Unexpected EBS attachment");

@@ -117,7 +117,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
     }
 
-    enum Mode { NORMAL, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
+    enum Mode { NORMAL, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, DUPLICATE_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT }
 
@@ -332,7 +332,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 xop.setAttribute("href", "cid:" + attachmentId); content.appendChild(xop);
                 Attachment attachment = new Attachment(); attachment.setId(attachmentId);
                 attachment.setMimeType("application/octet-stream");
-                attachment.addHeaders(Map.of("Content-ID", "<" + attachmentId + ">"));
+                attachment.addHeaders(Map.of("Content-ID", "<" + attachmentId + ">",
+                        "Content-Type", attachment.getMimeType()));
                 attachment.setSourceStream(new ByteArrayInputStream(payloads.get(i)));
                 attachments.put(attachmentId, attachment);
             }
@@ -349,7 +350,8 @@ final class EbsHttpsTestFixture implements AutoCloseable {
             signature.getParts().add(new WSEncryptionPart("Body", SOAP, "Element"));
             signature.getParts().add(new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, "Element"));
             if (!attachments.isEmpty()) {
-                signature.getParts().add(new WSEncryptionPart("cid:Attachments", "Content"));
+                signature.getParts().add(new WSEncryptionPart("cid:Attachments",
+                        responseMode == Mode.COMPLETE_SIGNATURE ? "Element" : "Content"));
                 signature.setAttachmentCallbackHandler(callback);
             }
             signature.build(responseMode == Mode.UNTRUSTED_SIGNER ? keys.rogueCrypto() : keys.serverCrypto());

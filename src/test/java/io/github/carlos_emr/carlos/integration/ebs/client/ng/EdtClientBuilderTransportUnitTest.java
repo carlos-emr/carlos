@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.net.Proxy;
+import java.net.ProxySelector;
+import java.net.URI;
 import java.net.SocketTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,6 +64,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Real builder, TLS, WS-Security and MTOM exchanges with an independent synthetic peer. */
 @Tag("unit")
 @Tag("mcedt")
+@org.junit.jupiter.api.parallel.Isolated("Temporarily installs a JVM proxy selector")
 @Timeout(30)
 class EdtClientBuilderTransportUnitTest {
     private static final List<BigInteger> RESOURCE_IDS = List.of(BigInteger.ONE);
@@ -104,6 +108,23 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
+    void shouldConsultClinicProxySelector_forOntarioEndpoint() throws Exception {
+        var client = client(EDTDelegate.class);
+        var endpoint = URI.create(peer.address() + "/ebs");
+        var previous = ProxySelector.getDefault();
+        var selector = org.mockito.Mockito.mock(ProxySelector.class);
+        org.mockito.Mockito.when(selector.select(endpoint)).thenReturn(List.of(Proxy.NO_PROXY));
+        try {
+            ProxySelector.setDefault(selector);
+            client.download(RESOURCE_IDS);
+        } finally {
+            ProxySelector.setDefault(previous);
+        }
+        org.mockito.Mockito.verify(selector, org.mockito.Mockito.atLeastOnce()).select(endpoint);
+        peer.assertHealthy();
+    }
+
+    @Test
     void shouldExchangeMtom_withSignedUploadAndEncryptedDownload() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         UploadData upload = new UploadData();
@@ -128,10 +149,11 @@ class EdtClientBuilderTransportUnitTest {
         assertThat(temporaryDirectory).as("response attachment caches are released").isEmptyDirectory();
     }
 
-    @Test
-    void shouldDownloadEncryptedAttachment_withUnquotedMimeStart() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {"UNQUOTED_START", "COMPLETE_SIGNATURE"})
+    void shouldDownloadEncryptedAttachment_withMimeVariants(EbsHttpsTestFixture.Mode mode) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
-        peer.mode = EbsHttpsTestFixture.Mode.UNQUOTED_START;
+        peer.mode = mode;
 
         var result = client.download(RESOURCE_IDS);
 

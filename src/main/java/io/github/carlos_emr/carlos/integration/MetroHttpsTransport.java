@@ -56,6 +56,11 @@ public class MetroHttpsTransport extends Container {
         return overLimit;
     }
 
+    /** Direct by default for OLIS, whose socket factory pins the resolved endpoint. */
+    protected HttpsURLConnection connect(URL url) throws IOException {
+        return (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
+    }
+
     protected Codec codec(Codec original) {
         return original;
     }
@@ -82,7 +87,7 @@ public class MetroHttpsTransport extends Container {
 
                     @Override protected HttpsURLConnection openConnection(Packet request) {
                         try {
-                            connection = (HttpsURLConnection) endpoint.toURL().openConnection(Proxy.NO_PROXY);
+                            connection = MetroHttpsTransport.this.connect(endpoint.toURL());
                             connection.setInstanceFollowRedirects(false);
                             return connection;
                         } catch (IOException e) {

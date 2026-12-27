@@ -44,6 +44,9 @@ class OntarioEbsContractUnitTest {
             var secondary = configure(ports, tls, builder.build(HCValidation.class, HCValidationService.HCValidationPort1));
             builder.getConfig().setMtomEnabled(true);
             var edt = configure(ports, tls, builder.build(EDTDelegate.class));
+            // Reusing the builder for another identity must not change existing ports.
+            String originalService = builder.getConfig().getServiceId();
+            builder.getConfig().setServiceId("TEST0002");
             var context = ((BindingProvider) edt).getRequestContext();
             var cache = Files.createDirectory(dir.resolve("attachments"));
             context.put("attachment-directory", cache.toString());
@@ -51,6 +54,7 @@ class OntarioEbsContractUnitTest {
             try {
                 EbsOperationChecks.validation(hcv, peer);
                 EbsOperationChecks.validation(secondary, peer);
+                builder.getConfig().setServiceId(originalService);
                 var upload = new UploadData();
                 upload.setContent(PAYLOAD);
                 upload.setDescription("synthetic");

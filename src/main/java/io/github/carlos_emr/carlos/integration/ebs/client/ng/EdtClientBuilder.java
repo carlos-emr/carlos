@@ -83,9 +83,10 @@ public class EdtClientBuilder {
         try {
             SSLContext tls = SSLContext.getInstance("TLS");
             tls.init(null, null, null);
-            var builder = new MetroEbsClientBuilder(config, crypto(), tls.getSocketFactory());
+            var settings = new EdtClientBuilderConfig(config);
+            var builder = new MetroEbsClientBuilder(settings, crypto(), tls.getSocketFactory());
             return builder.build(wsdl, edt ? EDTService.SERVICE : HCValidationService.SERVICE,
-                    port, contract, config.isMtomEnabled());
+                    port, contract, settings.isMtomEnabled());
         } catch (java.security.GeneralSecurityException failure) {
             throw new WebServiceException("Unable to initialize EBS TLS", failure);
         }

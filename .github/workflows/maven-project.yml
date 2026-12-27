@@ -183,7 +183,7 @@ jobs:
             src/main/resources/{spring_ws.xml,applicationContext.xml,applicationContextREST.xml,applicationContextOlis.xml,wsdl} \
             src/test/resources/wsdl src/main/webapp/WEB-INF/web.xml src/main/java/ca/ontario/health \
             src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java \
-            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/ebs,integration/mcedt,integration/mchcv,integration/olis/soap}; then
+            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/MetroHttpsTransport.java,integration/ebs,integration/mcedt,integration/mchcv,integration/olis/soap}; then
             echo "SOAP runtime and contract inputs unchanged"
             exit 0
           fi
