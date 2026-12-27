@@ -171,6 +171,19 @@ class OlisLaboratoryCopyUploadIntegrationTest extends LabUploadPageTestBase {
     }
 
     @Test
+    void shouldKeepTheDirectReport_whenOnlyTheUnitPrefixDiffersInCase() throws Exception {
+        remove(olisCopy);
+        String result = "OBX|1|NM|2118-8^FAKE hCG|1|5.4|mIU/mL||N|||F";
+        olisCopy = fromOlis(result);
+        String lab = REPORT.substring(0, REPORT.indexOf("OBX|")) + result.replace("mIU/mL", "MIU/mL");
+
+        assertThat(upload("CML", lab)).isEqualTo("COMPLETED");
+        assertThat(skipped()).isEmpty();
+        assertThat(storedMessages()).hasSize(1);
+        assertThat(inbox()).containsExactly("999998:A");
+    }
+
+    @Test
     void shouldKeepReportWhenValuesSwitchAnalytes() throws Exception {
         remove(olisCopy);
         String panel = "OBX|1|NM|7011^ALT|1|31|U/L||N|||F\r"

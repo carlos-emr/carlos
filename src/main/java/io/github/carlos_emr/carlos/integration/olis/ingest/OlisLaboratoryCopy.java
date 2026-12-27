@@ -185,7 +185,8 @@ public final class OlisLaboratoryCopy {
                 }
                 correctedResult |= isCorrection;
                 hasResult = true;
-                Result result = new Result(value(report.getOBXResult(i, j)), plain(report.getOBXUnits(i, j)),
+                // Unit prefixes are case-sensitive. For example, mIU/mL and MIU/mL differ in scale.
+                Result result = new Result(value(report.getOBXResult(i, j)), withoutSpacing(report.getOBXUnits(i, j)),
                         plain(report.getOBXReferenceRange(i, j)), flag(report, i, j), isCorrection, orderNotes, resultNotes);
                 results.computeIfAbsent(name, key -> new ArrayList<>())
                         .add(new Reading(observed.toInstant(), time.length() == 10, result));
@@ -239,7 +240,11 @@ public final class OlisLaboratoryCopy {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of result text; not a security decision")
     private static String plain(String text) {
-        return StringUtils.defaultString(text).replaceAll("(?i)<br\\s*/?>|\\s+", "").toLowerCase(Locale.ROOT);
+        return withoutSpacing(text).toLowerCase(Locale.ROOT);
+    }
+
+    private static String withoutSpacing(String text) {
+        return StringUtils.defaultString(text).replaceAll("(?i)<br\\s*/?>|\\s+", "");
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of report numbers; not a security decision.

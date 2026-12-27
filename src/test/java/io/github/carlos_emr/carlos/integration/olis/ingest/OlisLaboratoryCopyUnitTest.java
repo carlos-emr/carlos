@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -35,6 +36,19 @@ class OlisLaboratoryCopyUnitTest {
         var olis = glucose("2025-03-04T10:00:00", "9.0", "2025-03-04 08:00", "5.0");
 
         assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"mIU/mL, MIU/mL, false", "mg/L, Mg/L, false", "mmol/mL, mmol/ML, false",
+            "mIU/mL, mIU/mL, true", "mIU/mL, ' mIU / mL ', true", "mmol/L, mmol/<br>L, true"})
+    void shouldPreserveUnitCaseInBothDirections_whenComparingReadings(String directUnit, String olisUnit, boolean same) {
+        var lab = glucose(FIRST, "5", SECOND, "9");
+        var olis = glucose(FIRST, "5.0", SECOND, "9.0");
+        when(lab.getOBXUnits(0, 1)).thenReturn(directUnit);
+        when(olis.getOBXUnits(0, 1)).thenReturn(olisUnit);
+
+        assertThat(OlisLaboratoryCopy.saysNothingNew(olis, lab)).isEqualTo(same);
+        assertThat(OlisLaboratoryCopy.saysNothingNew(lab, olis)).isEqualTo(same);
     }
 
     @Test
