@@ -1463,9 +1463,11 @@ four slots per active CDS CLI process, and separate capacity for dedicated
 lock sessions, reporting connections, other clients and database administration.
 Compare that total with MariaDB's `max_connections` before rollout. Read
 `getNumActive()`, `getNumIdle()` and `getNumWaiters()` on the Spring
-`dataSource` bean for current demand. `getCheckoutTimeoutCount()` and
-`getDiscardFailureCount()` count events since bean creation. The latter
-includes failed attempts that recover on retry. Check changes in these
+`dataSource` bean for current demand. `getCheckoutTimeoutCount()` counts
+acquisition and validation timeouts that reach callers. An immediate transient
+driver failure during a validation ping leaves this counter unchanged.
+`getDiscardFailureCount()` includes failed attempts that recover on retry.
+Both counters start at zero when Spring creates the bean. Check changes in these
 counters alongside request latency and database load. No pool tuning MBean
 or new HTTP endpoint is exposed.
 
