@@ -1,4 +1,17 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+import clients.allergy.AllergyWsService;
+import clients.booking.BookingWsService;
+import clients.demographic.DemographicWsService;
+import clients.document.DocumentWsService;
+import clients.labupload.LabUploadWsService;
+import clients.login.LoginWsService;
+import clients.measurement.MeasurementWsService;
+import clients.prescription.PrescriptionWsService;
+import clients.prevention.PreventionWsService;
+import clients.program.ProgramWsService;
+import clients.provider.ProviderWsService;
+import clients.schedule.ScheduleWsService;
+import clients.systeminfo.SystemInfoWsService;
 import clients.login.LoginWs;
 import clients.login.NotAuthorisedException_Exception;
 import jakarta.jws.WebMethod;
@@ -15,13 +28,49 @@ import java.net.URI;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** An independent JAX-WS consumer using only the generated ports and the synthetic test account. */
 public final class ClientProbe {
+    /** Bind each generated accessor at compile time, including both WSDL constructors. */
+    private record Contract(Class<?> type, Function<URL, ?> open) {
+        static <S, P> Contract of(Class<P> type, Supplier<S> frozen, Function<URL, S> live, Function<S, P> port) {
+            return new Contract(type, url -> port.apply(url == null ? frozen.get() : live.apply(url)));
+        }
+    }
+
+    private static final List<Contract> CONTRACTS = List.of(
+            Contract.of(clients.allergy.AllergyWs.class, AllergyWsService::new,
+                    AllergyWsService::new, AllergyWsService::getAllergyWsPort),
+            Contract.of(clients.booking.BookingWs.class, BookingWsService::new,
+                    BookingWsService::new, BookingWsService::getBookingWsPort),
+            Contract.of(clients.demographic.DemographicWs.class, DemographicWsService::new,
+                    DemographicWsService::new, DemographicWsService::getDemographicWsPort),
+            Contract.of(clients.document.DocumentWs.class, DocumentWsService::new,
+                    DocumentWsService::new, DocumentWsService::getDocumentWsPort),
+            Contract.of(clients.labupload.LabUploadWs.class, LabUploadWsService::new,
+                    LabUploadWsService::new, LabUploadWsService::getLabUploadWsPort),
+            Contract.of(clients.login.LoginWs.class, LoginWsService::new,
+                    LoginWsService::new, LoginWsService::getLoginWsPort),
+            Contract.of(clients.measurement.MeasurementWs.class, MeasurementWsService::new,
+                    MeasurementWsService::new, MeasurementWsService::getMeasurementWsPort),
+            Contract.of(clients.prescription.PrescriptionWs.class, PrescriptionWsService::new,
+                    PrescriptionWsService::new, PrescriptionWsService::getPrescriptionWsPort),
+            Contract.of(clients.prevention.PreventionWs.class, PreventionWsService::new,
+                    PreventionWsService::new, PreventionWsService::getPreventionWsPort),
+            Contract.of(clients.program.ProgramWs.class, ProgramWsService::new,
+                    ProgramWsService::new, ProgramWsService::getProgramWsPort),
+            Contract.of(clients.provider.ProviderWs.class, ProviderWsService::new,
+                    ProviderWsService::new, ProviderWsService::getProviderWsPort),
+            Contract.of(clients.schedule.ScheduleWs.class, ScheduleWsService::new,
+                    ScheduleWsService::new, ScheduleWsService::getScheduleWsPort),
+            Contract.of(clients.systeminfo.SystemInfoWs.class, SystemInfoWsService::new,
+                    SystemInfoWsService::new, SystemInfoWsService::getSystemInfoWsPort));
+
     private record Call(Object port, Method method) {
         void check(String operation) throws Exception {
             // Populate required primitive arguments. Leave optional fields absent as in the wire fixtures.
@@ -47,15 +96,10 @@ public final class ClientProbe {
         };
         var calls = new TreeMap<String, Call>();
         LoginWs login = null;
-        for (String name : List.of("Allergy", "Booking", "Demographic", "Document", "LabUpload", "Login",
-                "Measurement", "Prescription", "Prevention", "Program", "Provider", "Schedule", "SystemInfo")) {
-            String stub = "clients." + name.toLowerCase(Locale.ROOT) + "." + name + "Ws";
+        for (Contract contract : CONTRACTS) {
+            String name = contract.type().getSimpleName().replaceFirst("Ws$", "");
             String endpoint = args[0] + "/carlos/ws/" + name + "Service";
-            var serviceClass = Class.forName(stub + "Service");
-            Object service = live
-                    ? serviceClass.getConstructor(URL.class).newInstance(URI.create(endpoint + "?wsdl").toURL())
-                    : serviceClass.getConstructor().newInstance();
-            Object port = service.getClass().getMethod("get" + name + "WsPort").invoke(service);
+            Object port = contract.open().apply(live ? URI.create(endpoint + "?wsdl").toURL() : null);
             var binding = (BindingProvider) port;
             if (live) {
                 // A consumer resolving the server's metadata must be able to use its advertised address.
@@ -67,7 +111,7 @@ public final class ClientProbe {
             }
             if (port instanceof LoginWs client) login = client;
             else if (!name.equals("SystemInfo")) binding.getBinding().setHandlerChain(List.of(new Token()));
-            for (Method method : Class.forName(stub).getDeclaredMethods()) {
+            for (Method method : contract.type().getDeclaredMethods()) {
                 String operation = method.getAnnotation(WebMethod.class).operationName();
                 String key = name + "Service." + (operation.isEmpty() ? method.getName() : operation);
                 if (calls.put(key, new Call(port, method)) != null) throw new AssertionError("Duplicate " + key);
