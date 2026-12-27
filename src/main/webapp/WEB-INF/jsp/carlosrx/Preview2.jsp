@@ -793,6 +793,8 @@
                                 <img src="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=scriptId%>.png?source=prescriptionQrCode&amp;prescriptionId=<%=scriptId%>"
                                      alt="qr_code"/>
                                 <% } %>
+                                <%-- Keep each reviewed line separate, even if its instructions contain blank lines. --%>
+                                <input type="hidden" name="previewMedication" value="<carlos:encode value='<%= rawOutLine %>' context="htmlAttribute"/>"/>
                                 <div class="rx-directions"><%=fullOutLine%></div>
                             </td>
                         </tr>

@@ -367,6 +367,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     }
 
     /** Returns null once the response has been sent. */
+    private static final class StaleFaxPreview extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
     private PreparedRender prepareRender(HttpServletRequest req, HttpServletResponse res, LoggedInInfo loggedInInfo,
                                          boolean isFax) throws IOException {
         try {
@@ -411,11 +415,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                         && (!RxSourceVersionValidator.commentDigest(prescription.getComments())
                                 .equals(req.getParameter("previewCommentHash"))
                         || !String.valueOf(prescription.getDigitalSignatureId()).equals(req.getParameter("previewSignatureId")))) {
-                    res.setStatus(HttpServletResponse.SC_CONFLICT);
-                    res.setContentType("text/html");
-                    res.getWriter().println("<div id='fax-failure' data-stale-preview='true'>"
-                            + "Prescription notes or signature changed. Reopen the prescription and review it before faxing.</div>");
-                    return null;
+                    throw new StaleFaxPreview();
                 }
                 pdfRequest = bindFaxContentToRecord(req, prescription);
                 if (pdfRequest == null) {
@@ -425,6 +425,12 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 }
             }
             return new PreparedRender(prescription, pdfRequest, signatureImage);
+        } catch (StaleFaxPreview stale) {
+            res.setStatus(HttpServletResponse.SC_CONFLICT);
+            res.setContentType("text/html;charset=UTF-8");
+            res.getWriter().println("<div id='fax-failure' data-stale-preview='true'>"
+                    + "The prescription changed. Reopen it and review it before faxing.</div>");
+            return null;
         } catch (RuntimeException failure) {
             if (!isFax) {
                 throw failure;
@@ -1220,8 +1226,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return null;
         }
 
-        List<String> requestBlocks = splitRxBlocks(req.getParameter("rx"), newline);
-        List<String> ordered = inPreviewOrder(recordLines, requestBlocks);
+        List<String> ordered;
+        if ("/carlosrx/createcustomedpdf".equals(req.getServletPath())) {
+            // Reuse the rows just loaded for rendering. A concurrent edit may add a copy of
+            // an existing drug while the notes and signature on the script stay unchanged.
+            ordered = reviewedFaxLines(req.getParameterValues("previewMedication"), recordDrugs, recordLines);
+        } else {
+            ordered = inPreviewOrder(recordLines, splitRxBlocks(req.getParameter("rx"), newline));
+        }
 
         // The notes and prescriber identifiers, like the drug lines, must come from the
         // record. Otherwise a caller could add instructions above someone else's signature.
@@ -1233,6 +1245,23 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
         bindFaxHeaderToRecord(req, prescription, recordDrugs, bound);
         return new RecordBoundRequest(req, bound);
+    }
+
+    /** Match each displayed outline once, in preview order. Only stored lines go to the PDF. */
+    private static List<String> reviewedFaxLines(String[] preview, List<RxPrescriptionData.Prescription> drugs,
+                                                 List<String> recordLines) {
+        if (preview == null || preview.length != drugs.size()) throw new StaleFaxPreview();
+        Map<String, Deque<String>> byOutline = new HashMap<>();
+        for (int i = 0; i < drugs.size(); ++i) {
+            byOutline.computeIfAbsent(drugs.get(i).getFullOutLine(), key -> new ArrayDeque<>()).add(recordLines.get(i));
+        }
+        List<String> ordered = new ArrayList<>(preview.length);
+        for (String line : preview) {
+            Deque<String> matches = byOutline.get(line);
+            if (matches == null || matches.isEmpty()) throw new StaleFaxPreview();
+            ordered.add(matches.removeFirst());
+        }
+        return ordered;
     }
 
     /** Keep the preview order only where the request is an exact reordering of the record. */

@@ -852,6 +852,53 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"missing", "changed", "another copy", "different duplicate"})
+    void shouldRequireFreshCarlosRxReview_whenMedicationLinesChange(String change) throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        stubStoredSignature();
+        Prescription record = prescriptionDao.find(SCRIPT_ID);
+        request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
+        request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
+        String original = RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE);
+        if (!"missing".equals(change)) request.setParameter("previewMedication", original);
+        if ("changed".equals(change)) {
+            stubRecordDrugs(record, drugRow(5, SECOND_DRUG_LINE));
+        } else if ("another copy".equals(change)) {
+            stubRecordDrugs(record, drugRow(5, RECORD_DRUG_LINE), drugRow(6, RECORD_DRUG_LINE));
+        } else if ("different duplicate".equals(change)) {
+            request.addParameter("previewMedication", original);
+            stubRecordDrugs(record, drugRow(5, RECORD_DRUG_LINE), drugRow(6, SECOND_DRUG_LINE));
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(caller.getLoggedInProviderNo()).thenReturn("999998");
+
+        serviceAs(new FrmCustomedPDFServlet(), request, response, caller);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-preview")
+                .doesNotContain("Amoxicillin", "Ibuprofen");
+        verifyFaxWasNotQueued();
+    }
+
+    @Test
+    void shouldKeepEveryReviewedLineInOrder_whenTheRecordHasLegitimateDuplicates() throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        stubStoredSignature();
+        stubRecordDrugs(prescriptionDao.find(SCRIPT_ID), drugRow(5, RECORD_DRUG_LINE),
+                drugRow(6, SECOND_DRUG_LINE), drugRow(7, RECORD_DRUG_LINE));
+        String original = RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE);
+        request.setParameter("previewMedication", new String[]{RxPrescriptionData.getFullOutLine(SECOND_DRUG_LINE),
+                original, original});
+
+        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+
+        assertThat(bound.getParameter("rx")).containsSubsequence(SECOND_DRUG_LINE, RECORD_DRUG_LINE, RECORD_DRUG_LINE);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"changed notes", "missing notes", "changed signature", "missing signature"})
     @DisplayName("CARLOS Rx refuses a fax when the preview notes or signature changed or were never confirmed")
     void shouldRefuseFax_whenCarlosRxPreviewIsUnconfirmed(String mismatch) throws Exception {
@@ -898,6 +945,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             prescriptionDao.find(SCRIPT_ID).setComments("Confirmed note");
             request.setParameter("previewSignatureId", String.valueOf(prescriptionDao.find(SCRIPT_ID).getDigitalSignatureId()));
             request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest("Confirmed note"));
+            request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
         }
         stubActiveFaxConfig();
         stubRecordDemographic();
