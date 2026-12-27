@@ -591,6 +591,12 @@ public class RxPrescriptionData {
         return prescriptions;
     }
 
+    /**
+     * Returns candidates for the legacy ATC and regional code lookups. For compatibility,
+     * these include all long-term rows, even stopped or archived courses. Both lookups
+     * check {@link Prescription#isCurrent()} before including a code. Use
+     * {@link #getActivePrescriptionsByPatient(int)} for the patient's active prescriptions.
+     */
     public Prescription[] getPrescriptionsByPatientHideDeleted(int demographicNo) {
         List<Prescription> lst = new ArrayList<Prescription>();
         DrugDao dao = SpringUtils.getBean(DrugDao.class);

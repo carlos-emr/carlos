@@ -540,8 +540,12 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
     }
 
+    private static Stream<String> stoppedStatuses() {
+        return Stream.of("suspended", "Aborted", "COMPLETED", "Obsolete", "Nullified");
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"suspended", "Aborted", "COMPLETED", "Obsolete", "Nullified"})
+    @MethodSource("stoppedStatuses")
     void shouldOverrideLongTermAndRemainingDays_whenCourseIsStopped(String status) {
         Drug stopped = drug(1, "Synthetic maintenance");
         stopped.setLongTerm(true);
@@ -552,21 +556,29 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.currentForDisplay(List.of(stopped))).isEmpty();
     }
 
-    @Test
-    void shouldExcludeStoppedMaintenanceFromCurrentCodes_whenTheLegacyQueryReturnsIt() {
+    @ParameterizedTest
+    @MethodSource("stoppedStatuses")
+    void shouldExcludeStoppedMaintenanceFromCurrentLists_whenTheLegacyQueryReturnsIt(String status) {
         Drug active = drug(1, "Synthetic active");
         active.setAtc("A01AA01");
         active.setRegionalIdentifier("12345678");
+        active.setLongTerm(true);
+        active.setEndDate(daysFromToday(-5));
+        active.setRxStatus("Active");
         Drug stopped = drug(2, "Synthetic stopped");
         stopped.setAtc("A01AA02");
         stopped.setRegionalIdentifier("12345679");
         stopped.setLongTerm(true);
-        stopped.setRxStatus("Suspended");
+        stopped.setEndDate(daysFromToday(-5));
+        stopped.setRxStatus(status);
         when(dao.findByDemographicId(1001)).thenReturn(List.of(active, stopped));
 
-        // The legacy query supplies candidates. Both code lists check the course before including it.
-        assertThat(data.getPrescriptionsByPatientHideDeleted(1001))
-                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(1, 2);
+        // Long-term status alone qualifies a legacy candidate, even after the course end date.
+        var candidates = data.getPrescriptionsByPatientHideDeleted(1001);
+        assertThat(candidates).extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(1, 2);
+        assertThat(candidates[1].isCurrent()).isFalse();
+        assertThat(data.getActivePrescriptionsByPatient(1001))
+                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(1);
         List<?> atcCodes = data.getCurrentATCCodesByPatient(1001);
         assertThat(atcCodes).isEqualTo(List.of("A01AA01"));
         assertThat(data.getCurrentRegionalIdentifiersCodesByPatient(1001)).containsExactly("12345678");
