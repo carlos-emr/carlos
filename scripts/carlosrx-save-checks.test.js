@@ -460,7 +460,7 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
     let request, cleared = 0, notices = 0;
     const fields = [{name: 'draftRevision_42', value: 'shown'}];
     const state = {
-        ctx: '', URLSearchParams, document: {querySelectorAll: () => fields},
+        ctx: '', URLSearchParams, document: {querySelectorAll: () => fields, getElementById: name => ({name, value: '3'})},
         changeDraft: (send, options) => send(options),
         CarlosAjax: {request(url, options) { request = options; }},
         clearStashDisplay() { cleared++; },
@@ -468,7 +468,7 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
     };
     vm.runInNewContext(page.slice(page.indexOf('function resetStash()'), page.indexOf('function iterateStash()')), state);
     state.resetStash();
-    assert.equal(request.parameters, 'draftCount=1&draftRevision_42=shown');
+    assert.equal(request.parameters, 'draftCount=1&draftRevision_42=shown&calculationAck_42=3');
     request.onFailure({status: 409});
     state.resetStash();
     fields.push({name: 'draftRevision_99', value: 'new'});
@@ -478,4 +478,40 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
     state.resetStash();
     request.onSuccess();
     assert.equal(cleared, 1);
+});
+
+test('the initial stash renders before staging controls, favorites and long-term renewals run', () => {
+    assert.match(page, /id="searchDrug3Wrapper" <% if \(hasRxWriteAccess\) \{ %>inert/);
+    assert.doesNotMatch(page, /<body[^>]*checkReRxLongTerm/);
+    for (const installed of [true, false]) {
+        const workspace = {inert: true}, calls = [];
+        let pending;
+        const state = {
+            ctx: '', document: {getElementById: () => workspace},
+            stageCards(url, options) { pending = options; },
+            renderRxStage() { calls.push('render'); }, checkFav() { calls.push('favorite'); },
+            checkReRxLongTerm() { calls.push('renew'); }, reportRefusedRequest() {},
+            jsMsg: {}, showRxRecoveryNotice() { calls.push('reopen'); }
+        };
+        vm.runInNewContext(page.slice(page.indexOf('function iterateStash()'), page.indexOf('function rxPageSizeSelect()')), state);
+        state.iterateStash();
+        assert.equal(workspace.inert, true);
+        assert.deepEqual(calls, []);
+        pending.onComplete({updateSucceeded: installed, responseText: 'card'});
+        assert.equal(workspace.inert, false);
+        assert.deepEqual(calls, installed ? ['render', 'favorite', 'renew'] : ['reopen']);
+    }
+});
+
+test('closing a card sends the displayed calculation sequence alongside its revision', () => {
+    let sent;
+    const state = {
+        ctx: '', document: {getElementById: id => id === 'calculationAck_42' ? {value: '5'} : {}},
+        changeDraft: (send, options) => send(options), reportRefusedRemoval() {},
+        CarlosAjax: {request(url, options) { sent = new URLSearchParams(options.parameters); }}
+    };
+    vm.runInNewContext(page.slice(page.indexOf('function deletePrescribe('), page.indexOf('function useFav2(')), state);
+    state.deletePrescribe('42', 'original');
+    assert.equal(sent.get('calculationAck'), '5');
+    assert.equal(sent.get('draftRevision'), 'original');
 });

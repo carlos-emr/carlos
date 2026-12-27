@@ -738,10 +738,10 @@ function renderRxStage() {
 
 
 
-    <body class="yui-skin-sam carlosrx" onload="if (document.getElementById('drugForm')) { iterateStash(); rxPageSizeSelect(); checkReRxLongTerm(); } load();">
+    <body class="yui-skin-sam carlosrx" onload="if (document.getElementById('drugForm')) { iterateStash(); rxPageSizeSelect(); } load();">
     <%@ include file="TopLinks2.jspf" %>
     <%=WebUtils.popErrorAndInfoMessagesAsHtml(session)%>
-    <div id="searchDrug3Wrapper">
+    <div id="searchDrug3Wrapper" <% if (hasRxWriteAccess) { %>inert<% } %>>
         <%@ include file="SideLinksEditFavorites2.jsp" %>
         <main>
             <output id="drugrefHeaderAlert" class="text-danger fw-bold" hidden></output>
@@ -1636,7 +1636,11 @@ function renderRxStage() {
         function displayedDrafts() {
             const fields = document.querySelectorAll('#rxText input[name^="draftRevision_"]');
             const data = new URLSearchParams({draftCount: fields.length});
-            fields.forEach(field => data.append(field.name, field.value));
+            fields.forEach(field => {
+                data.append(field.name, field.value);
+                const ack = document.getElementById(field.name.replace('draftRevision_', 'calculationAck_'));
+                if (ack) data.append(ack.name, ack.value);
+            });
             return data.toString();
         }
         const data = displayedDrafts();
@@ -1657,28 +1661,26 @@ function renderRxStage() {
              * Re-iterates the medication stack on postback and load through a session rxSessionBean
              * and action class. A portion of this code also persists parts of the medication in a local stack.
              */
-    function iterateStash(){
-        var url=ctx + "/carlosrx/WriteScript";
-        var data="parameterValue=iterateStash&rand="+ Math.floor(Math.random()*10001);
-        stageCards(url, {method:'POST',parameters:data,
-          requestHeaders: { 'Accept': 'application/json' },
-          evalScripts:true,
-                    insertion: 'bottom', onSuccess: function (data) {
-                        // detect postback or page load.
-                        if (data.responseText) {
-                            renderRxStage();
-                        }
-
-          },
-          onFailure: reportRefusedRequest,
-          onComplete: function (transport) {
-              // Updater completes after inserting the existing cards. Starting favorite staging
-              // earlier lets this response also include the new card and render it twice.
-              if (transport.status >= 200 && transport.status < 300) checkFav();
-          }
-                });
-
+    function iterateStash() {
+        // Staging before the initial read completes can append the same card twice.
+        const workspace = document.getElementById('searchDrug3Wrapper');
+        stageCards(ctx + '/carlosrx/WriteScript', {
+            method: 'POST', parameters: 'parameterValue=iterateStash',
+            requestHeaders: {'Accept': 'application/json'},
+            evalScripts: true, insertion: 'bottom',
+            onComplete(transport) {
+                workspace.inert = false;
+                if (!transport.updateSucceeded) {
+                    reportRefusedRequest(transport);
+                    showRxRecoveryNotice(jsMsg.reopenToContinue);
+                    return;
+                }
+                if (transport.responseText) renderRxStage();
+                checkFav();
+                checkReRxLongTerm();
             }
+        });
+    }
 
     function rxPageSizeSelect(){
                var ran_number=Math.round(Math.random()*1000000);
@@ -1745,8 +1747,11 @@ function renderRxStage() {
      */
     function deletePrescribe(randomId, draftRevision, onRemoved){
         var card = document.getElementById('set_' + randomId);
+        const ack = document.getElementById('calculationAck_' + randomId);
+        if (!ack) return reportRefusedRemoval();
         var data="randomId="+encodeURIComponent(randomId)
-            + "&draftRevision=" + encodeURIComponent(draftRevision);
+            + "&draftRevision=" + encodeURIComponent(draftRevision)
+            + "&calculationAck=" + encodeURIComponent(ack.value);
         var url=ctx + "/carlosrx/rxStashDelete";
         data += "&parameterValue=deletePrescribe";
         changeDraft(tracked => CarlosAjax.request(url, tracked), {method: 'post', parameters: data, onSuccess: function () {

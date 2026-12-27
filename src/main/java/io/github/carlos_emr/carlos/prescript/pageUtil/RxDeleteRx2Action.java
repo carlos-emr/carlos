@@ -302,7 +302,9 @@ public final class RxDeleteRx2Action extends ActionSupport {
         }
         for (var card : bean.getStashList()) {
             String revision = request.getParameter("draftRevision_" + card.getRandomId());
-            if (revision == null || !revision.equals(card.getDraftRevision())) {
+            if (revision == null || !revision.equals(card.getDraftRevision())
+                    || !Integer.toString(card.getCalculationSequence()).equals(
+                            request.getParameter("calculationAck_" + card.getRandomId()))) {
                 return false;
             }
         }

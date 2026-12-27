@@ -347,7 +347,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"missing", "added", "replaced", "changed", "matching"})
+        @ValueSource(strings = {"missing", "added", "replaced", "changed", "calculated", "matching"})
         void shouldClearOnlyDisplayedWorkspaceDrafts(String scenario) throws Exception {
             namePatient();
             request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
@@ -358,6 +358,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             if (!"missing".equals(scenario)) {
                 request.setParameter("draftCount", "added".equals(scenario) ? "1" : "2");
                 request.setParameter("draftRevision_111111", "current");
+                request.setParameter("calculationAck_111111", "0");
+                request.setParameter("calculationAck_222222", "0");
+                if ("calculated".equals(scenario)) second.advanceCalculationSequence();
                 if (!"added".equals(scenario)) {
                     String key = "replaced".equals(scenario) ? "333333" : "222222";
                     request.setParameter("draftRevision_" + key, "changed".equals(scenario) ? "old" : second.getDraftRevision());
