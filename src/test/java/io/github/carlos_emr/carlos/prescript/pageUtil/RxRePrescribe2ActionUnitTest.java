@@ -1275,9 +1275,14 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         io.github.carlos_emr.carlos.commn.model.Drug longTerm = new io.github.carlos_emr.carlos.commn.model.Drug();
         longTerm.setId(42);
         longTerm.setLongTerm(true);
+        source.setLongTerm(true);
+        var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+        stopped.setId(43);
+        stopped.setLongTerm(true);
+        stopped.setRxStatus("Suspended");
         io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager caseManagementManager =
                 mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(longTerm));
+        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, longTerm));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {

@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
@@ -330,8 +331,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 : caseManagementManager.getCurrentPrescriptions(demoNo);
         List<Integer> listLongTermMed = new ArrayList<>();
         for (Drug prescriptDrug : prescriptDrugs) {
-            if (prescriptDrug.isLongTerm() && !prescriptDrug.isArchived()
-                    && (prescriptDrug.getCdsCurrentness() == null || prescriptDrug.isCurrent())) {
+            if (prescriptDrug.isLongTerm() && UniqueMedicationList.isActive(prescriptDrug)) {
                 listLongTermMed.add(prescriptDrug.getId());
             }
         }
@@ -742,20 +742,16 @@ public String saveDigitalSignature() throws IOException {
                     return NONE;
                 }
                 source.requireSafeImportedRenewal();
-                reviewedLongTermSources.add(source);
+                // Recheck the loaded source in case its status changed after the initial listing.
+                if (source.isLongTerm() && source.isCurrent()) reviewedLongTermSources.add(source);
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
-        for (int i = 0; i < reviewedLongTermSources.size(); i++) {
+        for (Prescription oldRx : reviewedLongTermSources) {
             Long rand = RxStashIds.nextUnique(beanRX, RxStashIds.DEFAULT_BOUND);
-
-            // loop this
-            int drugId = listLongTermMed.get(i);
-
-            // get original drug
-            RxPrescriptionData.Prescription oldRx = reviewedLongTermSources.get(i);
+            int drugId = oldRx.getDrugId();
 
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
