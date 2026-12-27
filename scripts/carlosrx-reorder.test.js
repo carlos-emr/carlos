@@ -62,3 +62,15 @@ test('the combined profile renders external prescriptions only once so each Hide
     assert.match(list, /"internal".equals\(location\) && drug.isExternal\(\)/);
     assert.match(list, /"external".equals\(location\) && !drug.isExternal\(\)/);
 });
+
+test('Active and Expired partition the profile even after a long-term course end date', () => {
+    assert.match(list, /"active".equals\(status\) && !activeInProfile\(drug\)/);
+    assert.match(list, /"inactive".equals\(status\) && activeInProfile\(drug\)/);
+    assert.match(list, /if \(!activeInProfile\(drug\)\) \{\s*sb.append\("expiredDrug /);
+    const expression = list.match(/boolean activeInProfile\(Drug drug\) \{\s*return ([^;]+);/)[1];
+    for (const [longTerm, current, active] of [[false, false, false], [false, true, true],
+        [true, false, true], [true, true, true]]) {
+        const drug = {isLongTerm: () => longTerm, isCurrent: () => current};
+        assert.equal(vm.runInNewContext(expression, {drug}), active);
+    }
+});

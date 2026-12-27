@@ -194,8 +194,8 @@
             String term = request.getParameter("longTermOnly");
             String location = request.getParameter("drugLocation");
             prescriptDrugs.removeIf(drug ->
-                    ("active".equals(status) && !drug.isLongTerm() && !drug.isCurrent())
-                    || ("inactive".equals(status) && drug.isCurrent())
+                    ("active".equals(status) && !activeInProfile(drug))
+                    || ("inactive".equals(status) && activeInProfile(drug))
                     || ("true".equals(term) && !drug.isLongTerm())
                     || ("acute".equals(term) && drug.isLongTerm())
                     || ("internal".equals(location) && drug.isExternal())
@@ -390,6 +390,11 @@
     }
 
 
+    // Long-term medications remain active beyond the scheduled course end.
+    private static boolean activeInProfile(Drug drug) {
+        return drug.isLongTerm() || drug.isCurrent();
+    }
+
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder();
 
@@ -405,7 +410,7 @@
             sb.append("archivedDrug ");
         }
 
-        if (!drug.isLongTerm() && !drug.isCurrent()) {
+        if (!activeInProfile(drug)) {
             sb.append("expiredDrug ");
         }
 
