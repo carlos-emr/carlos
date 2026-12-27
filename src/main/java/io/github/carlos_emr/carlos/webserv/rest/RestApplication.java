@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
+import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 import java.util.Map;
 import org.glassfish.jersey.server.ResourceConfig;
@@ -11,7 +12,8 @@ import org.springframework.aop.support.AopUtils;
 
 /** A single, explicitly configured REST surface. Spring owns all resources, advice and providers. */
 public record RestApplication(List<?> resources, List<?> providers, List<RestRequestFilter> filters) {
-    public static final Map<String, String> MEDIA_TYPES = Map.of("xml", "application/xml", "json", "application/json");
+    public static final Map<String, MediaType> MEDIA_TYPES = Map.of(
+            "xml", MediaType.APPLICATION_XML_TYPE, "json", MediaType.APPLICATION_JSON_TYPE);
 
     public RestApplication {
         resources = List.copyOf(resources);

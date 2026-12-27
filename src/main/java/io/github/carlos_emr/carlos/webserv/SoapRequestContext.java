@@ -42,7 +42,7 @@ public final class SoapRequestContext {
     public Map<String, Object> attributes() { return attributes; }
     public XmlWireProfile profile() { return profile; }
 
-    void selectProfile() {
+    public void selectProfile() {
         var values = headers.get(XmlWireProfile.HEADER);
         if (values == null) return;
         if (values.size() == 1) {

@@ -60,7 +60,8 @@ public abstract class XmlWriterSupport implements XMLStreamWriter {
     }
 
     private static void start(XMLStreamWriter out, String prefix, String local, String namespace) throws XMLStreamException {
-        if (namespace == null || namespace.isEmpty()) out.writeStartElement(local);
+        // A namespace-aware DOM writer must populate localName even for unqualified SAAJ elements.
+        if (namespace == null || namespace.isEmpty()) out.writeStartElement("", local, "");
         else out.writeStartElement(Objects.requireNonNullElse(prefix, ""), local, namespace);
     }
 

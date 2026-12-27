@@ -186,13 +186,21 @@ final class MetroSoapHandler implements SOAPHandler<SOAPMessageContext> {
     }
 
     static void reorder(Element payload, XmlWireProfile profile) throws XMLStreamException {
-        var fragment = payload.getOwnerDocument().createDocumentFragment();
-        var target = XmlWriterSupport.domWriter(fragment);
+        // SAAJ's DOM fragments do not preserve the nesting of StAX writes.
+        // Build a standard DOM document, then import its finished payload into the SOAP body.
+        org.w3c.dom.Document document;
+        try {
+            document = javax.xml.parsers.DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
+        } catch (javax.xml.parsers.ParserConfigurationException failure) {
+            throw new XMLStreamException(failure);
+        }
+        var target = XmlWriterSupport.domWriter(document);
         var ordered = profile == XmlWireProfile.MOXY_LEGACY
                 ? MoxyAppointmentOrderWriter.wrap(target) : LegacyDrugOrderWriter.wrap(target);
         XmlWriterSupport.copy(payload, ordered);
         ordered.flush();
-        payload.getParentNode().replaceChild(fragment, payload);
+        var result = payload.getOwnerDocument().importNode(document.getDocumentElement(), true);
+        payload.getParentNode().replaceChild(result, payload);
     }
 
     private static Element firstElement(Element parent) {
