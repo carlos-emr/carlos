@@ -31,7 +31,9 @@ import com.google.common.io.CountingInputStream;
 import com.sun.xml.ws.api.message.Packet;
 import com.sun.xml.ws.api.pipe.Codec;
 import com.sun.xml.ws.api.pipe.ContentType;
+import com.sun.xml.ws.client.ClientTransportException;
 import com.sun.xml.ws.developer.JAXWSProperties;
+import com.sun.xml.ws.server.UnsupportedMediaException;
 import com.sun.xml.ws.streaming.XMLStreamReaderException;
 import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
 import jakarta.xml.soap.MessageFactory;
@@ -176,9 +178,11 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
 
             @Override protected InputStream readBody(ResponseCache cache, int status, InputStream input, long length)
                     throws IOException {
-                // A gateway error (e.g. 503) remains an HTTP failure even if its body is empty.
+                // Neither an asynchronous acknowledgement nor a gateway rejection completes a query.
                 if (status != 200 && status != 500 && status != 204) {
-                    return super.readBody(cache, status, input, length);
+                    try (input) {
+                        throw new WebServiceException("Unexpected OLIS HTTP status " + status);
+                    }
                 }
                 soapResponse = true;
                 var entity = new CountingInputStream(input == null ? InputStream.nullInputStream() : input);
@@ -209,7 +213,7 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         } catch (RuntimeException failure) {
             if (!container.soapResponse || failure instanceof SOAPFaultException) throw failure;
             String code = container.overLimit() ? "Server" : container.bodyFault;
-            if (code == null && isMalformedReply(failure)) code = "Client";
+            if (code == null) code = replyFault(failure);
             if (code == null) throw failure;
             // Never include the partial XML, credentials or parsing exception in a local fault.
             try {
@@ -221,11 +225,14 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         }
     }
 
-    private static boolean isMalformedReply(Throwable failure) {
+    /** Metro rejects HTML before invoking the SOAP codec. Other unusable entities fail in the reader. */
+    private static String replyFault(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof XMLStreamReaderException || cause instanceof XMLStreamException) return true;
+            if (cause instanceof ClientTransportException) return "Server";
+            if (cause instanceof UnsupportedMediaException
+                    || cause instanceof XMLStreamReaderException || cause instanceof XMLStreamException) return "Client";
         }
-        return false;
+        return null;
     }
 
     private record OlisCodec(Codec delegate) implements Codec {
