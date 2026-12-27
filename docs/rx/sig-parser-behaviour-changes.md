@@ -1,8 +1,22 @@
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-FileCopyrightText: 2021 David Selby
+  SPDX-FileCopyrightText: 2022 Ali Can Kocabiyikoglu, François Portet, Prudence Gibert, Hervé Blanchon, Jean-Marc Babouchkine and Gaëtan Gavazzi
+  SPDX-License-Identifier: AGPL-3.0-or-later AND MIT AND CC-BY-4.0
+-->
+
 # Prescription directions: what changed against release 2026.08
 
 > **Clinical review pending.** This ledger compares the `prescript.sig` parser on [PR #7327](https://github.com/carlos-emr/carlos/pull/7327) against release `2026.08` (`RxUtil` at `43a1cdf8fb`) across all **8,657 rows** in [`src/test/resources/prescript/sig/answer-key/`](../../src/test/resources/prescript/sig/answer-key/) and every reading rule in [`decisions.tsv`](../../src/test/resources/prescript/sig/decisions.tsv). All directions are synthetic or taken from publicly licensed corpora (no real patient records). Clinician and pharmacist review is required before treating these rules as clinically signed off.
 
 A dash (`—`) means the parser withholds a suggested quantity so the prescriber reviews and enters it manually. An eye clarification, a reversed dose/frequency/length range (`REVERSED_BOUNDS`), or a conflicting explicit dispensing count (`DISPENSING`) blocks issue until the directions are clear; other withholding reasons allow manual review and entry. See the [SIG parser guide](../sig-parser.md) for the complete specification.
+
+The French rivaroxaban example comes from [PxCorpus](https://doi.org/10.5281/zenodo.6482587)
+(Kocabiyikoglu et al., 2022, [CC BY 4.0](../../LICENSES/CC-BY-4.0.txt)). The
+“1 x 5 ml spoon” example comes from [doseminer](https://cran.r-project.org/package=doseminer)
+(David Selby, 2021, [MIT](../../LICENSES/MIT.txt)). Both directions appear
+as recorded in the [answer key](../../src/test/resources/prescript/sig/README.md).
+CARLOS provides the analysis under AGPL-3.0-or-later.
 
 ## Summary across all 8,657 answer-key rows
 

@@ -76,12 +76,18 @@ Flyway checksums. Clinical content and third-party materials keep their own term
 
 ## Prescription Directions
 
-Original CARLOS code for the prescription direction parser, the prescribing
-card and their new tests is under AGPL-3.0-or-later. Code adapted from the
-older prescription editor keeps GPL-3.0-or-later. The headers of
+The new prescription parser, prescribing card and tests written by CARLOS
+use AGPL-3.0-or-later. Five files adapt the older prescription editor and
+use GPL-3.0-or-later under its “or later” grant. Their headers identify
+the sources and preserve McMaster University's notices. These files are
 `RxDraftVersion.java`, `StagedSigCalculator.java`, `DoseUnit.java`,
-`rx-sig-card.js` and `rx-legacy-sig.js` identify the inherited portions
-and their sources. Both licences apply to their respective portions.
+`rx-sig-card.js` and `rx-legacy-sig.js`.
+
+The [SIG guide](docs/sig-parser.md) and the original text and tables in
+the [comparison with 2026.08](docs/rx/sig-parser-behaviour-changes.md)
+use AGPL-3.0-or-later. Directions quoted from earlier tests or published
+collections keep their source licences, as recorded in the
+[test data notices](src/test/resources/prescript/sig/REUSE.toml).
 
 ## Database Files
 

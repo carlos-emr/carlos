@@ -1,13 +1,11 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * The instruction, quantity and duration calculations in applyStagedInstructions,
  * applyQuantityEdit, applySubmittedQuantity, deriveDurationKeepingRecordedCourse
  * and deriveDurationFromQuantity adapt code from RxWriteScript2Action.java.
  * The same applies to the product field resets in clearSelectedProduct.
- * These portions retain GPL-3.0-or-later and the notice below.
- * The remaining original CARLOS code is AGPL-3.0-or-later.
  *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.

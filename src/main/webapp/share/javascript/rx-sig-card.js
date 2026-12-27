@@ -1,12 +1,10 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * The calculation handlers and their helpers come from SearchDrug3.jsp.
  * These include dose formatting, input and focus handling, requestRxCalculation,
  * applyRxCalculation, validation, conflict detection, status display and retry.
- * These portions retain GPL-3.0-or-later and the notice below.
- * The remaining original CARLOS code is AGPL-3.0-or-later.
  *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.

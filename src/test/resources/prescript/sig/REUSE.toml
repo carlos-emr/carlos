@@ -1,8 +1,9 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
-# Copyright and licences of the directions in this folder and of their answers. A table cannot carry a notice in
-# its first line, so every file is named here. README.md gives the full credit for each source and says what was
-# changed. A new file is added by name; do not add "**".
+# Tables cannot carry a notice in their first line. List each file by name here.
+# README.md credits each source and describes the changes.
 
 # The guide to this folder. "override" because the table in it names the copyright of others.
 [[annotations]]
@@ -16,18 +17,27 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
   "answer-key/blind-1.tsv",
   "answer-key/blind-2.tsv",
-  "answer-key/development.tsv",
-  "answer-key/review-7327.tsv",
   "answer-key/round-1.tsv",
   "answer-key/round-2.tsv",
   "answer-key/round-3.tsv",
-  "answer-key/tests-2026.08.tsv",
   "answer-key/tests-7327.tsv",
   "decisions.tsv",
-  "gate-directions.tsv",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# These sets include directions from release 2026.08, in particular RxUtilInstrucParserUnitTest
+# and RxWriteScript2ActionCardCorrectionUnitTest. The inherited GPL examples retain GPL-3.0-or-later.
+# AGPL-3.0-or-later covers the new directions, answers and examples from AGPL tests.
+[[annotations]]
+path = [
+  "answer-key/development.tsv",
+  "answer-key/review-7327.tsv",
+  "answer-key/tests-2026.08.tsv",
+  "gate-directions.tsv",
+]
+SPDX-FileCopyrightText = ["2026 CARLOS EMR Contributors", "2026 CARLOS Contributors"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND AGPL-3.0-or-later"
 
 # In every entry below the directions are the work of the people named first and stay under the licence named first.
 # Only the answers, the notes and the selection are the work of CARLOS and under AGPL-3.0-or-later.

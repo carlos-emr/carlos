@@ -1,12 +1,10 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later AND GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * The draft revision, sequence and calculation window logic in this record
  * comes from RxPrescriptionData.Prescription in RxPrescriptionData.java,
  * including canCalculateFrom and the windowStart calculation in withWindowCalculation.
- * These portions retain GPL-3.0-or-later and the notice below.
- * The remaining original CARLOS code is AGPL-3.0-or-later.
  *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.

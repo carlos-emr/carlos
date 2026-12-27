@@ -1,3 +1,8 @@
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
 # SIG parser guide
 
 CARLOS EMR reads the directions of a prescription, such as “Take 1 tablet twice daily for 7 days”, and works out the dose, the frequency, the length of treatment and the quantity to dispense. The part of CARLOS that does this is the SIG parser. (“SIG” is the pharmacy's word for the directions.)

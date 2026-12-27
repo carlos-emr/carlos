@@ -474,7 +474,36 @@ License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0
  data with other databases to attempt to identify a person, business or
  organization. Third-party rights remain with their respective owners.
 
-Files: scripts/rx-card-calculation-order.test.js
+Files: CLAUDE.md
+       docs/README.md
+Copyright: 2025 Magenta Health
+License: GPL-3+
+
+Files: NOTICE.md
+Copyright: 2026 CARLOS Contributors
+License: GPL-3+
+
+Files: docs/rx/prescribing-quantities.md
+       docs/rx/prescribing-quantity-calculation.md
+       docs/testing/coverage-floor-policy.md
+Copyright: 2026 CARLOS Contributors
+License: CC-BY-4.0
+
+Files: docs/cds-spec-review.json
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later and CC-BY-4.0
+Comment:
+ The mapping and new review use AGPL-3.0-or-later. The earlier review
+ notes, including Ben Heerema's notes for #6139, retain CC-BY-4.0.
+
+Files: docs/cds-spec-crosswalk.json
+       docs/testing/release-2026.08-node-cases.json
+       scripts/playwright-suite.json
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+
+Files: docs/sig-parser.md
+       scripts/rx-card-calculation-order.test.js
        scripts/rx-card-input-handoff.test.js
        scripts/rx-legacy-editor-form.test.js
        scripts/rx-save-check.test.js
@@ -484,6 +513,7 @@ Files: scripts/rx-card-calculation-order.test.js
        scripts/rx/faers-dosage-texts.py
        src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java
        src/main/java/io/github/carlos_emr/carlos/prescript/data/StagedSig.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/LegacySigPreviewService.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigNoticeFormatter.java
        src/main/java/io/github/carlos_emr/carlos/prescript/sig/*
@@ -507,8 +537,8 @@ Copyright: 2026 CARLOS Contributors
            2026 CARLOS EMR Project
 License: AGPL-3.0-or-later
 Comment:
- Original CARLOS prescription direction parser, prescribing card, tooling
- and tests. The following entry identifies files containing GPL code.
+ Original CARLOS prescription direction parser, prescribing card, guide,
+ tooling and tests. The next entry takes precedence for DoseUnit.java.
 
 Files: src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java
@@ -517,14 +547,12 @@ Files: src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.j
        src/main/webapp/share/javascript/rx-sig-card.js
 Copyright: 2026 CARLOS Contributors
            2001-2002 Department of Family Medicine, McMaster University
-License: AGPL-3.0-or-later and GPL-3+
+License: GPL-3+
 Comment:
- The parts adapted from RxPrescriptionData, RxWriteScript2Action, RxUtil,
- SearchDrug3.jsp and WriteScript.jsp retain GPL-3+. The original CARLOS
- portions are AGPL-3.0-or-later. Each file identifies its source and parts.
+ These files adapt RxPrescriptionData, RxWriteScript2Action, RxUtil,
+ WriteScript.jsp and SearchDrug3.jsp. Each header identifies its source.
 
 Files: src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java
        src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrug2ActionUnitTest.java
@@ -571,25 +599,86 @@ Comment:
  The French and Polish resource bundles carry the McGill and Piotr Czapski
  notices respectively. The original notices remain in the individual files.
 
-Files: src/test/resources/prescript/sig/*
+Files: docs/rx/sig-parser-behaviour-changes.md
 Copyright: 2026 CARLOS Contributors
            2021 David Selby
-           2011+ HL7
-           2016 George Karystianis, Therese Sheppard, William G. Dixon and
-                Goran Nenadic
-           2018 Stuart McTaggart, Clifford Nangle, Jacqueline Caldwell,
-                Samantha Alvarez-Madrazo, Helen Colhoun and Marion Bennie
-           2022 NHS Digital
            2022 Ali Can Kocabiyikoglu, François Portet, Prudence Gibert,
                 Hervé Blanchon, Jean-Marc Babouchkine and Gaëtan Gavazzi
-           U.S. Food and Drug Administration (FAERS), no copyright claimed
-License: AGPL-3.0-or-later and MIT and CC0-1.0 and CC-BY-4.0 and OGL-UK-3.0
+License: AGPL-3.0-or-later and MIT and CC-BY-4.0
 Comment:
- Test data; it is not in the binary packages. REUSE.toml in that folder names
- the copyright and the licence of each file, README.md there the sources and
- what was changed. Data for recorded/faers.tsv is provided by the U.S. Food
- and Drug Administration (https://open.fda.gov) under CC0-1.0. The full
- licence texts are below and in LICENSES/.
+ The analysis is AGPL-3.0-or-later. The doseminer and PxCorpus examples
+ retain MIT and CC-BY-4.0 respectively.
+
+Files: src/test/resources/prescript/sig/README.md
+       src/test/resources/prescript/sig/REUSE.toml
+       src/test/resources/prescript/sig/answer-key/blind-1.tsv
+       src/test/resources/prescript/sig/answer-key/blind-2.tsv
+       src/test/resources/prescript/sig/answer-key/round-1.tsv
+       src/test/resources/prescript/sig/answer-key/round-2.tsv
+       src/test/resources/prescript/sig/answer-key/round-3.tsv
+       src/test/resources/prescript/sig/answer-key/tests-7327.tsv
+       src/test/resources/prescript/sig/decisions.tsv
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+Comment:
+ The test data is excluded from the binary packages. The README identifies
+ the sources and changes. REUSE.toml records the licences of each file.
+
+Files: src/test/resources/prescript/sig/answer-key/development.tsv
+       src/test/resources/prescript/sig/answer-key/review-7327.tsv
+       src/test/resources/prescript/sig/answer-key/tests-2026.08.tsv
+       src/test/resources/prescript/sig/gate-directions.tsv
+Copyright: 2026 CARLOS Contributors
+           2026 CARLOS EMR Contributors
+License: GPL-3+ and AGPL-3.0-or-later
+Comment:
+ Directions from the older GPL prescription tests retain GPL-3+.
+ AGPL-3.0-or-later covers the new directions, answers and examples from AGPL tests.
+
+Files: src/test/resources/prescript/sig/answer-key/published-doseminer.tsv
+Copyright: 2026 CARLOS Contributors
+           2021 David Selby
+License: MIT and AGPL-3.0-or-later
+
+Files: src/test/resources/prescript/sig/answer-key/published-fhir.tsv
+Copyright: 2026 CARLOS Contributors
+           2011+ HL7
+License: CC0-1.0 and AGPL-3.0-or-later
+
+Files: src/test/resources/prescript/sig/answer-key/published-karystianis.tsv
+Copyright: 2026 CARLOS Contributors
+           2016 George Karystianis, Therese Sheppard, William G. Dixon and
+                Goran Nenadic
+License: CC-BY-4.0 and AGPL-3.0-or-later
+
+Files: src/test/resources/prescript/sig/answer-key/published-mctaggart.tsv
+Copyright: 2026 CARLOS Contributors
+           2018 Stuart McTaggart, Clifford Nangle, Jacqueline Caldwell,
+                Samantha Alvarez-Madrazo, Helen Colhoun and Marion Bennie
+License: CC-BY-4.0 and AGPL-3.0-or-later
+
+Files: src/test/resources/prescript/sig/answer-key/published-nhs.tsv
+Copyright: 2026 CARLOS Contributors
+           2022 NHS Digital
+License: OGL-UK-3.0 and AGPL-3.0-or-later
+Comment:
+ Contains public sector information licensed under the Open Government Licence v3.0.
+
+Files: src/test/resources/prescript/sig/answer-key/pxcorpus.tsv
+       src/test/resources/prescript/sig/recorded/pxcorpus.tsv
+Copyright: 2026 CARLOS Contributors
+           2022 Ali Can Kocabiyikoglu, François Portet, Prudence Gibert,
+                Hervé Blanchon, Jean-Marc Babouchkine and Gaëtan Gavazzi
+License: CC-BY-4.0 and AGPL-3.0-or-later
+
+Files: src/test/resources/prescript/sig/recorded/faers.tsv
+Copyright: 2026 CARLOS Contributors
+           U.S. Food and Drug Administration (FAERS), no copyright claimed
+License: CC0-1.0 and AGPL-3.0-or-later
+Comment:
+ Data provided by the U.S. Food and Drug Administration (https://open.fda.gov)
+ under CC0-1.0. CARLOS provides the selection and recorded answers under
+ AGPL-3.0-or-later.
 
 License: GPL-2+
  This program is free software; you can redistribute it and/or modify it
