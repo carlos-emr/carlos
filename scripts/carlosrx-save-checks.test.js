@@ -553,3 +553,25 @@ test('same-tab links warn before losing staged fields and renewal selections', (
     assert.equal(follow(), true);
     assert.equal(prompts, 3);
 });
+
+test('reloading a favorite or long-term renewal link cannot restage a saved or removed card', () => {
+    for (const [query, expected] of [['usefav=true&favid=52', ['52']], ['ltm=true', ['renew']],
+        ['usefav=true&favid=null', []], ['otherltm=true', []]]) {
+        const calls = [];
+        const base = 'https://example.test/carlosrx/prescribe?demographicNo=7&chartContext=a%2Bb';
+        const location = {href: base + '&' + query + '#profile'};
+        const history = {state: {key: 1}, replaceState(state, title, href) {
+            assert.equal(state, this.state);
+            location.href = href;
+        }};
+        const handlers = page.slice(page.indexOf('function checkFav('), page.indexOf('function renderRxStage('))
+            + page.slice(page.indexOf('function checkReRxLongTerm('), page.indexOf('function changeContainerHeight('));
+        for (let load = 0; load < 2; load++) {
+            vm.runInNewContext(handlers + '\ncheckFav(); checkReRxLongTerm();', {
+                URL, window: {location, history}, useFav2: id => calls.push(id), RePrescribeLongTerm: () => calls.push('renew')
+            });
+        }
+        assert.deepEqual(calls, expected);
+        assert.equal(location.href, base + (query === 'otherltm=true' ? '&' + query : '') + '#profile');
+    }
+});

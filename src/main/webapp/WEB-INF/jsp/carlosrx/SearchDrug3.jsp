@@ -129,8 +129,6 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
     // Resolve clinical data only after the patient-level authorization guard has returned.
     RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
 
-    String usefav = request.getParameter("usefav");
-    String favid = request.getParameter("favid");
     int demoNo = rxSessionBean.getDemographicNo();
 
 %>
@@ -607,14 +605,15 @@ function addEvent(elm, evType, fn, useCapture)
     alert(jsMsg.handlerNotRemoved);
   }
 }
-function checkFav(){
-    //oscarLog("****** in checkFav");
-    var usefav='<carlos:encode value='<%= usefav %>' context="javaScriptBlock"/>';
-    var favid='<carlos:encode value='<%= favid %>' context="javaScriptBlock"/>';
-    if(usefav=="true" && favid!=null && favid!='null'){
-        //oscarLog("****** favid "+favid);
-        useFav2(favid);
-    }else{}
+// A shortcut stages a prescription once. Reloading after Save or Remove must not stage it again.
+function checkFav() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('usefav') !== 'true') return;
+    const id = url.searchParams.get('favid');
+    url.searchParams.delete('usefav');
+    url.searchParams.delete('favid');
+    window.history.replaceState(window.history.state, '', url.href);
+    if (/^[1-9]\d*$/.test(id)) useFav2(id);
 }
 
 function renderRxStage() {
@@ -1153,12 +1152,12 @@ function renderRxStage() {
         }, 500);
     }
 
-    function checkReRxLongTerm(){
-        var url=window.location.href;
-        var match=url.indexOf('ltm=true');
-        if(match>-1){
-            RePrescribeLongTerm();
-        }
+    function checkReRxLongTerm() {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('ltm') !== 'true') return;
+        url.searchParams.delete('ltm');
+        window.history.replaceState(window.history.state, '', url.href);
+        RePrescribeLongTerm();
     }
     function changeContainerHeight(ele){
         var ss=document.getElementById('searchString').value;
