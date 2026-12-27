@@ -70,12 +70,28 @@ public class OlisAlertEventDao extends AbstractDaoImpl<OlisAlertEvent> {
     }
 
     /**
-     * Acknowledges an alert event by ID.
+     * Tells whether the same alert was raised before, acknowledged or not.
+     *
+     * @param alertType String alert category
+     * @param message   String alert text
+     * @return boolean {@code true} if an alert with this category and text is stored
+     */
+    public boolean exists(String alertType, String message) {
+        return entityManager.createQuery(
+                "SELECT COUNT(a) FROM OlisAlertEvent a WHERE a.alertType = :alertType AND a.message = :message",
+                Long.class)
+                .setParameter("alertType", alertType)
+                .setParameter("message", message)
+                .getSingleResult() > 0;
+    }
+
+    /**
+     * Acknowledges an alert event by ID. The first acknowledgement stays; a later one changes nothing.
      *
      * @param alertId    Long alert primary key
      * @param providerNo String acknowledging administrator provider number
      * @param now        Instant acknowledgment UTC timestamp
-     * @return Optional containing the updated alert if found
+     * @return Optional containing the acknowledged alert if found
      */
     public Optional<OlisAlertEvent> acknowledge(Long alertId, String providerNo, Instant now) {
         if (alertId == null) {
@@ -84,6 +100,9 @@ public class OlisAlertEventDao extends AbstractDaoImpl<OlisAlertEvent> {
         OlisAlertEvent alert = entityManager.find(OlisAlertEvent.class, alertId);
         if (alert == null) {
             return Optional.empty();
+        }
+        if (alert.isAcknowledged()) {
+            return Optional.of(alert);
         }
         alert.setAcknowledged(true);
         alert.setAcknowledgedBy(providerNo);

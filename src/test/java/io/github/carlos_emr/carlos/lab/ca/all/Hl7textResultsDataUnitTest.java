@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,8 +64,10 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -78,6 +81,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     private final java.util.concurrent.atomic.AtomicInteger storedIds = new java.util.concurrent.atomic.AtomicInteger();
     /** Whether the one result {@code fileResult} reads is a blocked test result. */
     private boolean blockedResult;
+    /** What the report {@code fileResult} reads gives as its own date, and as the time of its one order. */
+    private String reportDate;
+    private String orderTime;
 
     @ParameterizedTest
     @CsvSource({"CML,100", "MDS,101"})
@@ -212,14 +218,66 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(measurement.getDateObserved()).isEqualTo(inDefaultTimeZone(LocalDateTime.parse(expected)));
     }
 
+    @ParameterizedTest(name = "a result timed {0} is filed under the report date")
+    @NullAndEmptySource
+    @ValueSource(strings = {"not-a-date", "2026"})
+    void shouldFileUnderTheReportDate_whenTheResultHasNoReadableTime(String timestamp) {
+        reportDate = "2026-10-08 07:45:00";
+
+        Measurement measurement = populateMeasurement(timestamp, LocalDateTime.parse("2026-10-13T10:05:19"));
+
+        assertThat(measurement.getDateObserved())
+                .isEqualTo(inDefaultTimeZone(LocalDateTime.parse("2026-10-08T07:45:00")));
+    }
+
     @Test
-    void shouldFileAsObservedNow_whenObservationTimeUnparseable() {
-        LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
-        Date before = new Date();
+    void shouldNotFileTheResult_whenNoTimeCanBeRead() {
+        // Filed under the moment of the upload, an old value would look new on flowsheets and graphs.
+        reportDate = "not-a-date";
 
-        Measurement measurement = populateMeasurement("not-a-date", entered);
+        try (LogCapture log = LogCapture.forLogger(Hl7textResultsData.class)) {
+            assertThat(fileResult("6.1", ".*", "", LocalDateTime.parse("2026-10-13T10:05:19"))).isNull();
 
-        assertThat(measurement.getDateObserved()).isBetween(before, new Date(System.currentTimeMillis() + 1000));
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("lab 4616", "OBX 0-0").doesNotContain("6.1", "not-a-date"));
+        }
+        verify(measurementDao, never()).persist(any(Measurement.class));
+    }
+
+    @ParameterizedTest(name = "OBR-7 {0} and OBX-14 {1} are filed as {2}")
+    @CsvSource({"2026-10-06 08:00:00, 2026-10-09 11:20:29, 2026-10-06T08:00:00",
+            "'',                       2026-10-09 11:20:29, 2026-10-09T11:20:29",
+            "2026,                     2026-10-09 11:20:29, 2026-10-09T11:20:29"})
+    void shouldPreferTheCollectionTimeOfTheOrder_forExcellerisReports(String ordered, String own, String expected) {
+        for (Class<? extends MessageHandler> feed : List.of(PATHL7Handler.class, ExcellerisOntarioHandler.class)) {
+            org.mockito.Mockito.clearInvocations(measurementDao);
+            orderTime = ordered;
+            assertThat(fileResult(feed, "6.1", ".*", own, LocalDateTime.parse("2026-10-13T10:05:19")).getDateObserved())
+                    .as(feed.getSimpleName()).isEqualTo(inDefaultTimeZone(LocalDateTime.parse(expected)));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "ExcellerisON", "HHSEMR",
+            "HL7", "IHAPOI", "MDS", "MEDITECH", "PATHL7", "Spire", "TRUENORTH"})
+    void shouldFileUnderTheTimeThatWasSent_whenItHasAnOffsetOrAFraction(String feed) throws Exception {
+        LocalDateTime collected = LocalDateTime.parse("2026-03-10T08:00:00");
+        String here = ZoneId.systemDefault().getRules().getOffset(collected).getId().replace("Z", "+0000").replace(":", "");
+        for (String sent : List.of("20260310080000" + here, "20260310080000.123" + here, "20260310080000.1", "202603100800" + here)) {
+            // The envelope has another day: the date of the transmission must not stand in for the time of the result.
+            MessageHandler report = Factory.getHandler(feed, String.join("\r",
+                    "MSH|^~\\&|SYNTHETIC|QALAB^QAFACILITY^ISO|CARLOS|TEST|20260401120000||ORU^R01|TIMES-1-1|P|"
+                            + ("ExcellerisON".equals(feed) ? "2.3.1" : "2.3") + "|||ER|AL",
+                    "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                    "ORC|RE||TEST1||||||||||||" + sent,
+                    "OBR|1|TEST1|TEST1|CHEM^Synthetic panel||" + sent + "|" + sent + "|||||||" + sent
+                            + "||99999^FAKE-DOCTOR||||||" + sent + "||LAB|F",
+                    "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||" + sent) + "\r");
+
+            assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).as(sent).singleElement()
+                    .satisfies(filed -> assertThat(filed.measurement().getDateObserved())
+                            .isEqualTo(inDefaultTimeZone(collected)));
+        }
     }
 
     @Test
@@ -506,8 +564,37 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 .contains("blocked");
     }
 
+    /** A result that the report shows under its code belongs in the chart; one without a code names no test. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CDL", "GDML", "PATHL7", "ExcellerisON", "MEDITECH"})
+    void shouldFileTheResult_whenItHasACodeWithoutAName(String type) {
+        MessageHandler handler = Factory.getHandler(type, LabReportPages.unnamedResults(type));
+
+        assertThat(Hl7textResultsData.buildFiledMeasurements(handler, "4616", "42"))
+                .extracting(filed -> filed.extensions().get("identifier"), filed -> filed.extensions().get("name"),
+                        filed -> filed.measurement().getDataField())
+                .containsExactly(tuple("K", "Potassium", "4.1"), tuple("ZQ7", "", "88.8"));
+    }
+
+    @Test
+    void shouldNotFileTheComment_whenGdmlSendsItAsAnUnnamedRow() {
+        MessageHandler handler = Factory.getHandler("GDML", LabReportPages.hiddenRows("GDML"));
+
+        assertThat(Hl7textResultsData.buildFiledMeasurements(handler, "4616", "42"))
+                .extracting(filed -> filed.extensions().get("identifier")).containsExactly("K");
+    }
+
     private static Date inDefaultTimeZone(LocalDateTime timestamp) {
         return Date.from(timestamp.atZone(ZoneId.systemDefault()).toInstant());
+    }
+
+    @Test
+    void shouldSeparateTheLinesOfAResult_whenTheFilterTakesAllOfIt() {
+        Measurement measurement = fileResult("Low sodium<br />repeat within 24 h.<br /><br />FAKE call", ".*",
+                "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
+
+        assertThat(measurement.getDataField().split("\\s+"))
+                .containsExactly("Low", "sodium", "repeat", "within", "24", "h.", "FAKE", "call");
     }
 
     private Measurement populateMeasurement(String observationTimestamp, LocalDateTime entryTimestamp) {
@@ -897,6 +984,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(handler.getOBXReferenceRange(0, 0)).thenReturn("");
         when(handler.isTestResultBlocked(0, 0)).thenReturn(blockedResult);
         when(handler.getTimeStamp(0, 0)).thenReturn(observationTimestamp);
+        when(handler.getServiceDate()).thenReturn(reportDate);
+        if (handler instanceof PATHL7Handler excelleris) {
+            when(excelleris.getObservationDate(0)).thenReturn(orderTime);
+        } else if (handler instanceof ExcellerisOntarioHandler ontario) {
+            when(ontario.getObservationDate(0)).thenReturn(orderTime);
+        }
 
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(filter);
@@ -983,6 +1076,17 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 "<br /> -5.2  | -5.2",
                 "<br />112.5  | 112.5",
                 "<br />negative | negative",
+                // A further line of the result starts a new word: it neither lengthens the number nor hides the finding.
+                "Negative<br />repeat in 2 weeks | Negative",
+                "5.5<br />6.1  | 5.5",
+                "2+<br />confirmed | 2+",
+                "1+<br />-    | 1+",
+                "5.<br />-6   | 5.",
+                "Screen<br />negative | Screen negative",
+                "+<br />3 specimens received | +",
+                "-<br />2 weeks until the repeat | -",
+                "2026-03-11<br />collected 2026-03-10 | 2026-03-11",
+                "Last dose 2026-03-11<br />as reported by the patient | 2026-03-11",
                 // A signed qualitative result keeps its sign, as it did before (#4613 review).
                 "+ve          | +",
                 "-ve          | -"})
@@ -994,7 +1098,15 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest(name = "[{0}] is not filed")
-        @CsvSource(delimiter = '|', value = {"see report", "Comment to follow", "(see below)", "Pending"})
+        @CsvSource(delimiter = '|', value = {"see report", "Comment to follow", "(see below)", "Pending",
+                // A date in a remark on a later line is not the result.
+                "See comment<br />Recollected 2026-03-11",
+                "Specimen haemolysed<br />new sample 2026-03-11 requested",
+                "Specimen haemolysed<br /><br />2026-03-11",
+                // Half a finding is no value either.
+                "Screen<br />negative<br />see note",
+                "Not<br />reported<br />see note",
+                "Sent to<br />BCCDC<br />see note"})
         void shouldNotFileMeasurement_whenShippedFilterRejectsResult(String result) throws IOException {
             assertThat(fileResult(result, shippedFilter(), OBSERVED, ENTERED)).isNull();
             verify(measurementDao, never()).persist(any(Measurement.class));
