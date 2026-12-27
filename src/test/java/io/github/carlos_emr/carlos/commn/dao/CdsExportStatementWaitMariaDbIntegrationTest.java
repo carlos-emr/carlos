@@ -527,7 +527,7 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
 
     private void verifyRetryAfterAbort(boolean timeout) {
         var refuseRestore = new java.util.concurrent.atomic.AtomicBoolean();
-        open(60_000, pool -> new DelegatingDataSource(pool) {
+        open(30_000, pool -> new DelegatingDataSource(pool) {
             @Override
             public Connection getConnection() throws SQLException {
                 var lease = super.getConnection();

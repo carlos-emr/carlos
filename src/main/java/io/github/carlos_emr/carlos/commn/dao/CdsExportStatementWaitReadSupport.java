@@ -652,7 +652,7 @@ public final class CdsExportStatementWaitReadSupport {
                 set.execute();
             } catch (SQLException | RuntimeException failed) {
                 if (lost(connection, failed)) unit.lost = true;
-                unit.abortedBeforeCommit = abort(connection);
+                abort(connection, unit);
             }
         }
 
@@ -688,10 +688,22 @@ public final class CdsExportStatementWaitReadSupport {
                 if (lost(connection, failed)) settling.lost = true;
                 else settling.expired = true;
                 unit = null;
-                settling.abortedBeforeCommit = abort(connection);
+                abort(connection, settling);
                 throw new Resend();
             }
             unit = null;
+        }
+
+        private void abort(Connection connection, Unit sending) {
+            try {
+                connection.abort(Runnable::run);
+                sending.abortedBeforeCommit = true;
+                // A retired lease has no timeout to restore. Touching it during rollback
+                // would turn this deliberate abort into a spurious connection loss.
+                raised = false;
+            } catch (SQLException | RuntimeException ignored) {
+                // Only a confirmed abort can explain a closed lease during rollback.
+            }
         }
 
         @Override
@@ -786,17 +798,6 @@ public final class CdsExportStatementWaitReadSupport {
         TransactionSynchronizationManager.bindResource(NETWORK, state);
         TransactionSynchronizationManager.registerSynchronization(state);
         return state;
-    }
-
-    /** A connection that must never return to its pool as it is: aborted, so the pool drops it. */
-    private static boolean abort(Connection connection) {
-        try {
-            connection.abort(Runnable::run);
-            return true;
-        } catch (SQLException | RuntimeException ignored) {
-            // Aborting is all that is left to do; a lost connection is not reused.
-            return false;
-        }
     }
 
     private static void raise(Connection connection, long needed, Network state) {
