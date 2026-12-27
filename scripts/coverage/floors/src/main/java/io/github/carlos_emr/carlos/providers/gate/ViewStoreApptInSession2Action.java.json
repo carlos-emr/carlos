@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewStoreApptInSession2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 19,
-    "lines": 89.47,
-    "instructions": 87.67,
+    "executableLines": 34,
+    "lines": 94.11764705882354,
+    "instructions": 94.51219512195122,
     "branches": 100.0,
-    "sourceBlob": "66cd83f3784ee55e480228741c047177eb1b598f"
+    "sourceBlob": "19c5f64cc0c2338a2dea9df165114b127852b3b1"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "88128588595b44eab2d9c9ac30acd05a6780e60637e038b670b1a0ea1d8e0f75"
 }

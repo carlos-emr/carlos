@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ServiceCodeValidationLogic.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
+    "executableLines": 117,
     "lines": 83.33333333333333,
     "instructions": 87.5,
     "branches": 50.0,
-    "sourceBlob": "a4efb7aca150d9c3a86787dd1b438f7eca3ff991"
+    "sourceBlob": "307a73dddee042dd982369e2289d1f794d8985d9"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "88128588595b44eab2d9c9ac30acd05a6780e60637e038b670b1a0ea1d8e0f75"
 }
