@@ -119,6 +119,19 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveSignificantWhitespaceInDriverPropertyValues() throws Exception {
+        try (var source = new CarlosDataSource()) {
+            source.setUrl(URL);
+            source.setConnectionProperties("user= fixture ;password=  ;trustStorePassword= ab=c ;"
+                    + "clientCertificateKeyStorePassword= padded ;  =ignored");
+            var factory = (CarlosDriverConnectionFactory) source.createConnectionFactory();
+            assertThat(factory.properties()).containsEntry("user", " fixture ")
+                    .containsEntry("password", "  ").containsEntry("trustStorePassword", " ab=c ")
+                    .containsEntry("clientCertificateKeyStorePassword", " padded ").doesNotContainKey("");
+        }
+    }
+
+    @Test
     void shouldPreferAnExplicitDriverAndCredentials_overTheClassNameAndConnectionProperties() throws Exception {
         try (var source = new CarlosDataSource()) {
             var explicit = new org.h2.Driver();

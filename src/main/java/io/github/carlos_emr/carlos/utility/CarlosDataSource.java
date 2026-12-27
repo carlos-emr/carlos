@@ -226,6 +226,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     /**
      * Sets semicolon-delimited {@code key=value} JDBC driver connection properties.
+     * Values in that form are literal, including spaces in credentials. The
+     * spaced form {@code key = value} trims padding around the value.
      *
      * @param connectionProperties semicolon-delimited property string
      */
@@ -236,16 +238,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             return;
         }
         for (String entry : connectionProperties.split(";")) {
-            String trimmed = entry.trim();
-            if (trimmed.isEmpty()) {
-                continue;
-            }
-            int eq = trimmed.indexOf('=');
-            if (eq > 0) {
-                String key = trimmed.substring(0, eq).trim();
-                String val = trimmed.substring(eq + 1).trim();
-                this.connectionProperties.setProperty(key, val);
-            }
+            int eq = entry.indexOf('=');
+            if (eq <= 0) continue;
+            String key = entry.substring(0, eq).trim();
+            if (key.isEmpty()) continue;
+            String value = entry.substring(eq + 1);
+            if (Character.isWhitespace(entry.charAt(eq - 1))) value = value.trim();
+            this.connectionProperties.setProperty(key, value);
         }
     }
 
