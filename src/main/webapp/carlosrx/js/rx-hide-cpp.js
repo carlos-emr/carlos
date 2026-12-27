@@ -12,6 +12,7 @@
  */
 var RxHideCpp = (function () {
     'use strict';
+    const pending = new Set();
 
     /**
      * Saves one checkbox's new state.
@@ -31,6 +32,7 @@ var RxHideCpp = (function () {
     function save(options) {
         var checkbox = options.checkbox;
         var requested = checkbox.checked;
+        pending.add(options.prescriptId);
         checkbox.disabled = true;
         var body = 'method=update&prescriptId=' + encodeURIComponent(options.prescriptId)
             + '&value=' + encodeURIComponent(requested);
@@ -52,13 +54,19 @@ var RxHideCpp = (function () {
         }).then(function (text) {
             if (String(text).trim() !== 'ok') throw new Error('unexpected response');
         }).then(function () {
+            pending.delete(options.prescriptId);
             checkbox.checked = requested;
             checkbox.disabled = false;
+            // A different view may have read the previous flag before the write committed.
+            if (!checkbox.isConnected || checkbox.closest('#drugProfile[aria-busy="true"]')) {
+                options.reload?.();
+            }
             return true;
         }, function () {
             // The likely stored state until the list is re-read: a refusal (403, 4xx) wrote nothing,
             // but a network failure or an unreadable answer may follow a save that did commit, so
             // the list is reloaded from the database rather than trusted to this guess.
+            pending.delete(options.prescriptId);
             checkbox.checked = !requested;
             checkbox.disabled = false;
             options.alert(options.failureMessage);
@@ -67,6 +75,6 @@ var RxHideCpp = (function () {
         });
     }
 
-    return {save: save};
+    return {save: save, isPending: id => pending.has(id)};
 }());
 if (typeof module !== 'undefined' && module.exports) module.exports = RxHideCpp;

@@ -366,7 +366,8 @@
             (function() {
                 var element = document.getElementById('hidecpp_${profileDrugId}');
                 if (element) {
-                    // RxHideCpp (share/javascript/rx-hide-cpp.js, loaded by SearchDrug3.jsp) restores
+                    if (RxHideCpp.isPending('${profileDrugId}')) element.disabled = true;
+                    // RxHideCpp (carlosrx/js/rx-hide-cpp.js, loaded by SearchDrug3.jsp) restores
                     // the stored state and says so when the save is refused or fails (#5001).
                     element.addEventListener('change', function () {
                         var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');

@@ -138,3 +138,20 @@ test('a failed profile insertion clears partial results even on HTTP success and
     requests[2].onComplete({status: 200, updateSucceeded: true});
     assert.deepEqual(events, [true, 'failed', false, true, false]);
 });
+
+test('a profile read overlapping a Hide from CPP write reloads the current selection after commit', async () => {
+    const cpp = require('../src/main/webapp/carlosrx/js/rx-hide-cpp.js');
+    assert.match(list, /if \(RxHideCpp.isPending\('\$\{profileDrugId\}'\)\) element.disabled = true/);
+    for (const view of ['same', 'loading', 'replaced']) {
+        const checkbox = {checked: true, isConnected: true, closest: () => view === 'loading'};
+        let reloads = 0;
+        const saving = cpp.save({checkbox, prescriptId: '12', reload() { reloads++; },
+            fetch: async () => ({ok: true, text: async () => 'ok'})});
+        assert.equal(cpp.isPending('12'), true);
+        assert.equal(cpp.isPending('13'), false);
+        checkbox.isConnected = view !== 'replaced';
+        assert.equal(await saving, true);
+        assert.equal(cpp.isPending('12'), false);
+        assert.equal(reloads, view === 'same' ? 0 : 1);
+    }
+});
