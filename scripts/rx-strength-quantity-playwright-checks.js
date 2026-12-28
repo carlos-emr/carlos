@@ -429,6 +429,13 @@ async function workflow(s) {
       ["tobramycine dans l'œil droit 1 goutte matin et soir pendant 1 semaine", 'OD', '14'],
       ["tobramycine dans l'œil gauche et l'œil droit 1 goutte matin et soir pendant 1 semaine", 'OU', '28'],
       ["tobramycine dans l'œil gauche ou l'œil droit 1 goutte matin et soir pendant 1 semaine", '', ''],
+      ['1 drop BID x 7 days in the left eye and the right', 'OU', '28'],
+      ["Instiller une goutte 2 fois par jour pendant 7 jours dans l’œil gauche et le droit", 'OU', '28'],
+      ['1 gtt L & R eyes BID x 7j', 'OU', '28'],
+      ["dans l'œil gauche ou droit 1 goutte matin et soir pendant 1 semaine", '', ''],
+      ['1 drop OD QAM and 1 drop OS QHS x 7 days', 'OU', '14'],
+      ['1 drop OD QAM and OS QHS x 7 days', '', ''],
+      ["Instiller 1 goutte dans l'œil droit le matin et dans l'œil gauche le soir pendant 7 jours", '', ''],
     ]) {
       const result = await enterInstructions(rx, card, text);
       await waitForCalculation(rx, card, result);
