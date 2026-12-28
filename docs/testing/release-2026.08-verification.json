@@ -553,9 +553,11 @@
       "priority": "P0",
       "area": "EBS transport and WS-Security qualification",
       "sources": [
-        "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/SoapHttpsTransport.java",
         "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java",
-        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtPort.java",
+        "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/HcvPort.java",
         "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java",
         "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java",
@@ -570,8 +572,8 @@
         "scripts/ci/run-public-api-oracle.py",
         "scripts/ci/WarWireCompatibilityProbe.java"
       ],
-      "implementation": "Run the independent loopback HTTPS tests against the packaged classpath and qualify approved staging MCEDT/HCV deployment settings. The #5745 loopback regressions use a private directory and a low threshold to verify Metro response replay cleanup on success and failure.",
-      "cases": "Signed/encrypted SOAP/MTOM, exact bytes for distinct attachments, TLS 1.2/1.3, mTLS/hostname/trust failures, proxy/auth, stalled/progressing/truncated bodies, plain/multipart fault chains, attachment cleanup and concurrent clients. Response completion and faults release Metro response spill files and preserve unrelated files. Ordinary crypto properties remain readable, ENC(...) has explicit refusal, and async/HTTP2/custom extensions are inventoried.",
+      "implementation": "Run the independent loopback HTTPS tests against the packaged classpath and qualify approved staging MCEDT/HCV deployment settings. The #5745 loopback regressions use a private directory and a low threshold to verify SOAP response replay cleanup on success and failure.",
+      "cases": "Signed/encrypted SOAP/MTOM, exact bytes for distinct attachments, TLS 1.2/1.3, mTLS/hostname/trust failures, proxy/auth, stalled/progressing/truncated bodies, plain/multipart fault chains, attachment cleanup and concurrent clients. Response completion and faults release SOAP response spill files and preserve unrelated files. Ordinary crypto properties remain readable, ENC(...) has explicit refusal, and async/HTTP2/custom extensions are inventoried.",
       "acceptance": "Supported Ministry flows work on deployed transport and resources stay bounded. Attachment streams and replay buffers are released. Packaged staging qualification remains required and depends on authorized access.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -638,7 +640,7 @@
         "docs/testing/release-2026.08-main-release-browser-findings.json"
       ],
       "implementation": "Run existing differential vectors and add caller-level fixtures where removed libraries could alter data. Verify actual WAR contents, not only the POM, and qualify supported extensions against removed public APIs.",
-      "cases": "TOTP random keys/counter/locale boundaries; QR byte parity; Ant-compatible ISO parsing; null/blank/Unicode strings; encoding and collection/stream semantics; removed Velocity/raw JDBC APIs; all required Metro, Jersey and JAXB modules; Drools, JavaMelody and Flyway; one OpenPDF; no banned Jasypt/Xerces/HTTP4/logging duplicates or missing runtime class.",
+      "cases": "TOTP random keys/counter/locale boundaries; QR byte parity; Ant-compatible ISO parsing; null/blank/Unicode strings; encoding and collection/stream semantics; removed Velocity/raw JDBC APIs; all required Spring MVC, Jersey and JAXB modules; Drools, JavaMelody and Flyway; one OpenPDF; no banned Jasypt/Xerces/HTTP4/logging duplicates or missing runtime class.",
       "acceptance": "Supported callers retain intended behavior and every intentional removal has a concrete compatibility disposition; dependency locks, classpath and packaged bytes agree.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -10919,7 +10921,7 @@
         "all"
       ],
       "repetitions": 1,
-      "reason": "User-directed blocker: EBS Ministry staging qualification remains blocked pending authorized access. Owner: release maintainer. Required packaged TLS SOAP/MTOM/WS-Security and Metro spill/cache/privacy cases remain outstanding.",
+      "reason": "User-directed blocker: EBS Ministry staging qualification remains blocked pending authorized access. Owner: release maintainer. Required packaged TLS SOAP/MTOM/WS-Security and SOAP spill/cache/privacy cases remain outstanding.",
       "packaged": true
     },
     {
@@ -15053,7 +15055,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptor.java": {
-      "reason": "The Metro client releases response streams and owned spill files on success and on faults while preserving unrelated files.",
+      "reason": "The SOAP client releases response streams and owned spill files on success and on faults while preserving unrelated files.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
@@ -15091,7 +15093,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/CidPrefixResourceResolver.java": {
-      "reason": "Metro resolves MCEDT attachment references per response without the retired global resolver.",
+      "reason": "The EBS client resolves MCEDT attachment references per response without the retired global resolver.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelopeUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
@@ -15117,8 +15119,8 @@
         "T19"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
-      "reason": "The Metro transport bounds responses and deletes spill files on close, truncation, timeout and oversize failures without affecting unrelated files.",
+    "src/main/java/io/github/carlos_emr/carlos/integration/SoapHttpsTransport.java": {
+      "reason": "The SOAP transport bounds responses and deletes spill files on close, truncation, timeout and oversize failures without affecting unrelated files.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsTransportPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
@@ -15130,7 +15132,7 @@
         "T19"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java": {
       "reason": "The signed HTTPS fixture verifies that each exchange releases WSS4J attachment readers and delivers the exact payloads for concurrent responses and downloads containing multiple attachments.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderTransportUnitTest.java"
@@ -16583,7 +16585,7 @@
         "T09"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
       "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePagesUnitTest.java",
@@ -20669,7 +20671,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidator.java": {
-      "reason": "Pins the online health-card validator closing every Metro client it creates, including after a SOAP fault (two validations, two distinct clients, all closed), while still returning the vendor batch result unchanged.",
+      "reason": "Pins the online health-card validator closing every SOAP client it creates, including after a SOAP fault (two validations, two distinct clients, all closed), while still returning the vendor batch result unchanged.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidatorLifecycleUnitTest.java"
       ],

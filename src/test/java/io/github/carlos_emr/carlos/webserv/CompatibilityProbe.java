@@ -238,9 +238,9 @@ final class CompatibilityProbe {
     // date argument. Derive the positions and wire names independently of the retry list.
     void dateArguments(Properties requests) throws Exception {
         int count = 0;
-        for (var type : MetroEndpoints.services().values()) {
+        for (var type : SoapEndpoints.services().values()) {
             for (var method : type.getDeclaredMethods()) {
-                String operation = MetroEndpoints.serviceName(type) + "." + method.getName();
+                String operation = SoapEndpoints.serviceName(type) + "." + method.getName();
                 if (!requests.containsKey(operation)) continue;
                 var parameters = method.getParameters();
                 for (int i = 0; i < parameters.length; i++) {
@@ -471,7 +471,7 @@ final class CompatibilityProbe {
         post("bad-bool", "uncaptured", "ScheduleService.getAppointment2",
                 "<arg0/><arg1>yes</arg1>", "published", 500);
         post("duplicate-login", "uncaptured", LOGIN, "<arg1>x</arg1><arg0>42</arg0><arg0>43</arg0>", "published", 500);
-        System.out.println("Metro legacy inputs: 10 invalid requests rejected before dispatch");
+        System.out.println("SOAP legacy inputs: 10 invalid requests rejected before dispatch");
     }
 
     private void post(String key, String group, String operation, String args, String profile, int status) throws Exception {

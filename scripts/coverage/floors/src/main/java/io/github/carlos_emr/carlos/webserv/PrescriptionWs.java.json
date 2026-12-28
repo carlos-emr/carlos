@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/PrescriptionWs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
-    "lines": 67.86,
-    "instructions": 70.9,
-    "branches": 50.0,
-    "sourceBlob": "e054fa7ed6358464aaee3d58d0075ed94039c647"
+    "lines": 93.33333333333333,
+    "instructions": 95.71428571428571,
+    "branches": 83.33333333333333,
+    "executableLines": 15,
+    "sourceBlob": "0083d1372c26113d911879157201af653be381a2"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "8d9ab6118e91b1cbcf9409e5219a1ae448f0232cefef56cff58b4e73d14064bd"
 }

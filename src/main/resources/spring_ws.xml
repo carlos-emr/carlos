@@ -6,7 +6,7 @@
             http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
             http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd">
 
-    <!-- MetroSoapServlet publishes the fixed WSDL inventory from MetroEndpoints.
+    <!-- SoapServlet publishes the fixed WSDL inventory from SoapEndpoints.
          Spring owns the service instances and transactional proxies. REST/OAuth
          resources and the login session merger share this application context. -->
     <context:component-scan base-package="io.github.carlos_emr.carlos.webserv"/>

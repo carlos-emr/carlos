@@ -24,6 +24,7 @@ public final class SoapRequestContext {
     private final Map<String, List<String>> headers;
     private final Map<String, Object> attributes = new HashMap<>();
     private XmlWireProfile profile = XmlWireProfile.PUBLISHED;
+    private boolean authenticated;
 
     public SoapRequestContext(HttpServletRequest request, HttpServletResponse response) {
         this.request = Objects.requireNonNull(request);
@@ -44,6 +45,8 @@ public final class SoapRequestContext {
     public Map<String, List<String>> headers() { return headers; }
     public Map<String, Object> attributes() { return attributes; }
     public XmlWireProfile profile() { return profile; }
+    boolean isAuthenticated() { return authenticated; }
+    void markAuthenticated() { authenticated = true; }
 
     public void selectProfile() {
         var values = headers.get(XmlWireProfile.HEADER);

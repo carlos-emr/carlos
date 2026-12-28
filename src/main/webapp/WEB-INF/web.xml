@@ -164,7 +164,7 @@
         </init-param>
         <init-param>
             <param-name>url-exclude-pattern</param-name>
-            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
+            <param-value>/oneId/.*|/fhir/r4(?:/.*)?|/oauth2/.*|/mobile/v1/.*|/\.well-known/oauth-authorization-server</param-value>
         </init-param>
     </filter>
     <filter-mapping>
@@ -602,12 +602,12 @@
 
     <!-- Only the published endpoints have servlet mappings. No service catalog. -->
     <servlet>
-        <servlet-name>metro</servlet-name>
-        <servlet-class>io.github.carlos_emr.carlos.webserv.MetroSoapServlet</servlet-class>
+        <servlet-name>soap</servlet-name>
+        <servlet-class>io.github.carlos_emr.carlos.webserv.SoapServlet</servlet-class>
         <load-on-startup>2</load-on-startup>
     </servlet>
     <servlet-mapping>
-        <servlet-name>metro</servlet-name>
+        <servlet-name>soap</servlet-name>
         <url-pattern>/ws/AllergyService</url-pattern>
         <url-pattern>/ws/AllergyService/</url-pattern>
         <url-pattern>/ws/BookingService</url-pattern>
@@ -741,10 +741,6 @@
 		<servlet-name>ContentRenderingServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServlet</servlet-class>
 	</servlet>
-	<servlet>
-		<servlet-name>eformViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet</servlet-class>
-	</servlet>
 
 	<servlet>
 		<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>
@@ -859,10 +855,6 @@
 	<servlet-mapping>
 		<servlet-name>ContentRenderingServlet</servlet-name>
 		<url-pattern>/contentRenderingServlet/*</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>eformViewForPdfGenerationServlet</servlet-name>
-		<url-pattern>/eformViewForPdfGenerationServlet</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>jsp</servlet-name>

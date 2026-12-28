@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdatePages;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementMapTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementTransfer;
@@ -108,7 +109,20 @@ public class MeasurementWs extends AbstractWs {
                 measurementTransfer == null ? null : measurementTransfer.getDemographicId());
         Measurement measurement = new Measurement();
         measurementTransfer.copyTo(measurement);
-        measurementManager.addMeasurement(getLoggedInInfo(), measurement);
+        try {
+            measurementManager.addMeasurement(getLoggedInInfo(), measurement);
+        } catch (IllegalArgumentException invalid) {
+            // The legacy manager has no distinct exception type for input validation.
+            // Keep only its fixed provider and observation date refusals on the wire.
+            String reason = invalid.getMessage();
+            switch (reason) {
+                case "Invalid measurement providerNo",
+                     "Timestamp is outside the supported database DATETIME range",
+                     "Timestamp cannot be represented as a database DATETIME" ->
+                        throw SoapServiceFaults.server(reason);
+                case null, default -> throw invalid;
+            }
+        }
         return (measurement.getId());
     }
 
@@ -117,6 +131,7 @@ public class MeasurementWs extends AbstractWs {
         if (demographicId != null) {
             requirePatientAccess(MEASUREMENT_OBJECT, "r", demographicId);
         }
+        AppointmentUpdatePages.checkSoapFeedLimit(itemsToReturn);
         List<Measurement> measurements = measurementManager.getMeasurementsByProgramProviderDemographicDate(getLoggedInInfo(), programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
         if (demographicId == null) {
             projections.requireSoapFeedSupported(java.util.Set.of("CareElements"));

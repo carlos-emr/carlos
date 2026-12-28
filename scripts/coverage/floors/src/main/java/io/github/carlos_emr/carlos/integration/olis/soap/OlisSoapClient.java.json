@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapClient.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 289,
+    "lines": 93.0795847750865,
+    "instructions": 93.26424870466322,
+    "branches": 83.72093023255815,
+    "sourceBlob": "2d8419688da9c7777d62aa71f673c5a42e396dfd"
+  },
+  "evidenceSha256": "5d4c22f24e19d618d6899e462bfa3dfc7e2e691bb36c2ceed0c2e3addb54f4c9"
+}

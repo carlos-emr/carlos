@@ -87,8 +87,8 @@ final class OlisHttpsStandIn implements AutoCloseable {
     }
 
     /** The real client, which finds the stand-in's name on this computer. */
-    static MetroOlisSoapClient client(Clock clock) {
-        return new MetroOlisSoapClient(clock, host -> new InetAddress[] {InetAddress.getLoopbackAddress()});
+    static OlisSoapClient client(Clock clock) {
+        return new OlisSoapClient(clock, host -> new InetAddress[] {InetAddress.getLoopbackAddress()});
     }
 
     String url() {

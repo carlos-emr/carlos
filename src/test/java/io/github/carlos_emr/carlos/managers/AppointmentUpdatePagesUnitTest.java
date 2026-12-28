@@ -70,6 +70,20 @@ class AppointmentUpdatePagesUnitTest {
             assertThat(queries.get()).isGreaterThan(20);
         }
     }
+
+    @Test
+    void shouldReturnEarlierCompleteRows_beforeRefusingAnOversizedTimestampGroup() {
+        var source = rows(5002);
+        source.getFirst().setUpdateDateTime(new Date(500));
+        var page = AppointmentUpdatePages.soapFeed(new Date(0), false, 5000,
+                (position, batch) -> source.stream().filter(row ->
+                        row.getUpdateDateTime().getTime() > position.millis()
+                                || row.getUpdateDateTime().getTime() == position.millis() && row.getId() > position.id())
+                        .limit(batch).toList(),
+                Function.identity(), Appointment::getUpdateDateTime, Appointment::getId);
+        assertThat(page).containsExactly(source.getFirst());
+    }
+
     @Test
     void shouldValidateTheRequestedFeedSizeBeforeAnEmptyDateShortcut() {
         java.util.function.BiFunction<AppointmentUpdatePages.Position, Integer, List<Appointment>> fetch =

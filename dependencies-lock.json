@@ -523,7 +523,7 @@
     "groupId" : "com.sun.xml.fastinfoset",
     "artifactId" : "FastInfoset",
     "version" : "2.1.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:lk7166D2p75eSpEF5nSGhGGNWkqtB4GPaBt/Hp50g2ETF34CGU8EL1zNMrRbGt2OBIpMdhusurSSPeUrmg/YJQ=="
@@ -539,7 +539,7 @@
     "groupId" : "com.sun.xml.stream.buffer",
     "artifactId" : "streambuffer",
     "version" : "2.1.0",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:tmmpSo8gdgQdatBAOKyw2/Fj0t4vB37Pmmbv0uBuu/wpVQv7tsvFC19UpdLe3o83s4P7qnhov1f4k909/zyToQ=="
@@ -547,7 +547,7 @@
     "groupId" : "com.sun.xml.ws",
     "artifactId" : "jaxws-rt",
     "version" : "4.0.5",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:DWCWar4MlFvSS5ci3oaIg9aWBFDb+X4pGDFCM45Bfa0PF9z6zPTXCVCFxNzNozGLkFoW5XtlBBSV4gj9DY8uNQ=="
@@ -1772,7 +1772,7 @@
     "groupId" : "org.glassfish.external",
     "artifactId" : "management-api",
     "version" : "3.3.0",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:3G7cyaUcBDueXsh3J5aKQUPgngG18zR+VrNorDXWJmQgOP7CbM6ePxWKXFE5qHz7E+gQCC3UXXWLxb+eA156bw=="
@@ -1780,7 +1780,7 @@
     "groupId" : "org.glassfish.gmbal",
     "artifactId" : "gmbal-api-only",
     "version" : "4.1.2",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:qSkKKApZ67to3IyeQV3H7UY40+7T5aK+wlVbCcIIBlHyN11bufDq9mZIbFSXGIZ8vMUA2qt2wuH3S+BQX2QiFQ=="
@@ -1884,7 +1884,7 @@
     "groupId" : "org.glassfish.pfl",
     "artifactId" : "pfl-basic",
     "version" : "5.1.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:/deG6a4Xzp+96nG3Yelnv/QEPsMXx0UDSknYoe8QNnlhuBf9/Ds4dc+d9cgAqgSMo85b9+9pqzLUYvNTxpTagw=="
@@ -1892,7 +1892,7 @@
     "groupId" : "org.glassfish.pfl",
     "artifactId" : "pfl-dynamic",
     "version" : "5.1.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:g/aNfM62RXDS8JowWLvydcq06LyRR4glpiam1YlEYy4enujjo+nLb4FOL/AtlxRuBnnyaywBUQsooosLd9mq1Q=="
@@ -1900,7 +1900,7 @@
     "groupId" : "org.glassfish.pfl",
     "artifactId" : "pfl-tf",
     "version" : "5.1.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:DxYWBcCQASJlHwBwNJmbR47UJ18lRK5Ybrqg1bUFOikyJkSAT+/kxwlKw2aB/WnS2lIwaxE3ae1hSoaNMSgi6Q=="
@@ -2020,7 +2020,7 @@
     "groupId" : "org.jvnet.mimepull",
     "artifactId" : "mimepull",
     "version" : "1.11.0",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:FMo75/YdSapbI4MB2i4XRnGdpX+CuA9GRykAS5A7Dkf3ayb3UOOAk7tDTpHCB+VRYQYpoW9H+GmcQEjz+YdAgA=="
@@ -2244,7 +2244,7 @@
     "groupId" : "org.ow2.asm",
     "artifactId" : "asm-analysis",
     "version" : "9.9.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:+GDxmWk5E5ioDcdUF5EuPQSXjTgEi2VP/vBIuoAZdvvZdIDsnUmn887AwqgOIlfEpmCASy3W+3mgLKk05dZgNg=="
@@ -2260,7 +2260,7 @@
     "groupId" : "org.ow2.asm",
     "artifactId" : "asm-tree",
     "version" : "9.9.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:FzRvnTfckJVsRRuEGsBSqpIXoZtf3XdEpJejWt383/il58QtyxkpEGhexhYeeynmhntfhHZO44UFAqxIujkgCQ=="
@@ -2268,7 +2268,7 @@
     "groupId" : "org.ow2.asm",
     "artifactId" : "asm-util",
     "version" : "9.9.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:rcxID2iCj/1o0DhGvoUpiLWVwuG7aSJNJzV43Wwq0nc+3+lmJafAC8QK4PLRyshBLqpUuIzI5oGwtMDuOwgjMw=="
@@ -2276,7 +2276,7 @@
     "groupId" : "org.ow2.asm",
     "artifactId" : "asm",
     "version" : "9.9.1",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:u0Pqyod3x7K0vOn8Gfm+V0KnNqI0FeJxZDw+FNPYL1ZfbeDinrrFcM5ms5Iezh69TeBqvrYzrijBeJHeVpc4Bw=="
@@ -2436,7 +2436,7 @@
     "groupId" : "org.springframework",
     "artifactId" : "spring-webmvc",
     "version" : "7.0.11",
-    "scope" : "test",
+    "scope" : "compile",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:/zleT6Tbmi+N5OudKFdjSgCvnST3xc/wH3B6sjGk74hnWhRfll6S8fWHcwRI2/5wVCx0Cp0sHuLpMgVIVZ0qzQ=="

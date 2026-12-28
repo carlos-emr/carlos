@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1c946afbf7e63f10c2f1340b9d352c8fa6880de1",
+  "comparisonSha256": "0586eadc654fe6ac91ba5dbe9adc4d4b10633406f786394bf5be84e459dae917",
+  "baselineCommit": "e3dacf4beb89be04c8339e521317253ac770b6bf",
+  "baselineSourceTree": "1c946afbf7e63f10c2f1340b9d352c8fa6880de1",
+  "baselineReportSha256": "1ca5303ff49c14aabd1a789d446996d86fa22c8ae637e1895e9516a3c8cd4569",
+  "baselineLane": "Focused PR 7604 regression tests on JDK 25.0.3 with JaCoCo 0.8.16 (58 selected classes). Tests run: 1401, Failures: 0, Errors: 0, Skipped: 0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java": {
+      "executableLines": 316,
+      "lines": 90.82278481012658,
+      "instructions": 90.86635325721961,
+      "branches": 82.38636363636364,
+      "sourceBlob": "ff8c36426caa190533343ffcf498e50046d881af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdProfileConfigService.java": {
+      "executableLines": 481,
+      "lines": 93.55509355509355,
+      "instructions": 92.35936188077245,
+      "branches": 78.52112676056338,
+      "sourceBlob": "d1f4320c0fbfad05690317f0bd1ec0575d0460db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java": {
+      "executableLines": 785,
+      "lines": 88.78980891719745,
+      "instructions": 85.54778554778555,
+      "branches": 72.09302325581395,
+      "sourceBlob": "b1de9940225d0d5ad057cc502be7771af3cfb0b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 303,
+      "lines": 95.7095709570957,
+      "instructions": 96.26459143968872,
+      "branches": 85.46511627906976,
+      "sourceBlob": "c8f194885121b8652d4f6867a12ebf32187dd448"
+    }
+  }
+}

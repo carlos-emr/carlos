@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCred
 
 /**
  * Transport boundary for dispatching signed OLIS HIAL SOAP 1.1 requests over mTLS.
- * Production implementation is {@link MetroOlisSoapClient} backed by Metro.
+ * Production implementation is {@link OlisSoapClient}.
  *
  * @since 2026-12-20
  */

@@ -131,7 +131,7 @@ jobs:
             python3 -B scripts/ci/check_service_war.py target/*.war
           '
 
-      - name: Enforce Metro and Jersey providers in the WAR and test classpath
+      - name: Enforce Spring MVC and Jersey in the WAR and keep Metro test-only
         run: |
           python3 -B scripts/ci/wsdl/metro/test_compare.py
           docker exec carlos-tomcat-dev bash -euc '
@@ -186,7 +186,7 @@ jobs:
             src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java \
             src/main/java/io/github/carlos_emr/carlos/{commn/web/OscarSpringContextLoader,utility/ContextStartupListener,utility/AuthenticationOutWSS4JInterceptor}.java \
             src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisQueryGateway.java \
-            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/MetroHttpsTransport.java,integration/ebs,integration/mcedt,integration/mchcv,integration/olis/soap}; then
+            src/{main,test}/java/io/github/carlos_emr/carlos/{webserv,utility/xml,integration/SoapHttpsTransport.java,integration/ebs,integration/mcedt,integration/mchcv,integration/olis/soap}; then
             echo "SOAP runtime and contract inputs unchanged"
             exit 0
           fi

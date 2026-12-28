@@ -59,12 +59,18 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class OscarUsernameTokenValidator extends UsernameTokenValidator {
     private static final Logger logger = MiscUtils.getLogger();
     
+    static final int MAX_NONCE_LENGTH = 256;
+
     @Autowired
     private SecurityDao securityDao;
 
     @Override
     protected void verifyPlaintextPassword(UsernameToken usernameToken, RequestData data) throws WSSecurityException {
         logger.debug("SOAP username-token authentication attempt");
+        String nonce = usernameToken.getNonce();
+        if (nonce != null && nonce.length() > MAX_NONCE_LENGTH) {
+            throw new WSSecurityException(WSSecurityException.ErrorCode.INVALID_SECURITY_TOKEN);
+        }
 
         try {
             Integer securityUserId = Integer.parseInt(usernameToken.getName());

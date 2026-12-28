@@ -210,6 +210,7 @@ class SmartAuthorizationServerUnitTest {
         client.setEnabled(true);
         when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
         when(clientDao.findAllOrdered()).thenReturn(List.of(client));
+        when(clientDao.findEnabledRedirectUrisJson()).thenReturn(List.of(client.getRedirectUrisJson()));
 
         // In-memory DAO stubs for realistic transactional state transitions.
         when(jtiReplayDao.recordIfFresh(anyString(), anyString(), any(), any())).thenAnswer(inv -> {

@@ -20,16 +20,21 @@ import javax.net.ssl.TrustManagerFactory;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.HIAL_NS;
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.SOAP_11_NS;
@@ -37,7 +42,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-/** Verify the bytes sent by the actual Metro Dispatch, including signatures after SAAJ serialization. */
+/** Verify the bytes sent by the SOAP client, including signatures after serialization. */
 @Tag("integration")
 class OlisSoapTransportIntegrationTest {
     private static final int LIMIT = 65_536;
@@ -53,13 +58,14 @@ class OlisSoapTransportIntegrationTest {
 
         byte[] body() {
             return ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
-                    + "<s:Body>" + content + "</s:Body></s:Envelope>").getBytes(UTF_8);
+                    + "<s:Body>" + content + "</s:Body></s:Envelope>")
+                    .getBytes(type.endsWith("charset=UTF-32") ? java.nio.charset.StandardCharsets.UTF_32BE : UTF_8);
         }
     }
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
-    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingMetroDispatch() throws Exception {
+    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingHttps() throws Exception {
         var authority = OlisTestCertificates.authority("FAKE authority");
         var client = authority.issue("FAKE client", null);
         var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
@@ -71,6 +77,7 @@ class OlisSoapTransportIntegrationTest {
         var replies = new ConcurrentLinkedQueue<>(List.of(
                 new Reply(200, success, false, "Text/Xml;; charset=\"UTF-8\"; ; note=a"),
                 new Reply(500, FAULT, false, "TEXT/XML"),
+                new Reply(500, FAULT, false, "text/xml; charset=UTF-32"),
                 new Reply(200, atLimit + " ", false),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true),
                 new Reply(200, atLimit + " ", true),
@@ -111,6 +118,9 @@ class OlisSoapTransportIntegrationTest {
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
             assertThat(fault.faultCode()).isEqualTo("Client");
             assertThat(fault.hl7ResponsePayload()).isNull();
+            var utf32Fault = transport.send(QUERY, credentials);
+            assertThat(utf32Fault.faultCategory()).isEqualTo("SOAP_FAULT");
+            assertThat(utf32Fault.faultCode()).isEqualTo("Client");
 
             var fixed = transport.send(QUERY, credentials);
             assertThat(fixed.success()).isFalse();
@@ -131,7 +141,7 @@ class OlisSoapTransportIntegrationTest {
             assertThat(oversized.faultCategory()).isEqualTo("SOAP_RESPONSE_TOO_LARGE");
             assertThat(oversized.hl7ResponsePayload()).isNull();
 
-            // Only wire bytes count. Metro may add a Header when serializing a headerless envelope.
+            // Only wire bytes count.
             for (String framing : List.of("fixed", "chunked")) {
                 var accepted = transport.send(QUERY, credentials);
                 assertThat(accepted.success()).as(framing).isTrue();
@@ -151,7 +161,7 @@ class OlisSoapTransportIntegrationTest {
                 assertThat(rejected.faultCode()).isEqualTo("HTTP_" + status);
                 assertThat(rejected.hl7ResponsePayload()).isNull();
             }
-            assertThat(requests).hasSize(12);
+            assertThat(requests).hasSize(13);
             for (Request request : requests) verifyRequest(request, client.certificate());
         } finally {
             https.stop(0);
@@ -282,5 +292,203 @@ class OlisSoapTransportIntegrationTest {
                 parameters.setSSLParameters(options);
             }
         };
+    }
+
+    @Test
+    void shouldRejectDtdAndDeeplyNestedReplies_asXmlParseErrors() throws Exception {
+        var authority = OlisTestCertificates.authority("FAKE authority");
+        var client = authority.issue("FAKE client", null);
+        var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
+        String dtdReply = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<!DOCTYPE envelope [<!ENTITY x \"y\">]>"
+                + "<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\"><s:Body/></s:Envelope>";
+        String deepReply = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\"><s:Body>"
+                + "<a>".repeat(120) + "x" + "</a>".repeat(120)
+                + "</s:Body></s:Envelope>";
+        var replies = new ConcurrentLinkedQueue<>(List.of(dtdReply, deepReply));
+        var https = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        https.setHttpsConfigurator(requireClientCertificate(server, authority.certificate()));
+        https.createContext("/olis", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] body = replies.remove().getBytes(UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/xml; charset=UTF-8");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        https.start();
+        var transport = OlisHttpsStandIn.client(Clock.systemUTC());
+        String endpoint = OlisHttpsStandIn.url(https.getAddress().getPort());
+        try (var credentials = OlisHttpsStandIn.credentials(endpoint, client, client, authority)) {
+            for (String scenario : List.of("DTD reply", "deep nesting reply")) {
+                var response = transport.send(QUERY, credentials);
+                assertThat(response.success()).as(scenario).isFalse();
+                assertThat(response.faultCode()).as(scenario).isEqualTo("XML_PARSE_ERROR");
+            }
+        } finally {
+            https.stop(0);
+        }
+    }
+
+    @Test
+    void shouldShareOneConnectDeadline_whenMultiplePinnedAddressesFail() {
+        var loopback = InetAddress.getLoopbackAddress();
+        var addresses = new InetAddress[]{loopback, loopback, loopback, loopback};
+        var now = new AtomicLong(Long.MAX_VALUE - 1_000_000L);
+        var timeouts = new ArrayList<Integer>();
+        var attempts = new ArrayList<Socket>();
+        assertThatExceptionOfType(SocketTimeoutException.class).isThrownBy(() ->
+                OlisSoapClient.connectWithFailover(addresses, 10, now::get, (socket, address, remaining) -> {
+                    attempts.add(socket);
+                    timeouts.add(remaining);
+                    now.addAndGet(4_750_000L);
+                    throw new SocketException("Connection refused");
+                }));
+        assertThat(timeouts).containsExactly(10, 6, 1);
+        assertThat(attempts).doesNotHaveDuplicates().allMatch(Socket::isClosed);
+    }
+
+    @Test
+    void shouldShareOneConnectTimeoutAcrossResolvedAddresses() throws SocketTimeoutException {
+        long deadline = TimeUnit.SECONDS.toNanos(10);
+        assertThat(OlisSoapClient.remainingConnectMillis(deadline, 0)).isEqualTo(10_000);
+        assertThat(OlisSoapClient.remainingConnectMillis(deadline, TimeUnit.MILLISECONDS.toNanos(7_500)))
+                .isEqualTo(2_500);
+        assertThat(OlisSoapClient.remainingConnectMillis(deadline, deadline - 1)).isOne();
+        assertThatExceptionOfType(SocketTimeoutException.class)
+                .isThrownBy(() -> OlisSoapClient.remainingConnectMillis(deadline, deadline));
+        assertThatExceptionOfType(SocketTimeoutException.class)
+                .isThrownBy(() -> OlisSoapClient.remainingConnectMillis(deadline, deadline + 1));
+    }
+
+    @Test
+    void shouldPinZeroArgSocketAndFailClosedOnUnpinnedTargets_inPinnedTlsSocketFactory() throws Exception {
+        var authority = OlisTestCertificates.authority("FAKE authority");
+        var client = authority.issue("FAKE client", null);
+        var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
+        String okBody = signedResponse(server, authority);
+        var loopback = InetAddress.getByName("127.0.0.1");
+        var https = HttpsServer.create(new InetSocketAddress(loopback, 0), 0);
+        https.setHttpsConfigurator(requireClientCertificate(server, authority.certificate()));
+        https.createContext("/olis", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] body = okBody.getBytes(UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/xml; charset=UTF-8");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        https.start();
+        var transport = OlisHttpsStandIn.client(Clock.systemUTC());
+        var unpinned = InetAddress.getByName("127.0.0.2");
+        String endpoint = OlisHttpsStandIn.url(https.getAddress().getPort());
+        try (var credentials = OlisHttpsStandIn.credentials(endpoint, client, client, authority)) {
+            var deadPortSocket = new java.net.ServerSocket(0, 1, loopback);
+            int closedPort = deadPortSocket.getLocalPort();
+            deadPortSocket.close();
+
+            var factory = transport.tlsSocketFactory(credentials, "127.0.0.1", new InetAddress[]{loopback}, null);
+            try (var plain = factory.createSocket()) {
+                assertThat(plain).isInstanceOf(OlisSoapClient.PinnedPlainSocket.class);
+                plain.setSoTimeout(5000);
+                plain.setTcpNoDelay(true);
+                // Pass an unpinned/rebound address in SocketAddress; PinnedPlainSocket must ignore it and use pinnedAddrs.
+                plain.connect(new InetSocketAddress(unpinned, https.getAddress().getPort()), 5000);
+                assertThat(plain.isConnected()).isTrue();
+                assertThat(plain.getInetAddress()).isEqualTo(loopback);
+                assertThat(plain.getPort()).isEqualTo(https.getAddress().getPort());
+                assertThat(plain.getSoTimeout()).isEqualTo(5000);
+                assertThat(plain.getTcpNoDelay()).isTrue();
+                try (var wrapped = factory.createSocket(plain, "127.0.0.1", https.getAddress().getPort(), true)) {
+                    assertThat(wrapped).isInstanceOf(javax.net.ssl.SSLSocket.class);
+                    assertThat(((javax.net.ssl.SSLSocket) wrapped).getEnabledProtocols())
+                            .containsAnyOf("TLSv1.2", "TLSv1.3");
+                }
+            }
+
+            // Fail closed on unpinned hosts and addresses across every overload.
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> factory.createSocket("evil.example.invalid", https.getAddress().getPort()));
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> factory.createSocket("evil.example.invalid", https.getAddress().getPort(), loopback, 0));
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> factory.createSocket(unpinned, https.getAddress().getPort()));
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> factory.createSocket(unpinned, https.getAddress().getPort(), loopback, 0));
+            try (var rawUnpinned = new java.net.Socket(java.net.Proxy.NO_PROXY)) {
+                rawUnpinned.connect(new InetSocketAddress(loopback, https.getAddress().getPort()), 5000);
+                assertThatExceptionOfType(java.io.IOException.class)
+                        .isThrownBy(() -> factory.createSocket(rawUnpinned, "evil.example.invalid", https.getAddress().getPort(), true));
+                assertThat(rawUnpinned.isClosed()).isTrue();
+            }
+
+            // Unconnected PinnedPlainSocket fails closed when wrapped.
+            var unconnected = factory.createSocket();
+            assertThat(unconnected.getSoTimeout()).isZero();
+            assertThat(unconnected.getTcpNoDelay()).isFalse();
+            assertThat(unconnected.getInetAddress()).isNull();
+            assertThat(unconnected.getPort()).isZero();
+            assertThat(unconnected.getRemoteSocketAddress()).isNull();
+            assertThat(unconnected.getLocalPort()).isEqualTo(-1);
+            assertThat(unconnected.getLocalAddress()).isNotNull();
+            assertThat(unconnected.getLocalSocketAddress()).isNull();
+            assertThat(unconnected.isBound()).isFalse();
+            assertThat(unconnected.isConnected()).isFalse();
+            assertThat(unconnected.isClosed()).isFalse();
+            unconnected.bind(new InetSocketAddress(loopback, 0));
+            assertThat(unconnected.isBound()).isTrue();
+            assertThat(unconnected.getLocalSocketAddress()).isNotNull();
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> factory.createSocket(unconnected, "127.0.0.1", closedPort, true));
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> unconnected.connect(new java.net.SocketAddress() { }));
+            unconnected.close();
+            assertThat(unconnected.isClosed()).isTrue();
+            assertThatExceptionOfType(java.io.IOException.class)
+                    .isThrownBy(() -> unconnected.connect(new InetSocketAddress(loopback, closedPort)));
+
+            // Multi-IP failover: first candidate refuses on closed port or unreachable IP, second succeeds.
+            try (var echoServer = new java.net.ServerSocket(0, 1, loopback)) {
+                int livePort = echoServer.getLocalPort();
+                var failoverFactory = transport.tlsSocketFactory(
+                        credentials, "127.0.0.1", new InetAddress[]{unpinned, loopback}, null);
+                try (var failover = failoverFactory.createSocket()) {
+                    failover.bind(new InetSocketAddress(loopback, 0));
+                    failover.connect(new InetSocketAddress(unpinned, livePort));
+                    assertThat(failover.isConnected()).isTrue();
+                    assertThat(failover.isBound()).isTrue();
+                    assertThat(failover.getRemoteSocketAddress()).isNotNull();
+                    assertThat(failover.getLocalAddress()).isEqualTo(loopback);
+                    assertThat(failover.getLocalPort()).isPositive();
+                    assertThat(failover.getLocalSocketAddress()).isNotNull();
+                    assertThat(failover.getInputStream()).isNotNull();
+                    assertThat(failover.getOutputStream()).isNotNull();
+                    failover.setSoTimeout(2000);
+                    failover.setTcpNoDelay(false);
+                    failover.shutdownInput();
+                    failover.shutdownOutput();
+                }
+            }
+
+            // Positive pinned createSocket overloads and unpinned 0-arg factory path.
+            try (var s1 = factory.createSocket("127.0.0.1", https.getAddress().getPort());
+                 var s2 = factory.createSocket("127.0.0.1", https.getAddress().getPort(), loopback, 0);
+                 var s3 = factory.createSocket(loopback, https.getAddress().getPort());
+                 var s4 = factory.createSocket(loopback, https.getAddress().getPort(), loopback, 0)) {
+                assertThat(s1).isInstanceOf(javax.net.ssl.SSLSocket.class);
+                assertThat(s2).isInstanceOf(javax.net.ssl.SSLSocket.class);
+                assertThat(s3).isInstanceOf(javax.net.ssl.SSLSocket.class);
+                assertThat(s4).isInstanceOf(javax.net.ssl.SSLSocket.class);
+            }
+            var unpinnedFactory = transport.tlsSocketFactory(credentials, "127.0.0.1", null, null);
+            try (var plainUnpinned = unpinnedFactory.createSocket()) {
+                assertThat(plainUnpinned).isNotInstanceOf(OlisSoapClient.PinnedPlainSocket.class);
+            }
+        } finally {
+            https.stop(0);
+        }
     }
 }

@@ -342,6 +342,74 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject multipart on /oneId/* with 415, enforce form-urlencoded and capture bounded backchannelLogout body")
+    void shouldEnforceContentTypeAndBodyBounds_onOneIdProtocolRoutes() throws Exception {
+        OneIdProtocolBoundaryFilter filter = new OneIdProtocolBoundaryFilter();
+
+        // Multipart anywhere under /oneId/* -> 415 before chain runs.
+        MockHttpServletRequest multipartReq = new MockHttpServletRequest("POST", "/carlos/oneId/login");
+        multipartReq.setContextPath("/carlos");
+        multipartReq.setContentType("multipart/form-data; boundary=abc");
+        MockHttpServletResponse multipartResp = new MockHttpServletResponse();
+        AtomicBoolean reached = new AtomicBoolean(false);
+        filter.doFilter(multipartReq, multipartResp, (r, s) -> reached.set(true));
+        assertThat(reached.get()).isFalse();
+        assertThat(multipartResp.getStatus()).isEqualTo(415);
+
+        // Non-form-urlencoded POST /oneId/callback -> 415.
+        MockHttpServletRequest badCbType = new MockHttpServletRequest("POST", "/carlos/oneId/callback");
+        badCbType.setContextPath("/carlos");
+        badCbType.setContentType("application/json");
+        MockHttpServletResponse badCbResp = new MockHttpServletResponse();
+        filter.doFilter(badCbType, badCbResp, (r, s) -> reached.set(true));
+        assertThat(reached.get()).isFalse();
+        assertThat(badCbResp.getStatus()).isEqualTo(415);
+
+        // Oversized POST /oneId/callback (> 16 KiB) -> 413.
+        MockHttpServletRequest bigCb = new MockHttpServletRequest("POST", "/carlos/oneId/callback");
+        bigCb.setContextPath("/carlos");
+        bigCb.setContentType("application/x-www-form-urlencoded");
+        bigCb.setContent(new byte[OneIdAuthorizationFlowService.MAX_CALLBACK_BYTES + 1]);
+        MockHttpServletResponse bigCbResp = new MockHttpServletResponse();
+        filter.doFilter(bigCb, bigCbResp, (r, s) -> reached.set(true));
+        assertThat(reached.get()).isFalse();
+        assertThat(bigCbResp.getStatus()).isEqualTo(413);
+
+        // Non-form-urlencoded POST /oneId/backchannelLogout -> 400 invalid_request (OIDC Back-Channel Logout 1.0 §2.8).
+        MockHttpServletRequest badBclType = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        badBclType.setContextPath("/carlos");
+        badBclType.setContentType("text/plain");
+        MockHttpServletResponse badBclResp = new MockHttpServletResponse();
+        filter.doFilter(badBclType, badBclResp, (r, s) -> reached.set(true));
+        assertThat(reached.get()).isFalse();
+        assertThat(badBclResp.getStatus()).isEqualTo(400);
+        assertThat(badBclResp.getContentAsString()).isEqualTo("{\"error\":\"invalid_request\"}");
+
+        // Oversized POST /oneId/backchannelLogout (> 32 KiB) -> 400 invalid_request.
+        MockHttpServletRequest bigBcl = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        bigBcl.setContextPath("/carlos");
+        bigBcl.setContentType("application/x-www-form-urlencoded");
+        bigBcl.setContent(new byte[OneIdProtocolBoundaryFilter.MAX_BACKCHANNEL_LOGOUT_BYTES + 1]);
+        MockHttpServletResponse bigBclResp = new MockHttpServletResponse();
+        filter.doFilter(bigBcl, bigBclResp, (r, s) -> reached.set(true));
+        assertThat(reached.get()).isFalse();
+        assertThat(bigBclResp.getStatus()).isEqualTo(400);
+        assertThat(bigBclResp.getContentAsString()).isEqualTo("{\"error\":\"invalid_request\"}");
+
+        // Valid 16 KiB logout_token with logout_token= prefix (16,397 B <= 20 KiB) is captured cleanly.
+        byte[] validBclBody = ("logout_token=" + "a".repeat(16_384)).getBytes(StandardCharsets.UTF_8);
+        MockHttpServletRequest validBcl = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        validBcl.setContextPath("/carlos");
+        validBcl.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
+        validBcl.setContent(validBclBody);
+        AtomicReference<HttpServletRequest> seenBcl = new AtomicReference<>();
+        filter.doFilter(validBcl, new MockHttpServletResponse(), (r, s) -> seenBcl.set((HttpServletRequest) r));
+        assertThat(seenBcl.get()).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
+        assertThat(seenBcl.get().getAttribute(OneIdProtocolBoundaryFilter.ATTR_CAPTURED_BACKCHANNEL_LOGOUT_BODY))
+                .isEqualTo(validBclBody);
+    }
+
+    @Test
     @DisplayName("should execute zero SQL on ordinary password sessions in OneIdGrantEnforcementFilter")
     void shouldExecuteZeroSql_onOrdinaryPasswordSessions() throws Exception {
         OneIdGrantEnforcementService mockService = mock(OneIdGrantEnforcementService.class);
