@@ -35,7 +35,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 /** One loopback-only Tomcat context. Deploy the production servlets with synthetic service targets. */
-final class MetroServer implements AutoCloseable {
+final class SoapServer implements AutoCloseable {
     private final Tomcat tomcat = new Tomcat();
     private final GenericWebApplicationContext spring = new GenericWebApplicationContext();
     final Set<String> operations = new HashSet<>();
@@ -70,33 +70,33 @@ final class MetroServer implements AutoCloseable {
             spring.getBeanFactory().registerSingleton(name, application);
         }
 
-        MetroEndpoints.services().forEach((bean, type) ->
-                registerFixture(bean, type, MetroEndpoints.serviceName(type)));
+        SoapEndpoints.services().forEach((bean, type) ->
+                registerFixture(bean, type, SoapEndpoints.serviceName(type)));
         spring.getBeanFactory().registerSingleton("oscarUsernameTokenValidator", new FixtureTokenValidator());
         spring.refresh();
         context.addServletContainerInitializer((classes, app) ->
                 app.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring), Set.of());
         var soap = deploy(context);
         tomcat.start();
-        if (!context.getState().isAvailable()) throw new IllegalStateException("Metro deployment failed");
+        if (!context.getState().isAvailable()) throw new IllegalStateException("SOAP deployment failed");
         operations.addAll(soap.operations());
         return "http://127.0.0.1:" + tomcat.getConnector().getLocalPort();
     }
 
     /** Use the actual descriptor and container constructors, including the Spring lookups by servlet name. */
-    private static MetroSoapServlet deploy(org.apache.catalina.Context context) throws Exception {
-        var descriptor = Path.of(System.getProperty("metro.descriptor", "src/main/webapp/WEB-INF/web.xml"));
+    private static SoapServlet deploy(org.apache.catalina.Context context) throws Exception {
+        var descriptor = Path.of(System.getProperty("soap.descriptor", "src/main/webapp/WEB-INF/web.xml"));
         var parser = XmlUtils.createSecureDocumentBuilderFactory();
         parser.setNamespaceAware(true);
         var web = parser.newDocumentBuilder().parse(descriptor.toFile());
-        var soap = new MetroSoapServlet();
-        var services = Set.of("metro", "jaxrServer", "restServices", "oauthEndpoints");
+        var soap = new SoapServlet();
+        var services = Set.of("soap", "jaxrServer", "restServices", "oauthEndpoints");
         var servlets = web.getElementsByTagName("servlet");
         for (int i = 0; i < servlets.getLength(); i++) {
             var element = (Element) servlets.item(i);
             String name = element.getElementsByTagName("servlet-name").item(0).getTextContent();
             if (!services.contains(name)) continue;
-            var servlet = name.equals("metro") ? soap : new RestServlet();
+            var servlet = name.equals("soap") ? soap : new RestServlet();
             if (!element.getElementsByTagName("servlet-class").item(0).getTextContent().equals(servlet.getClass().getName())) {
                 throw new IllegalStateException("Unexpected service servlet " + name);
             }
@@ -120,8 +120,8 @@ final class MetroServer implements AutoCloseable {
         // Match the frozen CXF synthetic results. No clinical method may execute.
         var instance = mock(type, call -> {
             String name = call.getMethod().getName();
-            if (((AbstractWs) call.getMock()).context == null) {
-                throw new AssertionError("Missing JAX-WS service context for " + service);
+            if (SoapRequestContext.current() == null) {
+                throw new AssertionError("Missing SOAP request context for " + service);
             }
             calls.add(service + "." + name);
             if ("LoginService".equals(service) && Arrays.asList(call.getArguments()).contains("declared-fault")) {

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/AllergyWs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 32,
-    "lines": 65.62,
-    "instructions": 66.88,
-    "branches": 41.67,
-    "sourceBlob": "7501f8dac91301359cf766e8207d54e9e589dd06"
+    "lines": 90.47619047619048,
+    "instructions": 94.79166666666667,
+    "branches": 75.0,
+    "executableLines": 21,
+    "sourceBlob": "c7997b7e8611f4f5da7615010fea02b2ca808123"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "8d9ab6118e91b1cbcf9409e5219a1ae448f0232cefef56cff58b4e73d14064bd"
 }

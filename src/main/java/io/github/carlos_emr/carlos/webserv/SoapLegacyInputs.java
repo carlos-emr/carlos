@@ -18,9 +18,9 @@ import java.util.regex.Pattern;
 
 /**
  * Retry WSDL validation for specific legacy CXF inputs. Only a detached copy is adjusted.
- * Metro always binds the original SOAP message, including nulls and date offsets.
+ * SOAP always binds the original SOAP message, including nulls and date offsets.
  */
-final class MetroLegacyInputs {
+final class SoapLegacyInputs {
     private static final Pattern DATE_ONLY = Pattern.compile("(-?[0-9]{4,}-[0-9]{2}-[0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})?");
     private static final String XSI = XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI;
 
@@ -29,7 +29,7 @@ final class MetroLegacyInputs {
 
     // Read direct arguments once from the published document/literal wrappers. Optional
     // Boolean values must retain null, unlike a missing primitive trailing flag.
-    MetroLegacyInputs(Element schema, Set<String> operations) {
+    SoapLegacyInputs(Element schema, Set<String> operations) {
         String xsd = XMLConstants.W3C_XML_SCHEMA_NS_URI;
         var wrappers = schema.getElementsByTagNameNS(xsd, "complexType");
         for (int i = 0; i < wrappers.getLength(); i++) {
@@ -157,7 +157,7 @@ final class MetroLegacyInputs {
     /**
      * CARLOS accepts blank optional dates and date-only values on these two DTOs.
      * Let their JAXB adapters validate those values, then check the entire structure
-     * against the WSDL on a detached copy. Metro binds the untouched original.
+     * against the WSDL on a detached copy. SOAP binds the untouched original.
      */
     private static Element dates(Element copy) {
         boolean measurement = "addMeasurement".equals(copy.getLocalName());

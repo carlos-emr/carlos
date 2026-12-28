@@ -141,8 +141,8 @@ or a change to either pinned result fails the run.
 
 ## Library comparison
 
-The following results describe the original CXF-based release. The release
-branch subsequently moved to Metro. Metro already limits the HTTP entity
+The following results describe the original CXF-based release. The current
+OLIS client limits the HTTP entity
 before reading the SOAP part. The current transport test checks both fixed
 and chunked replies containing supplementary characters, at the byte limit
 and one byte above it.

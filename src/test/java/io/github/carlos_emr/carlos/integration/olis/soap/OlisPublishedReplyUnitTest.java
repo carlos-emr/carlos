@@ -270,6 +270,21 @@ class OlisPublishedReplyUnitTest {
     }
 
     @Test
+    void shouldAcceptOnlyOneOptionalSoapHeader_beforeTheResponseBody() throws Exception {
+        String answer = signed(content(printed("reply-z04.hl7")), olisSigner);
+        assertThat(ask(answer.replace("<soap:Body>", "<soap:Header/>\n<!-- response --><soap:Body>"))
+                .success()).isTrue();
+        assertThat(ask(answer.replace("</soap:Body>", "</soap:Body><extra xmlns='urn:fixture'/>"))
+                .success()).isTrue();
+        assertRefused(answer.replace("<soap:Body>", "<soap:Header/><soap:Header/><soap:Body>"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+        assertRefused(answer.replace("<soap:Body>", "<other/><soap:Body>"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+        assertRefused(answer.replace("</soap:Body>", "</soap:Body><soap:Header/>"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+    }
+
+    @Test
     void shouldRefuseAnAnswer_withoutAnHl7Message() throws Exception {
         assertRefused(signed("<Response xmlns=\"http://www.ssha.ca/2005/HIAL\"/>", olisSigner),
                 "SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD");
@@ -361,7 +376,7 @@ class OlisPublishedReplyUnitTest {
         java.net.Socket expected = mock(java.net.Socket.class);
         when(delegate.createSocket()).thenReturn(expected);
 
-        MetroOlisSoapClient.PinnedTlsSocketFactory factory = new MetroOlisSoapClient.PinnedTlsSocketFactory(
+        OlisSoapClient.PinnedTlsSocketFactory factory = new OlisSoapClient.PinnedTlsSocketFactory(
                 delegate, "olis.example.invalid", new java.net.InetAddress[0], 1000, null);
 
         assertThat(factory.createSocket()).isSameAs(expected);
@@ -389,7 +404,7 @@ class OlisPublishedReplyUnitTest {
     }
 
     private static void assertRefused(String body, String category, String code) throws Exception {
-        try (LogCapture log = LogCapture.forLogger(MetroOlisSoapClient.class)) {
+        try (LogCapture log = LogCapture.forLogger(OlisSoapClient.class)) {
             OlisSoapResponse response = ask(body);
 
             assertThat(response.success()).isFalse();
