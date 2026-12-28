@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /** Complete medication reads for an already authorized open chart, including nested and parent charts. */
@@ -25,15 +26,24 @@ public final class RxMedicationReview {
      */
     public static List<Drug> complete(LoggedInInfo caller, int owner, List<Drug> initial,
                                       IntFunction<List<Drug>> lookup) {
+        return complete(caller, owner, initial, lookup, Function.identity()).rows();
+    }
+
+    /** Keep the verified owners with the rows so a joined script can check its own stored owner. */
+    record Review<T>(List<T> rows, Set<Integer> owners) {}
+
+    static <T> Review<T> complete(LoggedInInfo caller, int owner, List<T> initial,
+                                  IntFunction<List<T>> lookup, Function<T, Drug> drugOf) {
         var merges = SpringUtils.getBean(DemographicMergeResolver.class);
         var charts = members(merges, owner);
         var loaded = new HashSet<Integer>();
         loaded.add(owner);
-        for (Drug drug : initial) {
-            if (!charts.contains(drug.getDemographicId())) {
+        for (T row : initial) {
+            Integer chart = drugOf.apply(row).getDemographicId();
+            if (!charts.contains(chart)) {
                 throw new IllegalStateException("Medication owner changed during review");
             }
-            loaded.add(drug.getDemographicId());
+            loaded.add(chart);
         }
         var result = new ArrayList<>(initial);
         for (int chart : charts) {
@@ -42,14 +52,14 @@ public final class RxMedicationReview {
                     caller, chart, "_rx", "r");
             if (loaded.contains(chart)) continue;
             // Each query can also return the chart's children, including the open chart.
-            for (Drug drug : lookup.apply(chart)) {
-                if (Integer.valueOf(chart).equals(drug.getDemographicId())) result.add(drug);
+            for (T row : lookup.apply(chart)) {
+                if (Integer.valueOf(chart).equals(drugOf.apply(row).getDemographicId())) result.add(row);
             }
         }
         if (!charts.equals(members(merges, owner))) {
             throw new IllegalStateException("Linked charts changed during medication review");
         }
-        return result;
+        return new Review<>(result, charts);
     }
 
     private static Set<Integer> members(DemographicMergeResolver merges, int owner) {

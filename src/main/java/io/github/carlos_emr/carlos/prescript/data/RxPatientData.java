@@ -371,6 +371,10 @@ public class RxPatientData {
             return new RxPrescriptionData().getPrescriptionScriptsByPatient(this.getDemographicNo());
         }
 
+        public RxPrescriptionData.Prescription[] getPrescribedDrugScripts(LoggedInInfo caller) {
+            return new RxPrescriptionData().getPrescriptionScriptsByPatient(caller, getDemographicNo());
+        }
+
         @Override
         public String toString() {
             return new ToStringBuilder(this)

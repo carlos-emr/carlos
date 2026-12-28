@@ -117,7 +117,7 @@
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.UPDATE, rxDemoNo);
     if ("true".equals(request.getParameter("history"))) {
         if (!hasRxWriteAccess || patient == null) { response.sendError(403); return; }
-        RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
+        RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts(loggedInInfo);
         // History includes linked charts. Reprinting requires a script owned by this chart.
         List<Integer> historyIds = Arrays.stream(prescribedDrugs).map(RxPrescriptionData.Prescription::getDrugId).toList();
         Set<Integer> localIds = new HashSet<Integer>();

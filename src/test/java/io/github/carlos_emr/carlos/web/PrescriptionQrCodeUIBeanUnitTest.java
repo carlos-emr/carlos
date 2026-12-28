@@ -144,7 +144,7 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
             builder.when(() -> OmpO09Builder.makeOmpO09(any(), any(), any(), any(), anyList(), org.mockito.ArgumentMatchers.anyMap()))
                     .thenReturn(message);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(PRESCRIPTION_ID)).isNotEmpty();
+            assertThat(PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription)).isNotEmpty();
             builder.verify(() -> OmpO09Builder.makeOmpO09(clinic, provider, demographic, prescription,
                     List.of(other, replacement), Map.of("hPhoneExt", "22")));
         }

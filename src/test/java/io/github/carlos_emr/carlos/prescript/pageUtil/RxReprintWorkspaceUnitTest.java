@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +45,11 @@ class RxReprintWorkspaceUnitTest {
     @BeforeEach
     void setUp() {
         session = new MockHttpSession();
+    }
+
+    @Test
+    void shouldLeaveTheActorBlank_whenNoProviderIsAvailable() {
+        assertThat(RxReprintWorkspace.reprintedBy(new LoggedInInfo())).isEmpty();
     }
 
     private RxSessionBean openPatient(int demographicNo) {

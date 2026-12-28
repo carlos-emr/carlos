@@ -209,6 +209,17 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowTheCheckedRecord_whenTheIdUsesTheFullIntegerRange() throws Exception {
+        request.setParameter("id", String.valueOf(Integer.MAX_VALUE));
+        drug.setId(Integer.MAX_VALUE);
+        when(drugDao.find(Integer.MAX_VALUE)).thenReturn(drug);
+
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("reviewedDrug")).isSameAs(drug);
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
+    }
+
+    @Test
     void shouldRefuseMedicationDetails_whenTheOwnerCannotBeRead() {
         request.setParameter("demographicNo", "123");
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
@@ -245,7 +256,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
-    @ValueSource(strings = {"not-a-number", "1234567890"})
+    @ValueSource(strings = {"not-a-number", "0", "-1", "2147483648", "12345678901"})
     void shouldRejectMissingOrInvalidIds_beforeLookingUpDetails(String value) throws Exception {
         if (value == null) request.removeParameter("id");
         else request.setParameter("id", value);

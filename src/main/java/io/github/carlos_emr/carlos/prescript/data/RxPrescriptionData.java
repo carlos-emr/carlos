@@ -67,6 +67,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.Vector;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -552,13 +553,30 @@ public class RxPrescriptionData {
         return owners;
     }
 
-    /*
-     * Limit returned prescriptions to those which have an entry in both drugs and prescription table
-     */
+    /** Keep the persisted prescription alongside its drug until both owners have been checked. */
+    private record ScriptLine(Drug drug, io.github.carlos_emr.carlos.commn.model.Prescription script) {
+        static List<ScriptLine> from(List<Object[]> pairs) {
+            return pairs.stream().map(pair -> new ScriptLine((Drug) pair[0],
+                    (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1])).toList();
+        }
+    }
+
+    /** Compatibility lookup for callers limited to the DAO's direct history. */
     public Prescription[] getPrescriptionScriptsByPatient(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        var pairs = dao.findDrugsAndPrescriptions(demographicNo);
-        Set<Integer> owners = historyOwners(demographicNo, pairs.stream().map(pair -> (Drug) pair[0]));
+        var pairs = ScriptLine.from(dao.findDrugsAndPrescriptions(demographicNo));
+        return groupedHistory(demographicNo, pairs, historyOwners(demographicNo, pairs.stream().map(ScriptLine::drug)));
+    }
+
+    /** Review the full script history from an authorized open chart, including parent and nested charts. */
+    public Prescription[] getPrescriptionScriptsByPatient(LoggedInInfo caller, int demographicNo) {
+        DrugDao dao = SpringUtils.getBean(DrugDao.class);
+        IntFunction<List<ScriptLine>> lookup = chart -> ScriptLine.from(dao.findDrugsAndPrescriptions(chart));
+        var review = RxMedicationReview.complete(caller, demographicNo, lookup.apply(demographicNo), lookup, ScriptLine::drug);
+        return groupedHistory(demographicNo, review.rows(), review.owners());
+    }
+
+    private Prescription[] groupedHistory(int demographicNo, List<ScriptLine> pairs, Set<Integer> owners) {
         // Both history views render one heading per script. Manual profile ordering can
         // interleave scripts, so keep the first-seen order of scripts and of their lines.
         var scripts = new LinkedHashMap<String, List<Prescription>>();
@@ -584,7 +602,8 @@ public class RxPrescriptionData {
 
     public List<Prescription> getPrescriptionsByScriptNo(int script_no, int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo), Set.of(demographicNo));
+        var pairs = ScriptLine.from(dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo));
+        return toPatientScripts(demographicNo, pairs, Set.of(demographicNo));
     }
 
     /**
@@ -596,21 +615,18 @@ public class RxPrescriptionData {
                 || Drug.ARCHIVED_REASON_LT_DISABLED.equals(drug.getArchivedReason()));
     }
 
-    private List<Prescription> toPatientScripts(int demographicNo, List<Object[]> pairs, Set<Integer> owners) {
+    private List<Prescription> toPatientScripts(int demographicNo, List<ScriptLine> pairs, Set<Integer> owners) {
         // Conversion assigns the requested patient to the result. Verify both stored owners before
         // reading import receipts or attaching print and signature details to a medication.
         var owned = pairs.stream().filter(pair -> {
-            Drug drug = (Drug) pair[0];
-            var script = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
-            Integer owner = drug.getDemographicId();
-            return owner != null && owners.contains(owner) && owner.equals(script.getDemographicId())
-                    && !isSupersededScriptLine(drug);
+            Integer owner = pair.drug().getDemographicId();
+            return owner != null && owners.contains(owner) && owner.equals(pair.script().getDemographicId())
+                    && !isSupersededScriptLine(pair.drug());
         }).toList();
-        var dispensing = resolveDispenseUnits(owned.stream().map(pair -> (Drug) pair[0]).toList());
+        var dispensing = resolveDispenseUnits(owned.stream().map(ScriptLine::drug).toList());
         List<Prescription> prescriptions = new ArrayList<>(owned.size());
-        for (Object[] pair : owned) {
-            prescriptions.add(toPrescription(demographicNo, (Drug) pair[0],
-                    (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1], dispensing));
+        for (ScriptLine pair : owned) {
+            prescriptions.add(toPrescription(demographicNo, pair.drug(), pair.script(), dispensing));
         }
         return prescriptions;
     }

@@ -29,12 +29,16 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Set;
@@ -42,10 +46,12 @@ import java.util.function.Consumer;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -107,6 +113,7 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         }
         enabled.setLongTerm(true);
         original.archive(Drug.ARCHIVED_REASON_LT_ENABLED, java.sql.Date.valueOf("2026-01-02"));
+        assertThat(MedicationTimeline.isVoidedOrder(original)).isFalse();
         enabled.archive(Drug.ARCHIVED_REASON_LT_DISABLED, java.sql.Date.valueOf("2026-01-03"));
         other.archive(Drug.NO_LONGER_NECESSARY, java.sql.Date.valueOf("2026-01-04"));
         var pairs = List.of(new Object[]{replacement, script}, new Object[]{enabled, script},
@@ -147,6 +154,49 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(history).extracting(RxPrescriptionData.Prescription::getScript_no).containsExactly("77", "77", "88");
         assertThat(history).extracting(RxPrescriptionData.Prescription::getScriptEnteredDate)
                 .containsExactly(script.getDatePrescribed(), script.getDatePrescribed(), null);
+    }
+
+    @Test
+    void shouldIncludeEachParentAndChildScriptOnce_whenReviewingFromTheMiddleChart() {
+        var dao = mock(DrugDao.class);
+        var merges = mock(DemographicMergeResolver.class);
+        var security = mock(SecurityInfoManager.class);
+        registerMock(DrugDao.class, dao);
+        registerMock(DemographicMergeResolver.class, merges);
+        registerMock(SecurityInfoManager.class, security);
+        var caller = new LoggedInInfo();
+        when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002", "1003")));
+        when(merges.findHead(1002)).thenReturn(1001);
+        for (int chart : List.of(1001, 1003)) {
+            when(merges.findHead(chart)).thenReturn(1001);
+            when(security.hasPrivilege(caller, "_rx", "r", chart)).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(caller, chart)).thenReturn(true);
+        }
+        Object[] parent = scriptLine(1, 1001);
+        Object[] local = scriptLine(2, 1002);
+        Object[] child = scriptLine(3, 1003);
+        // A joined script owned by a different chart must be excluded even within the group.
+        Object[] inconsistent = {medication(4, 1001, "Incorrect owner"), child[1]};
+        when(dao.findDrugsAndPrescriptions(1002)).thenReturn(List.of(local, child));
+        when(dao.findDrugsAndPrescriptions(1001)).thenReturn(List.of(parent, local, inconsistent));
+
+        var data = new RxPrescriptionData();
+        assertThat(data.getPrescriptionScriptsByPatient(caller, 1002))
+                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(2, 3, 1);
+        verify(dao, never()).findDrugsAndPrescriptions(1003);
+
+        // A join preloaded by the merged DAO still requires a current chart access check.
+        when(security.isAllowedAccessToPatientRecord(caller, 1003)).thenReturn(false);
+        assertThatThrownBy(() -> data.getPrescriptionScriptsByPatient(caller, 1002))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    private static Object[] scriptLine(int id, int owner) {
+        var drug = medication(id, owner, "Medication " + id);
+        drug.setScriptNo(id + 70);
+        var script = new Prescription();
+        script.setDemographicId(owner);
+        return new Object[]{drug, script};
     }
 
     @Test

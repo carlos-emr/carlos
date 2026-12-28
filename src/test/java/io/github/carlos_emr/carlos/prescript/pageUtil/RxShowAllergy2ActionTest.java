@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -305,6 +306,40 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     }
 
     private String warningSetting = "false";
+
+    @Test
+    void shouldKeepOnlyLocalReactions_whenMergeLookupFails() {
+        when(merges.findHead(2)).thenThrow(new IllegalStateException("lookup unavailable"));
+        Allergy known = allergy("PENICILLINS", "3");
+        Allergy nkda = allergy("NKDA", "1");
+        nkda.setTypeCode(0);
+        Allergy other = allergy("LATEX", "1");
+        other.setDemographicNo(3);
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 2, new Allergy[]{known, nkda, other});
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.records()).containsExactly(known);
+    }
+
+    @Test
+    void shouldRejectStrictReview_whenLinkedMembershipCannotBeVerified() {
+        when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(List.of("3")));
+        when(merges.findHead(3)).thenThrow(new IllegalStateException("lookup unavailable"));
+        assertThatThrownBy(() -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 2, new Allergy[0]))
+                .isInstanceOf(IllegalStateException.class).hasMessage("lookup unavailable");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldMarkIncomplete_whenTheLinkedGroupChangesDuringRead(boolean detached) {
+        when(merges.findHead(2)).thenReturn(3);
+        when(merges.findHead(3)).thenReturn(3);
+        when(merges.getTail(3)).thenReturn(new java.util.ArrayList<>(List.of("2")))
+                .thenReturn(new java.util.ArrayList<>(detached ? List.of() : List.of("2", "4")));
+        Allergy known = allergy("PENICILLINS", "3");
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 2, new Allergy[]{known});
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.records()).containsExactly(known);
+    }
 
     private Allergy allergy(String name, String severity) {
         Allergy allergy = new Allergy();

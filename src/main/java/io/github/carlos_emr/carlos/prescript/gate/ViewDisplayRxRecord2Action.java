@@ -61,11 +61,14 @@ public final class ViewDisplayRxRecord2Action extends ActionSupport {
         }
 
         String[] ids = request.getParameterValues("id");
-        if (ids == null || ids.length != 1 || !ids[0].matches("\\d{1,9}")) {
+        String value = ids != null && ids.length == 1 ? java.util.Objects.toString(ids[0], "") : "";
+        // A positive database INT can have ten digits. Range-check before narrowing.
+        long id = value.matches("[0-9]{1,10}") ? Long.parseLong(value) : 0;
+        if (id < 1 || id > Integer.MAX_VALUE) {
             ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Drug drug = SpringUtils.getBean(DrugDao.class).find(Integer.parseInt(ids[0]));
+        Drug drug = SpringUtils.getBean(DrugDao.class).find((int) id);
         if (drug == null || drug.getDemographicId() == null) {
             ServletActionContext.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

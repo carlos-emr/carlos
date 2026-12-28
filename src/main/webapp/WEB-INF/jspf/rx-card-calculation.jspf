@@ -108,6 +108,7 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
 
     CarlosAjax.request(ctx + (instructions ? '/${carlos:forJavaScript(rxActionPath)}/UpdateScript' : '/${carlos:forJavaScript(rxActionPath)}/WriteScript'), {
         method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
+        failureTimeoutMs: 15000,
         requestHeaders: {Accept: 'application/json'},
         onFailure: fail,
         onSuccess(transport) {

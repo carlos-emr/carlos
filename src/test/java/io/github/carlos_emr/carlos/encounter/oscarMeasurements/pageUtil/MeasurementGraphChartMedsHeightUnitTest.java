@@ -161,6 +161,11 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
         assertThat(renderedHeight()).isEqualTo(600);
         verify(security, times(2)).hasPrivilege(login, "_rx", "r", 103);
         verify(dates, times(2)).findMedicationDates(Set.of(PATIENT, 102, 103));
+
+        request.removeParameter("drug");
+        request.setParameter("timeline", MedicationTimeline.load(login, PATIENT, new String[0]).version());
+        response = new MockHttpServletResponse();
+        assertThat(renderedHeight()).isEqualTo(600);
     }
 
     @Test

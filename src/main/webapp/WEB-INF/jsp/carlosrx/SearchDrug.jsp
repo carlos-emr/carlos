@@ -1357,8 +1357,9 @@ function renderRxStage() {
 
     function resetStash() {
         var url = ctx + "/carlosrx/deleteRx?parameterValue=clearStash";
+        const revisions = () => Array.from(document.querySelectorAll('#rxText input[name^="draftRevision_"]'));
         function displayedDrafts() {
-            const fields = document.querySelectorAll('#rxText input[name^="draftRevision_"]');
+            const fields = revisions();
             const data = new URLSearchParams({draftCount: fields.length});
             fields.forEach(field => {
                 data.append(field.name, field.value);
@@ -1371,27 +1372,63 @@ function renderRxStage() {
         // change the server revision, so prevent edits until the reset settles.
         const cards = document.getElementById('rxText');
         if (cards.inert) return;
-        const data = displayedDrafts();
+        if (cards.querySelector?.('fieldset[inert]')) return reportRefusedRemoval();
         // The profile stays interactive. Reset only the renewals selected when it began.
         const renewalsToClear = new Set(selectedReRxIDs);
-        cards.inert = true;
-        try {
-            changeDraft(tracked => CarlosAjax.request(url, tracked), {
-                method: 'post', parameters: data,
-                onSuccess() {
-                    if (displayedDrafts() === data) clearStashDisplay(renewalsToClear);
-                    else showRxRecoveryNotice(jsMsg.reopenToContinue);
-                },
-                onFailure(transport) {
-                    if (transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
-                    else reportRefusedRemoval(transport);
-                },
-                onComplete() { cards.inert = false; }
-            });
-        } catch (error) {
-            cards.inert = false;
-            throw error;
+        const original = revisions().map(field => ({field, revision: field.value}));
+        const pending = original.map(({field}) => document.getElementById(field.name.replace('draftRevision_', 'set_')))
+            .filter(card => card?._rxCalculationPending);
+        if (!pending.length) return sendReset();
+        waitForRemoval(cards, pending, () => {
+            // Only the acknowledgements may advance. Never reset a newly staged or replaced card.
+            const current = revisions();
+            if (current.length !== original.length || original.some(({field, revision}, i) =>
+                    current[i] !== field || field.value !== revision)) return reportRefusedRemoval();
+            sendReset();
+        });
+
+        function sendReset() {
+            const data = displayedDrafts();
+            cards.inert = true;
+            try {
+                changeDraft(tracked => CarlosAjax.request(url, tracked), {
+                    method: 'post', parameters: data,
+                    onSuccess() {
+                        if (displayedDrafts() === data) clearStashDisplay(renewalsToClear);
+                        else showRxRecoveryNotice(jsMsg.reopenToContinue);
+                    },
+                    onFailure(transport) {
+                        if (transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
+                        else reportRefusedRemoval(transport);
+                    },
+                    onComplete() { cards.inert = false; }
+                });
+            } catch (error) {
+                cards.inert = false;
+                throw error;
+            }
         }
+    }
+
+    // Quantity blur starts an asynchronous calculation before the click. Keep Save blocked
+    // until this window has received its acknowledgement and drained any queued edits.
+    function waitForRemoval(target, pending, resume) {
+        const finish = afterRxChecks.beginRemoval();
+        const deadline = Date.now() + 15000;
+        target.inert = true;
+        function check() {
+            const failed = pending.some(card => !card.isConnected || card._rxCalculationConflict
+                || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length);
+            const busy = pending.some(card => card._rxCalculationPending || card._rxNeedsReconciliation
+                || card._rxDrainingPropertyEdits || Object.keys(card._rxPendingPropertyEdits || {}).length);
+            const expired = Date.now() >= deadline;
+            if (!failed && busy && !expired) return window.setTimeout(check, 50);
+            target.inert = false;
+            finish();
+            if (failed || expired) return reportRefusedRemoval();
+            resume();
+        }
+        check();
     }
 
             /*
@@ -1488,21 +1525,40 @@ function renderRxStage() {
     function deletePrescribe(randomId, draftRevision, onRemoved){
         var card = document.getElementById('set_' + randomId);
         const ack = document.getElementById('calculationAck_' + randomId);
-        if (!ack) return reportRefusedRemoval();
+        if (!card || !ack || card.inert || card.closest?.('#rxText[inert]')) return reportRefusedRemoval();
+        if (card._rxCalculationPending) {
+            return waitForRemoval(card, [card], () => {
+                if (document.getElementById(card.id) !== card
+                        || document.getElementById('draftRevision_' + randomId)?.value !== draftRevision) {
+                    return reportRefusedRemoval();
+                }
+                deletePrescribe(randomId, draftRevision, onRemoved);
+            });
+        }
         var data="randomId="+encodeURIComponent(randomId)
             + "&draftRevision=" + encodeURIComponent(draftRevision)
             + "&calculationAck=" + encodeURIComponent(ack.value);
         var url=ctx + "/carlosrx/rxStashDelete";
         data += "&parameterValue=deletePrescribe";
-        changeDraft(tracked => CarlosAjax.request(url, tracked), {method: 'post', parameters: data, onSuccess: function () {
-            // The response can arrive after this page has rendered a newer draft with the same
-            // key. Only remove the original element and run its ReRx callback for that version.
-            if (!card || document.getElementById('set_' + randomId) !== card) return;
-            var revision = card.querySelector('input[name="draftRevision_' + randomId + '"]');
-            if (!revision || revision.value !== draftRevision) return;
-            card.remove();
-            if (onRemoved) onRemoved();
-        }, onFailure: reportRefusedRemoval});
+        card.inert = true;
+        try {
+            changeDraft(tracked => CarlosAjax.request(url, tracked), {
+                method: 'post', parameters: data,
+                onSuccess() {
+                    // A late response must not remove a replacement with the same numeric key.
+                    if (document.getElementById('set_' + randomId) !== card) return;
+                    const revision = card.querySelector('input[name="draftRevision_' + randomId + '"]');
+                    if (!revision || revision.value !== draftRevision) return;
+                    card.remove();
+                    if (onRemoved) onRemoved();
+                },
+                onFailure: reportRefusedRemoval,
+                onComplete() { card.inert = false; }
+            });
+        } catch (error) {
+            card.inert = false;
+            throw error;
+        }
     }
 
     function useFav2(favoriteId){

@@ -14,11 +14,13 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
@@ -48,6 +50,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("prescript")
 class RxMedicationListJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/rx/ListDrugs.jsp";
+    private static final String CARLOS_PAGE = "/WEB-INF/jsp/carlosrx/ListDrugs.jsp";
     private static final int PATIENT = 41;
     private static final String PROVIDER = "990001";
     private static final String SCRIPT = "<img src=x onerror=alert(1)>";
@@ -55,6 +58,7 @@ class RxMedicationListJspIntegrationTest {
     private static final LocalDate LATER = LocalDate.of(2032, 2, 9);
 
     private static final CaseManagementManager NOTES = mock(CaseManagementManager.class);
+    private static final DrugDao DRUGS = mock(DrugDao.class);
     private static final DrugReasonDao REASONS = mock(DrugReasonDao.class);
     private static final CodingSystemManager CODES = mock(CodingSystemManager.class);
 
@@ -79,11 +83,13 @@ class RxMedicationListJspIntegrationTest {
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(PATIENT)).thenReturn(PATIENT);
         when(merges.findHead(42)).thenReturn(PATIENT);
-        when(merges.getTail(PATIENT)).thenReturn(new ArrayList<>(List.of("42")));
+        when(merges.findHead(43)).thenReturn(PATIENT);
+        when(merges.getTail(PATIENT)).thenReturn(new ArrayList<>(List.of("42", "43")));
         server = JspRenderServer.builder(directory)
-                .jsp(PAGE)
+                .jsp(PAGE, CARLOS_PAGE)
                 .grantRole("doctor", "x", security)
                 .bean(CaseManagementManager.class, NOTES)
+                .bean(DrugDao.class, DRUGS)
                 .bean(DrugReasonDao.class, REASONS)
                 .bean(CodingSystemManager.class, CODES)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
@@ -124,7 +130,11 @@ class RxMedicationListJspIntegrationTest {
     }
 
     private static Document list(String... parameters) throws Exception {
-        JspRenderServer.Request page = server.request(PAGE).parameter("demographicNo", String.valueOf(PATIENT));
+        return renderList(PAGE, parameters);
+    }
+
+    private static Document renderList(String path, String... parameters) throws Exception {
+        JspRenderServer.Request page = server.request(path).parameter("demographicNo", String.valueOf(PATIENT));
         for (int i = 0; i < parameters.length; i += 2) {
             page.parameter(parameters[i], parameters[i + 1]);
         }
@@ -174,6 +184,30 @@ class RxMedicationListJspIntegrationTest {
                 .singleElement().asString().endsWith("/rx/choosePatient?demographicNo=42");
         assertThat(linked.select("[id^=reRxCheckBox_], a[onclick], img[onclick], input:not([disabled])")).isEmpty();
         assertThat(page.select("#reRxCheckBox_1:not([disabled])")).hasSize(1);
+    }
+
+    @Test
+    void shouldDisplayNestedChartScriptsInHistory_withOnlyLocalActionsEnabled() throws Exception {
+        var local = stored(1, LATER, 2);
+        local.setScriptNo(77);
+        var localScript = new Prescription();
+        localScript.setDemographicId(PATIENT);
+        var nested = stored(2, EARLIER, 1);
+        nested.setDemographicId(43);
+        nested.setScriptNo(88);
+        var nestedScript = new Prescription();
+        nestedScript.setDemographicId(43);
+        // Chart 43 was merged into 42, which was merged into the open chart.
+        when(DRUGS.findDrugsAndPrescriptions(PATIENT)).thenReturn(List.<Object[]>of(new Object[]{local, localScript}));
+        when(DRUGS.findDrugsAndPrescriptions(42)).thenReturn(List.<Object[]>of(new Object[]{nested, nestedScript}));
+        when(DRUGS.findDrugsAndPrescriptions(43)).thenReturn(List.<Object[]>of(new Object[]{nested, nestedScript}));
+        when(DRUGS.findSelectedForPatient(PATIENT, List.of(1, 2))).thenReturn(List.of(local));
+
+        Document page = renderList(CARLOS_PAGE, "history", "true");
+
+        assertThat(page.select("#reprintHistory .reprintRxItem")).hasSize(2);
+        assertThat(page.select("button[data-script=77]:not([disabled])")).hasSize(2);
+        assertThat(page.select("button[data-script=88][disabled]")).hasSize(2);
     }
 
     @Test
