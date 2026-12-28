@@ -184,7 +184,28 @@ public final class SigParser {
         }
         return reading.doubts().isEmpty() && parsed.skipped().isEmpty()
                 && parsed.phrases().stream().allMatch(SigParser::isSimpleRegimenPhrase)
-                ? new ChartRegimen(null, step.doses()) : new ChartRegimen(written);
+                ? new ChartRegimen(null, step.doses().stream().map(SigParser::chartDose).toList())
+                : new ChartRegimen(written);
+    }
+
+    // Compare the administered amounts, not "1/2" vs "0.5" or the hyphen in "1-2".
+    private static SigReading.TimedDose chartDose(SigReading.TimedDose timed) {
+        Dose dose = timed.dose();
+        if (dose == null) {
+            return timed;
+        }
+        Dose.Strength strength = dose.strength();
+        if (strength != null) {
+            strength = new Dose.Strength(strength.amount().asFraction(), fraction(strength.second()),
+                    strength.unit(), strength.scope());
+        }
+        Dose amount = new Dose(dose.min().asFraction(), dose.max().asFraction(), dose.unit(),
+                fraction(dose.second()), strength, dose.reversed());
+        return new SigReading.TimedDose(amount, timed.schedule(), timed.site(), timed.wholeDose());
+    }
+
+    private static ExactAmount fraction(ExactAmount second) {
+        return second == null ? null : second.asFraction();
     }
 
     // PRN is already a chart field. A separate allowance for additional doses is not.

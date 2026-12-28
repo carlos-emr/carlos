@@ -578,6 +578,27 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                 .containsExactly(renewal, other);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1/2 | 0.5 | 0.5 | 0.5",
+            "1   | 1.0 | 1   | 1",
+            "1-2 | 1 to 2 | 1 | 2"
+    })
+    void shouldGroupTimedRenewals_whenOnlyTheSpellingOfTheDoseChanges(
+            String original, String equivalent, float minimum, float maximum) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            row.setFreqCode("QAM");
+            row.setTakeMin(minimum);
+            row.setTakeMax(maximum);
+        }
+        first.setSpecial("Take " + original + " tablet every morning for 30 days");
+        renewal.setSpecial("Take " + equivalent + " tablet every morning for 30 days");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, renewal))).containsExactly(renewal);
+    }
+
     @Test
     void shouldDistinguishClockTimes_whenBothSchedulesAreSavedAsDaily() {
         Drug morning = drug(1, "Synthetic X");

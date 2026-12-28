@@ -487,6 +487,15 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
                 && den.precision() <= REDUCE_PRECISION_LIMIT) {
             return new ExactAmount(num, den);
         }
+        return lowestTerms(num, den);
+    }
+
+    /** A value-based key for comparisons that must ignore the spelling of decimals and fractions. */
+    ExactAmount asFraction() {
+        return lowestTerms(numerator, denominator);
+    }
+
+    private static ExactAmount lowestTerms(BigDecimal num, BigDecimal den) {
         int scale = Math.max(Math.max(num.scale(), den.scale()), 0);
         BigInteger n = num.movePointRight(scale).toBigIntegerExact();
         BigInteger d = den.movePointRight(scale).toBigIntegerExact();
