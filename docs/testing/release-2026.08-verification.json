@@ -3123,6 +3123,10 @@
           "check": "java-native-flyway",
           "cases": [
             {
+              "name": "shouldLoadTheCurrentLockForBothAppointments_whenUuidSpellingChangesAcrossRevisions",
+              "container": ""
+            },
+            {
               "name": "shouldHydrateLockWithoutChangingClinicalRows_whenProjectingNoteList(String, boolean)",
               "container": "",
               "destinations": [
@@ -9866,7 +9870,7 @@
         "ConsultationListProjectionIntegrationTest": 17,
         "CaseManagementIssueDAOIntegrationTest": 22,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+        "CaseManagementNoteLockMariaDbIntegrationTest": 16,
         "ConsultationArchiveDaoIntegrationTest": 1,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
@@ -9965,7 +9969,7 @@
         "BcBillingNativeMariaDbIntegrationTest": 54,
         "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+        "CaseManagementNoteLockMariaDbIntegrationTest": 16,
         "ConsultationArchiveDaoIntegrationTest": 1,
         "LabRoutingLookupDaoIntegrationTest": 6,
         "LegacyLabNativeMariaDbIntegrationTest": 8,
