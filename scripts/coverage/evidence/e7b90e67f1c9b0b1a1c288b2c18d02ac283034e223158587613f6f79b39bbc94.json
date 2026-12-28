@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2601a0f1e33b85f76422f0128dc588bdedd683aa",
+  "comparisonSha256": "5d717d36a4c0273c32cca9a9b21c477c43fb4a652620cf7709200efc31dbc756",
+  "baselineCommit": "5c3e0285865f84b9d0e84166e73c432ab6d9ec0b",
+  "baselineSourceTree": "2601a0f1e33b85f76422f0128dc588bdedd683aa",
+  "baselineReportSha256": "09f562b4fe570a72e7297234ee7e50798157073c66701597dff54cddc126f726",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, focused Rx, chart, schedule, JSP, H2 and medication record tests for PR 7579",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 248,
+      "lines": 95.56451612903226,
+      "instructions": 98.69067103109656,
+      "branches": 80.37383177570094,
+      "sourceBlob": "ecba1a354b3e642bbde841209a9fca012303a16f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyStatus.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "47feaddc9719c98e3900f2d0f5d3cbe31f8817bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java": {
+      "executableLines": 43,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3cfd1db8b71e1b2c4d79c3243d4646f550a32376"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxFilter.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "d11dba0407954ca5d1a093c855eed9d77e4b09c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 898,
+      "lines": 93.0957683741648,
+      "instructions": 93.87802071346375,
+      "branches": 81.46639511201629,
+      "sourceBlob": "6599cdb52836c334450c5fa073e3621872d14703"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/medication/AllergyAlerts.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2a4c7daca50772bffdc9e0b9cffbc92ad70c978e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c0043eed8258374c45ecd362f973db15d26ec0bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationTimeline.java": {
+      "executableLines": 97,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.10144927536231,
+      "sourceBlob": "5191e66d04f8a121720532550b278268fd8e4d8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPatientData.java": {
+      "executableLines": 148,
+      "lines": 65.54054054054055,
+      "instructions": 69.74431818181819,
+      "branches": 76.36363636363636,
+      "sourceBlob": "9bd86794f3235ac89a012372437328489ceb1303"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1500,
+      "lines": 92.93333333333334,
+      "instructions": 93.98744113029828,
+      "branches": 81.07569721115537,
+      "sourceBlob": "f86dfe280587977e9513633b99e5f1d2e449a81a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 95,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.11764705882354,
+      "sourceBlob": "3d717d6b18cbe8930dd7825f119a8976026b1cf5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewDisplayRxRecord2Action.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4616985d5469145c57112a798db3e58a87380679"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java": {
+      "executableLines": 171,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.77464788732394,
+      "sourceBlob": "261d67762c42cff1d50106113379bd089446b6f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "executableLines": 210,
+      "lines": 97.61904761904762,
+      "instructions": 98.57299670691548,
+      "branches": 95.87628865979381,
+      "sourceBlob": "72508772eacd82c61d922ef91797e89cd261cd19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "executableLines": 214,
+      "lines": 90.18691588785046,
+      "instructions": 93.42672413793103,
+      "branches": 93.90243902439025,
+      "sourceBlob": "d134f798c2d026734cdadac5c15dc5f6ac8b09c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2081,
+      "lines": 86.54493032196059,
+      "instructions": 88.38640043173233,
+      "branches": 78.93258426966293,
+      "sourceBlob": "b2950b2710a438af8040fc112aad44bded66acd6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "executableLines": 151,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "135566077fd23ccbd6fc6dac92684103839518f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java": {
+      "executableLines": 201,
+      "lines": 98.50746268656717,
+      "instructions": 98.70863599677159,
+      "branches": 98.11320754716981,
+      "sourceBlob": "6e978cf52755614d417eb9ec93394e48f956ad43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 120,
+      "lines": 95.83333333333333,
+      "instructions": 99.23822714681441,
+      "branches": 95.08196721311475,
+      "sourceBlob": "5fc824b264eda5a207c2aff6fbb13771dbcb721d"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewDisplayRxRecord2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 10,
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "285e56822572e275284111940a9f8424ce6bd96f"
+    "sourceBlob": "4616985d5469145c57112a798db3e58a87380679"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e7b90e67f1c9b0b1a1c288b2c18d02ac283034e223158587613f6f79b39bbc94"
 }
