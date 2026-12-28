@@ -943,6 +943,17 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     ("AppointmentUpdateDaoIntegrationTest", APPOINTMENT_REQUIRED_CASES),
                     ("AppointmentFieldAuditTransactionIntegrationTest", APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES),
                     ("JdbcConnectorMariaDbIntegrationTest", JDBC_REQUIRED_CASES),
+                    ("TeleplanRemittanceLocksDaoIntegrationTest", {
+                        "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[1]",
+                        "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[2]",
+                        "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[3]",
+                    }),
+                    ("LegacyJdbcJpaDaoIntegrationTest", {
+                        "shouldCommitBothWrites_whenLegacyConnectionWrapperCloses",
+                        "shouldRollBackBothWrites_whenFailureFollowsEarlierWrites",
+                        "shouldReleaseTheTrackedLeaseOnlyAtJpaCompletion_whenLegacyJdbcCloses(boolean)[1]",
+                        "shouldReleaseTheTrackedLeaseOnlyAtJpaCompletion_whenLegacyJdbcCloses(boolean)[2]",
+                    }),
                 ]
             else:
                 families = [("CaseManagementNoteLegacyFlagsMariaDbIntegrationTest", LEGACY_NOTE_FLAG_REQUIRED_CASES)]

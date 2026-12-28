@@ -94,6 +94,15 @@ use AGPL-3.0-or-later. Directions quoted from earlier tests or published
 collections keep their source licences, as recorded in the
 [test data notices](src/test/resources/prescript/sig/REUSE.toml).
 
+## Apache Tomcat transaction types
+
+CARLOS compiles [15 unmodified Java files from Apache Tomcat 11.0.29](third-party/tomcat-transaction/)
+under the [Apache License 2.0](third-party/tomcat-transaction/LICENSE).
+Copyright 1999-2026 The Apache Software Foundation.
+This product includes software developed at The Apache Software Foundation
+(https://www.apache.org/). The WAR and installed web application include the
+licence and attribution under `WEB-INF/classes/META-INF/tomcat-transaction/`.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway
