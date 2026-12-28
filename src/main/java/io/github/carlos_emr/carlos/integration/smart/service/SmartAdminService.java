@@ -484,8 +484,10 @@ public class SmartAdminService {
      * Generates and activates a new server JWK signing key ({@code ES384} or {@code RS384}) and
      * marks all prior active keys as retired so they leave JWKS after the OIDC verification grace
      * window. Serializes concurrent rotations via the singleton configuration row lock.
+     * As in withdrawal, read committed keeps the initial key lookup from pinning a stale snapshot
+     * while another administrator retires the oldest key (MariaDB error 1020).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
         requireAdmin(admin, "w");
         beginKeyChange(admin.getLoggedInProviderNo());
