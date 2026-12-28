@@ -254,9 +254,10 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         // Project only the identifiers. Fetching each candidate's Site would load
         // the same eager provider roster once per member of a large site.
         // Match links under the database collation, but return the canonical provider
-        // numbers used by the billing list for exact Java comparisons.
+        // numbers used by the billing list. Leading spaces distinguish different
+        // providers, whereas the shipped collation ignores trailing padding.
         return Set.copyOf(entityManager.createQuery("""
-                select distinct trim(p.providerNo) from Provider p, ProviderSite memberLink
+                select distinct trim(trailing from p.providerNo) from Provider p, ProviderSite memberLink
                 where memberLink.id.providerNo = p.providerNo and memberLink.id.siteId in (
                     select ownLink.id.siteId from ProviderSite ownLink, Site s
                     where ownLink.id.providerNo = :providerNo

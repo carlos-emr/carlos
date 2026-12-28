@@ -80,8 +80,8 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCase() {
-        for (String number : Set.of("W4Ba", "W4Bb")) {
+    void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCaseOrLeadingSpace() {
+        for (String number : Set.of("W4Ba", "W4Bb", " W4Bc", "W4Bc")) {
             providerDao.saveProvider(new Provider(number, "FAKE", "doctor", "F", "GP", "Test"));
         }
         entityManager.flush();
@@ -93,6 +93,8 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
                 select 'W4Ba', site_id from site where name = 'FAKE W4B Site'
                 union all
                 select 'w4bb', site_id from site where name = 'FAKE W4B Site'
+                union all
+                select ' W4Bc', site_id from site where name = 'FAKE W4B Site'
                 """).executeUpdate();
 
         // MariaDB and the test schema both match this link case-insensitively.
@@ -101,11 +103,12 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
         assertThat(assignments).hasSize(1);
         assertThat(siteDao.findActiveSiteIdsByProviderNo("W4Bb"))
                 .containsExactly(assignments.getFirst().getSiteId());
+        assertThat(siteDao.findActiveSiteIdsByProviderNo("W4Bc")).isEmpty();
         assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba"))
-                .containsExactlyInAnyOrder("W4Ba", "W4Bb");
+                .containsExactlyInAnyOrder("W4Ba", "W4Bb", " W4Bc");
         assertThat(providerSiteDao.findLinksAtSharedActiveSites("W4Bb"))
                 .extracting(link -> link.getId().getProviderNo())
-                .containsExactlyInAnyOrder("W4Ba", "w4bb");
+                .containsExactlyInAnyOrder("W4Ba", "w4bb", " W4Bc");
     }
 
     @Test
