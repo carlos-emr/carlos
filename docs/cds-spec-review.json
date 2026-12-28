@@ -4384,12 +4384,13 @@
     "Reviewed UniqueMedicationList for #7562 after the #7584 release merge. The set lookup preserves the five explicit stop states and the existing case and whitespace normalization. Imported CDS currentness still takes precedence over native course dates. RxUniquePrescriptionsUnitTest covers these paths.",
     "Reviewed the #7584 follow-up. MedicationActivity still uses explicit CDS currentness for imports and applies native status and date rules only to local courses. MedicationDisplay preserves written directions and the recorded CDS dose when building chart text. UniqueMedicationList keeps the existing regimen and import grouping rules. Storage and export are unchanged.",
     "Reviewed #7596 after #7597. The shared activity and display rules apply to imported rows. For each identifiable product and regimen, current imports keep the newest dispensing details when only the quantity line differs. Distinct directions and unidentified products stay separate. The CDS medication mapping is unchanged.",
-    "PR #7585 adds Demographic.provinceAsStored() for clinical form address prefills. This method is outside the JavaBean properties. The mapped field, getProvince(), setProvince() and the address handling in CdsDemographicPersister are unchanged. No CDS field or choice disposition changes."
+    "PR #7585 adds Demographic.provinceAsStored() for clinical form address prefills. This method is outside the JavaBean properties. The mapped field, getProvince(), setProvince() and the address handling in CdsDemographicPersister are unchanged. No CDS field or choice disposition changes.",
+    "PR #7545 changes how CaseManagementNoteDAOImpl.getActiveNotesByDemographic loads providers and note extensions for issue-filtered chart views. The query retains the revision rules for each view. The clinical note and history observation fields, source date precision, CPP extension values and CDS import and export mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "cea0394ca31617e6e812d0a6603a5d21963e59d633674040ab320b662779647c",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "ba93bd900745e21fc9fdaa26f51dad7a6721962fa87177fe62ec3d0a92c4c65f",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "685430141991a28fd01217b604eb3c84b572a18daa3ee283522f2da508685734",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "d15e64a443ca4f0639131f7ddf6636bcb3fb4f8a39790c86b2b92a8c713260a9",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "b11b90e27ac38263ac036fc9be4945a929c2943038dc783ae3b6a2df0ebfbb4f",
