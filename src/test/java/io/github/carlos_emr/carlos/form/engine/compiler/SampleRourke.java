@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -29,13 +30,31 @@ import java.util.List;
 public final class SampleRourke {
     private SampleRourke() { }
 
+    /**
+     * Writes the synthetic Rourke package to a test directory and compiles it.
+     *
+     * @param destination package directory in the test workspace, created if necessary
+     * @param year Rourke edition, either {@code "2017"} or {@code "2020"}
+     * @return the compiled {@link FormPlan} for the requested edition
+     * @throws IllegalArgumentException if the edition is unsupported
+     * @throws UncheckedIOException if the sample cannot be read or written
+     * @throws SpecException if the compiler rejects the written package
+     */
     public static FormPlan plan(Path destination, String year) throws SpecException {
         of(year).write(destination);
         return SamplePackage.compiler().compile(destination);
     }
 
+    /**
+     * Builds an editable in-memory package with synthetic guide artwork and the edition's storage mapping.
+     *
+     * @param year Rourke edition, either {@code "2017"} or {@code "2020"}
+     * @return a new {@link SamplePackage} for the requested edition
+     * @throws IllegalArgumentException if the edition is unsupported
+     * @throws UncheckedIOException if the underlying sample cannot be read
+     */
     public static SamplePackage of(String year) {
-        if (!List.of("2017", "2020").contains(year)) throw new IllegalArgumentException();
+        if (!"2017".equals(year) && !"2020".equals(year)) throw new IllegalArgumentException("Unsupported Rourke edition");
         String id = "rourke-" + year;
         String source = "formRourke" + year;
         String title = "FAKE Guides " + year;

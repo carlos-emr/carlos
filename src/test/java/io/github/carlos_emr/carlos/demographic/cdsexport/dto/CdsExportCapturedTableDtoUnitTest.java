@@ -60,7 +60,7 @@ class CdsExportCapturedTableDtoUnitTest {
     }
 
     @Test
-    void shouldRejectMalformedPackageIdentifiers() {
+    void shouldRejectMalformedPackageIdentifiers_whenConstructingRendering() {
         String digest = "b".repeat(64);
         assertThatThrownBy(() -> new ReportRendering("rourke-2020", "2020", digest, "bad source", "print", "all", null))
                 .hasMessage("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");

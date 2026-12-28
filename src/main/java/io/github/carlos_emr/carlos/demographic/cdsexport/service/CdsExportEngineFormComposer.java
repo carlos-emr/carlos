@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportRourkeChartComposer.MAPPING_MISMATCH;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
@@ -56,6 +57,15 @@ public class CdsExportEngineFormComposer {
     private final ObjectProvider<FormCatalog> catalogs;
     private final ObjectProvider<RecordDirectory> directories;
 
+    /**
+     * Defers lookup so that an export can start even when the form engine is absent. Resolution
+     * distinguishes a missing engine from a partially configured one. Only the former permits
+     * Jasper for a legacy visit.
+     *
+     * @param reports provider of the {@link CapturedReportService} used for an approved rendering
+     * @param catalogs provider of the {@link FormCatalog} that resolves releases and source readers
+     * @param directories provider of the {@link RecordDirectory} that identifies tables and saved releases
+     */
     public CdsExportEngineFormComposer(ObjectProvider<CapturedReportService> reports, ObjectProvider<FormCatalog> catalogs,
                                        ObjectProvider<RecordDirectory> directories) {
         this.reports = reports;
@@ -171,7 +181,8 @@ public class CdsExportEngineFormComposer {
 
     private static boolean isKeptIn(HistorySource source, String table) {
         HistorySource.Relation records = source.relations().get("record");
-        return records != null && records.table().equalsIgnoreCase(table);
+        // This identifies candidates. The captured reader checks physical table identity before decoding.
+        return records != null && Ascii.equalsIgnoreCase(records.table(), table);
     }
 
     private static String edition(String table) {

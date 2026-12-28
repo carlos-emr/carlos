@@ -76,10 +76,14 @@ class CapturedRecordReaderUnitTest {
         final Map<String, List<Map<String, String>>> children = new HashMap<>();
 
         Visit(FormPlan plan) {
+            this(plan, plan.numbering(), mock(FormPersistence.class));
+        }
+
+        Visit(FormPlan plan, String physicalTable, FormPersistence persistence) {
             this.plan = plan;
             String table = plan.numbering();
             var relations = new HashMap<String, Relation>();
-            relations.put("record", new Relation(table, "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of()));
+            relations.put("record", new Relation(physicalTable, "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of()));
             relations.put("flags", new Relation(FLAGS, null, null, "form_id", null, null, null, Map.of("form_name", table)));
             root.putAll(Map.of("ID", "42", "demographic_no", "7", "provider_no", "5", "formCreated", "2026-01-01",
                     "formEdited", "2026-01-04 10:00:00", "c_pName", "FAKE Saved", "c_birthDate", "2025-12-25"));
@@ -92,9 +96,9 @@ class CapturedRecordReaderUnitTest {
                 root.put("p4_immunization", "FAKE second");
             }
             source = new HistorySource(table, "FAKE", Set.of(), "carlos", relations, true, null, HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0);
-            metadata.put(table, table(table, root));
+            metadata.put(physicalTable, table(physicalTable, root));
             children.forEach((name, rows) -> metadata.put(name, table(name, rows.getFirst())));
-            reader = new CapturedRecordReader(new LiveTableLoader(mock(FormPersistence.class)) {
+            reader = new CapturedRecordReader(new LiveTableLoader(persistence) {
                 @Override void load(Collection<String> names) { }
                 @Override Optional<LiveTable> find(String name) { return Optional.ofNullable(metadata.get(name)); }
             });
@@ -157,8 +161,47 @@ class CapturedRecordReaderUnitTest {
         assertThat(capture.toString()).doesNotContain("FAKE Saved", LONG_NOTE);
     }
 
+    private static FormPersistence server(Integer mode) {
+        return new FormPersistence() {
+            @Override
+            <T> T scalar(String statement, List<?> values, Class<T> type) {
+                assertThat(statement).isEqualTo("SELECT @@lower_case_table_names");
+                if (mode == null) throw new StoreRefusal(StoreRefusal.Code.UNAVAILABLE, "FAKE unavailable server setting");
+                return type.cast(mode);
+            }
+        };
+    }
+
     @Test
-    void shouldKeepSqlNullBlankUnknownAndUnpinnedDistinct() throws Exception {
+    void shouldAcceptCaseVariants_whenTheServerFoldsTableNames() throws Exception {
+        var plan = SampleRourke.plan(directory, "2017");
+        for (int mode : List.of(1, 2)) {
+            var visit = new Visit(plan, "formrourke2017", server(mode));
+            assertThat(visit.read().answers().values()).containsEntry("p3_immunization", Answer.of(LONG_NOTE));
+            // The table name is an identifier. The flag discriminator is a stored value and remains exact.
+            visit.children.put(FLAGS, List.of(Map.of("form_name", "formrourke2017", "form_id", "42", "field_name", "p1_birthRemarksr1", "value", "1")));
+            assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        }
+        for (String different : List.of("formRourke2020", "formRour\u212ae2017")) {
+            var visit = new Visit(plan, different, server(1));
+            assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        }
+    }
+
+    @Test
+    void shouldRefuseCaseVariants_whenTheServerIsCaseSensitiveOrItsModeIsUnknown() throws Exception {
+        var plan = SampleRourke.plan(directory, "2017");
+        var distinct = new Visit(plan, "formrourke2017", server(0));
+        assertThatThrownBy(distinct::read).isInstanceOf(StorageMismatch.class);
+        for (var persistence : List.of(server(3), server(null), mock(FormPersistence.class))) {
+            var visit = new Visit(plan, "formrourke2017", persistence);
+            assertThatThrownBy(visit::read).isInstanceOfSatisfying(StorageMismatch.class,
+                    failure -> assertThat(failure.reason()).isEqualTo(StorageMismatch.Reason.UNAVAILABLE));
+        }
+    }
+
+    @Test
+    void shouldKeepSqlNullBlankAndUnknownDistinct_whenReadingAnUnpinnedVisit() throws Exception {
         var visit = new Visit(SampleRourke.plan(directory, "2020"));
         visit.root.put("c_pName", "");
         visit.root.put("c_birthDate", "0000-00-00");
@@ -185,7 +228,7 @@ class CapturedRecordReaderUnitTest {
     }
 
     @Test
-    void shouldRefuseWrongEditionPatientDuplicateNoteOrIncompleteCapture() throws Exception {
+    void shouldRefuseCapture_whenEditionPatientNotesOrColumnsDoNotMatch() throws Exception {
         var visit = new Visit(SampleRourke.plan(directory, "2017"));
         var flags = visit.children.remove(FLAGS);
         assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);

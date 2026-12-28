@@ -101,7 +101,7 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
-    void shouldRejectAnEditorOrAnUnselectedReportBeforeReading() {
+    void shouldRejectAnEditorOrAnUnselectedReport_beforeReading() {
         command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), "editor", null, "print", "all");
         refused(FormRefusal.Code.INVALID);
         command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, "print", null);
@@ -110,7 +110,7 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
-    void shouldDistinguishMappingMismatchFromUnavailableStorage() throws Exception {
+    void shouldDistinguishMappingMismatch_fromUnavailableStorage() throws Exception {
         when(reader.read(eq(plan), any(), eq(7), eq(42), eq(capture))).thenThrow(
                 new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "missing"),
                 new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "unavailable"));
@@ -120,13 +120,13 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
-    void shouldPreserveTheRendererRefusal() throws Exception {
+    void shouldPreserveRefusal_whenRendererRejectsReport() throws Exception {
         when(renderer.render(any())).thenThrow(new ReportRefused("unprintable", List.of("answer")));
         refused(FormRefusal.Code.REPORT);
     }
 
     @Test
-    void shouldCheckPatientAndFormRightsOnEveryPrint() {
+    void shouldCheckPatientAndFormRights_onEveryPrint() {
         when(rights.isAllowedAccessToPatientRecord(7)).thenReturn(false);
         refused(FormRefusal.Code.DENIED);
         when(rights.isAllowedAccessToPatientRecord(7)).thenReturn(true);
@@ -136,7 +136,7 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseADelegatedOperatorWhoIsNotTheAuthor() {
+    void shouldRefuseDelegatedAccess_whenOperatorIsNotTheAuthor() {
         var account = new Security();
         account.setSecurityNo(8);
         account.setProviderNo("8");
@@ -149,7 +149,7 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
-    void shouldDiscardOutputIfTheGenerationChangesDuringRendering() throws Exception {
+    void shouldDiscardOutput_whenGenerationChangesDuringRendering() throws Exception {
         when(catalog.generation()).thenReturn("before");
         when(renderer.render(any())).thenAnswer(_ -> {
             when(catalog.generation()).thenReturn("after");
@@ -168,7 +168,7 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseARevokedSourceGrantBeforeReading() {
+    void shouldRefuseARevokedSourceGrant_beforeReading() {
         when(catalog.grantedSources(plan.manifest())).thenReturn(Set.of());
         refused(FormRefusal.Code.UNAVAILABLE);
         verifyNoInteractions(reader, renderer);

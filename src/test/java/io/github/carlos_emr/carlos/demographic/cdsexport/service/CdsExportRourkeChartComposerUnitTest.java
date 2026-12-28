@@ -102,7 +102,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectIncompleteOrContradictoryRenderingPins() {
+    void shouldRejectRenderingPins_whenIncompleteOrContradictory() {
         String digest = "a".repeat(64);
         String table = "formRourke2017";
         var visit = new ReportRevision(27, table, 12, null, null, null);
@@ -181,7 +181,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseBinaryAnswersBeforeConvertingFieldsToText() {
+    void shouldRefuseBinaryAnswers_beforeConvertingFieldsToText() {
         String table = "formRourke2017";
         var original = revision(table, Map.of("ID", "12", "demographic_no", "27"));
         var fields = new LinkedHashMap<>(original.values());
@@ -193,7 +193,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNeverTreatAMissingOrMismatchedRevisionAsLegacy() {
+    void shouldRefuseLegacyFallback_whenRevisionIsMissingOrMismatched() {
         var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
         var demographic = demographic("FIXTURE");
         for (var pins : List.of(Map.<String, ReportRevision>of(),

@@ -185,7 +185,7 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
-    void shouldRejectSelectionContainingGrowthCharts(@TempDir Path temp) throws Exception {
+    void shouldRejectSelection_whenItIncludesGrowthCharts(@TempDir Path temp) throws Exception {
         SampleRourke.of("2017").set("reports", "/reports/print/selections/all/sheets/-", "'page5'").write(temp);
         var unsafe = SamplePackage.compiler().compile(temp);
         when(catalog.reader(TABLE)).thenReturn(Optional.of(unsafe));
@@ -202,7 +202,7 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
-    void shouldKeepDirectoryFailuresSeparateFromAccessDenials() {
+    void shouldDistinguishAccessDenials_fromDirectoryFailures() {
         when(directory.sources()).thenThrow(new IllegalStateException("offline"), new SecurityException("denied"));
         assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
         assertThatThrownBy(() -> composer.resolve(legacy())).isInstanceOf(SecurityException.class);
@@ -245,7 +245,7 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
-    void shouldRefuseEmptyPaperOrAnUnstableCatalogue() throws Exception {
+    void shouldRefusePrinting_whenPaperIsEmptyOrCatalogueChanges() throws Exception {
         var visit = capture(saved(plan.manifest()));
         when(reports.render(any(), any(), any(), any())).thenReturn(new byte[0], (byte[]) null);
         for (int attempt = 0; attempt < 2; attempt++) {

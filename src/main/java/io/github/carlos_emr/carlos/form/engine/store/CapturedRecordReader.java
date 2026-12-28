@@ -45,7 +45,7 @@ public class CapturedRecordReader {
         if (plan.storage().backend() != Storage.Backend.MAPPED || !source.key().equals(plan.storage().source())) throw mismatch();
         var names = source.relations().values().stream().map(HistorySource.Relation::table).toList();
         var layout = tables.withFreshTables(names, () -> MappedLayout.resolveCaptured(plan, source, tables));
-        if (!layout.record().table().name().equals(capture.table()) || !layout.unavailable().isEmpty() || !layout.lost().isEmpty()
+        if (!tables.sameTable(layout.record().table().name(), capture.table()) || !layout.unavailable().isEmpty() || !layout.lost().isEmpty()
                 || !layout.unstored().isEmpty() || !layout.groups().isEmpty() || !layout.lists().isEmpty()) throw mismatch();
 
         var record = checked(layout.record(), capture.record(), patient, id);

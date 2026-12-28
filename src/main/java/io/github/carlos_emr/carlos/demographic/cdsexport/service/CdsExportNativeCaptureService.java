@@ -101,9 +101,19 @@ public class CdsExportNativeCaptureService {
     private CdsExportEngineFormComposer engine;
 
     /**
-     * Production wiring: every installed reader bean, plus one data-summary reader for each
-     * DOCUMENT table of the pinned source catalogue (built from the physical contract, so they are
-     * not separate beans).
+     * Combines installed readers with one data-summary reader for each DOCUMENT table in the
+     * pinned source catalogue. The physical contract supplies these additional readers.
+     *
+     * @param installed ordered provider of {@link CdsExportNativeSourceReader} beans
+     * @param stores {@link CdsExportStagingFactory} for the protected capture
+     * @param clock {@link CdsExportRunDao} providing database time
+     * @param transactions {@link PlatformTransactionManager} for the capture snapshot
+     * @param snapshots {@link CdsExportSourceSnapshotService} for the source schema and metadata
+     * @param settings export {@link Properties} retained for constructor compatibility
+     * @param summaries {@link io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao}
+     *        used to build readers for the DOCUMENT tables
+     * @param engine {@link CdsExportEngineFormComposer} that pins the rendering decision during capture
+     * @throws NullPointerException if a required dependency, including {@code engine}, is null
      */
     @Autowired
     public CdsExportNativeCaptureService(

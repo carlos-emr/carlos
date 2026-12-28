@@ -182,7 +182,7 @@ class CdsExportChartAdoptionUnitTest {
     }
 
     @Test
-    void shouldFingerprintTheRenderingPackageIndependentlyOfTheVisit() throws Exception {
+    void shouldFingerprintTheRenderingPackage_withoutChangingVisitProvenance() throws Exception {
         var legacy = new ReportRevision(5, "formRourke2017", 27, null, null, null);
         var first = legacy.withRendering(new ReportRendering("rourke-2017", "2017", "a".repeat(64),
                 "formRourke2017", "print", "all", null));

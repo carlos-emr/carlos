@@ -260,8 +260,7 @@ class CdsExportResumeMariaDbIntegrationTest {
             }
             install(generation, "2017");
             String digest = install(generation, "2020");
-            generation.use();
-            Files.delete(generation.directory().resolve("inventory.json")); // The sample's unrelated shape source.
+            generation.useWithoutInventory(); // Both sources are already registered in the test database.
             seedGuides(chart, digest);
             var command = new CdsExportCommand("resume-" + token, PROVIDER, null, CdsLogicalProfile.ONTARIO_MD_5_2,
                     CdsExportCommand.Selection.SELECTED_PATIENTS, List.of(), List.of(chart, patient(UNTRUSTED)),

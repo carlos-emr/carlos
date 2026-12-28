@@ -1099,9 +1099,14 @@ for the web server and command line. Check that both processes can read
 `CURRENT`, the selected generation, its policy, inventory and licensed assets.
 Check the clinic's `billregion` in both configurations. Load the generation in
 CARLOS first and verify the source inventory there. The CLI checks the existing
-inventory and cannot install it. Test both exports with synthetic visits after
-an upgrade or restore. Compare the saved identity, ticks and notes against the
-data summary. There is no need to reopen or save a visit to export it.
+inventory and cannot install it. If the CLI sees the new generation before
+CARLOS applies its inventory, it checks the pending mismatch again on the next
+catalogue access after five seconds. A refusal already recorded in a capture
+stays with it. Start a fresh export after confirming the inventory.
+
+Test both exports with synthetic visits after an upgrade or restore. Compare
+the saved identity, ticks and notes against the data summary. There is no need
+to reopen or save a visit to export it.
 
 For a visit saved before package tracking, a single approved reader for its
 table and edition supplies the layout. Only these legacy visits can use the
