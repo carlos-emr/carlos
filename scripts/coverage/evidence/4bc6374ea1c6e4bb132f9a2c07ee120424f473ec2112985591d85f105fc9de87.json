@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e5a226dc2d854a522271319295ce41725964fd50",
+  "comparisonSha256": "cac7e0a7b96d67ff61b6e002d3240577ede44542d552a80613f84ea2237c57b2",
+  "baselineCommit": "08b4948d238fbb4c1aa362717a5ca7067b2ad61b",
+  "baselineSourceTree": "e5a226dc2d854a522271319295ce41725964fd50",
+  "baselineReportSha256": "0664d40881f1686c0a6c2343f03e1c9fae1cd34f4d3bc1da95c98670a368f18b",
+  "baselineLane": "JDK 25 JaCoCo prescribing suite and CdsExportMedicationMapper*Test, EctDisplayRx*Test, MedicationBlockLoader*Test, CdsSpecificationCrosswalkUnitTest (9,972 passed, none skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 435,
+      "lines": 99.08045977011494,
+      "instructions": 98.8332959389724,
+      "branches": 95.1073985680191,
+      "sourceBlob": "ffdbdab8f4a10b1de510fd016d3dd7bb4ca79e02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SiteParser.java": {
+      "executableLines": 304,
+      "lines": 100.0,
+      "instructions": 99.8687233344273,
+      "branches": 97.14828897338403,
+      "sourceBlob": "4fcfad9dbc2668c772250dd59a386d2a7d814dae"
+    }
+  }
+}
