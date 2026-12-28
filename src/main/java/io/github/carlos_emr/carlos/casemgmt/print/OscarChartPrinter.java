@@ -644,10 +644,12 @@ public class OscarChartPrinter implements java.io.Closeable {
             //p.setSpacingBefore(font.leading(LINESPACING)*2f);
             phrase = PdfFonts.phrase(LEADING, "", font);
 
+            Date observationDate = note.getObservation_date();
+            String dateLabel = observationDate == null ? "Unknown date" : formatter.format(observationDate);
             if (compact) {
-                PdfFonts.addText(phrase, formatter.format(note.getObservation_date()) + ":", phrase.getFont());
+                PdfFonts.addText(phrase, dateLabel + ":", phrase.getFont());
             } else {
-                PdfFonts.addText(phrase, "Impression/Plan: (" + formatter.format(note.getObservation_date()) + ")\n", obsfont);
+                PdfFonts.addText(phrase, "Impression/Plan: (" + dateLabel + ")\n", obsfont);
             }
             if (compact) {
                 PdfFonts.addText(phrase, note.getNote() + "\n", phrase.getFont());

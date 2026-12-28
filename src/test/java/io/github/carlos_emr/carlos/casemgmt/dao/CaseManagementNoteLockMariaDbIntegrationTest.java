@@ -36,8 +36,8 @@ class CaseManagementNoteLockMariaDbIntegrationTest extends CaseManagementNoteDao
         caseManagementNoteDAO.saveNote(revised);
         entityManager.clear();
 
-        // The shipped UUID column is case-insensitive. Each appointment supplies a different
-        // spelling to DISTINCT, but GROUP BY can return the same spelling for both.
+        // The shipped UUID column is case-insensitive. Both spellings identify the
+        // same revision chain even though the appointment changed.
         for (int appointment : List.of(75411, 75412)) {
             assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(appointment))
                     .singleElement().satisfies(note -> assertNote(note, revised.getId(), true));

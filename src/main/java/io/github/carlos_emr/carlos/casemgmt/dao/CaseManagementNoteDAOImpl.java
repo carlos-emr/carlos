@@ -601,10 +601,19 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         List<CaseManagementNote> notes = new ArrayList<>(noteIds.size());
         for (int start = 0; start < noteIds.size(); start += TIMELINE_BATCH_SIZE) {
             List<Long> chunk = noteIds.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, noteIds.size()));
-            List<CaseManagementNote> loaded = entityManager().createQuery(
-                    "select distinct n from CaseManagementNote n left join fetch n.issues where n.id in (:ids)",
-                    CaseManagementNote.class)
+            // An old issue link survives a chart transfer. Check the note itself
+            // and exclude chains moved away since that link, even when the new
+            // revision no longer carries the issue. Legacy blank UUIDs are local.
+            List<CaseManagementNote> loaded = entityManager().createQuery("""
+                    select distinct n from CaseManagementNote n left join fetch n.issues
+                    where n.id in (:ids) and n.demographic_no = :patient
+                      and (n.uuid is null or trim(n.uuid) = '' or not exists (
+                          select 1 from CaseManagementNote later
+                          where later.uuid = n.uuid and later.id > n.id
+                            and (later.demographic_no is null or later.demographic_no <> :patient)))
+                    """, CaseManagementNote.class)
                     .setParameter("ids", chunk)
+                    .setParameter("patient", String.valueOf(demographic_no))
                     .getResultList();
             notes.addAll(loaded);
         }
@@ -876,77 +885,31 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
     @Override
     public List<CaseManagementNote> getMostRecentNotesByAppointmentNo(int appointmentNo) {
-        String hql = "select distinct cmn.uuid from CaseManagementNote cmn where cmn.appointmentNo = ?1";
-        @SuppressWarnings("unchecked")
-        List<String> tmp = (List<String>) JpqlQueryHelper.find(entityManager(), hql, appointmentNo);
-        return fetchMostRecentNotesByUuids(tmp);
+        // Follow changes of appointment within the same chart. A historical link
+        // must never pull in a revision that now belongs to another patient.
+        return entityManager().createQuery("""
+                select distinct latest from CaseManagementNote linked, CaseManagementNote latest
+                where linked.appointmentNo = :appointment
+                  and latest.demographic_no = linked.demographic_no
+                  and latest.id = case when linked.uuid is null or trim(linked.uuid) = '' then linked.id
+                      else (select max(r.id) from CaseManagementNote r where r.uuid = linked.uuid) end
+                """, CaseManagementNote.class)
+                .setParameter("appointment", appointmentNo)
+                .getResultList();
     }
 
     @Override
     public List<CaseManagementNote> getMostRecentNotes(Integer demographicNo) {
-        String hql = "select distinct cmn.uuid from CaseManagementNote cmn where cmn.demographic_no = ?1";
-        @SuppressWarnings("unchecked")
-        List<String> tmp = (List<String>) JpqlQueryHelper.find(entityManager(), hql,
-                String.valueOf(demographicNo));
-        return fetchMostRecentNotesByUuids(tmp);
-    }
-
-    private List<CaseManagementNote> fetchMostRecentNotesByUuids(List<String> uuids) {
-        if (uuids == null || uuids.isEmpty()) {
-            return new ArrayList<CaseManagementNote>();
-        }
-        List<String> nonNullUuids = new ArrayList<>(uuids.size());
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (String uuid : uuids) {
-            if (uuid != null && seen.add(uuid)) {
-                nonNullUuids.add(uuid);
-            }
-        }
-        Map<String, CaseManagementNote> byUuid = new HashMap<>();
-        for (int start = 0; start < nonNullUuids.size(); start += TIMELINE_BATCH_SIZE) {
-            List<String> chunk = nonNullUuids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, nonNullUuids.size()));
-            List<Object[]> maxRows = entityManager().createQuery(
-                    "select cmn.uuid, max(cmn.id) from CaseManagementNote cmn where cmn.uuid in (:uuids) group by cmn.uuid",
-                    Object[].class)
-                    .setParameter("uuids", chunk)
-                    .getResultList();
-            if (maxRows.isEmpty()) {
-                continue;
-            }
-            List<Long> maxIds = new ArrayList<>(maxRows.size());
-            for (Object[] row : maxRows) {
-                if (row[1] instanceof Number) {
-                    maxIds.add(((Number) row[1]).longValue());
-                }
-            }
-            if (maxIds.isEmpty()) {
-                continue;
-            }
-            List<CaseManagementNote> loaded = entityManager().createQuery(
-                    "select cmn from CaseManagementNote cmn where cmn.id in (:ids)",
-                    CaseManagementNote.class)
-                    .setParameter("ids", maxIds)
-                    .getResultList();
-            Map<Long, CaseManagementNote> byId = new HashMap<>(loaded.size());
-            for (CaseManagementNote note : loaded) {
-                byId.put(note.getId(), note);
-            }
-            for (Object[] row : maxRows) {
-                if (row[0] instanceof String uuidKey && row[1] instanceof Number idNum) {
-                    CaseManagementNote note = byId.get(idNum.longValue());
-                    if (note != null) {
-                        byUuid.put(uuidKey, note);
-                    }
-                }
-            }
-        }
-        List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>(uuids.size());
-        for (String uuid : uuids) {
-            // MariaDB can group differently cased UUIDs under a spelling other than the one
-            // returned by DISTINCT. Resolve only those misses using the database's collation.
-            mostRecents.add(uuid == null ? null : byUuid.computeIfAbsent(uuid, this::getMostRecentNote));
-        }
-        return mostRecents;
+        // Print legacy entries individually. A missing UUID cannot identify a
+        // revision chain, even if another chart has the same blank value.
+        return entityManager().createQuery("""
+                select n from CaseManagementNote n where n.demographic_no = :patient
+                  and (n.uuid is null or trim(n.uuid) = ''
+                    or n.id = (select max(r.id) from CaseManagementNote r where r.uuid = n.uuid))
+                order by n.observation_date asc nulls last, n.id
+                """, CaseManagementNote.class)
+                .setParameter("patient", String.valueOf(demographicNo))
+                .getResultList();
     }
 
     @Override

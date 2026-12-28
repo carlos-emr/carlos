@@ -10,6 +10,9 @@ import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import jakarta.persistence.LockModeType;
 import org.hibernate.exception.SnapshotIsolationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -48,8 +51,11 @@ class CaseManagementNoteRevisionIntegrationTest extends CaseManagementNoteDaoBas
         var issue = createIssue("MOVE7541", "Transferred note");
         var original = createNoteWithIssue(previousPatient, "Original entry", new Date(2000),
                 createCaseManagementIssue(previousPatient, issue));
+        original.setAppointmentNo(75411);
+        entityManager.flush();
         var moved = original.copyForRevision();
         moved.setDemographic_no(currentPatient);
+        moved.setAppointmentNo(75412);
         moved.setUpdate_date(new Date(3000));
         moved.getIssues().clear();
         caseManagementNoteDAO.saveNote(moved);
@@ -64,6 +70,66 @@ class CaseManagementNoteRevisionIntegrationTest extends CaseManagementNoteDaoBas
         assertThat(caseManagementNoteDAO.getNotesByDemographic(previousPatient, issueIds, 10)).isEmpty();
         assertThat(caseManagementNoteDAO.getNotesByDemographic(currentPatient))
                 .extracting(CaseManagementNote::getId).containsExactly(moved.getId());
+        assertThat(caseManagementNoteDAO.getMostRecentNotes(Integer.valueOf(previousPatient))).isEmpty();
+        assertThat(caseManagementNoteDAO.getMostRecentNotes(Integer.valueOf(currentPatient)))
+                .extracting(CaseManagementNote::getId).containsExactly(moved.getId());
+        assertThat(caseManagementNoteDAO.findNotesByDemographicAndIssueCode(
+                Integer.valueOf(previousPatient), new String[]{issue.getCode()})).isEmpty();
+        assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(75411)).isEmpty();
+        assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(75412))
+                .extracting(CaseManagementNote::getId).containsExactly(moved.getId());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void shouldKeepUnrelatedLegacyNotesOnTheirOwnCharts_whenUuidsAreMissing(String uuid) {
+        var issue = createIssue("LOCAL7541", "Legacy notes");
+        var original = createNoteWithIssue("75415", "Original entry", new Date(2000),
+                createCaseManagementIssue("75415", issue));
+        original.setAppointmentNo(75415);
+        var unrelated = createNote("75416", "Different patient");
+        unrelated.setAppointmentNo(75416);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE casemgmt_note SET uuid=?1 WHERE note_id IN (?2,?3)")
+                .setParameter(1, uuid).setParameter(2, original.getId()).setParameter(3, unrelated.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        assertThat(caseManagementNoteDAO.findNotesByDemographicAndIssueCode(75415, new String[]{issue.getCode()}))
+                .extracting(CaseManagementNote::getId).containsExactly(original.getId());
+        assertThat(caseManagementNoteDAO.getMostRecentNotes(75415))
+                .extracting(CaseManagementNote::getId).containsExactly(original.getId());
+        assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(75415))
+                .extracting(CaseManagementNote::getId).containsExactly(original.getId());
+    }
+
+    @Test
+    void shouldPrintUndatedNotesLast_whenObservationDatesAreMissingOrTied() {
+        var undated = createNote("75417", "Unknown date");
+        undated.setObservation_date(null);
+        var later = createNote("75417", "Later", new Date(3000));
+        var first = createNote("75417", "First", new Date(1000));
+        var tied = createNote("75417", "Same date", new Date(1000));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(caseManagementNoteDAO.getMostRecentNotes(75417)).extracting(CaseManagementNote::getId)
+                .containsExactly(first.getId(), tied.getId(), later.getId(), undated.getId());
+    }
+
+    @Test
+    void shouldFollowRevisionsAcrossAppointments_whenPatientStaysTheSame() {
+        var original = createNote("75413", "Original appointment");
+        original.setAppointmentNo(75413);
+        entityManager.flush();
+        var revised = original.copyForRevision();
+        revised.setAppointmentNo(75414);
+        caseManagementNoteDAO.saveNote(revised);
+        entityManager.clear();
+
+        assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(75413))
+                .extracting(CaseManagementNote::getId).containsExactly(revised.getId());
     }
 
     @Test
