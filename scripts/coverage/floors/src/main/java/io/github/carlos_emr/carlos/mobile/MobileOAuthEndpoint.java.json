@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 88,
-    "lines": 93.18181818181819,
-    "instructions": 91.21,
-    "branches": 79.41176470588235,
-    "sourceBlob": "7f2e2eab0604003a77c5c148fcad02a871480ae7"
+    "executableLines": 87,
+    "lines": 96.55172413793103,
+    "instructions": 93.48268839103869,
+    "branches": 80.88235294117646,
+    "sourceBlob": "83852f3aa25e06bc7bec30b95da4cf08ce56e159"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
 }

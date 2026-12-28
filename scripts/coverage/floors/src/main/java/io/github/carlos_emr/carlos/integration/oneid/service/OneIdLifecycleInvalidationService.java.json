@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLifecycleInvalidationService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 177,
-    "lines": 74.01129943502825,
-    "instructions": 77.0886075949367,
-    "branches": 46.808510638297875,
-    "sourceBlob": "799607ba4a667c1624c18f074100e4c9c526a0c6"
+    "executableLines": 179,
+    "lines": 82.12290502793296,
+    "instructions": 83.75959079283888,
+    "branches": 54.255319148936174,
+    "sourceBlob": "56570a3991afe2a129e85cd239f6f17d3156476e"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
 }

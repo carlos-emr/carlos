@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapHandler.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.11538461538461,
-    "instructions": 91.37931034482759,
-    "branches": 67.56756756756756,
-    "executableLines": 104,
-    "sourceBlob": "7468d670e3fd04bd6db65b5b15e37ea2d15867d6"
+    "executableLines": 156,
+    "lines": 98.71794871794872,
+    "instructions": 94.82758620689656,
+    "branches": 76.59574468085107,
+    "sourceBlob": "010a221fed9b9eb10a0a3dc8c3509892765b3090"
   },
-  "evidenceSha256": "2debd640937d55f6bf602ec7d5dcbf10f9efd222cbcd9350e7d7046f06456110"
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
 }

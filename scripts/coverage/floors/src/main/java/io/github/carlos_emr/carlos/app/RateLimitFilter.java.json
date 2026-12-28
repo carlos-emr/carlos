@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 363,
+    "executableLines": 374,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2cc3c2dd9a6d3f94f8110c4d00dee41d87b9f228"
+    "sourceBlob": "9eefd70312a95749a80513b359dc49a74cf8da25"
   },
-  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
 }

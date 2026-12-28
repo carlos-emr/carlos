@@ -1,0 +1,243 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "53b502a83110496678ebbcb1a4f9b6c29fe0bf1f",
+  "comparisonSha256": "c0665cde7eb2e9f8278a081526acc1a6dc265a0a73317f72494ce0ccb99bb94d",
+  "baselineCommit": "e6178d136abfca250c8f7df3205dc7a0dc4a73c8",
+  "baselineSourceTree": "53b502a83110496678ebbcb1a4f9b6c29fe0bf1f",
+  "baselineReportSha256": "c68048d3430bfa30190e8d97b0a612e0e1b7dfc7e063f160158ecc7439f381ae",
+  "baselineLane": "PR 7604 Java 25 Surefire regression and integration tests including Spring MVC SOAP, ONE ID, login, Rx and filter follow-ups using JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "executableLines": 122,
+      "lines": 87.70491803278688,
+      "instructions": 91.05882352941177,
+      "branches": 95.58823529411765,
+      "sourceBlob": "238b6d2ac5148e2aa7a8bf7ba02cee67339e2ad3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "executableLines": 374,
+      "lines": 94.11764705882354,
+      "instructions": 93.98451459201905,
+      "branches": 93.22033898305085,
+      "sourceBlob": "9eefd70312a95749a80513b359dc49a74cf8da25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java": {
+      "executableLines": 269,
+      "lines": 95.16728624535315,
+      "instructions": 94.22431161853594,
+      "branches": 78.48101265822785,
+      "sourceBlob": "f56d88ce93546541f4b4c9338765e0864bc165a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 76,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "35917fb4557ee44401137ebbac231664e1a47818"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapClient.java": {
+      "executableLines": 293,
+      "lines": 91.80887372013652,
+      "instructions": 92.17836257309942,
+      "branches": 81.81818181818181,
+      "sourceBlob": "a7168a37c1ec345f9d42cfac8730d70625306a9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdConsumedTokenJtiDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2e25daaffb174d64f2bf87c104bc30412c1e848d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdConsumedTokenJtiDaoImpl.java": {
+      "executableLines": 19,
+      "lines": 68.42105263157895,
+      "instructions": 78.04878048780488,
+      "branches": 50.0,
+      "sourceBlob": "91f0813c25a3b3c9a4183c8ab4e6d3f9629285f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/model/OneIdConsumedTokenJti.java": {
+      "executableLines": 19,
+      "lines": 5.2631578947368425,
+      "instructions": 6.122448979591836,
+      "branches": 100.0,
+      "sourceBlob": "05ba3baedc9ffe9476807740fc390fdf92f78f40"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/protocol/OneIdKeystoreAccess.java": {
+      "executableLines": 185,
+      "lines": 90.8108108108108,
+      "instructions": 90.09384775808134,
+      "branches": 62.745098039215684,
+      "sourceBlob": "56443b8e50ba01518d5eca147215c721abefc80e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/protocol/OneIdTokenValidator.java": {
+      "executableLines": 426,
+      "lines": 80.75117370892019,
+      "instructions": 77.85108388312912,
+      "branches": 58.62068965517241,
+      "sourceBlob": "7232ee2efe139013d6edf8b37a1579274f8ce05f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdAuthorizationFlowService.java": {
+      "executableLines": 706,
+      "lines": 75.92067988668555,
+      "instructions": 73.70879120879121,
+      "branches": 58.24175824175824,
+      "sourceBlob": "10e9dcf5a0151af7898d7d6b0445f90c5a2cbdda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdDirectLoginService.java": {
+      "executableLines": 574,
+      "lines": 86.58536585365853,
+      "instructions": 86.0586319218241,
+      "branches": 72.25433526011561,
+      "sourceBlob": "62533a6cf3041ef12b6071ed314ee791b0d5b8ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLifecycleInvalidationService.java": {
+      "executableLines": 179,
+      "lines": 82.12290502793296,
+      "instructions": 83.75959079283888,
+      "branches": 54.255319148936174,
+      "sourceBlob": "56570a3991afe2a129e85cd239f6f17d3156476e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLogoutService.java": {
+      "executableLines": 456,
+      "lines": 82.45614035087719,
+      "instructions": 82.42619926199262,
+      "branches": 64.16666666666667,
+      "sourceBlob": "6aca8df6c797f1e511e40ae26be472d3f0fde5f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartClientDao.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9893fe6e5804b3286f81990e174487a9196b2f29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 370,
+      "lines": 98.37837837837837,
+      "instructions": 98.00796812749005,
+      "branches": 90.625,
+      "sourceBlob": "322fc0d7b3f8d75f0dcc71067ab46b5acbf089b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java": {
+      "executableLines": 782,
+      "lines": 88.87468030690538,
+      "instructions": 85.78088578088578,
+      "branches": 72.37354085603113,
+      "sourceBlob": "f52aae47c228ad2568e60ded6eff97ee37c36320"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartGrantRevocationCollaborator.java": {
+      "executableLines": 147,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 85.36585365853658,
+      "sourceBlob": "cfcb591ca6d03d8a0caf75e646a5978f45bc6e9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "executableLines": 789,
+      "lines": 93.66286438529785,
+      "instructions": 94.833488951136,
+      "branches": 81.52173913043478,
+      "sourceBlob": "79b03816957287b8a38415db609380e3ccd77ebc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLogin.java": {
+      "executableLines": 340,
+      "lines": 99.70588235294117,
+      "instructions": 98.8973121984838,
+      "branches": 97.0,
+      "sourceBlob": "a001e52ce3cfd222fa9fd251c18203360260cf67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java": {
+      "executableLines": 57,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 85.0,
+      "sourceBlob": "4fa3266c524dbc3eceaefd17efec74df1f1d7bc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "executableLines": 247,
+      "lines": 99.59514170040485,
+      "instructions": 98.92630551488531,
+      "branches": 87.73584905660377,
+      "sourceBlob": "5be176870dfddff1b028cabd3e353b46b7ca7889"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java": {
+      "executableLines": 219,
+      "lines": 90.8675799086758,
+      "instructions": 87.87023977433005,
+      "branches": 68.68131868131869,
+      "sourceBlob": "d5082e1b184b150508d4ac292e01dc99f9a2ff7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java": {
+      "executableLines": 87,
+      "lines": 96.55172413793103,
+      "instructions": 93.48268839103869,
+      "branches": 80.88235294117646,
+      "sourceBlob": "83852f3aa25e06bc7bec30b95da4cf08ce56e159"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchAllergy2Action.java": {
+      "executableLines": 119,
+      "lines": 91.59663865546219,
+      "instructions": 91.73076923076923,
+      "branches": 76.3157894736842,
+      "sourceBlob": "66521750156ee881a26e0864ef5865a296962145"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBean.java": {
+      "executableLines": 237,
+      "lines": 77.63713080168776,
+      "instructions": 80.92885375494072,
+      "branches": 82.03125,
+      "sourceBlob": "672d3070155c882e19e316393deb9040d5c31e6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "executableLines": 263,
+      "lines": 56.653992395437264,
+      "instructions": 57.056277056277054,
+      "branches": 69.31818181818181,
+      "sourceBlob": "7ee1d2d74a908df2701247be17fca03f74e1fbad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "executableLines": 184,
+      "lines": 88.58695652173913,
+      "instructions": 83.8487972508591,
+      "branches": 79.4392523364486,
+      "sourceBlob": "b7d6c34fd81b71d8eb5fab35a52a286cc53a3c34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/password/PasswordHashHelper.java": {
+      "executableLines": 21,
+      "lines": 95.23809523809524,
+      "instructions": 96.7741935483871,
+      "branches": 100.0,
+      "sourceBlob": "3325f4c45ec25f1adad31667c38b395ce79edf9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 97.65395894428153,
+      "branches": 90.0,
+      "sourceBlob": "fbf5ac523ed632088ea8a35cec69f41cdab9ada3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoints.java": {
+      "executableLines": 60,
+      "lines": 100.0,
+      "instructions": 97.91044776119404,
+      "branches": 90.0,
+      "sourceBlob": "8950f1fb3f3015479106c5daef9517994346a271"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapHandler.java": {
+      "executableLines": 156,
+      "lines": 98.71794871794872,
+      "instructions": 94.82758620689656,
+      "branches": 76.59574468085107,
+      "sourceBlob": "010a221fed9b9eb10a0a3dc8c3509892765b3090"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "executableLines": 292,
+      "lines": 96.23287671232876,
+      "instructions": 96.96969696969697,
+      "branches": 96.05263157894737,
+      "sourceBlob": "5f630d7d214f022d7b35e4a1c2425e134099bd85"
+    }
+  }
+}
