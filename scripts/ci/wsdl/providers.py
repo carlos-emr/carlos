@@ -15,6 +15,7 @@ RETIRED = (
     "com/ibm/wsdl/",
     "org/apache/cxf/",
     "org/ow2/easywsdl/",
+    "org/glassfish/ha/",
     "org/glassfish/jersey/",
     "org/glassfish/hk2/",
     "jakarta/ws/rs/",
@@ -57,6 +58,7 @@ def check_release(test_classpath, web_inf, lock, target=Path("target")):
         "javax.wsdl",
         "wsdl4j",
         "org.ow2.easywsdl",
+        "org.glassfish.ha",
         "jakarta.ws.rs",
         "com.fasterxml.jackson.jakarta.rs",
     }
