@@ -1257,7 +1257,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         for (RxPrescriptionData.Prescription drug : recordDrugs) {
             // Voiding an order can leave its text unchanged. Refuse the entire signed
             // prescription instead of silently removing a line from the reviewed fax.
-            if (drug.isVoidedOrder()) throw new StaleFaxPreview();
+            if (drug.isVoidedOrSuperseded()) throw new StaleFaxPreview();
             String line = recordBlock(drug, newline);
             if (line == null || line.isBlank()) {
                 logger.warn("Refusing to fax prescription with an incomplete drug line");

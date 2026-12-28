@@ -139,7 +139,10 @@ class RxPatientLinkJspRegressionUnitTest {
         assertThat(page).contains("RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo())",
                 "pageContext.setAttribute(\"profilePatient\", patient)",
                 "not empty pageScope.profilePatient.DOB",
-                "drugDao.getPrescriptions(profileDemographicNo, showall)");
+                "RxMedicationReview.complete(",
+                "lookup.apply(bean.getDemographicNo()), lookup",
+                "drugDao.getPrescriptions(Integer.toString(chart), true)",
+                "drugDao.findByDemographicIdOrderByPosition(chart, false)");
         assertThat(page.substring(page.indexOf("if (patient == null)"), page.indexOf("pageContext.setAttribute")))
                 .contains("response.sendRedirect(\"error.html\");", "return;");
     }

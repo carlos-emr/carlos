@@ -69,8 +69,15 @@ class StaticScriptBeanClinicalSafetyUnitTest {
 
             assertNotNull(view);
             assertFalse(view.customNote);
+            assertFalse(view.voidedOrSuperseded);
             assertEquals("Synthetic product 10 mg", view.prescriptionDetails);
             assertNull(source.getSpecial());
+
+            source.setArchived(true);
+            source.setArchivedReason("enteredInError");
+            StaticScriptBean.DrugDisplayData correction = ReflectionTestUtils.invokeMethod(
+                    StaticScriptBean.class, "getDrugDisplayData", source);
+            assertTrue(correction.voidedOrSuperseded);
 
             source.setCustomNote(true);
             StaticScriptBean.DrugDisplayData note = ReflectionTestUtils.invokeMethod(

@@ -290,7 +290,8 @@
                     <div style="display: flex; align-items: center;">
                         <% String cbxId = "reRxCheckBox_" + prescriptIdInt; %>
                         <input id="<%=cbxId%>" type=CHECKBOX
-                           <% if (importedStatus != null && !"CURRENT".equals(importedStatus)) { %>disabled<% } %>
+                           <% if (importedStatus != null && !"CURRENT".equals(importedStatus)) { %>disabled<% }
+                              else if (io.github.carlos_emr.carlos.prescript.data.MedicationTimeline.isVoidedOrSuperseded(prescriptDrug)) { %>disabled<% } %>
                                onclick="updateReRxStatusForPrescribedDrug(this, ${profileDrugId})"
                                <%if(reRxDrugList.contains(prescriptIdInt.toString())){%>checked<%}%>
                                name="checkBox_${profileDrugId}">

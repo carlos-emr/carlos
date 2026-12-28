@@ -58,7 +58,12 @@
                  // Wait for this window's calculation acknowledgement before sending a
                  // conditional edit; a synchronous XHR cannot run the pending callback.
                  card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
-                 card._rxPendingPropertyEdits[elementId] = function () { updateProperty(elementId); };
+                 card._rxPendingPropertyEdits[elementId] = function () {
+                     // Only the queued LU append can use updateProperty. Later manual
+                     // directions go through parseIntr when the textarea changes.
+                     if (elementId === 'instructions_' + randomId && el.value !== value) return;
+                     updateProperty(elementId);
+                 };
                  return;
              }
              var revision = document.getElementById('draftRevision_' + randomId);

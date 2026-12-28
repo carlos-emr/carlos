@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
@@ -213,6 +214,11 @@ public final class RxAddFavorite2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
         if (Boolean.TRUE.equals(drug.isCustomNote())) return refuseNote();
+        if (MedicationTimeline.isVoidedOrSuperseded(drug)) {
+            response.setHeader("X-Carlos-Rx-Review", "voided-order");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
         return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
     }
 

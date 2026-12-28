@@ -77,6 +77,18 @@ class PrintDrugProfileJspIntegrationTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"CA-BC, BC", "ON, ON", "US-WA, US-WA"})
+    void shouldUsePostalProvinceSymbolsOnTheCarlosRxProfile(String stored, String printed) throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setCity("Victoria");
+        patient.setProvince(stored);
+        patient.setPostal("V8V 1A1");
+        assertThat(profileOf(patient, CARLOS_PROFILE, null, null).select(".rx-summary").text())
+                .contains("Victoria " + printed + " V8V 1A1");
+    }
+
+    @ParameterizedTest
     @CsvSource({",,false", ",all,true", "11,all,false"})
     void shouldPrintPrimaryChartOrdersFromLegacyChildProfile(String ids, String show, boolean includeEarlier) throws Exception {
         Demographic child = new Demographic();
@@ -165,6 +177,21 @@ class PrintDrugProfileJspIntegrationTest {
         assertThat(sheet.contains("FAKE current dose")).isEqualTo(ids == null);
         assertThat(sheet.contains("No matching medications.")).isEqualTo(!includeHistory);
         assertThat(sheet.contains("deleted, voided or entered in error")).isEqualTo(warn);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {PROFILE, CARLOS_PROFILE})
+    void shouldNotPrintAnOlderStatusVersion_whenItsReplacementWasEnteredInError(String profile) throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setLastName("FAKE-Patient");
+        List<Drug> rows = List.of(order(11, "FAKE original", Drug.ARCHIVED_REASON_LT_ENABLED),
+                order(12, "FAKE replacement", "enteredInError"), order(13, "FAKE earlier dose", Drug.DOSE_CHANGE));
+        when(drugs.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(rows);
+        when(drugs.getPrescriptions(String.valueOf(PATIENT), true)).thenReturn(rows);
+        String text = profileOf(patient, profile, "11,12,13", "all").body().text();
+        assertThat(text).doesNotContain("FAKE original", "FAKE replacement")
+                .contains("FAKE earlier dose", "superseded, deleted, voided or entered in error");
     }
 
     private static Drug order(int id, String directions, String archivedReason) {

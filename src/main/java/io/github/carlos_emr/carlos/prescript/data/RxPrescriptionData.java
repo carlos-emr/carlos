@@ -205,6 +205,7 @@ public class RxPrescriptionData {
     private Prescription prescriptionFromDrug(Drug drug, CdsImportedDispenseUnitResolver.State dispensing) {
         int drugId = drug.getId();
         Prescription prescription = new Prescription(drugId, drug.getProviderNo(), drug.getDemographicId());
+        prescription.voidedOrSuperseded = MedicationTimeline.isVoidedOrSuperseded(drug);
         prescription.setSourceRowVersion(drug.getRowVersion());
         prescription.setRxCreatedDate(drug.getCreateDate());
         prescription.setRxDate(drug.getRxDate());
@@ -449,6 +450,7 @@ public class RxPrescriptionData {
 
     public Prescription toPrescription(Drug drug, int demographicNo, CdsImportedDispenseUnitResolver dispensing) {
         Prescription p = new Prescription(drug.getId(), drug.getProviderNo(), demographicNo);
+        p.voidedOrSuperseded = MedicationTimeline.isVoidedOrSuperseded(drug);
         p.setSourceRowVersion(drug.getRowVersion());
         p.setRxCreatedDate(drug.getCreateDate());
         p.setRxDate(drug.getRxDate());
@@ -592,7 +594,6 @@ public class RxPrescriptionData {
         if (!rx.isReprinted()) prescription.setNumPrints(1);
         else prescription.setNumPrints(rx.getReprintCount() + 1);
 
-        prescription.voidedOrder = MedicationTimeline.isVoidedOrder(drug);
         prescription.scriptEnteredDate = rx.getDatePrescribed();
         prescription.setPrintDate(rx.getDatePrinted());
         prescription.setDatesReprinted(rx.getDatesReprinted());
@@ -948,7 +949,7 @@ public class RxPrescriptionData {
             copy.cdsProjectionIncomplete = cdsProjectionIncomplete;
             copy.cdsSubstitutionNotAllowed = cdsSubstitutionNotAllowed;
             copy.cdsNonAuthoritative = cdsNonAuthoritative;
-            copy.voidedOrder = voidedOrder;
+            copy.voidedOrSuperseded = voidedOrSuperseded;
             copy.scriptEnteredDate = scriptEnteredDate;
             copy.printDate = printDate;
             copy.numPrints = numPrints;
@@ -1211,7 +1212,7 @@ public class RxPrescriptionData {
         private boolean durationFromMitte = false;
         private boolean durationEstimatedFromQuantity;
         private boolean customNote = false;
-        private boolean voidedOrder;
+        private boolean voidedOrSuperseded;
         boolean nonAuthoritative = false;
         String eTreatmentType = null;
         private boolean hideCpp = false;
@@ -1385,9 +1386,9 @@ public class RxPrescriptionData {
             rxStatus = status;
         }
 
-        /** A correction remains in the signed history but must not be faxed again. */
-        public boolean isVoidedOrder() {
-            return voidedOrder;
+        /** A correction remains in the signed history but cannot be renewed or faxed again. */
+        public boolean isVoidedOrSuperseded() {
+            return voidedOrSuperseded;
         }
 
         public boolean isCustomNote() {

@@ -303,6 +303,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
             for (int drugId : requestedIds) {
                 Prescription oldRx = selection.get(drugId);
                 if (isOwnedByBeanPatient(oldRx, beanRX)) {
+                    if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
                     oldRx.requireSafeImportedRenewal();
                     reviewedSources.add(oldRx);
                 } else {
@@ -583,6 +584,7 @@ public String saveDigitalSignature() throws IOException {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), oldRx); // set writtendate, rxdate,enddate=null.
             Long rand = RxStashIds.nextUnique(bean, RxStashIds.DEFAULT_BOUND);
@@ -653,6 +655,7 @@ public String saveDigitalSignature() throws IOException {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx); // set writtendate, rxdate,enddate=null.
 
@@ -744,6 +747,7 @@ public String saveDigitalSignature() throws IOException {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return NONE;
                 }
+                if (source.isVoidedOrSuperseded()) return refuseVoidedOrder();
                 source.requireSafeImportedRenewal();
                 // Recheck the loaded source in case its status changed after the initial listing.
                 if (source.isLongTerm() && source.isCurrent()) reviewedLongTermSources.add(source);
@@ -850,6 +854,7 @@ public String saveDigitalSignature() throws IOException {
             for (int drugId : requestedIds) {
                 Prescription source = selection.get(drugId);
                 if (isOwnedByBeanPatient(source, bean)) {
+                    if (source.isVoidedOrSuperseded()) return refuseVoidedOrder();
                     source.requireSafeImportedRenewal();
                     sources.add(source);
                 } else {
@@ -944,6 +949,13 @@ public String saveDigitalSignature() throws IOException {
         response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return true;
+    }
+
+    /** Keep corrected orders in the history, without copying them into a new prescription. */
+    private String refuseVoidedOrder() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "voided-order");
+        response.sendError(HttpServletResponse.SC_CONFLICT, "A voided or superseded order cannot be renewed.");
+        return NONE;
     }
 
     /**

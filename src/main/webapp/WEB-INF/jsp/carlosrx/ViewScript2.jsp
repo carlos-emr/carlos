@@ -1056,7 +1056,7 @@
             // from. Reading the permission from the persisted row and the signature from the session
             // stash would let a stash holding a different script decide whether Fax lights up.
             boolean canWriteScript = false;
-            boolean hasVoidedOrder = java.util.Arrays.stream(bean.getStash()).anyMatch(line -> line.isVoidedOrder());
+            boolean hasVoidedOrder = java.util.Arrays.stream(bean.getStash()).anyMatch(line -> line.isVoidedOrSuperseded());
             boolean canFaxScript = false;
             boolean faxTargetSigned = false;
             try {

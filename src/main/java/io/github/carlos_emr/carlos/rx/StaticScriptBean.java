@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
 import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
@@ -68,6 +69,7 @@ public class StaticScriptBean {
         public Integer localDrugId = null;
         public Integer ownerDemographicNo;
         public boolean customNote;
+        public boolean voidedOrSuperseded;
 
         /** Locally stored history can include drugs belonging to a linked chart. */
         public boolean belongsTo(int demographicNo) {
@@ -128,6 +130,7 @@ public class StaticScriptBean {
         drugDisplayData.localDrugId = drug.getId();
         drugDisplayData.ownerDemographicNo = drug.getDemographicId();
         drugDisplayData.customNote = Boolean.TRUE.equals(drug.isCustomNote());
+        drugDisplayData.voidedOrSuperseded = MedicationTimeline.isVoidedOrSuperseded(drug);
 
         if (drug.getCdsCurrentness() != null) {
             drugDisplayData.providerName = drug.getOutsideProviderName() == null

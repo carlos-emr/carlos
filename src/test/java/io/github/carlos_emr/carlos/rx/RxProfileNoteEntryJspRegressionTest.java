@@ -32,7 +32,7 @@ class RxProfileNoteEntryJspRegressionTest {
 
     private static final Path LIST_DRUGS_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp");
     private static final String NOTE_ROW = "boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());";
-    private static final String HREF_GUARD = "<% if (!noteRow) { %>";
+    private static final String HREF_GUARD = "<% if (localRow && !noteRow) { %>";
     private static final String GUARD_END = "<% } %>";
     private static final String STATIC_SCRIPT = "<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo="
             + "<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context=\"uriComponent\"/>"
@@ -73,10 +73,10 @@ class RxProfileNoteEntryJspRegressionTest {
         return source.substring(start, source.indexOf("</a>", start) + "</a>".length());
     }
 
-    /** The part of the element that only rows other than a Note's render. */
+    /** The part of the element that only local medication rows render. */
     private static String guardedPart(String element) {
         int guard = element.indexOf(HREF_GUARD);
-        assertThat(guard).as("the href is rendered only for rows other than a Note's").isPositive();
+        assertThat(guard).as("the href is rendered only for local medication rows").isPositive();
         int from = guard + HREF_GUARD.length();
         return element.substring(from, element.indexOf(GUARD_END, from));
     }
@@ -100,7 +100,7 @@ class RxProfileNoteEntryJspRegressionTest {
 
     @ParameterizedTest
     @EnumSource(Cell.class)
-    @DisplayName("should keep every other row's link to its drug's static script unchanged")
+    @DisplayName("should keep the local medication link to its static script unchanged")
     void shouldKeepHrefUnchanged_onOtherRows(Cell cell) {
         assertThat(guardedPart(rendered(cell))).isEqualTo(cell.href);
     }

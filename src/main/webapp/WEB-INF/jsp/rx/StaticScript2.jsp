@@ -401,7 +401,7 @@
                         <td>
                             <%
                                 if (drug.isLocal) {
-                                    if (drug.belongsTo(currentDemographicNo)
+                                    if (drug.belongsTo(currentDemographicNo) && !drug.voidedOrSuperseded
                                             && (drug.cdsCurrentness == null || "CURRENT".equals(drug.cdsCurrentness))) {
                             %>
                             <input type="button" align="top" value="Represcribe" style="width: 100px"

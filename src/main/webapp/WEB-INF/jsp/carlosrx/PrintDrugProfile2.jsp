@@ -34,6 +34,7 @@
 
     @since 2026-12-26
 --%>
+<%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -68,6 +69,7 @@
         return;
     }
     pageContext.setAttribute("profilePatient", patient);
+    pageContext.setAttribute("profileProvince", ISO36612.forAddress(patient.getProvince()));
 %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
@@ -149,7 +151,7 @@
                         <tbody>
                             <tr><td colspan="4" class="rx-summary">
                                 ${carlos:forHtmlContent(profilePatient.address)} ${carlos:forHtmlContent(profilePatient.city)}
-                                ${carlos:forHtmlContent(profilePatient.province)} ${carlos:forHtmlContent(profilePatient.postal)}
+                                ${carlos:forHtmlContent(profileProvince)} ${carlos:forHtmlContent(profilePatient.postal)}
                                 <br><fmt:message key="SearchDrug.sexText"/> ${carlos:forHtmlContent(profilePatient.sex)}
                                 &nbsp; <fmt:message key="report.reportactivepatientlist.msgHIN"/> ${carlos:forHtmlContent(profilePatient.hin)}
                                 &nbsp; <fmt:message key="rourkeExport.user"/> ${carlos:forHtmlContent(sessionScope.userfirstname)} ${carlos:forHtmlContent(sessionScope.userlastname)}
@@ -178,7 +180,7 @@
                                boolean omittedSelection = false;
                                for (Drug drug : drugs) {
                                    if (!idFilter.isEmpty() && !idFilter.contains(drug.getId())) continue;
-                                   if (MedicationTimeline.isVoidedOrder(drug)) {
+                                   if (MedicationTimeline.isVoidedOrSuperseded(drug)) {
                                        omittedSelection = !idFilter.isEmpty();
                                        continue;
                                    }

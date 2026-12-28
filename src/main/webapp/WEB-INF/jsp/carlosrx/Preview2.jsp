@@ -52,6 +52,7 @@
 
     @since 2004-02-05
 --%>
+<%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
@@ -331,7 +332,7 @@
         RxPatientData.Patient patient = RxPatientData.getPatient(loggedInInfo, bean.getDemographicNo());
         String patientAddress = patient.getAddress() == null ? "" : patient.getAddress();
         String patientCity = patient.getCity() == null ? "" : patient.getCity();
-        String patientProvince = patient.getProvince() == null ? "" : patient.getProvince();
+        String patientProvince = patient.getProvince() == null ? "" : ISO36612.forAddress(patient.getProvince());
         String patientPostal = patient.getPostal() == null ? "" : patient.getPostal();
         String patientPhone = patient.getPhone() == null ? "" : patient.getPhone();
         String patientHin = patient.getHin() == null ? "" : patient.getHin();

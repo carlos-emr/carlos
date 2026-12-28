@@ -948,6 +948,28 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"enteredInError", Drug.ARCHIVED_REASON_LT_ENABLED})
+    void shouldRefuseFavoritesFromVoidedOrSupersededOrders(String reason) throws Exception {
+        openRxForWrite(1001);
+        var drug = new Drug();
+        drug.setId(77);
+        drug.setDemographicId(1001);
+        drug.setArchived(true);
+        drug.setArchivedReason(reason);
+        var drugs = mock(DrugDao.class);
+        registerMock(DrugDao.class, drugs);
+        when(drugs.find(77)).thenReturn(drug);
+        request.setParameter("drugId", "77");
+        request.setParameter("favoriteName", "Prior medication");
+
+        new RxAddFavorite2Action().addFav2();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        verifyNoInteractions(favoriteDao);
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRejectPrescriptionNotes_whenAddingAMedicationFavorite(boolean saved) throws Exception {
         var bean = openRxForWrite(1001);

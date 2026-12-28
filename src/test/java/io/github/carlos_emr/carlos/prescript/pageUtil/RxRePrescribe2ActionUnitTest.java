@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
@@ -1175,6 +1177,76 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
             verify(second).Print(mockLoggedInInfo);
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", 1);
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "saveReRxDrugIdToStash, enteredInError",
+            "represcribe2, deleted",
+            "represcribeMultiple, prescribingError",
+            "represcribe, cds:Nullified",
+            "represcribeMultiple, Nullified",
+            "represcribeMultiple, " + Drug.ARCHIVED_REASON_LT_ENABLED
+    })
+    void shouldRefuseVoidedOrdersBeforeStagingAnyRenewal(String method, String correction) throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugId", "6");
+        request.setParameter("drugIds", "5,6");
+        action.setDrugList("5,6");
+        Drug valid = renewalSource(5);
+        Drug voided = renewalSource(6);
+        if ("Nullified".equals(correction)) {
+            voided.setRxStatus(correction);
+        } else {
+            voided.setArchived(true);
+            voided.setArchivedReason(correction);
+        }
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.find(6)).thenReturn(voided);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(valid, voided));
+        String result = switch (method) {
+            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash();
+            case "represcribe2" -> action.represcribe2();
+            case "represcribe" -> action.represcribe();
+            default -> action.represcribeMultiple();
+        };
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        var bean = RxSessionBeanResolver.find(request.getSession(), 1);
+        assertThat(bean.getStashSize()).isZero();
+        assertThat(bean.getReRxDrugIdList()).isEmpty();
+    }
+
+    @Test
+    void shouldAllowRenewalOfExpiredAndDiscontinuedCourses() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugIds", "5,6");
+        Drug expired = renewalSource(5);
+        expired.setEndDate(java.sql.Date.valueOf("2001-01-01"));
+        Drug stopped = renewalSource(6);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.DOSE_CHANGE);
+        stopped.setArchivedDate(java.sql.Date.valueOf("2001-01-01"));
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(expired, stopped));
+
+        assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+        assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getReRxDrugIdList()).containsExactly("5", "6");
+    }
+
+    private static Drug renewalSource(int id) {
+        Drug drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(1);
+        drug.setProviderNo("999998");
+        drug.setBrandName("Synthetic product " + id);
+        drug.setSpecial("Take one daily");
+        drug.setQuantity("30");
+        drug.setRepeat(0);
+        return drug;
     }
 
     @Test

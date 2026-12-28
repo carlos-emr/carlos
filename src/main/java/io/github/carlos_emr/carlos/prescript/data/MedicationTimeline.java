@@ -146,7 +146,12 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
         return new MedicationTimeline(products, selected, omissions, notes);
     }
 
-    /** A printed history can include earlier versions of a valid course, but never voided orders. */
+    /** Only the surviving record of a valid order can supply a new prescription or a printed profile. */
+    public static boolean isVoidedOrSuperseded(Drug drug) {
+        return drug.isDeleted() || correctionReason(drug) != null;
+    }
+
+    /** A long-term flag change alone does not void the prescription. */
     public static boolean isVoidedOrder(Drug drug) {
         Reason correction = correctionReason(drug);
         return drug.isDeleted() || (correction != null && correction != Reason.SUPERSEDED);

@@ -288,6 +288,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
         <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
         <fmt:message key="WriteScript.favoriteCourseEndDate" var="msg_favoriteCourseEndDate"/>
+        <fmt:message key="carlosrx.reviewVoidedOrder" var="msg_omittedOrder"/>
         <fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
         <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
         <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
@@ -358,6 +359,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
                 dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
                 favoriteCourseEndDate: '${carlos:forJavaScript(msg_favoriteCourseEndDate)}',
+                omittedOrder: '${carlos:forJavaScript(msg_omittedOrder)}',
                 cdsReviewRequired: '${carlos:forJavaScript(msg_cdsReviewRequired)}',
                 limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
                 costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
@@ -2172,6 +2174,7 @@ function reportRefusedRequest(transport) {
     if (review === 'dose-range') alert(jsMsg.doseRangeInvalid);
     else if (review === 'staged-renewal') alert(jsMsg.reorderStaged);
     else if (review === 'dispensing') alert(jsMsg.dispensingReviewRequired);
+    else if (review === 'voided-order') alert(jsMsg.omittedOrder);
     else if (review === 'cds-reconciliation') alert(jsMsg.cdsReviewRequired);
     else alert(jsMsg.requestRefused);
 }

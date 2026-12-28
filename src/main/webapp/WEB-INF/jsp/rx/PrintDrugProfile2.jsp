@@ -45,6 +45,7 @@
 <%@page import="java.util.ArrayList, java.util.*, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxMedicationReview" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
@@ -112,7 +113,16 @@
     List<Drug> prescriptDrugs = RxMedicationReview.complete(
             LoggedInInfo.getLoggedInInfoFromSession(request), bean.getDemographicNo(),
             lookup.apply(bean.getDemographicNo()), lookup);
-    if (!showall) prescriptDrugs = UniqueMedicationList.legacyProfile(prescriptDrugs);
+    boolean omittedSelection = false;
+    List<Drug> validOrders = new ArrayList<>();
+    for (Drug order : prescriptDrugs) {
+        if (MedicationTimeline.isVoidedOrSuperseded(order)) {
+            if (idFilter != null && idFilter.contains(order.getId())) omittedSelection = true;
+        } else {
+            validOrders.add(order);
+        }
+    }
+    prescriptDrugs = showall ? validOrders : UniqueMedicationList.legacyProfile(validOrders);
 %>
 
 <% RxPharmacyData pharmacyData = new RxPharmacyData();
@@ -206,6 +216,11 @@
 
                                             <%
 
+                                                if (omittedSelection) {
+                                            %>
+                                            <tr><td colspan="2" role="alert"><fmt:message key="carlosrx.print.omittedSelection"/></td></tr>
+                                            <%
+                                                }
                                                 for (Drug drug : prescriptDrugs) {
 
                                                     if (idFilter != null && !idFilter.contains(drug.getId())) {
