@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePages.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 76,
-    "lines": 96.82539682539682,
-    "instructions": 93.36492890995261,
-    "branches": 87.87878787878788,
-    "sourceBlob": "68904ceda5d75233d45752febce8ca37ce5d979a"
+    "lines": 97.43589743589743,
+    "instructions": 94.47731755424063,
+    "branches": 90.47619047619048,
+    "executableLines": 78,
+    "sourceBlob": "abe886b7b24aa3dfb8b4d7287213bc6f1ef854a1"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7beb4dec18e47da7edec20c1fa1fa941a10a9fb5976b620d350e90bddadc88ae"
 }
