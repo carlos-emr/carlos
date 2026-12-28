@@ -54,6 +54,8 @@ archive-by-default).
 # import may already have archived some of these rows: do not resume one.
 # Format 9 preserves nullable Rourke 2009 flags in both provinces. Never
 # resume a copy that substituted zeros or omitted the BC-only columns.
+# Schema and properties tokens share this base. The generator appends
+# a separate digest for each province's schema and the properties rules.
 SCHEMA_MAP_VERSION = "o19map-14"
 
 # Additional source tables from upstream stable (#7152). These have empty
