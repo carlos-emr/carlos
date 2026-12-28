@@ -22,6 +22,8 @@ path = [
   "answer-key/round-3.tsv",
   "answer-key/tests-7327.tsv",
   "answer-key/review-7602.tsv",
+  "answer-key/synthetic-schedules.tsv",
+  "answer-key/synthetic-weekdays.tsv",
   "decisions.tsv",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
@@ -78,6 +80,28 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
 
+# Karystianis et al., Methods, Table 1 and Additional file 1 Table A.3.
+# https://doi.org/10.1186/s12911-016-0255-x and https://doi.org/10.6084/m9.figshare.4429232.v1
+# One direction also appears in McTaggart et al. Table 3. Whitespace and duplicate handling in README.md.
+[[annotations]]
+path = "withhold/published-karystianis-original.tsv"
+SPDX-FileCopyrightText = [
+  "2016 Karystianis et al. (George Karystianis, Therese Sheppard, William G. Dixon and Goran Nenadic)",
+  "2018 The Authors (Stuart McTaggart, Clifford Nangle, Jacqueline Caldwell, Samantha Alvarez-Madrazo, Helen Colhoun and Marion Bennie). Published by Oxford University Press on behalf of the International Epidemiological Association",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
+
+# McTaggart et al., Table 3. https://doi.org/10.1093/ije/dyx264
+# Row 3 is credited in the Karystianis table. Original wording with no added duration.
+[[annotations]]
+path = "withhold/published-mctaggart-original.tsv"
+SPDX-FileCopyrightText = [
+  "2018 The Authors (Stuart McTaggart, Clifford Nangle, Jacqueline Caldwell, Samantha Alvarez-Madrazo, Helen Colhoun and Marion Bennie). Published by Oxford University Press on behalf of the International Epidemiological Association",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
+
 # Examples of the NHS "Dose Syntax Implementation" guide. https://nhsconnect.github.io/Dose-Syntax-Implementation/
 # Contains public sector information licensed under the Open Government Licence v3.0.
 # Changed: product names were removed from all 12 texts, a length was added to 8, one other is shortened.
@@ -101,8 +125,8 @@ SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
 # 2021 Q4, 2022 Q3, 2024 Q3 and 2026 Q3. https://fis.fda.gov/extensions/FPD-QDE-FAERS/FPD-QDE-FAERS.html
 # Public domain, CC0 1.0: https://open.fda.gov/license/, stated for this database at https://open.fda.gov/data/faers/.
 # Data provided by the U.S. Food and Drug Administration (https://open.fda.gov). Changed: several spaces became one.
-# The answers are recorded, not reviewed.
+# The recorded outputs are snapshots. The key checks selected directions independently.
 [[annotations]]
-path = "recorded/faers.tsv"
+path = ["answer-key/faers.tsv", "withhold/faers.tsv", "recorded/faers.tsv"]
 SPDX-FileCopyrightText = ["U.S. Food and Drug Administration, no copyright claimed", "2026 CARLOS Contributors"]
 SPDX-License-Identifier = "CC0-1.0 AND AGPL-3.0-or-later"

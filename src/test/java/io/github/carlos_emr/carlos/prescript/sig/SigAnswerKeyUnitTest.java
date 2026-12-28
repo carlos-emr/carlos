@@ -57,6 +57,29 @@ class SigAnswerKeyUnitTest {
         return SigAnswerTable.files("answer-key");
     }
 
+    static List<Path> withholdingCases() throws IOException {
+        return SigAnswerTable.files("withhold");
+    }
+
+    /**
+     * The unedited source may lack a duration, product or other essential information.
+     * Test the dispensing decision without treating inferred fields as reviewed answers.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("withholdingCases")
+    void shouldWithholdQuantity_whenPublishedDirectionsDoNotDetermineATotal(Path file) throws IOException {
+        List<SigAnswerTable.Row> rows = SigAnswerTable.rows(file);
+        assertThat(rows).isNotEmpty();
+        for (SigAnswerTable.Row row : rows) {
+            assertThat(row.names()).as(row.place()).containsExactly("directions", "source", "note");
+            assertThat(row.values()).as(row.place()).allMatch(value -> !value.isBlank());
+            ParsedSig result = SigParser.parse(row.directions(), ProductContext.EMPTY);
+            assertThat(result.suggestedQuantityText()).as("%s %s", row.place(), row.get("note")).isEmpty();
+            assertThat(result.suggestedQuantity()).as(row.place()).isZero();
+            assertThat(result.noQuantityReason()).as(row.place()).isNotNull();
+        }
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("files")
     void shouldGiveTheReviewedAnswer_forEveryDirection(Path file) throws IOException {
@@ -130,11 +153,28 @@ class SigAnswerKeyUnitTest {
         assertThat(unexplained).isEmpty();
     }
 
+    /** Keep verbatim FDA examples within the privacy-filtered selection and their source links exact. */
+    @Test
+    void shouldMatchTheCitedFilteredDirection_forEveryFaersExample() throws IOException {
+        List<SigAnswerTable.Row> source = SigAnswerTable.rows(SigAnswerTable.ROOT.resolve("recorded/faers.tsv"));
+        for (String folder : List.of("answer-key", "withhold")) {
+            for (SigAnswerTable.Row row : SigAnswerTable.rows(SigAnswerTable.ROOT.resolve(folder + "/faers.tsv"))) {
+                String reference = row.get("source");
+                assertThat(reference).as(row.place()).matches("recorded/faers[.]tsv#L[0-9]+");
+                int index = Integer.parseInt(reference.substring(reference.indexOf('#') + 2)) - 2;
+                assertThat(index).as(row.place()).isBetween(0, source.size() - 1);
+                assertThat(row.directions()).as(row.place()).isEqualTo(source.get(index).directions());
+            }
+        }
+    }
+
     @Test
     void shouldHoldEveryDirectionOnce_forTheSameProduct() throws IOException {
         Set<String> seen = new HashSet<>();
         List<String> twice = new ArrayList<>();
-        for (Path file : files()) {
+        List<Path> allFiles = new ArrayList<>(files());
+        allFiles.addAll(withholdingCases());
+        for (Path file : allFiles) {
             for (SigAnswerTable.Row row : SigAnswerTable.rows(file)) {
                 String key = String.join("|", row.get("directions"), row.get("form"), row.get("strength"),
                         row.get("name"));

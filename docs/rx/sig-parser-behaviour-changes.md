@@ -30,6 +30,18 @@ The comparison below preserves the original #7327 snapshot. Five additional [syn
 | One tablet every other Monday and every other Wednesday for eight weeks | 4 | 8 | Both weekdays counted |
 | One tablet daily for seven days with “Stop after 1 dose” | 7 | — | Review the conflicting course length |
 
+The [weekday tests](../../src/test/resources/prescript/sig/answer-key/synthetic-weekdays.tsv) compare the review
+revision `a04c3719cec` with the subsequent fixes. An unrecognized weekday restriction could leave an unrestricted
+daily dose. The revised parser counts the named days or withholds a total when the wording is ambiguous.
+
+| Scenario | At `a04c3719cec` | Revised quantity | Reason |
+| --- | ---: | ---: | --- |
+| `t/th` followed by three tablets each morning for 21 days | 63 | 18 | Six treatment mornings |
+| `m/w/f` followed by one tablet twice daily for 14 days | 28 | 12 | Six treatment days |
+| `sa/su` followed by 50 mg daily for 21 days, using 25 mg tablets | 42 | 12 | Two tablets on each of six weekend days |
+| One tablet daily for 14 days with “Do not take on Sat or Sun” | 14 | — | The exclusion requires review |
+| `1 T/Th/Sa` for two weeks | 6 | — | T could mean Tuesday or tablet |
+
 ## Summary across all 8,657 answer-key rows
 
 | Comparison against release 2026.08 | Rows | Share |

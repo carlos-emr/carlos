@@ -704,6 +704,8 @@ A question (`saveBlocker`) stops the save for unclear eye directions, conflictin
 | Take 1 tab on Mondays and Fridays for 11 days starting Monday | 3 | days 1, 5 and 8 |
 | Take 1 tab on Mondays and Tuesdays for 10 days | none | the starting weekday matters |
 | Take 1 tab on Mondays and Tuesdays for 14 days | 4 | two complete weeks |
+| t/th take 3 tablets each morning for 21 days | 18 | Tuesday and Thursday for three weeks |
+| m/w/f take 1 tablet twice a day for 14 days | 12 | two doses on each of six days |
 | Take 1 tab weekly x 3 months | 13 | 90 days hold 13 weekly doses |
 
 **A schedule written twice is checked, never added.** Only “and” with a time of day adds a dose, and only if the schedule before it does not say the whole day.
@@ -846,7 +848,7 @@ git diff src/test/resources/prescript/sig
 
 | Test | What it holds |
 | --- | --- |
-| `SigAnswerKeyUnitTest` | thousands of directions with their reviewed answers. The answers are never edited to make the test pass |
+| `SigAnswerKeyUnitTest` | the full answer key, quantity withholding for incomplete published directions and source links for filtered FDA examples |
 | `SigGateDirectionsUnitTest` | regression gate sets (`gate-directions.tsv`); fails on any wrong quantity |
 | `SigRecordedAnswersUnitTest` | what the parser makes of published directions. Nobody reviewed these; they show what a change does |
 | `SigGeneratedDirectionsUnitTest` | directions built from parts with a known total, in many spellings and orders |
@@ -863,15 +865,18 @@ See [language coverage and design priorities](rx/sig-language-coverage.md) for e
 
 Directions that other people have published are the outside check of the parser: their wording is not ours.
 
-| Source | Licence | In the answer key | With recorded answers |
-| --- | --- | --- | --- |
-| NHS Digital, *Dose Syntax Implementation for FHIR* | OGL v3.0 | 12 | |
-| HL7 FHIR R4 and R5, example resources | CC0 1.0 | 26 | |
-| Selby, R package *doseminer* | MIT | 25 | |
-| Karystianis et al. 2016 | CC BY 4.0 | 25 | |
-| McTaggart et al. 2018 | CC BY 4.0 | 4 | |
-| PxCorpus, Kocabiyikoglu et al. 2022 (French) | CC BY 4.0 | 233 | 1,727 |
-| U.S. Food and Drug Administration, adverse event files | public domain, CC0 1.0 | | 27,978 |
+| Source | Licence | Full answer key | Withholding only | Recorded outputs |
+| --- | --- | ---: | ---: | ---: |
+| NHS Digital, *Dose Syntax Implementation for FHIR* | OGL v3.0 | 12 | | |
+| HL7 FHIR R4 and R5, example resources | CC0 1.0 | 26 | | |
+| Selby, R package *doseminer* | MIT | 25 | | |
+| Karystianis et al. 2016 | CC BY 4.0 | 25 | 39 | |
+| McTaggart et al. 2018 | CC BY 4.0 | 4 | 9 | |
+| PxCorpus, Kocabiyikoglu et al. 2022 (French) | CC BY 4.0 | 233 | | 1,727 |
+| U.S. Food and Drug Administration, adverse event files | public domain, CC0 1.0 | 39 | 16 | 27,978 |
+
+The columns overlap. The FDA cases are selected from the recorded texts. The two UK studies share one direction,
+counted once here. Withholding checks require an empty quantity and a reason. They leave the other fields unscored.
 
 The [`README.md`](../src/test/resources/prescript/sig/README.md) of the test folder gives the authors, the links and what was changed, and `REUSE.toml` beside it records copyright and licence of every file. After a change, count these sets apart from our own directions. A change that improves our own rows and makes these worse fits only the rows it was written for.
 

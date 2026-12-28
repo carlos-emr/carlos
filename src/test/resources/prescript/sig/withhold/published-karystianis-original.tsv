@@ -1,0 +1,40 @@
+directions	source	note
+one every 8 hrs	Karystianis Methods row 1	The interval is eight hours. The number of treatment days is missing.
+5mls daily when required	Karystianis Methods row 2	The volume per dose and daily frequency give no treatment duration.
+two drops every 3 hrs when required	Karystianis Methods row 3	The interval for optional drops gives no course length.
+apply sparingly 1-2 times daily	Karystianis Methods row 4	Neither an amount per application nor a duration is stated.
+up to three 5 ml spoonsful to be taken twice a day	Karystianis Methods row 5	The maximum per dose is 15 ml. No treatment duration is given.
+one drop once daily l eye	Karystianis Methods row 6	The eye and daily dose are specified but the course length is missing.
+four times a day if needed	Karystianis Methods row 7	An optional frequency alone supplies neither dose nor duration.
+one to be applied two times week	Karystianis Methods row 8	The weekly rate gives no number of treatment weeks.
+two times every week when required	Karystianis Methods row 9 / Karystianis Table A.3 row 14	The optional weekly frequency gives neither a dose nor a duration.
+take 2 tablets 4 times a day	Karystianis Table 1 row 1	The daily rate is eight tablets. The number of days is missing.
+2 tabs qid	Karystianis Table 1 row 2	Four doses per day do not establish the number of days.
+a half to one tablet to 2 three times a day when required	Karystianis Table 1 row 3	The extra 2 could modify the dose or frequency. Duration is also missing.
+10 mg to be taken weekly	Karystianis Table 1 row 4 / McTaggart Table 3 row 3	The weekly mass gives neither product strength nor the number of weeks.
+2 with each meal	Karystianis Table 1 row 5	The dose is tied to meals. The number of treatment days is unknown.
+take 2.5 ml twice a day	Karystianis Table 1 row 6	The daily volume is 5 ml. The duration is missing.
+half a tablet twice a day when required	Karystianis Table 1 row 7	The optional half-tablet doses have no treatment duration.
+2 puffs 6 hrly prn	Karystianis Table 1 row 8	The spacing of optional inhalations gives no course length.
+1 to 3 every day	Karystianis Table 1 row 9	The upper daily dose gives no number of treatment days.
+one or two to be taken every 4 to 6 hours	Karystianis Table 1 row 10	Both dose and interval vary. A maximum daily count still needs a course length.
+take as directed	Karystianis Table 1 row 11	No dose, frequency or duration is specified.
+apply as needed	Karystianis Table 1 row 12	The amount per application and treatment duration are missing.
+alternate mornings	Karystianis Table A.3 row 1	Alternate mornings specify timing alone. Both dose and duration are missing.
+one in morning and half at night	Karystianis Table A.3 row 2	Morning and evening doses differ. There is no course length.
+2 drops to each eye every 2 hour for 24 hour then 2 four times a day til settled for 2 day	Karystianis Table A.3 row 3	The second phase depends on symptoms. It is unclear when the two days begin.
+6 per day	Karystianis Table A.3 row 4	A daily total of six leaves both the division into doses and the duration open.
+2 to start then 1 after each loose motion up to 16mg total daily	Karystianis Table A.3 row 5	After the initial dose, use depends on events. A daily mass cap gives neither product strength nor duration.
+1 at 8am 1 at 4pm	Karystianis Table A.3 row 6	The two clock times give no number of treatment days.
+2-3 spoonsfuls to be taken twice daily	Karystianis Table A.3 row 7	The spoon size and number of days are missing.
+1-26hlryprn	Karystianis Table A.3 row 8	The digit string could combine a dose range and an interval. No duration is stated.
+2 for pain	Karystianis Table A.3 row 9	The indication gives neither a frequency nor a course length.
+take 1 mane/1 at night	Karystianis Table A.3 row 10	Morning and night specify times of day only. There is no treatment duration.
+half tablet(s) or one tab alternate days	Karystianis Table A.3 row 11	The alternate-day interval gives no course length.
+take 1 at 8 o clock	Karystianis Table A.3 row 12	A clock time gives no number of treatment days.
+up to three 5ml spoonsful to be taken twice a day	Karystianis Table A.3 row 13	The maximum per dose is 15 ml. The number of days is missing.
+20 or 40mg before meals four times a day	Karystianis Table A.3 row 15	The alternative masses give neither product strength nor course length.
+1marne	Karystianis Table A.3 row 16	The timing is unclear and no duration is given.
+1 tablet(s) with breakfast	Karystianis Table A.3 row 17	Breakfast fixes the time of day only. There is no course length.
+1mnae	Karystianis Table A.3 row 18	The timing is unclear and no duration is given.
+10 ml in bath if required	Karystianis Table A.3 row 19	The volume per bath gives neither the number of baths nor the treatment duration.
