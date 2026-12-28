@@ -130,6 +130,7 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
     record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts,
                    String inlineContent) { }
     record GatewayReply(int status, String type, String body) { }
+    record ReplyHeader(boolean mandatory, String actor) { }
     private record Wire(byte[] bytes, String contentType, boolean encryptedAttachment) { }
     private record Identity(KeyPair pair, X509Certificate certificate) { }
 
@@ -142,6 +143,7 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
     final AtomicInteger activeRequests = new AtomicInteger();
     volatile Mode mode = Mode.NORMAL;
     volatile GatewayReply gatewayReply;
+    volatile ReplyHeader replyHeader;
     volatile String firstAttachmentId = ATTACHMENT_ID;
     volatile boolean prependUtf8Bom;
     volatile boolean signAttachmentWithDisposition;
@@ -263,6 +265,12 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
             if (!mime.getBodyPart(0).isMimeType("application/xop+xml")) {
                 throw new IOException("Expected the first part to be the XOP root");
             }
+            for (int i = 0; i < mime.getCount(); i++) {
+                String[] encodings = mime.getBodyPart(i).getHeader("Content-Transfer-Encoding");
+                if (encodings == null || encodings.length != 1 || !"binary".equalsIgnoreCase(encodings[0])) {
+                    throw new IOException("Expected binary transfer encoding on MTOM part " + i);
+                }
+            }
             envelope = mime.getBodyPart(0).getInputStream().readAllBytes();
             for (int i = 1; i < mime.getCount(); i++) {
                 var part = mime.getBodyPart(i);
@@ -332,6 +340,14 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
     private Wire response(String operation, Mode responseMode) throws Exception {
         Document doc = parse(("<s:Envelope xmlns:s='" + SOAP + "'><s:Header/><s:Body/></s:Envelope>")
                 .getBytes(StandardCharsets.UTF_8));
+        var header = replyHeader;
+        if (header != null) {
+            var notice = doc.createElementNS("urn:synthetic:business", "fixture:Notice");
+            notice.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:fixture", "urn:synthetic:business");
+            notice.setAttributeNS(SOAP, "s:mustUnderstand", header.mandatory() ? "1" : "0");
+            if (header.actor() != null) notice.setAttributeNS(SOAP, "s:actor", header.actor());
+            doc.getElementsByTagNameNS(SOAP, "Header").item(0).appendChild(notice);
+        }
         Element body = (Element) doc.getElementsByTagNameNS(SOAP, "Body").item(0);
         Map<String, Attachment> attachments = new LinkedHashMap<>();
         boolean includeDisposition = signAttachmentWithDisposition;

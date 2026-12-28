@@ -42,11 +42,14 @@ import java.util.concurrent.TimeUnit;
 import com.google.common.io.Closer;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture.GatewayReply;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture.ReplyHeader;
 import io.github.carlos_emr.carlos.integration.mchcv.HCValidationResult;
 import io.github.carlos_emr.carlos.integration.mchcv.OnlineHCValidator;
 import java.io.Closeable;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
+import javax.xml.namespace.QName;
+import jakarta.xml.soap.SOAPConstants;
 import jakarta.xml.soap.SOAPException;
 import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.ws.BindingProvider;
@@ -123,6 +126,34 @@ class EdtClientBuilderTransportUnitTest {
         EbsOperationChecks.validation(client, peer);
         peer.assertHealthy();
         assertThat(peer.requests).hasSize(2);
+    }
+
+    @Test
+    void shouldRejectUnknownMandatoryReplyHeaders_forThisClientAndNextActor() throws Exception {
+        var hcv = client(HCValidation.class);
+        var edt = client(EDTDelegate.class);
+        var code = new QName(EbsHttpsTestFixture.SOAP, "MustUnderstand");
+        peer.replyHeader = new ReplyHeader(true, null);
+        assertThatThrownBy(() -> hcv.validate(hcvRequest, "en"))
+                .isInstanceOfSatisfying(SOAPFaultException.class,
+                        fault -> assertThat(fault.getFault().getFaultCodeAsQName()).isEqualTo(code));
+        peer.replyHeader = new ReplyHeader(true, SOAPConstants.URI_SOAP_ACTOR_NEXT);
+        assertThatThrownBy(() -> edt.download(RESOURCE_IDS))
+                .isInstanceOfSatisfying(SOAPFaultException.class,
+                        fault -> assertThat(fault.getFault().getFaultCodeAsQName()).isEqualTo(code));
+        peer.assertHealthy();
+        assertReplaysReleased();
+    }
+
+    @Test
+    void shouldKeepResultsAndDeclaredFaults_forOptionalOrOtherActorHeaders() throws Exception {
+        var hcv = client(HCValidation.class);
+        for (var header : List.of(new ReplyHeader(false, null), new ReplyHeader(true, "urn:fixture:other"))) {
+            peer.replyHeader = header;
+            EbsOperationChecks.validation(hcv, peer);
+        }
+        peer.assertHealthy();
+        assertReplaysReleased();
     }
 
     @Test

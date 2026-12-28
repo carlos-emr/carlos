@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -147,7 +148,7 @@ public class ScheduleWs extends AbstractWs {
     public Integer addAppointment(AppointmentTransfer appointmentTransfer) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         if (appointmentTransfer == null) {
-            throw new IllegalArgumentException("Appointment is required");
+            throw SoapServiceFaults.server("Appointment is required");
         }
         if (appointmentTransfer.getDemographicNo() != 0) {
             requirePatientAccess(APPOINTMENT_OBJECT, "w", appointmentTransfer.getDemographicNo());
@@ -161,13 +162,16 @@ public class ScheduleWs extends AbstractWs {
     public void updateAppointment(AppointmentTransfer appointmentTransfer) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         if (appointmentTransfer == null || appointmentTransfer.getId() == null) {
-            throw new IllegalArgumentException("Appointment ID is required");
+            throw SoapServiceFaults.server("Appointment ID is required");
         }
         Calendar updateDateTime = appointmentTransfer.getUpdateDateTime();
         String expectedVersion = updateDateTime == null ? null : Long.toString(updateDateTime.getTimeInMillis());
         try {
             scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), expectedVersion,
                     ScheduleManager.AppointmentUpdateAction.UPDATE, appointment -> copyTo(appointmentTransfer, appointment));
+        } catch (AppointmentUpdateException refusal) {
+            // These fixed reasons tell the caller when the appointment needs to be reloaded.
+            throw SoapServiceFaults.server(refusal.getMessage());
         } catch (jakarta.ws.rs.ForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");
         }

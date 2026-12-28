@@ -17,6 +17,7 @@ import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.attachment.AttachmentUnmarshaller;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
+import jakarta.xml.soap.SOAPConstants;
 import jakarta.xml.soap.SOAPException;
 import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.soap.SOAPMessage;
@@ -39,6 +40,7 @@ import org.apache.wss4j.dom.message.WSSecHeader;
 import org.apache.wss4j.dom.message.WSSecSignature;
 import org.apache.wss4j.dom.message.WSSecTimestamp;
 import org.apache.wss4j.dom.message.WSSecUsernameToken;
+import org.apache.wss4j.dom.util.WSSecurityUtil;
 import org.w3c.dom.Element;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -153,8 +155,9 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
     }
 
     private <R> R bind(Verified reply, int status, QName request, Class<R> responseType) throws F, JAXBException {
-        var reader = BINDING.get().createUnmarshaller();
         var payload = reply.payload();
+        checkRequiredHeaders(payload);
+        var reader = BINDING.get().createUnmarshaller();
         if (SOAP.equals(payload.getNamespaceURI()) && "Fault".equals(payload.getLocalName())) {
             try {
                 var message = MessageFactory.newInstance().createMessage();
@@ -182,6 +185,21 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
         }
         if (!reply.binaries().isEmpty()) reader.setAttachmentUnmarshaller(new VerifiedAttachments(reply.binaries()));
         return reader.unmarshal(payload, responseType).getValue();
+    }
+
+    /** WSS4J has processed the Security header. No other mandatory business headers are supported. */
+    private static void checkRequiredHeaders(Element payload) {
+        var header = WSSecurityUtil.getSOAPHeader(payload.getOwnerDocument());
+        if (header == null) throw securityFault("Server");
+        for (var node = header.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (!(node instanceof Element block)) continue;
+            String required = block.getAttributeNS(SOAP, "mustUnderstand");
+            if (!"1".equals(required) && !"true".equals(required)) continue;
+            String actor = block.getAttributeNS(SOAP, "actor");
+            if (!actor.isEmpty() && !SOAPConstants.URI_SOAP_ACTOR_NEXT.equals(actor)) continue;
+            if (WSConstants.WSSE_NS.equals(block.getNamespaceURI()) && "Security".equals(block.getLocalName())) continue;
+            throw soapFault("MustUnderstand", "Unsupported mandatory Ontario SOAP response header");
+        }
     }
 
     static SoapHttpsTransport.ResponseCache responseCache(Map<String, Object> options) throws IOException {
@@ -227,10 +245,10 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
 
     /** OnlineHCValidator maps SOAP faults to validation results. Keep provider diagnostics out of those results. */
     private static SOAPFaultException securityFault(String code) {
-        return securityFault(code, "EBS security processing failed");
+        return soapFault(code, "EBS security processing failed");
     }
 
-    private static SOAPFaultException securityFault(String code, String message) {
+    private static SOAPFaultException soapFault(String code, String message) {
         try {
             return new SOAPFaultException(SOAPFactory.newInstance().createFault(message, new QName(SOAP, code, "s")));
         } catch (SOAPException failure) {
@@ -297,6 +315,7 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
                 var file = message.createAttachmentPart();
                 file.setContentId("<" + id + ">");
                 file.setRawContentBytes(bytes, 0, bytes.length, "application/octet-stream");
+                file.setMimeHeader("Content-Transfer-Encoding", "binary");
                 message.addAttachmentPart(file);
                 var include = message.getSOAPPart().createElementNS(XOP, "xop:Include");
                 include.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:xop", XOP);
@@ -321,6 +340,7 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
             idp.addChildElement("ServiceUserMUID").addTextNode(config.getServiceId());
             if (config.isMtomEnabled()) {
                 attachContents(message);
+                message.getSOAPPart().setMimeHeader("Content-Transfer-Encoding", "binary");
                 message.getMimeHeaders().setHeader("Content-Type", "application/xop+xml; type=\"text/xml\"");
             }
             var security = new WSSecHeader(message.getSOAPPart());
@@ -352,7 +372,7 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
                 return crypto.get();
             } catch (WebServiceException failure) {
                 if (failure.getCause() instanceof PlaintextCryptoPasswordEncryptor.EncryptedPasswordException refusal) {
-                    throw securityFault("Client", refusal.getMessage());
+                    throw soapFault("Client", refusal.getMessage());
                 }
                 throw securityFault("Client");
             } catch (IllegalArgumentException malformedProperties) {

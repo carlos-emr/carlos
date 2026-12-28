@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler;
 import io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
@@ -26,7 +27,6 @@ import org.springframework.util.ClassUtils;
 import org.w3c.dom.Element;
 
 import javax.xml.namespace.QName;
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.IOException;
@@ -158,7 +158,7 @@ final class SoapOperations {
         String encoding = charset == null ? StandardCharsets.UTF_8.name() : Charset.forName(charset).name();
         response.setContentType("text/xml;charset=" + encoding);
         // The JDK writer escapes characters outside the client's encoding as XML references.
-        var writer = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(response.getOutputStream(), encoding);
+        var writer = XmlWriterSupport.encodedWriter(response.getOutputStream(), encoding);
         writer = switch (XmlWireProfile.current()) {
             case GLASSFISH_LEGACY -> LegacyDrugOrderWriter.wrap(writer);
             case MOXY_LEGACY -> MoxyAppointmentOrderWriter.wrap(writer);

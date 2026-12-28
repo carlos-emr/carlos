@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
 import jakarta.xml.soap.MessageFactory;
+import jakarta.xml.soap.MimeHeaders;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -15,6 +16,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import javax.xml.namespace.QName;
+import java.io.ByteArrayInputStream;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +62,23 @@ class SoapStreamingUnitTest {
         when(service.getPrescriptionsByDemographicIdAfter(null, null)).thenReturn(new PrescriptionTransfer[]{first, last});
         stream(PrescriptionWs.class, service, "getPrescriptionsByDemographicIdAfter", profile, response);
         assertThat(response.getContentAsString()).contains("<textView>last</textView>");
+    }
+
+    @ParameterizedTest
+    @EnumSource(XmlWireProfile.class)
+    void shouldPreserveCarriageReturnsWhenClientsParsePrescriptionText(XmlWireProfile profile) throws Exception {
+        var response = new MockHttpServletResponse();
+        var service = mock(PrescriptionWs.class);
+        var prescription = new PrescriptionTransfer();
+        String text = "one\rtwo\r\nthree\nfour\r";
+        prescription.setTextView(text);
+        when(service.getPrescriptionsByDemographicIdAfter(null, null)).thenReturn(new PrescriptionTransfer[]{prescription});
+        stream(PrescriptionWs.class, service, "getPrescriptionsByDemographicIdAfter", profile, response);
+
+        var headers = new MimeHeaders();
+        headers.setHeader("Content-Type", response.getContentType());
+        var message = MessageFactory.newInstance().createMessage(headers, new ByteArrayInputStream(response.getContentAsByteArray()));
+        assertThat(message.getSOAPBody().getElementsByTagName("textView").item(0).getTextContent()).isEqualTo(text);
     }
 
     private static void stream(Class<?> type, Object bean, String name, XmlWireProfile profile,

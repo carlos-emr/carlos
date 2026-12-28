@@ -4,21 +4,45 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.Consent;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
+import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.commn.model.PreventionExt;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.xml.soap.MessageFactory;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class SoapEndpointUnitTest {
+    private final LoggedInInfo caller = new LoggedInInfo();
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"wsdl=other", "xsd=1", "something=wsdl"})
@@ -38,8 +62,90 @@ class SoapEndpointUnitTest {
     @ValueSource(strings = {"", "<ws:login/><ws:login2/>", "<ws:login/><ws:login/>"})
     void shouldRequireExactlyOneOperationBeforeInvokingTheService(String payload) throws Exception {
         var login = mock(LoginWs.class);
-        var endpoint = new SoapEndpoint("LoginService", LoginWs.class, login, null);
-        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        assertFault(LoginWs.class, login, payload, "Client", "Expected one SOAP operation");
+        verifyNoInteractions(login);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<ws:addAppointment/> | Appointment is required",
+            "<ws:updateAppointment/> | Appointment ID is required"
+    })
+    void shouldReportMissingAppointmentInputs(String payload, String message) throws Exception {
+        var service = new ScheduleWs();
+        grant(service, "_appointment", "w");
+        assertFault(ScheduleWs.class, service, payload, "Server", message);
+    }
+
+    @Test
+    void shouldTellTheCallerToReloadAStaleAppointment() throws Exception {
+        var service = new ScheduleWs();
+        grant(service, "_appointment", "w");
+        var schedule = mock(ScheduleManager.class);
+        ReflectionTestUtils.setField(service, "scheduleManager", schedule);
+        when(schedule.updateAppointment(eq(caller), eq(42), eq("1234"),
+                eq(ScheduleManager.AppointmentUpdateAction.UPDATE), any()))
+                .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
+        assertFault(ScheduleWs.class, service, """
+                <ws:updateAppointment><arg0>
+                    <demographicNo>0</demographicNo><id>42</id><programId>0</programId>
+                    <updateDateTime>1970-01-01T00:00:01.234Z</updateDateTime>
+                </arg0></ws:updateAppointment>
+                """, "Server", "Appointment has changed; reload before saving");
+    }
+
+    @Test
+    void shouldKeepTheReasonsForRefusedDemographicQueries() throws Exception {
+        var service = new DemographicWs();
+        grant(service, "_demographic", "r");
+        var consents = mock(PatientConsentManager.class);
+        ReflectionTestUtils.setField(service, "patientConsentManager", consents);
+        assertFault(DemographicWs.class, service, "<ws:getAdmittedDemographicIdsByProgramProvider/>",
+                "Server", "Legacy CAISI admissions have been retired");
+        assertFault(DemographicWs.class, service, "<ws:getConsentedDemographicIdsAfter/>",
+                "Server", "lastUpdate is required");
+        verifyNoInteractions(consents);
+
+        var type = new ConsentType();
+        when(consents.getProviderSpecificConsent(caller)).thenReturn(type);
+        when(consents.getConsentsByTypeAndEditDate(eq(caller), eq(type), any())).thenReturn(List.of(new Consent()));
+        assertFault(DemographicWs.class, service, """
+                <ws:getConsentedDemographicIdsAfter>
+                    <lastUpdate>2026-01-02T00:00:00Z</lastUpdate>
+                </ws:getConsentedDemographicIdsAfter>
+                """, "Server", "Consent discovery returned a row without a patient ID");
+    }
+
+    @Test
+    void shouldExplainWhenAnImportedPreventionCannotBeRepresentedAsADate() throws Exception {
+        var preventions = mock(PreventionManager.class);
+        var service = new PreventionWs(preventions, new PreventionDateService(mock(PartialDateDao.class)),
+                mock(CdsLegacyProjectionService.class));
+        var policy = grant(service, "_prevention", "r");
+        when(policy.hasPrivilegeOrThrow(caller, "_prevention", "r", "123")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
+        var record = new Prevention();
+        record.setDemographicId(123);
+        var source = new PreventionExt();
+        source.setKeyval("cdsDatePrecision");
+        record.addPreventionExt(source);
+        when(preventions.getPrevention(caller, 41)).thenReturn(record);
+        assertFault(PreventionWs.class, service, "<ws:getPrevention><arg0>41</arg0></ws:getPrevention>",
+                "Server", "Prevention history contains a partial or unknown date; use a precision-aware representation");
+    }
+
+    private SecurityInfoManager grant(AbstractWs service, String object, String permission) {
+        var policy = mock(SecurityInfoManager.class);
+        when(policy.hasPrivilege(caller, object, permission, null)).thenReturn(true);
+        ReflectionTestUtils.setField(service, "securityInfoManager", policy);
+        return policy;
+    }
+
+    private void assertFault(Class<?> type, Object bean, String payload, String code, String message) throws Exception {
+        String service = SoapEndpoints.serviceName(type);
+        var endpoint = new SoapEndpoint(service, type, bean, null);
+        var request = new MockHttpServletRequest("POST", "/ws/" + service);
+        LoggedInInfo.setLoggedInInfoIntoRequest(request, caller);
         request.setContentType("text/xml");
         request.setContent("""
                 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/">
@@ -51,7 +157,11 @@ class SoapEndpointUnitTest {
             return null;
         });
         assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(response.getContentAsString()).contains("Expected one SOAP operation");
-        verifyNoInteractions(login);
+        var reply = MessageFactory.newInstance().createMessage(null,
+                new ByteArrayInputStream(response.getContentAsByteArray()));
+        var fault = reply.getSOAPBody().getFault();
+        assertThat(fault.getFaultCodeAsQName()).isEqualTo(SoapServlet.faultCode(code));
+        assertThat(fault.getFaultString()).isEqualTo(message);
+        assertThat(fault.hasDetail()).isFalse();
     }
 }
