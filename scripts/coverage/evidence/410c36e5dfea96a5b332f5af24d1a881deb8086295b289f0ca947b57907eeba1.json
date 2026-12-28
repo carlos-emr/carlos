@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "010fa11d494bf4d1067f269b3788be42eb21f4ec",
+  "comparisonSha256": "58ade0f9732178b06846f22bb47796a4837fd9da55a792e8a99a460957b42423",
+  "baselineCommit": "7e731aca934ceeb6ece4b0d575a1ca69a3eb473b",
+  "baselineSourceTree": "010fa11d494bf4d1067f269b3788be42eb21f4ec",
+  "baselineReportSha256": "6abfc0434003f83501c8bd2ea844511ed8501a211fac23d4441db10bc5010ffb",
+  "baselineLane": "PR 7604 Java 25 Surefire integration and regression tests including ONE ID password retries and partial Rx interactions using JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdDirectLoginService.java": {
+      "executableLines": 575,
+      "lines": 86.6086956521739,
+      "instructions": 86.10840636157091,
+      "branches": 72.1264367816092,
+      "sourceBlob": "90bcae7111e0fdf87d0177293ed5cd2829989ec0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBean.java": {
+      "executableLines": 245,
+      "lines": 78.36734693877551,
+      "instructions": 81.89338235294117,
+      "branches": 81.8840579710145,
+      "sourceBlob": "b1a7d18e7b3726b613a62cba1ea28307751df09a"
+    }
+  }
+}
