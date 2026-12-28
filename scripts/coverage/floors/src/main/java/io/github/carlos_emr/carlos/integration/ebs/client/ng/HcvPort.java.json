@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/HcvPort.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fb5014ab6224349632b9e225c2fbe5e67910c660"
+  },
+  "evidenceSha256": "31ef485586562996b1d55d2d5f5a34e3a8ea79d4ac62fe5f39ab5bd5f162e1fa"
+}

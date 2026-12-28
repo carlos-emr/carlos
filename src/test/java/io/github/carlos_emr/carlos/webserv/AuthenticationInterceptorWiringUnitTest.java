@@ -74,7 +74,7 @@ class AuthenticationInterceptorWiringUnitTest {
             var validator = context.getBean("oscarUsernameTokenValidator", OscarUsernameTokenValidator.class);
             assertThat(requestActionCreations).hasValue(0);
             assertThat(ReflectionTestUtils.getField(validator, "securityDao")).isSameAs(security);
-            try (var authentication = new MetroSoapHandler.Authentication(validator)) {
+            try (var authentication = new SoapHandler.Authentication(validator)) {
                 var config = (org.apache.wss4j.dom.engine.WSSConfig) ReflectionTestUtils.getField(authentication, "config");
                 assertThat(config.getValidator(org.apache.wss4j.dom.WSConstants.USERNAME_TOKEN)).isSameAs(validator);
             }

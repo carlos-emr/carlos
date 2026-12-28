@@ -35,8 +35,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.xml.ws.WebServiceContext;
-import jakarta.xml.ws.handler.MessageContext;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,9 +54,6 @@ public abstract class AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    /** Standard JAX-WS context supplied by the published Metro endpoint to the Spring service. */
-    protected WebServiceContext context;
-
     /**
      * Injected rather than looked up per call. Optional so an instance created outside the Spring
      * container still resolves a checker through the {@link SpringUtils} fallback below.
@@ -68,8 +63,8 @@ public abstract class AbstractWs {
 
     protected HttpServletRequest getHttpServletRequest() {
         var current = SoapRequestContext.current();
-        if (current != null) return current.request();
-        return (HttpServletRequest) context.getMessageContext().get(MessageContext.SERVLET_REQUEST);
+        if (current == null) throw new IllegalStateException("No SOAP request in scope");
+        return current.request();
     }
 
     protected Security getLoggedInSecurity() {

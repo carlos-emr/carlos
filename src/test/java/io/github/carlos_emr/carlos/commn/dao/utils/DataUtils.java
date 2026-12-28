@@ -205,11 +205,6 @@ public class DataUtils {
 
     }
 
-    public static void populateDemographicsAndProviders() {
-        InputStream is = DataUtils.class.getClassLoader().getResourceAsStream("demographicsAndProviders.xml");
-        populateDemographicsAndProviders(is);
-    }
-
     public static void populateDemographicsAndProviders(String fileName) {
         try {
             populateDemographicsAndProviders(new FileInputStream(new File(fileName)));
