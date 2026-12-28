@@ -44,6 +44,7 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.MySQLGroupConcat;
 import net.sf.jsqlparser.expression.NextValExpression;
+import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.expression.WindowElement;
@@ -618,11 +619,31 @@ public final class QueryByExampleSqlValidator {
         @Override
         public <S> Void visit(Function function, S context) {
             List<String> nameParts = function.getMultipartName();
-            checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
+            if (!isReportGroupConcat(function)) {
+                checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
+                if (function.getKeywordArguments() != null) {
+                    function.getKeywordArguments().forEach(arg -> inspectExpression(arg.getExpression(), context));
+                }
+            }
             inspectOrderBy(function.getOrderByElements(), context);
             inspectExpression(function.getNamedParameters(), context);
             inspectLimit(function.getLimit(), context);
             return super.visit(function, context);
+        }
+
+        // JSqlParser 5.4 emits Function instead of MySQLGroupConcat. Match the unquoted,
+        // unqualified aggregate here only, without adding it to the shared CDS allowlist.
+        // Its arguments and ORDER BY still go through the ordinary expression checks.
+        private static boolean isReportGroupConcat(Function function) {
+            if (!"GROUP_CONCAT".equalsIgnoreCase(function.getName()) || function.getParameters() == null
+                    || function.getLimit() != null || function.getHavingClause() != null
+                    || function.getChainedParameters() != null || function.getKeep() != null) {
+                return false;
+            }
+            List<Function.KeywordArgument> keywords = function.getKeywordArguments();
+            return keywords == null || (keywords.size() == 1
+                    && "SEPARATOR".equalsIgnoreCase(keywords.getFirst().getKeyword())
+                    && keywords.getFirst().getExpression() instanceof StringValue);
         }
 
         @Override

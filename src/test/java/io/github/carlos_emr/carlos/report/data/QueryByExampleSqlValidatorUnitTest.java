@@ -739,6 +739,31 @@ class QueryByExampleSqlValidatorUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT GROUP_CONCAT(last_name) FROM demographic",
+            "SELECT group_concat(DISTINCT last_name, first_name ORDER BY first_name SEPARATOR ';') FROM demographic"
+    })
+    void shouldPreserveReportGroupConcat_whenUsingReadOnlyExpressions(String sql) throws Exception {
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(sql);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+        assertThat(QueryByExampleSqlValidator.isKnownReadOnlyBuiltin("GROUP_CONCAT")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT carlos.GROUP_CONCAT(last_name) FROM demographic",
+            "SELECT `GROUP_CONCAT`(last_name) FROM demographic",
+            "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name ORDER BY synthetic_forbidden_function(first_name)) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name SEPARATOR first_name) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name SEPARATOR synthetic_forbidden_function(first_name)) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name ORDER BY first_name LIMIT 10) FROM demographic"
+    })
+    void shouldRefuseGroupConcat_whenOutsideTheSupportedReportSyntax(String sql) {
+        assertRefusedByBoth(sql, "The query uses a function outside the allowed set");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
             // MariaDB runs a WITH clause before VALUES: its expressions are checked as on a SELECT.
             "WITH demographic AS (SELECT password FROM security) VALUES ((SELECT last_name FROM demographic LIMIT 1))",
             "SELECT t.x FROM (WITH demographic AS (SELECT password FROM security)"
