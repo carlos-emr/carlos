@@ -46,6 +46,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.mock.http.MockHttpOutputMessage;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
@@ -81,6 +83,43 @@ class CompatibilityJaxbProviderUnitTest {
 
     private Object readList(ParameterizedTypeReference<?> list, MediaType media, InputStream xml) {
         return provider.readStream(List.class, list.getType(), media, xml);
+    }
+
+    @Test
+    void shouldRoundTripStandaloneXml_whenThereIsNoServletRequest() throws Exception {
+        var input = new MockHttpInputMessage("<item><value>café</value></item>".getBytes(StandardCharsets.UTF_8));
+        Item item = (Item) provider.read(Item.class, input);
+        assertThat(item.value).isEqualTo("café");
+
+        for (MediaType requested : List.of(MediaType.ALL, MediaType.parseMediaType("application/*"))) {
+            var response = new MockHttpOutputMessage();
+            provider.write(item, requested, response);
+            assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_XML);
+            assertThat(response.getBodyAsString(StandardCharsets.UTF_8)).contains("<value>café</value>");
+        }
+        var fallback = new MockHttpOutputMessage();
+        provider.write(item, null, null, fallback);
+        assertThat(fallback.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_XML);
+        assertThat(fallback.getBodyAsString(StandardCharsets.UTF_8)).contains("<value>café</value>");
+    }
+
+    @Test
+    void shouldDeclineUnboundListElementsButAcceptDeclaredXmlElements() {
+        var parameter = List.class.getTypeParameters()[0];
+        assertThat(provider.canRead(parameter, List.class, MediaType.APPLICATION_XML)).isFalse();
+        assertThat(provider.canRead(parameter, null, MediaType.APPLICATION_XML)).isFalse();
+        assertThat(provider.canWrite(parameter, null, MediaType.APPLICATION_XML)).isFalse();
+        assertThat(provider.canWrite(DRUGS.getType(), null, MediaType.APPLICATION_XML)).isTrue();
+    }
+
+    @Test
+    void shouldRejectInvalidContextConfiguration_whenThereAreBindingsToInitialize() {
+        provider.setSingleJaxbContext(true);
+        provider.setContextProperties(Map.of("unsupported.binding.property", true));
+        provider.initialize(List.of());
+        provider.setExtraClass(List.of(Item.class));
+        assertThatThrownBy(() -> provider.initialize(List.of()))
+                .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(JAXBException.class);
     }
 
     @Test
