@@ -1229,7 +1229,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
 
         List<String> ordered;
-        if ("/carlosrx/createcustomedpdf".equals(req.getServletPath())) {
+        boolean carlosRx = "/carlosrx/createcustomedpdf".equals(req.getServletPath());
+        if (carlosRx) {
             // Reuse the rows just loaded for rendering. A concurrent edit may add a copy of
             // an existing drug while the notes and signature on the script stay unchanged.
             ordered = reviewedFaxLines(req.getParameterValues("previewMedication"), recordDrugs, recordLines);
@@ -1246,7 +1247,20 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return null;
         }
         bindFaxHeaderToRecord(req, prescription, recordDrugs, bound);
+        if (carlosRx) requireReviewedReprint(req, bound);
         return new RecordBoundRequest(req, bound);
+    }
+
+    /** A second window can replace the reprint for this patient without changing any medication. */
+    private static void requireReviewedReprint(HttpServletRequest req, Map<String, String> bound) {
+        // Preview2 omits all three fields on a first print. Compare the preview only, never
+        // use its values to render the footer in place of the server's print history.
+        String reviewed = java.util.Objects.toString(req.getParameter(PARAM_RX_REPRINT), "false");
+        if (!reviewed.equals(bound.get(PARAM_RX_REPRINT))
+                || !nz(req.getParameter(PARAM_ORIGINAL_PRINT_DATE)).equals(bound.get(PARAM_ORIGINAL_PRINT_DATE))
+                || !nz(req.getParameter(PARAM_PRINT_COUNT)).equals(bound.get(PARAM_PRINT_COUNT))) {
+            throw new StaleFaxPreview();
+        }
     }
 
     /** Match each displayed outline once, in preview order. Only stored lines go to the PDF. */

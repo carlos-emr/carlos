@@ -3071,6 +3071,51 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"another script", "date", "count", "first print"})
+    void shouldRequireFreshCarlosRxReview_whenTheReprintFooterChanges(String change) throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        stubStoredSignature();
+        stubRecordDemographic();
+        Prescription record = prescriptionDao.find(SCRIPT_ID);
+        Date printed = new GregorianCalendar(2026, 0, 2).getTime();
+        record.setDatePrinted(printed);
+        record.setDatesReprinted("2026-02-03");
+        startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID);
+        request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
+        request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
+        request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
+        request.setParameter("rxReprint", "true");
+        request.setParameter("origPrintDate", String.valueOf(printed));
+        request.setParameter("numPrints", "2");
+        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+        HttpServletRequest reviewed = servlet.bindFaxContentToRecord(request);
+        assertThat(reviewed.getParameter("rxReprint")).isEqualTo("true");
+        assertThat(reviewed.getParameter("origPrintDate")).isEqualTo(String.valueOf(printed));
+        assertThat(reviewed.getParameter("numPrints")).isEqualTo("2");
+
+        switch (change) {
+            case "another script" -> startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID + 1);
+            case "date" -> record.setDatePrinted(new GregorianCalendar(2026, 0, 3).getTime());
+            case "count" -> record.setDatesReprinted(null);
+            case "first print" -> {
+                request.removeParameter("rxReprint");
+                request.removeParameter("origPrintDate");
+                request.removeParameter("numPrints");
+            }
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(caller.getLoggedInProviderNo()).thenReturn("999998");
+
+        serviceAs(servlet, request, response, caller);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-preview");
+        verifyFaxWasNotQueued();
+    }
+
     @Test
     @DisplayName("should fax the record's print history as the reprint annotation when reprinting")
     void shouldBindReprintAnnotation_fromRecordPrintHistory() throws Exception {
@@ -3113,11 +3158,15 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     private static void startReprint(MockHttpServletRequest request, int demographicNo) {
+        startReprint(request, demographicNo, SCRIPT_ID);
+    }
+
+    private static void startReprint(MockHttpServletRequest request, int demographicNo, int scriptId) {
         io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean reprinted =
                 new io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean();
         reprinted.setDemographicNo(demographicNo);
         RxPrescriptionData.Prescription row = new RxPrescriptionData.Prescription(5, "999998", demographicNo);
-        row.setScript_no(String.valueOf(SCRIPT_ID));
+        row.setScript_no(String.valueOf(scriptId));
         reprinted.getStashList().add(row);
         io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace.store(request.getSession(), reprinted, "");
     }
