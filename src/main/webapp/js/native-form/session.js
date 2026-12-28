@@ -1093,17 +1093,27 @@ export class Session {
         // Nothing of it fits this record any more. The clinician still decides when it goes, so a save leaves it alone.
         const isEmpty = ![draft.set, draft.rows].some(part => Object.keys(part).length);
         const hasTimer = this.#autosave.mode !== 'off';
+        // A save can replace the editor token. Run decisions in click order with saves,
+        // and ignore a second decision if the first already settled this offer.
+        const decide = action => async () => {
+            // The command queue reports exceptions. Only a successful decision may dismiss the offer.
+            const result = await this.commands.start(null, () => this.#isUndecided && this.canWrite && action());
+            return result === true;
+        };
         view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
             more: [draft.notice, hasTimer && say('draft.undecided')].filter(Boolean).map(text => el('p', {text})), actions: [
-                ...isEmpty ? [] : [{label: say('draft.restore'), run: () => this.#restoreDraft(draft)}],
-                {label: say('draft.discard'), run: async () => {
+                ...isEmpty ? [] : [{label: say('draft.restore'), run: decide(() => this.#restoreDraft(draft))}],
+                {label: say('draft.discard'), run: decide(async () => {
                     const {state, error} = await this.#keep('discard');
                     const isDone = state === 'ok';
                     if (state === 'signedOut') this.#tellEnded();
                     else view.notice('draft-discard', {severity: 'error', text: isDone ? undefined : [say('draft.notDiscarded'), error?.message].filter(Boolean).join(' ')});
-                    if (isDone) this.#isUndecided = false;
+                    if (isDone) {
+                        this.#isUndecided = false;
+                        view.notice('draft-restored');
+                    }
                     return isDone;
-                }}
+                })}
             ]});
     }
 
