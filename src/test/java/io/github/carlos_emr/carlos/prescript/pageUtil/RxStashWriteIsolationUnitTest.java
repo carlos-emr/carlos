@@ -354,7 +354,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {"missing", "added", "replaced", "changed", "calculated", "matching"})
-        void shouldClearOnlyDisplayedWorkspaceDrafts(String scenario) throws Exception {
+        void shouldClearOnlyDisplayedDrafts_whenClosingTheWorkspace(String scenario) throws Exception {
             namePatient();
             request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
             request.setParameter("parameterValue", "clearStash");
@@ -620,7 +620,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRejectInvalidChartContextBeforeDiscontinuing() {
+        void shouldRejectInvalidChartContext_beforeDiscontinuing() {
             namePatient();
             request.setParameter("drugId", "77");
             request.setParameter("reason", "adverse reaction");
@@ -645,6 +645,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             }
             request.setParameter("drugId", "77");
             request.setParameter("demoNo", "2002");
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
             request.setParameter("drugSpecial", "Unverified browser directions");
             request.setParameter("reason", "adverse reaction");
             request.getSession().setAttribute("user", PROVIDER_NO);

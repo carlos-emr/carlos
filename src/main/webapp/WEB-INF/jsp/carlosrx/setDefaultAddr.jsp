@@ -30,6 +30,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Uses addr from the prescription preview to select the provider address for printing.
+    The preference belongs to the signed-in provider.
+
+    @since 2026-12-26
+--%>
 
 <%
     String addr = request.getParameter("addr");

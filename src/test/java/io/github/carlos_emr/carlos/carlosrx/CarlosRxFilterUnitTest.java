@@ -66,7 +66,7 @@ class CarlosRxFilterUnitTest {
     }
 
     @Test
-    void shouldKeepDraftsAndReprintsSeparateForTheSamePatientInBothModules() throws Exception {
+    void shouldKeepDraftsAndReprintsSeparate_forTheSamePatientInBothModules() throws Exception {
         var legacy = request("/rx/choosePatient", 42);
         var oldDraft = RxSessionBeanResolver.activate(legacy, 42, "123");
         var oldPrint = RxReprintWorkspace.store(session, oldDraft, "Legacy");
@@ -89,7 +89,7 @@ class CarlosRxFilterUnitTest {
     }
 
     @Test
-    void shouldShareLoginAndSessionMutexButOnlyExposeThisModulesDraftKeys() throws Exception {
+    void shouldShareLoginAndSessionMutex_whileIsolatingModuleDraftKeys() throws Exception {
         session.setAttribute(WebUtils.SESSION_MUTEX_ATTRIBUTE, new Object());
         session.setAttribute("RX_ADDR", "first clinic");
         var modern = enabledRequest("/carlosrx/prescribe", 42);
@@ -116,7 +116,7 @@ class CarlosRxFilterUnitTest {
     }
 
     @Test
-    void shouldRejectStalePostsAfterOptOutWithoutChangingEitherDraft() throws Exception {
+    void shouldRejectStalePostsWithoutChangingEitherDraft_afterOptOut() throws Exception {
         var oldDraft = RxSessionBeanResolver.activate(request("/rx/choosePatient", 42), 42, "123");
         var newDraft = RxSessionBeanResolver.activate(enabledRequest("/carlosrx/prescribe", 42), 42, "123");
         var response = new MockHttpServletResponse();
@@ -129,7 +129,7 @@ class CarlosRxFilterUnitTest {
     }
 
     @Test
-    void shouldRequirePostForFavouriteEdits() throws Exception {
+    void shouldRequirePost_forFavouriteEdits() throws Exception {
         var guard = new HttpMethodGuardFilter();
         guard.init(new MockFilterConfig());
         var editing = request("/carlosrx/favoriteGroups", 42);
@@ -144,7 +144,7 @@ class CarlosRxFilterUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/carlosrx/js/rx.js", "/carlosrx/workspace.css", "/carlosrx/img/rx.gif"})
-    void shouldLeaveStaticResourcesUnwrapped(String path) throws Exception {
+    void shouldLeaveResourcesUnwrapped_whenServingStaticAssets(String path) throws Exception {
         var request = request(path, 42);
         var chain = new MockFilterChain();
         new CarlosRxFilter().doFilter(request, new MockHttpServletResponse(), chain);

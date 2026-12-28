@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Lists limited-use codes for din. The selected code is applied to the staged card named
+    by randomId, leaving other prescriptions unchanged.
+
+    @since 2026-12-26
+--%>
 
 <%--
     Document   : LimitedUseCode

@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Shows the print history for scriptNo in the current Rx patient context, including patient
+    identification and the recorded print details.
+
+    @since 2026-12-26
+--%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -97,7 +103,7 @@
     </head>
     <body>
         <div class="rx-person">
-            <span>&#8478; <c:out value="${profilePatient.surname}"/>, <c:out value="${profilePatient.firstName}"/></span>
+            <span>&#8478; ${carlos:forHtmlContent(profilePatient.surname)}, ${carlos:forHtmlContent(profilePatient.firstName)}</span>
             <c:if test="${not empty profilePatient.DOB}">
                 <span><fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/></span>
             </c:if>
@@ -113,7 +119,7 @@
                         <thead>
                             <tr><th colspan="2">
                                 <span><fmt:formatDate value="<%= new java.util.Date() %>" pattern="yyyy-MM-dd"/></span>
-                                <c:out value="${profilePatient.firstName}"/> <c:out value="${profilePatient.surname}"/>
+                                ${carlos:forHtmlContent(profilePatient.firstName)} ${carlos:forHtmlContent(profilePatient.surname)}
                                 <c:if test="${not empty profilePatient.DOB}">
                                     &nbsp; <fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/>
                                 </c:if>

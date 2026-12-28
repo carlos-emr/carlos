@@ -894,7 +894,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"capsule, 200", "tablet, 200", "vial, 400", "duplicate, 400", "blank, 400", "missing, 400"})
-    void shouldUseOnlyAFormOfferedOnTheReviewedCard(String choice, int status) throws Exception {
+    void shouldAcceptOnlyOfferedForms_whenUpdatingTheReviewedCard(String choice, int status) throws Exception {
         var bean = openRxForWrite(1001);
         var data = new RxPrescriptionData();
         var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));

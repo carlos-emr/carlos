@@ -58,7 +58,7 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
     private static final Path PREVIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp");
 
     @Test
-    void shouldDisplayTheWrittenDateWithItsOwnPrecisionInBothMedicationRecords() throws IOException {
+    void shouldDisplayTheWrittenDateWithItsOwnPrecision_inBothMedicationRecords() throws IOException {
         for (String editor : java.util.List.of("rx", "carlosrx")) {
             String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp", editor, "DisplayRxRecord.jsp"));
             assertThat(jsp).containsSubsequence("Rx Date:", "Rx End Date:", "Written Date:",

@@ -231,7 +231,7 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRequireAccessToPrimaryBeforeReadingMergedAllergies() throws Exception {
+    void shouldRequireAccessToPrimary_beforeReadingMergedAllergies() throws Exception {
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(456);
         registerMock(DemographicMergeResolver.class, merges);
@@ -254,7 +254,7 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldLockPrimaryAndCheckMergedListBeforeReactivatingLinkedNkda(boolean conflict) throws Exception {
+    void shouldLockPrimaryAndCheckMergedList_beforeReactivatingLinkedNkda(boolean conflict) throws Exception {
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(456);
         registerMock(DemographicMergeResolver.class, merges);
@@ -292,7 +292,7 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRefuseReactivationWhenMergeIsAmbiguousOrChangesDuringLock(boolean ambiguous) throws Exception {
+    void shouldRefuseReactivation_whenMergeIsAmbiguousOrChangesDuringLock(boolean ambiguous) throws Exception {
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(ambiguous ? null : Integer.valueOf(123), 456);
         registerMock(DemographicMergeResolver.class, merges);

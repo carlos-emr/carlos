@@ -98,6 +98,8 @@ class RxMedicationListJspIntegrationTest {
     @BeforeEach
     void listOfThisTest() {
         when(NOTES.getCurrentPrescriptions(PATIENT)).thenAnswer(call -> new ArrayList<>(stored));
+        when(NOTES.getPrescriptions(any(LoggedInInfo.class), eq(PATIENT), eq(true)))
+                .thenAnswer(call -> new ArrayList<>(stored));
         when(REASONS.getReasonsForDrugID(any(), eq(true))).thenReturn(List.of());
     }
 
@@ -142,7 +144,7 @@ class RxMedicationListJspIntegrationTest {
     }
 
     @Test
-    void shouldOfferArrows_betweenDrugsOfOneStartDateOnly() throws Exception {
+    void shouldOfferArrowsInSavedPositionOrder_whenStartDatesDiffer() throws Exception {
         stored(1, EARLIER, 5);
         stored(2, LATER, 4);
         stored(3, LATER, 3);
@@ -151,9 +153,9 @@ class RxMedicationListJspIntegrationTest {
         Document page = list();
 
         assertThat(page.select("[id^=rxDate_]").eachAttr("id"))
-                .containsExactly("rxDate_2", "rxDate_3", "rxDate_1", "rxDate_4");
-        assertThat(arrows(page)).containsExactly("moveDrugDown(2,3,41)", "moveDrugUp(3,2,41)",
-                "moveDrugDown(1,4,41)", "moveDrugUp(4,1,41)");
+                .containsExactly("rxDate_1", "rxDate_2", "rxDate_3", "rxDate_4");
+        assertThat(arrows(page)).containsExactly("moveDrugDown(1,2,41)", "moveDrugDown(2,3,41)",
+                "moveDrugUp(2,1,41)", "moveDrugDown(3,4,41)", "moveDrugUp(3,2,41)", "moveDrugUp(4,3,41)");
     }
 
     @Test
@@ -192,7 +194,8 @@ class RxMedicationListJspIntegrationTest {
         when(CODES.getCodeDescription("icd9", "250")).thenReturn("D\u00e9<b>x</b> & y");
         when(REASONS.getReasonsForDrugID(eq(1), eq(true))).thenReturn(List.of(coded, uncoded));
 
-        Document page = list();
+        assertThat(list().select("#rxDate_2")).isEmpty();
+        Document page = list("show", "all");
 
         assertThat(page.select("[onerror], [onmouseover]")).isEmpty();
         assertThat(page.selectFirst("span.external").text()).isEqualTo("FAKE Dr. " + SCRIPT);

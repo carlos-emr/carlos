@@ -1620,12 +1620,14 @@ function renderRxStage() {
                 'refillDuration', 'refillQuantity', 'dispenseInterval', 'ocheck', 'outsideProviderName',
                 'outsideProviderOhip', 'pastMed', 'patientCompliance', 'nonAuthoritativeN', 'nosubs',
                 'rxDate', 'startDateUnknown', 'lastRefillDate', 'writtenDate', 'protocol', 'pickupDate',
-                'pickupTime', 'rxComment', 'eTreatmentType', 'rxStatus'
+                'pickupTime', 'rxComment', 'eTreatmentType', 'rxStatus', 'drugForm'
             ].map(name => name + '_' + randomId));
             for (const source of card.elements) {
                 if (!keep.has(source.name)) continue;
                 const field = replacement.elements.namedItem(source.id);
                 if (field?.name !== source.name || field.type !== source.type) continue;
+                if (field.name === 'drugForm_' + randomId &&
+                    !Array.from(field.options).some(option => option.value === source.value)) continue;
                 if (source.type === 'radio' || source.type === 'checkbox') field.checked = source.checked;
                 else field.value = source.value;
                 if (source.id === 'rxDate_' + randomId) field.disabled = source.disabled;

@@ -655,7 +655,14 @@ test('local insertion acknowledges success even if layout fails; missing editor 
     adjustCaseNote: () => { throw new Error('SensitiveFixturePatient layout'); }, setCaretPosition: () => {},
   });
   vm.runInContext(source, context);
-  assert.equal(context.pasteToEncounterNote('rx text'), true);
+  for (const hold of ['noteSignPreflightPending', 'measurementDraftPending']) {
+    context[hold] = true;
+    assert.equal(context.pasteToEncounterNote('rx text', null, null, null, true), false);
+    context[hold] = false;
+    assert.equal(context.releaseHeldNoteInsertions(), 0);
+    assert.equal(editor.value, '');
+  }
+  assert.equal(context.pasteToEncounterNote('rx text', null, null, null, true), true);
   assert.equal(editor.value, '\nrx text');
   assert(messages.every(message => typeof message === 'string'));
   assert.doesNotMatch(messages.join(' '), /SensitiveFixturePatient/);

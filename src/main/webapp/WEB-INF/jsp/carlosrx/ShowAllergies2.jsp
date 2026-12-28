@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Displays active and archived reactions for demographicNo and the requested view. Opens the
+    allergen search and reaction dialog and keeps linked records on their owning chart.
+
+    @since 2026-12-26
+--%>
 
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>

@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Updates the preview comment for scriptNo using comment from the prescription editor.
+    Returns the save result so the preview can confirm the exact text before faxing.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

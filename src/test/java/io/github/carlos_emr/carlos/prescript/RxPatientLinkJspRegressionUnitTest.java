@@ -277,7 +277,7 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
-    void shouldKeepTheFullHistoryAndOfferWritesOnlyInTheOwningChart() throws IOException {
+    void shouldKeepTheFullHistory_butOfferWritesOnlyInTheOwningChart() throws IOException {
         for (String workspace : new String[]{"rx", "carlosrx"}) {
             String jsp = read(workspace + "/StaticScript2.jsp");
             assertThat(jsp).contains("window.location.reload();")
@@ -361,7 +361,8 @@ class RxPatientLinkJspRegressionUnitTest {
             assertThat(read(module + "/activeAllergies.jspf")).contains("if (!rxSidebarComplete)",
                     "WriteScript.allergyCheck.failed", "if (rxSidebarComplete && ");
             String form = read(module + "/AddReaction2.jsp");
-            assertThat(form).containsSubsequence("if (!rxSidebarComplete)", "return;", "Allergy[] reviewEntries");
+            assertThat(form).containsSubsequence("if (!rxSidebarComplete)", "WriteScript.allergyCheck.failed",
+                    "} else {", "Allergy[] reviewEntries", "id=\"RxAddAllergyForm\"", "</form>", "<% } %>");
             for (String name : new String[]{"SideLinksEditFavorites2.jsp", "SideLinksNoEditFavorites.jsp",
                     "SideLinksNoEditFavorites2.jsp"}) {
                 assertThat(read(module + "/" + name)).contains("CarlosRxAllergyWrite.forSidebar(",

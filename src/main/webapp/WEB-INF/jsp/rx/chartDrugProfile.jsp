@@ -49,7 +49,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -151,7 +150,6 @@
             <fieldset>
                 <legend><fmt:message key="oscarrx.chartdrugprofile.medlist"/></legend>
                 <form method="post" action="<%= request.getContextPath() %>/rx/ViewChartDrugProfile">
-                    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <input type="hidden" name="labType" value="<carlos:encode value='<%= labType %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="testName" value="<carlos:encode value='<%= testName %>' context="htmlAttribute"/>"/>

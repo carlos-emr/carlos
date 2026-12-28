@@ -39,10 +39,10 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%
     String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -162,9 +162,8 @@
                             <%
                                 if (!rxSidebarComplete) {
                                     // Never build an amendment form with only a subset of the active records.
-                                    %><p role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></p></td><%
-                                    return;
-                                }
+                                    %><p role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></p><%
+                                } else {
                                 // The merged list governs NKDA. Only this chart's own rows can be amended here.
                                 int ownerNo = patient.getDemographicNo();
                                 Allergy[] reviewEntries = allergies;
@@ -364,7 +363,9 @@
                                 </tr>
                             </table>
 
-                        </form></td>
+                            </form>
+                            <% } %>
+                        </td>
                     </tr>
 
                     <tr>

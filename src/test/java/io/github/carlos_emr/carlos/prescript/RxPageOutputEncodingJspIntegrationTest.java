@@ -196,6 +196,7 @@ class RxPageOutputEncodingJspIntegrationTest {
                     bean.setDemographicNo(PATIENT);
                     bean.setProviderNo(PROVIDER);
                     RxSessionBeanResolver.register(request.getSession(), bean);
+                    if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
                     before.prepare(request);
                 }).assertOk().document();
     }

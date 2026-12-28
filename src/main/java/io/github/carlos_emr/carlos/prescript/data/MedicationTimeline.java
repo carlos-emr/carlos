@@ -24,12 +24,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The product picker, graph and explanation of missing courses share this patient-scoped selection. */
+/**
+ * The product picker, graph and explanation of missing courses share this patient-scoped selection.
+ *
+ * @since 2026-12-27
+ */
 public record MedicationTimeline(Map<String, List<Course>> products, Set<String> selected,
                                  List<Omission> omissions, int notes) {
+    /** Which recorded dates support the plotted interval or single point. */
     public enum Kind { INTERVAL, START, END, WRITTEN, SINGLE_DATE }
+    /** Why an order was excluded from the graph, including corrections and unselected products. */
     public enum Reason { NO_DATE, REVERSED_DATES, NO_NAME, NOT_SELECTED, ENTERED_IN_ERROR, NULLIFIED, PRESCRIBING_ERROR, SUPERSEDED }
+    /** Display name and reason for a course that could not be plotted. */
     public record Omission(String name, Reason reason) {}
+    /** A dated order for the selected patient. A single point has equal first and last dates. */
     public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
                          boolean archived, String importedStatus) {}
 

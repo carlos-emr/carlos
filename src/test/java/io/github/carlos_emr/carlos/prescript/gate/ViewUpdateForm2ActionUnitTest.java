@@ -200,4 +200,38 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
+
+    @Test
+    void shouldShowTheCheckedRecord_whenItsPatientIsReadable() throws Exception {
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
+        assertThat(request.getAttribute("reviewedDrug")).isSameAs(drug);
+    }
+
+    @Test
+    void shouldRefuseMedicationDetails_whenTheOwnerCannotBeRead() {
+        request.setParameter("demographicNo", "123");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+        ViewDisplayRxRecord2Action action = new ViewDisplayRxRecord2Action();
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute("reviewedDrug")).isNull();
+    }
+
+    @Test
+    void shouldRejectAmbiguousIds_beforeRenderingDetails() throws Exception {
+        request.addParameter("id", "3");
+        ViewDisplayRxRecord2Action action = new ViewDisplayRxRecord2Action();
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(drugDao);
+        assertThat(request.getAttribute("reviewedDrug")).isNull();
+    }
+
+    @Test
+    void shouldReturnNotFound_whenTheRequestedRecordIsMissing() throws Exception {
+        request.setParameter("id", "3");
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(request.getAttribute("reviewedDrug")).isNull();
+    }
 }

@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Copies selected medication favourites to the signed-in provider. Uses the provider selection,
+    submitted favourite ids and the count returned by the copy action.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -132,7 +138,7 @@
                                         <input type="button" value="Save sharing preference" onclick="update();this.form.submit();"/>
                                     </fieldset>
                                     <c:if test="${not empty copiedFavoritesCount}">
-                                        <p><output><c:out value="${copiedFavoritesCount}"/> favorites copied to your favorites.</output></p>
+                                        <p><output>${carlos:forHtmlContent(copiedFavoritesCount)} favorites copied to your favorites.</output></p>
                                     </c:if>
                                 </td>
                             </tr>
@@ -174,14 +180,14 @@
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line1">
                                                     <td colspan="2">
                                                         <input type="checkbox" name="selected${i}" id="selected${i}" value="1"/>
-                                                        <label for="selected${i}"><b>Copy <c:out value="${fav.favoriteName}"/></b></label>
+                                                        <label for="selected${i}"><b>Copy ${carlos:forHtmlContent(fav.favoriteName)}</b></label>
                                                         <input type="hidden" name="fldFavoriteId${i}" value="${fav.id}"/>
                                                     </td>
                                                 </tr>
 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line2">
-                                                    <td><b>Drug:</b> <c:out value="${isCustom ? fav.customName : fav.bn}"/></td>
-                                                    <td colspan="5"><b>Generic Name:</b> <c:out value="${fav.gn}"/></td>
+                                                    <td><b>Drug:</b> ${carlos:forHtmlContent(isCustom ? fav.customName : fav.bn)}</td>
+                                                    <td colspan="5"><b>Generic Name:</b> ${carlos:forHtmlContent(fav.gn)}</td>
                                                 </tr>
 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line3">
@@ -191,7 +197,7 @@
                                                          it is written; a widened 0.1 would print as 0.10000000149011612. --%>
                                                     <% Favorites copyFavorite = (Favorites) pageContext.getAttribute("fav"); %>
                                                     <td><b>Take:</b> <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMin()) %>'/> to <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMax()) %>'/></td>
-                                                    <td><b>Instructions:</b> <c:out value="${fav.special}"/></td>
+                                                    <td><b>Instructions:</b> ${carlos:forHtmlContent(fav.special)}</td>
                                                 </tr>
                                             </c:forEach>
                                         </table>

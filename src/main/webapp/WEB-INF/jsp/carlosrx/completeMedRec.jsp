@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Records completion of medication reconciliation for demographicNo under the current provider.
+    Returns the result to the prescribing workspace.
+
+    @since 2026-12-26
+--%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%

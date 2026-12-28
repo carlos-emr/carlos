@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Shows the patient lookup for prescription printing. The search action supplies searchSurname,
+    searchPerformed and searchResults to distinguish an empty search from no matching patients.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 

@@ -35,6 +35,13 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Renders the reaction form for the patient bound to the Rx request. ID, name and type describe
+    the allergen. allergyToArchive identifies an amendment on this chart. A full linked-chart review
+    is required before displaying the form or offering a no-known-drug-allergies declaration.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -42,7 +49,6 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%
     String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -160,9 +166,8 @@
                             <%
                                 if (!rxSidebarComplete) {
                                     // Never build an amendment form with only a subset of the active records.
-                                    %><p role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></p></td><%
-                                    return;
-                                }
+                                    %><p role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></p><%
+                                } else {
                                 // The merged list governs NKDA. Only this chart's own rows can be amended here.
                                 int ownerNo = patient.getDemographicNo();
                                 Allergy[] reviewEntries = allergies;
@@ -183,7 +188,6 @@
                                     <a target="_blank" rel="noopener" href="${pageContext.request.contextPath}/carlosrx/allergies?demographicNo=<carlos:encode value='<%= String.valueOf(linked.getDemographicNo()) %>' context="uriComponent"/>&amp;view=All"><fmt:message key="carlosrx.reviewOwner"/></a>
                                 </p>
                             <% } } %>
-                            <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                             <%-- One token per rendered dialogue, resent unchanged on every retry by
                                  rx-allergy-dialog.js (it posts the whole form). The server saves at most
                                  one allergy per token, so retrying after a failed or unconfirmed save
@@ -367,7 +371,9 @@
                                 </tr>
                             </table>
 
-                        </form></td>
+                            </form>
+                            <% } %>
+                        </td>
                     </tr>
 
                     <tr>

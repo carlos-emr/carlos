@@ -581,9 +581,9 @@
                                        value="<carlos:encode value='<%= patientCityPostal %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="patientHIN"
                                        value="<carlos:encode value='<%= patientHin %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="bandNumber" value="${ bandNumber }"/>
+                                <input type="hidden" name="bandNumber" value="${carlos:forHtmlAttribute(bandNumber)}"/>
                                 <input type="hidden" name="patientPhone"
-                                       value="<fmt:message key="RxPreview.msgTel"/>: <carlos:encode value='<%= patientPhone %>' context="html"/>"/>
+                                       value="<fmt:message key="RxPreview.msgTel"/>: <carlos:encode value='<%= patientPhone %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="rxDate"
                                        value="<carlos:encode value='<%= RxUtil.DateToString(rxDate, "MMMM d, yyyy") %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="sigDoctorName"

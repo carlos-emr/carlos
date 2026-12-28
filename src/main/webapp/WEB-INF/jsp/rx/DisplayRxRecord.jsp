@@ -44,7 +44,7 @@
 <%@page import="io.github.carlos_emr.carlos.rx.StaticScriptBean" %>
 <%@page import="java.util.List" %>
 <%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DrugDao, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
+<%@page import="io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -66,15 +66,12 @@
 %>
 
 <%
-    String id = request.getParameter("id");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
 
-    Integer drugId = Integer.parseInt(id);
-
-    Drug drug = drugDao.find(drugId);
+    Drug drug = (Drug) request.getAttribute("reviewedDrug");
+    Integer drugId = drug.getId();
 
     SimpleDateFormat dateTimeFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
     // A pick-up date saved without a time is stored at midnight and shows as the date alone, as on the static script.

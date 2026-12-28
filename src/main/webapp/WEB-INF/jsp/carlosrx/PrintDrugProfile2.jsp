@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Prints a medication summary for the authorised Rx patient. The show filter selects the profile
+    and ids limits it to the selected medications. Includes patient and prescriber details.
+
+    @since 2026-12-26
+--%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -106,7 +112,7 @@
     </head>
     <body>
         <div class="rx-person">
-            <span>&#8478; <c:out value="${profilePatient.surname}"/>, <c:out value="${profilePatient.firstName}"/></span>
+            <span>&#8478; ${carlos:forHtmlContent(profilePatient.surname)}, ${carlos:forHtmlContent(profilePatient.firstName)}</span>
             <c:if test="${not empty profilePatient.DOB}">
                 <span><fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/></span>
             </c:if>
@@ -122,7 +128,7 @@
                         <thead>
                             <tr><th colspan="4">
                                 <span><fmt:formatDate value="<%= new java.util.Date() %>" pattern="yyyy-MM-dd"/></span>
-                                <c:out value="${profilePatient.firstName}"/> <c:out value="${profilePatient.surname}"/>
+                                ${carlos:forHtmlContent(profilePatient.firstName)} ${carlos:forHtmlContent(profilePatient.surname)}
                                 <c:if test="${not empty profilePatient.DOB}">
                                     &nbsp; <fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/>
                                 </c:if>
@@ -130,11 +136,11 @@
                         </thead>
                         <tbody>
                             <tr><td colspan="4" class="rx-summary">
-                                <c:out value="${profilePatient.address}"/> <c:out value="${profilePatient.city}"/>
-                                <c:out value="${profilePatient.province}"/> <c:out value="${profilePatient.postal}"/>
-                                <br><fmt:message key="SearchDrug.sexText"/> <c:out value="${profilePatient.sex}"/>
-                                &nbsp; <fmt:message key="report.reportactivepatientlist.msgHIN"/> <c:out value="${profilePatient.hin}"/>
-                                &nbsp; <fmt:message key="rourkeExport.user"/> <c:out value="${sessionScope.userfirstname}"/> <c:out value="${sessionScope.userlastname}"/>
+                                ${carlos:forHtmlContent(profilePatient.address)} ${carlos:forHtmlContent(profilePatient.city)}
+                                ${carlos:forHtmlContent(profilePatient.province)} ${carlos:forHtmlContent(profilePatient.postal)}
+                                <br><fmt:message key="SearchDrug.sexText"/> ${carlos:forHtmlContent(profilePatient.sex)}
+                                &nbsp; <fmt:message key="report.reportactivepatientlist.msgHIN"/> ${carlos:forHtmlContent(profilePatient.hin)}
+                                &nbsp; <fmt:message key="rourkeExport.user"/> ${carlos:forHtmlContent(sessionScope.userfirstname)} ${carlos:forHtmlContent(sessionScope.userlastname)}
                             </td></tr>
                             <% if (RxRequestedPatientAccess.resolveAuthorised(request, "_allergy", "r") != null) {
                                 java.util.StringJoiner allergies = new java.util.StringJoiner("; ");

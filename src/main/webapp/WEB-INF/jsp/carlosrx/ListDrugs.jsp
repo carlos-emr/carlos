@@ -28,6 +28,13 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Renders the medication profile or reprint history for the patient identified by demographicNo.
+    The show, status, longTermOnly and drugLocation filters select visible rows. The history and
+    heading parameters control the history display. Read, write and update privileges gate controls.
+
+    @since 2026-12-26
+--%>
 
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>

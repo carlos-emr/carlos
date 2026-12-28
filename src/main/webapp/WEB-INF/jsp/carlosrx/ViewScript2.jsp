@@ -39,7 +39,6 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -359,7 +358,7 @@
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
 
         <script type="text/javascript">
-            // Read the preview workspace's own server-rendered token at request time.
+            // Read the workspace bootstrap token on each request, independently of the print iframe.
             function getCsrfToken() {
                 var el = document.querySelector('input[name="CSRF-TOKEN"]');
                 if (!el) {
@@ -416,7 +415,7 @@
                 const editor = document.getElementById('additionalNotes');
                 if (editor && document.activeElement === editor) editor.blur();
                 if (notesSaving) return false;
-                return notesAreConfirmed() || window.confirm('${carlos:forJavaScript(msg_leaveUnsaved)}');
+                return (!isSignatureDirty && notesAreConfirmed()) || window.confirm('${carlos:forJavaScript(msg_leaveUnsaved)}');
             }
 
             function bindFaxModalCancellation() {
@@ -880,7 +879,7 @@
                             faxPasteCanRetry = false;
                             var inserted = chartSpace
                                 ? typeof chartSpace.pasteRxToEncounter === 'function' && chartSpace.pasteRxToEncounter(text, matchesRxChart)
-                                : opener.pasteToEncounterNote(text);
+                                : opener.pasteToEncounterNote(text, null, null, null, true);
                             if (inserted === false) {
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
                                 if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
@@ -1590,7 +1589,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
         <script defer src="${pageContext.request.contextPath}/carlosrx/print/actions.js"></script>
     </head>
     <body>
-        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+        <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
         <header class="rx-title" id="standaloneTitle" hidden>
             <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
             <% } else { %><fmt:message key="ViewScript.section1Title"/><% } %>

@@ -2,6 +2,12 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: GPL-3.0-or-later
 --%>
+<%--
+    Displays the current provider’s favourite groups for favoriteGroupPatient. Uses favoriteGroupView
+    and favoriteGroupChartContext from the action to preserve the chart on group edits.
+
+    @since 2026-12-26
+--%>
 <%@ page pageEncoding="UTF-8" contentType="text/html; charset=UTF-8" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.RxFavoriteGroupService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>

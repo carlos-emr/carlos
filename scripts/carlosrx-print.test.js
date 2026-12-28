@@ -630,7 +630,8 @@ test('starting over from the saved preview reopens the patient without clearing 
 });
 
 test('preview requests read the workspace token independently of the embedded print form', () => {
-    assert.match(view, /<body>\s*<input type="hidden" name="<csrf:tokenname\/>" value="<csrf:tokenvalue\/>"/);
+    assert.match(view, /<body>\s*<%@ include file="\/WEB-INF\/jspf\/csrf-token.jspf" %>/);
+    assert.doesNotMatch(view, /<csrf:tokenname/);
     const field = {value: 'first'};
     const state = {document: {querySelector: selector => selector === 'input[name="CSRF-TOKEN"]' && field}};
     vm.runInNewContext(fromView('getCsrfToken'), state);
@@ -825,4 +826,51 @@ test('removing pharmacy information also omits the name from encounter notes', (
     assert.equal(state.encounterPharmacyName(), '');
     assert.match(fromView('printPaste2Parent'), /const pharmacyName = encounterPharmacyName\(\)/);
     assert.match(fromView('writeToEncounter'), /var prefPharmacy = encounterPharmacyName\(\)/);
+});
+
+test('an unfinished signature needs explicit discard even when the notes are confirmed', () => {
+    const {state} = workspace();
+    vm.runInContext(fromView('canLeavePreview'), state);
+    state.cancelPendingFax = () => {};
+    state.faxPastePending = false;
+    state.notesAreConfirmed = () => true;
+    state.isSignatureDirty = true;
+    state.window.confirm = () => false;
+    assert.equal(state.canLeavePreview(), false);
+    state.window.confirm = () => true;
+    assert.equal(state.canLeavePreview(), true);
+    state.isSignatureDirty = false;
+    state.window.confirm = () => assert.fail('clean preview');
+    assert.equal(state.canLeavePreview(), true);
+});
+
+test('pharmacy editor waits for the requested record and serializes submissions through reload', () => {
+    const page = read('WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp');
+    const source = page.slice(page.indexOf('let pharmacySaving'), page.indexOf('</script>', page.indexOf('let pharmacySaving')));
+    for (const editingPharmacy of [true, false]) {
+        const requests = [];
+        const submit = {disabled: false};
+        const form = {elements: {pharmacyId: {value: ''}, pharmacyFax: {value: '5551234'}}};
+        const $ = () => ({val: () => 'Example', serialize: () => 'form'});
+        $.post = (url, data, done) => ({fail(fail) { requests.push({url, done, fail}); }});
+        const state = {editingPharmacy, requestedPharmacy: '7', $, alert() {}, prompt: () => 'yes',
+            window: {top: {location: {reload() {}}}}, sanitizeAllElements() {},
+            document: {getElementById: id => id === 'pharmacyForm' ? form : submit}};
+        vm.runInNewContext(source, state);
+        if (editingPharmacy) {
+            state.savePharmacy();
+            assert.equal(requests.length, 0);
+            form.elements.pharmacyId.value = '7';
+        }
+        state.savePharmacy();
+        state.savePharmacy();
+        assert.equal(requests.length, 1);
+        assert.ok(requests[0].url.endsWith(editingPharmacy ? 'method=save' : 'method=add'));
+        requests[0].fail();
+        state.savePharmacy();
+        assert.equal(requests.length, 2);
+        requests[1].done({id: '7', success: true});
+        state.savePharmacy();
+        assert.equal(requests.length, 2);
+    }
 });

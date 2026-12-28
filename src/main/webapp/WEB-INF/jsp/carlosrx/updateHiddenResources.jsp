@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Records the hiddenResources selection for the current provider. The prescribing screen uses
+    the selection to decide which medication resources to display.
+
+    @since 2026-12-26
+--%>
 
 <%@page import="java.util.*" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

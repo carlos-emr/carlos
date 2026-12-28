@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Lists clinic pharmacies and the preferences for the authorised patient. Supports filtering,
+    selection and preference ordering while keeping demographicNo and chart context on return.
+
+    @since 2026-12-26
+--%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -103,6 +109,14 @@
                 data-demographic-no="<%= bean.getDemographicNo() %>"
                 data-chart-context="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>' context="htmlAttribute"/>"></script>
         <script type="text/javascript">
+            function preferenceButton(cell, action, label) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'prefAction ' + action;
+                button.textContent = label;
+                cell.appendChild(button);
+            }
+
             function reportPharmacyFailure(event, transport, settings) {
                 if (!settings || !/\/carlosrx\/managePharmacy(?:\?|$)/.test(settings.url)) return;
                 if (typeof HideSpin === 'function') HideSpin(true);
@@ -141,8 +155,7 @@
                                     // Row 1: Move Up + pharmacy info
                                     var row1 = tbl.insertRow();
                                     var upCell = row1.insertCell();
-                                    upCell.className = 'prefAction prefUp';
-                                    upCell.textContent = ' Move Up ';
+                                    preferenceButton(upCell, 'prefUp', 'Move Up');
 
                                     var infoCell = row1.insertCell();
                                     infoCell.rowSpan = 3;
@@ -183,14 +196,12 @@
                                     // Row 2: Remove from List
                                     var row2 = tbl.insertRow();
                                     var unlinkCell = row2.insertCell();
-                                    unlinkCell.className = 'prefAction prefUnlink';
-                                    unlinkCell.textContent = ' Remove from List ';
+                                    preferenceButton(unlinkCell, 'prefUnlink', 'Remove from List');
 
                                     // Row 3: Move Down
                                     var row3 = tbl.insertRow();
                                     var downCell = row3.insertCell();
-                                    downCell.className = 'prefAction prefDown';
-                                    downCell.textContent = ' Move Down ';
+                                    preferenceButton(downCell, 'prefDown', 'Move Down');
 
                                     wrapper.appendChild(tbl);
                                     document.getElementById('preferredList').appendChild(wrapper);
@@ -382,37 +393,9 @@
 
 
             function returnToRx() {
-                // The pharmacy screen is reached by a same-tab link from the Rx write
-                // screen, so the browser's own back navigation is the reliable return:
-                // it restores the write screen (SearchDrug.jsp) with the staged
-                // prescriptions still held in the server-side RxSessionBean.
-                //
-                // The previous implementation was broken three ways and did nothing:
-                //   - it interpolated the rx_enhance property UNQUOTED into a JS literal
-                //     (a non-literal value threw a SyntaxError that killed the whole
-                //     script block, so no page handler ran);
-                //   - on the truthy branch it called opener.window.refresh(), but this
-                //     page has no opener (same-tab link, not window.open) and there is
-                //     no window.refresh() function anywhere; and
-                //   - the else branch navigated to /carlosrx/searchDrug, whose SUCCESS result
-                //     is the legacy ChooseDrug.jsp, not the Rx write screen.
-                // Use the browser Back button only when the PREVIOUS page really is a
-                // CARLOS Rx screen — verified via document.referrer, which is actual
-                // provenance. (history.length counts the whole tab session, not what the
-                // previous entry is, so a bookmarked/direct visit in a tab with prior
-                // history could Back into an unrelated page or an external site.) Going
-                // Back this way preserves the in-progress prescription staged in the Rx
-                // window.
+                // Modal frame navigations also consume history entries. Reopen the patient's
+                // existing workspace, including staged drafts, through RxChoosePatient2Action.
                 var ctx = "<%= request.getContextPath() %>";
-                var rxPrefix = window.location.origin + ctx + "/carlosrx/";
-                if ((document.referrer || "").indexOf(rxPrefix) === 0) {
-                    window.history.back();
-                    return;
-                }
-                // Otherwise (opened directly/bookmarked, or from outside the Rx module)
-                // re-enter the Rx module for this patient. choosePatient starts a fresh
-                // RxSessionBean, but in this case there is no staged stash to preserve.
-                // providerNo comes from the session.
                 var demoField = document.getElementById("demographicNo");
                 var demo = demoField ? demoField.value : "";
                 window.location.href = RxPatientContext.withPatient(ctx + "/carlosrx/prescribe"
@@ -539,7 +522,8 @@
                                             if (ph.getName() != null && !ph.getName().isEmpty()) {
                                         %>
                                         <tr class="pharmacyItem" pharmId="<%=ph.getId()%>">
-                                            <td class="pharmacyName"><carlos:encode value='<%= ph.getName() %>' context="html"/>
+                                            <td class="pharmacyName">
+                                                <button type="button" class="btn btn-link p-0"><carlos:encode value='<%= ph.getName() %>' context="html"/></button>
                                             </td>
                                             <td class="address"><carlos:encode value='<%= ph.getAddress() %>' context="html"/>
                                             </td>

@@ -20,8 +20,8 @@
 %>
 <header>
     <h1><fmt:message key="carlosrx.allergies"/></h1>
-    <strong><c:out value="${patient.getSurname()}"/>, <c:out value="${patient.getFirstName()}"/></strong>
-    <span><c:out value="${patient.getSex()}"/> <c:out value="${patient.getAge()}"/></span>
+    <strong>${carlos:forHtmlContent(patient.getSurname())}, ${carlos:forHtmlContent(patient.getFirstName())}</strong>
+    <span>${carlos:forHtmlContent(patient.getSex())} ${carlos:forHtmlContent(patient.getAge())}</span>
     <a href="<%= request.getContextPath() %>/carlosrx/prescribe?demographicNo=<%= demoNo %>">CARLOS Rx</a>
 </header>
 <main>
@@ -52,7 +52,7 @@
                 <a target="_blank" rel="noopener" href="${pageContext.request.contextPath}/carlosrx/allergies?demographicNo=<carlos:encode value='<%= String.valueOf(allergy.getDemographicNo()) %>' context="uriComponent"/>&amp;view=All"><fmt:message key="carlosrx.reviewOwner"/></a>
             <% } else if (canChangeAllergyStatus) { %>
             <div class="actions">
-                <% if (!archived && canAddAllergy) { %>
+                <% if (!archived && canAddAllergy && allergy.getTypeCode() != null) { %>
                 <button type="button" class="modifyAllergyLink"
                         data-params="ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>&amp;name=<%= SafeEncode.forUriComponent(allergy.getDescription()) %>&amp;type=<%= allergy.getTypeCode() %>&amp;allergyToArchive=<%= allergy.getId() %>">Modify</button>
                 <% } %>

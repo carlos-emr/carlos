@@ -1579,7 +1579,7 @@
             !matchesChart(notes.document.forms.caseManagementEntryForm)) {
           return false;
         }
-        return notes.pasteToEncounterNote(text);
+        return notes.pasteToEncounterNote(text, null, null, null, true);
       };
     }
 

@@ -232,7 +232,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRejectSwapsAcrossMergedChartBoundaries(boolean firstIsLinked) throws Exception {
+    void shouldRejectSwaps_acrossMergedChartBoundaries(boolean firstIsLinked) throws Exception {
         (firstIsLinked ? first : second).setDemographicId(DEMOGRAPHIC_NO + 1);
         assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -242,7 +242,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectTwoRowsFromTheSameLinkedChart() throws Exception {
+    void shouldRejectTwoRows_fromTheSameLinkedChart() throws Exception {
         first.setDemographicId(DEMOGRAPHIC_NO + 1);
         second.setDemographicId(DEMOGRAPHIC_NO + 1);
         assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
@@ -252,7 +252,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"1,1", ",2", "1,"})
-    void shouldRejectMissingOrEqualPositions(Integer from, Integer to) throws Exception {
+    void shouldRejectSwaps_whenPositionsAreMissingOrEqual(Integer from, Integer to) throws Exception {
         first.setPosition(from);
         second.setPosition(to);
         assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);

@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Displays the selected pharmacy’s contact and address information in the patient workspace.
+    The modal supplies type and the clinic pharmacy ID.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 

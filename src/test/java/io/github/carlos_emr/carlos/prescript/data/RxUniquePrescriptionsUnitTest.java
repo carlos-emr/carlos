@@ -113,7 +113,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldOfferOneTimelineRowPerIdentifiedProductEvenWhenTheChartContainsAnUntitledNote() {
+    void shouldOfferOneTimelineRowPerProduct_whenTheChartContainsAnUntitledNote() {
         Drug note = drug(1, "Note");
         note.setCustomName(null);
         note.setBrandName(null);
@@ -155,7 +155,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "00000000", " 0 ", "NULL", " "})
-    void shouldNeverGroupUnrelatedImportsByAMissingProductIdentifier(String placeholder) {
+    void shouldKeepImportsSeparate_whenProductIdentifiersAreMissing(String placeholder) {
         Drug first = drug(1, "Product A");
         Drug second = drug(2, "Product B");
         Drug unnamed = drug(3, null);
@@ -176,7 +176,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldGraphEachDatedCustomProductSeparatelyAndDistinguishUncheckedRowsFromMissingDates() {
+    void shouldDistinguishUncheckedRowsFromMissingDates_whenGraphingCustomProducts() {
         Drug first = drug(1, "Compound");
         Drug second = drug(2, "Compound");
         Drug suspended = drug(3, "Imported history");
@@ -217,7 +217,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldIncludeTheLinkedChartsDatesWithoutUsingAPartialStartAsAnExactDay() {
+    void shouldIncludeLinkedChartDates_withoutTreatingPartialStartsAsExact() {
         Drug child = drug(1, "Linked medication");
         child.setDuration("90");
         child.setDurUnit("D");
@@ -241,7 +241,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDistinguishAnAuthoredEndFromOneComputedFromAPartialStartInEveryProfile() {
+    void shouldDistinguishAuthoredAndCalculatedEnds_whenTheStartIsPartial() {
         Drug drug = drug(1, "Recorded course");
         drug.setRxDate(Date.valueOf("2026-03-01"));
         drug.setEndDate(Date.valueOf("2026-03-11"));
@@ -269,7 +269,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainAnEntryMadeInErrorWithoutPlottingItsPlannedCourse() {
+    void shouldOmitThePlannedCourse_whenAnEntryWasMadeInError() {
         Drug error = drug(1, "Erroneous product");
         error.setArchived(true);
         error.setArchivedReason("enteredInError");
@@ -282,7 +282,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainVoidedOrdersEvenAlongsideAValidCourseOfTheSameProduct() {
+    void shouldExplainVoidedOrders_alongsideValidCoursesOfTheSameProduct() {
         Drug valid = drug(1, "Product");
         Drug voided = drug(2, "Product");
         Drug imported = drug(3, "Imported");
@@ -310,7 +310,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepAnExpiredCourseSeparateFromALaterRenewalAndRespectEarlyStops() {
+    void shouldKeepExpiredCoursesSeparateAndRespectEarlyStops_whenRenewed() {
         Drug shortCourse = drug(1, "Compound");
         shortCourse.setEndDate(daysFromToday(-53));
         shortCourse.setArchived(true);
@@ -331,7 +331,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED})
-    void shouldShowOnlyTheLatestCourseAfterALongTermChange(String statusChange) {
+    void shouldShowOnlyTheLatestCourse_afterALongTermChange(String statusChange) {
         Drug original = drug(1, "Compound");
         original.setArchived(true);
         original.setArchivedReason(statusChange);
@@ -352,7 +352,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRenderEverySelectedRowAcrossBoundedImagesAndDetectChangesBetweenRequests() {
+    void shouldRenderBoundedImagesAndDetectChanges_betweenTimelineRequests() {
         var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();
         createAndRegisterMock(PartialDateDao.class);
         when(dao.findByDemographicId(1001)).thenReturn(rows);
@@ -410,7 +410,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotTurnAnAdministrativeRenewalIntoAnEndDateForAnOpenCourse() {
+    void shouldKeepOpenCoursesUndated_whenRenewedAdministratively() {
         Drug imported = drug(1, "Imported compound");
         imported.setCdsCurrentness("CURRENT");
         imported.setEndDate(null);
@@ -440,7 +440,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepAnExplicitSameDayOrderSeparateFromALaterRenewal() {
+    void shouldKeepExplicitSameDayOrdersSeparate_fromLaterRenewals() {
         Drug order = drug(1, "One-time order");
         order.setEndDate(order.getRxDate());
         order.setDuration(null);
@@ -457,7 +457,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldQualifyOnlyStatusesThatDependOnAnUnreliableEndDate() {
+    void shouldQualifyOnlyDependentStatuses_withAnUnreliableEndDate() {
         Drug row = drug(1, "Course");
         row.setEndDate(daysFromToday(-50));
         row.setDuration("10");
@@ -475,7 +475,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseTheIndependentStopInsteadOfALegacyMissingDate() {
+    void shouldUseTheIndependentStop_insteadOfALegacyMissingDate() {
         Drug row = drug(1, "Historic");
         var placeholder = Date.valueOf("0001-01-01");
         row.setEndDate(placeholder);
@@ -502,7 +502,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDisplayOnlyTheAvailablePrecisionForAnUnknownStart() {
+    void shouldDisplayOnlyTheAvailablePrecision_forAnUnknownStart() {
         Drug row = drug(1, "Partial");
         row.setStartDateUnknown(true);
         for (String precision : List.of(PartialDate.YEARONLY, PartialDate.YEARMONTH)) {
@@ -515,7 +515,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRetainDispensingRestrictionsAlongsideTimelineDirectionsAndImportedFallbacks() {
+    void shouldRetainDispensingRestrictions_withTimelineDirectionsAndImportedFallbacks() {
         Drug nativeDrug = drug(1, "Product");
         nativeDrug.setNoSubs(true);
         nativeDrug.setRefillQuantity(10);
@@ -536,7 +536,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepAnIndependentlyEditedEndWithNoStartOrWrittenDate() {
+    void shouldKeepAnIndependentlyEditedEnd_withoutStartOrWrittenDate() {
         Drug edited = drug(1, "Edited imported medication");
         edited.setRxDate(null);
         edited.setStartDateUnknown(true);
@@ -557,7 +557,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDistinguishAnEditedEndFromTheProjectedEndOfAPartialStart() {
+    void shouldDistinguishAnEditedEnd_fromTheProjectedEndOfAPartialStart() {
         Drug edited = drug(1, "Edited course");
         edited.setRxDate(Date.valueOf("2026-01-01"));
         edited.setWrittenDate(null);
@@ -589,7 +589,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldOnlyPlotKnownDatesAndNeverExtendAnUnknownCourseToToday() {
+    void shouldPlotOnlyKnownDates_whenAnUnknownCourseCouldExtendToToday() {
         Drug start = drug(1, "Open duration");
         start.setEndDate(null);
         Drug end = drug(2, "Unknown start");
@@ -1126,7 +1126,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldIncludeSuspendedImportsInInactiveWithoutChangingCurrentOrArchivedVisibility() {
+    void shouldIncludeSuspendedImportsInInactive_withoutChangingCurrentOrArchivedVisibility() {
         var manager = mock(CaseManagementManager.class);
         registerMock(CaseManagementManager.class, manager);
         var caller = new LoggedInInfo();
@@ -1149,7 +1149,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPlaceEveryUnarchivedMedicationInExactlyOneCombinedProfileSection() {
+    void shouldPlaceEachUnarchivedMedicationOnce_inTheCombinedProfile() {
         var manager = mock(CaseManagementManager.class);
         registerMock(CaseManagementManager.class, manager);
         var caller = new LoggedInInfo();
@@ -1185,7 +1185,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseTheSameActiveStateForUndatedLongTermAndImportedProfileRows() {
+    void shouldUseTheSameActiveState_forUndatedLongTermAndImportedRows() {
         Drug row = drug(1, "Synthetic medication");
         row.setLongTerm(true);
         row.setEndDate(null);

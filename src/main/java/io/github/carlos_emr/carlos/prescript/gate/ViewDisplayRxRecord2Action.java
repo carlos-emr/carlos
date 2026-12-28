@@ -13,6 +13,10 @@
 package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -22,10 +26,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
- * View gate for {@code rx/DisplayRxRecord.jsp} (formerly reachable at
- * {@code /rx/DisplayRxRecord.jsp}). Enforces {@code _rx} {@code r}
- * privilege before forwarding to the JSP at its {@code /WEB-INF/jsp/rx/}
- * location. Part of the oscarRx -> rx rebrand migration.
+ * Authorises the patient who owns the requested medication in either prescribing workspace.
+ * The view receives the same record that passed both the global and patient checks.
  *
  * @since 2026-04-13
  */
@@ -58,6 +60,18 @@ public final class ViewDisplayRxRecord2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
+        String[] ids = request.getParameterValues("id");
+        if (ids == null || ids.length != 1 || !ids[0].matches("\\d{1,9}")) {
+            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        Drug drug = SpringUtils.getBean(DrugDao.class).find(Integer.parseInt(ids[0]));
+        if (drug == null || drug.getDemographicId() == null) {
+            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "r");
+        request.setAttribute("reviewedDrug", drug);
         return SUCCESS;
     }
 }

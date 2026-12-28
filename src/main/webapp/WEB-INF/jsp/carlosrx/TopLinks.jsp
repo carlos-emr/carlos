@@ -29,6 +29,12 @@
     Modifications by CARLOS Contributors, 2026.
 
 --%>
+<%--
+    Shared header for the current Rx patient. The including page supplies title, tableId and
+    patient display fields including demographicNo, patientName, age, sex, phone and mrp.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="core" %>
@@ -48,7 +54,7 @@
 <table role="presentation" id="${carlos:forHtmlAttribute(not empty param.tableId ? param.tableId : 'topLink')}">
     <tr>
         <td id="topLinkLeftColumn">
-            <h1><core:out value="${ param.title }"/></h1>
+            <h1>${carlos:forHtmlContent(param.title)}</h1>
         </td>
 
         <td id="topLinkCenterColumn">
@@ -56,7 +62,7 @@
             <core:if test="${ not empty param.patientName }">
                 <a href="${carlos:forHtmlAttribute(url)}" onclick="popupPage(700,1000,this.href); return false;"
                    title="<fmt:message key="provider.appointmentProviderAdminDay.msgMasterFile"/>">
-                    <core:out value="${ param.patientName }"/>
+                    ${carlos:forHtmlContent(param.patientName)}
                 </a>
             </core:if>
 
@@ -93,7 +99,7 @@
                   <fmt:message key="encounter.Index.msgMRP"/>
             </span>
                     <span>
-                <core:out value="${ param.mrp }"/>
+                ${carlos:forHtmlContent(param.mrp)}
             </span>
                 </security:oscarSec>
             </core:if>

@@ -31,6 +31,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Opens the clinic pharmacy editor for the current patient context. type=Add starts a new entry.
+    type=Edit loads the specified ID before accepting changes to the shared clinic record.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -112,13 +118,13 @@
             jQuery(document).ajaxError(reportPharmacyFailure);
 
 <%
- if (request.getParameter("ID") != null && type != null && type.equals("Edit")){ %>
+ if (request.getParameter("ID") != null && "Edit".equalsIgnoreCase(type)){ %>
     $(function() {
-        var data = "pharmacyId=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScript"/>";
+        const data = {pharmacyId: requestedPharmacy};
         $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=getPharmacyInfo",
                   data, function( data ) {
             if(data.name) {
-              $('#pharmacyId').val('<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScriptBlock"/>');
+              $('#pharmacyId').val(requestedPharmacy);
               $('#pharmacyName').val(data.name);
               $('#pharmacyAddress').val(data.address);
               $('#pharmacyCity').val(data.city);
@@ -130,6 +136,7 @@
               $('#pharmacyEmail').val(data.email);
               $('#pharmacyServiceLocationId').val(data.serviceLocationIdentifier);
               $('#pharmacyNotes').val(data.notes);
+              document.getElementById('savePharmacyButton').disabled = false;
             }
             else {
                 alert("Unable to retrieve pharmacy information");
@@ -137,8 +144,17 @@
         },"json");
     });
 <% } %>
+            const editingPharmacy = ${param.type eq 'Add' ? 'false' : 'true'};
+            const requestedPharmacy = '${carlos:forJavaScript(param.ID)}';
+            let pharmacySaving = false;
             function savePharmacy() {
                 const form = document.getElementById('pharmacyForm');
+                const submit = document.getElementById('savePharmacyButton');
+                if (pharmacySaving || submit.disabled) return false;
+                if (editingPharmacy && (!requestedPharmacy || form.elements.pharmacyId.value !== requestedPharmacy)) {
+                    alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
+                    return false;
+                }
                 if (window.carlosPhoneInput && !window.carlosPhoneInput.check(form)) return false;
                 sanitizeAllElements();
                 if (!form.elements.pharmacyFax.value.trim()) {
@@ -146,8 +162,7 @@
                     form.elements.pharmacyFax.focus();
                     return false;
                 }
-                const typeName = new URLSearchParams(window.location.search).get('type');
-                if (typeName && typeName.toLowerCase() === "edit") {
+                if (editingPharmacy) {
                     const saveWarningStr = "WARNING - you are about to edit a pharmacy's entry in the clinic's database. Any changes will automatically apply to all patients who already have this pharmacy as a preferred pharmacy.\n\nOnly proceed if you are absolutely sure. Type \"yes\" in the box below to proceed.";
                     const userInput = prompt(saveWarningStr);
                     if (userInput == null || userInput.toLowerCase() !== "yes") {
@@ -156,44 +171,30 @@
                     }
                 }
 
-                if ($("#pharmacyId").val() != null && $("#pharmacyId").val() != "") {
-
-                    var data = $("#pharmacyForm").serialize();
-                    $.post("<%=request.getContextPath() + "/carlosrx/managePharmacy?method=save"%>",
-                        data, function (data) {
-                            if (data.id) {
-                                window.top.location.reload();
-                            } else {
-                                alert("There was a problem saving your record");
-                            }
-                        }, "json");
-                } else {
-                    addPharmacy();
-                }
-
-                return false;
-            }
-
-            function addPharmacy() {
-
-                if ($("#pharmacyName").val() == "") {
+                if (!$("#pharmacyName").val().trim()) {
                     alert("Please fill in the name of a pharmacy");
                     return false;
                 }
 
-                var data = $("#pharmacyForm").serialize();
-                $.post("<%=request.getContextPath() + "/carlosrx/managePharmacy?method=add"%>",
-                    data, function (data) {
-                        if (data.success) {
+                const data = $("#pharmacyForm").serialize();
+                pharmacySaving = true;
+                submit.disabled = true;
+                const method = editingPharmacy ? 'save' : 'add';
+                function allowRetry() {
+                    pharmacySaving = false;
+                    submit.disabled = false;
+                }
+                $.post("<%= request.getContextPath() %>/carlosrx/managePharmacy?method=" + method,
+                    data, function (result) {
+                        if (editingPharmacy ? result?.id : result?.success) {
                             window.top.location.reload();
                         } else {
-                            alert("There was an error saving your Pharmacy");
+                            allowRetry();
+                            alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
                         }
-                    },
-                    "json"
-                );
+                    }, "json").fail(allowRetry);
+                return false;
             }
-
         </script>
         <title><fmt:message key="ManagePharmacy.title"/></title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
@@ -311,7 +312,8 @@
                                     </tr>
 
                                     <tr>
-                                        <td><input type="button" onclick="savePharmacy();"
+                                        <td><input type="button" id="savePharmacyButton" onclick="savePharmacy();"
+                                                   <% if (!"Add".equals(type)) { %>disabled<% } %>
                                                    value="<fmt:message key="ManagePharmacy.submitBtn.label.submit"/>"/>
                                         </td>
                                     </tr>

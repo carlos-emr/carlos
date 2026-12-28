@@ -92,7 +92,7 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDrawACustomMedicationPointAndRequireReloadIfTheReviewedCourseChanges() throws Exception {
+    void shouldRequireGraphReload_whenAReviewedCustomMedicationChanges() throws Exception {
         var drugDao = createAndRegisterMock(DrugDao.class);
         createAndRegisterMock(PartialDateDao.class);
         Drug drug = new Drug();

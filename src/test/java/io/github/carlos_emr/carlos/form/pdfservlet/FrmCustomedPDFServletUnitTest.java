@@ -615,7 +615,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"same", "unsigned", "changed", "added", "removed", "missing"})
-    void shouldPrintCarlosRxPdfOnlyWithReviewedSignature(String scenario) throws Exception {
+    void shouldPrintCarlosRxPdf_onlyWithReviewedSignature(String scenario) throws Exception {
         var request = createPreviewRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         var response = new MockHttpServletResponse();
@@ -908,6 +908,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         stubStoredSignature();
+        request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
         if (!mismatch.equals("missing notes")) {
             request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(
                     mismatch.equals("changed notes") ? "First note" : "Updated in another window"));

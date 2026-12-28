@@ -28,6 +28,10 @@ import org.apache.commons.lang3.StringUtils;
 
 /** Current chart entries relevant to recording no known drug allergies (NKDA). */
 public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAllergy) {
+    /**
+     * Counts active NKDA records and ignores archived entries. An unclassified reaction with
+     * a drug code or catalogue type requires review before NKDA can be recorded.
+     */
     public static CarlosRxAllergyStatus from(Allergy[] entries) {
         int count = 0;
         int id = 0;
@@ -50,6 +54,7 @@ public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAl
         return AllergyAlerts.isNkdaLabel(name);
     }
 
+    /** Only uncoded custom entries with an exact NKDA label qualify, regardless of archive state. */
     public static boolean isNkda(Allergy entry) {
         return AllergyAlerts.isNoKnownDrugAllergies(entry);
     }
@@ -68,6 +73,7 @@ public record CarlosRxAllergyStatus(int nkdaCount, int nkdaId, boolean hasDrugAl
         return !hasDrugAllergy && (nkdaCount == 0 || (nkdaCount == 1 && Integer.valueOf(nkdaId).equals(editingId)));
     }
 
+    /** Reject duplicate NKDA and any reactivation that would leave NKDA alongside a drug allergy. */
     public boolean canReactivate(Allergy entry) {
         return isNkda(entry) ? canRecordNkda(null) : nkdaCount == 0 || !isDrug(entry);
     }

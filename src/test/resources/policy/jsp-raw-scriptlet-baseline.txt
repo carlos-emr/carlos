@@ -147,7 +147,7 @@
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
 10	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
-13	0	src/main/webapp/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp
+12	0	src/main/webapp/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp
 1	0	src/main/webapp/WEB-INF/jsp/carlosrx/DrugPrice.jsp
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 13	0	src/main/webapp/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp
@@ -652,9 +652,9 @@
 21	0	src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/AddRxComment.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ChooseAllergy2.jsp
-12	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp
+11	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp
-13	0	src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp
+12	0	src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp
 1	0	src/main/webapp/WEB-INF/jsp/rx/DrugPrice.jsp
 57	0	src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp
 19	0	src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp

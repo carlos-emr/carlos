@@ -29,6 +29,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Displays catalogue and custom allergen choices for the authorised patient. The search action
+    supplies the search results. Choosing a match sends its ID, name and type to the reaction form.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%
@@ -291,15 +297,15 @@
                                                     <!-- 判断是否为平铺结果显示 -->
                                                     <c:if test="${flatResults}">
                                                         <c:forEach var="allergy" items="${flatMap}">
-                                                            <button type="button" class="rx-link" data-id="${fn:escapeXml(allergy.value.drugrefId)}" data-type="${fn:escapeXml(allergy.value.typeCode)}" data-desc="${fn:escapeXml(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                    ${allergy.value.description}
+                                                            <button type="button" class="rx-link" data-id="${carlos:forHtmlAttribute(allergy.value.drugrefId)}" data-type="${carlos:forHtmlAttribute(allergy.value.typeCode)}" data-desc="${carlos:forHtmlAttribute(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                    ${carlos:forHtmlContent(allergy.value.description)}
                                                             </button>
 
                                                             <!-- 显示药物分类 -->
                                                             <c:forEach var="drugClass" items="${drugClasses[allergy.value.drugrefId]}">
                                                                 &nbsp;&nbsp;&nbsp;
-                                                                <button type="button" class="rx-link" style="color: orange" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                        <carlos:encode value="${drugClass[1]}"/>
+                                                                <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass[0])}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                        <carlos:encode value="${carlos:forHtmlContent(drugClass[1])}"/>
                                                                 </button>
                                                             </c:forEach>
                                                             <br/>
@@ -319,15 +325,15 @@
 
                                                                 <div id="${type}_content" style="display: ${type == 11 || type == 12 ? 'none' : 'block'}">
                                                                     <c:forEach var="allergy" items="${allergyResults[type]}">
-                                                                        <button type="button" class="rx-link" data-id="${fn:escapeXml(allergy.drugrefId)}" data-type="${fn:escapeXml(allergy.typeCode)}" data-desc="${fn:escapeXml(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                ${allergy.description}
+                                                                        <button type="button" class="rx-link" data-id="${carlos:forHtmlAttribute(allergy.drugrefId)}" data-type="${carlos:forHtmlAttribute(allergy.typeCode)}" data-desc="${carlos:forHtmlAttribute(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                                ${carlos:forHtmlContent(allergy.description)}
                                                                         </button>
 
                                                                         <!-- 显示药物分类 -->
                                                                         <c:forEach var="drugClass" items="${drugClasses[allergy.drugrefId]}">
                                                                             &nbsp;&nbsp;&nbsp;
-                                                                            <button type="button" class="rx-link" style="color: orange" data-id="${fn:escapeXml(drugClass[0])}" data-type="10" data-desc="${fn:escapeXml(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                    <carlos:encode value="${drugClass[1]}"/>
+                                                                            <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass[0])}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                                    <carlos:encode value="${carlos:forHtmlContent(drugClass[1])}"/>
                                                                             </button>
                                                                         </c:forEach>
                                                                         <br/>

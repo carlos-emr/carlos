@@ -33,7 +33,11 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 
-/** Binds only /carlosrx requests to the independent prescribing workspace. */
+/**
+ * Binds only /carlosrx requests to the independent prescribing workspace.
+ *
+ * @since 2026-12-26
+ */
 public final class CarlosRxFilter extends HttpFilter {
     private static final String MODULE = CarlosRxFilter.class.getName();
 

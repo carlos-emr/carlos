@@ -28,6 +28,13 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Plots medication courses for demographic_no. The drug selections and selectionSubmitted marker
+    distinguish the initial graph from an empty selection. identifier, labType and testName select
+    the measurement overlay. Partial dates and omitted courses are explained below the graph.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -49,7 +56,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -153,7 +159,6 @@
             <fieldset>
                 <legend><fmt:message key="oscarrx.chartdrugprofile.medlist"/></legend>
                 <form method="post" action="<%= request.getContextPath() %>/carlosrx/ViewChartDrugProfile">
-                    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <input type="hidden" name="labType" value="<carlos:encode value='<%= labType %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="testName" value="<carlos:encode value='<%= testName %>' context="htmlAttribute"/>"/>

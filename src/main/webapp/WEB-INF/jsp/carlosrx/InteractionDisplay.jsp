@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Shows interactions for the authorised patient’s staged prescriptions. Uses the workspace
+    interaction results and distinguishes a failed check from an empty list.
+
+    @since 2026-12-26
+--%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%

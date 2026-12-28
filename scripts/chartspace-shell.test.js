@@ -163,7 +163,11 @@ test('both Rx modules paste into the matching ChartSpace editor without advancin
     const elements = { demographicNo: { value: '2' }, chartContext: { value: 'ctx' } };
     const calls = [];
     frame.contentDocument = { forms: { caseManagementEntryForm: { elements } } };
-    frame.contentWindow = { document: frame.contentDocument, pasteToEncounterNote(text) { calls.push(text); return true; } };
+    frame.contentWindow = { document: frame.contentDocument, pasteToEncounterNote(text, editor, callback, source, requireImmediate) {
+      assert.equal(requireImmediate, true);
+      calls.push(text);
+      return true;
+    } };
     const jsp = fs.readFileSync(path.join(JS_DIR, '../../WEB-INF/jsp', route, 'ViewScript2.jsp'), 'utf8');
     const source = jsp.slice(jsp.indexOf('function printPaste2Parent('), jsp.indexOf('function writeToEncounter('))
       .replace(/<%--[\s\S]*?--%>/g, '')

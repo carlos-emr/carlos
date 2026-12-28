@@ -12,6 +12,7 @@
     <strong class="rx-import-status">
         <% if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
         <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
+        <% } else if ("HISTORICAL".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgInactive"/>
         <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
         <% } else { %><fmt:message key="WriteScript.msgUnknown"/><% } %>
     </strong>

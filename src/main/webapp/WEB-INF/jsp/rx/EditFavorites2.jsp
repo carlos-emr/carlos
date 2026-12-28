@@ -377,6 +377,10 @@
                                                                              value="<%= SafeEncode.forHtmlAttribute(duration) %>"/>
                                                 <label class="rx-favorite-label-hidden" for="fldDurationUnit<%= i%>">Duration unit</label><select
                                                         id="fldDurationUnit<%= i%>" name="fldDurationUnit<%= i%>" class=tblRow>
+                                                    <% if (!"D".equals(f.getDurationUnit()) && !"W".equals(f.getDurationUnit())
+                                                            && !"M".equals(f.getDurationUnit())) { %>
+                                                    <option selected value="<carlos:encode value='<%= f.getDurationUnit() %>' context="htmlAttribute"/>"><carlos:encode value='<%= f.getDurationUnit() %>' context="html"/></option>
+                                                    <% } %>
                                                     <option
                                                             <%
                                                                 if ("D".equals(f.getDurationUnit())) { %>

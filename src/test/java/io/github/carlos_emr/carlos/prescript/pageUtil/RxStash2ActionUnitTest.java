@@ -204,7 +204,7 @@ class RxStash2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "1"})
-    void shouldRequireCurrentCalculationOnWorkspaceClose(String acknowledgement) throws Exception {
+    void shouldRequireCurrentCalculation_onWorkspaceClose(String acknowledgement) throws Exception {
         request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
         request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");

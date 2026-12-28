@@ -32,7 +32,8 @@ function fieldset(converted, unknown) {
     field('jsonDxSearch', converted ? '' : 'Reason (123)');
     field('ocheck', 'on', 'ocheck', 'checkbox').checked = !converted;
     field('outsideProviderName', converted ? '' : 'Dr Example');
-    field('drugForm', converted ? '' : 'tablet');
+    field('drugForm', converted ? 'capsule' : 'tablet', 'drugForm', 'select-one').options =
+        converted && unknown ? [{value: 'capsule'}] : [{value: 'tablet'}, {value: 'capsule'}];
     field('quantity', converted ? '15' : '30');
     if (!converted) field('favoriteEndDate', '2026-01-30');
     const elements = Object.values(fields);
@@ -77,7 +78,7 @@ test('custom conversion restores only applicable save-only fields after the veri
         assert.notEqual(fields.otext_1.style.display, 'none');
         assert.equal(expanded, fields.moreLessWord_1);
         assert.equal(fields.calculationAck_1.value, '5');
-        assert.equal(fields.drugForm_1.value, '');
+        assert.equal(fields.drugForm_1.value, unknown ? 'capsule' : 'tablet');
         assert.equal(fields.quantity_1.value, '15');
         assert.equal(fields.favoriteEndDate_1, undefined);
     }

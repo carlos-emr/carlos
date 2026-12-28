@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Displays renal dosing information for atcCode and demographicNo. divId identifies the
+    requesting medication card so each lookup updates the correct panel.
+
+    @since 2026-12-26
+--%>
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 

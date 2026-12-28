@@ -57,7 +57,7 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveUnclassifiedCodesBeforeRecordingOrReactivatingNkda() {
+    void shouldRequireCodeReview_beforeRecordingOrReactivatingNkda() {
         Allergy coded = entry(1, "Amoxicillin", 0, null, false);
         coded.setRegionalIdentifier("12345678");
         Allergy nkda = entry(2, "NKDA", 0, null, true);
@@ -77,7 +77,7 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAllowNonDrugAllergiesAndAmendingOnlyTheOriginalNkda() {
+    void shouldAllowAmendmentOfOnlyTheOriginalNkda_withNonDrugAllergies() {
         Allergy food = entry(1, "Kiwi", 0, true, false);
         Allergy nkda = entry(2, "No Known Drug Allergies", 0, false, false);
         Allergy unknown = entry(3, "Unknown", null, null, false);
@@ -94,7 +94,7 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRecognizeTheLegacyChooserAbbreviationOnlyOnUncodedEntries() {
+    void shouldRecognizeTheLegacyChooserAbbreviation_onlyOnUncodedEntries() {
         Allergy legacy = entry(7, "NKDA", 0, null, false);
         var status = CarlosRxAllergyStatus.from(new Allergy[]{legacy});
         assertThat(status.nkdaId()).isEqualTo(7);
@@ -105,7 +105,7 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRecognizePaddedCustomAndImportedNkdaLabelsWithoutMatchingLongerDescriptions() {
+    void shouldRecognizePaddedNkdaLabels_withoutMatchingLongerDescriptions() {
         var status = CarlosRxAllergyStatus.from(new Allergy[]{entry(1, "Penicillin", 8, false, false)});
         assertThat(status.canReactivate(entry(2, "NKDA ", 0, null, true))).isFalse();
         assertThat(status.canReactivate(entry(3, " no known  DRUG allergies ", 0, null, true))).isFalse();

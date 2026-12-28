@@ -843,7 +843,7 @@
                             faxPasteCanRetry = false;
                             var inserted = chartSpace
                                 ? typeof chartSpace.pasteRxToEncounter === 'function' && chartSpace.pasteRxToEncounter(text, matchesRxChart)
-                                : opener.pasteToEncounterNote(text);
+                                : opener.pasteToEncounterNote(text, null, null, null, true);
                             if (inserted === false) {
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
                                 if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');

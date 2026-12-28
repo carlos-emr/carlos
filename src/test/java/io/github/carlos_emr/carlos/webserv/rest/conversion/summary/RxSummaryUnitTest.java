@@ -48,7 +48,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 @Tag("unit")
 class RxSummaryUnitTest {
     @Test
-    void shouldOpenTheSamePatientsAllergiesInTheSelectedModule() {
+    void shouldOpenTheSamePatientsAllergies_inTheSelectedModule() {
         var user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         var dao = mock(UserPropertyDAO.class);

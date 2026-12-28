@@ -254,7 +254,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
 
 
     @Test
-    void shouldLoadOnlyThePatientsMedicationDateMarkersInUpdateOrder() {
+    void shouldLoadOnlyThePatientsMedicationDateMarkers_inUpdateOrder() {
         Drug own = createDrug(DEMO_NO, "Product", "ATC1", false);
         Drug other = createDrug(DEMO_NO_2, "Product", "ATC1", false);
         drugDao.persist(own);

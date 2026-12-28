@@ -138,7 +138,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should return an allergy reorder to the submitting module for the same patient")
-    void shouldStayInCarlosRxAfterReorder() throws Exception {
+    void shouldStayInCarlosRx_afterReorder() throws Exception {
         mockRequest.setMethod("POST");
         mockRequest.setServletPath("/carlosrx/allergies");
         mockRequest.setParameter("method", "reorder");

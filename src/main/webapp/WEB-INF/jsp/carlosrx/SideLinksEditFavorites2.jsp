@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Included by the prescribing workspace to show editable provider favourites and patient reactions.
+    Uses the current Rx request and resolves prescription and allergy read permissions separately.
+
+    @since 2026-12-26
+--%>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DxresearchDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Dxresearch" %>
@@ -108,7 +114,7 @@
                         codeDescr = codingSystemManager.getCodeDescription(dx.getCodingSystem(), dx.getDxresearchCode());
                     }
                 } catch (Exception e) {
-                    out.println("Please report error to support: " + org.owasp.encoder.Encode.forHtml(e.getMessage()));
+                    out.println("Please report error to support: " + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(e.getMessage()));
                 }
 
                 if (codeDescr != null) {

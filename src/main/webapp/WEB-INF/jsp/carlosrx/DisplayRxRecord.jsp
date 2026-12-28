@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Displays the medication, dates, prescriber and indications for id. The action provides
+    reviewedDrug after checking read access to its owner. The form editor uses the same record id.
+
+    @since 2026-12-26
+--%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DrugReasonDao" %>
@@ -44,7 +50,7 @@
 <%@page import="io.github.carlos_emr.carlos.rx.StaticScriptBean" %>
 <%@page import="java.util.List" %>
 <%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DrugDao, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
+<%@page import="io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -65,15 +71,12 @@
 %>
 
 <%
-    String id = request.getParameter("id");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
 
-    Integer drugId = Integer.parseInt(id);
-
-    Drug drug = drugDao.find(drugId);
+    Drug drug = (Drug) request.getAttribute("reviewedDrug");
+    Integer drugId = drug.getId();
 
     SimpleDateFormat dateTimeFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
     // A pick-up date saved without a time is stored at midnight and shows as the date alone, as on the static script.
@@ -102,13 +105,13 @@
             codeDescription = dr.getComments();
         }
 
-        stringBuilder.append(codeDescription);
+        stringBuilder.append(SafeEncode.forHtmlContent(codeDescription));
 
         if (codeSystem != null && !codeSystem.isEmpty() && code != null && !code.isEmpty()) {
             stringBuilder.append(" (");
-            stringBuilder.append(codeSystem);
+            stringBuilder.append(SafeEncode.forHtmlContent(codeSystem));
             stringBuilder.append(":");
-            stringBuilder.append(code);
+            stringBuilder.append(SafeEncode.forHtmlContent(code));
             stringBuilder.append(")");
         }
 
@@ -269,7 +272,7 @@
                 <tr>
                     <td class="label">Preferred Pharmacy:</td>
                     <td>
-                        ${ pharmacy.name }
+                        <%= SafeEncode.forHtmlContent(pharmacy == null ? null : pharmacy.getName()) %>
                     </td>
                 </tr>
                 <tr>
@@ -343,7 +346,7 @@
                 </tr>
                 <tr>
                     <td class="label">Dispense Interval:</td>
-                    <td><%= drug.getDispenseInterval() %>
+                    <td><%= SafeEncode.forHtmlContent(drug.getDispenseInterval()) %>
                     </td>
                 </tr>
                 <tr>

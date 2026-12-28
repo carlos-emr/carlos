@@ -1,11 +1,3 @@
-<%--
-    Edits the prescribing session provider's favorite medication templates.
-    The parameter-free GET renders this page; saving posts favoriteId and the edited
-    dose, duration/unit, quantity, repeat and instruction fields to updateFavorite2.
-    Duration options retain the saved unit independently from its numeric duration.
-    All free-text medication fields are encoded for their HTML output context.
-    Each editable control has a row-specific id and an associated accessible label.
---%>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -40,6 +32,16 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+--%>
+<%--
+    Edits the prescribing session provider's favorite medication templates.
+    The parameter-free GET renders this page. Saving posts favoriteId and the edited
+    dose, duration/unit, quantity, repeat and instruction fields to updateFavorite2.
+    Duration options retain the saved unit independently from its numeric duration.
+    All free-text medication fields are encoded for their HTML output context.
+    Each editable control has a row-specific id and an associated accessible label.
+
+    @since 2026-12-26
 --%>
 <!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -376,6 +378,10 @@
                                                                              value="<%= SafeEncode.forHtmlAttribute(duration) %>"/>
                                                 <label class="rx-favorite-label-hidden" for="fldDurationUnit${favoriteRow}">Duration unit</label><select
                                                         id="fldDurationUnit${favoriteRow}" name="fldDurationUnit${favoriteRow}" class=tblRow>
+                                                    <% if (!"D".equals(f.getDurationUnit()) && !"W".equals(f.getDurationUnit())
+                                                            && !"M".equals(f.getDurationUnit())) { %>
+                                                    <option selected value="<carlos:encode value='<%= f.getDurationUnit() %>' context="htmlAttribute"/>"><carlos:encode value='<%= f.getDurationUnit() %>' context="html"/></option>
+                                                    <% } %>
                                                     <option
                                                             <%
                                                                 if ("D".equals(f.getDurationUnit())) { %>

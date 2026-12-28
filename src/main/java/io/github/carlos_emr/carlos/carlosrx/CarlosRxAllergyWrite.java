@@ -85,6 +85,10 @@ public final class CarlosRxAllergyWrite {
         }
     }
 
+    /**
+     * Returns the merged review for display. On access or merge-resolution failure only the
+     * supplied reactions remain, without NKDA. A caller must warn when {@code complete} is false.
+     */
     public static Sidebar forSidebar(LoggedInInfo caller, int owner, Allergy[] visible) {
         try {
             return new Sidebar(java.util.List.of(forReview(caller, owner, visible)), true);
@@ -119,7 +123,7 @@ public final class CarlosRxAllergyWrite {
                                                   DemographicMergeResolver merges, Allergy[] visible,
                                                   boolean includeArchived) {
         if (primary == null) throw new IllegalStateException("Cannot resolve merged allergy records");
-        // The normal allergy query already includes the owner's immediate children, but
+        // AllergyMergedDemographicDaoImpl.findActiveAllergies and findAllergies include direct children, but
         // does not recurse. Read each remaining chart's own rows once, never its duplicates.
         var additional = new LinkedHashSet<Integer>();
         additional.add(primary);

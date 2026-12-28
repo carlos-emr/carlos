@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Shows the drug catalogue search, result choices and custom medication option for the active patient.
+    Uses the current Rx workspace and the submitted search terms and route filters.
+
+    @since 2026-12-26
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     RxSessionBean bean = null;

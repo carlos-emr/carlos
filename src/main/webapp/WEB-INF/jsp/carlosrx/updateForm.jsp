@@ -28,6 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Displays the checked drugId, drugForm and version from the medication editor action.
+    Posts the selected form and originalVersion and reports stale edits before another attempt.
+
+    @since 2026-12-26
+--%>
 <!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>

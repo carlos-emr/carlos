@@ -168,7 +168,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRejectStaleDrugAllergyAfterNkdaInEitherWorkspace(boolean carlosRx) throws Exception {
+    void shouldRejectStaleDrugAllergy_afterNkdaInEitherWorkspace(boolean carlosRx) throws Exception {
         if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
         var nkda = new Allergy();
         nkda.setId(42);
@@ -184,7 +184,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRequireLinkedNkdaResolutionOnItsOwnChartBeforeAddingDrugAllergy(boolean carlosRx) throws Exception {
+    void shouldRequireLinkedNkdaResolutionOnItsOwnChart_beforeAddingDrugAllergy(boolean carlosRx) throws Exception {
         if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
         var linked = new Allergy();
         linked.setId(42);
@@ -244,7 +244,31 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldIncludeNestedChartInReviewAndRefuseConflictingNkdaUnderPrimaryLock() throws Exception {
+    void shouldRejectNkda_whenTheMergedDaoIncludesADirectChildReaction() {
+        var patients = openCarlosRx();
+        when(patients.findForUpdate(123)).thenReturn(new Demographic());
+        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123);
+        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456")));
+        registerMock(DemographicMergeResolver.class, merges);
+        var reaction = new Allergy();
+        reaction.setDemographicNo(456);
+        reaction.setTypeCode(14);
+        Allergy[] active = {reaction};
+        when(mockRxPatient.getActiveAllergies()).thenReturn(active);
+        var nkda = new Allergy();
+        nkda.setTypeCode(0);
+        nkda.setDescription("NKDA");
+        assertThat(CarlosRxAllergyWrite.apply(mockLoggedInInfo, mockRxPatient, nkda, null,
+                () -> { throw new AssertionError("conflicting NKDA must not be saved"); })).isFalse();
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, active);
+        assertThat(sidebar.complete()).isTrue();
+        assertThat(sidebar.entries()).containsExactly(reaction);
+    }
+
+    @Test
+    void shouldIncludeNestedChartsAndRefuseConflictingNkda_underThePrimaryLock() throws Exception {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
         when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
@@ -498,7 +522,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAnotherChartsContextBeforeWritingAnAllergy() {
+    void shouldRejectAnotherChartsContext_beforeWritingAnAllergy() {
         MockHttpServletRequest other = new MockHttpServletRequest();
         other.setSession(mockRequest.getSession());
         other.setParameter("demographicNo", "456");
