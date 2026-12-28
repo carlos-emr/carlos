@@ -374,13 +374,14 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
         String modsecBefore = Files.readString(
                 Path.of("debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"),
                 StandardCharsets.UTF_8);
-        assertThat(modsecBefore)
-                .contains("id:1091")
-                .contains("id:1092")
-                .contains("id:1093")
-                .contains("id:1094")
-                .contains("ctl:auditEngine=Off")
-                .doesNotContain("ctl:auditLogParts=-ABCEFI");
+        // Check both ONE ID boundaries independently. Other routes have their own audit policies.
+        assertThat(modsecBefore).contains("id:1092", "id:1093");
+        for (String id : new String[]{"1091", "1094"}) {
+            String rule = java.util.Arrays.stream(modsecBefore.split("(?m)^SecRule "))
+                    .filter(block -> block.contains("id:" + id + ","))
+                    .findFirst().orElseThrow();
+            assertThat(rule).contains("ctl:auditEngine=Off").doesNotContain("ctl:auditLogParts=");
+        }
 
         String webXml = Files.readString(
                 Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
