@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlReader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.33333333333333,
+    "instructions": 96.01063829787235,
+    "branches": 86.66666666666667,
+    "executableLines": 60,
+    "sourceBlob": "bcb3971667086c229ef4a814b2e6775124c4d455"
+  },
+  "evidenceSha256": "83739a8d20f1997dd67ea761bd281352211f7bc3d2b26ab8d2c05a4a50ab042e"
+}
