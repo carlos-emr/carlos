@@ -59,18 +59,18 @@ public class FrmRourkeRecord extends FrmRecord {
             String sql = "SELECT demographic_no, CONCAT(last_name, ', ', first_name) AS pName, "
                     + "year_of_birth, month_of_birth, date_of_birth, sex "
                     + "FROM demographic WHERE demographic_no = ?";
-            ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo);
-            if (rs.next()) {
-                props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                props.setProperty("c_pName", Misc.getString(rs, "pName"));
-                props.setProperty("formDate", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                //props.setProperty("formEdited", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), Misc.getString(rs, "month_of_birth"), Misc.getString(rs, "date_of_birth"));
-                props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                //props.setProperty("age", String.valueOf(UtilDateUtilities.calcAge(dob)));
+            try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
+                if (rs.next()) {
+                    props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
+                    props.setProperty("c_pName", Misc.getString(rs, "pName"));
+                    props.setProperty("formDate", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
+                    props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
+                    //props.setProperty("formEdited", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
+                    java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), Misc.getString(rs, "month_of_birth"), Misc.getString(rs, "date_of_birth"));
+                    props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
+                    //props.setProperty("age", String.valueOf(UtilDateUtilities.calcAge(dob)));
+                }
             }
-            rs.close();
         } else {
             String sql = "SELECT * FROM formRourke WHERE demographic_no = ? AND ID = ?";
             props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
@@ -91,17 +91,14 @@ public class FrmRourkeRecord extends FrmRecord {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean isFemale(int demo) {
         boolean retval = false;
-        ResultSet rs;
         String str = "M";
-        try {
-            rs = LegacyJdbcQuery.getPreparedResultSet("select sex from demographic where demographic_no = ?", demo);
+        try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet("select sex from demographic where demographic_no = ?", demo)) {
             if (rs.next()) {
                 str = Misc.getString(rs, "sex");
                 if (str.equalsIgnoreCase("F")) {
                     retval = true;
                 }
             }
-            rs.close();
         } catch (Exception exc) {
             MiscUtils.getLogger().error("Error", exc);
         }

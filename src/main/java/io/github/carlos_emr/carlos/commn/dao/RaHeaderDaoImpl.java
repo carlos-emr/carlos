@@ -63,14 +63,21 @@ public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHead
                 || !TransactionSynchronizationManager.isSynchronizationActive()) {
             throw RaImportLockException.unavailable("RA import locks require an active transaction.");
         }
-        var logical = entityManager.unwrap(SessionImplementor.class)
-                .getJdbcCoordinator().getLogicalConnection();
-        if (logical.getConnectionHandlingMode().getReleaseMode() != ConnectionReleaseMode.ON_CLOSE) {
-            throw RaImportLockException.unavailable("RA imports require a transaction that holds its JDBC connection.");
-        }
-        Connection connection = logical.getPhysicalConnection();
-        var locks = new RaImportPaymentDateLocks(connection, dataSource);
-        TransactionSynchronizationManager.registerSynchronization(locks);
+        var locks = TransactionSynchronizationManager.getSynchronizations().stream()
+                .filter(RaImportPaymentDateLocks.class::isInstance)
+                .map(RaImportPaymentDateLocks.class::cast)
+                .findFirst()
+                .orElseGet(() -> {
+                    var logical = entityManager.unwrap(SessionImplementor.class)
+                            .getJdbcCoordinator().getLogicalConnection();
+                    if (logical.getConnectionHandlingMode().getReleaseMode() != ConnectionReleaseMode.ON_CLOSE) {
+                        throw RaImportLockException.unavailable("RA imports require a transaction that holds its JDBC connection.");
+                    }
+                    Connection connection = logical.getPhysicalConnection();
+                    var owner = new RaImportPaymentDateLocks(connection, dataSource);
+                    TransactionSynchronizationManager.registerSynchronization(owner);
+                    return owner;
+                });
         locks.acquire(paymentDates);
     }
 

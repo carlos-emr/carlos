@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0fa447b28705d8feb12cb9de50a7325eb900b519",
+  "comparisonSha256": "6bba873d29e696ee9926245a19ae806bcaf84fdd90f96e37d89e0a2cec6fe677",
+  "baselineCommit": "82edc9e4459a745cee29a5280cdbce85af14ae95",
+  "baselineSourceTree": "0fa447b28705d8feb12cb9de50a7325eb900b519",
+  "baselineReportSha256": "851813fbb7b60737da3c0de4b3a4407ded6a0a2e2448722a749eced67e23eb47",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java": {
+      "executableLines": 172,
+      "lines": 69.76744186046511,
+      "instructions": 73.84615384615384,
+      "branches": 59.0,
+      "sourceBlob": "0f90eaa4f639c9a59e8b14df1e5d6a4dba78d181"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java": {
+      "executableLines": 260,
+      "lines": 28.076923076923077,
+      "instructions": 25.503355704697988,
+      "branches": 12.67605633802817,
+      "sourceBlob": "936001002a4305742378401f637e4f92c41ea8be"
+    }
+  }
+}
