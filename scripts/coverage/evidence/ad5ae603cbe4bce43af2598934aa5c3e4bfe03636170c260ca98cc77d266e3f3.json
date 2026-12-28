@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b8828d6c5f3b6708b5b33ff7b78ce84e2cb0cd53",
+  "comparisonSha256": "53d55f0dd7cb56e5e777ab27c7a8db57214ae747af29f20556d6823cc7136bb6",
+  "baselineCommit": "591ee14724f883b4ed09771b7b1dcb07fdb863f8",
+  "baselineSourceTree": "b8828d6c5f3b6708b5b33ff7b78ce84e2cb0cd53",
+  "baselineReportSha256": "c2605d03d95ef4147fdfe8de1dcfad3ea52d19f87dc217cf5c6c12d20fd7d168",
+  "baselineLane": "release/2026.08 at 2602503b14 plus the 30-second limit on a session check, OpenJDK 25, JaCoCo 0.8.16. Focused session filter, response filter and packaging run, 10 classes, 815 cases, zero failures, errors or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "executableLines": 304,
+      "lines": 95.39473684210526,
+      "instructions": 96.3,
+      "branches": 86.93181818181819,
+      "sourceBlob": "ac0857143a44f23813f41423d26969099c46f4a6"
+    }
+  }
+}
