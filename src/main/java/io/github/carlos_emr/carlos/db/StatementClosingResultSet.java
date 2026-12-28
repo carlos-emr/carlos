@@ -84,8 +84,8 @@ final class StatementClosingResultSet implements InvocationHandler {
     }
 
     private StatementClosingResultSet(ResultSet delegate, Statement statement, Connection connection, DataSource dataSource) {
-        if ((connection == null) != (dataSource == null)) {
-            throw new IllegalArgumentException("Connection and DataSource must both be null or both be non-null");
+        if (connection == null && dataSource != null) {
+            throw new IllegalArgumentException("A managed DataSource needs its Connection");
         }
         this.delegate = delegate;
         this.statement = statement;
@@ -117,6 +117,12 @@ final class StatementClosingResultSet implements InvocationHandler {
             new Class<?>[] { ResultSet.class },
             new StatementClosingResultSet(rs, stmt)
         );
+    }
+
+    /** Own an independent report session. Physical close failures must reach the caller. */
+    static ResultSet wrapReport(ResultSet rs, Statement stmt, Connection connection) {
+        return (ResultSet) Proxy.newProxyInstance(rs.getClass().getClassLoader(), new Class<?>[]{ResultSet.class},
+                new StatementClosingResultSet(rs, stmt, connection, null));
     }
 
     static ResultSet wrap(ResultSet rs, Statement stmt, Connection connection, DataSource dataSource) {
@@ -166,7 +172,7 @@ final class StatementClosingResultSet implements InvocationHandler {
             return null;
         }
 
-        try {
+        try (Connection report = dataSource == null ? connection : null) {
             Exception closeFailure = closeDelegate();
             closeStatement(closeFailure);
             if (closeFailure != null) {

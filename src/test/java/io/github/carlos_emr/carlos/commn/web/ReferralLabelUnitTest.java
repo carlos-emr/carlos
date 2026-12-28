@@ -243,7 +243,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
              var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class);
              var export = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperExportManager.class)) {
-            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(eq(template), any(), eq(connection)))
                     .thenReturn(print);
             export.when(() -> net.sf.jasperreports.engine.JasperExportManager.exportReportToPdf(print))

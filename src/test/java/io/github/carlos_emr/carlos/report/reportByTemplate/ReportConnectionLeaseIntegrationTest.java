@@ -138,6 +138,52 @@ class ReportConnectionLeaseIntegrationTest {
         return pool;
     }
 
+    @Test
+    void shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull() throws Exception {
+        try (var pool = pool(Map.of("db_max_active", "1", "db_report_max_active", "1"));
+             var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            try (var setup = direct.getConnection(); var statement = setup.createStatement()) {
+                statement.execute("CREATE TABLE report_progress (id INT PRIMARY KEY)");
+            }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            Future<Boolean> waiter;
+            try (var report = pool.openReportConnection(deadline);
+                 var query = report.prepareStatement("SELECT 1");
+                 var rows = query.executeQuery()) {
+                assertTrue(rows.next());
+                waiter = workers.submit(() -> {
+                    try (var queued = pool.openReportConnection(deadline)) {
+                        executeLeaseProbe(queued);
+                        return true;
+                    }
+                });
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (pool.getReportMetrics().waiting() == 0 && System.nanoTime() < end) Thread.sleep(5);
+                assertEquals(1, pool.getReportMetrics().waiting());
+                assertEquals(1, pool.getReportMetrics().active());
+                assertThrows(SQLTransientConnectionException.class, () -> pool.openReportConnection(deadline));
+                assertEquals(1, pool.getReportMetrics().rejected());
+                assertEquals(0, pool.getNumActive());
+                try (var chart = pool.getConnection(); var write = chart.createStatement()) {
+                    chart.setAutoCommit(false);
+                    executeLeaseProbe(chart);
+                    assertEquals(1, write.executeUpdate("INSERT INTO report_progress VALUES (1)"));
+                    assertThrows(SQLException.class, () -> pool.openReportConnection(deadline));
+                    chart.commit();
+                }
+                try (var observer = direct.getConnection(); var read = observer.createStatement();
+                     var result = read.executeQuery("SELECT COUNT(*) FROM report_progress")) {
+                    assertTrue(result.next());
+                    assertEquals(1, result.getInt(1));
+                }
+                assertFalse(waiter.isDone());
+            }
+            assertTrue(waiter.get(5, TimeUnit.SECONDS));
+            assertEquals(0, pool.getReportMetrics().waiting());
+            assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
     private void awaitExecuting(ScheduledExecutorService executor, long session, Future<?> query) throws Exception {
         String probe = mariaDb
                 ? "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID=? AND STATE='User sleep'"

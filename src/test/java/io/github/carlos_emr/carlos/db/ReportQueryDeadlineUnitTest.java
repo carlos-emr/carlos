@@ -34,6 +34,22 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
     @Test
+    void shouldRejectLateJasperOutput_whenTheFillReturnsAfterAbort() throws Exception {
+        var connection = mock(Connection.class);
+        var aborted = new CountDownLatch(1);
+        doAnswer(ignored -> { aborted.countDown(); return null; }).when(connection).abort(any());
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(connection);
+            var session = ReportSession.open("1", 60);
+            assertThat(session.connection()).isSameAs(connection);
+            assertThat(aborted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(session::close).isInstanceOf(SQLTimeoutException.class);
+            org.mockito.Mockito.verify(connection, org.mockito.Mockito.timeout(5000)).close();
+        }
+    }
+
+    @Test
     void shouldAbortConnection_whenDeadlineExpiresInsideStreamingNext() throws Exception {
         Connection connection = mock(Connection.class);
         ResultSet delegate = mock(ResultSet.class);

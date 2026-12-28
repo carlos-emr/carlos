@@ -91,15 +91,16 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
                 });
                 await(() -> acquired.getCount() == 0 || pool.waiters() > 0 || next.isDone());
                 boolean borrowedBeforeAbortFinished = acquired.getCount() == 0;
+                assertThat(pool.getReportMetrics().active()).isOne();
                 pool.finishAbort.countDown();
                 assertThat(pool.aborted.await(5, TimeUnit.SECONDS)).isTrue();
                 read.countDown();
                 boolean healthy = next.get(5, TimeUnit.SECONDS);
-                await(() -> pool.getNumActive() == 0 && CarlosDataSource.trackedConnectionCount() == 0);
+                await(() -> pool.getReportMetrics().active() == 0 && pool.getNumActive() == 0 && CarlosDataSource.trackedConnectionCount() == 0);
                 System.out.println("FAKE report cleanup " + scenario + ": idleBeforeAbort=" + idleBeforeAbortFinished
                         + ", borrowedBeforeAbort=" + borrowedBeforeAbortFinished + ", nextLeaseHealthy=" + healthy);
-                assertThat(idleBeforeAbortFinished).isZero();
-                assertThat(borrowedBeforeAbortFinished).isFalse();
+                assertThat(idleBeforeAbortFinished).isOne();
+                assertThat(borrowedBeforeAbortFinished).isTrue();
                 assertThat(healthy).isTrue();
             } finally {
                 pool.finishAbort.countDown();

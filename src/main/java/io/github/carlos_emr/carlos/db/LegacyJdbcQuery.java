@@ -172,8 +172,8 @@ public final class LegacyJdbcQuery {
      * Callers requesting a complete result include one overflow sentinel in {@code maxRows};
      * first-row and metadata reads need no sentinel.
      *
-     * <p>Connection acquisition consumes the deadline, although its blocking wait is governed
-     * by the datasource's pool timeout. Once acquired, the connection is interrupted at the
+     * <p>Admission and physical login consume the same deadline as streaming.
+     * Once acquired, the dedicated report connection is interrupted at the
      * deadline, including during statement setup and result consumption.</p>
      *
      * @param sql validated report SELECT
@@ -191,9 +191,20 @@ public final class LegacyJdbcQuery {
     static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
             LongSupplier nanoTime, Object... params) throws SQLException {
         checkReportBounds(maxRows, deadlineNanos, nanoTime);
-        DataSource dataSource = dataSource();
-        Connection connection = getRequiredConnection(dataSource);
-        return openBoundedReportCursor(connection, dataSource, sql, maxRows, deadlineNanos, nanoTime, params);
+        Connection connection = openReportConnection(deadlineNanos);
+        return openBoundedReportCursor(connection, true, sql, maxRows, deadlineNanos, nanoTime, params);
+    }
+
+    public static Connection openReportConnection(long deadlineNanos) throws SQLException {
+        var source = dataSource();
+        if (!(source instanceof io.github.carlos_emr.carlos.utility.CarlosDataSource clinical)) {
+            throw new SQLException("Isolated report connections unavailable");
+        }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source)) {
+            throw new SQLException("Report cannot run inside a clinical transaction");
+        }
+        return clinical.openReportConnection(deadlineNanos);
     }
 
     /**
@@ -203,7 +214,7 @@ public final class LegacyJdbcQuery {
     public static ResultSet getBoundedReportResultSet(Connection connection, TrustedSql sql, int maxRows,
             long deadlineNanos, Object... params) throws SQLException {
         checkReportBounds(maxRows, deadlineNanos, System::nanoTime);
-        return openBoundedReportCursor(connection, null, sql, maxRows, deadlineNanos, System::nanoTime, params);
+        return openBoundedReportCursor(connection, false, sql, maxRows, deadlineNanos, System::nanoTime, params);
     }
 
     private static void checkReportBounds(int maxRows, long deadlineNanos, LongSupplier nanoTime)
@@ -216,7 +227,7 @@ public final class LegacyJdbcQuery {
         }
     }
 
-    private static ResultSet openBoundedReportCursor(Connection connection, DataSource managedDataSource,
+    private static ResultSet openBoundedReportCursor(Connection connection, boolean owned,
             TrustedSql sql, int maxRows, long deadlineNanos, LongSupplier nanoTime, Object... params)
             throws SQLException {
         PreparedStatement ps = null;
@@ -246,17 +257,21 @@ public final class LegacyJdbcQuery {
                     (remainingNanos + TimeUnit.SECONDS.toNanos(1) - 1) / TimeUnit.SECONDS.toNanos(1),
                     1, Integer.MAX_VALUE));
             ResultSet rs = ps.executeQuery(); // NOSONAR javasecurity:S3649 -- validated, parameterized report boundary
-            ResultSet ownedResult = managedDataSource == null ? StatementClosingResultSet.wrap(rs, ps)
-                    : StatementClosingResultSet.wrap(rs, ps, connection, managedDataSource);
+            ResultSet ownedResult = owned ? StatementClosingResultSet.wrapReport(rs, ps, connection)
+                    : StatementClosingResultSet.wrap(rs, ps);
             return registerThreadResource(ReportQueryDeadline.wrap(ownedResult, deadline));
-        } catch (SQLException | RuntimeException e) {
+        } catch (SQLException | RuntimeException | Error e) {
             PreparedStatement failedStatement = ps;
             Runnable cleanup = () -> {
                 try {
                     closeStatement(failedStatement);
                 } finally {
-                    if (managedDataSource != null) {
-                        DataSourceUtils.releaseConnection(connection, managedDataSource);
+                    if (owned) {
+                        try {
+                            connection.close();
+                        } catch (SQLException | RuntimeException failure) {
+                            MiscUtils.getLogger().warn("Failed report cleanup ({})", failure.getClass().getSimpleName());
+                        }
                     }
                 }
             };

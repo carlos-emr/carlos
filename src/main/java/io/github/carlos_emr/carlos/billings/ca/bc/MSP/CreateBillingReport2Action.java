@@ -31,7 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import io.github.carlos_emr.carlos.report.export.BcBillingCsv;
 import io.github.carlos_emr.carlos.report.export.BcRemittanceExportDao;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -45,7 +44,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -259,8 +258,9 @@ public class CreateBillingReport2Action extends ActionSupport {
                         }
                     }
                     JasperPrint print;
-                    try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                        print = JasperFillManager.fillReport(jasperReport, reportParams, connection);
+                    try (var session = ReportSession.open(jasperReport.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
+                            Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+                        print = JasperFillManager.fillReport(jasperReport, reportParams, session.connection());
                     }
                     if (OscarDocumentCreator.PDF.equals(docFmt)) {
                         JasperExportManager.exportReportToPdfStream(print, outputStream);
@@ -367,8 +367,8 @@ public class CreateBillingReport2Action extends ActionSupport {
      */
     protected void writeCsv(OutputStream output) throws Exception {
         if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
-            try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                BcRemittanceExportDao dao = new BcRemittanceExportDao(connection);
+            try (var session = ReportSession.open(null, 120)) {
+                BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
                 if (MSPReconcile.REP_MSPREM.equals(getRepType())) {
                     dao.writeBilled(output, getSelPayee(), request.getParameter("rano"));
                 } else {

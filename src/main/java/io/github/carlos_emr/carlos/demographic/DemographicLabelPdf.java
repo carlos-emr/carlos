@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.demographic;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.HashMap;
@@ -15,7 +14,7 @@ import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -42,9 +41,10 @@ final class DemographicLabelPdf {
             }
             JasperPrint print;
             failureContext = "opening label database connection";
-            try (Connection connection = LegacyJdbcQuery.getConnection()) {
+            try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
+                    Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
                 failureContext = "filling label report";
-                print = JasperFillManager.fillReport(report, new HashMap<>(parameters), connection);
+                print = JasperFillManager.fillReport(report, new HashMap<>(parameters), session.connection());
                 failureContext = "closing label database connection";
             }
             failureContext = "checking report pages (label contains no patient data)";

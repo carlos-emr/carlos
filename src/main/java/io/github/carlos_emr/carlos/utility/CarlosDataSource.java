@@ -276,6 +276,53 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         this.defaultTransactionIsolation = defaultTransactionIsolation;
     }
 
+    private int reportMaxActive = 2;
+    private ReportConnectionGate reports;
+
+    public synchronized void setReportMaxActive(int limit) {
+        requireUninitialized("Report connection limit");
+        if (reports != null || limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report capacity");
+        reportMaxActive = limit;
+    }
+
+    private synchronized ReportConnectionGate reports() throws SQLException {
+        if (closed) throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
+        if (reports == null) reports = new ReportConnectionGate(reportMaxActive, this::newReportSession);
+        return reports;
+    }
+
+    public synchronized ReportConnectionGate.Metrics getReportMetrics() {
+        return reports == null ? new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 0) : reports.metrics();
+    }
+
+    /** A report may abort its session. Never let it borrow a clinical or transaction-bound lease. */
+    public Connection openReportConnection(long deadlineNanos) throws SQLException {
+        var owner = currentOwner();
+        if (owner != null) {
+            synchronized (owner.monitor) {
+                if (!owner.ownedConnections.isEmpty()) throw new SQLException("Clinical lease held during report");
+            }
+        }
+        return reports().open(deadlineNanos);
+    }
+
+    private Connection newReportSession() throws SQLException {
+        var factory = createConnectionFactory();
+        Connection raw = factory instanceof CarlosDriverConnectionFactory driverFactory
+                ? driverFactory.createConnection(5000) : factory.createConnection();
+        try {
+            if (!raw.getAutoCommit()) raw.setAutoCommit(true);
+            var state = cdsAdmissionState.get();
+            return state != null || cdsMetadataGuardReady
+                    ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(raw, state)
+                    : raw;
+        } catch (SQLException | RuntimeException | Error failure) {
+            try (raw) {
+                throw failure;
+            }
+        }
+    }
+
     public synchronized int getMaxTotal() {
         return maxTotal > 0 ? maxTotal : CarlosHikariPoolBridge.DEFAULT_MAX_POOL_SIZE;
     }
@@ -481,6 +528,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         synchronized (this) {
             if (!closed) {
                 closed = true;
+                if (reports != null) reports.shutdown();
                 // A cold initializer still owns its unpublished pool. It will
                 // see closed and dispose of the pool when the driver returns.
                 if (hikariDataSource.get() == null && outstanding.isEmpty() && returningCheckouts == 0) {

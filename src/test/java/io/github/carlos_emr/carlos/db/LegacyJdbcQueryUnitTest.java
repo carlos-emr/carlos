@@ -437,12 +437,12 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"MySQL,-2147483648", "MariaDB,1", "H2,100"})
     void shouldSetStreamingReportBudgets_beforeExecutingAndReleaseResources(String product, int fetchSize) throws Exception {
-        DataSource source = mock(DataSource.class);
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         ResultSet rs = mock(ResultSet.class);
         registerMock(DataSource.class, source);
-        when(source.getConnection()).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn(product);
@@ -468,11 +468,11 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCancelAndReleaseReportQuery_afterExecutionTimeout() throws Exception {
-        DataSource source = mock(DataSource.class);
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         registerMock(DataSource.class, source);
-        when(source.getConnection()).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
@@ -489,13 +489,28 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectBoundClinicalTransaction_beforeReportCheckout() throws Exception {
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        registerMock(DataSource.class, source);
+        org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(source, new Object());
+        try {
+            assertThatThrownBy(() -> LegacyJdbcQuery.openReportConnection(Long.MAX_VALUE))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("clinical transaction");
+            verify(source, never()).openReportConnection(org.mockito.ArgumentMatchers.anyLong());
+            verify(source, never()).getConnection();
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.unbindResource(source);
+        }
+    }
+
+    @Test
     void shouldRefuseExpiredReport_beforeAcquiringConnection() throws Exception {
-        DataSource source = mock(DataSource.class);
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         registerMock(DataSource.class, source);
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
                 LegacyJdbcQuery.trustedReportSelectSql("select 1"), 10, System.nanoTime() - 1))
                 .isInstanceOf(java.sql.SQLTimeoutException.class);
-        verify(source, never()).getConnection();
+        verify(source, never()).openReportConnection(org.mockito.ArgumentMatchers.anyLong());
     }
 
     private List<Connection> mockConnections(int count) {
@@ -508,11 +523,11 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyBudgetsAndReleaseResources_whenBoundedReportTimesOut() throws Exception {
-        DataSource dataSource = mock(DataSource.class);
+        var dataSource = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
-        when(dataSource.getConnection()).thenReturn(connection);
+        when(dataSource.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
         when(connection.prepareStatement(anyString(), org.mockito.ArgumentMatchers.anyInt(),
@@ -540,13 +555,13 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreserveQuotedQuestionMarks_forLegacyBoundedReports() throws Exception {
-        DataSource source = mock(DataSource.class);
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         ResultSet rows = mock(ResultSet.class);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         registerMock(DataSource.class, source);
-        when(source.getConnection()).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("H2");
         when(connection.prepareStatement("select '?' as label, ? as value", ResultSet.TYPE_FORWARD_ONLY,
@@ -565,12 +580,12 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseExpiredReport_afterConnectionAcquisition() throws Exception {
-        DataSource source = mock(DataSource.class);
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         var clock = new java.util.concurrent.atomic.AtomicLong(100);
         long deadline = 200;
         registerMock(DataSource.class, source);
-        when(source.getConnection()).thenAnswer(invocation -> {
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenAnswer(invocation -> {
             clock.set(deadline);
             return connection;
         });
@@ -580,7 +595,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
                 sql, 10, deadline, clock::get))
                 .isInstanceOf(java.sql.SQLTimeoutException.class);
 
-        verify(source).getConnection();
+        verify(source).openReportConnection(org.mockito.ArgumentMatchers.anyLong());
         verify(connection, never()).prepareStatement(anyString(), org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyInt());
         verify(connection).close();
@@ -588,13 +603,13 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldInterruptStatementPreparation_whenReportDeadlineExpires() throws Exception {
-        DataSource source = mock(DataSource.class);
+        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         CountDownLatch aborted = new CountDownLatch(1);
         registerMock(DataSource.class, source);
-        when(source.getConnection()).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
         org.mockito.Mockito.doAnswer(invocation -> {

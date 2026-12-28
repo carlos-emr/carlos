@@ -40,7 +40,7 @@ class DemographicLabelPdfUnitTest {
         Connection connection = DriverManager.getConnection("jdbc:h2:mem:labelPdf");
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             DemographicLabelPdf.write(response, Map.of(), template("SELECT 'TestGiven TestFamily' AS NAME"), null);
         }
         assertThat(connection.isClosed()).isTrue();
@@ -68,7 +68,7 @@ class DemographicLabelPdfUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         String script = "this.print({bUI: true, bSilent: false, bShrinkToFit: true});";
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             DemographicLabelPdf.write(response, Map.of(), template("SELECT 'FAKE Auto Print' AS NAME"), script);
         }
         assertThat(response.getStatus()).isEqualTo(200);
@@ -92,7 +92,7 @@ class DemographicLabelPdfUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class);
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(LegacyJdbcQuery::getConnection).thenThrow(new SQLException("private database details"));
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenThrow(new SQLException("private database details"));
             DemographicLabelPdf.write(response, Map.of(), template("SELECT 'name' AS NAME"), null);
             assertDiagnostic(logs, "opening label database connection", "java.sql.SQLException");
             assertThat(logs.events().getFirst().getMessage().getFormattedMessage()).doesNotContain("private database details");
@@ -106,7 +106,7 @@ class DemographicLabelPdfUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class);
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             DemographicLabelPdf.write(response, Map.of(), template("SELECT 'name' AS NAME WHERE 1=0"), null);
             assertDiagnostic(logs, "label contains no patient data", "net.sf.jasperreports.engine.JRException");
         }
@@ -126,7 +126,7 @@ class DemographicLabelPdfUnitTest {
         try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class);
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class);
              MockedStatic<JasperFillManager> fill = mockStatic(JasperFillManager.class)) {
-            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             fill.when(() -> JasperFillManager.fillReport(any(net.sf.jasperreports.engine.JasperReport.class), anyMap(), eq(connection)))
                     .thenThrow(failure);
             DemographicLabelPdf.write(response, Map.of("demo", "FAKE request value"), template("SELECT 'name' AS NAME"), null);
@@ -184,7 +184,7 @@ class DemographicLabelPdfUnitTest {
                 });
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(spyConn);
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(spyConn);
             DemographicLabelPdf.write(response, Map.of(),
                     new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)), null);
         }

@@ -62,7 +62,7 @@ class FixedDaySheetReportServiceUnitTest {
                     </element></band></detail>
                 </jasperReport>
                 """);
-            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             var reports = mock(FixedJasperReportDao.class);
             var response = new MockHttpServletResponse();
             new FixedDaySheetReportService(reports).writePdf(response, null, FixedDaySheetReportService.Style.LAB);
@@ -121,7 +121,7 @@ class FixedDaySheetReportServiceUnitTest {
         var expected = new net.sf.jasperreports.engine.JasperPrint();
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
              var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class)) {
-            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(
                     org.mockito.ArgumentMatchers.eq(report),
                     org.mockito.ArgumentMatchers.anyMap(),
@@ -194,7 +194,7 @@ class FixedDaySheetReportServiceUnitTest {
                     return res;
                 });
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class)) {
-            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(spyConn);
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(spyConn);
             var print = ConfiguredJasperTemplateRenderer.fill(compiled, java.util.Map.of());
             assertThat(print.getPages()).isNotEmpty();
         }
