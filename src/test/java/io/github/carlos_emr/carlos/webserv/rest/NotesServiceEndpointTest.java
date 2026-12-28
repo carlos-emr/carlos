@@ -30,7 +30,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -151,7 +151,7 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
 
             ObjectNode body = objectMapper.createObjectNode();
 
-            Response response = request().path("/notes/123/all")
+            RestTestResponse response = request().path("/notes/123/all")
                 .query("numToReturn", 20)
                 .query("offset", 0)
                 .post(body);
@@ -194,7 +194,7 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
 
             ObjectNode body = objectMapper.createObjectNode();
 
-            Response response = request().path("/notes/456/all")
+            RestTestResponse response = request().path("/notes/456/all")
                 .query("numToReturn", 20)
                 .query("offset", 0)
                 .post(body);
@@ -235,7 +235,7 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
 
             ObjectNode body = objectMapper.createObjectNode();
 
-            Response response = request().path("/notes/456/all")
+            RestTestResponse response = request().path("/notes/456/all")
                 .query("numToReturn", 20)
                 .query("offset", 0)
                 .post(body);
@@ -253,7 +253,7 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecUserRoleDao.getUserRoles("100")).thenReturn(null);
 
             for (int i = 0; i < 3; i++) {
-                Response response = request().path("/notes/456/all")
+                RestTestResponse response = request().path("/notes/456/all")
                     .query("numToReturn", 20)
                     .query("offset", 0)
                     .post(objectMapper.createObjectNode());
@@ -298,7 +298,7 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
             when(mockNoteService.findNotes(any(LoggedInInfo.class), any(NoteSelectionCriteria.class)))
                 .thenReturn(selection);
 
-            Response response = request().path("/notes/456/all")
+            RestTestResponse response = request().path("/notes/456/all")
                 .query("numToReturn", 20)
                 .query("offset", 0)
                 .post(objectMapper.createObjectNode());

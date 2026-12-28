@@ -22,25 +22,24 @@
 
 package io.github.carlos_emr.carlos.webserv.rest.exceptionMapping;
 
-import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /** Returns a stable client-safe error; diagnostic messages, paths and identifiers stay redacted. */
-@Provider
-public class ConversionExceptionMapper implements ExceptionMapper<ConversionException> {
+public class ConversionExceptionMapper implements RestExceptionMapper<ConversionException> {
     private static final Logger logger = MiscUtils.getLogger();
 
     @Override
-    public Response toResponse(ConversionException exception) {
+    public ResponseEntity<ErrorResponse> toResponse(ConversionException exception) {
         RestErrorDiagnostics.log(logger, Level.WARN, exception);
         ErrorResponse body = ErrorResponse.of("CONVERSION_ERROR", "The request could not be processed due to invalid or unconvertible data.");
-        return Response.status(Response.Status.BAD_REQUEST).type(MediaType.APPLICATION_JSON).entity(body).build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

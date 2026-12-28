@@ -154,7 +154,7 @@ public class ScheduleWorkspaceStatus2Action extends ActionSupport {
             result = store(() -> transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus,
                     nextStatus, loggedInInfo.getLoggedInProviderNo(), loggedInInfo, version,
                     appointment -> inScope(loggedInInfo, settings, sites, view.mobile(), providerNo, appointment)));
-        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
         } catch (AppointmentStatusTransitionException refused) {

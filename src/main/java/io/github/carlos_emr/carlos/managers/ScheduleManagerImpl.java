@@ -49,9 +49,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.Status;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -635,7 +635,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
             sDate = IsoDates.parseStrictDate(sDateStr);
             eDate = IsoDates.parseStrictDate(eDateStr);
         } catch (Exception e) {
-            throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Path parameter has the wrong format").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Path parameter has the wrong format"));
         }
 
         List<Object[]> providerCounts = oscarAppointmentDao.listProviderAppointmentCounts(sDate, eDate);

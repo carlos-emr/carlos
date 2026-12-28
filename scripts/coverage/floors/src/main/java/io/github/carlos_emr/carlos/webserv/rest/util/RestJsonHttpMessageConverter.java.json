@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestJsonHttpMessageConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "073d3b08f49d52fa7f6ac0afa5354545f164e87e"
+  },
+  "evidenceSha256": "2b243be79633c36f9ec462ea32ddb9555f7ce8703f508c527d21daf5c9c08534"
+}

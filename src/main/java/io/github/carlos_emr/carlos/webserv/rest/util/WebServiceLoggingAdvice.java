@@ -42,13 +42,13 @@ import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
 import io.github.carlos_emr.carlos.webserv.rest.to.GenericRestResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.core.Response;
 import java.lang.reflect.Method;
 import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Role;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 /**
@@ -136,8 +136,8 @@ public class WebServiceLoggingAdvice extends ServiceBoundaryAdvisor {
 
     /** Resources report most refusals and failures in the result they return, not by throwing. */
     private static boolean answered(Object result) {
-        if (result instanceof Response response) {
-            return response.getStatus() < Response.Status.BAD_REQUEST.getStatusCode();
+        if (result instanceof ResponseEntity<?> response) {
+            return response.getStatusCode().value() < 400;
         }
         return !(result instanceof GenericRestResponse<?, ?, ?> response)
                 || response.getStatus() != GenericRestResponse.ResponseStatus.ERROR;
