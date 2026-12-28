@@ -3528,6 +3528,42 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @CsvSource({
+            "W, 10, 10, 1, W, 2026-01-08",
+            "W, 10, 20, 1, W, 2026-01-08",
+            "M, 45, 45, 1, M, 2026-01-31",
+            "M, 45, 60, 1, M, 2026-01-31",
+            "W, 7, 14, 14, D, 2026-01-15",
+            "M, 30, 60, 60, D, 2026-03-02"
+        })
+        void shouldKeepRecordedCourseUnlessOriginalSupplyExactlyCoveredIt_whenSavingRenewal(
+                String unit, String original, String submitted, String duration, String savedUnit, String endDate)
+                throws Exception {
+            stageRecordedMedication(original, null);
+            card.setDrugForm("TABLET");
+            card.setTakeMin(1);
+            card.setTakeMax(1);
+            card.setFrequencyCode("OD");
+            card.setDuration("1");
+            card.setDurationUnit(unit);
+            card.setRepeat(0);
+            card.setSpecial("SYNTHETIC DRUG\nTake one tablet daily\nQty:" + original + " Repeats:0");
+            card = new RxPrescriptionData().newPrescription("999998", DEMOGRAPHIC_NO, card);
+            card.setRandomId(1);
+            card.setRxDate(java.sql.Date.valueOf("2026-01-01"));
+            RxUtil.normalizeCarriedQuantity(card, card.getQuantity(), card.getUnitName());
+            card.setSpecial(RxUtil.trimSpecial(card));
+            bean.setStashItem(0, card);
+
+            Drug saved = saveWithQuantity(submitted);
+
+            assertThat(saved.getQuantity()).isEqualTo(submitted);
+            assertThat(saved.getDuration()).isEqualTo(duration);
+            assertThat(saved.getDurUnit()).isEqualTo(savedUnit);
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(endDate));
+        }
+
+        @ParameterizedTest
         @CsvSource({"0, 2026-11-08", "1, 2026-11-15"})
         void shouldSaveWrittenCourse_whenDispenseSupplyIsLonger(int repeats, String endDate) throws Exception {
             card.setRepeat(repeats);

@@ -701,13 +701,22 @@ public class RxUtil {
                     .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx)) {
                 rx.setDurationSpecifiedByUser(true);
             }
-        } else if (recordedDays.signum() > 0) {
-            // The same for a count: one inhaler or a rounded-up pack never said how long the treatment is.
-            String covered = wholeDurationUnits(rx, rx.getDurationUnit());
-            if (directionsStateCourse(rx) || covered != null && !covered.equals(rx.getDuration().strip())) {
-                rx.setDurationSpecifiedByUser(true);
-            }
+        } else if (recordedDays.signum() > 0 && hasRecordedCountedCourse(rx, recordedDays)) {
+            rx.setDurationSpecifiedByUser(true);
         }
+    }
+
+    private static boolean hasRecordedCountedCourse(RxPrescriptionData.Prescription rx, BigDecimal recordedDays) {
+        ParsedSig directions = readStoredDirections(rx);
+        if (directions.durationSpecifiedByUser()) return true;
+        DispenseQuantity supply = parseDispenseQuantity(rx.getQuantity());
+        if (supply.unit() != null || supply.amount() == null) return false;
+        // Compare in days before rounding can hide surplus tablets in a pack. Ten daily doses
+        // cover more than a recorded week. Named weekdays still require complete verified weeks.
+        String unit = directions.calendarDependent() ? "W" : "D";
+        String covered = wholeDurationUnits(rx.getQuantity(), supply, rx, unit, directions);
+        return covered != null && recordedDays.compareTo(
+                new BigDecimal(covered).multiply(BigDecimal.valueOf((int) findNDays(unit)))) != 0;
     }
 
     /** Whether the length covers the refills too: 30 tablets with 2 repeats for {@code 1 tab daily x 90 days}. */
