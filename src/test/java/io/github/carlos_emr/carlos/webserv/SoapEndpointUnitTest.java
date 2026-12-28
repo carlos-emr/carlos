@@ -298,6 +298,17 @@ class SoapEndpointUnitTest {
     }
 
     @Test
+    void shouldPreserveTheHttpErrorStatus_whenWritingAClientFault() throws Exception {
+        var login = mock(LoginWs.class);
+        var response = new MockHttpServletResponse();
+        response.setStatus(400);
+        invoke(LoginWs.class, login, "<ws:login>", response);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("Client", "Problems creating SAAJ object model");
+        verifyNoInteractions(login);
+    }
+
+    @Test
     void shouldPropagateWriteFailure_withoutAppendingASecondEnvelope() throws Exception {
         var response = new MockHttpServletResponse() {
             private boolean failFlush = true;
