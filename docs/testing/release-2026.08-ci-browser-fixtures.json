@@ -18,8 +18,8 @@
         "scripts/dependency-tables-playwright-checks.js"
       ],
       "source": "scripts/dependency-tables-playwright-checks.js",
-      "sourceSha256": "742e54721a1ff6f3a88d545d25ad90656187a33a7e3dac673f5778d26905c167",
-      "minimumAssertions": 71
+      "sourceSha256": "95494770d31d7a35d3d6bf35bc1bfb6cd04c3c1397a56f809ade3bb91b81bc58",
+      "minimumAssertions": 76
     },
     {
       "id": "server-table-page-playwright-checks",

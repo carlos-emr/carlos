@@ -164,6 +164,7 @@ async function main() {
         assert.equal(await plain.locator('.table-sort, .pagebanner').count(), 0);
         await noScript.close();
         await checkUnpagedResults(browser);
+        await checkMixedDateResults(browser);
         await checkRegistryResults(browser);
         console.log('PASS: displaytag banner, header links, per-page stripes and sorting, list sorting, paging, keyboard control, form isolation, and registry paging/filtering');
     } finally {
@@ -230,6 +231,35 @@ async function checkUnpagedResults(browser) {
         assert.equal(await other.locator('th[aria-sort]').getAttribute('aria-sort'), 'ascending');
         assert.equal(await results.locator('th[aria-sort]').textContent(), 'Name');
         assert.equal(await order(), 'BDCA');
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+}
+
+/** Reports type each cell on its own (TableSortValues.reportKey), so a date column can also hold other values. */
+async function checkMixedDateResults(browser) {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    // Day-first dates on both sides of 1970 and of September 2001, when epoch milliseconds gain a digit.
+    const dates = [['date', Date.UTC(2026, 2, 1), '01/03/2026'], ['date', Date.UTC(1999, 4, 5), '05/05/1999'],
+        ['date', Date.UTC(1955, 1, 2), '02/02/1955'], ['text', '', ''], ['date', Date.UTC(1965, 1, 2), '02/02/1965']];
+    for (const [stray, expected] of [
+        [['text', 'N/A', 'N/A'], ['', '02/02/1955', '02/02/1965', '05/05/1999', '01/03/2026', 'N/A']],
+        [['number', '2001', '2001'], ['', '02/02/1955', '02/02/1965', '05/05/1999', '2001', '01/03/2026']],
+    ]) {
+        const rows = [stray, ...dates].map(([type, key, shown]) =>
+            `<tr><td data-sort-type="${type}" data-sort-value="${key}">${shown}</td></tr>`).join('');
+        // Fixed synthetic data only.
+        // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection
+        await page.setContent(`<table data-carlos-table><thead><tr><th scope="col"><span data-table-sort>Date</span></th></tr></thead>
+            <tbody>${rows}</tbody></table>`);
+        await page.addScriptTag({path: path.join(__dirname, '../src/main/webapp/js/carlos-tables.js')});
+        const sort = page.getByRole('button', {name: 'Date', exact: true});
+        await sort.click();
+        assert.deepEqual(await page.locator('tbody td').allTextContents(), expected, `dates keep date order beside ${stray[2]}`);
+        await sort.click();
+        assert.deepEqual(await page.locator('tbody td').allTextContents(), expected.toReversed(), `and in reverse beside ${stray[2]}`);
     }
     assert.deepEqual(errors, []);
     await page.close();
