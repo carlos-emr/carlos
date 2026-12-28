@@ -62,6 +62,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 /**
@@ -70,6 +71,7 @@ import org.springframework.stereotype.Service;
  * new one cannot be read.
  */
 @Service
+@Profile("!cds-export-cli")
 public class InstalledForms implements FormCatalog {
     static final String ROOT_PROPERTY = "carlos.forms.root";
     private static final String DEFAULT_ROOT = "/var/lib/carlos-emr/native-forms";

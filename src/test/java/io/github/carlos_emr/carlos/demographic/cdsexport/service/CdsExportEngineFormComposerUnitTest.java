@@ -204,8 +204,9 @@ class CdsExportEngineFormComposerUnitTest {
     @Test
     void shouldDistinguishAccessDenials_fromDirectoryFailures() {
         when(directory.sources()).thenThrow(new IllegalStateException("offline"), new SecurityException("denied"));
-        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
-        assertThatThrownBy(() -> composer.resolve(legacy())).isInstanceOf(SecurityException.class);
+        var visit = legacy();
+        assertThat(composer.resolve(visit).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        assertThatThrownBy(() -> composer.resolve(visit)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(reports);
     }
 

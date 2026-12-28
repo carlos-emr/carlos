@@ -224,6 +224,7 @@ class CdsExportCliBootstrapMariaDbIntegrationTest {
             assertThat(sql.queryForObject("SELECT DATABASE()", String.class))
                     .isEqualTo("cds_export_test");
             // Compile the approved packages but never install their sources. A missing inventory must be visible.
+            assertThat(context.getBeansOfType(FormCatalog.class)).containsOnlyKeys("formCatalog");
             var catalog = context.getBean(FormCatalog.class);
             assertThat(catalog.generation()).isEqualTo(generation.name());
             assertThat(catalog.active()).containsOnlyKeys("visit-check", "shape-map");

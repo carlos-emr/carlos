@@ -56,6 +56,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -302,7 +303,9 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     CdsExportDemographicProjectionService.class
 })
 public class CdsExportCliSpringConfiguration {
+    /** All foreground consumers must use the catalogue that can only verify the site's existing inventory. */
     @Bean
+    @Primary
     public FormCatalog formCatalog(PackageCompiler compiler, SourceInventory sources,
             @Qualifier("cdsExportProperties") Properties properties) {
         return InstalledForms.readOnly(compiler, sources, properties.getProperty("carlos.forms.root"),

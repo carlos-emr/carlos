@@ -108,8 +108,9 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         var visit = new ReportRevision(27, table, 12, null, null, null);
         assertThatThrownBy(() -> new ReportRevision(27, table, 12, "rourke-2017", "2017", null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CdsExportCapturedTableDto(Set.of("ID"), 1, digest, List.of(), List.of(), visit))
-                .isInstanceOf(IllegalArgumentException.class);
+        var missingPatientColumn = Set.of("ID");
+        assertThatThrownBy(() -> new CdsExportCapturedTableDto(missingPatientColumn, 1, digest, null, null, visit))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
         assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "growth", null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "all", "FORM_RELEASE_MISSING"))
