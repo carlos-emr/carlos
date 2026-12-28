@@ -85,6 +85,9 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     @Mock
     private SystemPreferencesDao mockSystemPreferencesDao;
 
+    @Mock
+    private DemographicMergeResolver merges;
+
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private RxShowAllergy2Action action;
@@ -97,7 +100,6 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(AllergyDao.class, mockAllergyDao);
-        var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(2)).thenReturn(2);
         registerMock(DemographicMergeResolver.class, merges);
         registerMock(DemographicDao.class, mock(DemographicDao.class));
@@ -223,6 +225,33 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     @DisplayName("should keep the failure page when no patient is named")
     void shouldReturnFailure_whenNoPatientNamed() throws Exception {
         assertThat(action.execute()).isEqualTo("failure");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    @DisplayName("should keep the open chart's reaction when linked access is denied or the primary changes")
+    void shouldRetainKnownReaction_whenLinkedReviewFails(boolean denied) throws Exception {
+        if (denied) {
+            when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(List.of("3")));
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy", "r", 3)).thenReturn(false);
+        } else {
+            when(merges.findHead(2)).thenReturn(2, 3);
+        }
+        Allergy known = allergy("PENICILLINS", "3");
+        known.setDemographicNo(2);
+        known.setReaction("Anaphylaxis");
+
+        JsonNode json = check(new Allergy[]{known}, new Allergy[0], List.of(), false, false);
+
+        assertThat(json.path("checkFailed").asBoolean()).isTrue();
+        assertThat(json.path("checkComplete").asBoolean()).isFalse();
+        assertThat(json.path("results")).isEmpty();
+        assertThat(json.path("unchecked")).hasSize(1);
+        JsonNode detail = json.path("unchecked").get(0);
+        assertThat(detail.path("DESCRIPTION").asText()).isEqualTo("PENICILLINS");
+        assertThat(detail.path("reaction").asText()).isEqualTo("Anaphylaxis");
+        assertThat(detail.path("severity").asText()).isEqualTo("Severe");
+        verify(mockAllergyDao, never()).findActiveAllergies(3);
     }
 
     @Test

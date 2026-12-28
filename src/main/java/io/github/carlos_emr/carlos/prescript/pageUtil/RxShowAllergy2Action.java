@@ -258,8 +258,9 @@ public final class RxShowAllergy2Action extends ActionSupport {
                 // Another prescribing tab can replace the shared RxSessionBean. The
                 // request must identify the patient whose page initiated this check.
                 int owner = Integer.parseInt(demographicNo);
-                allergies = CarlosRxAllergyWrite.forReview(loggedInInfo, owner,
-                        RxPatientData.getPatient(loggedInInfo, owner).getActiveAllergies());
+                // Keep the known reactions for the incomplete check if linked-chart review fails.
+                allergies = RxPatientData.getPatient(loggedInInfo, owner).getActiveAllergies();
+                allergies = CarlosRxAllergyWrite.forReview(loggedInInfo, owner, allergies);
                 List<Allergy> missing = new ArrayList<>();
                 Allergy[] matches = new RxDrugData().getAllergyWarnings(request.getParameter("atcCode"), allergies, missing,
                         request.getParameter("din"));
