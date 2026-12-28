@@ -720,7 +720,15 @@ final class NoteRules {
             return false;
         }
         int number = tokens.skip(at + 1, "the");
-        PhraseMatch<Course> length = scan.courses.plainLength(number);
+        SigToken token = tokens.at(number);
+        int ordinal = token.isWord() && token.wholeValue() > 0
+                ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);
+        Integer unitDays = SigVocabulary.DAYS_IN.get(tokens.at(number + 1).word());
+        if (ordinal > 0 && unitDays != null) {
+            return !matchesCourseDays(scan, ExactAmount.of(ordinal).times(unitDays));
+        }
+        int amount = ordinal == 1 ? number + 1 : number;                            // "after the first 3 days"
+        PhraseMatch<Course> length = scan.courses.plainLength(amount);
         if (length != null) {
             return !matchesCourseDays(scan, length.phrase().days());
         }
@@ -728,9 +736,6 @@ final class NoteRules {
             ExactAmount hours = tokens.at(number).value();
             return !matchesCourseDays(scan, hours.dividedBy(ExactAmount.of(ScheduleCodes.HOURS_A_DAY)));
         }
-        SigToken token = tokens.at(number);
-        int ordinal = token.isWord() && token.wholeValue() > 0
-                ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);
         if (tokens.is(number + 1, "dose")) {
             if (tokens.is(number, "a", "next")) {
                 return !matchesDoseCount(scan, 1);
@@ -739,7 +744,7 @@ final class NoteRules {
                 return !matchesDoseCount(scan, ordinal);
             }
         }
-        AmountParser.Range count = scan.amounts.range(ordinal == 1 ? number + 1 : number);
+        AmountParser.Range count = scan.amounts.range(amount);
         return count != null && tokens.is(count.next(), "dose", "doses")
                 && (!count.min().sameValue(count.max()) || count.whole() <= 0 || !matchesDoseCount(scan, count.whole()));
     }

@@ -43,6 +43,9 @@ class SigStopInstructionUnitTest {
     @ValueSource(strings = {
             "Take 1 tab daily x 7 days. Stop after 1 dose",
             "Take 1 tab daily x 7 days. Discontinue after 1 day",
+            "Take 1 tab daily x 4 weeks. Stop after the first week",
+            "Take 1 tab daily x 4 weeks. Stop after the first 7 days",
+            "Take 1 tab daily x 4 weeks. Discontinue after the 7th day",
             "Take 1 tab daily x 7 days. Stop after the first dose",
             "Take 1 tab daily x 7 days (stop after the first dose)",
             "Take 1 tab daily x 7 days (discontinue after 3 days)",
@@ -83,6 +86,44 @@ class SigStopInstructionUnitTest {
         assertThat(answer.saveBlocker()).isEqualTo(SigClarification.TAPER);
     }
 
+    @Test
+    void shouldBlockEyePrescription_whenOrdinalStopContradictsCourse() {
+        ParsedSig answer = SigParser.parse("1 drop OU daily x 4 weeks. Stop after the first week.",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.durationSpecifiedByUser()).isFalse();
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.TAPER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tablet daily x 4 weeks. If symptoms improve, skip weekends.",
+            "Take 1 tablet daily x 4 weeks, if symptoms improve, skip weekends.",
+            "Take 1 tablet daily x 4 weeks. If BP is low, hold on Sundays. Dispense 28 tablets.",
+            "Take 1 tablet daily x 4 weeks. Skip weekends if symptoms improve."
+    })
+    void shouldKeepDailySchedule_whenOnlyTheHoldIsConditional(String directions) {
+        ParsedSig answer = SigParser.parse(directions, TABLET);
+
+        assertThat(answer.suggestedQuantityText()).isEqualTo("28");
+        assertThat(answer.frequencyCode()).isEqualTo("OD");
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tablet daily x 4 weeks. Skip weekends.",
+            "Take 1 tablet daily x 4 weeks. Skip weekends and call if dizzy.",
+            "Take 1 tablet daily x 4 weeks if HR > 60 and BP > 100, hold on weekends."
+    })
+    void shouldExcludeWeekends_whenTheHoldIsUnconditional(String directions) {
+        ParsedSig answer = SigParser.parse(directions, TABLET);
+
+        assertThat(answer.suggestedQuantityText()).isEqualTo("20");
+        assertThat(answer.frequencyCode()).isEqualTo("5 days weekly");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "Take 1 tab BID x 7 days. Stop after 14 doses, 14",
@@ -90,6 +131,9 @@ class SigStopInstructionUnitTest {
             "Take 1 tab daily x 7 days. Stop after the last dose, 7",
             "Take 1 tab daily x 7 doses. Stop after 7 doses, 7",
             "Take 1 tab daily x 7 days. Stop after the seventh dose, 7",
+            "Take 1 tab daily x 7 days. Stop after the seventh day, 7",
+            "Take 1 tab daily x 7 days. Stop after the 1st week, 7",
+            "Take 1 tab daily x 4 weeks. Stop after the first week if dizzy, 28",
             "Take 1 tab daily x 7 days. Stop after 1 week, 7",
             "Take 1 tab BID x 2 days. Stop after 48 hours, 4",
             "Take 1 tab daily x 7 days. Stop after 3 days if dizzy, 7",

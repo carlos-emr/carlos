@@ -178,6 +178,14 @@ final class ChangeRules {
             return others.next();
         }
         PhraseMatch<Schedule> days = scan.hasStarted() && verb ? scan.conditions.skippedDays(i) : null;
+        // "If dizzy, skip weekends" leaves the full course possible. A condition on the preceding
+        // dose ("take 1 tab if BP > 100, skip weekends") does not qualify the hold.
+        if (days != null && scan.tokens.in(i, ConditionParser.HOLD_VERBS)
+                && (scan.isConditional() && (scan.conditions.opensWithCondition(i)
+                        || scan.tokens.is(scan.noteStart() - 1, ","))
+                || scan.tokens.is(days.next(), "if", "when", "unless"))) {
+            return days.next();
+        }
         days = days == null && scan.isScheduled() && verb ? scan.conditions.dayOfWeeklyDrug(i) : days;
         if (days == null || scan.conditions.isDenied(i)) {
             return NOT_MINE;
