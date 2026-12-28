@@ -351,12 +351,14 @@ public class LogAction {
                 getOscarLogDao().persist(oscarLog);
             }
         } catch (Exception e) {
-            logger.error("Error in logger.", e);
-            // Not the entry itself: OscarLog.toString() is reflective and prints data, which carries the
-            // audited note text (e.g. CaseManagementNote.getAuditString()), and demographic_no. Nor its
-            // content or contentId: callers pass free text and patient identifiers in those slots.
-            logger.error("Audit entry not persisted: action={}", LogSafe.sanitize(oscarLog.getAction()));
+            logEntryFailure(oscarLog, e);
         }
+    }
+
+    private static void logEntryFailure(OscarLog entry, Exception failure) {
+        // The entry and database error messages can both carry note text and patient identifiers.
+        logger.error("Audit entry not persisted: action={} {}", entry == null ? null : LogSafe.sanitize(entry.getAction()),
+                LogSafe.exceptionTrace(failure));
     }
 
     /**
@@ -428,17 +430,18 @@ public class LogAction {
             if (joinsWrite) {
                 // The failed insert can mark the caller rollback-only. Retrying in a new transaction
                 // would record clinical changes even when the entire save rolls back.
-                logger.error("Batch audit log persist failed in caller's transaction ({} entries)", oscarLogs.size(), e);
+                logger.error("Batch audit log persist failed in caller's transaction ({} entries) {}",
+                        oscarLogs.size(), LogSafe.exceptionTrace(e));
                 return;
             }
             if (!(e instanceof OscarLogDao.BatchInsertException)) {
                 // A lost commit acknowledgement or an afterCommit failure can leave durable rows.
-                logger.error("Audit batch outcome unknown ({} entries), skipping replay to avoid duplicates",
-                        oscarLogs.size(), e);
+                logger.error("Audit batch outcome unknown ({} entries), skipping replay to avoid duplicates {}",
+                        oscarLogs.size(), LogSafe.exceptionTrace(e));
                 return;
             }
-            logger.error("Batch audit log persist failed ({} entries), falling back to per-row persistence",
-                    oscarLogs.size(), e);
+            logger.error("Batch audit log persist failed ({} entries), falling back to per-row persistence {}",
+                    oscarLogs.size(), LogSafe.exceptionTrace(e));
             for (OscarLog entry : oscarLogs) {
                 addLogSynchronousInNewTransaction(copyAsTransient(entry));
             }
@@ -456,7 +459,8 @@ public class LogAction {
             if (joinsWrite || entries.stream().anyMatch(entry -> entry.getId() != null)) {
                 throw failure;
             }
-            logger.warn("Could not start audit transaction for {} entries, retrying once", entries.size(), failure);
+            logger.warn("Could not start audit transaction for {} entries, retrying once {}",
+                    entries.size(), LogSafe.exceptionTrace(failure));
             insertBatch(dao, entries, readOnly);
         }
     }
@@ -502,9 +506,7 @@ public class LogAction {
         try {
             getOscarLogDao().persistInNewTransaction(oscarLog);
         } catch (Exception e) {
-            logger.error("Error in logger.", e);
-            // Only the action, for the reasons given in addLogSynchronous(OscarLog).
-            logger.error("Audit entry not persisted: action={}", LogSafe.sanitize(oscarLog.getAction()));
+            logEntryFailure(oscarLog, e);
         }
     }
 
