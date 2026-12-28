@@ -162,11 +162,32 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
+    void shouldRejectDocumentType_beforeDispatchingAWellFormedEnvelope() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent("""
+                <!DOCTYPE soap:Envelope>
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
+                </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+        var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
+        var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(),
+                new SoapRequestGuardInInterceptor(), dispatcher);
+        servlet.doPost(request, response);
+        verifyNoInteractions(dispatcher);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsString()).contains(">soap:Client</faultcode>");
+    }
+
+    @Test
     void shouldReplayEveryByteAfterXmlPreflight() throws Exception {
         var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
         request.setContextPath("/carlos");
         request.setServletPath("/ws/LoginService");
         request.setContentType("text/xml");
+        request.addHeader("SOAPAction", "urn:fixture");
         byte[] body = "<request>café</request>".getBytes(StandardCharsets.UTF_8);
         request.setContent(body);
         var beans = new DefaultListableBeanFactory();
@@ -175,6 +196,8 @@ class PublishedSoapWireIntegrationTest {
         var servlet = new SoapServlet(beans, new FixtureTokenValidator(),
                 new SoapRequestGuardInInterceptor(), (replayed, response) -> {
             dispatched.set(true);
+            assertThat(replayed.getHeader("SOAPAction")).isEqualTo("urn:fixture");
+            assertThat(replayed.getHeader("X-Absent")).isNull();
             var input = replayed.getInputStream();
             assertThat(input.isReady()).isTrue();
             assertThat(input.isFinished()).isFalse();
