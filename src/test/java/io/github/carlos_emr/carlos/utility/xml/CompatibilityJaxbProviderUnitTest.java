@@ -140,10 +140,24 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldRejectAndCloseInput_ifTheParserUnexpectedlyReportsADoctype() throws Exception {
+        var xml = org.mockito.Mockito.mock(BoundedXmlInputFactory.ReaderHandle.class);
+        org.mockito.Mockito.when(xml.hasNext()).thenReturn(true);
+        org.mockito.Mockito.when(xml.next()).thenReturn(javax.xml.stream.XMLStreamConstants.DTD);
+        try (var factory = org.mockito.Mockito.mockStatic(BoundedXmlInputFactory.class);
+             var input = InputStream.nullInputStream()) {
+            factory.when(() -> BoundedXmlInputFactory.createReader(input, null, XmlLimits.DEFAULT)).thenReturn(xml);
+            assertThatThrownBy(() -> readList(DRUGS, MediaType.APPLICATION_XML_TYPE, input))
+                    .isInstanceOf(BadRequestException.class);
+            org.mockito.Mockito.verify(xml).close();
+        }
+    }
+
+    @Test
     void shouldRejectNilAndStrayText_whenReadingXmlLists() {
         var items = new GenericType<List<Item>>() { };
         String start = "<items xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>";
-        String valid = start + "<item xsi:nil='false'/> <!--split--> <item xsi:nil='0'/></items>";
+        String valid = start + "<item xsi:nil='false'/><!--split--> <item xsi:nil='0'/></items>";
         assertThat((List<?>) readList(items, MediaType.APPLICATION_XML_TYPE, valid.getBytes(StandardCharsets.UTF_8)))
                 .hasSize(2);
         for (String invalid : List.of("<item xsi:nil='true'/>", "<item/>stray", "<item/><![CDATA[stray]]>")) {
