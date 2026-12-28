@@ -111,11 +111,20 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
          * @return Schedule the schedule, or {@code null} when a dose has none or no single one covers them
          */
         Schedule schedule() {
+            return combinedSchedule(false);
+        }
+
+        /** A morning dose and a bedtime dose are twice daily even when their amounts differ. */
+        Schedule administrationSchedule() {
+            return combinedSchedule(true);
+        }
+
+        private Schedule combinedSchedule(boolean independentOfAmount) {
             Map<Site, Schedule> bySite = new LinkedHashMap<>();
             for (TimedDose dose : doses) {
                 Schedule known = bySite.get(dose.site());
                 Schedule all = known == null || dose.schedule() == null
-                        ? dose.schedule() : together(known, dose.schedule());
+                        ? dose.schedule() : together(known, dose.schedule(), independentOfAmount);
                 if (all == null) {
                     return null;
                 }
@@ -126,10 +135,13 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
                     ? null : all.getFirst();
         }
 
-        private Schedule together(Schedule known, Schedule next) {
+        private Schedule together(Schedule known, Schedule next, boolean independentOfAmount) {
             boolean same = known.code().equals(next.code()) && known.moments().equals(next.moments())
                     && known.weekdays().equals(next.weekdays());
-            return same ? known : hasOneAmount() ? ScheduleCombiner.and(known, next) : null;
+            if (same) {
+                return known;
+            }
+            return independentOfAmount || hasOneAmount() ? ScheduleCombiner.and(known, next) : null;
         }
     }
 

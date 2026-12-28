@@ -212,8 +212,11 @@ final class ScheduleRules {
                 && !scan.has(Site.class)) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);                                 // "1 drop each eve": eye or evening
         }
-        if (schedule != null && isAfterTechnique(scan, i)) {
-            scan.dropJoint();
+        if (schedule != null) {
+            if (isAfterTechnique(scan, i)) {
+                scan.dropJoint();
+            }
+            scan.checkRateRange(i, schedule);
         }
         return scan.dosing(schedule == null ? dosesADay(scan, i) : schedule);
     }

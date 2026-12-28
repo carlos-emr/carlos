@@ -431,6 +431,12 @@ final class ComposerState {
     }
 
     /** Check the final schedule so that "daily on Mondays" is weekly, and NOT DAILY is consistent. */
+    private boolean contradictsWarning(SigReading.Step step) {
+        Schedule combined = step.administrationSchedule();
+        return combined != null ? contradictsWarning(combined)
+                : step.doses().stream().anyMatch(dose -> contradictsWarning(dose.schedule()));
+    }
+
     private boolean contradictsWarning(Schedule schedule) {
         return schedule != null && !schedule.isOnce()
                 && excludedFrequencies.stream().anyMatch(warning -> contradicts(warning, schedule));
@@ -452,8 +458,7 @@ final class ComposerState {
     }
 
     SigReading toReading(List<SigReading.Step> read) {
-        if (!excludedFrequencies.isEmpty() && read.stream().flatMap(each -> each.doses().stream())
-                .anyMatch(dose -> contradictsWarning(dose.schedule()))) {
+        if (!excludedFrequencies.isEmpty() && read.stream().anyMatch(this::contradictsWarning)) {
             doubt(SigDoubt.CONFLICTING_FREQUENCIES);
         }
         return new SigReading(read, method, List.copyOf(routes), onBody, asNeeded,

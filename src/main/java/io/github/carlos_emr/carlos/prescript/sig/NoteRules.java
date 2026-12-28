@@ -428,6 +428,7 @@ final class NoteRules {
             boolean everyDay = rate.days() == 1 && rate.times() == 1
                     && tokens.is(at, "daily", "everyday", "every", "each");
             scan.add(new SigPhrase.ExcludedFrequency(rate.times(), rate.days(), everyDay, rate.moments()));
+            scan.checkRateRange(at, denied);
             scan.openNegatedNote();
             return denied.next();
         }
@@ -446,7 +447,7 @@ final class NoteRules {
         }
         PhraseMatch<Schedule> denied = scan.schedules.schedule(at);
         return denied != null && (denied.phrase().isRate() || denied.phrase().isMoments())
-                && !scan.notes.isMeasured(at) ? denied : null;
+                && !scan.notes.isMeasured(at) && !scan.conditions.isConditionalClause(i) ? denied : null;
     }
 
     /** {@code in pain}, {@code you have pain}, and {@code pain} alone, but not {@code pain persists}. */

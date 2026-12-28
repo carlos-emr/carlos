@@ -54,6 +54,7 @@ final class SigPhraseScan {
     private final SigReaders readers;
     private final PhraseBuffer buffer = new PhraseBuffer();
     private final ScanState state = new ScanState();
+    private boolean rateRange;
 
     final SigTokens tokens;
     final ProductForm product;
@@ -457,6 +458,26 @@ final class SigPhraseScan {
     }
 
     // ---- what a rule does with what it read
+
+    /**
+     * A range is normally counted at its highest use. That loses the other end for comparison
+     * with a prohibition, so ask for clarification when a range and a warning occur together.
+     */
+    void checkRateRange(int from, PhraseMatch<Schedule> match) {
+        if (!match.phrase().isRate()) {
+            return;
+        }
+        for (int at = from; at < match.next(); at++) {
+            if (tokens.is(at, "-", "or", "to", "between")
+                    || tokens.is(at, "/") && tokens.in(at + 1, SigVocabulary.SCHEDULE_CODES)) {
+                rateRange = true;
+                break;
+            }
+        }
+        if (rateRange && has(SigPhrase.ExcludedFrequency.class)) {
+            doubt(SigDoubt.CONFLICTING_FREQUENCIES, from);
+        }
+    }
 
     int dosing(PhraseMatch<? extends SigPhrase> match) {
         return match == null ? NOT_MINE : dosing(match.phrase(), match.next());

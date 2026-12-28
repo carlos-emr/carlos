@@ -13,11 +13,23 @@ At `08544624`, the 8,657 answer-key rows contain **7,844 distinct direction stri
 
 A case-insensitive search of the original answer-key directions found six examples of `NOT DAILY`, all paired with weekly dosing, and zero occurrences of `every other` immediately followed by a weekday name. Test contrasting pairs alongside common examples. A negation that supports a weekly schedule can contradict a daily one. Two different weekdays can have the same frequency.
 
+The following counts use the first TSV column at the same revision, excluding headers. They count rows once per pattern, ignoring case and matching whole words. The patterns overlap.
+
+| Wording or length | Answer key (8,657) | FAERS (27,978) | PxCorpus (1,727) |
+| --- | ---: | ---: | ---: |
+| At least 100 characters | 94 | 7 | 278 |
+| Contains `then` or `puis` | 657 | 129 | 89 |
+| Contains at least two occurrences of `then` or `puis` | 60 | 0 | 13 |
+| Contains `day` or `jour` followed by whitespace and an integer | 91 | 207 | 16 |
+| Contains `loading`, `maintenance` or `taper` | 33 | 130 | 0 |
+
+The longest FAERS text in this sample has 100 characters, compared with 276 in PxCorpus. Use the latter to exercise longer instructions and multiple transitions. A mention of a numbered day can describe a start date, a dose change or a duration. Have a reviewer label that distinction before scoring a parser.
+
 ## Examples at the edge of the recorded data
 
 - A [FAERS direction starting on day 15](../../src/test/resources/prescript/sig/recorded/faers.tsv#L23969) specifies a two-week interval without an endpoint. The start day cannot supply a duration.
 - A [truncated FAERS loading schedule](../../src/test/resources/prescript/sig/recorded/faers.tsv#L24108) changes interval and breaks off at maintenance. A count for the loading phase alone would misrepresent the entire prescription.
-- A [French PxCorpus taper](../../src/test/resources/prescript/sig/recorded/pxcorpus.tsv#L935) moves from alternate mornings to daily dosing and then increases the dose across multiple two-week phases. An eight-week duration alone does not determine the tablet count.
+- A [French PxCorpus dose escalation](../../src/test/resources/prescript/sig/recorded/pxcorpus.tsv#L935) moves from alternate mornings to daily dosing and then increases the dose across multiple two-week phases. An eight-week duration alone does not determine the tablet count.
 
 These examples are useful for designing synthetic pairs. They do not estimate how often a pattern occurs in a clinic.
 
@@ -31,6 +43,6 @@ These examples are useful for designing synthetic pairs. They do not estimate ho
 
 ## Design scope
 
-Preserve the affected dose, polarity, weekday set, recurrence interval and phase before reducing a schedule to a display code. Distinguish an unconditional stop from a conditional hold, monitoring advice and pharmacy instructions. If two plausible readings lead to different totals, withhold the suggestion and identify the disputed words.
+Preserve the affected dose, polarity, weekday set, recurrence interval and phase before reducing a schedule to a display code. Keep both ends of a range until warnings have been checked. Today a range plus a frequency prohibition can require clarification even when the two are consistent. Distinguish an unconditional stop from a conditional hold, monitoring advice and pharmacy instructions. If two plausible readings lead to different totals, withhold the suggestion and identify the disputed words.
 
 Prioritize paired English and French tests for negation, named weekdays and phase boundaries, including mixed-language notes. For a further language, first collect licensed examples and obtain native-speaking clinician or pharmacist review of ambiguous abbreviations, numbers and temporal expressions. Preserve source wording and track synthetic variants separately. Evaluate on withheld wording families, reporting incorrect numeric suggestions, correct suggestions, abstentions and missed save blockers separately by language and clinical risk. Keep individual patient records out of fixtures.
