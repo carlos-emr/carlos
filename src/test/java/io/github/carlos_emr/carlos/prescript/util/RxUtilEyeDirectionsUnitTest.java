@@ -163,6 +163,46 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.eyeDirectionClarification(text, prescription(text, FORM, ""))).isNull();
     }
 
+    @ParameterizedTest(name = "{0} requires {1} drops")
+    @CsvSource(delimiter = '|', value = {
+            "2 drops split between both eyes BID x 7 days then daily x 7 days | 42",
+            "2 drops split between both eyes BID x 7 days then OU daily x 7 days | 42",
+            "1 drop in each eye BID x 7 days then daily x 7 days | 42",
+            "1 drop in right eye and 1 drop in left eye BID x 7 days then daily x 7 days (42 drops total) | 42",
+            "1 drop in right eye and 2 drops in left eye BID x 7 days then daily x 7 days | 63",
+            "2 drops in left eye and 1 drop in right eye BID x 7 days then daily x 7 days | 63",
+            "1 drop OD and 2 drops OS BID x 7 days then daily on Mondays and Wednesdays x 7 days | 48",
+            "1 drop OD and 2 drops OS BID x 7 days then daily x 7 days then every other day x 7 days | 75",
+            "1 drop in right eye and 2 drops in left eye BID x 7 days then daily in right eye x 7 days | 49",
+            "1 drop in right eye and 2 drops in left eye BID x 7 days then left eye daily x 7 days | 56",
+            "1 drop OD and 2 drops OS BID x 7 days then daily in right eye x 7 days then QOD x 7 days | 53",
+            "1 drop OD and 2 drops OS BID x 7 days then 1 drop OU daily x 7 days | 56",
+            "1 drop OD BID x 7 days then 2 drops OS BID x 7 days then daily x 7 days | 56"
+    })
+    void shouldCarryTheFullEyeAllocation_whenOnlyTheFrequencyChanges(String text, String drops) {
+        Prescription card = prescription("", FORM, "");
+        StagedSigCalculator.applyDirectionsEdit(prescription("", FORM, ""), card, text, false);
+        assertThat(card.getDispenseQuantityText()).isEqualTo(drops);
+        assertThat(card.isQuantitySuggested()).isTrue();
+        assertThat(RxUtil.eyeDirectionClarification(text, card)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "1 drop OD BID and 2 drops OS TID x 7 days then daily x 7 days",
+            "1 drop OD QAM and 2 drops OS QHS x 7 days then BID x 7 days",
+            "1 drop OD BID x 7 days and 2 drops OS TID x 14 days then daily x 7 days",
+            "2 drops split between both eyes BID x 7 days then left eye daily x 7 days",
+            "2 drops split between both eyes BID x 7 days then daily in left eye x 7 days",
+            "1 drop OD and 1 drop OS BID x 7 days then daily x 7 days (35 drops total)",
+            "2 drops split between both eyes BID x 7 days then daily x 7 days (56 drops total)"
+    })
+    void shouldRequireClarification_whenTheRepeatedEyeDoseIsUnclearOrTheTotalDiffers(String text) {
+        Prescription rx = parse(text);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.eyeDirectionClarification(text, rx)).isNotBlank();
+    }
+
     @Test
     void shouldNeverEstimateFromTheSavedWeeklyAverage_whenTheStartAffectsTheCount() {
         String directions = "1 drop OU BID on Mondays and Tuesdays for 10 days";

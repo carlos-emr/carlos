@@ -197,11 +197,22 @@ final class ComposerState {
         addDose(dose, Link.NONE);
     }
 
-    void openStepForSite(Link opening, Dose sameDose, Site site) {
-        openStep(opening == Link.NONE ? Link.COMMA : opening);
-        addDose(sameDose, Link.NONE);
-        current.site = site;
+    void openStepForSite(Link opening, Site site) {
+        // A shared amount gives no dose for a single eye after a change of site.
+        if (current.wholeDose && current.site != null && !current.site.isSamePlaces(site)) {
+            doubt(SigDoubt.SITES_DIFFER);
+        }
+        repeatDoseAt(opening, site);
         current.odSite = site.fromOd();
+    }
+
+    private void repeatDoseAt(Link opening, Site site) {
+        StepDraft.TimedDose same = current;
+        openStep(opening == Link.NONE ? Link.COMMA : opening);
+        step.hasSameDose = true;
+        addDose(same.dose, Link.NONE);
+        current.site = site;
+        current.wholeDose = same.wholeDose;
     }
 
     void attachFirstDose(Dose dose) {
@@ -238,12 +249,10 @@ final class ComposerState {
 
     /** {@code 1 tab BID x 7 days then daily}: the next step has the same dose. */
     void repeatDose(Schedule schedule, Link opening) {
-        StepDraft.TimedDose same = current;
         keepScheduleWithoutDose();                                                 // "apply BID x 2 weeks then daily"
-        openStep(opening == Link.NONE ? Link.COMMA : opening);
-        step.hasSameDose = true;
-        addDose(same.dose, Link.NONE);
-        current.site = same.site;
+        // With separate right and left doses, wait for both schedules and any new site before allocating the dose.
+        boolean separate = step.doses.size() > 1 && current.site != null && current.site.isDropOrSpraySite();
+        repeatDoseAt(opening, separate ? null : current.site);
         current.schedule = schedule;
     }
 

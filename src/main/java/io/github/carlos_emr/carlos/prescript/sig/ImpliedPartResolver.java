@@ -197,6 +197,7 @@ final class ImpliedPartResolver {
      * @param excluded List of Site the places that must not be treated
      */
     void resolveSites(List<Site> excluded) {
+        resolveRepeatedSites();
         List<StepDraft.TimedDose> doses = steps.stream().flatMap(step -> step.doses.stream()).toList();
         Site firstNamed = doses.stream().map(dose -> dose.site).filter(Objects::nonNull).findFirst().orElse(null);
         boolean contradicted = excluded.stream().anyMatch(place -> doses.stream()
@@ -217,6 +218,59 @@ final class ImpliedPartResolver {
             }
             named = known;
         }
+    }
+
+    /**
+     * A new frequency applies to both parts of {@code 1 drop right and 2 drops left BID, then daily}.
+     * Wait until each side has its full schedule and restated doses have been removed. Separate
+     * schedules or parallel courses leave it unclear which part is to change.
+     */
+    private void resolveRepeatedSites() {
+        for (int i = 1; i < steps.size(); i++) {
+            StepDraft step = steps.get(i);
+            StepDraft prior = steps.get(i - 1);
+            if (!step.hasSameDose || prior.doses.stream().noneMatch(dose ->
+                    dose.site != null && dose.site.isDropOrSpraySite())) {
+                continue;
+            }
+            StepDraft.TimedDose next = step.onlyDose();
+            if (i > 1 && prior.runsBeside(steps.get(i - 2))) {
+                doubts.accept(SigDoubt.SITES_DIFFER);
+            } else if (prior.doses.size() > 1) {
+                repeatPair(prior, step);
+            } else if (next != null && next.site != null && next.site.equals(prior.onlyDose().site)) {
+                // A side selected from a pair may itself continue at a third frequency.
+                next.dose = prior.onlyDose().dose;
+            }
+        }
+    }
+
+    private void repeatPair(StepDraft prior, StepDraft step) {
+        StepDraft.TimedDose next = step.onlyDose();
+        StepDraft.TimedDose first = prior.doses.getFirst();
+        StepDraft.TimedDose second = prior.doses.getLast();
+        if (next == null || prior.doses.size() != 2 || first.site == null || second.site == null
+                || !first.site.isOtherSideOf(second.site) || first.schedule == null
+                || !first.schedule.equals(second.schedule) || first.dose == null || second.dose == null) {
+            doubts.accept(SigDoubt.SITES_DIFFER);
+            return;
+        }
+        if (first.site.equals(next.site) || second.site.equals(next.site)) {
+            next.dose = first.site.equals(next.site) ? first.dose : second.dose;
+            return;
+        }
+        if (next.site != null && !first.site.and(second.site).isSamePlaces(next.site)) {
+            doubts.accept(SigDoubt.SITES_DIFFER);
+            return;
+        }
+        StepDraft.TimedDose other = new StepDraft.TimedDose();
+        other.dose = first.dose;
+        other.site = first.site;
+        other.schedule = next.schedule;
+        step.doses.addFirst(other);
+        next.dose = second.dose;
+        next.site = second.site;
+        next.link = SigPhrase.Link.AND;
     }
 
     /** The place of a dose that names none: the one its step names, or else the one named last before it. */

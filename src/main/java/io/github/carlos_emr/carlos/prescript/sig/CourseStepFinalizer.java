@@ -62,12 +62,14 @@ final class CourseStepFinalizer {
         }
         state.current().odSite |= stated.fromOd();
         Site known = state.current().site;
-        if (known != null && known.isSamePlaces(stated)) {
-            return;                                                                // "1 drop OU in each eye"
-        }
-        if (isPlaceOfNextStep(known)) {
-            state.openStepForSite(link, state.current().dose, stated);
+        boolean same = known != null && known.isSamePlaces(stated);
+        // After separate doses, "then left eye daily" selects that side even if it was named last.
+        if ((!same || link == Link.THEN && state.step().doses.size() > 1) && isPlaceOfNextStep(known)) {
+            state.openStepForSite(link, stated);
             return;
+        }
+        if (same) {
+            return;                                                                // "1 drop OU in each eye"
         }
         if (link == Link.OR && known != null) {
             state.doubt(SigDoubt.SITES_DIFFER);

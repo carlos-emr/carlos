@@ -161,7 +161,7 @@ final class StepDraft {
     }
 
     /** Whether the doses of both steps are taken on the same days, at other times or in other places. */
-    private boolean runsBeside(StepDraft before) {
+    boolean runsBeside(StepDraft before) {
         return opening != Link.THEN && !doses.isEmpty() && doses.stream()
                 .allMatch(mine -> before.doses.stream().allMatch(other -> mine.isBeside(other, opening == Link.AND)));
     }
