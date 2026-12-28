@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
 
@@ -170,7 +171,7 @@ public final class ReportConnectionGate {
                 if (failure != null) lease.abortSetup();
             }, Thread::startVirtualThread);
             if (lease.cancelledDuringSetup()) throw timeout();
-            lease.physical = initializer.initialize(lease.physical, lease::cancelledDuringSetup);
+            lease.session.set(initializer.initialize(lease.connection(), lease::cancelledDuringSetup));
             if (lease.cancelledDuringSetup()) throw timeout();
         } catch (Throwable failure) {
             lease.failedSetup(failure);
@@ -202,7 +203,9 @@ public final class ReportConnectionGate {
 
     private final class Lease extends ForwardingConnection {
         private final CompletableFuture<Lease> login;
-        private volatile Connection physical;
+        // Cancellation can reach the raw connection while initialization is still blocked.
+        // Publish the guarded handle only after setup succeeds. Abort and close remain serialized.
+        private final AtomicReference<Connection> session;
         private final long deadline;
         private volatile boolean handedOff;
         private boolean retired;
@@ -214,7 +217,7 @@ public final class ReportConnectionGate {
 
         Lease(CompletableFuture<Lease> login, Connection physical, long deadline) {
             this.login = login;
-            this.physical = physical;
+            this.session = new AtomicReference<>(physical);
             this.deadline = deadline;
         }
 
@@ -223,7 +226,7 @@ public final class ReportConnectionGate {
         }
 
         @Override Connection connection() {
-            return physical;
+            return session.get();
         }
 
         private void failedSetup(Throwable failure) {
@@ -251,7 +254,7 @@ public final class ReportConnectionGate {
             aborted.increment();
             if (handedOff && deadline - System.nanoTime() <= 0) timedOut.increment();
             // The deadline already dispatches on a virtual thread. Keep ownership until abort finishes.
-            physical.abort(Runnable::run);
+            connection().abort(Runnable::run);
             abortSucceeded = true;
         }
 
@@ -259,7 +262,7 @@ public final class ReportConnectionGate {
             if (retired) return;
             if (cancelled) markDiscarded();
             try {
-                physical.close();
+                connection().close();
             } catch (SQLException | RuntimeException failure) {
                 markDiscarded();
                 terminateAfterFailedClose(failure);
@@ -276,7 +279,7 @@ public final class ReportConnectionGate {
         private void terminateAfterFailedClose(Exception failure) {
             if (!abortSucceeded) {
                 try {
-                    physical.abort(Runnable::run);
+                    connection().abort(Runnable::run);
                 } catch (SQLException | RuntimeException abortFailure) {
                     if (abortFailure != failure) failure.addSuppressed(abortFailure);
                     scheduleRetry();
