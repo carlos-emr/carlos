@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0a6221873b129f247f3bf016d486f783f590609b",
+  "comparisonSha256": "c1898687a2e8e097c925b2d34e8fbbbf87a60aed7531f2146f601d8574ddc429",
+  "baselineCommit": "406901939ec30681d9a6b94236e608820de1b6c1",
+  "baselineSourceTree": "0a6221873b129f247f3bf016d486f783f590609b",
+  "baselineTestSourceTree": "19a332c163e446b135817ac2cd740eca1d59bbf1",
+  "baselineReportSha256": "6f6a5158d7b8280ba78a163f425e9cf1d5890130a5fcc2899ab698e3b02df9e5",
+  "baselineTestReportsSha256": "f2493a6812bb63dbfc5cfa0c7159e093cf38f1a1f37cc12b17df3b79180376c6",
+  "baselineTestCounts": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7545 focused JDK 25 CustomInterfaceTagUnitTest after release branch comment change with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java": {
+      "executableLines": 4,
+      "lines": 50.0,
+      "instructions": 45.45454545454545,
+      "branches": 100.0,
+      "sourceBlob": "c77d1a6fca92319e34030b0fd60c12a85efbb46c"
+    }
+  }
+}
