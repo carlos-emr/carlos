@@ -11,13 +11,12 @@
 //      and leaves the third drug's position alone;
 //   3. Up on the same drug swaps them back, and the original order holds after a reload.
 // Fixtures: the owned FAKE- patient and three marker-named current custom drugs inserted for it with positions 1, 2
-// and 3. Cleanup removes the patient's drugs and asserts none remain. No clinic-wide state is changed.
+// and 3, and two Other Medications notes. Cleanup verifies that the drugs, notes and issue are removed.
 const h = require('./lib/playwright-harness');
 const { checkTableAssets } = require('./lib/results-table');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { masterRecordLink } = require('./lib/master-record-link');
 
-const q = h.sqlString;
 const isPost = route => response => response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
 /** Waits for the response the predicate names; a timeout says which request never answered. */
 const answered = (page, predicate, what) => page.waitForResponse(predicate, { timeout: 60000 })
@@ -26,42 +25,43 @@ const answered = (page, predicate, what) => page.waitForResponse(predicate, { ti
 async function workflow(s) {
   const { sql, patient, provider, marker } = s;
   s.cleanup(() => {
-    sql.execute(`DELETE FROM drugs WHERE demographic_no=${patient}`);
-    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0', 'Owned drugs remain');
+    sql.execute('DELETE FROM drugs WHERE demographic_no=?', [patient]);
+    h.assert(sql.value('SELECT COUNT(*) FROM drugs WHERE demographic_no=?', [patient]) === '0', 'Owned drugs remain');
   });
   // The other sortable Rx table gets its rows from Other Medications notes.
   s.cleanup(() => {
-    sql.execute(`DELETE FROM casemgmt_issue_notes WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
-      DELETE FROM casemgmt_note WHERE demographic_no=${patient};
-      DELETE FROM casemgmt_issue WHERE demographic_no=${patient}`);
-    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM casemgmt_issue WHERE demographic_no=${patient})
-      + (SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient})`) === '0', 'Owned medication notes remain');
+    sql.transaction([
+      { query: 'DELETE FROM casemgmt_issue_notes WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=?)',
+        parameters: [patient] },
+      { query: 'DELETE FROM casemgmt_note WHERE demographic_no=?', parameters: [patient] },
+      { query: 'DELETE FROM casemgmt_issue WHERE demographic_no=?', parameters: [patient] },
+    ]);
+    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM casemgmt_issue WHERE demographic_no=?)
+      + (SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=?)`, [patient, patient]) === '0', 'Owned medication notes remain');
   });
   const issue = sql.value("SELECT issue_id FROM issue WHERE code='OMeds' LIMIT 1");
   const program = sql.value("SELECT id FROM program WHERE name='OSCAR' ORDER BY id LIMIT 1");
   h.assert(issue && program, 'Missing Other Medications issue or OSCAR program');
   const chartIssue = h.insertId(sql, `INSERT INTO casemgmt_issue (demographic_no,issue_id,program_id,type,update_date)
-    VALUES (${patient},${issue},${program},'doctor',NOW())`, 'Other Medications issue');
+    VALUES (?,?,?,'doctor',NOW())`, 'Other Medications issue', [patient, issue, program]);
   for (const suffix of ['Y', 'X']) {
     const note = h.insertId(sql, `INSERT INTO casemgmt_note
       (update_date,observation_date,demographic_no,provider_no,note,signed,program_no,history,uuid,locked,archived)
-      VALUES (NOW(),NOW(),${patient},${q(provider)},${q(marker + suffix)},1,${program},'',UUID(),0,0)`, 'Other Medications note');
+      VALUES (NOW(),NOW(),?,?,?,1,?,'',UUID(),0,0)`, 'Other Medications note', [patient, provider, marker + suffix, program]);
     sql.execute('INSERT INTO casemgmt_issue_notes (id,note_id) VALUES (?,?)', [chartIssue, note]);
   }
 
   // low, middle, high: positions 1, 2 and 3.
   const [low, middle, high] = ['A', 'B', 'C'].map((suffix, index) => {
     const name = `${marker}-${suffix}`;
-    const id = sql.value(`INSERT INTO drugs(provider_no,demographic_no,rx_date,end_date,written_date,
+    return h.insertId(sql, `INSERT INTO drugs(provider_no,demographic_no,rx_date,end_date,written_date,
       BN,GCN_SEQNO,customName,takemin,takemax,freqcode,duration,durunit,quantity,\`repeat\`,
       special,archived,archived_reason,position,dispenseInternal,create_date,lastUpdateDate,long_term)
-      VALUES(${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),
-      ${q(name)},0,${q(name)},1,1,'OD','30','D','30',0,${q(`${name} one tablet daily`)},0,'',${index + 1},0,NOW(),NOW(),0);
-      SELECT LAST_INSERT_ID()`);
-    h.assert(/^[1-9]\d*$/.test(id), `The ${suffix} fixture drug was not inserted`);
-    return id;
+      VALUES(?,?,CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),
+      ?,0,?,1,1,'OD','30','D','30',0,?,0,'',?,0,NOW(),NOW(),0)`, `drug ${suffix}`,
+      [provider, patient, name, name, `${name} one tablet daily`, index + 1]);
   });
-  const positions = () => JSON.stringify(sql.rows(`SELECT drugid, position FROM drugs WHERE demographic_no=${patient} ORDER BY drugid`));
+  const positions = () => JSON.stringify(sql.rows('SELECT drugid, position FROM drugs WHERE demographic_no=? ORDER BY drugid', [patient]));
   const expected = (lowAt, middleAt, highAt) => JSON.stringify([[low, String(lowAt)], [middle, String(middleAt)], [high, String(highAt)]]);
 
   // The Master Record's Prescriptions link, by the URL it opens (an onclick on older pages, a .patient-nav href since #4468).
@@ -122,7 +122,7 @@ async function workflow(s) {
 
   await s.step('Down on the top drug swaps it with the drug below it and leaves the third alone', async () => {
     await press(down(high), 'Down on the top drug');
-    await expectValue(sql, `SELECT position FROM drugs WHERE drugid=${high}`, '2', 'Down did not move the top drug to position 2');
+    await expectValue(sql, 'SELECT position FROM drugs WHERE drugid=?', '2', 'Down did not move the top drug to position 2', [high]);
     h.assert(positions() === expected(1, 3, 2), `After Down the positions are ${positions()}`);
     await expectOrder([middle, high, low], 'After Down');
     h.assert(await arrows([middle, high, low]) === '01 11 10', `After Down the rows offer the arrows ${await arrows([middle, high, low])}`);
@@ -130,7 +130,7 @@ async function workflow(s) {
 
   await s.step('Up on the same drug swaps them back, and the order holds after a reload', async () => {
     await press(up(high), 'Up on the moved drug');
-    await expectValue(sql, `SELECT position FROM drugs WHERE drugid=${high}`, '3', 'Up did not move the drug back to position 3');
+    await expectValue(sql, 'SELECT position FROM drugs WHERE drugid=?', '3', 'Up did not move the drug back to position 3', [high]);
     h.assert(positions() === expected(1, 2, 3), `After Up the positions are ${positions()}`);
     await expectOrder([high, middle, low], 'After Up');
     await checkRxSorting();
