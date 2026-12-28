@@ -142,7 +142,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 
 #### As needed
 
-“As needed” beside a complete schedule does not change the count. When an as-needed direction writes a daily, weekly, monthly, or course maximum (including a mass or strength cap such as `max 3 g/day` on a single-ingredient tablet), CARLOS converts the cap through the product strength, counts in whole doses up to the tightest written limit, and shows the card notice “At most N (as needed).” (`atMost`).
+“As needed” beside a complete schedule does not change the count on its own. If even one dose would exceed a written limit, the card withholds the suggestion even when the directions include a dispense amount. When an as-needed direction writes a daily, weekly, monthly, or course maximum (including a mass or strength cap such as `max 3 g/day` on a single-ingredient tablet), CARLOS converts the cap through the product strength, counts in whole doses up to the tightest written limit, and shows the card notice “At most N (as needed).” (`atMost`).
 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
@@ -668,7 +668,7 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 | `LENGTH_UNCLEAR` | `LENGTHS_DIFFER`, `LENGTH_OPEN` | Take 1 tab daily x 7 days for 2 weeks | tablet | none |
 | `TOO_SHORT` | `COURSE_TOO_SHORT` | Take 1 tab every 2 weeks x 7 days | tablet | none |
 | `DAYS_OFF` | `DAYS_OFF`, `DAYS_OF_A_PERIOD`, `CALENDAR_UNRESOLVED` | Take 1 tab daily on dialysis days x 4 weeks | tablet | none |
-| `OVER_MAXIMUM` | `OVER_MAXIMUM` | Take 2 tabs QID x 7 days, max 6 tabs daily | tablet | none |
+| `OVER_MAXIMUM` | `OVER_MAXIMUM`, `DOSE_OVER_MAXIMUM` | Take 2 tabs QID x 7 days, max 6 tabs daily | tablet | none |
 | `MAXIMUM_UNCLEAR` | `MAXIMUM_NOT_COMPARABLE` | Take 1 tab BID x 7 days, max 10 mL daily | tablet | none |
 | `SITES_UNCLEAR` | `SITES_DIFFER`, `SITES_UNKNOWN`, `SITE_OF_AN_ORAL_PRODUCT`, `TOTAL_DIFFERS` | Take 1 tab in the left eye BID x 7 days | tablet | none |
 | `STRENGTH` | `STRENGTH_NOT_CONVERTIBLE`, `STRENGTH_CONTRADICTS_COUNT`, `ACTIVITY_MASS_MISMATCH` | Take 2 x 500 mg BID x 7 days | tablet, 250 mg | none |
