@@ -28938,7 +28938,7 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys. Keep saved identity, dates and notes on unmarked exports and avoid false-positive marks."
+      "reason": "Print the guides only from an approved installed package and refuse the PDF by name without one. Hand over the saved identity, dates, notes and raw tick codes unchanged. Reject a wrong edition, patient or visit."
     },
     "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
       "reason": "On the original BC forms a tick that was taken away does not return from the last saved record, neither at a save nor on a print. A tick of another page, or of a page that does not name its shown boxes, stays, and the identity of the record can never be cleared.",

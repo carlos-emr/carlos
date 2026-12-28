@@ -25,6 +25,10 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportSourceCatalogueDao;
@@ -40,6 +44,7 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSu
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
 import io.github.carlos_emr.carlos.demographic.cdsexport.validator.CdsExportXmlValidator;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +59,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -678,14 +684,13 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                     .containsExactlyInAnyOrder(note, "second note");
             var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
             assertThat(groups).hasSize(2);
-            var demographic = Map.of("demographic_no", Integer.toString(patient));
             var saved = groups.stream().filter(group -> "formRourke2017".equals(group.table())).findFirst().orElseThrow();
             var other = groups.stream().filter(group -> "formRourke2020".equals(group.table())).findFirst().orElseThrow();
             assertThat(saved.rows()).extracting(Row::table).containsExactly("formRourke2017", "native_form_note", "native_form_note");
-            assertThat(CdsExportRourkeChartComposer.properties(saved, demographic))
-                    .containsEntry("p3_immunization", note).containsEntry("p4_immunization", "second note");
-            assertThat(CdsExportRourkeChartComposer.properties(other, demographic))
-                    .containsEntry("p3_immunization", "first scalar").containsEntry("p4_immunization", "second scalar");
+            assertThat(saved.rows().stream().skip(1).collect(Collectors.toMap(row -> row.text("note_key"), row -> row.text("note_text"))))
+                    .containsOnly(Map.entry("p3_immunization", note), Map.entry("p4_immunization", "second note"));
+            assertThat(other.rows().getFirst().text("p3_immunization")).isEqualTo("first scalar");
+            assertThat(other.rows().getFirst().text("p4_immunization")).isEqualTo("second scalar");
             assertThat(emit(groups)).isEqualTo(2L);
         } finally {
             sql.update("delete from native_form_ledger where native_table='formRourke2017'"
@@ -795,18 +800,22 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         var letter = letterComposer.print(consultation, plan);
         CdsExportDataSummaryPdfService.requirePdf(letter.pdf());
         assertThat(letter.event().lexical()).isEqualTo("2024-07-08");
-        var chartComposer = new CdsExportRourkeChartComposer(references, org.mockito.Mockito.mock(CdsExportEngineFormComposer.class));
-        assertThat(chartComposer.prints(rourke)).isTrue();
-        var chart = chartComposer.print(rourke, plan);
-        CdsExportDataSummaryPdfService.requirePdf(chart.pdf());
+        // Only an installed package prints the Rourke guides. Without one the visit is refused by name.
+        var unprintable = new CdsExportRourkeChartComposer(references, CdsExportEngineFormComposerUnitTest.engine());
+        assertThat(unprintable.prints(rourke)).isTrue();
+        assertThatThrownBy(() -> unprintable.print(rourke, plan))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
+        var engine = mock(CdsExportEngineFormComposer.class);
+        when(engine.print(any(), eq(revision), any())).thenAnswer(call -> {
+            // A later change to the chart must not replace the identity saved with the visit.
+            CapturedRecord rows = call.getArgument(2);
+            assertThat(rows.record()).containsEntry("c_pName", "SAVED, BABY");
+            return letter.pdf();
+        });
+        var chart = new CdsExportRourkeChartComposer(references, engine).print(rourke, plan);
+        assertThat(chart.pdf()).isEqualTo(letter.pdf());
         assertThat(chart.event().lexical()).isEqualTo("2024-01-01");
         assertThat(chart.subClass()).isEqualTo("Rourke Baby Record 2020");
-        try (var pdf = org.apache.pdfbox.Loader.loadPDF(chart.pdf())) {
-            // A later change to the chart must not replace the identity saved with the visit.
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
-                    .contains("SAVED, BABY")
-                    .doesNotContain("FIXTURE", "SYNTHETIC");
-        }
 
         // The removed-feature record is listed for this chart and never refused; the unlinked one
         // is listed for the whole job.

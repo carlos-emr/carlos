@@ -239,8 +239,11 @@ class CapturedRecordReaderUnitTest {
         visit.children.put(NOTES, List.of(note, note));
         assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
         visit.children.put(NOTES, List.of(note));
-        note.put("demographic_no", "8");
-        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        for (var other : Map.of("demographic_no", "8", "form_id", "43", "form_class", "Rourke2020").entrySet()) {
+            var original = note.put(other.getKey(), other.getValue());
+            assertThatThrownBy(visit::read).as(other.getKey()).isInstanceOf(StorageMismatch.class);
+            note.put(other.getKey(), original);
+        }
         visit.children.put(NOTES, List.of());
         visit.root.remove("c_birthDate");
         assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);

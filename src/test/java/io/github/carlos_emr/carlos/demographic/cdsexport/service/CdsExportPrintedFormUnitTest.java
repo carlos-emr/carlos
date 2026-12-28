@@ -300,7 +300,7 @@ class CdsExportPrintedFormUnitTest {
                     List.of(row(table, 11, "ID", "11", "demographic_no", "27")), 1, 2, null, false);
             var last = new Group(Kind.ENCOUNTER_FORM, table, "12",
                     List.of(row(table, 12, "ID", "12", "demographic_no", "27")), 2, 2, null, false);
-            var visit = new ReportRevision(27, table, 12, null, null, null, ReportRendering.refused("FORM_RELEASE_UNAVAILABLE"));
+            var visit = new ReportRevision(27, table, 12, null, null, null, ReportRendering.refused("FORM_PACKAGE_NOT_INSTALLED"));
             var plan = new CdsExportDataSummaryOccurrenceService.Plan(List.of(first, last),
                     CdsExportDataSummaryHtmlComposer.Patient.of(Map.of()), List.of(), Map.of(), Map.of("demographic_no", "27"),
                     null, Map.of(table, visit));
@@ -308,7 +308,7 @@ class CdsExportPrintedFormUnitTest {
             var refused = summaries.printed(last, plan, 27, control(true, asked));
             assertThat(refused.printed()).isNull();
             assertThat(CdsExportDataSummaryOccurrenceService.notes(last, refused))
-                    .contains("Revision 2 of 2", "(FORM_RELEASE_UNAVAILABLE)");
+                    .contains("Revision 2 of 2", "(FORM_PACKAGE_NOT_INSTALLED)");
             assertThat(summaries.printed(last, plan, 27, control(false, asked)).reason()).isEqualTo("NOT_AUTHORIZED");
             identities.add(CdsExportDataSummaryOccurrenceService.identity(KEY, first));
             identities.add(CdsExportDataSummaryOccurrenceService.identity(KEY, last));

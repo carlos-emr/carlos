@@ -114,7 +114,7 @@ class CdsExportEngineFormComposerUnitTest {
     @Test
     void shouldPrintSavedRecord_withTheReleaseThatWroteIt() throws Exception {
         var visit = capture(saved(plan.manifest()));
-        assertThat(composer.print(() -> reader, visit, rows(visit))).contains(PAPER);
+        assertThat(composer.print(() -> reader, visit, rows(visit))).isEqualTo(PAPER);
         verify(reports).render(reader, plan, new ReportCommand(plan.id(), 27, "12", TABLE, null, null, "print", "all"), rows(visit));
     }
 
@@ -124,7 +124,7 @@ class CdsExportEngineFormComposerUnitTest {
         var visit = capture(saved(MISSING));
         assertThat(visit.digest()).isEqualTo(MISSING);
         assertThat(visit.rendering().digest()).isEqualTo(plan.manifest());
-        assertThat(composer.print(() -> reader, visit, rows(visit))).contains(PAPER);
+        assertThat(composer.print(() -> reader, visit, rows(visit))).isEqualTo(PAPER);
     }
 
     @Test
@@ -150,22 +150,22 @@ class CdsExportEngineFormComposerUnitTest {
     @Test
     void shouldPrintEarlierCarlosAndLegacyVisits_onlyWithTheApprovedReader() throws Exception {
         assertThat(composer.resolve(saved(EARLIER)).refusal()).isEqualTo("FORM_RELEASE_MISSING");
-        assertThat(composer.resolve(legacy())).isNull();
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_PACKAGE_NOT_INSTALLED");
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         for (var visit : List.of(legacy(), saved(EARLIER), new ReportRevision(27, TABLE, 12, "earlier-name", "2017", EARLIER))) {
-            assertThat(composer.print(() -> reader, capture(visit), rows(visit))).contains(PAPER);
+            assertThat(composer.print(() -> reader, capture(visit), rows(visit))).isEqualTo(PAPER);
         }
     }
 
     @Test
-    void shouldNotFallBack_whenThePackageChangedOrTheCaptureHasNoRenderingPin() {
+    void shouldRefuse_whenThePackageChangedOrTheCaptureHasNoRenderingPin() {
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         var visit = capture(legacy());
         assertThatThrownBy(() -> composer.print(() -> reader, legacy(), rows(visit))).isInstanceOf(PrintRefusal.class)
                 .hasMessage("FORM_RELEASE_UNAVAILABLE");
         when(catalog.reader(TABLE)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit))).isInstanceOf(PrintRefusal.class)
-                .hasMessage("FORM_RELEASE_UNAVAILABLE");
+                .hasMessage("FORM_PACKAGE_NOT_INSTALLED");
         verifyNoInteractions(reports);
     }
 
@@ -191,6 +191,47 @@ class CdsExportEngineFormComposerUnitTest {
         when(catalog.reader(TABLE)).thenReturn(Optional.of(unsafe));
         assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_REPORT_REFUSED");
         verifyNoInteractions(reports);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "/reports/print/sheets/1/when | {'item':'p1_birthRemarksr1'}",
+            "/reports/print/selections/all/sheets | ['page2','page1','page3','page4']",
+            "/reports/print/selections/all/sheets | ['page1','page2','page3']"}, quoteCharacter = '"')
+    void shouldRefuseThePackage_unlessItAlwaysPrintsAllFourGuidesInOrder(String pointer, String value, @TempDir Path temp) throws Exception {
+        SampleRourke.of("2017").set("reports", pointer, value).write(temp);
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(SamplePackage.compiler().compile(temp)));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_REPORT_REFUSED");
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldRefuseTheReader_whenItPresentsAnotherEditionOrItsNameIsDisputed(@TempDir Path temp) throws Exception {
+        String other = "formRourke2020";
+        when(directory.sources()).thenReturn(List.of(source(other, TABLE)));
+        when(catalog.reader(other)).thenReturn(Optional.of(SampleRourke.plan(temp, "2020")));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_MAPPING_MISMATCH");
+        when(catalog.nameProblem(TABLE)).thenReturn(Optional.of(HandlerProblem.of(HandlerState.INVALID, plan.id(), TABLE, "FAKE")));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldRefuseEveryVisit_whenOnlyPartOfTheEngineRuns() {
+        for (var partial : List.of(engine(reports, catalog), engine(reports, directory))) {
+            assertThat(partial.resolve(legacy()).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
+            assertThat(partial.resolve(saved(plan.manifest())).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
+        }
+    }
+
+    @Test
+    void shouldPrintTheVisit_whenOnlyAnUnrelatedSourceIsFaulty() throws Exception {
+        when(catalog.problems()).thenReturn(List.of(HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, "formAR", "FAKE"),
+                HandlerProblem.of(HandlerState.INVALID, "another", null, "FAKE")));
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        for (var visit : List.of(legacy(), saved(plan.manifest()))) {
+            assertThat(composer.print(() -> reader, capture(visit), rows(visit))).isEqualTo(PAPER);
+        }
     }
 
     @ParameterizedTest
@@ -232,7 +273,7 @@ class CdsExportEngineFormComposerUnitTest {
     void shouldRefuseMissingHistoryAndUnusableGrants_withoutBlockingOtherForms() {
         var unrelated = new FormCatalog.Installed("another", "1", MISSING, "active", false, Set.of("other"), null);
         when(catalog.installed()).thenReturn(List.of(unrelated));
-        assertThat(composer.resolve(legacy())).isNull();
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_PACKAGE_NOT_INSTALLED");
         var unavailable = HandlerProblem.of(HandlerState.RELEASE_MISSING, plan.id(), null, "FAKE");
         when(catalog.releaseProblem(EARLIER)).thenReturn(Optional.of(unavailable));
         when(catalog.installed()).thenReturn(List.of(new FormCatalog.Installed(plan.id(), "1", EARLIER, "history", false, Set.of(TABLE), unavailable)));
@@ -258,9 +299,21 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
-    void shouldAllowOnlyLegacyFallback_withoutTheEngine() {
+    void shouldRefuseEveryVisit_withoutTheEngine() {
         var commandLine = engine();
-        assertThat(commandLine.resolve(legacy())).isNull();
-        assertThat(commandLine.resolve(saved(plan.manifest())).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
+        for (var visit : List.of(legacy(), saved(plan.manifest()))) {
+            assertThat(commandLine.resolve(visit).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
+            assertThatThrownBy(() -> commandLine.print(() -> reader, visit, rows(visit)))
+                    .isInstanceOf(PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
+        }
+    }
+
+    @Test
+    void shouldKeepTheRefusalOfTheCapture_whenAPackageIsInstalledLater() {
+        var visit = capture(legacy());
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit)))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
+        verifyNoInteractions(reports);
     }
 }

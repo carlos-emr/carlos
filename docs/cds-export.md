@@ -3091,7 +3091,7 @@ stays the lossless accounting. Two printers are registered (web context by compo
   captured table and edition. Capture stores the rendering manifest, source,
   edition, form and selection (or refusal) separately from the visit. Recheck the
   choice before rendering. A stale rendering pin cannot authorize a different
-  package or a switch to Jasper. A fresh attempt recaptures the chart.
+  package. A fresh attempt recaptures the chart.
 - Both web and CLI use `CapturedReportService` and the engine's mapped column
   and child codecs. The report uses the saved name, birth date, FSA, stored
   ticks, 2017 supplemental notes and 2020 note columns from the summary snapshot.
@@ -3099,9 +3099,11 @@ stays the lossless accounting. Two printers are registered (web context by compo
   created. The summary preserves blank, SQL NULL and unknown values. Report
   `print`, selection `all`, must select only `page1` through `page4` in order.
   Long answers may add continuation pages. Growth charts are excluded.
-- Only a legacy visit with no configured reader or a CLI without the engine
-  can use the bundled Jasper guides. Both captured 2017 notes are supported
-  there too. A faulty or ambiguous package refuses the print. See the
+- The guides are licensed work, so an approved installed package is their only
+  source. The export must never read the pages or artwork bundled with the
+  original forms. A legacy visit with no package for its table refuses the print
+  with `FORM_PACKAGE_NOT_INSTALLED`, a process without the engine with
+  `FORM_ENGINE_NOT_RUNNING`. A faulty or ambiguous package refuses it too. See the
   [operator rollout and rollback procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
 
 A printed entry is expected and emitted only when `CdsExportRunControl.recordReadable` answers that
@@ -3118,8 +3120,8 @@ and record id.
 
 A printed form that cannot be made never holds the patient: the record is exported as its data
 summary, whose Notes end with "could not be produced (<category>)". Categories are fixed codes
-(`NOT_AUTHORIZED`, `TEXT_OVERFLOW`, `UNSUPPORTED_CHARACTER`, `FONT_UNAVAILABLE`,
-`FORM_MAPPING_MISMATCH`, `FORM_ENGINE_NOT_RUNNING`, `FORM_RELEASE_MISSING`,
+(`NOT_AUTHORIZED`, `FORM_PACKAGE_NOT_INSTALLED`, `FORM_MAPPING_MISMATCH`,
+`FORM_ENGINE_NOT_RUNNING`, `FORM_RELEASE_MISSING`,
 `FORM_RELEASE_UNAVAILABLE`, `FORM_REPORT_REFUSED`, `CONSULTANT_CONTACT_UNAVAILABLE`, `RENDER_FAILED`), never PHI. The
 inventory (`identities`) prints each eligible record to decide whether its printed entry is
 expected; the emission prints it again. Both printers are functions of the captured record and

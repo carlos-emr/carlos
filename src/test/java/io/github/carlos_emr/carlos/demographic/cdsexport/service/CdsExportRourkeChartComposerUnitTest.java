@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTa
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.time.ZoneOffset;
@@ -66,19 +68,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 /**
- * The current Rourke 2017 or 2020 revision prints through the form's own Jasper pages from the
- * captured revision and checkbox rows, with the saved name, birth date and FSA, in the bundled
- * DejaVu fonts; a value the pages cannot hold refuses the printed chart with its category.
+ * The current Rourke 2017 or 2020 revision prints only through an approved installed package, from
+ * the captured revision, checkbox and note rows. With no package there is no PDF, only a reason.
  */
 @Tag("unit")
 @Tag("cds-export")
@@ -167,18 +167,25 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"true, FORM_RELEASE_MISSING", "false, FORM_ENGINE_NOT_RUNNING"})
-    void shouldRefuseByName_whenNobodyKnowsTheReleaseOfTheVisit(boolean running, String reason) {
-        var group = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
+    @CsvSource({"2017,true,true,FORM_RELEASE_MISSING", "2020,true,true,FORM_RELEASE_MISSING",
+            "2017,true,false,FORM_PACKAGE_NOT_INSTALLED", "2020,true,false,FORM_PACKAGE_NOT_INSTALLED",
+            "2017,false,true,FORM_ENGINE_NOT_RUNNING", "2020,false,true,FORM_ENGINE_NOT_RUNNING",
+            "2017,false,false,FORM_ENGINE_NOT_RUNNING", "2020,false,false,FORM_ENGINE_NOT_RUNNING"})
+    void shouldRefuseByName_whenNoPackageCanPrintTheVisit(String year, boolean running, boolean ledger, String reason) {
+        var group = group("formRourke" + year, 1, 1, Map.of("ID", "12", "demographic_no", "27"));
         var engine = running ? CdsExportEngineFormComposerUnitTest.engine(mock(FormCatalog.class), mock(RecordDirectory.class))
                 : CdsExportEngineFormComposerUnitTest.engine();
         var demographic = demographic("FIXTURE");
-        var revision = new ReportRevision(27, group.table(), 12, "example", "2020", "b".repeat(64));
-        var plan = new CdsExportDataSummaryOccurrenceService.Plan(
-                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
-                demographic, null, Map.of(group.table(), revision));
-        assertThatThrownBy(() -> composer(engine).print(group, plan, LoggedInInfo::new))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage(reason);
+        var visit = ledger ? new ReportRevision(27, group.table(), 12, "example", year, "b".repeat(64))
+                : new ReportRevision(27, group.table(), 12, null, null, null);
+        // The reason is the same from the capture and for a visit that was never resolved.
+        for (var revision : List.of(visit, visit.withRendering(engine.resolve(visit)))) {
+            var plan = new CdsExportDataSummaryOccurrenceService.Plan(
+                    List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                    demographic, null, Map.of(group.table(), revision));
+            assertThatThrownBy(() -> composer(engine).print(group, plan, LoggedInInfo::new))
+                    .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage(reason);
+        }
     }
 
     @Test
@@ -194,7 +201,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseLegacyFallback_whenRevisionIsMissingOrMismatched() {
+    void shouldRefuseTheVisit_whenItsRevisionIsMissingOrMismatched() {
         var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
         var demographic = demographic("FIXTURE");
         for (var pins : List.of(Map.<String, ReportRevision>of(),
@@ -206,6 +213,19 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
                     demographic, null, pins);
             assertThatThrownBy(() -> composer().print(group, plan))
                     .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_MAPPING_MISMATCH");
+        }
+    }
+
+    /** The guides are licensed work. An export may print them only from the installed package. */
+    @Test
+    void shouldNeverReferToTheBundledGuides_inAnyExportSource() throws Exception {
+        try (var sources = Files.walk(Path.of("src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport"))) {
+            var files = sources.filter(path -> path.toString().endsWith(".java")).toList();
+            assertThat(files).isNotEmpty();
+            for (var file : files) {
+                assertThat(Files.readString(file)).as(file.toString())
+                        .doesNotContain("Rourke2017PdfReport", "Rourke2020PdfReport", "PrintJasperPdf", "oscar/form/rourke", "/form/Rourke20");
+            }
         }
     }
 
@@ -288,68 +308,36 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldKeepTheSavedIdentity_evenWhenCurrentDemographicsDiffer(String table) throws Exception {
-        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101",
-                "formCreated", "2024-02-01", "formEdited", "2024-02-01 10:00:00", "c_pName", "OLD, NAME",
-                "c_birthWeight", "3.4", "p1_date1w", "2024-01-22", "c_birthDate", "2024-01-11",
-                "c_fsa", "H0H"));
+    void shouldHandOverTheStoredValuesUnchanged_whenTheCurrentChartDiffers(String table) throws Exception {
+        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27", "c_pName", "OLD, NAME",
+                "c_birthWeight", "3.4", "p1_date1w", "2024-01-22", "c_fsa", "H0H"));
+        var rows = new ArrayList<>(List.of(group.rows().getFirst()));
+        var codes = new LinkedHashMap<String, String>();
+        codes.put("p1_breastFeeding1wOk", null);
+        codes.put("p1_breastFeeding1wNo", "0");
+        codes.put("p1_breastFeeding1wOkConcerns", "1");
+        codes.put("p1_unknown", "2");
+        codes.forEach((field, value) -> rows.add(checkbox(table, field, value)));
 
-        var props = CdsExportRourkeChartComposer.properties(group, demographic("FIXTURE"));
+        var captured = handedOver(group.withRows(rows));
 
-        assertThat(props.getProperty("c_pName")).isEqualTo("OLD, NAME");
-        assertThat(props.getProperty("c_birthDate")).isEqualTo("11/01/2024");
-        assertThat(props.getProperty("c_fsa")).isEqualTo("H0H");
-        assertThat(props.getProperty("c_birthWeight")).isEqualTo("3.4");
-        assertThat(props.getProperty("p1_date1w")).isEqualTo("22/01/2024");
-        assertThat(props.getProperty("p1_breastFeeding1wOk")).isEqualTo("checked='checked'");
+        assertThat(captured.record()).containsEntry("c_pName", "OLD, NAME").containsEntry("c_birthWeight", "3.4")
+                .containsEntry("p1_date1w", "2024-01-22").containsEntry("c_fsa", "H0H");
+        // A blank stays blank and an absent date stays absent. Neither is filled from the present chart.
+        assertThat(captured.record()).containsEntry("c_birthDate", null).containsEntry("c_length", "");
+        var flags = new LinkedHashMap<String, String>();
+        captured.children().get("form_boolean_value").forEach(row -> flags.put(row.get("field_name"), row.get("value")));
+        assertThat(flags).isEqualTo(codes);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldPrintTheCurrentRevision_throughTheFormsJasperPages(String table) throws Exception {
-        var group = group(table, 2, 2, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101",
-                "formCreated", "2024-02-01", "c_birthWeight", "3.4", "c_pName", "STORED, NAME"));
-
-        var printed = composer().print(group, plan(group, "FIXTURE"));
-
-        assertThat(printed.subClass()).startsWith("Rourke Baby Record 20");
-        assertThat(printed.event().lexical()).isEqualTo("2024-02-01");
-        assertThat(printed.author()).isEqualTo("PEDIATRIC, Pat");
-        assertThat(printed.metadata()).containsOnlyKeys("formCreated", "provider_no");
-        try (var pdf = Loader.loadPDF(printed.pdf())) {
-            assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(4);
-            if ("formRourke2017".equals(table)) assertThat(pdf.getNumberOfPages()).isEqualTo(4);
-            String text = new PDFTextStripper().getText(pdf);
-            assertThat(text).contains("STORED, NAME", "3.4").doesNotContain("FIXTURE, BABY");
-            // A value the revision does not hold (here every visit date) prints blank, never the
-            // word "null": the 2017 pages' text fields lacked blankWhenNull (census finding).
-            assertThat(text).doesNotContainPattern("\\bnull\\b");
-        }        // The same revision printed again gives the same bytes once made reproducible.
-        var again = composer().print(group, plan(group, "FIXTURE"));
-        String seed = "c".repeat(64);
-        assertThat(CdsExportPrintedPdf.reproducible(again.pdf(), seed))
-                .isEqualTo(CdsExportPrintedPdf.reproducible(printed.pdf(), seed));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldPrintTheCompleteName_onAnAddedSheet(String table) throws Exception {
-        // Longer than its box in the smallest letters. The export must neither cut it nor leave out the visit.
-        String name = "LONG".repeat(60);
-        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "formCreated", "2024-02-01", "c_pName", name));
-
-        var printed = composer().print(group, plan(group, name));
-
-        try (var pdf = Loader.loadPDF(printed.pdf())) {
-            var text = new PDFTextStripper();
-            text.setEndPage(1);
-            // The box keeps the beginning of the name in letters that can be read, and says where the rest is.
-            assertThat(text.getText(pdf)).contains("LONGLONG", "\u2026 (a)").doesNotContain("LONG".repeat(20));
-            text.setStartPage(pdf.getNumberOfPages());
-            text.setEndPage(pdf.getNumberOfPages());
-            assertThat(text.getText(pdf).replaceAll("\\s", "")).contains("(a)", name);
-        }
+    /** What the engine receives for a visit whose patient now has another name. */
+    private static CapturedRecord handedOver(Group group) throws Exception {
+        var engine = mock(CdsExportEngineFormComposer.class);
+        when(engine.print(any(), any(), any())).thenReturn("%PDF".getBytes(StandardCharsets.US_ASCII));
+        composer(engine).print(group, plan(group, "NEW"));
+        var captured = ArgumentCaptor.forClass(CapturedRecord.class);
+        verify(engine).print(any(), any(), captured.capture());
+        return captured.getValue();
     }
 
     @ParameterizedTest
@@ -361,66 +349,8 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         assertThat(composer().readObject()).isEqualTo("_form");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldRefuseThePrintedChart_whenAStoredColumnIsMissing(String table) {
-        var whole = revision(table, Map.of("ID", "12"));
-        var values = new LinkedHashMap<>(whole.values());
-        values.remove("c_birthWeight");
-        var group = new Group(Kind.ENCOUNTER_FORM, table, "12", List.of(new Row(table, whole.recordKey(), values)),
-                1, 1, null, false);
-
-        assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group, demographic("FIXTURE")))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
-                .hasMessage("FORM_MAPPING_MISMATCH");
-    }
-
     @Test
-    void shouldKeep2020BirthDateAndGestationConsistentForCapturedProperties() throws Exception {
-        var group = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "c_pName", "SAVED, NAME", "c_birthDate", "2024-01-11", "c_fsa", "H0H",
-                "start_of_gestation", "2023-04-10", "p3_immunization", "Third", "p4_immunization", "Fourth"));
-        var chart = demographic("NEW");
-        chart.put("postal", "  A   ");
-        var fixed = CdsExportRourkeChartComposer.properties(group, chart);
-        assertThat(fixed).containsEntry("c_pName", "SAVED, NAME").containsEntry("c_birthDate", "11/01/2024")
-                .containsEntry("c_fsa", "H0H").containsEntry("c_gestationalAge", "39 weeks")
-                .containsEntry("p3_immunization", "Third").containsEntry("p4_immunization", "Fourth");
-    }
-
-    @Test
-    void shouldNeverFillAnImportedBlankFromThePresentChart() throws Exception {
-        var group = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "start_of_gestation", "2023-04-10"));
-        var props = CdsExportRourkeChartComposer.properties(group, demographic("NEW"));
-        assertThat(props.getProperty("c_birthDate", "")).isEmpty();
-        assertThat(props).containsEntry("c_fsa", "").containsEntry("c_pName", "").containsEntry("c_gestationalAge", "");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldSendOnlyPositiveFlagsToJasperAndRetainRawCodesInTheSummary(String table) throws Exception {
-        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27"));
-        var root = group.rows().getFirst();
-        String ok = "p1_breastFeeding1wOk";
-        String concerns = "p1_breastFeeding1wOkConcerns";
-        for (String code : new String[]{null, "0"}) {
-            var rows = List.of(root, checkbox(table, ok, code), checkbox(table, concerns, "1"));
-            var props = CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"));
-            assertThat(props).doesNotContainKey(ok).containsEntry(concerns, "checked='checked'");
-            assertThat(rows.get(1).text("value")).isEqualTo(code);
-        }
-        for (String code : List.of("2", "-1")) {
-            var invalid = group.withRows(List.of(root, checkbox(table, ok, code)));
-            assertThatThrownBy(() -> composer().print(invalid, plan(invalid, "NEW")))
-                    .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
-                    .hasMessage("FORM_MAPPING_MISMATCH");
-            assertThat(invalid.rows().getLast().text("value")).isEqualTo(code);
-        }
-    }
-
-    @Test
-    void shouldJoinOnlyTheMatchingGuideNotesWhenBothEditionsShareTheSameNumericId() throws Exception {
+    void shouldHandOverOnlyTheMatchingNotes_whenBothEditionsShareTheSameNumericId() throws Exception {
         String oldTable = "formRourke2017";
         String table = "formRourke2020";
         var old = revision(oldTable, Map.of("ID", "12", "demographic_no", "27", "c_pName", "OLD, NAME"));
@@ -435,18 +365,17 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         assertThat(groups).hasSize(2);
         var earlier = groups.stream().filter(group -> group.table().equals(oldTable)).findFirst().orElseThrow();
         var current = groups.stream().filter(group -> group.table().equals(table)).findFirst().orElseThrow();
-        assertThat(CdsExportRourkeChartComposer.properties(earlier, demographic("NEW")))
-                .containsEntry("p3_immunization", "Third 2017").doesNotContainKey("p1_breastFeeding1wOk");
-        var props = CdsExportRourkeChartComposer.properties(current, demographic("NEW"));
-        assertThat(props).containsEntry("p1_breastFeeding1wOk", "checked='checked'")
+        var first = handedOver(earlier);
+        assertThat(first.record()).containsEntry("c_pName", "OLD, NAME");
+        assertThat(first.children().get("native_form_note")).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("note_text", "Third 2017").containsEntry("form_id", "12"));
+        assertThat(first.children().get("form_boolean_value")).isEmpty();
+        var second = handedOver(current);
+        assertThat(second.record()).containsEntry("c_pName", "SAVED, NAME")
                 .containsEntry("p3_immunization", "Third 2020").containsEntry("p4_immunization", "Fourth 2020");
-        var printed = composer().print(current, plan(current, "NEW"));
-        try (var pdf = Loader.loadPDF(printed.pdf())) {
-            var text = new PDFTextStripper().getText(pdf);
-            assertThat(text).contains("SAVED, NAME").doesNotContain("NEW, BABY", "OLD, NAME", "Third 2017")
-                    .containsOnlyOnce("Third 2020").containsOnlyOnce("Fourth 2020")
-                    .containsSubsequence("Page III notes", "Third 2020", "Page IV notes", "Fourth 2020");
-        }
+        assertThat(second.children()).containsOnlyKeys("form_boolean_value");
+        assertThat(second.children().get("form_boolean_value")).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("field_name", "p1_breastFeeding1wOk"));
     }
 
     @Test
@@ -485,68 +414,11 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPrintCaptured2017NotesOnceOnTheirOwnJasperGuides() throws Exception {
-        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "c_pName", "STORED, NAME", "formCreated", "2024-02-01"));
-        var rows = new ArrayList<>(group.rows());
-        rows.add(capturedNote("Rourke2017", "27", "12", "p3_immunization", "QA third guide"));
-        rows.add(capturedNote("Rourke2017", "27", "12", "p4_immunization", "QA fourth guide"));
-        var captured = group.withRows(rows);
-        var printed = composer().print(captured, plan(captured, "NEW"));
-        try (var pdf = Loader.loadPDF(printed.pdf())) {
-            assertThat(pdf.getNumberOfPages()).isEqualTo(6);
-            var text = new PDFTextStripper().getText(pdf);
-            assertThat(text).containsOnlyOnce("QA third guide").containsOnlyOnce("QA fourth guide")
-                    .containsSubsequence("Page III notes", "QA third guide", "Page IV notes", "QA fourth guide")
-                    .contains("STORED, NAME").doesNotContain("NEW, BABY");
-        }
-    }
-
-    @Test
-    void shouldRefuseUnrelatedOrAmbiguousFallbackNotes() {
-        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
-        var valid = capturedNote("Rourke2017", "27", "12", "p3_immunization", "Retained");
-        for (var invalid : List.of(
-                capturedNote("Rourke2020", "27", "12", "p4_immunization", "Wrong edition"),
-                capturedNote("Rourke2017", "28", "12", "p4_immunization", "Different chart"),
-                capturedNote("Rourke2017", "27", "13", "p4_immunization", "Different visit"),
-                capturedNote("Rourke2017", "27", "12", "p5_immunization", "Unknown key"),
-                capturedNote("Rourke2017", "27", "12", "p4_immunization", null),
-                capturedNote("Rourke2017", "27", "12", "p3_immunization", "Conflict"))) {
-            var rows = new ArrayList<>(group.rows());
-            rows.add(valid);
-            rows.add(invalid);
-            assertThatThrownBy(() -> composer().print(group.withRows(rows), plan(group, "STORED")))
-                    .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
-                    .hasMessage("FORM_MAPPING_MISMATCH");
-        }
+    void shouldRefuseRowsOfAnUnknownRelation_beforeAskingTheEngine() {
         var current = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
         var rows = new ArrayList<>(current.rows());
-        rows.add(valid);
+        rows.add(capturedNote("Rourke2017", "27", "12", "p3_immunization", "Another edition"));
         assertThatThrownBy(() -> composer().print(current.withRows(rows), plan(current, "STORED")))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
-                .hasMessage("FORM_MAPPING_MISMATCH");
-    }
-
-    @Test
-    void shouldPrintBothCapturedNotesAndStoredDemographics_onlyForTheirOriginalRevision() throws Exception {
-        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "c_pName", "STORED, NAME", "c_birthDate", "2024-01-15", "start_of_gestation", "2023-04-10"));
-        var rows = new ArrayList<>(group.rows());
-        for (String key : List.of("p3_immunization", "p4_immunization")) {
-            rows.add(CdsExportDataSummaryPlannerUnitTest.row("native_form_note", key,
-                    "form_class", "Rourke2017", "demographic_no", "27", "form_id", "12",
-                    "note_key", key, "note_text", "Synthetic " + key));
-        }
-        var props = CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"));
-        assertThat(props.getProperty("c_pName")).isEqualTo("STORED, NAME");
-        assertThat(props.getProperty("c_gestationalAge")).isEqualTo("40 weeks");
-        assertThat(props.getProperty("p3_immunization")).isEqualTo("Synthetic p3_immunization");
-        assertThat(props.getProperty("p4_immunization")).isEqualTo("Synthetic p4_immunization");
-        rows.add(CdsExportDataSummaryPlannerUnitTest.row("native_form_note", "other",
-                "form_class", "Rourke2017", "demographic_no", "28", "form_id", "12",
-                "note_key", "p4_immunization", "note_text", "Other chart"));
-        assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW")))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
                 .hasMessage("FORM_MAPPING_MISMATCH");
     }

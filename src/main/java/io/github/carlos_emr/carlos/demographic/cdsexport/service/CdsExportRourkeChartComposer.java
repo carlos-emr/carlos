@@ -24,49 +24,32 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
-import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
-import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
-import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
-import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.persistence.Column;
-import jakarta.persistence.Transient;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.function.Supplier;
-import net.sf.jasperreports.engine.JRException;
 import org.springframework.stereotype.Service;
 
 /**
  * Prints the current revision of a Rourke Baby Record 2017 or 2020 (the latest saved row of the
- * form for the patient) through the form engine when an approved package reads it ({@link
- * CdsExportEngineFormComposer}), or, for unconfigured legacy records, through the fixed Jasper pages
- * ({@link Rourke2017PdfReport}, {@link Rourke2020PdfReport}: bundled DejaVu fonts only), beside
- * the revision's data summary. Earlier revisions stay data summaries only.
+ * form for the patient) beside the revision's data summary. The guides come only from an approved
+ * installed package, through the form engine ({@link CdsExportEngineFormComposer}). They are licensed
+ * work, so no page or image kept in CARLOS may stand in for the package. Earlier revisions stay data
+ * summaries only.
  *
- * <p>The form's values are the captured revision row and its captured checkbox rows ({@code
- * form_boolean_value}), read into the form's own entity so {@code toProperties()} fills the pages
- * exactly as the clinician's print does. Both editions use the saved name, date of birth,
- * FSA and immunization notes. Nothing is read from the form table again.
- * Text with no stored value prints blank. A value the pages
- * cannot print completely (a character DejaVu lacks, text that would be clipped) refuses the
- * printed chart with its category; the data summary still carries every value exactly.
+ * <p>The engine receives the captured revision row with its captured checkbox and note rows.
+ * Nothing is read from the form table again. A chart that cannot be printed, including one with no
+ * package installed, is refused with its category. The data summary still carries every value exactly.
  *
  * @since 2026-11-13
  */
@@ -78,7 +61,6 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             Map.of(
                     FormRourke2017.FORM_TABLE, "Rourke Baby Record 2017",
                     FormRourke2020.FORM_TABLE, "Rourke Baby Record 2020");
-    static final List<Integer> PAGES = List.of(1, 2, 3, 4);
     static final String MAPPING_MISMATCH = "FORM_MAPPING_MISMATCH";
 
     private final CdsExportPrintedFormReadDao references;
@@ -120,30 +102,14 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         // prints one is never adopted by a resumed export (CdsExportChartInputs).
         CdsExportChartInputs.uncaptured();
         var root = group.rows().getFirst();
-        var output = new ByteArrayOutputStream();
-        try {
-            boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
-            var revision = plan.reportRevisions().get(group.table());
-            String patient = root.text(DEMOGRAPHIC_COLUMN);
-            if (patient == null || !patient.equals(plan.demographic().get(DEMOGRAPHIC_COLUMN))
-                    || !group.id().equals(root.text("ID"))) {
-                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            }
-            requireRevision(group, revision);
-            var paper = engine.print(reader, revision, captured(group, revision));
-            if (paper.isPresent()) {
-                output.writeBytes(paper.get());
-            } else if (edition2017) {
-                Rourke2017PdfReport.write(output, properties(group, plan.demographic()), PAGES);
-            } else {
-                Rourke2020PdfReport.write(output, properties(group, plan.demographic()), PAGES);
-            }
-        } catch (Rourke2020PdfReport.RenderingException refused) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(refused.reason().name());
-        } catch (JRException _) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
-                    CdsExportDataSummaryOccurrenceService.RENDER_FAILED);
+        var revision = plan.reportRevisions().get(group.table());
+        String patient = root.text(DEMOGRAPHIC_COLUMN);
+        if (patient == null || !patient.equals(plan.demographic().get(DEMOGRAPHIC_COLUMN))
+                || !group.id().equals(root.text("ID"))) {
+            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
+        requireRevision(group, revision);
+        byte[] pdf = engine.print(reader, revision, captured(group, revision));
         var metadata = new LinkedHashMap<String, String>();
         CdsExportDateDto event = date(root.text("formCreated"));
         if (event != null) metadata.put("formCreated", "Reports/EventDateTime");
@@ -152,7 +118,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         String author = provider == null ? null : provider.lastName() + ", " + provider.firstName();
         if (author != null) metadata.put("provider_no", "Reports/SourceAuthorPhysician");
         return new CdsExportDataSummaryOccurrenceService.Printed(
-                output.toByteArray(), SUB_CLASSES.get(group.table()), event, author, metadata, List.of());
+                pdf, SUB_CLASSES.get(group.table()), event, author, metadata, List.of());
     }
 
     /** Preserve SQL nulls and blank strings separately. No defaults from today's demographics. */
@@ -182,131 +148,6 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 || !Integer.toString(revision.patient()).equals(root.text(DEMOGRAPHIC_COLUMN))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
-    }
-
-    private static Map<String, FormBooleanValue> capturedFlags(CdsExportDataSummaryPlanner.Group group,
-                                                               CdsExportDataSummaryPlanner.Row root)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        var booleans = new HashMap<String, FormBooleanValue>();
-        for (var row : group.rows()) {
-            if (!"form_boolean_value".equals(row.table())) continue;
-            String key = row.text("field_name");
-            if (key == null) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            // Unknown imported flags remain in the exact data summary. Never turn them into
-            // arbitrary Jasper parameters, especially names that also denote captured scalars.
-            if (root.values().containsKey(key) || "c_startOfGestation".equals(key)) continue;
-            String value = row.text("value");
-            // The fixed templates mark a choice whenever its parameter is non-null, even
-            // for an empty string. Only an explicit, valid positive may supply that parameter.
-            if (value == null || "0".equals(value)) continue;
-            requireCapturedFlag(group, row, value);
-            booleans.put(key, new FormBooleanValue(group.table(), Integer.valueOf(group.id()), key, true));
-        }
-        return booleans;
-    }
-
-    private static void requireCapturedFlag(CdsExportDataSummaryPlanner.Group group,
-                                            CdsExportDataSummaryPlanner.Row row, String value)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        if (!"1".equals(value) || !group.id().equals(row.text("form_id"))
-                || !group.table().equals(row.text("form_name"))) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        }
-    }
-
-    private static void addCapturedNotes(CdsExportDataSummaryPlanner.Group group,
-                                         CdsExportDataSummaryPlanner.Row root, Properties props)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        for (var row : group.rows()) {
-            if (!"native_form_note".equals(row.table())) continue;
-            String key = row.text("note_key");
-            String value = row.text("note_text");
-            if (!"Rourke2017".equals(row.text("form_class")) || !group.id().equals(row.text("form_id"))
-                    || !root.text(DEMOGRAPHIC_COLUMN).equals(row.text(DEMOGRAPHIC_COLUMN))
-                    || !("p3_immunization".equals(key) || "p4_immunization".equals(key))
-                    || value == null || props.putIfAbsent(key, value) != null) {
-                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            }
-        }
-    }
-
-    /** A Jasper export uses the identity recorded on the visit, even for an imported, unpinned form. */
-    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
-        var root = group.rows().getFirst();
-        boolean hasNotes = group.rows().stream().anyMatch(row -> "native_form_note".equals(row.table()));
-        if (hasNotes && (!group.id().equals(root.text("ID")) || demographic.get(DEMOGRAPHIC_COLUMN) == null
-                || !demographic.get(DEMOGRAPHIC_COLUMN).equals(root.text(DEMOGRAPHIC_COLUMN)))) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        }
-        var booleans = capturedFlags(group, root);
-        if (edition2017) {
-            var form = entity(FormRourke2017.class, root);
-            form.setBooleanValueMap(booleans);
-            var props = form.toProperties();
-            addCapturedNotes(group, root, props);
-            setSavedAge(props, form.getStartOfGestation(), form.getC_birthDate());
-            return props;
-        }
-        if (hasNotes) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        var form = entity(FormRourke2020.class, root);
-        form.setBooleanValueMap(booleans);
-        var props = form.toProperties();
-        setSavedAge(props, form.getStartOfGestation(), form.getC_birthDate());
-        return props;
-    }
-
-    private static void setSavedAge(Properties props, Date start, Date birth) {
-        props.setProperty("c_gestationalAge", start == null || birth == null || birth.before(start) ? ""
-                : FrmRourke2017Record.gestationalAgeInWeeks(start, birth) + " weeks");
-    }
-
-    /**
-     * The form entity holding the captured revision: every persistent field takes the stored
-     * value of its column. A column the capture lacks, or a value its field type cannot hold,
-     * refuses the print ({@code FORM_MAPPING_MISMATCH}) rather than printing a guess.
-     */
-    static <T> T entity(Class<T> type, CdsExportDataSummaryPlanner.Row row)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        try {
-            T entity = type.getDeclaredConstructor().newInstance();
-            for (Field field : type.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())
-                        || field.isAnnotationPresent(Transient.class)
-                        || Map.class.isAssignableFrom(field.getType())) continue;
-                var column = field.getAnnotation(Column.class);
-                String name = column != null && !column.name().isEmpty() ? column.name() : field.getName();
-                var value = row.values().get(name);
-                if (value == null) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-                String text = value.storage() == CdsExportDataSummaryPlanner.Storage.TEXT ? value.text() : null;
-                if (value.storage() == CdsExportDataSummaryPlanner.Storage.BINARY)
-                    throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-                field.setAccessible(true);
-                field.set(entity, convert(field.getType(), text));
-            }
-            return entity;
-        } catch (CdsExportDataSummaryOccurrenceService.PrintRefusal refused) {
-            throw refused;
-        } catch (ReflectiveOperationException | RuntimeException failed) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        }
-    }
-
-    private static Object convert(Class<?> type, String text)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        // Text with no stored value prints blank, as an empty one does (the 2017 form's own
-        // properties already treat it so; the 2020 form's would fail on it). The data summary
-        // still says which it was.
-        if (type == String.class) return text == null ? "" : text;
-        if (text == null) return null;
-        if (type == Integer.class) return Integer.valueOf(text);
-        // A zero date is what MariaDB stores for "no date"; the chart reads it as none.
-        if (text.startsWith("0000-00-00")) return null;
-        if (type == Timestamp.class) return text.length() == 10 ? Timestamp.valueOf(text + " 00:00:00") : Timestamp.valueOf(text);
-        if (type == Date.class)
-            return text.length() == 10 ? java.sql.Date.valueOf(text) : Timestamp.valueOf(text);
-        throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
     }
 
     private static CdsExportDateDto date(String value) {

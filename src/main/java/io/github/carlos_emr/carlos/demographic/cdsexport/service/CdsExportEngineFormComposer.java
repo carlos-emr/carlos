@@ -38,16 +38,20 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
-/** Resolve the paper independently of the release that wrote a visit. Never reload the visit to print it. */
+/**
+ * Resolve the paper independently of the release that wrote a visit. Never reload the visit to print it.
+ * The guides are licensed work, so their only source is an approved installed package. Without one there
+ * is no PDF, and the visit's data summary says why.
+ */
 @Service
 public class CdsExportEngineFormComposer {
     static final String ENGINE_NOT_RUNNING = "FORM_ENGINE_NOT_RUNNING";
+    static final String PACKAGE_NOT_INSTALLED = "FORM_PACKAGE_NOT_INSTALLED";
     static final String RELEASE_MISSING = "FORM_RELEASE_MISSING";
     static final String RELEASE_UNAVAILABLE = "FORM_RELEASE_UNAVAILABLE";
     static final String REPORT_REFUSED = "FORM_REPORT_REFUSED";
@@ -58,9 +62,8 @@ public class CdsExportEngineFormComposer {
     private final ObjectProvider<RecordDirectory> directories;
 
     /**
-     * Defers lookup so that an export can start even when the form engine is absent. Resolution
-     * distinguishes a missing engine from a partially configured one. Only the former permits
-     * Jasper for a legacy visit.
+     * Defers lookup so that an export can start even when the form engine is absent. Every visit is
+     * then refused by name and keeps its data summary.
      *
      * @param reports provider of the {@link CapturedReportService} used for an approved rendering
      * @param catalogs provider of the {@link FormCatalog} that resolves releases and source readers
@@ -73,17 +76,16 @@ public class CdsExportEngineFormComposer {
         this.directories = directories;
     }
 
-    /** Null is the rollout fallback, only for a positively identified legacy visit without a configured package. */
+    /** Always one outcome: the approved rendering of the visit, or the reason that it has none. */
     ReportRendering resolve(ReportRevision revision) {
         try {
-            Presenter presenter = presenter(revision);
-            return presenter == null ? null : presenter.rendering();
+            return presenter(revision).rendering();
         } catch (PrintRefusal refusal) {
             return ReportRendering.refused(refusal.reason());
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException failure) {
-            // A catalogue or directory failure must neither prevent the summary nor authorize Jasper.
+            // A catalogue or directory failure must not prevent the summary.
             return ReportRendering.refused(RELEASE_UNAVAILABLE);
         }
     }
@@ -91,18 +93,17 @@ public class CdsExportEngineFormComposer {
     private record Presenter(FormPlan plan, ReportRendering rendering) { }
 
     /** Resolve again on use. A removed or replaced reader must never change the paper chosen at capture. */
-    Optional<byte[]> print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
+    byte[] print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
         ReportRendering pin = revision.rendering();
         if (pin != null && pin.refusal() != null) throw new PrintRefusal(pin.refusal());
         Presenter presenter = presenter(revision);
-        if (presenter == null && pin == null) return Optional.empty();
-        if (presenter == null || !presenter.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        if (!presenter.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
         var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
                 null, null, pin.report(), pin.selection());
         try {
             byte[] pdf = reports.getObject().render(reader.get(), presenter.plan(), command, rows);
             if (pdf == null || pdf.length == 0) throw new PrintRefusal(REPORT_REFUSED);
-            return Optional.of(pdf);
+            return pdf;
         } catch (FormRefusal refused) {
             throw new PrintRefusal(switch (refused.code()) {
                 case UNAVAILABLE -> RELEASE_UNAVAILABLE;
@@ -116,7 +117,6 @@ public class CdsExportEngineFormComposer {
     private Presenter presenter(ReportRevision revision) throws PrintRefusal {
         FormCatalog catalog = catalogs.getIfAvailable();
         RecordDirectory directory = directories.getIfAvailable();
-        if (catalog == null && directory == null && revision.digest() == null) return null;
         if (catalog == null || directory == null) throw new PrintRefusal(ENGINE_NOT_RUNNING);
         String generation = catalog.generation();
         Presenter result = find(catalog, directory, revision);
@@ -173,8 +173,7 @@ public class CdsExportEngineFormComposer {
             if (catalog.sourceProblem(table).isPresent() || catalog.installed().stream().anyMatch(entry -> entry.sources().contains(table)
                     || entry.sources().stream().anyMatch(sources::contains) || entry.formId().equals("rourke-" + edition(table))))
                 throw new PrintRefusal(RELEASE_UNAVAILABLE);
-            if (revision.digest() != null) throw new PrintRefusal(RELEASE_MISSING);
-            return null;
+            throw new PrintRefusal(revision.digest() == null ? PACKAGE_NOT_INSTALLED : RELEASE_MISSING);
         }
         return readers.getFirst();
     }
