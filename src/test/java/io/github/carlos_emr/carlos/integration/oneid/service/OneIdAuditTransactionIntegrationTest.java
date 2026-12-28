@@ -302,9 +302,10 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
                         .build());
         jwt.sign(new RSASSASigner(broker.getPrivate()));
         String notice = jwt.serialize();
+        var latch = new OneIdFederatedDenyLatch();
         OneIdLogoutService logout = new OneIdLogoutService(loader, grantDao, cleanupDao,
                 mock(OneIdTokenCleanupService.class), mock(OneIdAccountLinkService.class), validator,
-                mock(OneIdKeystoreAccess.class), new OneIdFederatedDenyLatch(), auditService, securityDao,
+                mock(OneIdKeystoreAccess.class), latch, auditService, securityDao,
                 mock(SecurityManager.class), null, null, new OneIdRateLimiter(), transactionManager, clock);
 
         assertThat(takenBack(() -> logout.handleBackchannelLogout(notice, "192.0.2.7")).httpStatus()).isEqualTo(200);
@@ -312,12 +313,17 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
                 .isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_PENDING_FACILITY);
         assertThat(auditedEvents()).isEmpty();
         assertThat(logoutReceiptCount()).isZero();
+        assertThat(latch.isGrantHandleDenied(grant.getGrantHandleSha256())).isTrue();
+        assertThat(latch.snapshotPendingGrantReconciliations()).containsExactly(grant.getGrantHandleSha256());
 
         assertThat(logout.handleBackchannelLogout(notice, "192.0.2.7").httpStatus()).isEqualTo(200);
         assertThat(inTransaction(() -> grantDao.find(grant.getId()).getStatus()))
                 .isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
         assertThat(auditedEvents()).containsExactly("ONEID_BACKCHANNEL_LOGOUT SUCCESS");
         assertThat(logoutReceiptCount()).isOne();
+
+        assertThat(latch.isGrantHandleDenied(grant.getGrantHandleSha256())).isTrue();
+        assertThat(latch.snapshotPendingGrantReconciliations()).isEmpty();
 
         // A retry after commit is a duplicate and cannot produce another successful logout.
         assertThat(logout.handleBackchannelLogout(notice, "192.0.2.7").httpStatus()).isEqualTo(400);

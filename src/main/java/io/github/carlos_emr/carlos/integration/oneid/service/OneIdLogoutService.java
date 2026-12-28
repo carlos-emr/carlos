@@ -58,6 +58,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -969,20 +970,34 @@ public class OneIdLogoutService {
     }
 
     private int revokeMatchingGrants(List<OneIdBrowserGrant> grants, Instant now) {
-        int count = 0;
-        for (OneIdBrowserGrant grant : grants) {
-            if (!PrimarySessionCompletionService.GRANT_STATUS_REVOKED.equals(grant.getStatus())) {
-                grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
-                grant.setEncryptedAccessToken(null);
-                grant.setUpdatedAt(now);
-                browserGrantDao.merge(grant);
-                cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
-                revokeSmartByOneIdGrantId(grant.getId(), "ONEID_BACKCHANNEL_LOGOUT");
-                denyLatch.denyGrantHandle(grant.getGrantHandleSha256(), false);
-                count++;
-            }
+        List<OneIdBrowserGrant> active = grants.stream()
+                .filter(grant -> !PrimarySessionCompletionService.GRANT_STATUS_REVOKED.equals(grant.getStatus()))
+                .toList();
+        // The broker has already signed out these grants. Deny them locally even if the
+        // database work fails, and let the existing cleanup worker reconcile a rollback.
+        List<String> handles = active.stream().map(OneIdBrowserGrant::getGrantHandleSha256).toList();
+        handles.forEach(handle -> denyLatch.denyGrantHandle(handle, false));
+        if (!handles.isEmpty() && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        handles.forEach(denyLatch::markGrantReconciled);
+                    } else {
+                        handles.forEach(handle -> denyLatch.denyGrantHandle(handle, true));
+                    }
+                }
+            });
         }
-        return count;
+        for (OneIdBrowserGrant grant : active) {
+            grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            grant.setEncryptedAccessToken(null);
+            grant.setUpdatedAt(now);
+            browserGrantDao.merge(grant);
+            cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+            revokeSmartByOneIdGrantId(grant.getId(), "ONEID_BACKCHANNEL_LOGOUT");
+        }
+        return active.size();
     }
 
     /**
