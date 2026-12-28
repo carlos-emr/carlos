@@ -181,6 +181,18 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseBinaryAnswersBeforeConvertingFieldsToText() {
+        String table = "formRourke2017";
+        var original = revision(table, Map.of("ID", "12", "demographic_no", "27"));
+        var fields = new LinkedHashMap<>(original.values());
+        fields.put("c_pName", new Value(CdsExportDataSummaryPlanner.Storage.BINARY, null, 1, "a".repeat(64), null));
+        var row = new Row(table, original.recordKey(), fields);
+        var group = new Group(Kind.ENCOUNTER_FORM, table, "12", List.of(row), 1, 1, null, false);
+        assertThatThrownBy(() -> composer().print(group, plan(group, "FIXTURE")))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_MAPPING_MISMATCH");
+    }
+
+    @Test
     void shouldNeverTreatAMissingOrMismatchedRevisionAsLegacy() {
         var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
         var demographic = demographic("FIXTURE");
