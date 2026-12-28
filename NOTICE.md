@@ -79,6 +79,10 @@ new licence in December 2026.
 [`outside-authors-2026-12-24.md`](docs/legal/relicensing/outside-authors-2026-12-24.md)
 records what the project owner confirmed about them, and which files were put back.
 
+Another 53 files named the GPL without a version. They now say GPL-3.0-or-later.
+[`versionless-gpl-notices-2026-12-28.md`](docs/legal/relicensing/versionless-gpl-notices-2026-12-28.md)
+lists them and gives the reasons.
+
 ## Prescription Directions
 
 The new prescription parser, prescribing card and tests written by CARLOS
