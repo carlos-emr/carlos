@@ -310,6 +310,34 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReloadDirectLoginVisibility_whenAProfileCommitsDuringTheFirstRead() {
+        var roots = mock(OneIdDeploymentTrustRoots.class);
+        when(roots.getDeploymentId()).thenReturn(DEPLOY_ID);
+        var dao = mock(OneIdProfileConfigDao.class);
+        var ontario = new OneIdFeatureAvailability(() -> "ON");
+        var keyring = OneIdKeyring.generate(1, new java.security.SecureRandom());
+        var previous = activeConfig(false, false, false);
+        when(dao.findByDeploymentId(any())).thenAnswer(call -> {
+            // The administrator enables the button after the query reads the old row.
+            OneIdLoginPageBootstrap.invalidateCache();
+            return Optional.of(previous);
+        }).thenReturn(Optional.of(activeConfig(true, false, false)));
+
+        OneIdLoginPageBootstrap.invalidateCache();
+        try {
+            for (boolean expected : List.of(false, true, true)) {
+                var request = new MockHttpServletRequest("GET", "/carlos/index");
+                var state = OneIdLoginPageBootstrap.prepareWithDependencies(request, ontario, roots, dao, keyring, CLOCK);
+                assertThat(state.directLoginEnabled()).isEqualTo(expected);
+                assertThat(request.getSession(false)).isNull();
+            }
+            verify(dao, org.mockito.Mockito.times(2)).findByDeploymentId(any());
+        } finally {
+            OneIdLoginPageBootstrap.invalidateCache();
+        }
+    }
+
+    @Test
     @DisplayName("should launch PKCE S256 redirect with verified challenge matching decrypted verifier and excluding offline_access")
     void shouldLaunchPkceS256_excludingOfflineAccessAndGatingGatewayScopes() {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);

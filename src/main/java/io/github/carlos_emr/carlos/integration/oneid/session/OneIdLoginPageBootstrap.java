@@ -41,6 +41,7 @@ import org.apache.logging.log4j.Logger;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Pre-flush login-page bootstrap for Direct ONE ID Login on {@code /WEB-INF/jsp/login/index.jsp}.
@@ -70,7 +71,10 @@ public final class OneIdLoginPageBootstrap {
     private static final Duration DIRECT_LOGIN_CACHE_TTL = Duration.ofSeconds(20);
     private static final Logger LOGGER = MiscUtils.getLogger();
 
-    private static final Cache<String, Boolean> DIRECT_LOGIN_ENABLED_CACHE = Caffeine.newBuilder()
+    private record LoginCacheKey(String deploymentId, long generation) {}
+
+    private static final AtomicLong DIRECT_LOGIN_GENERATION = new AtomicLong();
+    private static final Cache<LoginCacheKey, Boolean> DIRECT_LOGIN_ENABLED_CACHE = Caffeine.newBuilder()
             .expireAfterWrite(DIRECT_LOGIN_CACHE_TTL)
             .maximumSize(16)
             .build();
@@ -95,7 +99,8 @@ public final class OneIdLoginPageBootstrap {
      * updates and unit test setup).
      */
     public static void invalidateCache() {
-        DIRECT_LOGIN_ENABLED_CACHE.invalidateAll();
+        // A database read already in progress can only populate its old generation.
+        DIRECT_LOGIN_GENERATION.incrementAndGet();
     }
 
     /**
@@ -183,9 +188,10 @@ public final class OneIdLoginPageBootstrap {
             return State.DISABLED;
         }
         String deploymentId = trustRoots.getDeploymentId();
-        boolean enabled = Boolean.TRUE.equals(DIRECT_LOGIN_ENABLED_CACHE.get(deploymentId, id -> {
+        var cacheKey = new LoginCacheKey(deploymentId, DIRECT_LOGIN_GENERATION.get());
+        boolean enabled = Boolean.TRUE.equals(DIRECT_LOGIN_ENABLED_CACHE.get(cacheKey, key -> {
             Optional<OneIdProfileConfig> configOpt =
-                    profileConfigDao.findByDeploymentId(OneIdExactBytes.toUtf8Bytes(id));
+                    profileConfigDao.findByDeploymentId(OneIdExactBytes.toUtf8Bytes(key.deploymentId()));
             return configOpt.isPresent() && availability.isDirectLoginAvailable(configOpt.get());
         }));
         if (!enabled) {
