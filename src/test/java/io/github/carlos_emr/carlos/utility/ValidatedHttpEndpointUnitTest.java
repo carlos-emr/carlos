@@ -154,4 +154,51 @@ class ValidatedHttpEndpointUnitTest {
         assertThat(endpoint.isHttps()).isFalse();
         assertThat(endpoint.pinnedDnsResolver().resolve("LoCaLhOsT")).isNotEmpty();
     }
+
+    @Test
+    @DisplayName("should evaluate all special-use IPv6 non-global masks and null or blank allowlist properties")
+    void shouldEvaluateSpecialUseIpv6MasksAndBlankAllowlist_onResolve() throws Exception {
+        // Null and blank allowlistProperty must never NPE and allow public numeric hosts.
+        assertThat(ValidatedHttpEndpoint.resolve("https://93.184.216.34/jwks", null).isHttps()).isTrue();
+        assertThat(ValidatedHttpEndpoint.resolve("https://93.184.216.34/jwks", "   ").isHttps()).isTrue();
+
+        // Reject every special-use IPv6 transition, NAT64, documentation, and discard range.
+        for (String blocked : java.util.List.of(
+                "https://[::127.0.0.1]/jwks",
+                "https://[::ffff:0:127.0.0.1]/jwks",
+                "https://[64:ff9b::1]/jwks",
+                "https://[64:ff9b:1::1]/jwks",
+                "https://[2002:7f00:1::1]/jwks",
+                "https://[2001:0::1]/jwks",
+                "https://[2001:db8::1]/jwks",
+                "https://[100::1]/jwks")) {
+            assertThatThrownBy(() -> ValidatedHttpEndpoint.resolve(blocked, null))
+                    .as("must block %s", blocked)
+                    .isInstanceOf(ValidatedHttpEndpoint.ValidationException.class);
+        }
+
+        // Public IPv6 addresses adjacent to each masked prefix must remain allowed (covers every mask false-branch).
+        for (String allowed : java.util.List.of(
+                "https://[2606:2800:220:1:248:1893:25c8:1946]/jwks",
+                "https://[0:0:0:0:fffe:0:7f00:1]/jwks",
+                "https://[0:0:0:0:ff:0:7f00:1]/jwks",
+                "https://[0:0:0:0:ff00:0:7f00:1]/jwks",
+                "https://[0:0:0:0:ffff:100:7f00:1]/jwks",
+                "https://[0:0:0:0:ffff:1:7f00:1]/jwks",
+                "https://[65:ff9b::1]/jwks",
+                "https://[64:fe9b::1]/jwks",
+                "https://[64:ff9a::1]/jwks",
+                "https://[64:ff9b:100::1]/jwks",
+                "https://[64:ff9b:2::1]/jwks",
+                "https://[2000::1]/jwks",
+                "https://[2001:1::1]/jwks",
+                "https://[2001:d00::1]/jwks",
+                "https://[2001:100::1]/jwks",
+                "https://[101::1]/jwks",
+                "https://[100:0:0:1::1]/jwks")) {
+            assertThat(ValidatedHttpEndpoint.resolve(allowed, null).isHttps())
+                    .as("must allow %s", allowed)
+                    .isTrue();
+        }
+    }
 }

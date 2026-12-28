@@ -57,6 +57,15 @@ for (const stage of ['request', 'json']) {
   });
 }
 
+test('a heartbeat that fails for a while leaves the page open', async () => {
+  const p = page();
+  for (const answer of [{status: 503, ok: false}, {status: 200, ok: true, json: async () => ({valid: true})}]) {
+    p.context.fetch = async () => answer;
+    await p.heartbeat();
+  }
+  assert.deepEqual(p.calls, []);
+});
+
 test('a storage logout is handled once without rebroadcasting', () => {
   const p = page();
   p.listeners.storage({key: 'other'});
@@ -173,7 +182,64 @@ test('leader polls once and followers skip network fetches while peer heartbeat_
 
   browser.advance(10000);
   await follower.heartbeat();
-  assert.equal(follower.fetches.length, 0, 'follower should skip fetch when genuine heartbeat_ok is < 55s old');
+  assert.equal(follower.fetches.length, 0, 'follower should skip fetch after a recent heartbeat_ok');
+});
+
+for (const useLocks of [true, false]) {
+  const mode = useLocks ? 'Web Locks' : 'storage lease';
+
+  test(mode + ' tabs share one poll when three timers fire together, including at startup', async () => {
+    const browser = createSharedBrowserEnv();
+    const tabs = Array.from({length: 3}, () => browser.openTab({useLocks}));
+    await Promise.resolve(); // Let the first Web Lock be granted.
+    for (let tick = 1; tick <= 3; tick++) {
+      browser.advance(60000);
+      // Dispatch every timer before the leader can finish its fetch and announce success.
+      await Promise.all(tabs.map(tab => tab.heartbeat()));
+      assert.equal(tabs.reduce((sum, tab) => sum + tab.fetches.length, 0), tick);
+    }
+  });
+
+  test(mode + ' followers check the server before timing out when the leader stalls', async () => {
+    const browser = createSharedBrowserEnv();
+    const leader = browser.openTab({useLocks, inactivityMinutes: '1'});
+    const follower = browser.openTab({useLocks, inactivityMinutes: '1'});
+    await Promise.resolve();
+    browser.advance(60000);
+    await leader.heartbeat();
+    browser.advance(61000); // A fresh lease can outlast a short client timeout.
+    await follower.heartbeat();
+    assert.equal(follower.fetches.length, 1);
+    assert.deepEqual(follower.calls, []);
+  });
+}
+
+test('an expired storage lease allows the new leader to confirm the session before logout', async () => {
+  const browser = createSharedBrowserEnv();
+  const leader = browser.openTab({useLocks: false, inactivityMinutes: '2'});
+  const follower = browser.openTab({useLocks: false, inactivityMinutes: '2'});
+  browser.advance(60000);
+  await leader.heartbeat();
+  browser.advance(130000);
+  await follower.heartbeat();
+  assert.equal(follower.fetches.length, 1);
+  assert.deepEqual(follower.calls, []);
+});
+
+test('a stalled request times out without overlapping polls or publishing a late success', async () => {
+  const browser = createSharedBrowserEnv();
+  let complete;
+  const delayed = new Promise(resolve => { complete = resolve; });
+  const tab = browser.openTab({useLocks: false, inactivityMinutes: '2', fetchImpl: () => delayed});
+  browser.advance(60000);
+  const pending = tab.heartbeat();
+  browser.advance(61000);
+  await tab.heartbeat();
+  assert.equal(tab.fetches.length, 1);
+  assert.deepEqual(tab.calls, ['Signed out', 'close']);
+  complete({status: 200, ok: true, json: async () => ({valid: true})});
+  await pending;
+  assert.ok(!browser.storage.has('carlos_hb_ok:/carlos'));
 });
 
 test('followers never extend session on a leader lease tick alone and fail over before timeout when leader freezes', async () => {
@@ -242,4 +308,36 @@ test('sandboxed SecurityError on BroadcastChannel, navigator.locks, and localSto
   assert.equal(timers.length, 1);
   await timers[0]();
   assert.deepEqual(fetches, ['/carlos/status/SessionHeartbeat?autoRefresh=true']);
+});
+
+/** What fetch gives once it has followed a redirect: the page it ended on, and no JSON. */
+const redirectedTo = (address) => async () => ({ok: true, status: 200, redirected: true, url: 'https://clinic.invalid' + address,
+  json: async () => { throw new SyntaxError('Unexpected token <'); }});
+
+for (const [what, answer] of [
+  ['answered as idle', async () => ({ok: true, status: 200, json: async () => ({valid: false, idle: true})})],
+  ['sent on to the sign-out page', redirectedTo('/clinic/logoutPage')],
+  ['sent on to it with a message', redirectedTo('/clinic/logoutPage?autoLogout=true&errorMessage=logged%20out')]]) {
+  test('a heartbeat ' + what + ' covers the page and ends the session there', async () => {
+    const p = page();
+    p.context.fetch = answer;
+    await p.heartbeat();
+    assert.deepEqual(p.calls, ['Signed out'], 'nothing is readable any more, and the window stays to end the session');
+    assert.equal(p.context.window.location.href, '/clinic/logoutPage');
+    assert.deepEqual(p.signals, [], 'that page tells the other windows, once it can end the session they would sign in over');
+
+    p.listeners.storage({key: 'carlos_logout_signal'});
+    p.context.window.location.href = 'kept';
+    await p.heartbeat();
+    assert.deepEqual([p.calls, p.context.window.location.href], [['Signed out'], 'kept'], 'it is left once');
+  });
+}
+
+test('a heartbeat sent on to another page says nothing about the session', async () => {
+  const p = page();
+  const warnings = [];
+  p.context.console = {warn: (...said) => warnings.push(said)};
+  p.context.fetch = redirectedTo('/clinic/maintenance');
+  await p.heartbeat();
+  assert.deepEqual([p.calls, p.context.window.location.href, warnings.length], [[], undefined, 1]);
 });

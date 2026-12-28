@@ -2,6 +2,7 @@
 # Paths relicense_gpl3_headers.py never rewrites. fnmatch globs against the repository path
 # ("*" also crosses "/"); "name:" globs match the file name only. Text after "#" is the reason.
 database/*                         # write-protected (.claude/settings.json); Flyway checksums cover migration comments
+src/main/java/db/migration/common/V1_0_59_72__Convert_phone_numbers.java  # beta11 pins this migration in scripts/flyway-released-migrations.txt. See src/REUSE.toml.
 .github/*                          # write-protected; the owner applies workflow changes
 .git/*                             # git metadata
 src/main/webapp/library/*          # vendored third-party libraries keep their upstream notices

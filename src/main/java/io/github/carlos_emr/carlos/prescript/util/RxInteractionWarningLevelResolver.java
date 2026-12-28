@@ -89,6 +89,23 @@ public class RxInteractionWarningLevelResolver {
      * @return one of {@link #NOT_SPECIFIED}, {@link #LOW}, {@link #MEDIUM}, {@link #HIGH}, {@link #NONE}
      */
     public int resolve(LoggedInInfo loggedInInfo, int demographicNo) {
+        return resolveWithSource(loggedInInfo, demographicNo).level();
+    }
+
+    /** The effective level and the setting that selected it, read together for the Rx page. */
+    public record Setting(int level, String source) {
+    }
+
+    /**
+     * Resolves the patient override first, then the prescriber preference, then the clinic default.
+     * {@link #NOT_SPECIFIED} falls through to the next scope. The source is {@code patient},
+     * {@code prescriber} or {@code clinic}, including clinic when no level is configured.
+     *
+     * @param loggedInInfo the prescribing user's session
+     * @param demographicNo the patient whose override to read
+     * @return the effective level and its source, or clinic with {@link #NOT_SPECIFIED} if none is set
+     */
+    public Setting resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
         int level = NOT_SPECIFIED;
         SystemPreferencesDao prefs = this.systemPreferencesDao;
         if (prefs == null) {
@@ -109,16 +126,15 @@ public class RxInteractionWarningLevelResolver {
 
         UserProperty providerSetting = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), PROPERTY_NAME);
         int providerLevel = parse(providerSetting == null ? null : providerSetting.getValue());
-        if (providerLevel > NOT_SPECIFIED) {
-            level = providerLevel;
-        }
-
         DemographicExt patientSetting = demographicExtDao.getLatestDemographicExt(demographicNo, PROPERTY_NAME);
         int patientLevel = parse(patientSetting == null ? null : patientSetting.getValue());
         if (patientLevel > NOT_SPECIFIED) {
-            level = patientLevel;
+            return new Setting(patientLevel, "patient");
         }
-        return level;
+        if (providerLevel > NOT_SPECIFIED) {
+            return new Setting(providerLevel, "prescriber");
+        }
+        return new Setting(level, "clinic");
     }
 
     /**

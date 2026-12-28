@@ -1,5 +1,11 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <!-- This notice covers the build file. The licenses element describes the project.
+         SPDX-FileCopyrightText: Department of Family Medicine, McMaster University
+         SPDX-FileCopyrightText: OpenO EMR Contributors
+         SPDX-FileCopyrightText: 2026 CARLOS Contributors
+         SPDX-License-Identifier: GPL-3.0-or-later
+    -->
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.carlos_emr</groupId>
     <artifactId>carlos</artifactId>
@@ -82,7 +88,7 @@
             justification comment. The procedure for adding or dropping an entry is in
             docs/static-analysis-workflows.md ("SonarCloud path-traversal exclusions").
         -->
-        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsMSPDocumentTeleplanReportUploadServlet,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Download2Action,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsMSPDocumentTeleplanReportUploadServlet,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
         <!-- PathValidationUtils itself: it IS the sanitizer, so its own file operations take the unvalidated input by design -->
         <sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>**/io/github/carlos_emr/carlos/utility/PathValidationUtils.java</sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>
@@ -209,9 +215,6 @@
         <!-- MCEDT response file names -> validateGeneratedChildPath -> move / copy -->
         <sonar.issue.ignore.multicriteria.s2083ActionUtils.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083ActionUtils.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083ActionUtils.resourceKey>**/io/github/carlos_emr/carlos/integration/mcedt/mailbox/ActionUtils.java</sonar.issue.ignore.multicriteria.s2083ActionUtils.resourceKey>
-        <!-- MCEDT response descriptions -> validatePath(inbox) -> writeByteArrayToFile -->
-        <sonar.issue.ignore.multicriteria.s2083Download2Action.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083Download2Action.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083Download2Action.resourceKey>**/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java</sonar.issue.ignore.multicriteria.s2083Download2Action.resourceKey>
         <!-- fileName parameter and upload -> validateStrictFileName + validatePath(outbox) / validateUploadContent -->
         <sonar.issue.ignore.multicriteria.s2083Upload2Action.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083Upload2Action.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083Upload2Action.resourceKey>**/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java</sonar.issue.ignore.multicriteria.s2083Upload2Action.resourceKey>
@@ -317,8 +320,8 @@
              Direct application API dependencies need these managed versions too. -->
         <hapifhir.version>8.12.1</hapifhir.version>
         <fhir-core.version>6.9.12</fhir-core.version>
-        <!-- Apache CXF Version -->
-        <cxf.version>4.1.9</cxf.version>
+        <metro.version>4.0.5</metro.version>
+        <jersey.version>3.1.12</jersey.version>
         <!-- Drools 10.x KIE API (upgraded from 7.74.1.Final for Jakarta EE compatibility) -->
         <drools.version>10.2.0</drools.version>
         <!-- Spring -->
@@ -566,6 +569,13 @@
                 <groupId>ca.uhn.hapi.fhir</groupId>
                 <artifactId>org.hl7.fhir.utilities</artifactId>
                 <version>${fhir-core.version}</version>
+                <!-- Exclude on indirect paths too. Maven reads their POMs before mediation. -->
+                <exclusions>
+                    <exclusion>
+                        <groupId>net.sf.saxon</groupId>
+                        <artifactId>Saxon-HE</artifactId>
+                    </exclusion>
+                </exclusions>
             </dependency>
             <dependency>
                 <groupId>ca.uhn.hapi.fhir</groupId>
@@ -601,15 +611,6 @@
                 <groupId>ca.uhn.hapi.fhir</groupId>
                 <artifactId>org.hl7.fhir.validation</artifactId>
                 <version>${fhir-core.version}</version>
-            </dependency>
-            <!-- Saxon is the JAXP TransformerFactory used throughout CARLOS. FHIR core
-                 6.9.12 inherits Saxon 13.0; retain 11.6 so this HAPI update cannot change
-                 XML serialization. XmlUtilsUnitTest checks the provider, version and exact
-                 output. Upgrade deliberately with those compatibility checks, never by inheritance. -->
-            <dependency>
-                <groupId>net.sf.saxon</groupId>
-                <artifactId>Saxon-HE</artifactId>
-                <version>11.6</version>
             </dependency>
             <!-- Override Apache Neethi 3.2.1 from CXF WSN policy dependencies.
                  Fixes GHSA-reported denial-of-service issues in policy normalization:
@@ -653,7 +654,7 @@
                 <artifactId>httpcore5-h2</artifactId>
                 <version>${httpcore5.version}</version>
             </dependency>
-            <!-- shib-networking (cxf-rt-ws-security -> wss4j -> OpenSAML) is the only library
+            <!-- shib-networking (wss4j -> OpenSAML) is the only library
                  that asks for httpclient5-cache, at 5.3.1, so nearest-wins kept that version
                  beside the declared httpclient5 (#5711). Its caching client builders
                  link against the 5.6 cache API unchanged (every method and field they reference
@@ -664,12 +665,6 @@
                 <version>${httpclient5.version}</version>
             </dependency>
             <!-- Maintenance pins for selected transitive libraries. -->
-            <!-- DBCP connection pooling. -->
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-pool2</artifactId>
-                <version>2.13.1</version>
-            </dependency>
             <!-- StAX helpers used by Jackson XML and Woodstox. -->
             <dependency>
                 <groupId>org.codehaus.woodstox</groupId>
@@ -1008,13 +1003,6 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-web</artifactId>
         </dependency>
-        <!-- Spring's aspectj-autoproxy and WebServiceLoggingAdvice need the
-             AspectJ runtime/weaver, not Spring's compile-time weaving aspects. -->
-        <dependency>
-            <groupId>org.aspectj</groupId>
-            <artifactId>aspectjweaver</artifactId>
-            <version>1.9.25.1</version>
-        </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-test</artifactId>
@@ -1059,9 +1047,9 @@
 
         <!-- ==================== Hibernate / Database ==================== -->
         <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-dbcp2</artifactId>
-            <version>2.14.0</version>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>7.0.2</version>
         </dependency>
         <!-- MariaDB Connector/J supports MariaDB and MySQL; legacy configuration is adapted at the boundary. -->
         <dependency>
@@ -1270,17 +1258,10 @@
             </exclusions>
         </dependency>
 
-        <!-- JasperReports JDT compiler (required for runtime .jrxml compilation) -->
         <!-- Embedded Unicode fonts for patient-label PDF output. -->
         <dependency>
             <groupId>net.sf.jasperreports</groupId>
             <artifactId>jasperreports-fonts</artifactId>
-            <version>${jasperreports.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>net.sf.jasperreports</groupId>
-            <artifactId>jasperreports-jdt</artifactId>
             <version>${jasperreports.version}</version>
         </dependency>
 
@@ -1405,66 +1386,45 @@
             <version>3.0.6</version>
         </dependency>
 
-        <!-- ==================== Web Services (CXF) ==================== -->
-
-        <!-- Keep the servlet-hosted SOAP/REST stack explicit (#3445).
-             JAX-WS includes CXF core, SOAP bindings, JAXB and WS-Policy;
-             JAX-RS uses CARLOS's Jackson providers and OAuth 1.0a implementation. -->
+        <!-- Servlet-hosted SOAP and REST. Use the shared GlassFish JAXB runtime. -->
         <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-frontend-jaxws</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-frontend-jaxrs</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <!-- Tomcat supplies the server; CXF's HTTP transport also serves SOAP clients. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-transports-http</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <!-- UsernameToken authentication and EBS/MCEDT signing/encryption. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-ws-security</artifactId>
-            <version>${cxf.version}</version>
+            <groupId>com.sun.xml.ws</groupId>
+            <artifactId>jaxws-rt</artifactId>
+            <version>${metro.version}</version>
             <exclusions>
-                <!-- Only CXF WSN's embedded Artemis broker reaches Collections 3.
-                     CARLOS configures SOAP/REST endpoints, never that broker. -->
-                <exclusion>
-                    <groupId>commons-collections</groupId>
-                    <artifactId>commons-collections</artifactId>
-                </exclusion>
-                <!-- WSS4J's optional ENC(...) Crypto-property implementation is unmaintained.
-                     EBS supplies an explicit PasswordEncryptor instead; SOAP signing and
-                     decryption continue to use WSS4J/JCA. See docs/migration/ebs-without-jasypt.md. -->
-                <exclusion>
-                    <groupId>org.jasypt</groupId>
-                    <artifactId>jasypt</artifactId>
-                </exclusion>
+                <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
+                <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
             </exclusions>
         </dependency>
-        <!-- LoggingIn/OutInterceptor beans in spring_ws.xml. -->
         <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-features-logging</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <!-- In-process SOAP/REST endpoint tests; neither module ships in the WAR. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-rs-client</artifactId>
-            <version>${cxf.version}</version>
-            <scope>test</scope>
+            <groupId>org.glassfish.jersey.containers</groupId>
+            <artifactId>jersey-container-servlet-core</artifactId>
+            <version>${jersey.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-transports-local</artifactId>
-            <version>${cxf.version}</version>
-            <scope>test</scope>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-server</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-common</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-client</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.inject</groupId>
+            <artifactId>jersey-hk2</artifactId>
+            <version>${jersey.version}</version>
+            <exclusions>
+                <!-- Spring AOP supplies the AOP Alliance interfaces. Keep Struts' newer Javassist. -->
+                <exclusion><groupId>org.glassfish.hk2.external</groupId><artifactId>aopalliance-repackaged</artifactId></exclusion>
+                <exclusion><groupId>org.javassist</groupId><artifactId>javassist</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -1473,7 +1433,7 @@
             <version>0.27.1</version>
         </dependency>
 
-        <!-- Jackson JAX-RS JSON provider (used at runtime by CXF REST endpoints) -->
+        <!-- Jackson JAX-RS JSON provider for the three REST applications -->
         <dependency>
             <groupId>com.fasterxml.jackson.jakarta.rs</groupId>
             <artifactId>jackson-jakarta-rs-json-provider</artifactId>
@@ -1654,6 +1614,11 @@
             <version>${hapifhir.version}</version>
             <scope>test</scope>
             <exclusions>
+                <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
+                <exclusion>
+                    <groupId>net.sf.saxon</groupId>
+                    <artifactId>Saxon-HE</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>org.slf4j</groupId>
                     <artifactId>jcl-over-slf4j</artifactId>
@@ -1769,7 +1734,7 @@
             <artifactId>jakarta.xml.bind-api</artifactId>
         </dependency>
         <!-- The former production JAXB provider is retained only as an XML compatibility oracle.
-             CXF supplies JAX-WS; Glassfish is the sole packaged JAXB implementation (#5476).
+             Metro supplies JAX-WS. Glassfish is the sole packaged JAXB implementation (#5476).
              Declared after jaxb-runtime on purpose: both jars register a
              jakarta.xml.bind.JAXBContextFactory service, and ServiceLoader takes the first one on
              the class path, so this order is what keeps Glassfish the discovered provider in
@@ -1832,6 +1797,11 @@
             <artifactId>org.hl7.fhir.utilities</artifactId>
             <!-- Preserve HAPI's exclusion of unused network clients on this direct path too. -->
             <exclusions>
+                <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
+                <exclusion>
+                    <groupId>net.sf.saxon</groupId>
+                    <artifactId>Saxon-HE</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>commons-net</groupId>
                     <artifactId>commons-net</artifactId>
@@ -1885,10 +1855,6 @@
             <version>4.0.3</version>
         </dependency>
         <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-pool2</artifactId>
-        </dependency>
-        <dependency>
             <groupId>org.apache.httpcomponents.core5</groupId>
             <artifactId>httpcore5</artifactId>
         </dependency>
@@ -1901,7 +1867,7 @@
             <groupId>org.apache.wss4j</groupId>
             <artifactId>wss4j-ws-security-common</artifactId>
             <version>4.0.2</version>
-            <!-- Preserve CXF's exclusion: EBS supplies its own PasswordEncryptor. -->
+            <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -1913,7 +1879,7 @@
             <groupId>org.apache.wss4j</groupId>
             <artifactId>wss4j-ws-security-dom</artifactId>
             <version>4.0.2</version>
-            <!-- Preserve CXF's exclusion: EBS supplies its own PasswordEncryptor. -->
+            <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -1925,6 +1891,13 @@
             <groupId>org.drools</groupId>
             <artifactId>drools-compiler</artifactId>
             <version>${drools.version}</version>
+            <!-- KIE uses the native JDK compiler when the Eclipse adapter is absent. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.drools</groupId>
+                    <artifactId>drools-ecj</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.kie</groupId>
@@ -1965,23 +1938,6 @@
             <version>${jasperreports.version}</version>
         </dependency>
 
-        <!-- Additional direct imports in the current release branch (SOAP interceptors and
-             nullable diagnostics). Preserve their resolved versions. -->
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-core</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-bindings-soap</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.cxf</groupId>
-            <artifactId>cxf-rt-frontend-simple</artifactId>
-            <version>${cxf.version}</version>
-        </dependency>
         <dependency>
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
@@ -2011,6 +1967,17 @@
 
     <build>
         <resources>
+            <resource>
+                <directory>${basedir}/archive/config/MCEDT-WSDL-SNAPSHOT</directory>
+                <targetPath>META-INF/ontario</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>edt/*.wsdl</include>
+                    <include>edt/*.xsd</include>
+                    <include>hcv/*.wsdl</include>
+                    <include>hcv/*.xsd</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>${basedir}/src/main/resources</directory>
                 <filtering>true</filtering>
@@ -2177,6 +2144,37 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.2.0</version>
                 <executions>
+                    <execution>
+                        <id>reject-aspectj-sources</id>
+                        <phase>validate</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <fail message="Remove AspectJ references from src/ (#7435).">
+                                    <condition>
+                                        <resourcecount when="greater" count="0">
+                                            <fileset dir="src">
+                                                <containsregexp expression="org\.aspectj|aspectj-autoproxy|EnableAspectJAutoProxy"/>
+                                            </fileset>
+                                        </resourcecount>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>jdbc-result-set</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <exec executable="${java.home}/bin/java" failonerror="true">
+                                    <arg file="scripts/build/GenerateJdbcRows.java"/>
+                                    <arg file="${project.build.directory}/generated-sources/jdbc"/>
+                                </exec>
+                            </target>
+                        </configuration>
+                    </execution>
                     <!-- The checked-in flowsheet bindings resolve XMLBeans type handles via
                          the original schemaorg_apache_xmlbeans system. Generate the matching
                          metadata without compiling a second copy of those Java bindings. -->
@@ -2289,12 +2287,20 @@
                                      when JOB_NAME / BUILD_NUMBER are absent from the environment; without
                                      them an unset variable survived as the literal text ${env.JOB_NAME}
                                      and was rendered on the login page. -->
-                                <!-- To the second: the ?v= token of the scripts and styles is made of this
-                                     date, and two builds of one version must not share it. -->
+                                <!-- Ant takes this date from SOURCE_DATE_EPOCH when that is set, and
+                                     dpkg-buildpackage always sets it to the date of the changelog entry.
+                                     So the date does not tell two builds of one version apart. -->
                                 <tstamp>
                                     <format property="build.dateTime.value" pattern="yyyy-MM-dd hh:mm:ss aa"/>
                                 </tstamp>
                                 <echo level="info" message="build time : ${build.dateTime.value}"/>
+                                <!-- The ?v= token of the scripts and styles is made of this checksum, and
+                                     browsers keep them for a year by that address: a build with a changed
+                                     file must get another token. -->
+                                <checksum algorithm="SHA-256" totalproperty="build.assetChecksum.value"
+                                          todir="target/asset-checksums" forceoverwrite="true">
+                                    <fileset dir="src/main/webapp" includes="**/*.js,**/*.css"/>
+                                </checksum>
                                 <property environment="env"/>
                                 <property name="env.JOB_NAME" value=""/>
                                 <property name="env.BUILD_NUMBER" value=""/>
@@ -2302,6 +2308,7 @@
                                 <replace file="target/classes/carlos-build.properties" token="${build.dateTime}" value="${build.dateTime.value}"/>
                                 <replace file="target/classes/carlos-build.properties" token="${build.JOB_NAME}" value="${env.JOB_NAME}"/>
                                 <replace file="target/classes/carlos-build.properties" token="${build.BUILD_NUMBER}" value="${env.BUILD_NUMBER}"/>
+                                <replace file="target/classes/carlos-build.properties" token="${build.assetChecksum}" value="${build.assetChecksum.value}"/>
                             </target>
                         </configuration>
                     </execution>
@@ -2494,6 +2501,14 @@
                 <version>3.6.2</version>
                 <executions>
                     <execution>
+                        <id>add-jdbc-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.build.directory}/generated-sources/jdbc</source></sources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>timestamp-property</id>
                         <goals>
                             <goal>timestamp-property</goal>
@@ -2541,6 +2556,58 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-saxon-and-xmlresolver</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>net.sf.saxon:*</exclude>
+                                        <exclude>org.xmlresolver:*</exclude>
+                                    </excludes>
+                                    <message>Keep Saxon and its resolver out of all scopes, including FHIR validation (#7429).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-aspectj</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.aspectj:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>Keep AspectJ out of all scopes. Use Spring infrastructure advisors (#7435).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <!-- Embedded Tomcat needs ECJ for JSP tests. CARLOS compiles reports and
+                         rules with jdk.compiler and must never ship ECJ or either adapter (#7430). -->
+                    <execution>
+                        <id>ban-ecj-compilers</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>net.sf.jasperreports:jasperreports-jdt</exclude>
+                                        <exclude>org.drools:drools-ecj</exclude>
+                                        <exclude>org.eclipse.jdt:*:*:*:compile</exclude>
+                                        <exclude>org.eclipse.jdt:*:*:*:runtime</exclude>
+                                        <exclude>org.eclipse.jdt:*:*:*:provided</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS uses jdk.compiler for reports and rules. Remove ECJ and its adapters (#7430).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <!-- HAPI must select its matching core. The floor also prevents an old
                          core entering through a new path after lock regeneration (#5712). -->
                     <execution>
@@ -2599,6 +2666,25 @@
                                         <exclude>org.jdom:*</exclude>
                                     </excludes>
                                     <message>CARLOS no longer ships JDOM. Parse with XmlUtils.createSecureXmlTreeParser() and see docs/xml-tree.md (#5482).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-legacy-commons-dbcp</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>commons-dbcp:*</exclude>
+                                        <exclude>org.apache.commons:commons-dbcp2</exclude>
+                                        <exclude>org.apache.commons:commons-pool2</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS uses HikariCP via CarlosDataSource and no longer ships Apache Commons DBCP or Pool2 (#7520).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2690,13 +2776,15 @@
                             <rules>
                                 <bannedDependencies>
                                     <excludes>
-                                        <exclude>org.apache.cxf:cxf-rt-transports-http-hc</exclude>
+                                        <exclude>org.apache.cxf:*</exclude>
+                                        <exclude>wsdl4j:*</exclude>
+                                        <exclude>javax.wsdl:*</exclude>
                                         <!-- HTTP Components 5 uses the separate
                                              org.apache.httpcomponents.client5/core5 groups. -->
                                         <exclude>org.apache.httpcomponents:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>HttpAsyncClient 4 is end-of-life. Use CXF's standard JDK HTTP transport or Apache HttpComponents 5; exclude the legacy transport and libraries from the dependency that brings them in.</message>
+                                    <message>Use Metro and Jersey with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2747,9 +2835,9 @@
                                 <requireSameVersions>
                                     <dependencies><dependency>org.apache.httpcomponents.core5</dependency></dependencies>
                                 </requireSameVersions>
-                                <!-- cxf.version -->
+                                <!-- jersey.version -->
                                 <requireSameVersions>
-                                    <dependencies><dependency>org.apache.cxf</dependency></dependencies>
+                                    <dependencies><dependency>org.glassfish.jersey.core</dependency></dependencies>
                                 </requireSameVersions>
                                 <!-- spring.version via spring-framework-bom -->
                                 <requireSameVersions>
@@ -2813,9 +2901,6 @@
                                      reason, and remove it when the downgrade goes away. -->
                                 <requireUpperBoundDeps>
                                     <excludes>
-                                        <!-- Saxon 11.6: FHIR core asks for 13.0, but XML serialization
-                                             must not change (see its dependencyManagement entry). -->
-                                        <exclude>net.sf.saxon:Saxon-HE</exclude>
                                         <!-- Release-line maintenance pins holding the version this
                                              line resolved; see their dependencyManagement entries. -->
                                         <exclude>com.fasterxml.woodstox:woodstox-core</exclude>
@@ -2824,11 +2909,9 @@
                                              at log4j2.version (above) and moves as a whole. -->
                                         <exclude>org.apache.logging.log4j:log4j-api</exclude>
                                         <!-- Mediated by nearer requests and not yet reviewed for a
-                                             move (#5711): ECJ 3.21.0 from jasperreports-jdt (Drools
-                                             asks for 3.44.0), ehcache 3.10.8 from CXF (WSS4J asks for
+                                             move (#5711): ehcache 3.10.8 from CXF (WSS4J asks for
                                              3.12.0), jboss-logging 3.6.1.Final from Hibernate
                                              (hibernate-models asks for 3.6.3.Final). -->
-                                        <exclude>org.eclipse.jdt:ecj</exclude>
                                         <exclude>org.ehcache:ehcache</exclude>
                                         <exclude>org.jboss.logging:jboss-logging</exclude>
                                     </excludes>

@@ -78,7 +78,7 @@
 	
 	<header display_name="Immunizations">
 
-		<item prevention_type="DTaP" display_name="Adacel (tdaP)" guideline="&lt;strong&gt;Tetanus (A):&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Routine booster doses every 10 years if had primary series&lt;/li&gt; &lt;li&gt;Adults without a primary series need three doses.&lt;/li&gt; &lt;li&gt;Primary adult series are given at time 0, 1-2 months, and 6-12 months Pertussis&lt;/li&gt; &lt;li&gt;Single dose of acellular pertussis vaccine to all adults who have not received a dose in the past.&lt;/li&gt; &lt;/ul&gt;" graphable="no">
+		<item prevention_type="Tdap" display_name="Adacel (tdaP)" guideline="&lt;strong&gt;Tetanus (A):&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Routine booster doses every 10 years if had primary series&lt;/li&gt; &lt;li&gt;Adults without a primary series need three doses.&lt;/li&gt; &lt;li&gt;Primary adult series are given at time 0, 1-2 months, and 6-12 months Pertussis&lt;/li&gt; &lt;li&gt;Single dose of acellular pertussis vaccine to all adults who have not received a dose in the past.&lt;/li&gt; &lt;/ul&gt;" graphable="no">
 			<rules>
 				<recommendation strength="warning" >
 					<condition type="monthrange" value="&gt;120" />
@@ -111,21 +111,27 @@
 			</rules>		
 		</item>
 
-		<item prevention_type="VZ" display_name="Zoster vaccine" guideline="&lt;strong&gt;Herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; Indicated for the prevention of herpes zoster and its complications in persons 60 years and older without contraindications." graphable="no">
+		<item prevention_type="RZV" display_name="Zoster vaccine (Shingrix)" guideline="&lt;strong&gt;Herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; Indicated for the prevention of herpes zoster and its complications in persons 60 years and older without contraindications." graphable="no">
 			<rules>
 			       	<recommendation strength="hidden">
-					<condition type="patientAge" value="&lt;60" />
+					<condition type="patientAge" value="&lt;=59" />
+			       	</recommendation>
+			</rules>		
+		</item>
+
+		<!-- An item lists one prevention type, so the older live vaccine has a line of its own. -->
+		<item prevention_type="LZV" display_name="Zoster vaccine (Zostavax)" guideline="&lt;strong&gt;Live herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; The older vaccine, being replaced by Shingrix." graphable="no">
+			<rules>
+			       	<recommendation strength="hidden">
+					<condition type="patientAge" value="&lt;=59" />
 			       	</recommendation>
 			</rules>		
 		</item>
 
 		<item prevention_type="HPV Vaccine" display_name="HPV Vaccine" guideline="&lt;strong&gt;Human Papillomavirus:&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Recommended for females between 9 and 13 years&lt;/li&gt; &lt;li&gt;Would benefit females between 14 and 26 years of age even if already sexually active&lt;/li&gt; &lt;/ul&gt;" graphable="no">
 			<rules>
-				<recommendation strength="hidden">
-					<condition type="isMale" />
-			       	</recommendation>
 			       	<recommendation strength="hidden">
-					<condition type="patientAge" value="&lt;9" />
+					<condition type="patientAge" value="&lt;=8" />
 				</recommendation>
 			       	<recommendation strength="hidden">
 					<condition type="patientAge" value="&gt;26" />
@@ -166,7 +172,7 @@
 					<condition type="isMale" />
 			       	</recommendation>
 			       	<recommendation strength="hidden">
-					<condition type="patientAge" value="&lt;50" />
+					<condition type="patientAge" value="&lt;=49" />
 			       	</recommendation>
 			       	<recommendation strength="hidden">
 					<condition type="patientAge" value="&gt;74" />
@@ -184,7 +190,7 @@
 		<item prevention_type="COLONOSCOPY" display_name="Colonoscopy" guideline="&lt;strong&gt;Colorectal cancer screening of patients &gt; or =50 years:&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Hemoccult multiphase every 1-2 years (A) OR&lt;/li&gt; &lt;li&gt;Flexible Sigmoidoscopy (B) (Frequency not established)&lt;/li&gt; &lt;li&gt;Colonoscopy (Frequency not established)&lt;/li&gt; &lt;/ul&gt;" graphable="no" >
 			<rules>
 			       	<recommendation strength="hidden">
-					<condition type="patientAge" value="&lt;50" />
+					<condition type="patientAge" value="&lt;=49" />
 			       	</recommendation>
 				<recommendation strength="warning" >
 					<condition type="monthrange" value="-1" />
@@ -195,7 +201,7 @@
 		<item prevention_type="FOBT" display_name="FOBT" guideline="" graphable="no" >
 			<rules>
 			       	<recommendation strength="hidden">
-					<condition type="patientAge" value="&lt;50" />
+					<condition type="patientAge" value="&lt;=49" />
 			       	</recommendation>
 				<recommendation strength="warning" >
 					<condition type="monthrange" value="&gt;24" />

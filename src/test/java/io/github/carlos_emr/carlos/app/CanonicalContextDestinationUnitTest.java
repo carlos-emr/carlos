@@ -272,10 +272,9 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         RequestToken token = mock(RequestToken.class);
         when(provider.getRequestToken("tok-1")).thenReturn(token);
 
-        AuthorizeResource resource = new AuthorizeResource();
+        AuthorizeResource resource = new AuthorizeResource(provider, null, null);
         setField(resource, "request", request);
         setField(resource, "response", response);
-        setField(resource, "provider", provider);
 
         resource.showConsent("tok-1");
 
@@ -308,7 +307,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
 
         String html = response.getContentAsString();
         assertThat(html)
-                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"",
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js?v=", "data-context-path=\"/carlos\"",
                         "integrity=\"sha384-")
                 .doesNotContain("evil.example");
 
@@ -323,7 +322,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             httpResp.getWriter().write("<html><body>ok</body></html>");
         });
         assertThat(mismatchResp.getContentAsString())
-                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"");
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js?v=", "data-context-path=\"/carlos\"");
     }
 
     @Test

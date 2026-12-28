@@ -22,9 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -49,22 +48,18 @@ public class ViewSmartClients2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
     private final transient SmartAdminService adminService;
 
     public ViewSmartClients2Action() {
         this(
                 SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SmartFeatureAvailability.class),
                 SpringUtils.getBean(SmartAdminService.class));
     }
 
     public ViewSmartClients2Action(
             SecurityInfoManager securityInfoManager,
-            SmartFeatureAvailability availability,
             SmartAdminService adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.availability = Objects.requireNonNull(availability, "availability");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
@@ -77,21 +72,44 @@ public class ViewSmartClients2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "r", null)) {
             throw new SecurityException("missing required sec object (" + SmartPrivileges.SMART_ADMIN + ")");
         }
-        if (!availability.isOntarioBillingRegion()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
-        List<SmartClient> clients = adminService.listClients(loggedInInfo);
+        try {
+            fillPage(request, adminService, loggedInInfo,
+                    securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null));
+            setOutcome(request);
+            return SUCCESS;
+        } catch (SmartProtocolException ex) {
+            response.sendError(ex.getHttpStatus());
+            return NONE;
+        }
+    }
+
+    private static void setOutcome(HttpServletRequest request) {
+        for (String outcome : List.of("saved", "rotated", "withdrawn")) {
+            if ("1".equals(request.getParameter(outcome))) {
+                request.setAttribute("smartOutcome", "smart.admin.done." + outcome);
+                return;
+            }
+        }
+        String revoked = request.getParameter("revoked");
+        if (revoked != null && revoked.matches("[0-9]{1,9}")) {
+            request.setAttribute("smartOutcome", "smart.admin.done.revoked");
+            request.setAttribute("smartOutcomeCount", Integer.valueOf(revoked));
+        }
+    }
+
+    static void fillPage(
+            HttpServletRequest request, SmartAdminService adminService, LoggedInInfo loggedInInfo, boolean canWrite) {
         request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
-        request.setAttribute("smartClients", clients);
-        request.setAttribute("canWriteSmart", Boolean.valueOf(
-                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
-        return SUCCESS;
+        request.setAttribute("smartConfig", adminService.platformConfig(loggedInInfo));
+        request.setAttribute("smartClients", adminService.listClients(loggedInInfo));
+        request.setAttribute("smartSigningKeys",
+                adminService.listSigningKeys(loggedInInfo).stream().map(SmartSigningKeyDto::of).toList());
+        request.setAttribute("canWriteSmart", canWrite);
     }
 }

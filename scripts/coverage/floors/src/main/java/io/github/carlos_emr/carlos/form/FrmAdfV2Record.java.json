@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmAdfV2Record.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 51,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "e337d8c3286b9d8393034ec761bf3e4937b9ecac"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmAdfV2Record.java"
 }

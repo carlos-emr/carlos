@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 235,
-    "lines": 81.28,
-    "instructions": 89.12,
-    "branches": 70.31,
-    "sourceBlob": "775dda076c487ed7b8989018bcb0bc7386fc454c"
+    "executableLines": 219,
+    "lines": 84.93150684931507,
+    "instructions": 92.98561151079137,
+    "branches": 78.49462365591398,
+    "sourceBlob": "2eb9f787dec90b0c586eb54463c077411f08e8ce"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

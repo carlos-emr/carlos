@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.util.PdfCoverPageCreator;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -25,6 +26,12 @@ public final class FaxCoverForm {
 
     public static String providerRefusal(HttpServletRequest request) {
         return LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "coverPage.msg.providerCannotDial");
+    }
+
+    /** @return what to tell the sender when the cover page cannot show the whole note, or null when it can */
+    public static String noteRefusal(HttpServletRequest request, String note) {
+        return new PdfCoverPageCreator(note).noteFits() ? null
+                : LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "coverPage.msg.noteTooLong");
     }
 
     /** Only called after the action verifies access to the source record and preview. */

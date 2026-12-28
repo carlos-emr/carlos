@@ -81,6 +81,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Unit coverage for {@code BillingOnPayments2Action} dispatch, guards, and JSON response contracts. */
@@ -1265,6 +1266,48 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(rejected.getContentAsString()).contains("Invalid amount on row 0");
         verify(saveService, times(1)).saveThirdPartyPayment(any(BillingPaymentSaveService.Command.class));
         assertThat(corrected.getContentAsString()).isEqualTo("{\"ret\":0}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-02-31", "2026-06-31", "31-01-2026", "2026-13-01", " "})
+    void shouldRefuseThePayment_whenItsDateDoesNotExist(String typed) throws Exception {
+        BillingPaymentSaveService saveService = openInvoice4242();
+        MockHttpServletRequest first = windowSave("10.00", "4242");
+        first.setParameter("paymentDate", typed);
+        MockHttpServletRequest corrected = resend(first, "10.00");
+
+        MockHttpServletResponse refused = send(first);
+
+        assertThat(refused.getContentAsString()).contains("\"ret\":1").contains("payment not saved");
+        verifyNoInteractions(saveService);
+        // The refusal leaves the window's token free for the corrected date.
+        assertThat(send(corrected).getContentAsString()).isEqualTo("{\"ret\":0}");
+    }
+
+    @Test
+    void shouldNotSettle_whenThePaymentDateDoesNotExist() throws Exception {
+        BillingPaymentSaveService saveService = openInvoice4242();
+        MockHttpServletRequest request = windowSave("0.00", "4242");
+        request.setParameter("status", BillingONCHeader1.SETTLED);
+        request.setParameter("paymentDate", "2026-02-31");
+
+        assertThat(send(request).getContentAsString()).contains("\"ret\":1").contains("payment not saved");
+        verifyNoInteractions(saveService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-04-09", "2026-4-9", " 2026-04-09 "})
+    void shouldSaveThePaymentUnderTheTypedDate_whenItExists(String typed) throws Exception {
+        BillingPaymentSaveService saveService = openInvoice4242();
+        MockHttpServletRequest request = windowSave("10.00", "4242");
+        request.setParameter("paymentDate", typed);
+
+        assertThat(send(request).getContentAsString()).isEqualTo("{\"ret\":0}");
+
+        ArgumentCaptor<BillingPaymentSaveService.Command> command = forClass(BillingPaymentSaveService.Command.class);
+        verify(saveService).saveThirdPartyPayment(command.capture());
+        assertThat(command.getValue().paymentDate)
+                .isEqualTo(java.sql.Timestamp.valueOf("2026-04-09 00:00:00"));
     }
 
     @Test

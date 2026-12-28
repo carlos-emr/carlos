@@ -39,18 +39,27 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.CaseNoteParser;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.deser.std.DateDeserializers;
+import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -99,6 +108,7 @@ public class BpmhForm2Handler {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper HISTORY_JSON = new ObjectMapper()
+            .registerModule(new SimpleModule().addDeserializer(Date.class, new SnapshotDate()))
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     private static final int MEDICATION_HISTORY_BYTES = 16_777_215;
     private static final String[] IGNORE_METHODS = new String[]{
@@ -247,6 +257,49 @@ public class BpmhForm2Handler {
         private UnreadableMedicationHistory() { super("The saved medication history requires review."); }
     }
 
+    /**
+     * OSCAR 19 stored Allergy date beans as JSON objects, including the timezone at capture.
+     * Decode only within the read-only history reader. Check the calendar fields against the
+     * recorded instant, independent of the current clinic timezone. Never rewrite the BLOB.
+     */
+    private static final class SnapshotDate extends DateDeserializers.DateDeserializer {
+        @java.io.Serial private static final long serialVersionUID = 1L;
+
+        @Override
+        public Date deserialize(JsonParser input, DeserializationContext context) throws IOException {
+            if (!input.hasToken(JsonToken.START_OBJECT)) return super.deserialize(input, context);
+            JsonNode value = context.readTree(input);
+            var time = value.path("time");
+            var offset = value.path("timezoneOffset");
+            if (!time.isIntegralNumber() || !time.canConvertToLong() || !offset.isIntegralNumber()
+                    || !offset.canConvertToInt() || offset.intValue() < -1080 || offset.intValue() > 1080) {
+                throw new UnreadableMedicationHistory();
+            }
+            long millis = time.longValue();
+            var local = Instant.ofEpochMilli(millis).atOffset(ZoneOffset.ofTotalSeconds(-60 * offset.intValue()));
+            check(value, "year", local.getYear() - 1900);
+            check(value, "month", local.getMonthValue() - 1);
+            check(value, "date", local.getDayOfMonth());
+            check(value, "day", local.getDayOfWeek().getValue() % 7);
+            if (!value.has("nanos")) return new Date(millis);
+            var nanos = value.path("nanos");
+            if (!nanos.isIntegralNumber() || !nanos.canConvertToInt() || nanos.intValue() < 0
+                    || nanos.intValue() >= 1_000_000_000 || nanos.intValue() / 1_000_000 != local.getNano() / 1_000_000) {
+                throw new UnreadableMedicationHistory();
+            }
+            var stamp = new java.sql.Timestamp(millis);
+            stamp.setNanos(nanos.intValue());
+            return stamp;
+        }
+
+        private static void check(JsonNode value, String field, int expected) {
+            var part = value.path(field);
+            if (!part.isIntegralNumber() || !part.canConvertToInt() || part.intValue() != expected) {
+                throw new UnreadableMedicationHistory();
+            }
+        }
+    }
+
     private static JsonNode readHistory(String stored) {
         if (StringUtils.isBlank(stored)) return HISTORY_JSON.createArrayNode();
         try {
@@ -381,6 +434,7 @@ public class BpmhForm2Handler {
 
     /** Persist the already validated snapshot, including the exact data used for a new print. */
     public Integer savePreparedHistory(FormBPMH formBpmh) {
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable("formBPMH");
         getFormBPMHDao().persist(formBpmh);
         return formBpmh.getId();
     }

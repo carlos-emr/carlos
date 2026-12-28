@@ -395,7 +395,7 @@
             src="${pageContext.servletContext.contextPath}/share/calendar/calendar-setup.js"></script>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/carlos-ajax.js"></script>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/Oscar.js"></script>
-    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/boxover.js"></script>
+    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/carlos-tooltip.js"></script>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/js/dxJSONCodeSearch.js"></script>
     <script type="text/javascript"
             src="${pageContext.servletContext.contextPath}/library/jquery/jquery.validate-1.21.0.min.js"></script>
@@ -617,8 +617,20 @@
 
 
         function codeEntered(svcCode) {
-            myform = document.forms[0];
-            return ((myform.xml_other1.value == svcCode) || (myform.xml_other2.value == svcCode) || (myform.xml_other3.value == svcCode))
+            var myform = document.forms[0];
+            // BillingCreateBilling2Action trims these codes before combining their units.
+            return myform.xml_other1.value.trim() === svcCode || myform.xml_other2.value.trim() === svcCode
+                    || myform.xml_other3.value.trim() === svcCode;
+        }
+
+        // Units belong to the previous code. A blank quantity bills one unit for a newly selected service or tray.
+        function setFavouriteCode(myform, row, code) {
+            var field = myform["xml_other" + row];
+            // The search popup can replace a code without firing input. Remember the code as well as its source.
+            delete field.dataset.favouriteTray;
+            field.dataset.favouriteCode = code;
+            field.value = code;
+            myform["xml_other" + row + "_unit"].value = "";
         }
 
         // clicked is the favourite checkbox the user changed. A code can be a favourite in more than
@@ -636,21 +648,13 @@
                         return;
                     }
                     if (myform.xml_other1.value == "") {
-                        myform.xml_other1.value = svcCode;
-                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                        if (trayCode != '') {
-                            myform.xml_other2.value = trayCode;
-                        }
+                        setFavouriteCode(myform, 1, svcCode);
                         myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
                     } else if (myform.xml_other2.value == "") {
-                        myform.xml_other2.value = svcCode;
-                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                        if (trayCode != '') {
-                            myform.xml_other3.value = trayCode;
-                        }
+                        setFavouriteCode(myform, 2, svcCode);
                         myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
                     } else if (myform.xml_other3.value == "") {
-                        myform.xml_other3.value = svcCode;
+                        setFavouriteCode(myform, 3, svcCode);
                         myform.xml_diagnostic_detail3.value = getAssocCode(svcCode, jsAssocCodes);
                     } else {
                         alert("There are already three service codes entered");
@@ -664,18 +668,83 @@
                             return;
                         }
                     }
-                    if (myform.xml_other1.value == svcCode) {
-                        myform.xml_other1.value = "";
-                        myform.xml_other2.value = "";
-                        myform.xml_diagnostic_detail1.value = "";
-                    } else if (myform.xml_other2.value == svcCode) {
-                        myform.xml_other2.value = "";
-                        myform.xml_diagnostic_detail2.value = "";
-                    } else if (myform.xml_other3.value == svcCode) {
-                        myform.xml_other3.value = "";
-                        myform.xml_diagnostic_detail3.value = "";
+                    var row = favouriteRowToRemove(myform, svcCode);
+                    if (!row) {
+                        return;
+                    }
+                    setFavouriteCode(myform, row, "");
+                    myform["xml_diagnostic_detail" + row].value = "";
+                }
+                updateTrayCode(myform, svcCode, box.checked);
+            }
+        }
+
+        // A separately ticked tray can be in a later row than the same fee added by a service.
+        // If the box shared a manual or automatic fee, keep the last one while the service needs it.
+        function favouriteRowToRemove(myform, svcCode) {
+            var automaticRow = 0;
+            var manualRow = 0;
+            var matches = 0;
+            var neededByService = false;
+            for (var row = 1; row <= 3; row++) {
+                var field = myform["xml_other" + row];
+                var entered = field.value.trim();
+                if (entered === svcCode) {
+                    matches++;
+                    if (field.dataset.favouriteTray === svcCode) automaticRow = row;
+                    else if (field.dataset.favouriteCode === svcCode) return row;
+                    else if (!manualRow) manualRow = row;
+                } else if (getAssocCode(entered, trayAssocCodes) === svcCode) {
+                    neededByService = true;
+                }
+            }
+            return neededByService && matches === 1 ? 0 : manualRow || automaticRow;
+        }
+
+        // A typed or prefilled fee can cover the service too. Only remove a fee we inserted
+        // ourselves, and only if no remaining service or separately ticked tray needs it.
+        function updateTrayCode(myform, svcCode, adding) {
+            var trayCode = getAssocCode(svcCode, trayAssocCodes);
+            if (trayCode == '') {
+                return;
+            }
+            var fields = [myform.xml_other1, myform.xml_other2, myform.xml_other3];
+            var automatic = -1;
+            var spare = 0;
+            for (var i = 0; i < fields.length; i++) {
+                var entered = fields[i].value.trim();
+                if (entered == trayCode) {
+                    if (fields[i].dataset.favouriteTray === trayCode) {
+                        automatic = i;
+                    }
+                    spare++;
+                } else if (getAssocCode(entered, trayAssocCodes) == trayCode) {
+                    spare--;
+                }
+            }
+            var trayBoxes = favouriteBoxes(myform, trayCode);
+            for (var j = 0; j < trayBoxes.length; j++) {
+                if (trayBoxes[j].checked) {
+                    spare--;
+                    break;
+                }
+            }
+            if (adding && spare < 0) {
+                for (var row = 0; row < fields.length; row++) {
+                    if (fields[row].value == "") {
+                        // A tray ticked while it shared a service's fee can outlast that service.
+                        // With a free row for the new service's fee, the old one belongs to its box.
+                        if (automatic >= 0) {
+                            delete fields[automatic].dataset.favouriteTray;
+                        }
+                        setFavouriteCode(myform, row + 1, trayCode);
+                        fields[row].dataset.favouriteTray = trayCode;
+                        return;
                     }
                 }
+                alert("There are already three service codes entered");
+            } else if (!adding && spare > 0 && automatic >= 0) {
+                setFavouriteCode(myform, automatic + 1, "");
             }
         }
 
@@ -789,6 +858,14 @@
             callReplacementWebService(ur, 'wcbForms');
             oscarLog("replaceWCB out == " + ur);
         }
+
+        // A report that was saved in its own window. This one can show another patient by now, or a bill without a list of reports.
+        window.addEventListener('carlos:form-saved', event => {
+            const {form, record, demographicNo} = event.detail ?? {};
+            if (form === 'bc-wcb' && /^[1-9]\d*$/.test(record)
+                && String(demographicNo) === "<carlos:encode value='<%= bean.getPatientNo() %>' context="javaScript"/>"
+                && document.getElementById('wcbForms').childElementCount) replaceWCB(record);
+        });
 
         function gotoPrivate() {
 
@@ -981,16 +1058,14 @@
         }
 
         function addCodeToList(svcCode) {
-            if (myform.xml_other1.value == "") {
-                myform.xml_other1.value = svcCode;
-                return true;
-            } else if (myform.xml_other2.value == "") {
-                myform.xml_other2.value = svcCode;
-                return true;
-            } else if (myform.xml_other3.value == "") {
-                myform.xml_other3.value = svcCode;
-                return true;
+            // WCB Populate also ticks this favourite, so unticking it must remove its own charge.
+            for (var row = 1; row <= 3; row++) {
+                if (myform["xml_other" + row].value === "") {
+                    setFavouriteCode(myform, row, svcCode);
+                    return true;
+                }
             }
+            return false;
         }
 
         function setCodeToChecked(svcCode) {
@@ -2070,6 +2145,7 @@
 							</span>
                                             <input type="text" class="form-control" name="xml_other1"
                                                        value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other1()) %>"
+                                                       oninput="delete this.dataset.favouriteTray; delete this.dataset.favouriteCode"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2097,6 +2173,7 @@
 							</span>
                                             <input type="text" class="form-control" name="xml_other2"
                                                        value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other2()) %>"
+                                                       oninput="delete this.dataset.favouriteTray; delete this.dataset.favouriteCode"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2123,6 +2200,7 @@
 								3
 							</span>
                                             <input type="text" class="form-control" name="xml_other3"
+                                                       oninput="delete this.dataset.favouriteTray; delete this.dataset.favouriteCode"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"

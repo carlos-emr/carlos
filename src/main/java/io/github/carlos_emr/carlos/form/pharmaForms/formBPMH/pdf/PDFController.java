@@ -776,8 +776,8 @@ public class PDFController {
     private static void fillGetterMethods(Object data, Map<String, Method> baseMap, String prepend)
             throws IllegalArgumentException, IllegalAccessException, InvocationTargetException {
 
-        Class<?> genericClass = data.getClass();
-        Method[] methods = genericClass.getDeclaredMethods();
+        // The inherited getters too: the texts of a medication are in the class that BpmhDrug extends.
+        Method[] methods = data.getClass().getMethods();
         Method method;
         int modifiers;
         String methodName;
@@ -797,6 +797,7 @@ public class PDFController {
             _Logger.debug("Return Type: " + returnType.getName());
 
             if (!Modifier.isStatic(modifiers) &&
+                    method.getDeclaringClass() != Object.class &&
                     method.getParameterTypes().length == 0 &&
                     returnType != null &&
                     Modifier.isPublic(modifiers)) {

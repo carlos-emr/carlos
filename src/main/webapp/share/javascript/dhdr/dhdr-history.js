@@ -491,15 +491,28 @@
             doc.getElementById('dhdrPeriodText').textContent = result.periodText || '';
             doc.getElementById('dhdrSearchedAt').textContent =
                 result.searchedAt ? text('label.searchedAt', [result.searchedAt]) : '';
-            var answered = result.outcome === 'RESULTS' || result.outcome === 'NO_RECORDS';
+            // A consent block may withhold only some records: the events that came with it are listed.
+            var listed = result.outcome === 'RESULTS' || result.outcome === 'NO_RECORDS'
+                || (result.drugEvents || []).length > 0 || (result.serviceEvents || []).length > 0;
             var said = '';
-            if (answered) {
+            if (listed) {
                 views.show(result);
                 results.hidden = false;
                 doc.getElementById('dhdrPrint').disabled = !result.printToken;
                 doc.getElementById('dhdrPrintForm').querySelector('input[name="printToken"]').value =
                     result.printToken || '';
                 said = text('label.announce.results', [result.drugTotal, result.serviceTotal]);
+                // The totals leave out events that are in the lists, records that could not be read
+                // and records the patient has blocked, so what they leave out is said too. That access
+                // is blocked is said first.
+                (result.notices || []).forEach(function (notice) {
+                    if (notice.kind === 'CONSENT_BLOCKED') {
+                        said = notice.text + ' ' + said;
+                    } else if (notice.kind === 'NOT_COMPLETED' || notice.kind === 'UNREAD_RECORDS'
+                            || notice.kind === 'BLOCKED_PARTIAL') {
+                        said += ' ' + notice.text;
+                    }
+                });
             } else {
                 views.clear();
                 results.hidden = true;

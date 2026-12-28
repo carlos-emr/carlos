@@ -28,7 +28,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 
 /**
- * Persistence DAO for the singleton {@code ereferral_config} configuration row.
+ * Persistence DAO for the singleton {@code fhir_smart_config} configuration row.
  *
  * @since 2026-12-21
  */
@@ -43,11 +43,35 @@ public class SmartPlatformConfigDao extends AbstractDaoImpl<SmartPlatformConfig>
         return Optional.ofNullable(entityManager.find(SmartPlatformConfig.class, SmartPlatformConfig.SINGLETON_ID));
     }
 
+    /**
+     * Acquires a shared pessimistic read lock in the caller's active transaction so concurrent
+     * consent/token issuance proceeds in parallel while serializing cleanly against global
+     * {@code PESSIMISTIC_WRITE} revocations.
+     *
+     * @return Optional&lt;SmartPlatformConfig&gt; locked configuration, or empty if not created
+     */
+    public Optional<SmartPlatformConfig> findSingletonForReadLock() {
+        return Optional.ofNullable(entityManager.find(
+                SmartPlatformConfig.class, SmartPlatformConfig.SINGLETON_ID, LockModeType.PESSIMISTIC_READ));
+    }
+
+    /**
+     * Acquires a pessimistic write lock in the caller's active transaction.
+     * The lock is held until commit or rollback.
+     *
+     * @return the locked configuration, or empty if the singleton has not been created
+     */
     public Optional<SmartPlatformConfig> findSingletonForUpdate() {
         return Optional.ofNullable(entityManager.find(
                 SmartPlatformConfig.class, SmartPlatformConfig.SINGLETON_ID, LockModeType.PESSIMISTIC_WRITE));
     }
 
+    /**
+     * Persists or merges the configuration and flushes it within the caller's transaction.
+     *
+     * @param config configuration whose ID is overwritten with the singleton ID
+     * @return the managed instance, which may differ from the argument after a merge
+     */
     public SmartPlatformConfig saveOrUpdate(SmartPlatformConfig config) {
         config.setId(SmartPlatformConfig.SINGLETON_ID);
         SmartPlatformConfig existing = entityManager.find(SmartPlatformConfig.class, SmartPlatformConfig.SINGLETON_ID);

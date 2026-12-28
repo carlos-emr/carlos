@@ -175,7 +175,24 @@ function equalityConditions(text, label) {
  *   DELETE FROM secObjPrivilege [WHERE col = 'x' AND ...]      TRUNCATE [TABLE] secObjPrivilege
  * UPDATE, REPLACE and any other form throw, so a migration that uses one is never silently ignored.
  */
-function applyPrivilegeStatements(table, sql, label) {
+function applyPrivilegeStatements(table, sql, label, objects = new Set()) {
+  // The Ontario seed creates the SMART object before the common migration. Keep
+  // its existence separate from grants, which administrators can remove.
+  let newSmartObject;
+  if (sql.includes("'_admin.smart'")) {
+    const seed = /INSERT\s+INTO\s+secObjectName\s*\(objectName,\s*description,\s*orgapplicable\)\s*SELECT\s+'_admin\.smart',\s*'[^']*',\s*'0'\s*WHERE\s+([^;]+);/i.exec(sql);
+    if (seed) {
+      const absent = /^NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+secObjectName\s+WHERE\s+objectName\s*=\s*'_admin\.smart'\s*\)$/i;
+      if (seed[1].trim() === '@smart_new_admin_object') {
+        const assignment = /SET\s+@smart_new_admin_object\s*=\s*([^;]+);/i.exec(sql.slice(0, seed.index));
+        assert.ok(assignment && absent.test(assignment[1].trim()), label + ': unknown SMART object check');
+        newSmartObject = !objects.has('_admin.smart');
+      } else {
+        assert.match(seed[1].trim(), absent, label + ': unknown SMART object seed');
+      }
+      objects.add('_admin.smart');
+    }
+  }
   if (!/secObjPrivilege/i.test(sql)) return 0;
   const start = /(?:^|[;\n])[ \t]*(INSERT(?:[ \t]+IGNORE)?[ \t]+INTO|REPLACE[ \t]+INTO|DELETE[ \t]+FROM|UPDATE|TRUNCATE(?:[ \t]+TABLE)?)[ \t]+`?secObjPrivilege`?(?![A-Za-z0-9_$])`?/gi;
   let applied = 0;
@@ -206,12 +223,19 @@ function applyPrivilegeStatements(table, sql, label) {
     let rows;
     let guard = null;
     let authority = null;
+    let enabled = true;
     const values = /^\s*VALUES\s*/i.exec(rest);
     if (values) {
       const read = readTuples(rest, values[0].length);
       rows = read.rows;
       rest = rest.slice(read.end);
     } else {
+      const smartGuard = /\s+WHERE\s+@smart_new_admin_object\s+AND\s+(?=NOT\s+EXISTS\b)/i;
+      if (smartGuard.test(rest)) {
+        assert.notEqual(newSmartObject, undefined, where + ': missing SMART object check');
+        rest = rest.replace(smartGuard, ' WHERE ');
+        enabled = newSmartObject;
+      }
       const prerequisite = /^\s*SELECT\s+([\s\S]*?)\s+WHERE\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\)\s+AND\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\)\s*$/i.exec(rest);
       if (prerequisite) {
         const conditions = /^([\s\S]+?)\s+AND\s+`?privilege`?\s+IN\s*(\([^()]*\))\s*$/i.exec(prerequisite[2]);
@@ -240,6 +264,7 @@ function applyPrivilegeStatements(table, sql, label) {
         return parts[1];
       });
     }
+    if (!enabled) continue;
     for (const values of rows) {
       const row = Object.fromEntries(PRIVILEGE_COLUMNS.map((name) => [name, columns.includes(name) ? values[columns.indexOf(name)] : null]));
       const key = privilegeKey(row);
@@ -295,12 +320,13 @@ function flywayMigrations(province) {
 }
 
 function flywayState(province) {
+  const objects = new Set();
   const table = new Map();
   const applied = [];
   for (const { name, file } of flywayMigrations(province)) {
-    if (applyPrivilegeStatements(table, fs.readFileSync(file, 'utf8'), `${province}/${name}`) > 0) applied.push(name);
+    if (applyPrivilegeStatements(table, fs.readFileSync(file, 'utf8'), `${province}/${name}`, objects) > 0) applied.push(name);
   }
-  return { table, applied };
+  return { table, applied, objects };
 }
 
 let reapplied = null;
@@ -386,10 +412,11 @@ function devcontainerLoads() {
 }
 
 function devcontainerState(flywayOn) {
-  const table = new Map([...flywayOn].map(([key, row]) => [key, { ...row }]));
+  const objects = new Set(flywayOn.objects);
+  const table = new Map([...flywayOn.table].map(([key, row]) => [key, { ...row }]));
   const applied = [];
   for (const file of devcontainerLoads()) {
-    if (applyPrivilegeStatements(table, fs.readFileSync(file, 'utf8'), path.basename(file)) > 0) applied.push(path.relative(ROOT, file));
+    if (applyPrivilegeStatements(table, fs.readFileSync(file, 'utf8'), path.basename(file), objects) > 0) applied.push(path.relative(ROOT, file));
   }
   return { table, applied };
 }
@@ -483,6 +510,15 @@ function differences(states, objectName) {
 const OPEN_DIFFERENCES = {};
 
 /**
+ * Differences that are wanted, because only one province has the feature. Exactly these must be there: a missing one
+ * fails like an additional one.
+ */
+const PROVINCE_DIFFERENCES = {
+  // V1.0.59.126 (BC): the chronic-disease reminder job exists only there and writes ticklers as the system provider -1.
+  _tickler: ['deb-demo-bc|-1|absent->x/0', 'flyway-bc|-1|absent->x/0'],
+};
+
+/**
  * Objects compared although no check names them: finding 193 found the devcontainer granting doctor both Episodes objects
  * where the seeds deny them, and this keeps them aligned.
  */
@@ -547,6 +583,24 @@ test('shouldReplayTheActualIndependentImportSeed_withoutOverwritingExplicitDecis
   assert.throws(() => applyPrivilegeStatements(new Map(), sql.replace("IN ('x','w','|x|','|w|')", "IN ('x','w','r')"), 'unknown predicate'), /not understood/);
 });
 
+test('shouldOnlyGrantSmartAdministration_whenCreatingAnUnconfiguredObject', () => {
+  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.59.114__smart_fhir_common_foundation.sql'), 'utf8');
+  const objects = new Set();
+  const table = new Map();
+  applyPrivilegeStatements(table, sql, 'first install', objects);
+  assert.deepEqual([...objectPrivileges(table, '_admin.smart')], [['admin', 'x/0']]);
+  table.clear();
+  applyPrivilegeStatements(table, sql, 'removed grant', objects);
+  assert.equal(objectPrivileges(table, '_admin.smart').size, 0);
+  for (const roleUserGroup of ['admin', 'custom']) {
+    const row = {roleUserGroup, objectName: '_admin.smart', privilege: 'o', priority: '17', provider_no: '999998'};
+    const existing = new Map([[privilegeKey(row), row]]);
+    applyPrivilegeStatements(existing, sql, 'pre-existing privilege');
+    assert.deepEqual([...objectPrivileges(existing, '_admin.smart')], [[roleUserGroup, 'o/17']]);
+  }
+  assert.throws(() => applyPrivilegeStatements(new Map(), sql.replace('= NOT EXISTS (', '= EXISTS ('), 'unrecognized guard'), /unknown SMART object check/);
+});
+
 test('shouldApplyEveryPrivilegeMigration_inFlywayVersionOrder', () => {
   assert.ok(compareVersions(versionOf('V1.0.23.1__x.sql'), versionOf('V1.0.23__x.sql')) > 0);
   assert.ok(compareVersions(versionOf('V1.0.23.1__x.sql'), versionOf('V1.0.24__x.sql')) < 0);
@@ -572,7 +626,7 @@ test('shouldReplayDevcontainerLoad_inPopulateDbOrder', { skip: !SH_AVAILABLE && 
   const restore = loads.indexOf(path.join('.devcontainer', 'db', 'scripts', 'development_privileges.sql'));
   assert.ok(restore > 0, `populate_db.sh must load development_privileges.sql after the snapshot; loads: ${loads.join(', ')}`);
   const flyway = flywayState('on');
-  const dev = devcontainerState(flyway.table);
+  const dev = devcontainerState(flyway);
   assert.ok(dev.applied[0].endsWith('development.sql') && dev.applied.some((file) => file.endsWith('development_privileges.sql')), `replayed: ${dev.applied.join(', ')}`);
   assert.equal(objectPrivileges(dev.table, '_admin.schedule').get('admin'), 'x/0', 'development_privileges.sql restores the admin schedule privilege');
   assert.equal(objectPrivileges(dev.table, '_admin.traceability').size, 0, 'development_privileges.sql removes _admin.traceability');
@@ -637,7 +691,7 @@ test('shouldMatchSecObjPrivilege_acrossSeedsAndDemoData', { skip: !BASH_AVAILABL
   const states = {
     'flyway-on': flywayOn.table,
     'flyway-bc': flywayBc.table,
-    devcontainer: devcontainerState(flywayOn.table).table,
+    devcontainer: devcontainerState(flywayOn).table,
     'deb-demo-on': debDemoState(flywayOn.table, 'on').table,
     'deb-demo-bc': debDemoState(flywayBc.table, 'bc').table,
   };
@@ -648,9 +702,13 @@ test('shouldMatchSecObjPrivilege_acrossSeedsAndDemoData', { skip: !BASH_AVAILABL
 
   for (const objectName of objects) {
     const open = OPEN_DIFFERENCES[objectName];
-    // The comparison itself: identical in every build. A known difference reports as todo.
+    // The comparison itself: identical in every build, except where the provinces are meant to differ. A known
+    // difference reports as todo.
     await t.test(`${objectName} is identical in every build`, open ? { todo: open.reason } : {}, () => {
-      const found = differences(states, objectName);
+      const wanted = PROVINCE_DIFFERENCES[objectName] || [];
+      const all = differences(states, objectName);
+      assert.deepEqual(wanted.filter((entry) => !all.includes(entry)), [], `${objectName}: a wanted difference is gone`);
+      const found = all.filter((entry) => !wanted.includes(entry));
       assert.ok(found.length === 0,
         `${objectName} (named in ${named.get(objectName) || 0} suite source(s)) differs from the Ontario Flyway seed: ${found.join('; ')}`);
     });
@@ -667,8 +725,9 @@ test('shouldMatchSecObjPrivilege_acrossSeedsAndDemoData', { skip: !BASH_AVAILABL
 test('shouldMatchOntarioSeed_forEveryDevcontainerPrivilege', { skip: !SH_AVAILABLE && 'sh is not available' }, () => {
   // Wider than the named-object contract: a check written later must not meet a drift waiting in an object no check
   // names yet. development.sql truncate-reloads the table, so this holds only while the restore keeps up with it.
-  const flyway = flywayState('on').table;
-  const dev = devcontainerState(flyway).table;
+  const state = flywayState('on');
+  const flyway = state.table;
+  const dev = devcontainerState(state).table;
   const describe = (row) => (row ? `${row.privilege}/${row.priority}/${row.provider_no}` : 'absent');
   const drift = [];
   for (const key of new Set([...flyway.keys(), ...dev.keys()])) {
@@ -774,7 +833,7 @@ for (const province of ['on', 'bc']) {
     { skip: !BASH_AVAILABLE && 'bash is not available' }, () => {
       const flyway = flywayState(province);
       const states = [flyway.table, debDemoState(flyway.table, province).table];
-      if (province === 'on') states.push(devcontainerState(flyway.table).table);
+      if (province === 'on') states.push(devcontainerState(flyway).table);
       const canWrite = value => ['w', 'x'].includes((value || '').split('/')[0]);
       const canUpdate = value => ['u', 'w', 'x'].includes((value || '').split('/')[0]);
       for (const state of states) {

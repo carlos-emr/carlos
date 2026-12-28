@@ -37,6 +37,12 @@ import java.util.Optional;
  */
 public class OlisPollLockDao extends AbstractDaoImpl<OlisPollLock> {
 
+    /**
+     * Leaves room for a routine NTP backward correction of the clock while a poll is running
+     * without stealing an active lease, while still reclaiming leases stranded far in the future.
+     */
+    private static final Duration CLOCK_CORRECTION = Duration.ofHours(1);
+
     /** Constructs the DAO bound to {@link OlisPollLock}. */
     public OlisPollLockDao() {
         super(OlisPollLock.class);
@@ -57,6 +63,10 @@ public class OlisPollLockDao extends AbstractDaoImpl<OlisPollLock> {
 
     /**
      * Atomically attempts to acquire a time-bounded lease lock for {@code ownerNode}.
+     *
+     * <p>Succeeds when no lock row exists, when {@code owner_node} is blank, when the prior lease
+     * has expired ({@code expires_at <= now}), or when its expiry lies further ahead than any live
+     * lease plus {@link #CLOCK_CORRECTION} (indicating a lease stranded by a clock jump).</p>
      *
      * @param lockName      String lock name (e.g. {@link OlisPollLock#DEFAULT_LOCK_NAME})
      * @param ownerNode     String per-run lease token acquiring the lock
@@ -94,7 +104,8 @@ public class OlisPollLockDao extends AbstractDaoImpl<OlisPollLock> {
 
         boolean unowned = lock.getOwnerNode() == null || lock.getOwnerNode().isBlank();
         boolean expired = lock.getExpiresAt() == null || !lock.getExpiresAt().isAfter(now);
-        if (!unowned && !expired) {
+        boolean fromTheFuture = !expired && lock.getExpiresAt().isAfter(expiresAt.plus(CLOCK_CORRECTION));
+        if (!unowned && !expired && !fromTheFuture) {
             return false;
         }
 

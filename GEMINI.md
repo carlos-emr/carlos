@@ -1,3 +1,9 @@
+<!--
+  SPDX-FileCopyrightText: 2025 Magenta Health
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # CARLOS EMR - Healthcare Electronic Medical Records System
 
 > **⚠️ DEVCONTAINER ENVIRONMENT NOTICE**
@@ -422,7 +428,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 
 **Standards & Protocols**:
 - **HL7 v2/v3**: Full message processing with MSH, PID, OBX, ORC, OBR segment handlers
-- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), Saxon-HE remains 11.6, and outbound JSON retains the legacy blank-primitive contract
+- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), JAXP uses the JDK transformer, CARLOS persists DOMs through DomXml, and outbound JSON retains the legacy blank-primitive contract
 - **SNOMED CT**: Clinical terminology with core dataset loading
 - **ICD-9/ICD-10**: Diagnosis coding systems fully integrated
 - **ATC Codes**: Anatomical Therapeutic Chemical classification for medications
@@ -463,7 +469,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
-- **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
+- **MariaDB/MySQL**: Database with custom connection tracking (`CarlosDataSource`)
 
 ### Web Technologies
 - **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
@@ -692,7 +698,7 @@ This migration pattern allows CARLOS EMR to modernize incrementally while mainta
   - New actions should be added to the appropriate domain-specific module file, not to `struts.xml`
 - **Database Configuration**:
   - Custom MySQL dialect: `OscarMySQL5Dialect`
-  - Connection tracking: `OscarTrackingBasicDataSource`
+  - Connection tracking: `CarlosDataSource`
   - Legacy MySQL compatibility settings
 - **Security Configuration**:
   - `web.xml` - Filter chain with CSRFGuard 4.5 CSRF protection (see `docs/csrf-protection-architecture.md`)

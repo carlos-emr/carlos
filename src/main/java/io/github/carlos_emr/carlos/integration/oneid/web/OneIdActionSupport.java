@@ -178,6 +178,9 @@ public abstract class OneIdActionSupport extends ActionSupport {
     /**
      * Redirects via {@code 303 See Other} to {@code /oneId/status} with a safe code and support ref.
      *
+     * <p>The code travels as {@code reason}: {@code OneIdProtocolBoundaryFilter} removes a parameter
+     * named {@code code} from every ONE ID page but the callback.</p>
+     *
      * @param request    HttpServletRequest current request
      * @param response   HttpServletResponse servlet response
      * @param code       String allowlisted reason/error code
@@ -188,7 +191,7 @@ public abstract class OneIdActionSupport extends ActionSupport {
             HttpServletRequest request, HttpServletResponse response, String code, String supportRef) {
         StringBuilder url = new StringBuilder(
                 OneIdReturnDestination.ONEID_STATUS.resolvePath(request.getContextPath()));
-        url.append("?code=").append(URLEncoder.encode(
+        url.append("?reason=").append(URLEncoder.encode(
                 code != null && !code.isBlank() ? code : "ONEID_ERROR", StandardCharsets.UTF_8));
         if (supportRef != null && !supportRef.isBlank()) {
             url.append("&ref=").append(URLEncoder.encode(supportRef, StandardCharsets.UTF_8));

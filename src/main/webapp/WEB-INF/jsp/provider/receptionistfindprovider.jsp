@@ -92,8 +92,10 @@
     String elementName = null;
     String elementId = null;
 
-    String custom = request.getParameter("custom");
-    if (custom != null && custom.equals("true")) {
+    // Manage Contacts picks one provider here. A group is not a contact, and choosing one would change the
+    // user's own schedule, so this mode neither searches nor lists groups.
+    boolean custom = "true".equals(request.getParameter("custom"));
+    if (custom) {
         form = request.getParameter("form");
         elementName = request.getParameter("elementName");
         elementId = request.getParameter("elementId");
@@ -202,7 +204,7 @@
             <TH width="40%"><fmt:message key="receptionist.receptionistfindprovider.firstname"/></TH>
         </tr>
         <%
-            boolean bGrpSearch = providername.startsWith(".") ? true : false;
+            boolean bGrpSearch = !custom && providername.startsWith(".");
             String dboperation = bGrpSearch ? "search_providersgroup" : "search_provider";
             String field1 = bGrpSearch ? "mygroup_no" : "provider_no";
             providername = bGrpSearch ? providername.substring(1) : providername;
@@ -236,23 +238,23 @@
                 MyGroup g = null;
                 if (bGrpSearch) {
                     g = (MyGroup) o;
+                    // Before sp: the only row shown is chosen on load, so sp must not be that of a hidden one.
+                    if (checkRestriction(restrictions, g.getId().getMyGroupNo())) {
+                        continue;
+                    }
                     sp = String.valueOf(g.getId().getMyGroupNo());
                     // Group rows carry no provider name; the legacy code dereferenced the
                     // still-null Provider here and made every "." group search throw.
                     spnl = "";
                     spnf = "";
-                    if (checkRestriction(restrictions, g.getId().getMyGroupNo())) {
-                        continue;
-                    }
-
                 } else {
                     p = (Provider) o;
-                    sp = String.valueOf(p.getProviderNo());
-                    spnl = String.valueOf(p.getLastName());
-                    spnf = String.valueOf(p.getFirstName());
                     if (checkRestriction(restrictions, p.getProviderNo())) {
                         continue;
                     }
+                    sp = String.valueOf(p.getProviderNo());
+                    spnl = String.valueOf(p.getLastName());
+                    spnf = String.valueOf(p.getFirstName());
                 }
                 bColor = bColor ? false : true;
 
@@ -262,7 +264,7 @@
                 <%if (caisi) { %> <a href=#
                                      onClick="selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= spnl + ", " + spnf %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= sp %>' context="html"/>
             </a></td>
-            <% } else if (custom != null && custom.equals("true")) { %>
+            <% } else if (custom) { %>
             <a href="#" onClick="selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= spnl + ", " + spnf %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= sp %>' context="html"/>
             </a></td>
             <%} else { %>
@@ -281,7 +283,7 @@
             }
 
             //find a group name only if there is no ',' in the search word
-            if (providername.indexOf(',') == -1) {
+            if (!custom && providername.indexOf(',') == -1) {
                 for (MyGroup mg : myGroupDao.search_mygroup(providername + "%")) {
 
                     if (checkRestriction(restrictions, mg.getId().getMyGroupNo())) {
@@ -317,10 +319,8 @@
                     name = nodes[0].value;
                 }
                 selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
-                <%} else if(custom != null && custom.equals("true")){%>
-                // NOTE: `name` is not declared on this branch, so it resolves to the global
-                // window.name. Pre-existing; fixing it needs a decision on what name to send.
-                selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
+                <%} else if (custom) {%>
+                selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= spnl + ", " + spnf %>' context="javaScriptBlock"/>');
                 <%} else {%>
                 selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>');
                 <%}%>

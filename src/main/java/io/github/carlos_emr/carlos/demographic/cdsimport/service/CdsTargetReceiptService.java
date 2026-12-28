@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsExportO19ArchiveReadSupport;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportStatementWaits;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest;
@@ -43,6 +44,7 @@ import java.util.HexFormat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.hibernate.Session;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -60,7 +62,9 @@ import org.springframework.transaction.annotation.Transactional;
  * exactly this unit's own rows.
  *
  * <p>A target table may have been widened locally: a table of up to MariaDB's own 4,096 columns
- * is read and witnessed whole, and its digest statement is as long as its columns make it.
+ * is read and witnessed whole, and its digest statement is as long as its columns make it. Only
+ * the columns an OSCAR 19 import keeps beside CARLOS's own are left out, as the exporter leaves
+ * them out: nothing in CARLOS writes them.
  */
 @Service
 public class CdsTargetReceiptService {
@@ -169,7 +173,8 @@ public class CdsTargetReceiptService {
                                 connection -> {
                                     List<Reference> found = new ArrayList<>();
                                     ReceiptReader reader =
-                                            new ReceiptReader(connection, true, entityManager);
+                                            new ReceiptReader(
+                                                    connection, true, entityManager, Set.of());
                                     for (var entry : targets.entrySet()) {
                                         String table = entry.getKey();
                                         // Several rows of one physical table may be written in
@@ -249,7 +254,8 @@ public class CdsTargetReceiptService {
                                         new ReceiptReader(
                                                 connection,
                                                 baseline != null && baseline.protocol() == 2,
-                                                entityManager);
+                                                entityManager,
+                                                countingArchived(baseline));
                                 for (JsonNode reference : references) {
                                     String actual =
                                             reader.digest(
@@ -280,6 +286,28 @@ public class CdsTargetReceiptService {
         } catch (java.io.IOException | IllegalArgumentException invalid) {
             return false;
         }
+    }
+
+    /**
+     * The tables whose columns kept from OSCAR 19 this witness counted, as builds that did not
+     * know them did. Such a receipt is verified the way it was written.
+     */
+    private static Set<String> countingArchived(
+            io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeBaselineCodec.Document
+                    baseline) {
+        if (baseline == null) return Set.of();
+        return baseline.rows().stream()
+                .filter(
+                        row ->
+                                row.columns().stream()
+                                        .anyMatch(
+                                                column ->
+                                                        CdsExportO19ArchiveReadSupport.isArchived(
+                                                                row.table(), column.name())))
+                .map(
+                        io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState
+                                ::table)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     private static void fileDependencies(
@@ -325,7 +353,7 @@ public class CdsTargetReceiptService {
     /** Actual-driver regression entry point; every value returned by the server has a fixed bound. */
     static String rowDigest(Connection connection, String table, String id)
             throws java.sql.SQLException {
-        return new ReceiptReader(connection, false, null).digest(table, id);
+        return new ReceiptReader(connection, false, null, Set.of()).digest(table, id);
     }
 
     /**
@@ -338,6 +366,7 @@ public class CdsTargetReceiptService {
     private static final class ReceiptReader {
         private final Connection connection;
         private final EntityManager transaction;
+        private final Set<String> countingArchived;
         private final Map<String, List<Column>> columns = new HashMap<>();
         private final boolean collect;
         private final Map<
@@ -345,10 +374,15 @@ public class CdsTargetReceiptService {
                         io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState>
                 states = new java.util.LinkedHashMap<>();
 
-        private ReceiptReader(Connection connection, boolean collect, EntityManager transaction) {
+        private ReceiptReader(
+                Connection connection,
+                boolean collect,
+                EntityManager transaction,
+                Set<String> countingArchived) {
             this.connection = connection;
             this.collect = collect;
             this.transaction = transaction;
+            this.countingArchived = countingArchived;
         }
 
         private List<Column> columns(String table) throws java.sql.SQLException {
@@ -392,7 +426,9 @@ public class CdsTargetReceiptService {
                         throw new CdsImportException("TARGET_COLUMN_COUNT_REQUIRES_REVIEW");
                     for (int i = 1; i <= metadata.getColumnCount(); i++) {
                         String name = metadata.getColumnName(i);
-                        if (!CdsNativeRowDigest.usesColumn(table, name)) continue;
+                        if (!CdsNativeRowDigest.usesColumn(table, name)
+                                || CdsExportO19ArchiveReadSupport.isArchived(table, name)
+                                        && !countingArchived.contains(table)) continue;
                         found.add(
                                 new Column(
                                         name,

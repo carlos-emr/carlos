@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/config/TransactionAwareCacheService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 214,
+    "lines": 87.85046728971963,
+    "instructions": 89.0,
+    "branches": 75.0,
+    "sourceBlob": "c2541118e0c135784d08087c3892deef96da5b06"
+  },
+  "evidenceSha256": "aa32f7f7ae44d323a80bab24c36f83d74d8f351bbe0654cc7b57b35dbf17fb90"
+}

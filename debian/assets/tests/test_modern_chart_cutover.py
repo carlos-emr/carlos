@@ -5,6 +5,8 @@
 import base64
 import os
 import re
+import resource
+import signal
 import stat
 import subprocess
 import shlex
@@ -95,6 +97,142 @@ class TestModernChartCutover(unittest.TestCase):
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertEqual(self.properties.read_bytes(), original + ENTRY)
 
+    def test_repeated_starts_preserve_read_only_site_pool_settings_for_rollback(self):
+        for settings in (
+            b"db_max_active=0\ndb_max_wait=-1\n",
+            b"db_max_active=-2\ndb_max_wait=250\n",
+            b"db_max_active=1\ndb_max_wait=1\n",
+            b"db_max_wait=0\n",
+            b"db_max_active=-3000000000\ndb_max_wait=-9223372036854775809\n",
+            b"db_max_active=\\u001f-1\\u0001\n",
+            b"db_max_active=-1\ndb_max_active=45\ndb_max_wait=90000\n",
+            b"db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49\n",
+            b"# db_max_active=-1\ndb_max_wait=invalid\n",
+        ):
+            with self.subTest(settings=settings):
+                original = self.write_properties(b"AbandonOldChart=true\ndb_max_idle=8\n"
+                                                 b"db_remove_abandoned_timeout=15\n" + settings)
+                inode = self.properties.stat().st_ino
+                self.properties.chmod(0o440)
+                try:
+                    for _ in range(2):
+                        result = self.run_block()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(self.properties.read_bytes(), original)
+                        self.assertEqual(self.properties.stat().st_ino, inode)
+                finally:
+                    self.properties.chmod(0o640)
+
+    def test_legacy_pool_values_survive_chart_cutover_and_home_override(self):
+        key = b"encryption.util.secret.key=" + base64.b64encode(bytes(range(32))) + b"\n"
+        original = (key + b"AbandonOldChart=false\n# Preserve operator settings\n"
+                    b"db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49\n"
+                    b"db_validationQuery=select 1\ndb_remove_abandoned_timeout=15\n")
+        self.properties.write_bytes(original)
+        home = self.root / "home.properties"
+        override = b"AbandonOldChart=true\ndb_max_wait=0\n"
+        home.write_bytes(override)
+        home.chmod(0o440)
+        command = [str(self.java), "-cp", str(self.classes),
+                   "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture"]
+        for _ in range(2):
+            result = self.run_block()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            subprocess.run([*command, "verify", str(self.properties), str(home)], capture_output=True, check=True)
+        self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+        self.assertEqual(home.read_bytes(), override)
+        # A previous deployment loads these files with Java Properties, managed file first.
+        for paths, wait in [([self.properties], "249"), ([self.properties, home], "0")]:
+            loaded = subprocess.run([*command, "legacy-pool", *map(str, paths)],
+                                    capture_output=True, check=True, text=True)
+            self.assertEqual(loaded.stdout.splitlines(), ["-1", wait, "select 1", "15", "true"])
+
+    def test_preprovisioned_podman_properties_need_no_write(self):
+        # Rendered shape of the Podman template, including the retired validation setting.
+        original = (b"AbandonOldChart=true\ndb_type=mysql\ndb_driver=com.mysql.cj.jdbc.Driver\n"
+                    b"db_uri=jdbc:mysql://127.0.0.1:3306/\n"
+                    b"db_name=clinic?zeroDateTimeBehavior=round&useOldAliasMetadataBehavior=true"
+                    b"&jdbcCompliantTruncation=false&characterEncoding=UTF-8&connectionCollation=utf8mb4_general_ci\n"
+                    b"db_validationQuery=select 1\nencryption.util.secret.key="
+                    + base64.b64encode(bytes(range(32))) + b"\n")
+        self.properties.write_bytes(original)
+        self.properties.chmod(0o440)
+        command = [str(self.java), "-cp", str(self.classes),
+                   "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture"]
+        subprocess.run([*command, "verify", str(self.properties), str(self.root / "absent")],
+                       capture_output=True, check=True)
+        self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_interrupted_lock_wait_preserves_the_writer_and_all_site_bytes(self):
+        original = self.write_properties(b"AbandonOldChart=false\ndb_max_wait=0\n")
+        subprocess.run([str(self.java), "-cp", str(self.classes),
+                        "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture",
+                        "interrupt-locked", str(self.properties)], check=True, capture_output=True)
+        self.assertEqual(self.properties.read_bytes(), original)
+        self.assertEqual(self.run_block().returncode, 0)
+        self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+
+    def test_managed_and_home_paths_can_share_one_read_only_inode(self):
+        original = (b"AbandonOldChart=true\ndb_max_wait=249\nencryption.util.secret.key="
+                    + base64.b64encode(bytes(range(24))) + b"\n")
+        self.properties.write_bytes(original)
+        self.properties.chmod(0o440)
+        home = self.root / "home.properties"
+        home.hardlink_to(self.properties)
+        result = subprocess.run([str(self.java), "-cp", str(self.classes),
+                                 "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture",
+                                 "verify", str(self.properties), str(home)], check=True, capture_output=True)
+        self.assertNotIn(b"loads after", result.stderr)
+        self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_missing_or_unknown_mode_cannot_rewrite_the_file(self):
+        original = self.write_properties(b"db_max_wait=0\n")
+        for args in ([], ["normalize-pool", str(self.properties)]):
+            result = subprocess.run([str(self.java), "-cp", str(self.classes),
+                                     "io.github.carlos_emr.carlos.config.PackagedConfigurationPreflight",
+                                     *args], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"reconcile|verify", result.stderr)
+            self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_partial_chart_append_restores_original_bytes_before_retry(self):
+        original = self.write_properties(b"AbandonOldChart=false\ndb_max_active=-1\n")
+        command, env = self.command()
+        limit = len(original + ENTRY) - 3
+
+        def limit_append():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
+        failed = subprocess.run(command, env=env, capture_output=True, preexec_fn=limit_append)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(self.started.exists())
+        self.assertEqual(self.properties.read_bytes(), original)
+        self.assertEqual(self.run_block().returncode, 0)
+        self.assertEqual(self.properties.read_bytes(), original + ENTRY)
+
+    def test_public_preflight_refuses_untrusted_paths_and_verifies_overrides_read_only(self):
+        command = [str(self.java), f"-Duser.home={self.root / 'unused-home'}", "-cp", str(self.classes),
+                   "io.github.carlos_emr.carlos.config.PackagedConfigurationPreflight"]
+        original = (b"AbandonOldChart=true\ndb_max_wait=10\nencryption.util.secret.key="
+                    + base64.b64encode(bytes(range(32))) + b"\n")
+        self.properties.write_bytes(original)
+        self.properties.chmod(0o660)
+        rejected = subprocess.run([*command, "reconcile", str(self.properties)], capture_output=True, text=True)
+        self.assertEqual(rejected.returncode, 1, rejected.stderr)
+        self.assertIn("not root-controlled", rejected.stderr)
+        self.properties.chmod(0o440)
+        subprocess.run([*command, "verify", str(self.properties)], capture_output=True, check=True)
+        self.assertEqual(self.properties.read_bytes(), original)
+
+    def test_malformed_java_properties_leave_legacy_pool_file_untouched(self):
+        original = self.write_properties(b"db_max_active=-1\nother=\\uXX99\n")
+        result = self.run_block()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Malformed Java properties", result.stderr)
+        self.assertFalse(self.started.exists())
+        self.assertEqual(self.properties.read_bytes(), original)
+
     def test_terminates_trailing_continuation_before_mandatory_setting(self):
         for ending in (b"\\", b"\\\n", b"\\\r", b"\\\r\n"):
             with self.subTest(ending=ending):
@@ -177,19 +315,20 @@ class TestModernChartCutover(unittest.TestCase):
         key = b"encryption.util.secret.key=" + base64.b64encode(bytes(range(16))) + b"\n"
         self.properties.write_bytes(key + b"AbandonOldChart=true\n")
         home = self.root / "home.properties"
-        home.write_bytes(key + b"other=keep\n")
+        home.write_bytes(key + b"other=keep\ndb_max_wait=0\n")
         command = [str(self.java), "-cp", str(self.classes),
                    "io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture",
                    "verify", str(self.properties), str(home)]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("loads after", result.stderr)
-        self.assertTrue(home.read_bytes().startswith(key + b"other=keep\n"))
+        self.assertEqual(home.read_bytes(), key + b"other=keep\ndb_max_wait=0\n" + ENTRY)
         self.assertNotIn(key.decode().strip(), result.stderr)
         self.assertEqual(self.properties.read_bytes(), key + b"AbandonOldChart=true\n")
 
     def test_invalid_or_missing_key_refuses_without_creating_one(self):
-        for key in (b"", b"encryption.util.secret.key=FAKE-invalid-secret\n"):
+        for key in (b"", b"encryption.util.secret.key=\n", b"encryption.util.secret.key=FAKE-invalid-secret\n",
+                    b"encryption.util.secret.key=AQID\n"):
             with self.subTest(key=key):
                 original = key + b"AbandonOldChart=true\n"
                 self.properties.write_bytes(original)
@@ -220,9 +359,12 @@ class TestModernChartCutover(unittest.TestCase):
         refused = subprocess.run([*command, str(different)], capture_output=True, text=True)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("packaged encryption key changed during startup", refused.stderr)
+        missing = subprocess.run([*command, str(self.properties)], capture_output=True, text=True)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("packaged encryption key changed during startup", missing.stderr)
 
     def test_parallel_configures_append_one_complete_entry(self):
-        original = self.write_properties(b"AbandonOldChart=false\n")
+        original = self.write_properties(b"AbandonOldChart=false\ndb_max_wait=100\n")
         command, env = self.command()
         processes = [subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, text=True)

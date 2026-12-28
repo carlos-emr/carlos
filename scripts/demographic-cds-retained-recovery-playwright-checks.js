@@ -156,7 +156,8 @@ async function run(env = process.env) {
     h.assert(zeroProof() === '0', 'Cancellation changed the prior zero-write proof');
     h.assert(prior.summary.clinicalComplete === false, 'Cancellation was misreported as clinical completion');
     await qualify(); h.assertStrictPage(recorder);
-    console.log('PASS prior cancellation retained its source/history; cancellation does not prove maintenance release');
+    console.log('PASS prior cancellation retained its source/history; maintenance release state',
+      prior.summary.maintenanceReleaseState);
     let id = env.CDS_RECOVERY_RUN_ID;
     if (id) {
       h.assert(UUID.test(id), 'CDS_RECOVERY_RUN_ID is invalid');

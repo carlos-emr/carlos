@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "afbe13c99f3bfb57a491ca0fcf13baac3f9954f0",
+  "comparisonSha256": "7e585e2fdf50982280e69e4b488a0109965cb8f74facdf295fee5601e4660792",
+  "baselineCommit": "de49f4aff9ee1ead733599081b0205516c9cb366",
+  "baselineSourceTree": "afbe13c99f3bfb57a491ca0fcf13baac3f9954f0",
+  "baselineReportSha256": "efaa243d02ee5b7a04fdd8507dbaae907b4775a2b5569a9b0525c35b853602c8",
+  "baselineLane": "Focused local JDK 25.0.3 Maven Surefire run of 97 selected classes covering SOAP, REST, OAuth, Ontario, and related integrations. 1,418 tests passed without skips. Production and test changes compiled with javac -g -parameters --release 25 against the built application. JaCoCo 0.8.16 XML for the four updated production sources. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 71,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a77c2fda0aa45772a705efed8e76a4fcde00d86e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWriterSupport.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "sourceBlob": "474f2ef1c107b4c213b8ca148320b85b1035d3b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "executableLines": 94,
+      "lines": 95.74468085106383,
+      "instructions": 95.0592885375494,
+      "branches": 85.0,
+      "sourceBlob": "63f58ca4b8a0917bfb529e60b7c2c00278b090f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "executableLines": 126,
+      "lines": 94.44444444444444,
+      "instructions": 92.94871794871794,
+      "branches": 72.09302325581395,
+      "sourceBlob": "4b5bd2c539b85e3766d568a17f384bd43cdb6cb2"
+    }
+  }
+}

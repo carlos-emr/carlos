@@ -46,13 +46,15 @@
 
 <%@ page
         import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*, io.github.carlos_emr.carlos.utility.*" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.FrmDischargeSummaryRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- The summary goes to another provider, who calls or faxes the number at its top: this clinic's own, or none. --%>
+<jsp:useBean id="clinic" class="io.github.carlos_emr.carlos.clinic.ClinicData"/>
 <%
     String formClass = "DischargeSummary";
     String formLink = "formDischargeSummary.jsp";
@@ -73,9 +75,8 @@
     }
     int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
     int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    //java.util.Properties props = rec.getFormRecord(demoNo, formId);
+    String provNo = (String) session.getAttribute("user");
+    FrmDischargeSummaryRecord rec = (FrmDischargeSummaryRecord) new FrmRecordFactory().factory(formClass);
     java.util.Properties props = rec.getCaisiFormRecord(demoNo, formId, provNo, programNo);
     //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
 
@@ -363,7 +364,7 @@
                 %> <% if (formId > 0) { %> <input type="submit"
                                                   value="<fmt:message key="form.dischargeSummary.printPreview"/>" onclick="javascript:return onPrintPreview();"/>
                     <!--
-            <input type="button" value="<fmt:message key="form.dischargeSummary.printPreview"/>" onclick="location.href='<%= appPath %>/form/formDischargeSummaryPrint?demographic_no=<%=demoNo%>&formId=<%=formId%>&user=<%=provNo%>' " />
+            <input type="button" value="<fmt:message key="form.dischargeSummary.printPreview"/>" onclick="location.href='<%= appPath %>/form/formDischargeSummaryPrint?demographic_no=<%=demoNo%>&formId=<%=formId%>&user=<%= SafeEncode.forUriComponent(provNo) %>' " />
             
             <a href='<%=appPath %>/form/formDischargeSummaryPrint' onClick="window.open(this.href,'Discharge Summary Form <fmt:message key="form.dischargeSummary.printPreview"/>','width=800,height=600,toolbar=no,location=no,directories=no,status=no,menubar=yes,scrollbars=yes,copyhistory=no,resizable=yes');return false;"><fmt:message key="form.dischargeSummary.printPreview"/></a>
             --> <% } %>
@@ -375,16 +376,20 @@
         <table border="0" cellspacing="0" cellpadding="0" width="100%">
             <tr bgcolor="#486ebd">
                 <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
-                                         color="#FFFFFF"><fmt:message key="form.dischargeSummary.infirmaryName"/></font></th>
+                                         color="#FFFFFF">${carlos:forHtmlContent(clinic.clinicName)}</font></th>
             </tr>
+            <c:if test="${not empty clinic.clinicPhone}">
             <tr bgcolor="#486ebd">
                 <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
-                                         color="#FFFFFF">(ph) 416-324-4108</font></th>
+                                         color="#FFFFFF">(ph) ${carlos:forHtmlContent(clinic.clinicPhone)}</font></th>
             </tr>
+            </c:if>
+            <c:if test="${not empty clinic.clinicFax}">
             <tr bgcolor="#486ebd">
                 <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
-                                         color="#FFFFFF">(fax) 416-324-4258</font></th>
+                                         color="#FFFFFF">(fax) ${carlos:forHtmlContent(clinic.clinicFax)}</font></th>
             </tr>
+            </c:if>
             <tr>
                 <td align="center" bgcolor="#CCCCCC"><b><font
                         face="Verdana, Arial, Helvetica, sans-serif">MULTI-DISCIPLINARY

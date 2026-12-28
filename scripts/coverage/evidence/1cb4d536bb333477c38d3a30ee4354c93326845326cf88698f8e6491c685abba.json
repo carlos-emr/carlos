@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f302312268d5c9e9abb12be7710bd7683eed7099",
+  "comparisonSha256": "684768b576375cee99cb0e8c2e809a989ff46a62bfce8d416940517ae36bba1a",
+  "baselineCommit": "530aa7258684a1b1c51f2f879e4ac44025553d03",
+  "baselineSourceTree": "f302312268d5c9e9abb12be7710bd7683eed7099",
+  "baselineReportSha256": "3cd0e7890023f13602d8727072b7856d85c73b40e11f0fb4042e1d63f1fa831e",
+  "baselineLane": "SMART expiry and discovery after reliability fixes (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartExpiryService.java": {
+      "executableLines": 47,
+      "lines": 95.74468085106383,
+      "instructions": 98.5576923076923,
+      "branches": 81.81818181818181,
+      "sourceBlob": "057841c07b0ce3f227685622ef9da4475c28808d"
+    }
+  }
+}

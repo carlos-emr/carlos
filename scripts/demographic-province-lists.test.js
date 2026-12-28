@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
  * Source tests for the two province lists of the master record edit page
- * (WEB-INF/jsp/demographic/edit.jsp, issue #6986).
+ * (WEB-INF/jsp/demographic/edit.jsp, issue #6986) and of the registration page (add.jsp).
  *
  * With iso3166.2.enabled the lists hold ISO 3166-2 codes (CA-BC). A record can hold a bare
  * Canadian code (BC, as OSCAR 19 and the CDS import store it), OT, US or nothing. The page
@@ -23,6 +23,7 @@ const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'edit.jsp'), 'utf8');
+const ADD_PAGE = fs.readFileSync(path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'add.jsp'), 'utf8');
 const ISO = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'main', 'resources', 'iso-3166-2.json'), 'utf8'));
 
 function pageScript() {
@@ -30,6 +31,12 @@ function pageScript() {
     assert.ok(PAGE.includes(`/js/demographic/${name}.js`));
     return fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic', name + '.js'), 'utf8');
   }).join('\n');
+}
+
+/** The province scripts the registration page links, in its order. */
+function registrationScript() {
+  return [...ADD_PAGE.matchAll(/\/js\/demographic\/(province-lists|registration)\.js/g)]
+    .map(([file]) => fs.readFileSync(path.join(ROOT, 'src/main/webapp', file), 'utf8')).join('\n');
 }
 
 /** A select as jQuery's val() treats it: no matching option leaves nothing selected. */
@@ -101,16 +108,16 @@ function openPage(record, failing = '', registration = false) {
 
   const context = {
     jQuery, document: {
-      getElementById: id => ({dataset: {phonePostback: record.postback?.[id]}}),
+      getElementById: id => ({dataset: {
+        phonePostback: record.postback?.[id], labProvince: id === 'province' ? record.labProvince : undefined,
+      }}),
       updatedelete: { postal }, currentScript: { dataset: {
       ...record, isoEnabled: 'true', defaultProvince: record.configuredDefault, contextPath: '/carlos',
     } } },
     console: { log() {}, error() {} },
   };
   vm.createContext(context);
-  const script = registration
-    ? fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic/registration.js'), 'utf8')
-    : pageScript();
+  const script = registration ? registrationScript() : pageScript();
   vm.runInContext(script, context);
   ready.forEach((callback) => callback());
 
@@ -189,6 +196,36 @@ test('shouldUseTheConfiguredDefault_whenTheRecordHoldsNoProvince', () => {
   assert.equal(page.posted('#residentialProvince'), 'CA-BC');
 });
 
+for (const [site, country, expected] of [['BC', 'CA', 'CA-BC'], ['ON', 'CA', 'CA-ON'], ['CA-AB', 'CA', 'CA-AB'],
+  ['US-WA', 'US', 'US-WA'], ['OT', '', ''], ['', '', '']]) {
+  test(`shouldStartARegistrationOnTheClinicsProvince_whenTheServerSends "${site}"`, () => {
+    const page = openPage(record('', '', site), '', true);
+
+    assert.equal(page.posted('#country'), country);
+    assert.equal(page.posted('#province'), expected);
+    assert.equal(page.posted('#residentialCountry'), country);
+    assert.equal(page.posted('#residentialProvince'), expected);
+  });
+}
+
+for (const [reported, expected] of [['QC', 'CA-QC'], [' qc ', 'CA-QC'], ['CA-QC', 'CA-QC'], ['', 'CA-ON'], ['NY', 'CA-ON'],
+  ['Quebec', 'CA-ON'], ['CA-ZZ', 'CA-ON'], ['OT', 'CA-ON']]) {
+  test(`shouldStartTheMailingProvinceOnTheLaboratorysOne_whenItReports "${reported}"`, () => {
+    const page = openPage({...record('', '', 'ON'), labProvince: reported}, '', true);
+
+    assert.equal(page.posted('#country'), 'CA');
+    assert.equal(page.posted('#province'), expected);
+    // The laboratory reports one address; the residential one starts at the clinic's province.
+    assert.equal(page.posted('#residentialProvince'), 'CA-ON');
+  });
+}
+
+test('shouldKeepThePostedProvince_whenALaboratoryReportedAnother', () => {
+  const page = openPage({...record('', '', 'ON'), labProvince: 'QC', postback: {country: 'CA', province: 'CA-BC'}}, '', true);
+
+  assert.equal(page.posted('#province'), 'CA-BC');
+});
+
 test('shouldPreferTheStoredProvince_whenADefaultIsConfigured', () => {
   const page = openPage(record('AB', 'US-WA', 'CA-ON'));
 
@@ -229,8 +266,8 @@ test('shouldOfferTheNewCountrysProvinces_whenTheUserChoosesAnotherCountry', () =
 
 test('shouldNeverNameOntario_inThePageScript', () => {
   // The defect was a literal fallback. Ontario may only come from the record or the configuration.
-  const script = pageScript(record('', ''));
-  assert.doesNotMatch(script, /['"]CA-ON['"]/);
+  assert.doesNotMatch(pageScript(), /['"]CA-ON['"]/);
+  assert.doesNotMatch(registrationScript(), /['"]CA-ON['"]/);
   assert.doesNotMatch(PAGE, /=\s*'CA-ON'/);
 });
 

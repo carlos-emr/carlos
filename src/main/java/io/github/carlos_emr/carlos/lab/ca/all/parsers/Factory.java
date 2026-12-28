@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.springframework.core.io.ClassPathResource;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -179,7 +180,7 @@ public final class Factory {
             String hl7Body = decodeHL7Body(hl7TextMessage);
             return hl7Body == null ? null : getHandler(hl7TextMessage.getType(), hl7Body, BUNDLED, hl7TextMessage.getId());
         } catch (Exception e) {
-            logger.error("Could not create handler for stored HL7 message", e);
+            logger.error("Could not create handler for stored HL7 message: {}", LogSafe.exceptionTrace(e));
         }
         return null;
     }
@@ -335,7 +336,8 @@ public final class Factory {
                         logger.error("The configured OLIS_HL7 parser could not read this report");
                         return null;
                     }
-                    logger.error("Could not create message handler: " + msgHandler + ". Using default message handler instead.", e1);
+                    // The HL7 parser quotes the start of a message it cannot read in its exception.
+                    logger.error("Could not create message handler: {}. Using default message handler instead. {}", msgHandler, LogSafe.exceptionTrace(e1));
                     MessageHandler mh = new DefaultGenericHandler();
                     mh.init(hl7Body);
                     return (mh);
@@ -346,7 +348,7 @@ public final class Factory {
         } catch (Exception e) {
             if (ontario) logger.error("Could not parse ExcellerisON report");
             else if (olis) logger.error("Could not parse OLIS_HL7 report");
-            else logger.error("Could not create message handler", e);
+            else logger.error("Could not create message handler: {}", LogSafe.exceptionTrace(e));
         }
 
         return null;

@@ -59,6 +59,21 @@ class CdsExportDocumentRepresentationUnitTest {
     }
 
     @Test
+    void shouldExportTheFile_forAnImportedEconsult() throws Exception {
+        var econsult = new io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult();
+        econsult.setContents(new byte[] {1});
+        String importMarker =
+                new io.github.carlos_emr.carlos.webserv.rest.conversion.OtnEconsultConverter()
+                        .getAsDomainObject(null, econsult)
+                        .getDocxml();
+        assertThat(importMarker).isNotBlank();
+        assertThat(of(document("A", "20260305101400econsult.pdf", importMarker), link("A")))
+                .isEqualTo(CdsExportDocumentRepresentation.FILE);
+        assertThat(of(document("A", "20260305101400html", importMarker + "<p>Note</p>"), link("A")))
+                .isEqualTo(STORED_HTML);
+    }
+
+    @Test
     void shouldExportTheStoredHtml_forAddHtmlAndAddLinkDocuments() {
         assertThat(of(document("H", "20260305101500html", "<p>Summary</p>"), link("H")))
                 .isEqualTo(STORED_HTML);

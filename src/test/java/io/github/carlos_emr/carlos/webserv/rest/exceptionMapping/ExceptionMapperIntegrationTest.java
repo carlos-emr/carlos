@@ -1,19 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * This software is published under the GNU Affero General Public License.
+ * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -43,9 +43,11 @@ import jakarta.ws.rs.core.Response;
 
 import java.util.List;
 
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.client.WebClient;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -55,15 +57,8 @@ import org.junit.jupiter.api.Test;
 /**
  * End-to-end integration tests for the REST exception mappers.
  *
- * <p>Unlike the per-mapper unit tests, this suite exercises the mappers through a real CXF
- * JAX-RS server with a stub resource that throws each mapped exception type. It verifies the
- * full HTTP contract clients see — status code, JSON media type, and the absence of stack
- * traces in the body — including the CXF-level dispatch that the unit tests cannot cover.
- *
- * <p>The server is bound to CXF's in-process {@code local://} transport (no network socket or
- * embedded servlet container needed) and driven with a CXF {@link WebClient}. It deliberately
- * does not extend {@code CarlosTestBase}: no Spring context or database is required, only the
- * mapper providers and a local server.
+ * <p>Exercise the Jersey servlet with a resource that throws each mapped exception.
+ * Check the HTTP status, media type and body received by clients.
  *
  * @since 2026-06-21
  */
@@ -73,10 +68,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Exception mappers (end-to-end)")
 class ExceptionMapperIntegrationTest {
 
-    private static final String BASE_ADDRESS = "local://exception-mapper-it";
+    private static final String BASE_ADDRESS = "http://localhost/exception-mapper-it";
 
-    private static Server server;
-    private static org.apache.cxf.Bus bus;
+    private static RestServlet server;
 
     /**
      * JAX-RS stub resource: each endpoint throws one mapped exception type so the registered
@@ -150,36 +144,25 @@ class ExceptionMapperIntegrationTest {
     }
 
     @BeforeAll
-    static void startServer() {
-        bus = org.apache.cxf.BusFactory.newInstance().createBus();
-        JAXRSServerFactoryBean factory = new JAXRSServerFactoryBean();
-        factory.setBus(bus);
-        factory.setResourceClasses(ThrowingResource.class);
-        factory.setProviders(List.of(
+    static void startServer() throws Exception {
+        server = new RestServlet(new RestApplication(List.of(new ThrowingResource()), List.of(
                 productionLikeJsonProvider(),
                 new GeneralExceptionMapper(),
                 new AccessDeniedExceptionMapper(),
                 new SecurityExceptionMapper(),
                 new PatientDirectiveExceptionMapper(),
                 new IllegalArgumentExceptionMapper(),
-                new ConversionExceptionMapper()));
-        factory.setAddress(BASE_ADDRESS);
-        server = factory.create();
+                new ConversionExceptionMapper()), List.of()));
+        server.init(new MockServletConfig());
     }
 
     @AfterAll
     static void stopServer() {
-        if (server != null) {
-            server.destroy();
-        }
-        if (bus != null) bus.shutdown(true);
+        if (server != null) server.destroy();
     }
 
     private static Result get(String path) {
-        var factory = new org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(BASE_ADDRESS);
-        WebClient client = factory.createWebClient();
+        var client = RestTestClient.local(BASE_ADDRESS, server, new MockHttpServletRequest(), List.of());
         try {
             Response response = client.path(path).accept(MediaType.APPLICATION_JSON).get();
             String contentType = response.getMediaType() == null

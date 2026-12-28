@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import jakarta.persistence.TypedQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -68,5 +69,69 @@ public class HrmPollRunDao extends AbstractDaoImpl<HrmPollRun> {
                 HrmPollRun.class);
         query.setMaxResults(safeLimit);
         return query.getResultList();
+    }
+
+    /** @return long ID of the last run in which the server answered, or 0 */
+    public long findLastThatReachedServer() {
+        return findLastId("r.status IN ('SUCCESS', 'PARTIAL') OR r.filesDiscovered > 0");
+    }
+
+    /** @return long ID of the last completed run in which no report failed, or 0 */
+    public long findLastWithoutFailure() {
+        return findLastId("r.status IN ('SUCCESS', 'PARTIAL') AND r.filesFailed = 0");
+    }
+
+    /** @return long ID of the last run that received a report, or 0 */
+    public long findLastWithReports() {
+        return findLastId("r.filesIngested > 0 OR r.filesDuplicate > 0");
+    }
+
+    private long findLastId(String condition) {
+        return entityManager.createQuery(
+                        "SELECT r.id FROM HrmPollRun r WHERE " + condition + " ORDER BY r.id DESC", Long.class) // NOSONAR java:S2077 - one of the three fixed conditions above
+                .setMaxResults(1).getResultStream().findFirst().orElse(0L);
+    }
+
+    /**
+     * @param runId Long run ID
+     * @return long number of later runs that failed, wholly or in part, or that the schedule had to skip
+     */
+    public long countFailuresAfter(Long runId) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(r) FROM HrmPollRun r WHERE r.id > :runId"
+                                + " AND (r.status = 'FAILED' OR (r.status = 'PARTIAL' AND r.filesFailed > 0)"
+                                + " OR (r.status = 'SKIPPED_LOCKED' AND r.triggerType = 'SCHEDULED'))", Long.class)
+                .setParameter("runId", runId)
+                .getSingleResult();
+    }
+
+    /**
+     * @param after Instant start of the period, not included
+     * @param until Instant end of the period, included
+     * @return Optional containing the last run started by hand in that period; an attempt that found polling
+     *         switched off or another poll at work does not count
+     */
+    public Optional<HrmPollRun> findLastManualBetween(Instant after, Instant until) {
+        return entityManager.createQuery(
+                        "SELECT r FROM HrmPollRun r WHERE r.startedAt > :after AND r.startedAt <= :until"
+                                + " AND r.triggerType = :manual AND r.status NOT IN (:idle)"
+                                + " ORDER BY r.startedAt DESC, r.id DESC", HrmPollRun.class)
+                .setParameter("after", after)
+                .setParameter("until", until)
+                .setParameter("manual", HrmPollRun.TriggerType.MANUAL.name())
+                .setParameter("idle", List.of(
+                        HrmPollRun.RunStatus.SKIPPED_LOCKED.name(), HrmPollRun.RunStatus.DISABLED.name()))
+                .setMaxResults(1).getResultStream().findFirst();
+    }
+
+    /**
+     * @param status RunStatus state of the runs wanted
+     * @return List of {@link HrmPollRun} rows in that state, oldest first
+     */
+    public List<HrmPollRun> findByStatus(HrmPollRun.RunStatus status) {
+        return entityManager.createQuery(
+                        "SELECT r FROM HrmPollRun r WHERE r.status = :status ORDER BY r.id", HrmPollRun.class)
+                .setParameter("status", status.name())
+                .getResultList();
     }
 }

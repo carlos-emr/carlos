@@ -91,4 +91,16 @@ public interface EmailConfigDao extends AbstractDao<EmailConfig> {
      */
     @SuppressWarnings("unchecked")
     public List<EmailConfig> fillAllActiveEmailConfigs();
+
+    /**
+     * Stores the credentials of an email account encrypted if they are still in plain text, as an
+     * administrator enters them. An unknown id does nothing.
+     *
+     * @param id the account
+     * @see EmailConfig#encryptCredentials()
+     */
+    public void encryptCredentials(int id);
+
+    /** @return the ids of all email accounts, inactive ones included */
+    public List<Integer> findAllIds();
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormPositionHazard.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 168,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1c0c7d9a97ca2988963bd9c6a80d249837691ae8"
+  },
+  "evidenceSha256": "fc90a17503c50cfc95996769383799d447d1c0a639c84567966432a2ae43b0be"
+}

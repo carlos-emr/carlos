@@ -1,12 +1,12 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -68,6 +68,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
         : ['save', 'saveNext', 'msgBtn_', 'mainTickler_', 'mainEchart_', 'mainMaster_', 'mainApptHistory_'];
     const buttons = buttonPrefixes.map(prefix => document.getElementById(prefix + docId)).filter(Boolean);
     const initialDisabled = buttons.map(button => button.disabled);
+    const providers = document.getElementById('providerList' + docId);
     let search = null;
     input.setAttribute('autocomplete', 'off');
 
@@ -97,6 +98,8 @@ function setupDemoAutoCompletion(docId, contextPath) {
         hideChoices();
         target.value = '';
         if (!filedPatient) form.elements.demofindName.value = '';
+        // The MRP on the list belongs to the patient who is no longer chosen; providers picked by hand stay.
+        providers?.querySelectorAll('[data-mrp]').forEach(line => line.remove());
         setSelectionReady(false);
         const term = input.value.trim();
         if (term.length < 2) return;
@@ -125,6 +128,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
                         form.elements.demofindName.value = patient.formattedName;
                         if (patient.providerNo != null && patient.providerNo !== '' && patient.providerNo !== 'null') {
                             addDocToList(patient.providerNo, patient.provider + ' (MRP)', docId);
+                            if (providers) providers.lastElementChild.dataset.mrp = 'true';
                         }
                     }
                     setSelectionReady(true);

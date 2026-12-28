@@ -175,7 +175,9 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
                     for (int row : rows) result.add(new HashMap<>(java.util.Map.of("relationship", row)));
                     return result;
                 });
-        var loader = new ConsultationEditSnapshotLoader(requests, extensions, attachments, security, panels, mock(UnavailableHrmAttachmentService.class));
+        var loader = new ConsultationEditSnapshotLoader(requests, extensions, attachments, security, panels, mock(UnavailableHrmAttachmentService.class),
+                mock(io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService.class),
+                mock(io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess.class));
         var proxy = new ProxyFactory(loader);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));

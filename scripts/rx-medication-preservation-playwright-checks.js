@@ -6,8 +6,7 @@
  *      quantities ("30 mL"), preserves decimal quantities ("7.50") through Save Only into `drugs`.
  *   2. Staged card stale-draft HTTP 409 conflict (`STALE_RX_STASH`) surfaces the conflict message
  *      and Reopen button while keeping Retry hidden and blocking Save.
- *   3. Legacy WriteScript.jsp accepts decimal quantities ("7.50") on submitForm('update') instead
- *      of rejecting the decimal point with /\D/.
+ *   3. An old stash Edit link opens the same card on the prescribing page and accepts decimal quantities.
  *   4. BPMH form renders PRN in structured directions, rejects whitespace-only patient-reported
  *      medication names with HTTP 400 while preserving entered note, use, instruction, and Remove
  *      button, preserves editable `form.note` textarea and Remove buttons across HTTP 409 review
@@ -41,6 +40,18 @@ function isStashRestore(response) {
   return isRxActionPost(response, '/rx/WriteScript', 'iterateStash', 'parameterValue');
 }
 
+// Save pauses for review if a new warning arrives after the click. Let the
+// prescriber see the staged card's allergy and interaction results first.
+async function saveAfterChecks(page) {
+  await page.waitForFunction(() => {
+    const interaction = document.getElementById('interactingDrugErrorMsg');
+    const allergies = Array.from(document.querySelectorAll('#rxText [data-rx-allergy]'));
+    const settled = node => node?.dataset.checkStatus && !['idle', 'pending'].includes(node.dataset.checkStatus);
+    return settled(interaction) && allergies.length > 0 && allergies.every(settled);
+  }, null, { timeout: TIMEOUT });
+  await saveOnly(page);
+}
+
 function consumeSingleExpectedFailure(recorder, status, pathSuffix, responseStart, consoleStart) {
   const responses = recorder.badResponses.slice(responseStart);
   const consoles = recorder.consoleIssues.slice(consoleStart);
@@ -53,6 +64,14 @@ function consumeSingleExpectedFailure(recorder, status, pathSuffix, responseStar
     `Unexpected console entries during expected HTTP ${status}: ${JSON.stringify(consoles)}`);
   recorder.badResponses.splice(responseStart, 1);
   if (consoles.length > 0) recorder.consoleIssues.splice(consoleStart, consoles.length);
+}
+
+// Saving while interaction checks are pending pauses for review when a new
+// warning arrives. Wait for the fixture's current medication to be identified
+// as lacking an ATC code before submitting the reviewed card.
+async function reviewUncheckedCurrent(page, name) {
+  const result = page.locator('#interactingDrugErrorMsg[data-check-status="checked"][data-has-unchecked="true"][data-has-warnings="false"]');
+  await result.filter({hasText: name}).waitFor({state: 'visible', timeout: TIMEOUT});
 }
 
 async function workflow(s) {
@@ -136,7 +155,7 @@ async function workflow(s) {
     h.assert(pharmacyUpdate.status() === 200 && posted.get('specialInstruction') === pharmacyNote
       && posted.get('draftRevision') && posted.has('calculationAck'), 'The staged pharmacy note was not accepted intact');
     h.assert(await pharmacyInput.getAttribute('name') === null, 'The full-form save would repeat the staged pharmacy note');
-    await saveOnly(rx);
+    await saveAfterChecks(rx);
     await rx.locator(`#set_${key}`).waitFor({ state: 'detached', timeout: TIMEOUT });
     await expectValue(sql, `SELECT special_instruction FROM drugs
       WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`, pharmacyNote,
@@ -149,6 +168,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(source), 'The original medication was not saved');
     await rx.reload();
     const renewal = await stageExisting(rx, source);
+    await reviewUncheckedCurrent(rx, `${marker}-decimal`);
     const note = rx.locator(`#siInput_${renewal}`);
     h.assert(await note.inputValue() === pharmacyNote, 'ReRx lost a line break from the recorded pharmacy note');
     const edits = [];
@@ -158,7 +178,7 @@ async function workflow(s) {
     };
     rx.on('request', watchEdit);
     try {
-      await saveOnly(rx);
+      await saveAfterChecks(rx);
       await rx.locator(`#set_${renewal}`).waitFor({state: 'detached', timeout: TIMEOUT});
     } finally {
       rx.off('request', watchEdit);
@@ -196,26 +216,21 @@ async function workflow(s) {
     consumeSingleExpectedFailure(recorder, 409, '/rx/WriteScript', responseStart, consoleStart);
   });
 
-  // Step 3: Legacy WriteScript.jsp accepts decimal quantity 7.50 on Update
-  await s.step('legacy WriteScript.jsp accepts decimal quantity 7.50 without rejecting the decimal point', async () => {
-    const legacy = await context.newPage();
-    await h.gotoApp(legacy, config.baseUrl,
+  await s.step('an old Edit link returns to the prescribing card and accepts a decimal quantity', async () => {
+    const page = await context.newPage();
+    await h.gotoApp(page, config.baseUrl,
       `/rx/stash?demographicNo=${patient}&action=edit&randomId=${encodeURIComponent(staleKey)}&draftRevision=${encodeURIComponent(staleRealRevision)}`);
-    await h.assertNotErrorPage(legacy, 'legacy WriteScript editor');
-    await legacy.locator('input[name="quantity"]').waitFor({ state: 'visible', timeout: TIMEOUT });
-    await legacy.locator('textarea[name="special"]').fill('Take 1 tablet by mouth daily');
-    await legacy.locator('input[name="quantity"]').fill('7.50');
+    await h.assertNotErrorPage(page, 'Rx prescribing page');
+    const qty = page.locator(`#quantity_${staleKey}`);
+    await qty.waitFor({ state: 'visible', timeout: TIMEOUT });
+    await qty.fill('7.50');
     const [submitted] = await Promise.all([
-      legacy.waitForResponse(r => r.request().method() === 'POST'
-        && h.pathOnly(r.url()).endsWith('/rx/writeScript'), { timeout: TIMEOUT }),
-      legacy.evaluate(() => submitForm('update')),
+      page.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      qty.blur(),
     ]);
-    h.assert(submitted.status() === 200, `Legacy WriteScript update answered HTTP ${submitted.status()}`);
-    await legacy.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
-    await h.assertNotErrorPage(legacy, 'legacy WriteScript after decimal quantity update');
-    const afterValue = await legacy.locator('input[name="quantity"]').inputValue();
-    h.assert(afterValue === '7.5' || afterValue === '7.50', `Legacy WriteScript quantity changed to ${JSON.stringify(afterValue)}`);
-    await legacy.close();
+    h.assert(submitted.ok(), `Updating the restored card answered HTTP ${submitted.status()}`);
+    h.assert(String((await submitted.json()).calQuantity) === '7.5', 'The restored card changed the decimal quantity');
+    await page.close();
   });
   await rx.close();
 
@@ -451,7 +466,8 @@ async function workflow(s) {
         || (input.getAttribute('onchange') || '').includes('saveCustomName') };
     }, [...existing]);
     h.assert(card.name === basePayload.brandName && !card.savesCustom, 'Zero-GCN favorite lost its brand name or selected the custom-name handler');
-    await saveOnly(editor);
+    await reviewUncheckedCurrent(editor, `FAKE ${tag} ibuprofen`);
+    await saveAfterChecks(editor);
     await expectValue(sql, 'SELECT COUNT(*) FROM drugs WHERE demographic_no=' + patient
       + ' AND GCN_SEQNO=0 AND BN=' + q(basePayload.brandName) + ' AND (customName IS NULL OR customName=' + q('') + ')',
       '1', 'Issued zero-GCN prescription did not retain the brand name from the favorite');

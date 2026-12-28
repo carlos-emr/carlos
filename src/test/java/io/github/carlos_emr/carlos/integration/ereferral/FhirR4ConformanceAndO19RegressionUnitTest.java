@@ -45,19 +45,24 @@ import java.util.Date;
 import java.util.List;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.CapabilityStatement;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.Questionnaire;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Task;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Clean-room Batch 11c test-scoped HAPI FHIR R4 structural conformance validation across
@@ -88,28 +93,20 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
         FhirValidator validator = r4.newValidator();
         validator.registerValidatorModule(new SchemaBaseValidator(r4));
 
-        // 1. CapabilityStatement from SMART discovery builder — 1:1 parity with FhirR4RestService.SUPPORTED_TYPES (M5)
+        // 1. CapabilityStatement from SMART discovery builder — 1:1 parity with FhirR4ResourcePolicy.COMMON (M5)
         String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(
-                "https://emr.example.test/carlos/fhir/r4");
+                "https://emr.example.test/carlos/fhir/r4", true, true);
         CapabilityStatement cap = r4.newJsonParser().parseResource(CapabilityStatement.class, capJson);
         assertValid(validator, cap, "CapabilityStatement");
         java.util.Set<String> advertisedTypes = cap.getRestFirstRep().getResource().stream()
                 .map(CapabilityStatement.CapabilityStatementRestResourceComponent::getType)
                 .collect(java.util.stream.Collectors.toSet());
         assertThat(advertisedTypes).containsExactlyInAnyOrderElementsOf(
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService.SUPPORTED_TYPES);
+                java.util.stream.Stream.concat(
+                        io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy.COMMON.stream(),
+                        io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy.REFERRAL.stream()).toList());
 
-        // Validate newly added REST resource mappers (Appointment, Questionnaire, Organization, Location, HealthcareService)
-        EReferralRequest sampleReq = new EReferralRequest();
-        sampleReq.setFhirServiceRequestId("fake-sr-m5");
-        sampleReq.setDemographicNo(1001);
-        sampleReq.setProviderNo("999998");
-        sampleReq.setStatus("booked");
-        sampleReq.setTaskStatus("accepted");
-        sampleReq.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
-        assertValid(validator,
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirAppointment(sampleReq),
-                "Mapped Appointment");
+        // Validate newly added REST resource mappers (Questionnaire, Organization, Location, HealthcareService)
         assertValid(validator,
                 io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirQuestionnaire(
                         "q-fake-1", "https://eforms.example.test/Questionnaire/fake", "FAKE Form"),
@@ -122,10 +119,10 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
         clinic.setClinicProvince("ON");
         clinic.setClinicPostal("M5V 1A1");
         assertValid(validator,
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirOrganization(clinic),
+                io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper.toFhirOrganization(clinic),
                 "Mapped Organization");
         assertValid(validator,
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirLocation(clinic),
+                io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper.toFhirLocation(clinic),
                 "Mapped Location");
         assertValid(validator,
                 io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirHealthcareService(clinic),
@@ -198,6 +195,72 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
     }
 
     @Test
+    void shouldNameTheEventSystemOfTheGuide_inEveryMessageFamily() {
+        String from = "https://emr.example.test/carlos/fhir/r4";
+        String to = "https://target.example.test/fhir/r4";
+        List<Bundle> messages = List.of(
+                EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                        EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", from, to, new ServiceRequest(), null, null),
+                EReferralMessageBundleBuilder.buildTaskBundle(
+                        EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-2", null, from, to, "fake-sr",
+                        Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false),
+                EReferralMessageBundleBuilder.buildAppointmentBundle("mh-3", from, to, "fake-sr", new Appointment()),
+                EReferralMessageBundleBuilder.buildCommunicationBundle(
+                        EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER, "mh-4", from, to, "fake-sr",
+                        new Communication(), null));
+
+        // The guide binds MessageHeader.event to this code system in every published version. A value set of the same
+        // name does start with http.
+        assertThat(messages)
+                .extracting(message -> ((MessageHeader) message.getEntryFirstRep().getResource())
+                        .getEventCoding().getSystem())
+                .hasSize(4)
+                .containsOnly("https://ehealthontario.ca/fhir/CodeSystem/message-event-code");
+    }
+
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource({"EREFERRAL, process-request", "ECONSULT, process-request-consult"})
+    void shouldNameTheWorkflowInTheCodeSystemOfTheGuide_inTaskMessages(String workflow, String code) {
+        assertThat(taskIn(statusMessage(workflow)).getCode().getCoding()).singleElement().satisfies(coding -> {
+            assertThat(coding.getSystem()).isEqualTo("https://ehealthontario.ca/fhir/CodeSystem/task-code");
+            assertThat(coding.getCode()).isEqualTo(code);
+        });
+    }
+
+    @Test
+    void shouldLinkTheTaskToItsReferral_asTheGuideRequires() {
+        Bundle message = statusMessage(EReferralRequest.WORKFLOW_EREFERRAL);
+
+        Task task = taskIn(message);
+        assertThat(task.getBasedOn()).extracting(Reference::getReference).containsExactly("ServiceRequest/fake-sr");
+        assertThat(task.getFocus().getReference()).as("read by CARLOS and by the Task search")
+                .isEqualTo("ServiceRequest/fake-sr");
+        assertThat(task.getIntent()).as("fixed in guide 1.0.0, allowed in the earlier ones")
+                .isEqualTo(Task.TaskIntent.PROPOSAL);
+        MessageHeader header = (MessageHeader) message.getEntryFirstRep().getResource();
+        assertThat(header.getFocus()).extracting(Reference::getReference)
+                .containsExactly(message.getEntry().get(1).getFullUrl());
+    }
+
+    @Test
+    void shouldNameTheProfileOfTheGuide_inTaskMessages() {
+        assertThat(taskIn(statusMessage(EReferralRequest.WORKFLOW_EREFERRAL)).getMeta().getProfile())
+                .extracting(CanonicalType::getValue)
+                .containsExactly("http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eReferral-profile-Task");
+    }
+
+    private static Bundle statusMessage(String workflow) {
+        return EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-status", null,
+                "https://emr.example.test/carlos/fhir/r4", "https://target.example.test/fhir/r4", "fake-sr",
+                Task.TaskStatus.ACCEPTED, workflow, null, false);
+    }
+
+    private static Task taskIn(Bundle message) {
+        return (Task) message.getEntry().get(1).getResource();
+    }
+
+    @Test
     void shouldPreserveOscar19HistoricalConsultationAndOceanCompatibility() throws Exception {
         // Historical OSCAR 19 entities remain intact & usable
         ConsultationRequest cr = new ConsultationRequest();
@@ -225,7 +288,9 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
                 "src/main/webapp/js/custom/ocean/conreq.js")) {
             Path p = Path.of(jsFile);
             assertThat(p).exists();
+            // REUSE-IgnoreStart
             assertThat(Files.readString(p)).contains("SPDX-License-Identifier: AGPL-3.0-or-later");
+            // REUSE-IgnoreEnd
         }
         assertThat(Path.of("src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingAction.java"))
                 .doesNotExist();

@@ -210,6 +210,39 @@ class CdsExportDataSummaryPlannerUnitTest {
         assertThat(groups.get(3).rows()).extracting(Row::table).containsExactly("messagetbl", "msgDemoMap");
     }
 
+    /** eReferral rows are stored in UTC: the exported instant is the stored one, on the clinic's day. */
+    @Test
+    void shouldGiveTheClinicTimeOfReceipt_forAnEReferralStoredInUtc() {
+        var stored = Map.of(
+                "1", "2026-12-25 01:30:00.123",
+                "2", "2026-07-02 18:00:00.000",
+                // 02:30 never happens and 01:30 happens twice in Toronto on these days; in UTC both are exact.
+                "3", "2026-03-08 02:30:00.000",
+                "4", "2026-11-01 01:30:00.000",
+                "5", "2026-11-01 06:30:00.000");
+        var rows = new HashMap<String, List<Row>>();
+        rows.put(
+                "ereferral_request",
+                java.util.stream.IntStream.rangeClosed(1, 5)
+                        .mapToObj(id -> row("ereferral_request", key(id), "id", "" + id, "created_at", stored.get("" + id)))
+                        .toList());
+        // A message of the referral joins its record and does not date it.
+        rows.put(
+                "ereferral_communication",
+                List.of(row("ereferral_communication", key(9), "id", "9", "ereferral_request_id", "1",
+                        "sent_at", "2026-12-30 01:30:00.000")));
+        var groups = CdsExportDataSummaryPlanner.plan(rows, TORONTO);
+        assertThat(groups).extracting(group -> group.event().lexical())
+                .containsExactly(
+                        "2026-12-24T20:30:00-05:00",
+                        "2026-07-02T14:00:00-04:00",
+                        "2026-03-07T21:30:00-05:00",
+                        "2026-10-31T21:30:00-04:00",
+                        "2026-11-01T01:30:00-05:00");
+        assertThat(groups).extracting(group -> group.event().precision())
+                .containsOnly(CdsExportDateDto.Precision.DATE_TIME);
+    }
+
     @Test
     void shouldGroupAPathNetReport_withSegmentsReachedThroughItsPatientAndOrderRows() {
         var rows = new HashMap<String, List<Row>>();
@@ -345,5 +378,50 @@ class CdsExportDataSummaryPlannerUnitTest {
         assertThat(CdsExportDataSummaryPlanner.plan(forward, TORONTO))
                 .isEqualTo(CdsExportDataSummaryPlanner.plan(backward, TORONTO));
         assertThat(CdsExportDataSummaryPlanner.plan(Map.of(), TORONTO)).isEmpty();
+    }
+
+    /** A site that froze the original table continues its records in the form engine. */
+    @Test
+    void shouldNumberContinuedVisitsAfterTheOriginalOnes_asOneHistory() {
+        var rows = new HashMap<String, List<Row>>();
+        rows.put("formRourke2009", List.of(row("formRourke2009", key(9), "ID", "9", "formEdited", "2020-02-01 08:00:00"),
+                row("formRourke2009", key(12), "ID", "12", "formEdited", "2021-02-01 08:00:00")));
+        rows.put("native_form_revision", List.of(
+                row("native_form_revision", key(4), "revision_id", "4", "instance_id", "2", "source_key", "formRourke2009", "source_record_id", "1001", "recorded_at", "2026-12-02 08:00:00.000000"),
+                row("native_form_revision", key(1), "revision_id", "1", "instance_id", "2", "source_key", "formRourke2009", "source_record_id", "1000", "recorded_at", "2026-12-01 08:00:00.000000"),
+                row("native_form_revision", key(2), "revision_id", "2", "instance_id", "3", "source_key", null, "recorded_at", "2026-12-01 09:00:00.000000"),
+                // A source of the site itself has no table in the export.
+                row("native_form_revision", key(3), "revision_id", "3", "instance_id", "7", "source_key", "own", "source_record_id", "50", "recorded_at", "2026-12-01 10:00:00.000000")));
+
+        var groups = CdsExportDataSummaryPlanner.plan(rows, TORONTO);
+
+        assertThat(groups).extracting(CdsExportDataSummaryPlanner.Group::subClass).containsExactlyInAnyOrder(
+                "formRourke2009 revision 1 of 4", "formRourke2009 revision 2 of 4", "formRourke2009 revision 3 of 4", "formRourke2009 revision 4 of 4",
+                "native_form_revision revision 1 of 1", "native_form_revision revision 1 of 1");
+        assertThat(groups.stream().filter(group -> group.subClass().endsWith("4 of 4"))).singleElement()
+                .satisfies(newest -> {
+                    assertThat(newest.root().text("source_record_id")).isEqualTo("1001");
+                    assertThat(newest.title()).isEqualTo("CARLOS data summary: Encounter form formRourke2009 (revision 4 of 4, saved 2026-12-02 08:00:00)");
+                });
+    }
+
+    @Test
+    void shouldAttachOnlyNotesOfTheExactPatientFormAndRevision_andKeepOrphans() {
+        var root = row("formRourke2017", key(12), "ID", "12", "demographic_no", "27");
+        var exact = row("native_form_note", key(1), "form_class", "Rourke2017",
+                "form_id", "12", "demographic_no", "27", "note_key", "p3_immunization");
+        var other = row("native_form_note", key(2), "form_class", "Rourke2020",
+                "form_id", "12", "demographic_no", "27", "note_key", "p3_immunization");
+        var orphan = row("native_form_note", key(3), "form_class", "Rourke2017",
+                "form_id", "13", "demographic_no", "27", "note_key", "p4_immunization");
+        var mismatch = row("native_form_note", key(4), "form_class", "Rourke2017",
+                "form_id", "12", "demographic_no", "28", "note_key", "p4_immunization");
+        var groups = CdsExportDataSummaryPlanner.plan(Map.of(
+                "formRourke2017", List.of(root), "native_form_note", List.of(exact, other, orphan, mismatch)), TORONTO);
+        var attached = groups.stream().filter(group -> !group.detached()).toList();
+        assertThat(attached).hasSize(1);
+        assertThat(attached.getFirst().rows()).containsExactly(root, exact);
+        assertThat(groups.stream().filter(CdsExportDataSummaryPlanner.Group::detached)
+                .flatMap(group -> group.rows().stream())).containsExactlyInAnyOrder(other, orphan, mismatch);
     }
 }

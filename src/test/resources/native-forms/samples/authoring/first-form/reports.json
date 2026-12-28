@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "reports": {
+    "diary": {
+      "title": {"text": "diaryTitle"},
+      "file": "walking-diary",
+      "sheets": [
+        {
+          "id": "diary",
+          "styles": [{"select": "table", "set": {"width": "100%", "border-collapse": "collapse"}}, {"select": "th, td", "set": {"border": "1px solid #999999", "padding": "2px 6px"}}],
+          "body": [
+            {"kind": "element", "tag": "h1", "items": [{"kind": "text", "text": {"text": "diaryTitle"}}]},
+            {"kind": "element", "tag": "p", "items": [{"kind": "text", "text": {"text": "visitDate"}}, ": ", {"kind": "field", "item": "visitDate"}]},
+            {"kind": "element", "tag": "p", "items": [{"kind": "text", "text": {"text": "weight"}}, ": ", {"kind": "field", "item": "weight"}, " kg"]},
+            {"kind": "element", "tag": "p", "items": [{"kind": "text", "text": {"text": "hasPain"}}, " ", {"kind": "field", "item": "hasPain"}]},
+            {"kind": "element", "tag": "p", "when": {"item": "hasPain"}, "items": [{"kind": "text", "text": {"text": "painWhere"}}, " ", {"kind": "field", "item": "painWhere"}]},
+            {"kind": "element", "tag": "p", "items": [{"kind": "text", "text": {"text": "remarks"}}, ": ", {"kind": "field", "item": "remarks"}]},
+            {"kind": "element", "tag": "table", "items": [
+              {"kind": "element", "tag": "thead", "items": [{"kind": "element", "tag": "tr", "items": [
+                {"kind": "element", "tag": "th", "items": [{"kind": "text", "text": {"text": "walkDay"}}]},
+                {"kind": "element", "tag": "th", "items": [{"kind": "text", "text": {"text": "walkMinutes"}}]}]}]},
+              {"kind": "element", "tag": "tbody", "items": [{"kind": "repeat", "group": "walks", "items": [{"kind": "element", "tag": "tr", "items": [
+                {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "walkDay"}]},
+                {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "walkMinutes"}]}]}]}]}
+            ]},
+            {"kind": "element", "tag": "p", "items": [{"kind": "text", "text": {"text": "totalMinutes"}}, ": ", {"kind": "field", "item": "totalMinutes"}]},
+            {"kind": "element", "tag": "p", "items": [{"kind": "text", "text": {"text": "reviewedOn"}}, ": ", {"kind": "field", "item": "reviewedOn"}]}
+          ]
+        }
+      ]
+    }
+  }
+}

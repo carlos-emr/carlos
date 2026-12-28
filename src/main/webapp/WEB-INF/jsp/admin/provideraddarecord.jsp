@@ -71,9 +71,9 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSitePK" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.ProviderAddSubmission" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     if (!"POST".equals(request.getMethod())) {
@@ -135,7 +135,7 @@
             p.setSpecialty(request.getParameter("specialty"));
             p.setTeam(request.getParameter("team"));
             p.setSex(request.getParameter("sex"));
-            p.setDob(MyDateFormat.getSysDate(request.getParameter("dob")));
+            p.setDob(phoneForm.dateOfBirth());
             p.setAddress(request.getParameter("address"));
             p.setEmail(request.getParameter("email"));
             p.setOhipNo(request.getParameter("ohip_no"));
@@ -221,7 +221,7 @@
                     isOk = false;
                     alreadyExists = true;
                 } else {
-                    phoneForm.save();
+                    phoneForm.save(() -> ProviderAddSubmission.storageStarted(request));
                     isOk = true;
                 }
 
@@ -244,9 +244,7 @@
                 }
 
                 if (isOk) {
-                    String proId = p.getPractitionerNo();
-                    String ip = request.getRemoteAddr();
-                    LogAction.addLog(curUser_no, LogConst.ADD, "adminAddUser", proId, ip);
+                    LogAction.addLog(curUser_no, LogConst.ADD, "adminAddUser", p.getProviderNo(), request.getRemoteAddr());
 
                     // File the bill centre under the number the provider was saved with, never the
                     // posted one: with AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-"
@@ -256,6 +254,7 @@
                     // row already under it is an orphan of a deleted provider: replace it, do not fail.
                     ProviderBillCenter billCenter = new ProviderBillCenter();
                     billCenter.updateBillCenter(p.getProviderNo(), request.getParameter("billcenter"));
+                    ProviderAddSubmission.saved(request);
 
         %>
         <h1><fmt:message key="admin.provideraddrecord.msgAdditionSuccess"/>

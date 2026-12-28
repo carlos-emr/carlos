@@ -376,7 +376,7 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
         assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(
                 "//" + "evil.example" + SIGNATURE_VIEW_URL + "?digitalSignatureId=1", "/carlos")).isNull();
         assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(
-                "/otherapp/imageRenderingServlet?digitalSignatureId=1", "/carlos")).isNull();
+                "/other/app/imageRenderingServlet?digitalSignatureId=1", "/carlos")).isNull();
         assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(
                 "/imageRenderingServlet?digitalSignatureId=1#frag", "")).isNull();
         assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(

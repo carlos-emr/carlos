@@ -60,13 +60,17 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
     "RptFormQueryIntegrationTest":
         "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryIntegrationTest",
+    "ScheduleContextPersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.schedule.workspace.ScheduleContextPersisterIntegrationTest",
+    "ScheduleMovePersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.schedule.workspace.ScheduleMovePersisterIntegrationTest",
 }
 
 CRITICAL = {
     "MariaDbDaoHarnessIntegrationTest": 1,
     "MeasurementDaoIntegrationTest": 1,
     "MeasurementsExtDaoIntegrationTest": 1,
-    "ProviderLabRoutingDaoIntegrationTest": 1,
+    "ProviderLabRoutingDaoIntegrationTest": 3,
     "BillingONCHeader1DaoIntegrationTest": 1,
 }
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
@@ -124,9 +128,16 @@ REQUIRED_CASES = {
     },
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+        "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
-        "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
-        "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
+        "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
+        "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",
+        "shouldRetireBinaryReadHandles_whenTheSessionReturnsToThePool",
+        "shouldCloseAnOutstandingLease_whenThePoolHasShutDown",
+        "shouldRetireDirtyLoans_whenPoolStops",
+        "shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState",
+        "shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection",
+        "shouldHonorConfiguredLeakDetection_andCheckoutValidation",
     },
     "BillingOnOutputFilenamesIntegrationTest": {
         "shouldReserveEveryHistoricalName_acrossBothGeneratorsAndImportEvidence",
@@ -155,6 +166,8 @@ REQUIRED_CASES = {
         "shouldLeaveTheClaimOpenAndSequenceUntouched_whenTheIcbcCheckDigitIsWrong",
         "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
         "shouldLinkIncompleteWorkSafeReports_withoutPublishingOrMarkingBilled",
+        "shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage",
+        "shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage",
     },
     "BillingOnSiteVisibilityIntegrationTest": {
         "shouldShowUnassignedBillersAndDisks_whenSingleSiteHasSeededPrivacyGrant",
@@ -196,7 +209,6 @@ REQUIRED_CASES = {
         "shouldWriteNothing_whenTheProviderDoesNotExist",
         "shouldReadTheLatestCommittedOverride_afterEachReplacement",
     },
-    "AuditLogPurgeMariaDbIntegrationTest": {'shouldUseLiveCredentials_whenApplicationUserHasQuotedPassword', 'shouldRestoreEveryDeletedValue_whenPurgingThroughTheLastInstantOfTheDay', 'shouldRetainRowsAndReleaseLocks_whenDumpFailsTimesOutOrOmitsRows', 'shouldSerializePurgesAndPreserveLateHistoricalRows_whenAnotherWriterRuns', 'shouldRetainBackedUpRows_whenAuditRecordingFailsBeforeDelete', 'shouldRetainCompletedBackupsAndReportFailure_whenALaterCohortFails', 'shouldRecordPurgeAuditWithoutBlocking_whenAllExistingRowsAreEligible'},
     "EncounterFormDaoGroupedHistoryIntegrationTest": {
         "shouldGroupPhysicalHistory_onTheNativeTable",
         "shouldRejectUnregisteredTableBeforeHistorySql_whenIdentifierIsOtherwiseValid",
@@ -228,6 +240,8 @@ REQUIRED_CASES = {
         for index in (1, 2, 3)
     },
     "JdbcConnectorMariaDbIntegrationTest": {
+        "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+        "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
         "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
@@ -285,6 +299,21 @@ REQUIRED_CASES = {
         "shouldPropagateASecondNativeQueryFailure_withoutReturningAPartialPage",
         "shouldRequireReconciliationForLateWritesBehindAnAlreadyReturnedCursor",
         "shouldRetainTheDaoHardPageLimit_atMaximumNativePageSize",
+    },
+    "ScheduleContextPersisterIntegrationTest": {
+        "shouldSaveBothChoices_whenTwoSessionsSaveFirstChoiceAtOnce",
+        "shouldCreateThenUpdate_whenProviderSavesTwice",
+        "shouldReturnStoredCollections_whenReadAfterTransaction",
+        "shouldKeepOtherColumns_whenPreferencePageSavesAtOnce",
+        "shouldReturnCommittedRow_whenAlreadyReadInTransaction",
+    },
+    "ScheduleMovePersisterIntegrationTest": {
+        "shouldAskForOverlap_whenAnotherMoveTakesTheSlotWhileItWaits",
+        "shouldStoreTheMove_whenTheUserConfirmedTheOverlap",
+        "shouldAskForOverlap_whenAnOvernightVisitFromTheDayBeforeReachesTheSlot",
+        "shouldStoreTheMove_whenTheSlotHoldsOnlyACancelledAppointment",
+        "shouldRefuseTheMove_whenTheAppointmentChangedSinceTheCheck",
+        "shouldRefuseTheMove_whenTheTargetProviderIsNotOnFile",
     },
     "SoapTokenHousekeepingDaoIntegrationTest": {
         *(f"shouldUseEpochExpiryAcrossDatabaseZones_withoutDeletingRecentOrOtherPurposeTokens(String)[{index}]"
@@ -399,6 +428,13 @@ REQUIRED_CASES = {
         "shouldAnswerNotFound_whenThePatientDoesNotExist",
         "shouldPropagateALockFailure_beforeAnyWrite",
         "shouldCommitTheUpdate_whenTheResourceWasBuiltWithoutADao",
+        "shouldKeepNewerIdentifiers_whenRestUpdateStartedFromAnOlderSnapshot",
+        "shouldPreserveWaitingListRank_whenDatesAndPositionsMatch",
+        "shouldSaveAndArchiveFullLengthFourByteAlertsWhole_whenUpdatedThroughRest",
+        "shouldWriteNothing_whenTheActorCannotOpenTheChart",
+        "shouldPreservePhysicalExtrasAndDates_whenAReadIsEchoedInAnUnrelatedUpdate",
+        "shouldPersistNumbersCommentAndOriginalsWithTheirPhysicalKeys_whenCellAndHomeAreMarked",
+        "shouldRollBackTheEntireChart_whenAnOriginalCannotBeRecorded",
     },
     "Growth0To36FormPersistenceIntegrationTest": {
         f"{method}(boolean)[{index}]"
@@ -452,12 +488,12 @@ REQUIRED_CASES = {
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
-                         "AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
+                         "AppointmentFieldAuditTransactionIntegrationTest": 3,
                           "BilledProviderReportDaoIntegrationTest": 2,
                           "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
-                          "JdbcConnectorMariaDbIntegrationTest": 47,
+                          "JdbcConnectorMariaDbIntegrationTest": 49,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
                           "AbstractDaoFindAllOrderingIntegrationTest": 6,
                           "CaseManagementIssueDAOIntegrationTest": 21,
@@ -470,11 +506,13 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "RxFavoriteCopyIntegrationTest": 1,
                           "RxRestPrescriptionRollbackIntegrationTest": 1,
                           "DemographicMergeMariaDbIntegrationTest": 9,
-                          "DemographicUpdateDaoTransactionIntegrationTest": 30,
+                          "DemographicUpdateDaoTransactionIntegrationTest": 37,
                           UNMERGE_FAMILY: 19,
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
+                          "ScheduleContextPersisterIntegrationTest": len(REQUIRED_CASES["ScheduleContextPersisterIntegrationTest"]),
+                          "ScheduleMovePersisterIntegrationTest": len(REQUIRED_CASES["ScheduleMovePersisterIntegrationTest"]),
                           PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
                           "UserPropertyDAOIntegrationTest": len(REQUIRED_CASES["UserPropertyDAOIntegrationTest"]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
@@ -518,7 +556,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "ConsultationListProjectionIntegrationTest": 17,
                        "RxCorrectionSaveRollbackIntegrationTest": 2,
                        "DemographicMergeMariaDbIntegrationTest": 9,
-                       "DemographicUpdateDaoTransactionIntegrationTest": 30,
+                       "DemographicUpdateDaoTransactionIntegrationTest": 37,
                        UNMERGE_FAMILY: 19,
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
@@ -556,10 +594,10 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
                            "BcBillingDaoTransactionIntegrationTest": 7,
-                           "TeleplanExportMariaDbIntegrationTest": 49,
+                           "TeleplanExportMariaDbIntegrationTest": 51,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
-                           "DemographicUpdateDaoTransactionIntegrationTest": 30,
+                           "DemographicUpdateDaoTransactionIntegrationTest": 37,
                            UNMERGE_FAMILY: 19,
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,

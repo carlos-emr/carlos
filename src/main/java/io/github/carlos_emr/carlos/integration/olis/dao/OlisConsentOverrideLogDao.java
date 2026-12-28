@@ -110,14 +110,49 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
     }
 
     /**
+     * Tells whether the clinician has an HL7 override for the patient that OLIS may still hold: OLIS did not refuse
+     * it, and it has not confirmed a withdrawal since.
+     *
+     * @param providerNo     String acting clinician provider number
+     * @param demographicNo  int chart demographic ID
+     * @param since          Instant earliest allowed {@code createdAt} timestamp
+     * @param emergencySince Instant the same for an override in an emergency, which ends sooner
+     * @return boolean {@code true} when there is such an override
+     */
+    public boolean existsHl7OverrideNotWithdrawn(
+            String providerNo, int demographicNo, Instant since, Instant emergencySince) {
+        return entityManager.createQuery(
+                "SELECT COUNT(c) FROM OlisConsentOverrideLog c "
+                        + "WHERE c.providerNo = :providerNo "
+                        + "AND c.demographicNo = :demographicNo "
+                        + "AND c.transport = 'HL7_SOAP' "
+                        + "AND c.decision = 'CONTINUE' "
+                        + "AND c.pcoiOutcomeCode IN ('HL7_ACCEPTED', 'HL7_UNKNOWN', 'HL7_FAULT', 'HL7_NOT_APPLIED') "
+                        + "AND c.createdAt >= :since "
+                        + "AND (c.consentBasis <> 'EMERGENCY' OR c.createdAt >= :emergencySince) "
+                        + "AND NOT EXISTS (SELECT r.id FROM OlisConsentOverrideLog r "
+                        + "WHERE r.providerNo = c.providerNo AND r.demographicNo = c.demographicNo "
+                        + "AND r.decision = 'REFUSE' AND r.pcoiOutcomeCode = 'HL7_ACCEPTED' AND r.id > c.id)",
+                Long.class)
+                .setParameter("providerNo", providerNo)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("since", since)
+                .setParameter("emergencySince", emergencySince)
+                .getSingleResult() > 0;
+    }
+
+    /**
      * Returns the most recent server-recorded {@code CONTINUE} consent override entry for the given
      * clinician, patient, transport, and required outcome code within the active freshness window.
+     * An override that the clinician has since refused for this patient, over either transport, counts
+     * no longer. A cancelled prompt ends nothing.
      *
      * @param providerNo          String acting clinician provider number
      * @param demographicNo       Integer chart demographic ID
      * @param transport           String optional transport filter ({@code FHIR_R4} or {@code HL7_SOAP}, nullable)
      * @param requiredOutcomeCode String optional outcome code filter (e.g. {@code OVERRIDE_REPORTED}, nullable)
      * @param since               Instant earliest allowed {@code createdAt} timestamp
+     * @param emergencySince      Instant the same for an override in an emergency, which may end sooner
      * @return Optional&lt;OlisConsentOverrideLog&gt; matching active override audit row
      */
     public Optional<OlisConsentOverrideLog> findLatestActiveOverride(
@@ -125,9 +160,10 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
             Integer demographicNo,
             String transport,
             String requiredOutcomeCode,
-            Instant since) {
+            Instant since,
+            Instant emergencySince) {
         if (providerNo == null || providerNo.isBlank() || demographicNo == null || demographicNo <= 0
-                || since == null) {
+                || since == null || emergencySince == null) {
             return Optional.empty();
         }
         StringBuilder jpql = new StringBuilder(
@@ -135,7 +171,11 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
                         + "WHERE c.providerNo = :providerNo "
                         + "AND c.demographicNo = :demographicNo "
                         + "AND c.decision = 'CONTINUE' "
-                        + "AND c.createdAt >= :since ");
+                        + "AND c.createdAt >= :since "
+                        + "AND (c.consentBasis <> 'EMERGENCY' OR c.createdAt >= :emergencySince) "
+                        + "AND NOT EXISTS (SELECT r.id FROM OlisConsentOverrideLog r "
+                        + "WHERE r.providerNo = c.providerNo AND r.demographicNo = c.demographicNo "
+                        + "AND r.decision = 'REFUSE' AND r.id > c.id) ");
         if (transport != null && !transport.isBlank()) {
             jpql.append("AND c.transport = :transport ");
         }
@@ -149,6 +189,7 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
         query.setParameter("providerNo", providerNo.trim());
         query.setParameter("demographicNo", demographicNo);
         query.setParameter("since", since);
+        query.setParameter("emergencySince", emergencySince);
         if (transport != null && !transport.isBlank()) {
             query.setParameter("transport", transport.trim());
         }

@@ -48,6 +48,7 @@ public class InboxManagerResponse {
     private String ackStatus;
     private List<LabResultData> labdocs;
     private int omittedDocumentRows;
+    private boolean hospitalReportPageOccupied;
     private Hashtable patientNumDoc;
     private Integer totalDocs;
     private Integer totalHl7;
@@ -68,6 +69,18 @@ public class InboxManagerResponse {
 
     public void setOmittedDocumentRows(int omittedDocumentRows) {
         this.omittedDocumentRows = omittedDocumentRows;
+    }
+
+    /**
+     * Whether this page of hospital reports held any, those the user may not see included. When it did,
+     * the next page can hold reports the user may see.
+     */
+    public boolean isHospitalReportPageOccupied() {
+        return hospitalReportPageOccupied;
+    }
+
+    public void setHospitalReportPageOccupied(boolean hospitalReportPageOccupied) {
+        this.hospitalReportPageOccupied = hospitalReportPageOccupied;
     }
 
     public void setPageNum(Integer pageNum) {

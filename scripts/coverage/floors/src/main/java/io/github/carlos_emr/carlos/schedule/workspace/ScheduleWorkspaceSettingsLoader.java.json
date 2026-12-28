@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceSettingsLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 93,
+    "executableLines": 92,
     "lines": 96.7741935483871,
     "instructions": 97.58064516129032,
     "branches": 89.74358974358974,
-    "sourceBlob": "9ba0ac3c2adead2cf03779d1a2fa1ae67c9b1725"
+    "sourceBlob": "5226dd645993140654d2ae64ec18817c2cf59377"
   },
-  "evidenceSha256": "35e718ae7efeef939f8c5c061b3fc8cf44a1cdc932e52c93d54ac0f9e564931c"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

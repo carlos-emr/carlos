@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -33,8 +35,9 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -67,9 +70,10 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    private transient CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient SmartPlatformConfigDao configDao;
+    private final transient EReferralConfigDao configDao;
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralMessageLogDao messageLogDao;
@@ -82,7 +86,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
     public SendEReferralMessage2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao,
             EReferralMessageLogDao messageLogDao,
@@ -118,8 +122,11 @@ public class SendEReferralMessage2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
+        if (!hasGlobalWrite) {
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.MESSAGE, "_con/_ereferral");
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -137,43 +144,64 @@ public class SendEReferralMessage2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
+        if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
+                || !SmartPrivileges.isInProgramDomain(caseManagementManager,
+                        loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
+            EReferralAccessAudit.chartClosed(loggedInInfo, serviceRequestId, entity.getDemographicNo(),
+                    EReferralAccessAudit.MESSAGE);
             throw new SecurityException("missing required sec object (_demographic)");
         }
-
-        Boolean persisted = persistMessageAtomically(loggedInInfo.getLoggedInProviderNo());
-        if (!Boolean.TRUE.equals(persisted)) {
+        if (!SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.MESSAGE, "_con/_ereferral");
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
+        }
+        if (!entity.allowsMessaging()) {
+            EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.MESSAGE);
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
 
+        Boolean persisted = persistMessageAtomically(loggedInInfo.getLoggedInProviderNo(), entity);
+        if (!Boolean.TRUE.equals(persisted)) {
+            EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.MESSAGE);
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+
+        EReferralAccessAudit.done(loggedInInfo, LogConst.ADD, entity, EReferralAccessAudit.MESSAGE);
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
     }
 
-    private Boolean persistMessageAtomically(String providerNo) {
+    private Boolean persistMessageAtomically(String providerNo, EReferralRequest authorized) {
         if (transactionTemplate != null) {
-            return transactionTemplate.execute(status -> persistLockedMessage(providerNo));
+            return transactionTemplate.execute(status -> persistLockedMessage(providerNo, authorized));
         }
-        return persistLockedMessage(providerNo);
+        return persistLockedMessage(providerNo, authorized);
     }
 
-    private Boolean persistLockedMessage(String providerNo) {
+    private Boolean persistLockedMessage(String providerNo, EReferralRequest authorized) {
         Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId);
-        if (lockedOpt.isEmpty()) {
-            lockedOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        }
-        if (lockedOpt.isEmpty() || lockedOpt.get().isRevoked()) {
+        if (lockedOpt.isEmpty() || !lockedOpt.get().allowsMessaging()) {
             return Boolean.FALSE;
         }
         EReferralRequest entity = lockedOpt.get();
+        // A local message is retained even when there is no direct delivery endpoint.
+        Optional<EReferralConfig> config = configDao.findSingleton();
+        var partner = config.flatMap(EReferralConfig::directPartnerEndpoint);
+        if (partner.isEmpty() && config.filter(EReferralConfig::isDirectMessagingEnabled)
+                .map(EReferralConfig::getPccgEndpointUrl).filter(value -> !value.isBlank()).isPresent()) {
+            return Boolean.FALSE;
+        }
+        if (!Objects.equals(entity.getId(), authorized.getId())
+                || !Objects.equals(entity.getDemographicNo(), authorized.getDemographicNo())) {
+            return Boolean.FALSE;
+        }
         boolean isRmsTarget = EReferralActorRole.RMS_TARGET.getWireCode().equals(entity.getActorRole());
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         String fhirCommId = "comm-" + UUID.randomUUID();
@@ -188,35 +216,29 @@ public class SendEReferralMessage2Action extends ActionSupport {
         comm.setLastUpdateUser(providerNo);
         comm.setLastUpdateDate(now);
         communicationDao.persist(comm);
-
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isPresent() && isOutboundDeliveryConfigured(configOpt.get())) {
-            EReferralEventCode eventCode = isRmsTarget
-                    ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
-                    : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
-            EReferralMessageLog staged = new EReferralMessageLog();
-            staged.setMessageHeaderId("mh-" + fhirCommId);
-            staged.setEventCode(eventCode.getCode());
-            staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
-            staged.setServiceRequestRef(entity.getFhirServiceRequestId());
-            staged.setCorrelationId(UUID.randomUUID().toString());
-            staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-            staged.setRetryCount(0);
-            staged.setNextRetryAt(now);
-            staged.setDeadLettered(false);
-            staged.setCreatedAt(now);
-            staged.setLastUpdateUser(providerNo);
-            staged.setLastUpdateDate(now);
-            messageLogDao.persist(staged);
+        if (partner.isEmpty()) {
+            return Boolean.TRUE;
         }
-        return Boolean.TRUE;
-    }
 
-    private static boolean isOutboundDeliveryConfigured(SmartPlatformConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
+        EReferralEventCode eventCode = isRmsTarget
+                ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
+                : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
+        EReferralMessageLog staged = new EReferralMessageLog();
+        staged.setMessageHeaderId("mh-" + fhirCommId);
+        staged.setEventCode(eventCode.getCode());
+        staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        staged.setServiceRequestRef(entity.getFhirServiceRequestId());
+        staged.setPartnerAddress(partner.get());
+        staged.setCorrelationId(UUID.randomUUID().toString());
+        staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        staged.setRetryCount(0);
+        staged.setNextRetryAt(now);
+        staged.setDeadLettered(false);
+        staged.setCreatedAt(now);
+        staged.setLastUpdateUser(providerNo);
+        staged.setLastUpdateDate(now);
+        messageLogDao.persist(staged);
+        return Boolean.TRUE;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
@@ -240,5 +262,10 @@ public class SendEReferralMessage2Action extends ActionSupport {
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 }

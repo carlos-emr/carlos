@@ -82,7 +82,8 @@
     DrugReasonDao drugReasonDao = SpringUtils.getBean(DrugReasonDao.class);
 
 /**
- * Define value for the ProblemCode field.
+ * Define value for the ProblemCode field. It is printed as HTML, because each reason ends in a line
+ * break: the texts are encoded here.
  */
     CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
     List<DrugReason> drugReasonList = drugReasonDao.getReasonsForDrugID(drug.getId(), true);
@@ -101,13 +102,13 @@
             codeDescription = dr.getComments();
         }
 
-        stringBuilder.append(codeDescription);
+        stringBuilder.append(SafeEncode.forHtmlContent(codeDescription));
 
         if (codeSystem != null && !codeSystem.isEmpty() && code != null && !code.isEmpty()) {
             stringBuilder.append(" (");
-            stringBuilder.append(codeSystem);
+            stringBuilder.append(SafeEncode.forHtmlContent(codeSystem));
             stringBuilder.append(":");
-            stringBuilder.append(code);
+            stringBuilder.append(SafeEncode.forHtmlContent(code));
             stringBuilder.append(")");
         }
 
@@ -256,7 +257,7 @@
                 <tr>
                     <td class="label">Preferred Pharmacy:</td>
                     <td>
-                        ${ pharmacy.name }
+                        <%= SafeEncode.forHtmlContent(pharmacy == null ? null : pharmacy.getName()) %>
                     </td>
                 </tr>
                 <tr>
@@ -330,7 +331,7 @@
                 </tr>
                 <tr>
                     <td class="label">Dispense Interval:</td>
-                    <td><%= drug.getDispenseInterval() %>
+                    <td><%= SafeEncode.forHtmlContent(drug.getDispenseInterval()) %>
                     </td>
                 </tr>
                 <tr>

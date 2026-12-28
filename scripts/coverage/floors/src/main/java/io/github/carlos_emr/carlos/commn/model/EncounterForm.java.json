@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EncounterForm.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 23,
+    "executableLines": 31,
     "lines": 95.65,
     "instructions": 84.69,
     "branches": 50.0,
-    "sourceBlob": "eaf917bdb5bad70c97460d2cb0194f7e3bf37ab9"
+    "sourceBlob": "fc5b55810457a34deacf29e46a235ff7ba8154ae"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

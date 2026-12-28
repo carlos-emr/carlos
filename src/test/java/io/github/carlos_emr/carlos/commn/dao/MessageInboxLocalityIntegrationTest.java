@@ -213,6 +213,59 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** The pages are counted in messages, so a message linked to several patients takes one row in every list. */
+    @ParameterizedTest
+    @ValueSource(strings = {"inbox", "archived", "sent"})
+    void shouldListEachMessageOnce_whenItIsLinkedToSeveralPatients(String list) {
+        MessageList older = recipient(PROVIDER, FIRST_LOCAL, 0, "archived".equals(list) ? MessageList.STATUS_DELETED : MessageList.STATUS_NEW);
+        MessageList newer = recipient(PROVIDER, FIRST_LOCAL, 0, "archived".equals(list) ? MessageList.STATUS_DELETED : MessageList.STATUS_NEW);
+        for (MessageList row : List.of(older, newer)) {
+            link(row, 994452);
+            link(row, 994451);
+            MessageTbl sent = entityManager.find(MessageTbl.class, (int) row.getMessage());
+            sent.setSentByNo(PROVIDER);
+            sent.setSentByLocation(FIRST_LOCAL);
+        }
+        MessageList unlinked = recipient(PROVIDER, FIRST_LOCAL, 0, "archived".equals(list) ? MessageList.STATUS_DELETED : MessageList.STATUS_NEW);
+        entityManager.createNativeQuery("DELETE FROM msgDemoMap WHERE messageID=:message")
+                .setParameter("message", (int) unlinked.getMessage()).executeUpdate();
+        MessageTbl unlinkedMessage = entityManager.find(MessageTbl.class, (int) unlinked.getMessage());
+        unlinkedMessage.setSentByNo(PROVIDER);
+        unlinkedMessage.setSentByLocation(FIRST_LOCAL);
+        entityManager.flush();
+        entityManager.clear();
+        MsgDisplayMessagesBean page = new MsgDisplayMessagesBean();
+        page.setProviderNo(PROVIDER);
+        page.setFilter("inbox locality");
+        ReflectionTestUtils.setField(page, "currentLocationId", Integer.toString(FIRST_LOCAL));
+
+        for (String order : new String[]{null, "linked", "!linked"}) {
+            List<MsgDisplayMessage> shown = switch (list) {
+                case "inbox" -> page.estInbox(order, 1);
+                case "archived" -> page.estDeletedInbox(order, 1);
+                default -> page.estSentItemsInbox(order, 1);
+            };
+
+            assertThat(shown).as("order %s", order).extracting(MsgDisplayMessage::getMessageId)
+                    .containsExactlyInAnyOrder(Long.toString(unlinked.getMessage()), Long.toString(newer.getMessage()),
+                            Long.toString(older.getMessage()));
+            assertThat(shown).filteredOn(message -> message.getMessageId().equals(Long.toString(unlinked.getMessage())))
+                    .extracting(MsgDisplayMessage::getDemographic_no).as("no patient is shown for an unlinked message")
+                    .containsOnly("null");
+            assertThat(shown).filteredOn(message -> !message.getMessageId().equals(Long.toString(unlinked.getMessage())))
+                    .extracting(MsgDisplayMessage::getDemographic_no).as("a linked message keeps one of its patients")
+                    .allMatch(patient -> List.of("994451", "994452").contains(patient));
+        }
+        assertThat(page.getTotalMessages(switch (list) { case "inbox" -> 0; case "archived" -> 2; default -> 1; })).isEqualTo(3);
+    }
+
+    private void link(MessageList row, int patient) {
+        MsgDemoMap link = new MsgDemoMap();
+        link.setMessageID((int) row.getMessage());
+        link.setDemographic_no(patient);
+        entityManager.persist(link);
+    }
+
     private LoggedInInfo login() {
         Provider provider = new Provider();
         provider.setProviderNo(PROVIDER);

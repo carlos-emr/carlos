@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+"""Verify the candidate WAR itself, including classes inside renamed dependency JARs."""
+import argparse
+from io import BytesIO
+from pathlib import Path
+import re
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[2]
+RETIRED = ("org/apache/cxf/", "javax/wsdl/", "com/ibm/wsdl/")
+REQUIRED = {
+    "com/sun/xml/ws/spi/ProviderImpl.class",
+    "org/glassfish/jersey/servlet/ServletContainer.class",
+}
+
+
+def check(war_path):
+    missing = REQUIRED.copy()
+
+    def inspect(origin, name):
+        name = re.sub(r"^META-INF/versions/[0-9]+/", "", name)
+        if name.endswith(".class") and name.startswith(RETIRED):
+            raise ValueError(f"{origin} includes retired service classes: {name}")
+        missing.discard(name)
+
+    with ZipFile(war_path) as war:
+        for entry in war.namelist():
+            if entry.startswith("WEB-INF/classes/"):
+                inspect("WEB-INF/classes", entry.removeprefix("WEB-INF/classes/"))
+            if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
+                if re.match(r"(?:cxf|wsdl4j)(?:-|[.])", Path(entry).name):
+                    raise ValueError(f"Retired service library: {entry}")
+                with ZipFile(BytesIO(war.read(entry))) as jar:
+                    for name in jar.namelist():
+                        inspect(entry, name)
+        if missing:
+            raise ValueError(f"Missing service classes: {sorted(missing)}")
+        archive = ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
+        for service in ("edt", "hcv"):
+            for snapshot in sorted((archive / service).iterdir()):
+                if snapshot.suffix not in {".wsdl", ".xsd"}:
+                    continue
+                entry = "WEB-INF/classes/META-INF/ontario/" + snapshot.relative_to(archive).as_posix()
+                if war.read(entry) != snapshot.read_bytes():
+                    raise ValueError(f"Packaged Ontario contract differs from the archive: {entry}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("war", type=Path)
+    check(parser.parse_args().war)
+    print("Verified Metro, Jersey and packaged Ontario contracts. No CXF or wsdl4j in the WAR.")

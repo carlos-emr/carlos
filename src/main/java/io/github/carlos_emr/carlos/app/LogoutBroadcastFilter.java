@@ -52,6 +52,7 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -603,11 +604,15 @@ public class LogoutBroadcastFilter implements Filter {
         return value.isEmpty() ? "" : " nonce=\"" + value + "\"";
     }
 
-    /** Link the same immutable script for every session. Only the HTML attributes vary. */
+    /**
+     * Link the same immutable script for every session. Only the HTML attributes vary. The address names the
+     * build: a copy that a browser kept from an earlier build would not match the hash, and would not run.
+     */
     private String buildScript(String contextPath, Locale locale, String nonce) {
         String context = SafeEncode.forHtmlAttribute(contextPath);
-        return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js\"" +
-                " integrity=\"sha384-y+tkteBGRDYKruAuEIkmAYA3/tML+XIaW2eZj+gwNIUFBNQ/0I5pKg/8vLTTsCp1\"" +
+        return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js?v="
+                + BuildInfo.assetVersion() + "\"" +
+                " integrity=\"sha384-67omQ9oMYKMwituX2WLcsPnwLHTGL8saWdb2DgJ0JFNxQ5G3ZcAxJXQO4Kz/auVN\"" +
                 " data-context-path=\"" + context + "\" data-inactivity-minutes=\"" + getInactivityLimitMins() +
                 "\" data-logout-message=\"" + SafeEncode.forHtmlAttribute(getLoggedOutMessage(locale)) + "\"></script>";
     }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/model/security/Secobjprivilege.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 65,
-    "lines": 52.31,
-    "instructions": 37.84,
+    "executableLines": 76,
+    "lines": 55.26315789473684,
+    "instructions": 43.46153846153846,
     "branches": 8.33,
-    "sourceBlob": "a5c291bb6bfb193d92cd041ea7385126b0a29080"
+    "sourceBlob": "9c7a29f67148058214f863f43f480d24a0d77595"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

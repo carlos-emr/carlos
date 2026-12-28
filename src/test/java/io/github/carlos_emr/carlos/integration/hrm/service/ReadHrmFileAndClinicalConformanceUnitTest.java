@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClass
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner.StatusKind;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.File;
@@ -71,6 +73,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -187,6 +190,83 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
     }
 
     @Test
+    void shouldDistinguishMissingReferenceFromMissingPatientRecord_whenReadingAnExport(@TempDir Path tempDir)
+            throws IOException {
+        for (String reference : new String[] {null, "   "}) {
+            var absent = new ReadHRMFile(reference);
+            assertThat(absent.isUnreadable()).isFalse();
+            assertThat(absent.getReportsReceivedTotal()).isZero();
+        }
+
+        Path file = Files.writeString(tempDir.resolve("missing-record.xml"), "<OmdCds xmlns=\"cds\"/>");
+        var incomplete = new ReadHRMFile(file.toString());
+        assertThat(incomplete.isUnreadable()).isTrue();
+        assertThat(incomplete.getReportsReceivedTotal()).isZero();
+    }
+
+    @Test
+    void shouldKeepSparseReportPositionsAndPartialDates_whenOptionalElementsAreEmpty(@TempDir Path tempDir)
+            throws IOException {
+        Path file = Files.writeString(tempDir.resolve("sparse-report.xml"), """
+                <OmdCds xmlns="cds" xmlns:cdsd="cds_dt">
+                  <PatientRecord>
+                    <ReportsReceived>
+                      <Content/>
+                      <AuthorPhysician/>
+                      <OBRContent/>
+                    </ReportsReceived>
+                    <ReportsReceived>
+                      <EventDateTime><cdsd:YearOnly>2017</cdsd:YearOnly></EventDateTime>
+                      <ReceivedDateTime><cdsd:FullDate>2018-02-19</cdsd:FullDate></ReceivedDateTime>
+                      <SendingFacilityReportNumber>FAKE-R2</SendingFacilityReportNumber>
+                    </ReportsReceived>
+                  </PatientRecord>
+                </OmdCds>
+                """);
+        var reader = new ReadHRMFile(file.toString());
+
+        assertThat(reader.isUnreadable()).isFalse();
+        assertThat(reader.getReportsReceivedTotal()).isEqualTo(2);
+        assertThat(reader.getReportAuthorPhysician(0)).isNull();
+        assertThat(reader.getReportContent(0)).isNull();
+        assertThat(reader.getReportDates(0)).isNull();
+        assertThat(reader.getReportStrings(0)).isNull();
+        assertThat(reader.getReportOBRContentTotal(0)).isEqualTo(1);
+        assertThat(reader.getReportOBRStrings(0, 0)).isNull();
+        assertThat(reader.getReportOBRContent(0, -1)).isNull();
+        assertThat(reader.getReportOBRContent(0, 1)).isNull();
+
+        assertThat(reader.getReportContent(1)).isNull();
+        assertThat(reader.getReportStrings(1)).containsEntry("sendingfacilityreportnumber", "FAKE-R2");
+        var dates = reader.getReportDates(1);
+        assertThat(dates.get("eventdatetime").get(Calendar.YEAR)).isEqualTo(2017);
+        assertThat(dates.get("receiveddatetime").get(Calendar.DAY_OF_MONTH)).isEqualTo(19);
+        assertThat(reader.getReportOBRContentTotal(1)).isZero();
+    }
+
+    @Test
+    void shouldReturnNoValuesBeyondTheRecord_whenReadingAValidSingleReport() {
+        Path file = Path.of("src/test/resources/hrm/conformance/fake-hrm-optional-nodes.xml");
+        var reader = new ReadHRMFile(file.toString());
+        assertThat(reader.isUnreadable()).isFalse();
+        assertThat(reader.getReportsReceivedTotal()).isEqualTo(1);
+        assertThat(reader.getTransactionMessageUniqueID(0)).isEqualTo("FAKE-MSG-OPT-9001");
+
+        for (int index : new int[] {-1, 1}) {
+            assertThat(reader.getReportsReceived(index)).isNull();
+            assertThat(reader.getReportMediaFile(index)).isNull();
+            assertThat(reader.getReportAuthorPhysician(index)).isNull();
+            assertThat(reader.getReportContent(index)).isNull();
+            assertThat(reader.getReportDates(index)).isNull();
+            assertThat(reader.getReportStrings(index)).isNull();
+            assertThat(reader.getReportOBRContentTotal(index)).isZero();
+            assertThat(reader.getReportOBRStrings(index, 0)).isNull();
+            assertThat(reader.getReportOBRObservationDateTime(index, 0)).isNull();
+            assertThat(reader.getTransactionMessageUniqueID(index)).isNull();
+        }
+    }
+
+    @Test
     void shouldClassifyOntarioHealthENotifications_withoutMisclassifyingRoutineReports() {
         HrmENotificationMetadata admission = HrmENotificationClassifier.classifyFields(
                 "Medical Records Report", "ADT^A01 Inpatient Admission", "CHRIS eNotification",
@@ -222,16 +302,31 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
 
     @Test
     void shouldClassifyResultStatusBanners_forCancelledAmendedPreliminaryAndFinal() {
+        // OntarioMD HRM 4.3, data element 77: S is signed, C is cancelled (null and void).
+        assertThat(HrmReportStatusBanner.classify("C").kind()).isEqualTo(StatusKind.CANCELLED);
+        assertThat(HrmReportStatusBanner.classify("C").bannerRequired()).isTrue();
+        assertThat(HrmReportStatusBanner.classify(" c ").kind()).isEqualTo(StatusKind.CANCELLED);
         assertThat(HrmReportStatusBanner.classify("X").kind()).isEqualTo(StatusKind.CANCELLED);
         assertThat(HrmReportStatusBanner.classify("X").bannerRequired()).isTrue();
-        assertThat(HrmReportStatusBanner.classify("D").kind()).isEqualTo(StatusKind.CANCELLED);
-        assertThat(HrmReportStatusBanner.classify("C").kind()).isEqualTo(StatusKind.AMENDED);
-        assertThat(HrmReportStatusBanner.classify("C").bannerRequired()).isTrue();
+        assertThat(HrmReportStatusBanner.classify("AMENDED").kind()).isEqualTo(StatusKind.AMENDED);
         assertThat(HrmReportStatusBanner.classify("P").kind()).isEqualTo(StatusKind.PRELIMINARY);
         assertThat(HrmReportStatusBanner.classify("F").kind()).isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify("F").bannerRequired()).isFalse();
         assertThat(HrmReportStatusBanner.classify("S").kind()).isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify("S").bannerRequired()).isFalse();
+    }
+
+    @Test
+    void shouldAskToCheckWithSender_forStatusTheSpecificationDoesNotDefine() {
+        HrmReportStatusBanner.Banner undefined = HrmReportStatusBanner.classify("D");
+        assertThat(undefined.kind()).isEqualTo(StatusKind.UNDEFINED);
+        assertThat(undefined.rawCode()).isEqualTo("D");
+        assertThat(undefined.bannerRequired()).isTrue();
+        assertThat(undefined.messageKey()).isEqualTo("hrm.status.banner.undefined");
+
+        // A report that states no status at all has nothing to explain.
+        assertThat(HrmReportStatusBanner.classify(null).kind()).isEqualTo(StatusKind.UNKNOWN);
+        assertThat(HrmReportStatusBanner.classify(" ").bannerRequired()).isFalse();
     }
 
     @Test
@@ -252,8 +347,10 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
         Provider npProvider = new Provider();
         npProvider.setProviderNo("999080");
         npProvider.setPractitionerNoType("CNO");
-        when(providerDao.getProviderByPractitionerNo(eq(new String[] {"CNO", "NPL"}), eq("87654321")))
-                .thenReturn(npProvider);
+        Provider physician = new Provider();
+        physician.setProviderNo("999079");
+        physician.setPractitionerNoType("CPSO");
+        when(providerDao.getProvidersByPractitionerNo("87654321")).thenReturn(List.of(physician, npProvider));
 
         // Ambiguous OHIP match across two providers must NOT route
         Provider md1 = new Provider();
@@ -348,11 +445,13 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
         when(toDemoDao.findByHrmDocumentId(501)).thenReturn(List.of(oldLink));
 
         HrmReportMutationService mutationService = new HrmReportMutationService(
-                sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo,
+                sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo, null,
                 demoDao, provDao, provRouting, mrpRouting, txMgr);
 
-        HrmReportMutationOutcome outcome = mutationService.assignDemographic(actor, "501", "222");
-        assertThat(outcome.success()).isTrue();
+        try (MockedStatic<LogAction> ignored = mockStatic(LogAction.class)) {
+            HrmReportMutationOutcome outcome = mutationService.assignDemographic(actor, "501", "222");
+            assertThat(outcome.success()).isTrue();
+        }
 
         // Verify atomic replacement order: old chart links deleted BEFORE new link inserted
         InOrder order = inOrder(toDemoDao);

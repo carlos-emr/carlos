@@ -37,11 +37,13 @@ def validate_contract(contract, workflow):
         raise EvidenceError('Duplicate CI fixture selection')
     for row in fixtures:
         command = row.get('command'); source = row.get('source'); required = row.get('requiredCases')
+        timeout = row.get('timeoutSeconds', 180)
         if (not isinstance(source, str) or not source.startswith('scripts/') or not source.endswith('.js')
                 or command not in (['node', source], ['node', '--test', source])
                 or row.get('id') != Path(source).stem or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]+', row['id'])
                 or not isinstance(row.get('sourceSha256'), str) or not re.fullmatch('[0-9a-f]{64}', row['sourceSha256'])
                 or type(row.get('minimumAssertions')) is not int or row['minimumAssertions'] < 1
+                or type(timeout) is not int or timeout < 1 or timeout > 600
                 or (('--test' in command) != (required is not None))
                 or (required is not None and (not isinstance(required, list) or not required
                     or any(not isinstance(name, str) or not name for name in required)
@@ -170,7 +172,7 @@ def main():
                     ('CHROME_PATH', 'CHROMIUM_PATH', 'CHROMIUM_EXECUTABLE', 'CHROME_BIN')}}
             with (directory / 'private.log').open('xb') as log:
                 result = run_process_group(command, cwd=gate.ROOT, env=environment, stdout=log, stderr=log,
-                    timeout=180, grace=10, track_descendants=True)
+                    timeout=fixture.get('timeoutSeconds', 180), grace=10, track_descendants=True)
             if result.returncode != 0: raise EvidenceError('CI browser fixture failed: ' + fixture['id'])
             if any(path.is_symlink() for path in proofs.iterdir()):
                 raise EvidenceError('Fixture proof contains a link')

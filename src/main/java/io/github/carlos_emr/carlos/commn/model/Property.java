@@ -117,4 +117,23 @@ public class Property extends AbstractModel<Integer> implements Serializable {
         this.providerNo = StringUtils.trimToNull(providerNo);
     }
 
+    /**
+     * Returns a detached copy of {@code source} copying raw backing fields directly (without
+     * re-normalizing phone or trimmed values), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Property entity to copy, may be {@code null}
+     * @return Property detached copy, or {@code null}
+     */
+    public static Property copyOf(Property source) {
+        if (source == null) {
+            return null;
+        }
+        Property copy = new Property();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.value = source.value;
+        copy.providerNo = source.providerNo;
+        return copy;
+    }
+
 }

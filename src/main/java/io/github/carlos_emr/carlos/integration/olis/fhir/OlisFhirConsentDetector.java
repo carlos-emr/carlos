@@ -26,21 +26,21 @@ import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Coding;
-import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.hl7.fhir.r4.model.Resource;
-import org.hl7.fhir.r4.model.ServiceRequest;
 
 /**
- * Inspects OLIS FHIR R4 {@link Bundle} and {@link OperationOutcome} resources for Ontario Health
- * consent-block indicators ({@code 320} Test Request Level Block, {@code 920} Patient Level Block,
- * and {@code ServiceRequest} test-request-level-block boolean extensions) and returns canonical
- * Ontario Health clinician notices without leaking PHI.
+ * Inspects OLIS FHIR R4 {@link Bundle} and {@link OperationOutcome} resources for the warnings with which
+ * Ontario Health says that a consent directive is in effect ({@code 320} Test Request Level Block,
+ * {@code 920} Patient Level Block) and returns canonical Ontario Health clinician notices without
+ * leaking PHI.
+ *
+ * <p>Only these warnings offer the consent override. The block mark on a returned {@code ServiceRequest} does
+ * not: OLIS leaves out what the caller may not see, so what it returned with the mark was released, and is
+ * shown as sensitive by {@code OlisFhirBundleParser}.</p>
  *
  * @since 2026-12-20
  */
@@ -49,8 +49,7 @@ public class OlisFhirConsentDetector {
     /**
      * Aggregated consent-block inspection result.
      *
-     * @param blocked320    boolean {@code true} if test-request-level block ({@code 320} or
-     *                      {@code ServiceRequest} block extension) was detected
+     * @param blocked320    boolean {@code true} if test-request-level block ({@code 320}) was detected
      * @param blocked920    boolean {@code true} if patient-level block ({@code 920}) was detected
      * @param warningCodes  List&lt;String&gt; distinct non-PHI warning codes observed
      * @param notices       List&lt;String&gt; canonical Ontario Health clinician notices
@@ -116,7 +115,7 @@ public class OlisFhirConsentDetector {
 
     /**
      * Inspects a FHIR R4 {@link Bundle} for {@link OperationOutcome} consent warnings ({@code 320}
-     * and {@code 920}) and {@link ServiceRequest} test-request-level block extensions.
+     * and {@code 920}).
      *
      * @param bundle Bundle parsed OLIS FHIR R4 searchset bundle (nullable)
      * @return ConsentDetectionResult detected consent blocks and canonical clinician notices
@@ -139,11 +138,6 @@ public class OlisFhirConsentDetector {
                 found320 = found320 || sub.blocked320();
                 found920 = found920 || sub.blocked920();
                 warningCodes.addAll(sub.warningCodes());
-            } else if (resource instanceof ServiceRequest serviceRequest) {
-                if (hasTestRequestLevelBlockExtension(serviceRequest)) {
-                    found320 = true;
-                    warningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
-                }
             }
         }
         return new ConsentDetectionResult(
@@ -216,27 +210,6 @@ public class OlisFhirConsentDetector {
                 found920,
                 new ArrayList<>(warningCodes),
                 buildCanonicalNotices(found320, found920));
-    }
-
-    private static boolean hasTestRequestLevelBlockExtension(ServiceRequest serviceRequest) {
-        if (!serviceRequest.hasExtension()) {
-            return false;
-        }
-        for (Extension ext : serviceRequest.getExtension()) {
-            if (ext == null || ext.getUrl() == null) {
-                continue;
-            }
-            String lowerUrl = ext.getUrl().toLowerCase(Locale.ROOT);
-            if ((lowerUrl.contains("test-request-level-block")
-                    || lowerUrl.contains("consent-block")
-                    || lowerUrl.contains("consentblock")
-                    || lowerUrl.contains("ext-blocked"))
-                    && ext.getValue() instanceof BooleanType boolVal
-                    && Boolean.TRUE.equals(boolVal.getValue())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static List<String> buildCanonicalNotices(boolean blocked320, boolean blocked920) {

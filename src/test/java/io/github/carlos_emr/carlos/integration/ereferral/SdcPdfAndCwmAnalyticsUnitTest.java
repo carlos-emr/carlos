@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,13 +37,17 @@ import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfCompose
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcPatientPopulationContext;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.ByteArrayOutputStream;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -54,10 +59,14 @@ import org.hl7.fhir.r4.model.StringType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openpdf.text.Document;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfWriter;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
 /**
  * Clean-room unit tests for Ontario eForms SDC v1.2.0 population/extraction/EN-FR XSS-safe
@@ -122,6 +131,54 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 .hasMessageContaining("Unsafe HTML");
     }
 
+    /**
+     * A partner message may hold 10 MB. Each text needs milliseconds when the time grows with its length and
+     * minutes when it grows with the square; the limit lies far from both, for a slow machine.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            "<"  | "<"
+            "<"  | " "
+            "<a" | "<a "
+            "<a" | "\u0301"
+            "a"  | "\u0301"
+            """)
+    void shouldRenderNarrativeWithoutDelay_forLongHostileAnswer(String start, String repeated) {
+        String answer = start + repeated.repeat(60_000 / repeated.length()) + " FAKE end";
+
+        String html = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> sdcService.renderSafeNarrative(responseWith(answer), null, Locale.CANADA));
+
+        assertThat(html).contains(SafeEncode.forHtmlContent(answer));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<script>", "< / SCRIPT>", "<\n\t/\n iframe src=x>", "<svg/onload=x>", "< style>", "<<math>",
+        "JavaScript :x", "vbscript:", "data : text/html,x",
+        "<img src=x\nonerror = 1>", "<a <b title=\"x\" onwheel=1", "< on time onset =", "x onclick =1"})
+    void shouldRejectAnswer_withActiveMarkup(String answer) {
+        assertThatThrownBy(() -> sdcService.renderSafeNarrative(responseWith(answer), null, Locale.CANADA))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .hasMessageContaining("Unsafe HTML");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "BP < 140 / 90, HbA1c <7", "< 5 / / form", "<scripts>", "the form of a script", "data: text",
+        "a < b > onset= 3 days", "<condonation=", "on = 3", "onset = 3 days", "< on"})
+    void shouldRenderAnswer_withoutActiveMarkup(String answer) {
+        assertThat(sdcService.renderSafeNarrative(responseWith(answer), null, Locale.CANADA))
+                .contains(SafeEncode.forHtmlContent(answer));
+    }
+
+    private static QuestionnaireResponse responseWith(String answer) {
+        QuestionnaireResponse response = new QuestionnaireResponse();
+        response.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        response.addItem().setLinkId("note").setText("Note").addAnswer().setValue(new StringType(answer));
+        return response;
+    }
+
     @Test
     void shouldComposeConsolidatedReferralAndAttachmentPdfWithUnicodeAndRejectRevoked() throws Exception {
         EReferralRequest req = new EReferralRequest();
@@ -144,7 +201,7 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 "FAKE-Patient \u9673 (\u00c9l\u00e8ve)",
                 "FAKE Clinical reason for cardiology assessment.",
                 List.of(new SdcQuestionnaireService.ExtractedAnswer(
-                        "q1", "Primary symptom", List.of("FAKE Exertional dyspnea"))),
+                        "q1", "Primary symptom", List.of("FAKE Exertional dyspnea"), false)),
                 List.of(new EReferralPdfComposer.AttachmentEntry(
                         "FAKE ECG Report", "application/pdf", attOut.toByteArray())));
 
@@ -168,27 +225,46 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSayThatChangeWaits_onlyWhileOneDoes(boolean waits) throws Exception {
+        EReferralRequest req = new EReferralRequest();
+        req.setFhirServiceRequestId("fake-sr-pdf-2");
+        req.setStatus("active");
+        req.setPendingCorrectionAt(waits ? LocalDateTime.of(2026, 12, 1, 8, 0) : null);
+
+        byte[] packet = pdfComposer.compose(req, "FAKE-Patient", "FAKE reason", List.of(), List.of());
+
+        try (PdfReader reader = new PdfReader(packet)) {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertThat(text.contains("A change from the partner waits for a decision. It is not in this packet."))
+                    .as(text).isEqualTo(waits);
+        }
+    }
+
     @Test
-    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() {
+    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() throws Exception {
         Clock clock = Clock.fixed(Instant.parse("2026-12-21T07:05:00Z"), ZoneOffset.UTC);
         SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
         when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
-        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
 
         // Zero SQL outside Ontario
         CwmAnalyticsContributorService bcService = new CwmAnalyticsContributorService(bcAvail, cfgDao, clock);
+        bcService.setEventSink(event -> { });
         assertThat(bcService.isEnabled()).isFalse();
         verify(cfgDao, never()).findSingleton();
 
         // Disabled by default in Ontario
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setEnabled(true);
         cfg.setCwmAnalyticsEnabled(false);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         CwmAnalyticsContributorService service = new CwmAnalyticsContributorService(onAvail, cfgDao, clock);
+        service.setEventSink(event -> { });
         EReferralRequest req = new EReferralRequest();
         req.setFhirServiceRequestId("fake-sr-cwm");
         req.setDemographicNo(1001);
@@ -207,7 +283,12 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 req, "notify-update-process-request", "urgent", "cardiology", "2.16.840.1", "2.16.840.2", true);
         assertThat(eventOpt).isPresent();
         String json = service.serializeRedactedEvent(eventOpt.get());
-        assertThat(json)
+        // A random event UUID can contain the digits of the fixture's demographic number.
+        var event = new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                json, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        assertThat(event.remove("eventId").asText()).isEqualTo(eventOpt.get().eventId());
+        assertThat(event.has("demographicNo")).isFalse();
+        assertThat(event.toString())
                 .contains("\"workflowKind\":\"EREFERRAL\"")
                 .contains("\"centralIntakeRouted\":true")
                 .contains("\"convertedFromEconsult\":true")
@@ -215,5 +296,32 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 .doesNotContain("9991112222")
                 .doesNotContain("1001")
                 .doesNotContain("payloadJson");
+    }
+
+    /** An installation can still hold the setting from the time when the page offered it. */
+    @Test
+    void shouldBuildNoAnalyticsEvent_withoutADestination() {
+        SmartFeatureAvailability ontario = mock(SmartFeatureAvailability.class);
+        when(ontario.isOntarioBillingRegion()).thenReturn(true);
+        EReferralConfig config = new EReferralConfig();
+        config.setEnabled(true);
+        config.setCwmAnalyticsEnabled(true);
+        EReferralConfigDao configDao = mock(EReferralConfigDao.class);
+        when(configDao.findSingleton()).thenReturn(Optional.of(config));
+        var service = new CwmAnalyticsContributorService(ontario, configDao, Clock.systemUTC());
+        EReferralRequest referral = new EReferralRequest();
+
+        assertThat(service.isEnabled()).isFalse();
+        assertThat(service.publishRedactedEventIfEnabled(
+                referral, "add-service-request", null, null, null, null, false)).isEmpty();
+
+        List<String> received = new ArrayList<>();
+        service.setEventSink(received::add);
+        assertThat(service.publishRedactedEventIfEnabled(
+                referral, "add-service-request", null, null, null, null, false)).isPresent();
+        assertThat(received).hasSize(1);
+
+        service.setEventSink(null);
+        assertThat(service.isEnabled()).isFalse();
     }
 }

@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -607,6 +609,60 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                 .hasSize(1)
                 .extracting(Demographic::getHin)
                 .containsExactly(uniquePrefix + "0");
+        }
+
+        @Test
+        @Tag("search")
+        @DisplayName("should find both formatted and plain health cards without changing exact lookup")
+        void shouldFindFormattedHealthCards_whenSearchingByNormalizedHin() {
+            String hin = "AB" + uniquePrefix;
+            demo1.setHin("AB-" + uniquePrefix.substring(0, 4) + " " + uniquePrefix.substring(4));
+            demo2.setHin(hin);
+            demo3.setHin(hin + "9");
+            demographicDao.save(demo1);
+            demographicDao.save(demo2);
+            demographicDao.save(demo3);
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.searchByNormalizedHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo());
+            assertThat(demographicDao.searchByHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            demo1.setHin("Q/\u212A.z" + uniquePrefix);
+            demographicDao.save(demo1);
+            hibernateTemplate.flush();
+            assertThat(demographicDao.searchByNormalizedHealthCard(hin))
+                    .extracting(Demographic::getDemographicNo).containsExactly(demo2.getDemographicNo());
+            for (String prefix : java.util.List.of("Qz", "QZ", "qz")) {
+                assertThat(demographicDao.searchByNormalizedHealthCard(prefix + uniquePrefix))
+                        .extracting(Demographic::getDemographicNo).containsExactly(demo1.getDemographicNo());
+            }
+            assertThat(demographicDao.searchByNormalizedHealthCard(null)).isEmpty();
+            assertThat(demographicDao.searchByNormalizedHealthCard(" ")).isEmpty();
+        }
+
+        @Test
+        @Tag("search")
+        void shouldFindAllOntarioCandidates_whenStoredCardsIncludeSeparatorsOrVersionCodes() {
+            demo1.setHin(uniquePrefix);
+            demo1.setHcType(" Ontario ");
+            demo2.setHin(uniquePrefix.substring(0, 4) + "-" + uniquePrefix.substring(4) + " AB");
+            demo2.setHcType("on");
+            demo3.setHin(uniquePrefix);
+            demo3.setHcType("CA-BC");
+            demo4.setHin(uniquePrefix);
+            demo4.setHcType(" ca-on ");
+            for (Demographic patient : List.of(demo1, demo2, demo3, demo4)) {
+                demographicDao.save(patient);
+            }
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.findOntarioHealthCardCandidates(uniquePrefix))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(demo1.getDemographicNo(), demo2.getDemographicNo(), demo4.getDemographicNo());
+            assertThat(demographicDao.findOntarioHealthCardCandidates(null)).isEmpty();
+            assertThat(demographicDao.findOntarioHealthCardCandidates("invalid")).isEmpty();
         }
 
         @Test
@@ -1983,6 +2039,72 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             List<Demographic> results = demographicDao.search_catchment(roster, 0, 10);
             assertThat(results).extracting(Demographic::getDemographicNo)
                     .containsExactly(alphaNullPostal.getDemographicNo(), zulu.getDemographicNo());
+        }
+
+        @Test
+        @DisplayName("searchPatients should preserve accent-sensitive regex matching for both name prefixes")
+        void shouldDistinguishAccents_whenFilteringAndCountingNamePrefixes() {
+            String family = "Emery" + uniquePrefix;
+            String given = "Emile" + uniquePrefix;
+            Demographic plain = createDemographic(given, family, "ON", uniquePrefix + "4", "AC");
+            Demographic accented = createDemographic("É" + given.substring(1), "É" + family.substring(1),
+                    "ON", uniquePrefix + "5", "AC");
+
+            var request = new DemographicSearchRequest();
+            request.setMode(DemographicSearchRequest.SEARCHMODE.Name);
+            request.setActive(true);
+            request.setOutOfDomain(true);
+            for (String keyword : List.of("^" + family, ",^" + given, "^" + family + ",.+", "^" + family + ",^" + given)) {
+                request.setKeyword(keyword);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(keyword).isEqualTo(1);
+                assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                        .as(keyword).extracting(DemographicSearchResult::getDemographicNo)
+                        .containsExactly(plain.getDemographicNo());
+            }
+            request.setKeyword("^" + accented.getLastName() + ",^" + accented.getFirstName());
+            assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                    .extracting(DemographicSearchResult::getDemographicNo)
+                    .containsExactly(accented.getDemographicNo());
+        }
+
+        @Test
+        @DisplayName("searchPatients should filter anchored literal prefixes with LIKE while keeping regex fallbacks")
+        void shouldRewriteAnchoredLiteralPrefixesAndKeepRegexFallback_whenSearchingPatients() {
+            String family = "Sarg" + uniquePrefix;
+            String given = "Given" + uniquePrefix;
+            String chartNo = "CH" + uniquePrefix;
+            Demographic target = createDemographic(given, family, "ON", "H" + uniquePrefix, "AC");
+            target.setChartNo(chartNo);
+            demographicDao.save(target);
+            hibernateTemplate.flush();
+
+            for (String keyword : List.of(
+                    "^" + family,
+                    "^" + family + ",",
+                    ",^" + given,
+                    "^" + family + ",^" + given,
+                    "^" + family + "," + given,
+                    "^" + family.substring(0, 3) + "." + family.substring(4) + ",^" + given,
+                    family + "%," + given + "%")) {
+                var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+                request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Name);
+                request.setKeyword(keyword);
+                request.setActive(true);
+                request.setOutOfDomain(true);
+                assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                        .as("keyword=%s", keyword)
+                        .extracting(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult::getDemographicNo)
+                        .containsExactly(target.getDemographicNo());
+            }
+
+            var chartReq = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            chartReq.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.ChartNo);
+            chartReq.setKeyword("^" + chartNo);
+            chartReq.setActive(true);
+            chartReq.setOutOfDomain(true);
+            assertThat(demographicDao.searchPatients(null, chartReq, 0, 10))
+                    .extracting(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult::getDemographicNo)
+                    .containsExactly(target.getDemographicNo());
         }
     }
 

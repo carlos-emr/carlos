@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -145,18 +144,19 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
         ArrayList<LabResultData> labResults = new ArrayList<LabResultData>();
         String sql = "";
         try {
-            //
             if (demographicNo == null) {
-                sql = "select d from Document d, ProviderInboxItem p where d.documentNo=p.labNo and p.status like :status and p.labType='DOC' order by d.documentNo DESC";
+                sql = "select d from Document d, ProviderInboxItem p where d.documentNo=p.labNo and "
+                        + statusPredicate(status) + " and p.labType='DOC' order by d.documentNo DESC";
             } else {
                 return labResults;
             }
 
             logger.debug(sql);
             Query query = entityManager.createQuery(sql);
-            query.setParameter("status", "%" + status + "%");
+            bindStatusParameter(query, status);
             @SuppressWarnings("unchecked")
             List<Document> result = query.getResultList();
+            java.util.Map<Integer, Demographic> demographicsByDocNo = loadDemographicsByDocumentNos(result);
             for (Document d : result) {
                 LabResultData lbData = new LabResultData(LabResultData.DOCUMENT);
                 lbData.labType = LabResultData.DOCUMENT;
@@ -173,10 +173,7 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
                 lbData.patientName = "Not, Assigned"; //change to use internationalization
                 lbData.sex = "";
 
-
-                //BAD!!!! CODING APROACHING
-                DocumentDao documentDao = (DocumentDao) SpringUtils.getBean(DocumentDao.class);
-                Demographic demo = documentDao.getDemoFromDocNo(lbData.segmentID);
+                Demographic demo = demographicsByDocNo.get(d.getDocumentNo());
 
                 lbData.isMatchedToPatient = false;
                 if (demo != null) {
@@ -278,17 +275,19 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
         String sql = "";
         try {
             if (demographicNo == null || providerNo == null) {
-                sql = "select d from Document d, ProviderInboxItem p where d.documentNo=p.labNo and p.status like :status and p.providerNo = :providerNo and p.labType='DOC' order by d.documentNo DESC";
+                sql = "select d from Document d, ProviderInboxItem p where d.documentNo=p.labNo and "
+                        + statusPredicate(status) + " and p.providerNo = :providerNo and p.labType='DOC' order by d.documentNo DESC";
             } else {
                 return labResults;
             }
 
             logger.debug(sql);
             Query query = entityManager.createQuery(sql);
-            query.setParameter("status", "%" + status + "%");
+            bindStatusParameter(query, status);
             query.setParameter("providerNo", providerNo);
             @SuppressWarnings("unchecked")
             List<Document> result = query.getResultList();
+            java.util.Map<Integer, Demographic> demographicsByDocNo = loadDemographicsByDocumentNos(result);
             for (Document d : result) {
                 LabResultData lbData = new LabResultData(LabResultData.DOCUMENT);
                 lbData.labType = LabResultData.DOCUMENT;
@@ -302,8 +301,7 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
 
                 lbData.patientName = "Not, Assigned"; //change to use internationalization
 
-                DocumentDao documentDao = (DocumentDao) SpringUtils.getBean(DocumentDao.class);
-                Demographic demo = documentDao.getDemoFromDocNo(lbData.segmentID);
+                Demographic demo = demographicsByDocNo.get(d.getDocumentNo());
 
                 lbData.isMatchedToPatient = false;
                 if (demo != null) {
@@ -405,19 +403,32 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
         String sql = "";
         try {
 
+            boolean exactProvider = !providerNo.isEmpty()
+                    && providerNo.indexOf('%') < 0
+                    && providerNo.indexOf('_') < 0
+                    && providerNo.indexOf('\\') < 0
+                    && !providerNo.endsWith(" ");
+            String providerClause = providerNo.isEmpty()
+                    ? "p.providerNo is not null"
+                    : (exactProvider ? "(p.providerNo = :providerNo or p.providerNo=:unassigned)"
+                    : "(p.providerNo like :providerNo or p.providerNo=:unassigned)");
             if (demographicNo == null) {
-                sql = "select d from Document d, ProviderInboxItem p where d.documentNo=p.labNo and p.status like :status and (p.providerNo like :providerNo or p.providerNo=:unassigned) and p.labType='DOC' order by d.documentNo DESC";
+                sql = "select d from Document d, ProviderInboxItem p where d.documentNo=p.labNo and "
+                        + statusPredicate(status) + " and " + providerClause + " and p.labType='DOC' order by d.documentNo DESC";
             } else {
                 return labResults;
             }
 
             logger.debug(sql);
             Query query = entityManager.createQuery(sql);
-            query.setParameter("status", "%" + status + "%");
-            query.setParameter("providerNo", providerNo.equals("") ? "%" : providerNo);
-            query.setParameter("unassigned", CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO);
+            bindStatusParameter(query, status);
+            if (!providerNo.isEmpty()) {
+                query.setParameter("providerNo", providerNo);
+                query.setParameter("unassigned", CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO);
+            }
             @SuppressWarnings("unchecked")
             List<Document> result = query.getResultList();
+            java.util.Map<Integer, Demographic> demographicsByDocNo = loadDemographicsByDocumentNos(result);
             for (Document d : result) {
                 LabResultData lbData = new LabResultData(LabResultData.DOCUMENT);
                 lbData.labType = LabResultData.DOCUMENT;
@@ -434,10 +445,7 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
                 lbData.patientName = "Not, Assigned"; //change to use internationalization
                 lbData.sex = "";
 
-
-                //BAD!!!! CODING APROACHING
-                DocumentDao documentDAO = (DocumentDao) SpringUtils.getBean(DocumentDao.class);
-                Demographic demo = documentDAO.getDemoFromDocNo(lbData.segmentID);
+                Demographic demo = demographicsByDocNo.get(d.getDocumentNo());
 
                 lbData.isMatchedToPatient = false;
                 if (demo != null) {
@@ -509,6 +517,62 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
             logger.error("exception in DOCPopulate:", e);
         }
         return labResults;
+    }
+
+    private static boolean isExactSingleCharStatus(String status) {
+        if (status.length() != 1) {
+            return false;
+        }
+        char c = status.charAt(0);
+        return c != '%' && c != '_' && c != '\\' && c != ' ';
+    }
+
+    private static String statusPredicate(String status) {
+        if (status.isEmpty()) {
+            return "p.status is not null";
+        }
+        if (isExactSingleCharStatus(status)) {
+            return "p.status = :status";
+        }
+        return "p.status like :status";
+    }
+
+    private static void bindStatusParameter(Query query, String status) {
+        if (status.isEmpty()) {
+            return;
+        }
+        if (isExactSingleCharStatus(status)) {
+            query.setParameter("status", status);
+        } else {
+            query.setParameter("status", "%" + status + "%");
+        }
+    }
+
+    private java.util.Map<Integer, Demographic> loadDemographicsByDocumentNos(List<Document> documents) {
+        java.util.Map<Integer, Demographic> byDocNo = new java.util.HashMap<>();
+        if (documents.isEmpty()) {
+            return byDocNo;
+        }
+        java.util.Set<Integer> uniqueDocNos = new java.util.LinkedHashSet<>(documents.size() * 2);
+        for (Document doc : documents) {
+            uniqueDocNos.add(doc.getDocumentNo());
+        }
+        java.util.List<Integer> docNos = new java.util.ArrayList<>(uniqueDocNos);
+        final int batchSize = 500;
+        for (int start = 0; start < docNos.size(); start += batchSize) {
+            List<Integer> batch = docNos.subList(start, Math.min(start + batchSize, docNos.size()));
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = entityManager.createQuery(
+                            "select c.id.documentNo, d from Demographic d, CtlDocument c"
+                                    + " where c.id.module = 'demographic' and c.id.moduleId != -1"
+                                    + " and c.id.moduleId = d.demographicNo and c.id.documentNo in (:docNos)")
+                    .setParameter("docNos", batch)
+                    .getResultList();
+            for (Object[] row : rows) {
+                byDocNo.putIfAbsent((Integer) row[0], (Demographic) row[1]);
+            }
+        }
+        return byDocNo;
     }
 
     public List<Document> getPhotosByAppointmentNo(int appointmentNo) {

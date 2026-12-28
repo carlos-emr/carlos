@@ -703,7 +703,9 @@ behavior is explicit: non-opt-in entry requires a Yes acknowledgment; compositio
 snapshots consent and the current send does not recheck it. A second context
 natively opts out/clears consent while the composer remains open. Validation
 preserves the pending body, which the corrected native submission sends unchanged.
-New composers reflect the change, and restored Opt-In sends once. Ten sender-ID
+New composers reflect the change, and restored Opt-In sends once. (Changed since that
+run: the send now reads the consent again and refuses an email after an opt-out, as
+the [consent inventory](email-consent-transitions-inventory.md) describes.) Ten sender-ID
 controls prevent adoption of orphan legacy references. Exceptional recovery of
 the deliberately refused collision run removes only exact owned rows and restores
 the original absent parent; all 184 preexisting email logs retain complete row

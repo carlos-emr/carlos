@@ -49,6 +49,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -99,7 +100,7 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
         query.setParameter(1, demographicId);
         query.setParameter(2, lastDate);
         query.setParameter(3, lastDate);
-        query.setParameter(4, lastDate);
+        query.setParameter(4, TimeOfDay.of(lastDate));
 
         @SuppressWarnings("unchecked")
         List<EFormData> results = query.getResultList();
@@ -117,7 +118,7 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
                 + " x where x.formDate > ?1 or (x.formDate= ?2 and x.formTime >= ?3)");
         query.setParameter(1, lastDate);
         query.setParameter(2, lastDate);
-        query.setParameter(3, lastDate);
+        query.setParameter(3, TimeOfDay.of(lastDate));
 
         @SuppressWarnings("unchecked")
         List<Integer> results = query.getResultList();
@@ -462,6 +463,45 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
     }
 
     @Override
+    public java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId) {
+        if (demographicId == null) {
+            return java.util.Collections.emptySet();
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createQuery(
+                        "select e.id, e.formId, e.formDate, e.formTime, e.showLatestFormOnly"
+                                + " from EFormData e where e.demographicId = :demoId and e.patientIndependent = false"
+                                + " and e.current = true")
+                .setParameter("demoId", demographicId)
+                .getResultList();
+        java.util.Map<Integer, EFormData> latestByFormId = new java.util.HashMap<>();
+        for (Object[] row : rows) {
+            Integer id = (Integer) row[0];
+            Integer formId = (Integer) row[1];
+            Date formDate = (Date) row[2];
+            Date formTime = (Date) row[3];
+            boolean showLatestOnly = Boolean.TRUE.equals(row[4]);
+            EFormData stub = new EFormData();
+            stub.setId(id);
+            stub.setFormId(formId);
+            stub.setFormDate(formDate);
+            stub.setFormTime(formTime);
+            stub.setShowLatestFormOnly(showLatestOnly);
+            EFormData currentLatest = latestByFormId.get(formId);
+            if (currentLatest == null || CHART_ORDER.compare(stub, currentLatest) > 0) {
+                latestByFormId.put(formId, stub);
+            }
+        }
+        java.util.Set<Integer> winningIds = new java.util.HashSet<>(latestByFormId.size() * 2);
+        for (EFormData winner : latestByFormId.values()) {
+            if (winner.isShowLatestFormOnly()) {
+                winningIds.add(winner.getId());
+            }
+        }
+        return winningIds;
+    }
+
+    @Override
     public List<EFormData> getFormsSameFidSamePatient(Integer fdid) {
         EFormData eformData = this.find(fdid);
         if (eformData == null)
@@ -488,7 +528,7 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
                 + " x where x.formDate > ?1 or (x.formDate= ?2 and x.formTime >= ?3)");
         query.setParameter(1, lastDate);
         query.setParameter(2, lastDate);
-        query.setParameter(3, lastDate);
+        query.setParameter(3, TimeOfDay.of(lastDate));
 
         @SuppressWarnings("unchecked")
         List<Integer> results = query.getResultList();

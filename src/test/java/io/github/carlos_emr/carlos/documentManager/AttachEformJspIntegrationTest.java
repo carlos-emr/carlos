@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.when;
 /** The imported letter has three unresolved links, and two sources both reporting lab 77. */
 @Tag("integration")
 @Tag("documentManager")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class AttachEformJspIntegrationTest {
     private static final String LETTER = "/WEB-INF/jsp/eform/attachEform.jsp";
     private static final String PANEL = "/WEB-INF/jsp/eform/displayAttachedFiles.jsp";

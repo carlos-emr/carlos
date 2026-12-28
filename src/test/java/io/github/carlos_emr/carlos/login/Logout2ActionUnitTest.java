@@ -1,7 +1,8 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or later.
  */
 package io.github.carlos_emr.carlos.login;
 
@@ -134,7 +135,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new Logout2Action().logout();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("brokerLogoutDeferred");
         assertThat(session.isInvalid()).isTrue();
         verify(logoutService).handleFullCarlosLogout(
                 eq("step-up-handle"), eq("direct-handle"), any(), eq(request), eq(response), any());
@@ -154,6 +155,75 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(logoutService).handleFullCarlosLogout(
                 eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
+    }
+
+    @Test
+    @DisplayName("should leave other devices alone on logout without a SMART binding")
+    void shouldPreserveRemoteSessions_whenLoggingOutWithoutSmartBinding() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.managers.UserSessionManager.class);
+        var smartRevocation = createAndRegisterMock(
+                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        var beanFactory = org.mockito.Mockito.mock(org.springframework.beans.factory.BeanFactory.class);
+        when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory)
+                .thenReturn(beanFactory);
+
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        var sec = new io.github.carlos_emr.carlos.commn.model.Security();
+        sec.setSecurityNo(4242);
+        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
+        session.setAttribute("user", "999998");
+
+        assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
+        org.mockito.Mockito.verifyNoInteractions(smartRevocation);
+    }
+
+    @Test
+    @DisplayName("should show the ONE ID notice when the logout service fails")
+    void shouldShowBrokerNotice_whenOneIdLogoutFails() {
+        OneIdLogoutService logoutService = createAndRegisterMock(OneIdLogoutService.class);
+        when(logoutService.handleFullCarlosLogout(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE database failure"));
+        MockHttpSession session = oneIdSession();
+
+        assertThat(new Logout2Action().logout()).isEqualTo("brokerLogoutDeferred");
+
+        assertThat(session.isInvalid()).isTrue();
+        assertThat(request.getAttribute("logoutCompleted")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("should go to the ordinary login page when ONE ID needs no further sign-out")
+    void shouldReturnSuccess_whenOneIdLogoutIsNotDeferred() {
+        OneIdLogoutService logoutService = createAndRegisterMock(OneIdLogoutService.class);
+        when(logoutService.handleFullCarlosLogout(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, false, "REVOKED"));
+        oneIdSession();
+
+        assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isNull();
+    }
+
+    @Test
+    @DisplayName("should keep the request attributes of the ONE ID notice by forwarding to the logout page")
+    void shouldForwardToLogoutPage_forDeferredBrokerLogoutResult() throws Exception {
+        String struts = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/classes/struts-login.xml"));
+        String logout = struts.substring(struts.indexOf("<action name=\"logout\""));
+        logout = logout.substring(0, logout.indexOf("</action>"));
+
+        // A result without a type forwards; the redirect of the ordinary logout would drop the attributes.
+        assertThat(logout).contains(
+                "<result name=\"success\" type=\"redirect\">/index</result>",
+                "<result name=\"brokerLogoutDeferred\">/WEB-INF/jsp/login/logout.jsp</result>");
+    }
+
+    private MockHttpSession oneIdSession() {
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        session.setAttribute("user", "999998");
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
+        return session;
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

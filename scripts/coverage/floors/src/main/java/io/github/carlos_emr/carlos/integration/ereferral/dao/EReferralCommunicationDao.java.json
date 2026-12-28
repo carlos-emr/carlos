@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralCommunicationDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 20,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "2a796240e5099f8a16989fcd5a9eadb5c02b4866"
+    "lines": 94.33962264150944,
+    "instructions": 97.16981132075472,
+    "branches": 72.22222222222223,
+    "sourceBlob": "ffcd178121869cba4634a36f71158539560e90d6"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }

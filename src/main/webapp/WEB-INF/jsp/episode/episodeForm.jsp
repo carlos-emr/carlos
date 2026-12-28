@@ -36,20 +36,18 @@
     Request attributes: demographicNo (authorized patient), episode (optional
     stored record), and codingSystems (available diagnosis coding systems).
     Submits method=save and episode.* fields to the Episode action with CSRF
-    protection. Retains the existing authenticated-session and _admin read gate.
+    protection. Episode2Action checks the patient (_demographic) and chart (_eChart)
+    rights before it shows this page; the page itself checks only the session.
     @since 2026-09-17
 --%>
 <!DOCTYPE html>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
+    if (session.getAttribute("userrole") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
 %>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin" rights="r" reverse="<%=true%>">
-    <%response.sendRedirect(request.getContextPath() + "/logoutPage");%>
-</security:oscarSec>
 
 
 

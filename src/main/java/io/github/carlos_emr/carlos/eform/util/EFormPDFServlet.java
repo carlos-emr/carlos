@@ -531,7 +531,8 @@ public class EFormPDFServlet extends HttpServlet {
     }
 
 
-    private Properties[] loadPrintCfg(HttpServletRequest req, String suffix, int numPages) {
+    private Properties[] loadPrintCfg(HttpServletRequest req, String suffix, int numPages)
+            throws EFormPdfFileMissingException {
         Properties[] printCfg = null;
         
         // Get user parameters
@@ -569,9 +570,30 @@ public class EFormPDFServlet extends HttpServlet {
             
             // Use sanitized filename or empty string
             printCfg[idx2] = getCfgProp(safeFilename != null ? safeFilename : "");
+            // A blank slot prints no fields on its page, and neither does a stored layout without entries. A layout
+            // that is named but not there would leave out every value of the page, and the PDF would look finished.
+            if (userInput != null && !userInput.isBlank() && printCfg[idx2].isEmpty()
+                    && !isStoredLayout(safeFilename)) {
+                throw new EFormPdfFileMissingException(LAYOUT_MISSING_KEY,
+                        safeFilename != null ? safeFilename : userInput);
+            }
         }
         
         return printCfg;
+    }
+
+    /** Whether the eForm image directory holds a readable file of this name. */
+    private static boolean isStoredLayout(String fileName) {
+        if (fileName == null) {
+            return false;
+        }
+        try {
+            File layout = PathValidationUtils.validatePath(fileName, PathValidationUtils.resolveConfiguredDirectory(
+                    CarlosProperties.getInstance().getEformImageDirectory(), "EFORM_IMAGES_DIR"));
+            return layout.isFile() && layout.canRead();
+        } catch (SecurityException refused) {
+            return false;
+        }
     }
 
     private Properties[][] loadGraphicCfg(HttpServletRequest req, String suffix, int numPages)

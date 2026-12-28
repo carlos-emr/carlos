@@ -80,7 +80,7 @@ public class EpsilonHandler extends DefaultGenericHandler {
     /**
      * Formats an HL7 {@code TS} value like the other generic handlers ({@code yyyy-MM-dd HH:mm:ss},
      * truncated to the precision sent), which is what the lab views show and what
-     * {@code MessageUploader} and {@link #getDOB()} expect. Fractional seconds and a timezone
+     * {@code MessageUploader} expects. Fractional seconds and a timezone
      * offset, which v2.3 allows after the date and time, are dropped first (see
      * {@link #timestampDigits(String)}). A value that is not a valid {@code TS}, or that the shared
      * formatter still cannot read, is returned trimmed rather than dropped, as this handler always
@@ -412,6 +412,12 @@ public class EpsilonHandler extends DefaultGenericHandler {
         return "";
     }
 
+    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return "FT".equals(getOBXValueType(i, j));
+    }
+
     public String getOBXName(int i, int j) {
         String ret = "";
         try {
@@ -433,7 +439,7 @@ public class EpsilonHandler extends DefaultGenericHandler {
         try {
 
             Terser terser = new Terser(msg);
-            result = getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1));
+            result = TextObservationValue.read(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), this::getString);
 
             // format the result
             if (result.endsWith("."))
@@ -533,14 +539,14 @@ public class EpsilonHandler extends DefaultGenericHandler {
                 for (j = 0; j < msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps(); j++) {
                     // only check the obx segment for a header if it is one that will be displayed
                     try {
-                        currentHeader = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j)
-                                .getOBX().getObservationIdentifier().getIdentifier().getValue();
+                        // Never null: the viewer compares every header with the test code of each row.
+                        currentHeader = getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j)
+                                .getOBX().getObservationIdentifier().getIdentifier().getValue());
                     } catch (Exception ex) {
                         currentHeader = "";
                     }
 
                     if (!headers.contains(currentHeader)) {
-                        logger.info("Adding header: '" + currentHeader + "' to list");
                         headers.add(currentHeader);
                     }
                     //  }

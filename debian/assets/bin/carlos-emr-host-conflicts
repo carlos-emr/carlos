@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
 # carlos-emr-host-conflicts — find, and where it is safe stop, what on this
 # host keeps the CARLOS front door or database from starting.
 #

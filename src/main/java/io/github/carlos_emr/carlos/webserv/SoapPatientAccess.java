@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.cxf.binding.soap.SoapFault;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -61,7 +60,7 @@ final class SoapPatientAccess {
             return security.hasPrivilegeOrThrow(caller, object, privilege, patient.toString())
                     && security.isAllowedAccessToPatientRecord(caller, patient);
         } catch (RuntimeException failure) {
-            throw new SoapFault("Patient access could not be verified", failure, SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Patient access could not be verified", failure);
         }
     }
 
@@ -73,7 +72,7 @@ final class SoapPatientAccess {
                 return row != null && decisions.computeIfAbsent(patient.apply(row),
                         id -> allowed(security, caller, object, SecurityInfoManager.READ, id, true));
             } catch (RuntimeException failure) {
-                throw new SoapFault("Patient access could not be verified", failure, SoapFault.FAULT_CODE_SERVER);
+                throw SoapServiceFaults.server("Patient access could not be verified", failure);
             }
         };
     }

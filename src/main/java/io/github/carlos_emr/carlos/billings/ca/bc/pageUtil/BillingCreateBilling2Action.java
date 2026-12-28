@@ -119,11 +119,19 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
         Demographic demo = new DemographicData().getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
         this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
-        ArrayList<BillingItem> billItem = bmanager.getDups2(service, other_service1,
-                other_service2, other_service3,
-                other_service1_unit,
-                other_service2_unit,
-                other_service3_unit);
+        ArrayList<BillingItem> billItem;
+        String codeWithoutPrice = null;
+        try {
+            billItem = bmanager.getDups2(service, other_service1,
+                    other_service2, other_service3,
+                    other_service1_unit,
+                    other_service2_unit,
+                    other_service3_unit);
+        } catch (BillingBillingManager.UnreadablePriceException noPrice) {
+            // Refused below, once the bill holds what the form shows again.
+            billItem = new ArrayList<>();
+            codeWithoutPrice = noPrice.getServiceCode();
+        }
         BillingFormData billform = new BillingFormData();
         keepChosenBillForm(bean, billform);
         String payMeth = this.getXml_encounter();
@@ -135,7 +143,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
         bean.setPatientAddress2(demo.getCity());
         bean.setPatientPostal(demo.getPostal());
         bean.setPatientSex(demo.getSex());
-        bean.setPatientPHN(demo.getHin() + demo.getVer());
+        bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         bean.setBillingType(this.getXml_billtype());
@@ -193,6 +201,11 @@ public class BillingCreateBilling2Action extends ActionSupport {
         // Store the updated bill again under its key (a mutated session value is not seen by a
         // container that persists or replicates sessions).
         BcBillStaging.save(request, bean);
+        if (codeWithoutPrice != null) {
+            // Not a warning that ignoreWarn may override: the bill has no amount.
+            addActionError(getText("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice", new String[]{codeWithoutPrice}));
+            return refuse(bean, null);
+        }
         log.debug("Ignore warnings ? {}", LogSafe.sanitize(request.getParameter("ignoreWarn")));
         // Database availability is never a business warning that ignoreWarn may override.
         BillingServiceDao rules = SpringUtils.getBean(BillingServiceDao.class);
@@ -231,6 +244,13 @@ public class BillingCreateBilling2Action extends ActionSupport {
                 validateCodeLastBilled(request, errors, demo.getDemographicNo().toString());
                 return refuse(bean, null);
             }
+        }
+
+        // Checked here as well as in the browser: for a patient without a WCB form the page has no choice of
+        // forms, so its own rule never runs. Save refuses the bill too, but cannot say that the form is missing.
+        if ("WCB".equals(bean.getBillingType()) && StringUtils.isBlank(request.getParameter("WCBid"))) {
+            addActionError(getText("oscar.billing.CA.BC.billingBC.wcb.error.formRequired"));
+            return refuse(bean, null);
         }
 
         if (request.getParameter("WCBid") != null) {

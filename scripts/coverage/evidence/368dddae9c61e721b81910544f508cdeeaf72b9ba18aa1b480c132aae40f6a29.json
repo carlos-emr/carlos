@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4c570adfd02fc1bb29a1e46531ca69271ddbc907",
+  "comparisonSha256": "593dd895a003445e8d5a54b28a088c2179a8205ca9bcfc2f2e45fab296719203",
+  "baselineCommit": "881ca92ec497c76b0640695ef054aa6378f3c8f1",
+  "baselineSourceTree": "4c570adfd02fc1bb29a1e46531ca69271ddbc907",
+  "baselineReportSha256": "b1e34c316cd1edd46960ba298b7c8fcbacd17a8eb121126b044e586eb4a03834",
+  "baselineLane": "Focused SMART, FHIR R4, revocation, filter and Struts contracts (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 245,
+      "lines": 95.51020408163265,
+      "instructions": 98.67622724765582,
+      "branches": 74.03846153846153,
+      "sourceBlob": "1f51d6a9d5d129de39ad50d6ae0c4e54db607fdb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/CanadianIdentifierSystems.java": {
+      "executableLines": 24,
+      "lines": 54.166666666666664,
+      "instructions": 80.4054054054054,
+      "branches": 46.42857142857143,
+      "sourceBlob": "f47d269ee622660b9770e6fc6ae3faf5f23f4c00"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/ClinicalResourceMapper.java": {
+      "executableLines": 98,
+      "lines": 71.42857142857143,
+      "instructions": 66.38830897703549,
+      "branches": 40.0,
+      "sourceBlob": "dd6fb5a96a3553ffc4e0ff38129315bd4b4ad444"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java": {
+      "executableLines": 552,
+      "lines": 54.528985507246375,
+      "instructions": 51.53640614562458,
+      "branches": 32.926829268292686,
+      "sourceBlob": "55d63d1b2023abbdf575e605cf294a2487c3836e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartAuthorizationDao.java": {
+      "executableLines": 85,
+      "lines": 8.235294117647058,
+      "instructions": 6.934306569343065,
+      "branches": 0.0,
+      "sourceBlob": "92b23df7b3b370e5521d0fa647c3f7059d9314dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartLaunchContextDao.java": {
+      "executableLines": 43,
+      "lines": 11.627906976744185,
+      "instructions": 9.027777777777779,
+      "branches": 0.0,
+      "sourceBlob": "febb7348c6c881ce67e0811ee3922740598745f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartGrantRevocationCollaborator.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 97.14285714285714,
+      "branches": 64.70588235294117,
+      "sourceBlob": "cf30c8fff9b372bf2db41aa69351923e8bb6ea06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/CreateSmartLaunch2Action.java": {
+      "executableLines": 33,
+      "lines": 87.87878787878788,
+      "instructions": 90.15151515151516,
+      "branches": 62.5,
+      "sourceBlob": "ee926637bc0df1862d64c28655018fbf7e714cbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartProtocolFilter.java": {
+      "executableLines": 278,
+      "lines": 60.79136690647482,
+      "instructions": 55.652866242038215,
+      "branches": 44.845360824742265,
+      "sourceBlob": "6c144d8a047f51f8708f31e9663cc5d392288981"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RevokeSmartGrants2Action.java": {
+      "executableLines": 28,
+      "lines": 89.28571428571429,
+      "instructions": 90.47619047619048,
+      "branches": 66.66666666666667,
+      "sourceBlob": "e51fb8210dad3801dc950a462e9e00287cb20ed9"
+    }
+  }
+}

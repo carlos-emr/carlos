@@ -22,18 +22,31 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkException;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Which message the ONE ID status page shows for a reason code ({@link OneIdStatus2Action}).
@@ -74,6 +87,46 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should say that another person must confirm the link, or that its time is over, instead of try again")
+    void shouldSayWhatTheLinkStillNeeds_whenLinkingIsRefused() {
+        for (String code : List.of("AMBIENT_SSO_VERIFICATION_REQUIRED", "VERIFIED_CONTACT_REQUIRED")) {
+            assertThat(OneIdStatus2Action.resolveMessageKey(code)).as(code)
+                    .isEqualTo("oneid.status.linkNeedsOperator");
+        }
+        assertThat(OneIdStatus2Action.resolveMessageKey("RECENT_LOCAL_REAUTH_REQUIRED"))
+                .isEqualTo("oneid.status.linkExpired");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = OneIdAccountLinkException.Reason.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"LINK_NOT_FOUND", "MANDATORY_REASON_REQUIRED"}) // only an unlink is refused with these
+    @DisplayName("should name the reason and the support reference when the link page sends a refusal to the status page")
+    void shouldNameTheReason_whenTheLinkPageRefuses(OneIdAccountLinkException.Reason reason) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            OneIdActionSupport.redirectToStatus(
+                    scenario.request, scenario.response, reason.name(), "ONEID-0123456789ABCDEF");
+
+            followThroughTheBoundaryFilter(scenario, scenario.response.getHeader("Location"));
+
+            String messageKey = (String) scenario.request.getAttribute("oneIdStatusMessageKey");
+            assertThat(messageKey).isNotEqualTo(OneIdErrorCatalog.GENERIC_ERROR_KEY);
+            for (String language : List.of("en", "fr", "es", "pl", "pt-BR")) {
+                assertThat(ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language))
+                        .getString(messageKey)).as(language).isNotBlank();
+            }
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("ONEID-0123456789ABCDEF");
+        }
+    }
+
+    @Test
+    @DisplayName("should ask to try again when the local proof was not checked, as native sign-in does")
+    void shouldAskToTryAgain_whenTheProofWasNotChecked() {
+        assertThat(OneIdStatus2Action.resolveMessageKey("SIGN_IN_BUSY")).isEqualTo("login.errorSignInBusy");
+    }
+
+    @Test
     @DisplayName("should ask for a new sign-in after a forced password reset, as native sign-in does")
     void shouldAskForNewSignIn_whenForcedPasswordResetWasSaved() {
         assertThat(OneIdStatus2Action.resolveMessageKey("PASSWORD_UPDATED"))
@@ -94,8 +147,9 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should publish the message key and a well-formed support reference, and drop any other reference")
     void shouldPublishMessageKeyAndReference_forGetRequest() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.ontario());
-            action.setCode("UAO_TOKEN_CLAIMS_DISAGREE");
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
+            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
             action.setRef("ONEID-0123456789ABCDEF");
 
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
@@ -105,8 +159,9 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
         }
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.ontario());
-            action.setCode("UAO_TOKEN_CLAIMS_DISAGREE");
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
+            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
             action.setRef("ONEID-<b>injected</b>");
 
             action.execute();
@@ -115,12 +170,43 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "with the right to use ONE ID: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should offer the ONE ID account page only to a signed-in user who may open it")
+    void shouldOfferTheAccountPage_onlyWithTheOneIdRight(boolean allowed) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            if (allowed) {
+                scenario.grantOnly("_oneid.use", "r");
+            }
+
+            new OneIdStatus2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(true);
+            assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(allowed);
+        }
+    }
+
+    @Test
+    @DisplayName("should say that no session is open, without asking for rights, when nobody is signed in")
+    void shouldSayThatNoSessionIsOpen_whenNobodyIsSignedIn() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.withNoSignedInUser();
+
+            new OneIdStatus2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(false);
+            assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(false);
+            verifyNoInteractions(scenario.securityInfoManager);
+        }
+    }
+
     @Test
     @DisplayName("should refuse a POST with 405 and publish nothing")
     void shouldRefusePost_withMethodNotAllowed() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.ontario());
-            action.setCode("UAO_TOKEN_CLAIMS_DISAGREE");
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
+            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
 
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
@@ -134,13 +220,70 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer as unavailable and publish nothing outside Ontario")
     void shouldAnswerUnavailable_whenDeploymentIsNotOntario() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.notOntario());
-            action.setCode("UAO_TOKEN_CLAIMS_DISAGREE");
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.notOntario(), scenario.securityInfoManager);
+            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
 
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isNull();
         }
+    }
+
+    @Test
+    @DisplayName("should zero the keystore password buffer after loading PKCS#12 on both success and failure")
+    void shouldZeroKeystorePasswordBuffer_whenServingOrFailingJwks() throws Exception {
+        var profile = io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile.defaultDraft(
+                "FAKE-clinic", io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment.PST);
+        profile.setPublishClientJwks(true);
+        profile.setSigningKeystorePath("keys.p12");
+        profile.setActiveSigningKeyAlias("sign-1");
+        var cfg = new io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig();
+        var loader = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.class);
+        org.mockito.Mockito.when(loader.loadActiveProfile()).thenReturn(java.util.Optional.of(
+                new io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
+        org.mockito.Mockito.when(loader.decryptSecrets(cfg)).thenReturn(
+                new io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets(
+                        "FAKE-passphrase", null, null, null, null, null, null));
+
+        java.util.concurrent.atomic.AtomicReference<char[]> capturedPass = new java.util.concurrent.atomic.AtomicReference<>();
+        var keystoreAccess = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess.class);
+        org.mockito.Mockito.when(keystoreAccess.loadPkcs12(org.mockito.ArgumentMatchers.eq("keys.p12"),
+                org.mockito.ArgumentMatchers.any(char[].class))).thenAnswer(inv -> {
+            capturedPass.set(inv.getArgument(1));
+            throw new IllegalStateException("FAKE keystore failure");
+        });
+
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            OneIdJwks2Action action = new OneIdJwks2Action(
+                    OneIdActionScenario.ontario(), loader, keystoreAccess);
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                    .isInstanceOf(IllegalStateException.class);
+        }
+
+        assertThat(capturedPass.get()).isNotNull();
+        assertThat(new String(capturedPass.get())).isEqualTo("\0".repeat("FAKE-passphrase".length()));
+    }
+
+    /** Opens the address as the browser does: the filter wraps the request before the action reads it. */
+    private static void followThroughTheBoundaryFilter(OneIdActionScenario scenario, String location)
+            throws Exception {
+        UriComponents address = UriComponentsBuilder.fromUriString(location).build();
+        MockHttpServletRequest request = scenario.request;
+        request.setRequestURI(address.getPath());
+        address.getQueryParams().toSingleValueMap().forEach(request::setParameter);
+        new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(), (wrapped, response) -> {
+            scenario.serve((HttpServletRequest) wrapped);
+            try {
+                assertThat(new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager).execute())
+                        .isEqualTo(ActionSupport.SUCCESS);
+            } catch (Exception e) {
+                throw new AssertionError("the status page failed", e);
+            }
+        });
     }
 }

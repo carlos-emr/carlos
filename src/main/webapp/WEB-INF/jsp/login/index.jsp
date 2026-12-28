@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -231,9 +232,6 @@
 
             .signin-title {
                 margin: 0;
-                font-size: 26px;
-                font-weight: 500;
-                color: var(--carlos-login-navy);
             }
 
             h1 {
@@ -708,6 +706,10 @@
                         <fmt:message key="loginApplication.formFailedLabel"/>
                         <% } %>
                     </div>
+                </c:if>
+                <%-- CarlosCsrfGuardFilter sends the ONE ID button of a page that was open too long here. --%>
+                <c:if test='${ oneIdDirectLoginEnabled and param.login eq "oneIdExpired" }'>
+                    <div class="alert login-error" role="alert"><fmt:message key="oneid.login.pageExpired"/></div>
                 </c:if>
 
                 <div class="card-body">

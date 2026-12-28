@@ -22,9 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import java.util.Map;
+import java.util.HashMap;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,8 +43,8 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
- * {@code POST /admin/smart/saveClient}: POST-only admin mutator registering or updating a
- * confidential SMART-on-FHIR v2.0 client ({@code _admin.smart w}).
+ * {@code POST /admin/smart/saveClient}: POST-only admin mutator registering, updating, or
+ * enabling/disabling a confidential SMART-on-FHIR v2.0 client ({@code _admin.smart w}).
  *
  * @since 2026-12-21
  */
@@ -50,7 +53,6 @@ public class SaveSmartClient2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
     private final transient SmartAdminService adminService;
 
     private String clientId;
@@ -61,13 +63,13 @@ public class SaveSmartClient2Action extends ActionSupport {
     private String jwksJson;
     private String redirectUris;
     private String allowedScopes;
+    private Boolean enabled;
+    private String actionMode;
 
     public SaveSmartClient2Action(
             SecurityInfoManager securityInfoManager,
-            SmartFeatureAvailability availability,
             SmartAdminService adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.availability = Objects.requireNonNull(availability, "availability");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
@@ -111,6 +113,16 @@ public class SaveSmartClient2Action extends ActionSupport {
         this.allowedScopes = allowedScopes;
     }
 
+    @StrutsParameter
+    public void setEnabled(Boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    @StrutsParameter
+    public void setActionMode(String actionMode) {
+        this.actionMode = actionMode;
+    }
+
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -125,20 +137,36 @@ public class SaveSmartClient2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!availability.isOntarioBillingRegion()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+
+        try {
+            if ("toggle".equals(actionMode)) {
+                if (enabled == null) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                adminService.setClientEnabled(loggedInInfo, clientId, enabled);
+            } else if (actionMode == null || "save".equals(actionMode)) {
+                List<String> uris = redirectUris == null ? List.of()
+                        : Arrays.stream(redirectUris.split("[\\r\\n,]+"))
+                                .map(String::trim)
+                                .filter(s -> !s.isEmpty())
+                                .toList();
+                adminService.registerClient(
+                        loggedInInfo, clientId, displayName, authMethod, clientSecret,
+                        jwksUri, jwksJson, uris, allowedScopes, enabled);
+            } else {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        } catch (SmartClientEntryException refused) {
+            return showAgain(request, response, loggedInInfo, refused);
+        } catch (SmartProtocolException invalid) {
+            response.sendError(invalid.getHttpStatus());
+            return NONE;
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-
-        List<String> uris = redirectUris == null ? List.of()
-                : Arrays.stream(redirectUris.split("[\\r\\n,]+"))
-                        .map(String::trim)
-                        .filter(s -> !s.isEmpty())
-                        .toList();
-
-        adminService.registerClient(
-                loggedInInfo, clientId, displayName, authMethod, clientSecret,
-                jwksUri, jwksJson, uris, allowedScopes);
 
         redirectToClients(request, response);
         return NONE;
@@ -156,5 +184,23 @@ public class SaveSmartClient2Action extends ActionSupport {
         }
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
+    }
+
+    private static final String INVALID = "invalid";
+
+    private String showAgain(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
+        ViewSmartClients2Action.fillPage(request, adminService, loggedInInfo, true);
+        Map<String, String> entries = new HashMap<>();
+        entries.put("clientId", clientId);
+        entries.put("displayName", displayName);
+        entries.put("authMethod", authMethod);
+        entries.put("jwksUri", jwksUri);
+        entries.put("redirectUris", redirectUris);
+        entries.put("allowedScopes", allowedScopes);
+        request.setAttribute("smartClientEntries", entries);
+        request.setAttribute("smartClientErrors", Map.of(refused.getField(), refused.getMessageKey()));
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return INVALID;
     }
 }

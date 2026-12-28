@@ -111,17 +111,12 @@ public class DemographicAdd2Action extends ActionSupport {
 
         // --- HC Type ---
         UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
-        String HCType = "";
-        UserProperty HCTypeProp = userPropertyDAO.getProp(curUser_no, UserProperty.HC_TYPE);
-        if (HCTypeProp != null) {
-            HCType = HCTypeProp.getValue();
-        } else {
-            HCType = oscarProps.getProperty("hctype", "");
-            if (HCType == null || HCType.isEmpty()) {
-                HCType = oscarProps.getProperty("billregion", "");
-            }
-        }
+        String clinicHcType = StringUtils.defaultIfEmpty(oscarProps.getProperty("hctype", ""),
+                oscarProps.getProperty("billregion", ""));
+        String HCType = chosenPreference(userPropertyDAO, curUser_no, UserProperty.HC_TYPE, clinicHcType);
         String defaultProvince = HCType;
+        String defaultSex = chosenPreference(userPropertyDAO, curUser_no, UserProperty.DEFAULT_SEX,
+                oscarProps.getProperty("defaultsex", ""));
 
         // --- Province names ---
         ProvinceNames pNames = ProvinceNames.getInstance();
@@ -139,7 +134,7 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Patient consent module ---
         if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            var consentTypes = patientConsentManager.getConsentTypes();
+            var consentTypes = patientConsentManager.getActiveConsentTypes();
             request.setAttribute("consentTypes", consentTypes == null ? java.util.List.of()
                     : consentTypes.stream().filter(type -> !type.isRetiredProviderFilter()).toList());
         }
@@ -149,7 +144,8 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Set request attributes ---
         request.setAttribute("curUser_no", curUser_no);
         request.setAttribute("oscarProps", oscarProps);
-        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps, false));
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.forRegistration(oscarProps));
+        request.setAttribute("phonePrefix", DemographicPhoneForm.clinicPrefix(oscarProps));
         request.setAttribute("prov", prov);
         request.setAttribute("curYear", curYear);
         request.setAttribute("curMonth", curMonth);
@@ -160,6 +156,7 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("userPropertyDAO", userPropertyDAO);
         request.setAttribute("HCType", HCType);
         request.setAttribute("defaultProvince", defaultProvince);
+        request.setAttribute("defaultSex", defaultSex);
         request.setAttribute("pNames", pNames);
         request.setAttribute("privateConsentEnabled", privateConsentEnabled);
         request.setAttribute("today", today);
@@ -182,5 +179,15 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("originalPage", request.getParameter("originalPage"));
 
         return request.getAttribute("phoneMessagesByInput") == null ? SUCCESS : "phonePostback";
+    }
+
+    /**
+     * The user's own default, or the clinic's when the user has none. Preferences stores a row for
+     * every field on each save, so a blank row means "no choice", as a missing one does.
+     */
+    private static String chosenPreference(UserPropertyDAO userPropertyDAO, String providerNo, String name,
+                                           String clinicDefault) {
+        UserProperty preference = userPropertyDAO.getProp(providerNo, name);
+        return StringUtils.defaultIfBlank(preference == null ? null : preference.getValue(), clinicDefault);
     }
 }

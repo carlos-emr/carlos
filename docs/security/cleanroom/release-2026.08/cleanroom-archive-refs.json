@@ -1,0 +1,951 @@
+{
+  "schemaVersion": 1,
+  "releaseLine": "release/2026.08",
+  "generatedAt": "2026-12-25T03:20:00Z",
+  "issue": 7521,
+  "item": "P3-119",
+  "summary": {
+    "archiveTagCount": 12,
+    "verifiedPreflightSpecs": 33,
+    "verifiedPreflightCharTestEntries": 32,
+    "verifiedBatchCommits": 34,
+    "allBatchCommitsReachableFromArchiveTags": true,
+    "archivedCharTestsLintErrors": 0,
+    "restoredVerbatimCharTestsOnReleaseBranch": 6,
+    "archiveOnlyCharTests": [
+      "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch8b1CharacterizationTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9aCharacterizationTest.java"
+    ]
+  },
+  "archiveTags": [
+    {
+      "tag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "kind": "clean_base_orphan",
+      "commitSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "kind": "clean_base_orphan",
+      "commitSha": "ba1e98959a7a7ff63904721d2eadc57b475400af"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track1-r23-clean-base",
+      "kind": "clean_base_orphan",
+      "commitSha": "a83311255f19ff75a7cab613d7695ea7dc4092bb"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "kind": "clean_base_orphan",
+      "commitSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "kind": "clean_base_orphan",
+      "commitSha": "946ede4d0f84ea0cfee5f141517decb85920df81"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "kind": "clean_base_orphan",
+      "commitSha": "01d94e4ffd22039420d3772879011042eefddb1a"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track1-r21-roleb-output",
+      "kind": "roleb_output_tip",
+      "commitSha": "6d040e24390206cf97f447324f69fdd9c7250f31",
+      "sourceBranch": "cleanroom/track1-roleb-r21-output"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track1-r22-roleb-output",
+      "kind": "roleb_output_tip",
+      "commitSha": "3eceab9e86503da66eb5c77ff0e8670a2069e7fa",
+      "sourceBranch": "cleanroom/track1-roleb-r22-output"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track1-r23-roleb-output",
+      "kind": "roleb_output_tip",
+      "commitSha": "b700a9fd9562115bdb7e52ce1c1bb690ce833043",
+      "sourceBranch": "cleanroom/track1-roleb-r23-output"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track2-hrm-roleb-output",
+      "kind": "roleb_output_tip",
+      "commitSha": "be72b29c2637c127119dbb1b48242b56d22eb4aa",
+      "sourceBranch": "cleanroom/track2-hrm-roleb-output"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track2-olis-roleb-output",
+      "kind": "roleb_output_tip",
+      "commitSha": "d4c3c479368ed60c01af3b6f44ec853f319d8b39",
+      "sourceBranch": "cleanroom/track2-olis-roleb-output"
+    },
+    {
+      "tag": "cleanroom-archive/2026.08/track2-ereferral-roleb-output",
+      "kind": "roleb_output_tip",
+      "commitSha": "32c977cdcd9f6e363d3a2a437e91bb5b54ff2f7d",
+      "sourceBranch": "cleanroom/track2-ereferral-roleb-output"
+    }
+  ],
+  "verifiedBatchCommits": [
+    {
+      "package": "track1-pr1",
+      "stem": "batch-1-r21",
+      "batchCommit": "1031844c4c598440859ddde39995d9d011b3c025",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "batch-2-r21",
+      "batchCommit": "43ff1bba4d8f9c32b1376a3afd83a7cf19452351",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "batch-2-r22",
+      "batchCommit": "7003a7c6ae22ed79a5e7aa53ee887a6724c6937c",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "pr1-r23",
+      "batchCommit": "aabf178cb4e4d311700ea7a1a3fad128f850a99f",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r23-roleb-output"
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4a-r21",
+      "batchCommit": "a8d2345c625df5e4026cf6fae05d6361f8d17e26",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4b-r21",
+      "batchCommit": "1ec84e6beb09c38a2cb1821ad17a3aeb51335b94",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4b-r22",
+      "batchCommit": "2ec2292de38e4a0ea3b00f77b261097972a6cadf",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-5-r21",
+      "batchCommit": "f69d0272de15f6e5ea0c9fb99b3c2cae282007bc",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-5-r22",
+      "batchCommit": "db173e8952bbd8bd525b521e7d0efc5b246bc3a9",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "pr2-r23",
+      "batchCommit": "3ab42edd65b617dfd1a94dfeaf427566ce1efa36",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r23-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-3a-r21",
+      "batchCommit": "978274359ecfb58dba54e520070fcb0da8245c2f",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-3b-r21",
+      "batchCommit": "54b6a9191bb42720362a391069f04fdc794b0716",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6a-r21",
+      "batchCommit": "97f1040cfcb25c3d5636f613f4c689b107001c93",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6a-r22",
+      "batchCommit": "eee6356bf94dde74ad3e0b97d0bcfb78219b81f4",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6b-r21",
+      "batchCommit": "08929de7aed9987fb83a20976bdd3c211ac99fc6",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6b-r22",
+      "batchCommit": "a917a005af4e8301fff4e538fbcd2171e5022888",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-7-r21",
+      "batchCommit": "046cd648485a677cfb26f73a94ce4b28fa137d15",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-7-r22",
+      "batchCommit": "775858ad6950a7b2b9cb56b6b3954d2b3ad33c68",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "pr3-r23",
+      "batchCommit": "28f60048e64ebc9d830d0970e1d764ee71255f95",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r23-roleb-output"
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b1-r21",
+      "batchCommit": "b263e4b4e4effd5ddab4b2efc9907b4f9d16b12b",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b1-r22",
+      "batchCommit": "c41edd9683b6de3814fa1b7ef8f736e30df6a7ce",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b2-r21",
+      "batchCommit": "04851f70aedfbb973ff433259998fc5e51efad41",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r21-roleb-output"
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b2-r22",
+      "batchCommit": "1a5b15d54e2bbfc3074da2374de6335749b64a38",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r22-roleb-output"
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "pr4-r23",
+      "batchCommit": "c3db78779bbb82eaa7a56d8edb45a931e8bc5756",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track1-r23-roleb-output"
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11a",
+      "batchCommit": "7638ad1a523b7e71c28b89ba7e6b3a356a295b7b",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-roleb-output"
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11b",
+      "batchCommit": "f75767224d9bcae0656e7dcb4012967aa3e687e6",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-roleb-output"
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11c",
+      "batchCommit": "c1d53a7e787e46c2bff8f78443f607e0bc683fcc",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-roleb-output"
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9a",
+      "batchCommit": "79624486ad99bee639640c5799d787e34fca2cc1",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-hrm-roleb-output"
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9b",
+      "batchCommit": "4c74d7470845c9ec6ba247e877501628ea72b498",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-hrm-roleb-output"
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9c",
+      "batchCommit": "17f13011cebfb55dc92290ec2ab2e83753d17fe0",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-hrm-roleb-output"
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9d",
+      "batchCommit": "f112707917183de87b5a974a44a5466d2e2bfbe4",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-hrm-roleb-output"
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10a",
+      "batchCommit": "4ee510325bbe81538a6845c59ae3c897a4a6e636",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-olis-roleb-output"
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10b",
+      "batchCommit": "21af07e4c2d4a5b75405834fa57745625b564305",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-olis-roleb-output"
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10c",
+      "batchCommit": "05473d2f1304194f818c6d709d217a21f8973589",
+      "reachableFromArchiveTag": "cleanroom-archive/2026.08/track2-olis-roleb-output"
+    }
+  ],
+  "verifiedPreflightSpecs": [
+    {
+      "package": "track1-pr1",
+      "stem": "batch-1-r21",
+      "path": "cleanroom-specs/batch-1.md",
+      "sha256": "a1911f8575067d83ecb1095e4c4e7e67fe281e66ed96964d129e8959a1f241ea",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "batch-2-r21",
+      "path": "cleanroom-specs/batch-2.md",
+      "sha256": "c0b1d6d874fb4e33d78513c0c7427973a9ac7d045618cf09b0e5c7d686e794e3",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "batch-2-r22",
+      "path": "cleanroom-specs/batch-2-r22.md",
+      "sha256": "b39b640709465fdf172b554130d76fe2cc94f40a020851d4c4a6f8bb2a305408",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "pr1-r23",
+      "path": "cleanroom-specs/pr1-r23.md",
+      "sha256": "db13d4dd2871bf064cc9fdd403db4ca7437cb16cb6d0533c0bcf92555d812236",
+      "cleanBaseSha": "a83311255f19ff75a7cab613d7695ea7dc4092bb",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r23-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4a-r21",
+      "path": "cleanroom-specs/batch-4a.md",
+      "sha256": "e643bff6361cf0eca83bddc6faa3717460fb0f0ad3a982d107571fd970a660db",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4b-r21",
+      "path": "cleanroom-specs/batch-4b.md",
+      "sha256": "569ae21793522edd6bb81661ce298a3522ff89b56a67239995b14ef59527f961",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-5-r21",
+      "path": "cleanroom-specs/batch-5.md",
+      "sha256": "9a759f8b07e4c00551d7b584127138458fff326fcacf7095b1f46ecb6d532d79",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4b-r22",
+      "path": "cleanroom-specs/batch-4b-r22.md",
+      "sha256": "ac7c7366b5bb532400bbdad7407c0f2fc0d8ba90b18a0ffd16d973bfcde69e96",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-5-r22",
+      "path": "cleanroom-specs/batch-5-r22.md",
+      "sha256": "d7f351d0ba143f08e82426e888586541ce04738b43b390ac8a09b23a7eb230d9",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "pr2-r23",
+      "path": "cleanroom-specs/pr2-r23.md",
+      "sha256": "fbcaf5aa4842f6227c9322d9619b4aba7070d0fbe529b88bac8edcf4f01f934c",
+      "cleanBaseSha": "a83311255f19ff75a7cab613d7695ea7dc4092bb",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r23-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-3a-r21",
+      "path": "cleanroom-specs/batch-3a.md",
+      "sha256": "ecfcc809b064adf1c886470f8b7ace5b8a2718090966d85e0318df0bab43cf94",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-3b-r21",
+      "path": "cleanroom-specs/batch-3b.md",
+      "sha256": "cf11327ac09e2deb70fd3d9967aa3f3a23d5b80f6a40ab27ace420bb2e7e72e4",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6a-r21",
+      "path": "cleanroom-specs/batch-6a.md",
+      "sha256": "f503a2c2e8bc85e42ff86e046e1f30140175d6c823a3fba9fe13948e48b598cb",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6b-r21",
+      "path": "cleanroom-specs/batch-6b.md",
+      "sha256": "13775b520d02d3dff8c46e56c5e091614255f8a5886480224debb612a219501c",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-7-r21",
+      "path": "cleanroom-specs/batch-7.md",
+      "sha256": "8b7296f2290f37cea20699a15b95883ad7facffc60c48e81a4429ef21587bc1a",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6a-r22",
+      "path": "cleanroom-specs/batch-6a-r22.md",
+      "sha256": "f481f0c616eb93324dc1524afbef799ffe905261a5e01d9a180688f47920e6e0",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6b-r22",
+      "path": "cleanroom-specs/batch-6b-r22.md",
+      "sha256": "4bc2727c26b6538a223079c5db863f4e3388e801b48131b2b037725efed18651",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-7-r22",
+      "path": "cleanroom-specs/batch-7-r22.md",
+      "sha256": "909b0637925dc228726e7434cff67a90b9c7a85a18ba9742b3475a70c1e4a345",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "pr3-r23",
+      "path": "cleanroom-specs/pr3-r23.md",
+      "sha256": "3e2f02fcc6bdd3ee4557b23112f20e2fdf1e63e3fb63bce41f64859e7645802b",
+      "cleanBaseSha": "a83311255f19ff75a7cab613d7695ea7dc4092bb",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r23-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b1-r21",
+      "path": "cleanroom-specs/batch-8b1.md",
+      "sha256": "47e6c5538f9ec08503f7b1080829ae4107bae29803c4b905a636c129bf30c4a6",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b2-r21",
+      "path": "cleanroom-specs/batch-8b2.md",
+      "sha256": "86a5d2e44439e7bdf29f46a2c8a7cc01f4880e44a2984a2393be47f87bfdd201",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b1-r22",
+      "path": "cleanroom-specs/batch-8b1-r22.md",
+      "sha256": "3c58b2549949785b18e80d889f13375806512889e0e839883c9f5ce339cc2be0",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b2-r22",
+      "path": "cleanroom-specs/batch-8b2-r22.md",
+      "sha256": "ae94f74867a55b775d4e65c4359e0f4b010a796d2b0c38df6c1deebf42af8c57",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "pr4-r23",
+      "path": "cleanroom-specs/pr4-r23.md",
+      "sha256": "223bb1a844a9025aaf5ea55cb155613a17795cbf34642d9e922e7b1bd2c704e7",
+      "cleanBaseSha": "a83311255f19ff75a7cab613d7695ea7dc4092bb",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r23-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9a",
+      "path": "cleanroom-specs/batch-9a-spec.md",
+      "sha256": "3deb311b36c5c0172408201f052dd39b3ff069d5afcb44c518b967961bdb1583",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9b",
+      "path": "cleanroom-specs/batch-9b-spec.md",
+      "sha256": "29fcc533e3cba356fde9d42b15dcb53826eef0669c2831a5bb018d73b9669ddd",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9c",
+      "path": "cleanroom-specs/batch-9c-spec.md",
+      "sha256": "04e6cc3697fa5a3b7eacb005f49f9cdede3edce1b2f620982a309ea680074f6b",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10a",
+      "path": "cleanroom-specs/batch-10a-spec.md",
+      "sha256": "210f80799b396428bd0f062bca777002fcdb9825841f15698f2de8691b50da3d",
+      "cleanBaseSha": "946ede4d0f84ea0cfee5f141517decb85920df81",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10b",
+      "path": "cleanroom-specs/batch-10b-spec.md",
+      "sha256": "71fa462aaf45251ddbb2547bd189fb687d3f250b689abec80dbd8c95ffd54241",
+      "cleanBaseSha": "946ede4d0f84ea0cfee5f141517decb85920df81",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10c",
+      "path": "cleanroom-specs/batch-10c-spec.md",
+      "sha256": "91bf5759f8f7b65469d93cda162fc474a669406ade8c2db0a28771736e0c9f20",
+      "cleanBaseSha": "946ede4d0f84ea0cfee5f141517decb85920df81",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11a",
+      "path": "cleanroom-specs/batch-11a-spec.md",
+      "sha256": "71788640eacc55c0886e034806afe860d97aaa45afb3e0ba5460dc75d67ba7ea",
+      "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11b",
+      "path": "cleanroom-specs/batch-11b-spec.md",
+      "sha256": "f1ec5db895f2225971d7bb630f9d0e08f55e94d3f323c0f457c70f3c56604033",
+      "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11c",
+      "path": "cleanroom-specs/batch-11c-spec.md",
+      "sha256": "f587ebc9771ae89afff5fdb9d2d655e6a7f1a59ea6973eaaf9a2702b0f7e3ad8",
+      "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "verifiedAgainstPreflightSeal": true
+    }
+  ],
+  "verifiedPreflightCharTests": [
+    {
+      "package": "track1-pr1",
+      "stem": "batch-1-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch1CharacterizationTest.java",
+      "sha256": "e90119f7bbea7b40276af93c6965f7e19e13b94d1f9b2884a26167fdc3f54207",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "batch-2-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch2CharacterizationTest.java",
+      "sha256": "4a936020fe1ccc2a120a2b3c303fedbebfe1ead905f7eb8d631ff1915238687b",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr1",
+      "stem": "batch-2-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch2CharacterizationTest.java",
+      "sha256": "4a936020fe1ccc2a120a2b3c303fedbebfe1ead905f7eb8d631ff1915238687b",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4a-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch4aCharacterizationTest.java",
+      "sha256": "108d6b56f69bf7042cecb0e6585c6b81a7c896ac91edaaab3ab660a83a6761ff",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4b-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch4bCharacterizationTest.java",
+      "sha256": "85da5e61fd95ccc2d39a1ccdd2f102cf9f8dd7cb79b186d37543a4046ca18621",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-5-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch5CharacterizationTest.java",
+      "sha256": "46570607a29108ac92f2cd7711a0c4b6692c791ec45280c265fb881ddfd42bce",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-4b-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch4bCharacterizationTest.java",
+      "sha256": "85da5e61fd95ccc2d39a1ccdd2f102cf9f8dd7cb79b186d37543a4046ca18621",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr2",
+      "stem": "batch-5-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch5CharacterizationTest.java",
+      "sha256": "46570607a29108ac92f2cd7711a0c4b6692c791ec45280c265fb881ddfd42bce",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-3a-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch3aCharacterizationTest.java",
+      "sha256": "dddc013976def7799743c19991e4be44ed36e6d8f87b5f75d95f5135cc205199",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-3b-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch3bCharacterizationTest.java",
+      "sha256": "380d4719c28c906af72365fa6414770e29bc87c37614f5b91fcd47a799824bd1",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6a-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch6aCharacterizationTest.java",
+      "sha256": "1057c3184da115fcae754ecfdb9bb6de700b5c180aecfb4aafc06b378446d98d",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6b-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch6bCharacterizationTest.java",
+      "sha256": "998a8d3adde7251f42d49c4b8388cc21d8cb7b8d30553bfb415843226d969426",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-7-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch7CharacterizationTest.java",
+      "sha256": "87026010b707038a28d0c59e6bbdb23d51fa680fbc948c912ba3fdc80a0cb1ba",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6a-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch6aCharacterizationTest.java",
+      "sha256": "1057c3184da115fcae754ecfdb9bb6de700b5c180aecfb4aafc06b378446d98d",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-6b-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch6bCharacterizationTest.java",
+      "sha256": "6fbdf83374d36f511c4d212bfa2b4bcdac376a19a32bb37209a9d0c367e1126a",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr3",
+      "stem": "batch-7-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch7CharacterizationTest.java",
+      "sha256": "87026010b707038a28d0c59e6bbdb23d51fa680fbc948c912ba3fdc80a0cb1ba",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b1-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch8b1CharacterizationTest.java",
+      "sha256": "bd171a7c6f8bce92f275be42b78ccd78b846334337b616fe933562951b6f4f7c",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": false,
+      "archiveOnlyReason": "Kept archive-only (preflight SHA-256 preserved verbatim): post-cleanroom hardening of CaseManagementEntry2Action.determineNoteRole causes pre-cleanroom mock at L322 to fail without editing sealed bytes."
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b2-r21",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch8b2CharacterizationTest.java",
+      "sha256": "03bdb47040dd0afea0a860c49407b4f35d4cd062273b723679a63faf73ad755e",
+      "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r21-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b1-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch8b1CharacterizationTest.java",
+      "sha256": "bd171a7c6f8bce92f275be42b78ccd78b846334337b616fe933562951b6f4f7c",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": false,
+      "archiveOnlyReason": "Kept archive-only (preflight SHA-256 preserved verbatim): post-cleanroom hardening of CaseManagementEntry2Action.determineNoteRole causes pre-cleanroom mock at L322 to fail without editing sealed bytes."
+    },
+    {
+      "package": "track1-pr4",
+      "stem": "batch-8b2-r22",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch8b2CharacterizationTest.java",
+      "sha256": "03bdb47040dd0afea0a860c49407b4f35d4cd062273b723679a63faf73ad755e",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track1-r22-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9a",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9aCharacterizationTest.java",
+      "sha256": "51ad1cbb295583586f1258d9adf318031b9002c87dce9680df235300d2493695",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": false,
+      "archiveOnlyReason": "Kept archive-only (preflight SHA-256 preserved verbatim): expects RuntimeException at L128 while QueryByExampleValidationException is a checked Exception on release/2026.08."
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9b",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9bCharacterizationTest.java",
+      "sha256": "d5ab31932cbb3ec25baf5ea42af065d5a62df459559ab2b96682a72e77978ac9",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9c",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9cCharacterizationTest.java",
+      "sha256": "61fff469060b8955bd88b63adc01fd3938e0e5c5a5e239857afd8c113b85af9f",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9d",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9aCharacterizationTest.java",
+      "sha256": "51ad1cbb295583586f1258d9adf318031b9002c87dce9680df235300d2493695",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": false,
+      "archiveOnlyReason": "Kept archive-only (preflight SHA-256 preserved verbatim): expects RuntimeException at L128 while QueryByExampleValidationException is a checked Exception on release/2026.08."
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9d",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9bCharacterizationTest.java",
+      "sha256": "d5ab31932cbb3ec25baf5ea42af065d5a62df459559ab2b96682a72e77978ac9",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track2-hrm",
+      "stem": "batch-9d",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9cCharacterizationTest.java",
+      "sha256": "61fff469060b8955bd88b63adc01fd3938e0e5c5a5e239857afd8c113b85af9f",
+      "cleanBaseSha": "97d463cee067cb7d64c7d5636cb1583da940f5c7",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-hrm-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": true,
+      "restoredVerbatimOnReleaseBranch": false
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10a",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch10aCharacterizationTest.java",
+      "sha256": "bfd430bf4a85f4723dd1ef0e8b07512fe1d655d2cd9886fe27c920317e482d07",
+      "cleanBaseSha": "946ede4d0f84ea0cfee5f141517decb85920df81",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": true
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10b",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch10bCharacterizationTest.java",
+      "sha256": "6ec29af0a2327578e0baf8297ffee08d782081613da0f16c1d2741c8523390b0",
+      "cleanBaseSha": "946ede4d0f84ea0cfee5f141517decb85920df81",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": true
+    },
+    {
+      "package": "track2-olis",
+      "stem": "batch-10c",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch10cCharacterizationTest.java",
+      "sha256": "7f2670330cfcd53baae736860c7af831cd3dc02c258081f5a3a3ee890b96b227",
+      "cleanBaseSha": "946ede4d0f84ea0cfee5f141517decb85920df81",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-olis-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": true
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11a",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch11aCharacterizationTest.java",
+      "sha256": "4651e8dd7f5ab41b3e63fc045d77e73c71367c686951b90eff72fd71fe75744c",
+      "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": true
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11b",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch11bCharacterizationTest.java",
+      "sha256": "5d227a927b9cb4f7b7e6cd616e242089375352d5e141de6fef3e23cda4f1a65f",
+      "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": true
+    },
+    {
+      "package": "track2-ereferral",
+      "stem": "batch-11c",
+      "path": "src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch11cCharacterizationTest.java",
+      "sha256": "1160227439d2dcb1f358a9170b0ab06f6f541c9f04785074f3aabed15838c736",
+      "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+      "cleanBaseArchiveTag": "cleanroom-archive/2026.08/track2-ereferral-clean-base",
+      "verifiedAgainstPreflightSeal": true,
+      "presentAtIntroducingCommitOnReleaseBranch": false,
+      "restoredVerbatimOnReleaseBranch": true
+    }
+  ]
+}

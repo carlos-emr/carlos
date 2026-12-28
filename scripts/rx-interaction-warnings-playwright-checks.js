@@ -17,7 +17,7 @@
  *     CURRENT theophylline (a seeded long-term drug row, not a card) and both staged cards with
  *     their moderate interaction, naming the partner, with effect, evidence and comment in the tooltip;
  *   - the warning level is applied: the provider's High hides the moderate interaction and keeps the
- *     major one, the provider's None shows nothing (status "off"), and the patient's own level
+ *     major one, the provider's None explains why warnings are off, and the patient's own level
  *     overrides the provider's (facility < provider < patient);
  *   - removing a card re-checks and clears its partner's warning;
  *   - discontinuing the current theophylline re-checks and clears the ciprofloxacin card's warning;
@@ -195,7 +195,44 @@ async function workflow(s) {
   });
 
   await s.step('staging ciprofloxacin marks it with the major interaction against the current theophylline and both cards with their moderate one', async () => {
-    const body = await interactionCheck(rx, patient, async () => { ciproCard = await stageFromSearch(rx, CIPRO.term, CIPRO.name); });
+    // Hold the real response until Save is pressed. Refuse any unexpected write, even on regression.
+    let saves = 0;
+    await rx.route('**/rx/WriteScript?parameterValue=updateSaveAllDrugs*', route => {
+      saves++;
+      return route.abort();
+    });
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await rx.route('**/rx/interactionWarnings*', async route => {
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    }, { times: 2 }); // Staging and the fresh Save check.
+    const body = await interactionCheck(rx, patient, async () => {
+      try {
+        ciproCard = await stageFromSearch(rx, CIPRO.term, CIPRO.name);
+        for (const card of [warfarinCard, ciproCard]) {
+          const directions = rx.locator(`#instructions_${card}`);
+          await directions.fill('1 tab PO OD x 7 days');
+          await directions.blur();
+        }
+        const pending = rx.locator('#interactingDrugErrorMsg[data-check-status="pending"]');
+        await pending.waitFor();
+        h.assert((await pending.innerText()).includes('Checking interactions'), 'No visible slow-check notice');
+        await rx.locator('#saveOnlyButton').click();
+        await rx.locator('#rxSaveStatus[data-state="waiting"]').waitFor();
+        h.assert(await rx.locator('#saveButton').isDisabled() && await rx.locator('#saveOnlyButton').isDisabled(),
+          'Both save actions must be disabled during the pending check');
+        h.assert(saves === 0, 'Save sent a request while the interaction check was pending');
+      } finally {
+        release();
+      }
+    });
+    await rx.locator('#rxSaveStatus[data-state="review"]').waitFor();
+    h.assert(await rx.locator('#saveButton').isEnabled() && await rx.locator('#saveOnlyButton').isEnabled(),
+      'Both save actions must be available after pausing for review');
+    h.assert(saves === 0 && sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '1',
+      'Save did not pause for review of the newly reported interaction');
     h.assert(body.status === 'checked', `Unexpected check: ${JSON.stringify(body)}`);
     assertMarkers(await shownMarkers(rx), allThree(), 'with ciprofloxacin and warfarin staged');
     const title = await rx.locator(`#major_${ciproCard}`).getAttribute('title');
@@ -214,19 +251,38 @@ async function workflow(s) {
     return body;
   };
 
+  const checkNotice = async text => {
+    const notice = rx.locator('#interactingDrugErrorMsg');
+    h.assert(await notice.isVisible() && (await notice.innerText()).includes(text), `Missing interaction notice: ${text}`);
+  };
+
+  await s.step('names a current medication missing its ATC code without hiding interactions between the cards', async () => {
+    sql.execute('UPDATE drugs SET ATC=? WHERE drugid=? AND demographic_no=?', ['', seededDrug, patient]);
+    try {
+      const body = await reloadAt(0);
+      h.assert(body.uncheckedCurrent.length === 1 && body.uncheckedCurrent[0] === THEOPHYLLINE.brand,
+        'The uncoded current medication was omitted from the answer');
+      await checkNotice(`Current medications not checked for interactions (no ATC code) — ${THEOPHYLLINE.brand}`);
+      assertMarkers(await shownMarkers(rx), allThree().slice(1), 'with uncoded theophylline');
+    } finally {
+      sql.execute('UPDATE drugs SET ATC=? WHERE drugid=? AND demographic_no=?', [THEOPHYLLINE.atc, seededDrug, patient]);
+    }
+  });
+
   await s.step('the provider\'s High warning level hides the moderate interaction and keeps the major one', async () => {
     setProviderLevel('3');
     const body = await reloadAt(3);
     h.assert(body.status === 'checked', `Unexpected check: ${JSON.stringify(body)}`);
     assertMarkers(await shownMarkers(rx), [`major_${ciproCard}: ${LABEL.major}: ${theophylline}`], 'at High');
+    await checkNotice('High hides minor and moderate interaction warnings (prescriber preferences).');
   });
 
-  await s.step('the provider\'s None warning level shows no interaction warning at all', async () => {
+  await s.step('the provider\'s None warning level explains why interaction warnings are off', async () => {
     setProviderLevel('4');
     const body = await reloadAt(4);
     h.assert(body.status === 'off' && body.warnings.length === 0, `Unexpected check: ${JSON.stringify(body)}`);
     assertMarkers(await shownMarkers(rx), [], 'at None');
-    h.assert(!(await rx.locator('#interactingDrugErrorMsg').isVisible()), 'Level None reads as a failed check');
+    await checkNotice('Interaction warnings are off (prescriber preferences).');
   });
 
   await s.step('the patient\'s own warning level overrides the provider\'s', async () => {
@@ -236,6 +292,7 @@ async function workflow(s) {
     const body = await reloadAt(2);
     h.assert(body.status === 'checked', `Unexpected check: ${JSON.stringify(body)}`);
     assertMarkers(await shownMarkers(rx), allThree(), 'at the patient\'s Medium over the provider\'s None');
+    await checkNotice('Medium hides minor interaction warnings (patient record).');
   });
 
   await s.step('removing the warfarin card re-checks and clears the moderate warning from the ciprofloxacin card', async () => {

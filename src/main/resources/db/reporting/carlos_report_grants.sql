@@ -1,4 +1,5 @@
--- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (c) 2026 CARLOS Contributors.
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 --
 -- Query by Example reporting account: table classification and grant sync (issue #3372).
 --
@@ -285,8 +286,10 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('fax_config', 'restricted', NULL, 'Fax gateway accounts and passwords'),
 ('FaxClientLog', 'reportable', NULL, NULL),
 ('faxes', 'reportable', NULL, NULL),
+('fhir_smart_audit_log', 'restricted', NULL, 'SMART-on-FHIR access audit log'),
 ('fhir_smart_authorization', 'restricted', NULL, 'SMART-on-FHIR v2.0 authorization code and token hashes'),
 ('fhir_smart_client', 'restricted', NULL, 'SMART-on-FHIR v2.0 confidential client registrations and secret hashes'),
+('fhir_smart_config', 'restricted', NULL, 'SMART-on-FHIR platform configuration'),
 ('fhir_smart_jti_replay', 'restricted', NULL, 'SMART-on-FHIR v2.0 private_key_jwt jti replay cache'),
 ('fhir_smart_launch_context', 'restricted', NULL, 'SMART-on-FHIR v2.0 short-lived EHR launch handles'),
 ('fhir_smart_signing_key', 'restricted', NULL, 'SMART-on-FHIR v2.0 encrypted server JWK signing keys'),
@@ -334,6 +337,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('formImmunAllergy', 'reportable', NULL, NULL),
 ('formIntakeInfo', 'reportable', NULL, NULL),
 ('formInternetAccess', 'reportable', NULL, NULL),
+('formInvoice', 'restricted', NULL, 'Personal invoices require the authoring provider'),
 ('formLabReq', 'reportable', NULL, NULL),
 ('formLabReq07', 'reportable', NULL, NULL),
 ('formLabReq10', 'reportable', NULL, NULL),
@@ -467,6 +471,15 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('msgDemoMap', 'reportable', NULL, NULL),
 ('mygroup', 'reportable', NULL, NULL),
 ('MyGroupAccessRestriction', 'reportable', NULL, NULL),
+('native_form_answer', 'restricted', NULL, 'Clinical answers of native forms require chart and form authorization'),
+('native_form_delivery', 'restricted', NULL, 'Clinical content of confirmed native form operations and work for other systems'),
+('native_form_draft', 'restricted', NULL, 'Unsaved clinical answers, private to one user'),
+('native_form_instance', 'restricted', NULL, 'Patient and author of each native form record'),
+('native_form_ledger', 'restricted', NULL, 'Native form editor identities, release pins and submission receipts'),
+('native_form_note', 'restricted', NULL, 'Patient-linked supplemental clinical notes require chart authorization'),
+('native_form_release', 'restricted', NULL, 'Access restrictions of native form releases'),
+('native_form_revision', 'restricted', NULL, 'Complete clinical content of native form revisions requires chart and form authorization'),
+('native_form_source', 'restricted', NULL, 'Access restrictions and locations of historical form records'),
 ('OceanSetting', 'restricted', NULL, 'Ocean integration settings document; may carry integration credentials'),
 ('o19_imported_signature_owner', 'restricted', NULL, 'Frozen patient ownership evidence for imported unassigned signatures'),
 ('olis_alert_event', 'restricted', NULL, 'OntarioMD OLIS operational outage and security alert events'),

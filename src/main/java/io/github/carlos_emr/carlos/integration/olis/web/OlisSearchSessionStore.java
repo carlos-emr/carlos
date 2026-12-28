@@ -73,7 +73,8 @@ final class OlisSearchSessionStore {
     }
 
     /**
-     * Server-held search result snapshot bound to an opaque session handle.
+     * Server-held search result snapshot bound to an opaque session handle. It is {@code incomplete} when the search
+     * ended before OLIS had sent everything.
      */
     record StoredSearchResult(
             String handle,
@@ -82,6 +83,7 @@ final class OlisSearchSessionStore {
             OlisTransactionLog.Transport transport,
             List<OlisNormalizedReport> reports,
             boolean overrideVerified,
+            boolean incomplete,
             Instant expiresAt) {
 
         StoredSearchResult {
@@ -128,6 +130,7 @@ final class OlisSearchSessionStore {
             OlisTransactionLog.Transport transport,
             List<OlisNormalizedReport> reports,
             boolean overrideVerified,
+            boolean incomplete,
             Instant now) {
         if (session == null || providerNo == null || providerNo.isBlank()
                 || reports == null || reports.isEmpty()) {
@@ -137,7 +140,8 @@ final class OlisSearchSessionStore {
         Instant effectiveNow = now != null ? now : Instant.now();
         Instant expiresAt = effectiveNow.plus(RESULT_TTL);
         StoredSearchResult entry = new StoredSearchResult(
-                handle, providerNo.trim(), demographicNo, transport, reports, overrideVerified, expiresAt);
+                handle, providerNo.trim(), demographicNo, transport, reports, overrideVerified, incomplete,
+                expiresAt);
         RESULT_CACHE.put(sessionKey(session, handle), entry);
 
         ArrayList<String> handles = getOrCreateHandleList(session);

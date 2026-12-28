@@ -120,6 +120,18 @@ public final class TeleplanAmount {
     }
 
     /**
+     * Text of an amount or percent cell on a page whose columns carry no currency sign.
+     *
+     * @param value String stored Teleplan field with two implied decimals
+     * @return String {@code -12.34}, or the label and the field's source text when it is not an amount.
+     *         The source text comes from the remittance file, so the page must HTML-encode the result.
+     */
+    public static String plain(String value) {
+        BigDecimal amount = known(value);
+        return amount == null ? UNPARSED_LABEL + value : amount.toPlainString();
+    }
+
+    /**
      * What a report prints in an amount cell too narrow for the label. The cell must not show the
      * source text alone ({@code 12.5} would read as money), so the row's note line carries it:
      * see {@link #unparsedNote(String...)}.

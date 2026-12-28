@@ -1,0 +1,67 @@
+{
+  "sheet": {"style": {"width": "760px"}},
+  "navigation": {"style": "none", "show": "all"},
+  "actions": {
+    "placement": "both", "align": "left",
+    "items": [
+      {"kind": "button", "command": "save"}, {"kind": "button", "command": "saveExit"}, {"kind": "button", "command": "exit"},
+      {"kind": "button", "command": "printMap", "label": "Print map"}
+    ]
+  },
+  "controls": {
+    "circleSeen": {"control": "checkbox"},
+    "squareSeen": {"control": "checkbox"},
+    "outline": {"control": "checkbox"},
+    "measuredOn": {"control": "date", "date": {"order": "year-first", "separator": "/"}},
+    "edgeTop": {"control": "text", "size": 6, "number": {"accept": "text"}},
+    "edgeLeft": {"control": "text", "size": 6, "number": {"accept": "text"}},
+    "edgeSum": {"control": "readout", "number": {"accept": "text"}}
+  },
+  "pages": [
+    {
+      "id": "map",
+      "label": "Shapes",
+      "items": [
+        {"kind": "image", "asset": "assets/grid.png", "alt": "Empty grid", "attributes": {"width": 16, "height": 16}},
+        {"kind": "element", "tag": "label", "for": "measuredOn", "items": ["Measured on"]}, {"kind": "field", "item": "measuredOn"},
+        {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "circleSeen"}, " circle"]},
+        {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "squareSeen"}, " square"]},
+        {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "outline"}, " outline"]},
+        {
+          "kind": "element", "tag": "p",
+          "items": [
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "shapeSize", "option": "1"}, " small"]},
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "shapeSize", "option": "2"}, " medium"]},
+            {"kind": "element", "tag": "label", "items": [{"kind": "field", "item": "shapeSize", "option": "3"}, " large"]}
+          ]
+        },
+        {
+          "kind": "element", "tag": "p",
+          "items": [
+            "Top ", {"kind": "field", "item": "edgeTop"}, " left ", {"kind": "field", "item": "edgeLeft"}, " sum ", {"kind": "field", "item": "edgeSum"},
+            " area ", {"kind": "field", "item": "area"}
+          ]
+        },
+        {"kind": "element", "tag": "p", "items": ["Remark ", {"kind": "field", "item": "remark"}]},
+        {
+          "kind": "element", "tag": "ul",
+          "items": [
+            {
+              "kind": "each", "from": {"result": "earlierLengths"}, "as": "row",
+              "items": [
+                {
+                  "kind": "element", "tag": "li",
+                  "items": [
+                    {"kind": "value", "value": {"format": [{"var": "row", "field": "date"}, "yyyy-MM-dd"]}}, ": ",
+                    {"kind": "value", "value": {"var": "row", "field": "value"}}
+                  ]
+                }
+              ],
+              "empty": [{"kind": "element", "tag": "li", "items": ["No earlier length"]}]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

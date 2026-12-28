@@ -27,6 +27,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import jakarta.persistence.*;
 import java.io.Serializable;
 import java.util.Comparator;
@@ -67,7 +69,7 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
 
     @Column(name = "form_time")
     @Temporal(TemporalType.TIME)
-    private Date formTime = formDate;
+    private Date formTime = TimeOfDay.of(formDate);
 
     @Column(name = "form_creator")
     private String creator;
@@ -137,7 +139,7 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
     }
 
     public void setFormTime(Date formTime) {
-        this.formTime = formTime;
+        this.formTime = TimeOfDay.of(formTime);
     }
 
     public String getCreator() {

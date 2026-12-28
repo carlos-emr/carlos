@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6b4cf53f56ac48169ad704859dd65cb556721f11",
+  "comparisonSha256": "0ad1e6dac8704b0c5fd0d0ddc43630e6d89d8f787e12658e2982b0d78cdb1aa6",
+  "baselineCommit": "035996c8e22ba40f1dc43cacf9c8a309bf3cf953",
+  "baselineSourceTree": "6b4cf53f56ac48169ad704859dd65cb556721f11",
+  "baselineReportSha256": "7cfb97b80ddd1cb7585a446cdf661b6837af762c53285681ff04dff3aa83a3c8",
+  "baselineLane": "Authorization and provider cache behavior, managed updates, transaction semantics, administration locking and related DAO regression tests. Focused JDK 25.0.3, JaCoCo 0.8.16 run, 64 Surefire reports, 904 tests in XML, 2 skipped, no failures or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/IssueDAOImpl.java": {
+      "executableLines": 133,
+      "lines": 73.6842105263158,
+      "instructions": 73.6842105263158,
+      "branches": 55.55555555555556,
+      "sourceBlob": "974bd23356bbbd6f83f713ca3f350b8ffbcb3caf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterFormDaoImpl.java": {
+      "executableLines": 181,
+      "lines": 39.226519337016576,
+      "instructions": 34.475374732334046,
+      "branches": 40.42553191489362,
+      "sourceBlob": "8331842b17e0a21bb730b09f0e41fa792136aa5b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PropertyDaoImpl.java": {
+      "executableLines": 157,
+      "lines": 44.5859872611465,
+      "instructions": 44.70404984423676,
+      "branches": 33.333333333333336,
+      "sourceBlob": "a69abbe089e5fe5bcb04a82b732f88f7396484fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecObjPrivilegeDaoImpl.java": {
+      "executableLines": 107,
+      "lines": 57.00934579439252,
+      "instructions": 46.3898916967509,
+      "branches": 54.166666666666664,
+      "sourceBlob": "06ec18db2e663810a292d08f7df6911e4cdcb0bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecRoleDaoImpl.java": {
+      "executableLines": 71,
+      "lines": 53.521126760563384,
+      "instructions": 36.43617021276596,
+      "branches": 43.333333333333336,
+      "sourceBlob": "f40ed4a8aff22a5381f10daba40987997fcf6708"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/CacheConfig.java": {
+      "executableLines": 55,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "sourceBlob": "f924beb093193aa0377318e3e720131b82a0a014"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/TransactionAwareCacheService.java": {
+      "executableLines": 214,
+      "lines": 87.85046728971963,
+      "instructions": 89.0,
+      "branches": 75.0,
+      "sourceBlob": "c2541118e0c135784d08087c3892deef96da5b06"
+    }
+  }
+}

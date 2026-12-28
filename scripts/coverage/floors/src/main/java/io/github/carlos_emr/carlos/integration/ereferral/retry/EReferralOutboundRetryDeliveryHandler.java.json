@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralOutboundRetryDeliveryHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 87,
-    "lines": 70.11,
-    "instructions": 70.6,
-    "branches": 48.72,
-    "sourceBlob": "9f2e834971ad733b74a4cccac0cc486edbed6cc1"
+    "lines": 90.41095890410959,
+    "instructions": 91.69096209912536,
+    "branches": 72.41379310344827,
+    "sourceBlob": "97ea531729cfb74ce560d4f4bddd96f398023c37"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

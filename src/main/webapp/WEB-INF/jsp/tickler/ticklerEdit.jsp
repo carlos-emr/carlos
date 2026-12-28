@@ -92,7 +92,6 @@
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -687,12 +686,6 @@
 
             <%-- 4. Sticky action bar --%>
             <div class="action-bar-bottom">
-                <oscar:oscarPropertiesCheck property="tickler_email_enabled" value="true">
-                    <label class="mb-0 me-2" style="font-size:13px;">
-                        <input type="checkbox" name="emailDemographic" value="true" class="form-check-input me-1"/>
-                        <fmt:message key="tickler.ticklerEdit.emailDemographic"/>
-                    </label>
-                </oscar:oscarPropertiesCheck>
                 <input type="button" class="btn btn-primary" name="updateTickler"
                        value="<fmt:message key="tickler.ticklerEdit.update"/>" onClick="validate(this.form)"/>
                 <input type="button" class="btn btn-secondary" name="cancelChangeTickler"

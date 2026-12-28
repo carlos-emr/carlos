@@ -1,18 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -73,8 +73,7 @@ final class CdsRuntimeIdentity {
             org.springframework.expression.spel.standard.SpelExpressionParser.class,
             org.springframework.jdbc.datasource.DataSourceUtils.class,
             net.sf.jsqlparser.parser.CCJSqlParserUtil.class,
-            org.apache.commons.dbcp2.BasicDataSource.class,
-            org.apache.commons.pool2.impl.GenericObjectPool.class,
+            com.zaxxer.hikari.HikariDataSource.class,
             org.mariadb.jdbc.Driver.class,
             org.apache.commons.lang3.StringUtils.class,
             org.apache.commons.io.FilenameUtils.class,

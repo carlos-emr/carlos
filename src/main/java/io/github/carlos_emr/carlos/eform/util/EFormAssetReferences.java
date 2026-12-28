@@ -39,6 +39,7 @@ import com.google.common.base.Ascii;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.DataNode;
+import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Range;
 import org.jsoup.select.Elements;
@@ -122,6 +123,7 @@ public final class EFormAssetReferences {
      * the business of building and encoding that URL.
      */
     static final String IMAGE_PATH_MARKER = "${oscar_image_path}";
+    private static final String ENCODED_IMAGE_PATH_MARKER = "$%7Boscar_image_path%7D";
 
     /** Classic-script {@code type} values: the browser executes these. */
     private static final String SCRIPT = "script";
@@ -135,9 +137,13 @@ public final class EFormAssetReferences {
     private static final Pattern MARKER_LEADING_SLASH = Pattern.compile(
             "(\\$\\{oscar_image_path\\}|\\$%7Boscar_image_path%7D)/(?!/)", Pattern.CASE_INSENSITIVE);
 
-    /** A script src already expanded onto the viewer's or the PDF renderer's eForm asset route. */
+    /**
+     * A script src on the viewer's or the PDF renderer's eForm asset route, also in the short form
+     * that is relative to the viewer page.
+     */
     private static final Pattern ASSET_ROUTE_SCRIPT = Pattern.compile(
-            "/(?:eform/displayImage(?:\\.do)?|EFormImageViewForPdfGenerationServlet)\\?imagefile=([^&#]+)$");
+            "(?:/EFormImageViewForPdfGenerationServlet|(?:^|^\\./|/eform/)displayImage(?:\\.do)?)"
+                    + "\\?imagefile=([^&#]+)$");
 
     private static final Set<String> SRC_ELEMENTS = Set.of(
             SCRIPT, "img", "iframe", "frame", "embed", "audio", "video", "source", "track");
@@ -263,11 +269,30 @@ public final class EFormAssetReferences {
         Set<String> names = new HashSet<>();
         for (Element element : elements) {
             String reference = assetScriptReference(element);
-            if (reference != null) {
-                addAssetName(names, reference);
+            String name = reference == null ? "" : assetName(reference);
+            if (!name.isEmpty()) {
+                names.add(name);
             }
         }
         return names;
+    }
+
+    /**
+     * Removes each script that names its file by the URL-encoded marker while another script of the
+     * document loads the same file. For the PDF composer: it expands that spelling, the viewer does
+     * not, so only the PDF would run the file twice (see "Marker twins stay as authored" above).
+     * The copy that also loads on screen stays.
+     */
+    static void removeEncodedMarkerTwins(Document document) {
+        Set<String> loadedScripts = markerLoadedScriptNames(document.getAllElements());
+        for (Element script : document.select("script[src]")) {
+            String src = foldMarkerLeadingSlash(script.attr("src").trim());
+            if (src.regionMatches(true, 0, ENCODED_IMAGE_PATH_MARKER, 0, ENCODED_IMAGE_PATH_MARKER.length())
+                    && isExecutableScript(script)
+                    && loadedScripts.contains(assetName(src.substring(ENCODED_IMAGE_PATH_MARKER.length())))) {
+                script.remove();
+            }
+        }
     }
 
     /**
@@ -297,25 +322,23 @@ public final class EFormAssetReferences {
     }
 
     /**
-     * Adds the file name a marker or route reference resolves to, in the form a bare twin spells
+     * The file name a marker or route reference resolves to, in the form a bare twin spells
      * it: without a fragment, and with percent escapes decoded ({@code setImagePath} percent-encodes
      * URL-hostile characters; it never form-encodes, so {@code +} stays literal).
      */
-    private static void addAssetName(Set<String> names, String reference) {
+    private static String assetName(String reference) {
         int fragment = reference.indexOf('#');
         String name = fragment >= 0 ? reference.substring(0, fragment) : reference;
         try {
-            name = URLDecoder.decode(name.replace("+", "%2B"), StandardCharsets.UTF_8);
+            return URLDecoder.decode(name.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException _) {
             // A malformed escape is compared as written; no bare twin spells it that way.
-        }
-        if (!name.isEmpty()) {
-            names.add(name);
+            return name;
         }
     }
 
     /** Whether a script element is executed as classic JavaScript (no type, or a JavaScript MIME type). */
-    private static boolean isExecutableScript(Element script) {
+    static boolean isExecutableScript(Element script) {
         String type = script.attr("type").trim();
         return type.isEmpty() || type.matches(EXECUTABLE_SCRIPT_TYPE);
     }
@@ -559,13 +582,18 @@ public final class EFormAssetReferences {
     /**
      * Whether the eForm asset route could actually serve this name.
      *
-     * <p>Resolved through {@link DisplayImage2Action#getImageFile}, the same validated lookup the
-     * route itself performs, so this cannot come out true for a name the route would refuse.
+     * <p>Resolved through {@link DisplayImage2Action#getImageFile}, or {@link EFormAssetResolver} for a
+     * name with folders: the same validated lookup the route itself performs, so this cannot come out
+     * true for a name the route would refuse.
      * Emptiness counts as absence for the reason the render composer already treats it that way:
      * a zero-byte asset loads with a 200 and satisfies every gate while showing nothing.</p>
      */
-    private static boolean isServableAsset(String name) {
+    static boolean isServableAsset(String name) {
         try {
+            if (EFormAssetResolver.isInSubfolder(name)) {
+                return EFormAssetResolver.contentTypeInSubfolder(name).isPresent()
+                        && EFormAssetResolver.hasContentInSubfolder(name);
+            }
             PathValidationUtils.validatePathComponent(name, "eform asset reference");
             File asset = DisplayImage2Action.getImageFile(name);
             return asset.isFile() && asset.length() > 0;

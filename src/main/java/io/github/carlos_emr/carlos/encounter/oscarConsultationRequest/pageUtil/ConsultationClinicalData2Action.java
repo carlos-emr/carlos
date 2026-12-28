@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
@@ -96,7 +97,10 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         String program = ChartProgramContext.resolveForPatient(request, Integer.parseInt(patient));
         List<CaseManagementNote> notes = caseManagementManager.getActiveNotes(login, patient,
                 new String[]{String.valueOf(issue.getId())});
-        return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program);
+        // A chart-visible note may still be locked against copying into another clinical document.
+        return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program).stream()
+                .filter(note -> !note.isLocked() && !note.isArchived())
+                .toList();
     }
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -134,11 +138,10 @@ public class ConsultationClinicalData2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        List<Drug> medications = prescriptionManager.getActiveMedications(loggedInInfo, demographicNo);
-
-        if (medications != null) {
-            medicationToJson(response, medications, "Medications");
-        }
+        requireMedicationList(loggedInInfo, demographicNo);
+        // The chart summary groups by structured regimen. An explicit import also needs the
+        // written directions of each active row, which can specify different application sites.
+        medicationToJson(response, prescriptionManager.getActiveMedications(loggedInInfo, demographicNo), "Medications");
 
         return null;
     }
@@ -152,22 +155,23 @@ public class ConsultationClinicalData2Action extends ActionSupport {
             logger.warn("fetchLongTermMedications called without demographicNo");
             return null;
         }
-        int demoId;
-        try {
-            demoId = Integer.parseInt(demographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("fetchLongTermMedications: invalid demographicNo");
-            return null;
-        }
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
         requireProgram(loggedInInfo, demographicNo);
-        List<Drug> medications = prescriptionManager.getLongTermDrugs(loggedInInfo, demoId);
-
-        if (medications != null) {
-            medicationToJson(response, medications, "LongTermMedications");
-        }
+        requireMedicationList(loggedInInfo, demographicNo);
+        // Chosen among the long-term rows only: a drug prescribed again by searching for it leaves the
+        // earlier row in place, and a newer row without the flag must not hide it.
+        List<Drug> longTerm = prescriptionManager.getLongTermDrugs(loggedInInfo, Integer.valueOf(demographicNo));
+        medicationToJson(response, longTerm, "LongTermMedications");
 
         return null;
+    }
+
+    /** Both imports must refuse a missing read privilege instead of showing an empty medication list. */
+    private void requireMedicationList(LoggedInInfo login, String patient) {
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
+        if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
@@ -349,30 +353,23 @@ public class ConsultationClinicalData2Action extends ActionSupport {
         return null;
     }
 
+    /** Preserve distinct written directions (including application sites) on explicit chart imports. */
+    static String currentMedicationText(List<Drug> medications) {
+        StringBuilder text = new StringBuilder();
+        for (String line : UniqueMedicationList.currentImportLines(medications)) text.append(line).append('\n');
+        return text.toString();
+    }
+
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     private void medicationToJson(HttpServletResponse response, List<Drug> medications, String notetype) {
 
         ObjectNode json = objectMapper.createObjectNode();
-        json.put("noteType", notetype);
-        StringBuilder stringBuilder = new StringBuilder();
-        String prescription = null;
-
-        for (Drug medication : medications) {
-
-            if (medication.isCurrent()) {
-
-                prescription = medication.getSpecial();
-
-                if (prescription != null) {
-                    prescription = prescription.replace("\n", " ").replace("\r", " ");
-                    stringBuilder.append(WordUtils.capitalizeFully(prescription) + "\n");
-                }
-
-            }
+        if (medications == null) {
+            throw new SecurityException("missing required sec object (_demographic)");
         }
-
-        json.put("note", stringBuilder.toString());
+        json.put("noteType", notetype);
+        json.put("note", currentMedicationText(medications));
 
         response.setContentType("application/json");
         try {

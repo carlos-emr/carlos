@@ -43,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -90,10 +91,8 @@ public class EctViewRequest2Action extends ActionSupport {
         Date date1 = consult.getAppointmentDate();
         Date date2 = consult.getAppointmentTime();
 
-        if (date1 == null || date2 == null) {
-            thisForm.setAppointmentDate("");
-        } else {
-            thisForm.setAppointmentDate(DateFormatUtils.ISO_DATE_FORMAT.format(date1));
+        thisForm.setAppointmentDate(date1 == null ? "" : DateFormatUtils.ISO_DATE_FORMAT.format(date1));
+        if (date1 != null && date2 != null) {
             cal.setTime(date2);
 
             int hour = cal.get(Calendar.HOUR_OF_DAY);
@@ -170,7 +169,7 @@ public class EctViewRequest2Action extends ActionSupport {
         StringBuilder demoAddress = new StringBuilder();
         if (demo.getAddress() != null) demoAddress.append(demo.getAddress()).append('\n');
         if (demo.getCity() != null) demoAddress.append(demo.getCity()).append(", ");
-        if (demo.getProvince() != null) demoAddress.append(demo.getProvince());
+        if (demo.getProvince() != null) demoAddress.append(ISO36612.forAddress(demo.getProvince()));
         if (demo.getPostal() != null) demoAddress.append('\n').append(demo.getPostal());
         thisForm.setPatientAddress(demoAddress.toString());
         thisForm.setPatientDOB(demo.getFormattedDob());

@@ -1,0 +1,15 @@
+MSH|^~\&|OLIS|FAKE Reporting Lab^rep|CARLOS|CARLOS|20261218170000||ORU^R01^ORU_R01|OLIS-dc177b88eaa0686c|P|2.5.1
+PID|1||9999999911^^^ON^JHN||FAKE-COPY^FAKE-PAT^||19800203|F|||||||||||9999999911
+ZPD|1|N|N
+NTE|1|O|[OLIS 320] Warning: Some or all of the requested laboratory information was not returned due to a patient consent directive. If appropriate, the query may be resubmitted with an override.
+ZRP|1|FAKE Reporting Lab^rep
+ORC|RE||FAKE-FILL-1|FAKE-ACC-COPY||||||||
+OBR|1||FAKE-FILL-1|TR10481-0^Hemoglobin^LN|||20261218140000||||||||Whole Blood^Left arm||||||||||F|||
+ZBR|1|FAKE Collection Centre|FAKE Performing Lab|FAKE Reporting Lab|
+OBX|1|NM|718-7^Hemoglobin^LN|1|135|g/L|||||F|||20261218140000|FAKE Performing Lab
+ORC|RE||FAKE-FILL-2|FAKE-ACC-COPY||||||||
+OBR|2||FAKE-FILL-2|TR10186-5^Ferritin^LN|||20261218140000||||||||Whole Blood^Left arm||||||||||F|||
+ZBR|2|FAKE Collection Centre|FAKE Performing Lab|FAKE Reporting Lab|
+ZBX|2|REQ_BLOCK|Y|N
+OBX|1|NM|2276-4^Ferritin^LN|2|[BLOCKED - Patient Consent Required]||||||F|||20261218140000|FAKE Performing Lab
+ZBX|1|2|Y|N

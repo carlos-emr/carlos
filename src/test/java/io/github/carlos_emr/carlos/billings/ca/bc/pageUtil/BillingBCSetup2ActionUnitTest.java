@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.sql.Date;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,23 +35,30 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -68,6 +76,9 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<BillingGuidelines> guidelinesMock;
+    private SecurityInfoManager security;
+    private BillingmasterDAO reports;
+    private BillingBCSetup2Action opened;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -77,10 +88,10 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setLastName("FAKE-Canonical"); patient.setFirstName("Patient");
         when(patients.getDemographic(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(patient);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(true);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
@@ -252,6 +263,62 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(seed.getXml_other2()).isNullOrEmpty();
         // Not the word "null" in the diagnosis box, as the old string concatenation gave.
         assertThat(seed.getXml_diagnostic_detail1()).isEmpty();
+    }
+
+    @Test
+    void shouldTakeTheSavedReport_whenTheLinkOfTheFormNamesIt() throws Exception {
+        openFromReport("101", "7");
+
+        assertThat(opened.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var seed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
+        assertThat(seed.getXml_billtype()).isEqualTo("WCB");
+        assertThat(seed.getXml_other1()).isEqualTo("19937");
+        assertThat(seed.getXml_other2()).as("a blank code is not billed").isNullOrEmpty();
+        assertThat(seed.getXml_diagnostic_detail1()).isEqualTo("847");
+        assertThat(request.getAttribute("WCBFormId")).as("the list of reports marks this one").isEqualTo(7);
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getApptDate()).isEqualTo("2026-12-21");
+    }
+
+    /** The same answer for a report of another patient, an unknown number and a text: none says whether the report exists. */
+    @ParameterizedTest
+    @CsvSource({"202, 7", "101, 8", "101, 0", "101, FAKE", "101, 7 OR 1=1", "101, 99999999999"})
+    void shouldOpenNoBill_forAReportThatThisPatientDoesNotHave(String demographicNo, String report) throws Exception {
+        openFromReport(demographicNo, report);
+
+        assertThat(opened.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED)).isNull();
+    }
+
+    @Test
+    void shouldReadNoReport_withoutTheRightForThisPatient() {
+        openFromReport("101", "7");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq(101))).thenReturn(false);
+
+        assertThatThrownBy(opened::execute).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(reports);
+    }
+
+    /** Patient 101 has the report 7. */
+    private void openFromReport(String demographicNo, String report) {
+        var saved = new WCB();
+        saved.setId(7);
+        saved.setDemographic_no(101);
+        saved.setW_feeitem("19937");
+        saved.setW_extrafeeitem(" ");
+        saved.setW_icd9("847");
+        saved.setW_servicedate(Date.valueOf("2026-12-21"));
+        reports = createAndRegisterMock(BillingmasterDAO.class);
+        when(reports.getWCBForm("7")).thenReturn(saved);
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), anyInt())).thenReturn(true);
+        request.setParameter("demographic_no", demographicNo);
+        request.setParameter("appointment_no", "0");
+        request.setParameter("newWCBClaim", "1");
+        request.setParameter("WCBFormId", report);
+        opened = new BillingBCSetup2Action();
     }
 
     @Test

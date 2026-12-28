@@ -93,6 +93,13 @@
         <%
             BillingmasterDAO billingmasterDAO = (BillingmasterDAO) SpringUtils.getBean(BillingmasterDAO.class);
             List<WCB> l = billingmasterDAO.getWCBForms(demographicNo);
+            if (l.isEmpty()) {
+        %>
+        <tr>
+            <td colspan="7"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.noForms"/></td>
+        </tr>
+        <%
+            }
             for (WCB wcb : l) {
                 request.setAttribute("wcb", (Object) wcb);
         %>
@@ -114,7 +121,7 @@
                 if (wcb.verifyFormNotNeeded() != null && wcb.verifyFormNotNeeded().size() > 0) {
                     List<String> errs = wcb.verifyFormNotNeeded();
             %>
-            <td data-boxover="header=[To bill WCB without a form the following is needed] body=[<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forTooltipText((String) pageContext.getAttribute("tooltipMessage")) %><br/><%  }%>]">
+            <td data-carlos-tooltip-header="To bill WCB without a form the following is needed" data-carlos-tooltip-body="<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute((String) pageContext.getAttribute("tooltipMessage")) %>&#10;<%  }%>">
                     <%}else{%>
             <td>
                 <%}%>
@@ -127,7 +134,7 @@
                 if (wcb.verifyEverythingOnForm() != null && wcb.verifyEverythingOnForm().size() > 0) {
                     List<String> errs = wcb.verifyEverythingOnForm();
             %>
-            <td data-boxover="header=[To bill WCB with a form the following is needed] body=[<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forTooltipText((String) pageContext.getAttribute("tooltipMessage")) %><br/><%  }%>]">
+            <td data-carlos-tooltip-header="To bill WCB with a form the following is needed" data-carlos-tooltip-body="<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute((String) pageContext.getAttribute("tooltipMessage")) %>&#10;<%  }%>">
                     <%}else{%>
             <td>
                 <%}%>

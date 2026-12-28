@@ -32,8 +32,11 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -82,6 +85,113 @@ class RaImportPaymentDateLocksUnitTest {
                 .acquire(Set.of("20261115"))).isInstanceOfSatisfying(RaImportLockException.class,
                 refused -> org.assertj.core.api.Assertions.assertThat(refused.isBusy()).isTrue());
 
-        org.mockito.Mockito.verify(statement).setInt(2, 0);
+        verify(statement).setInt(2, 0);
+    }
+
+    @Test
+    void shouldAbortWrappedConnection_whenReleaseFailsOnRawHikariDataSourceWithNonProxy() throws Exception {
+        var connection = mock(Connection.class);
+        var acquire = mock(PreparedStatement.class);
+        var release = mock(PreparedStatement.class);
+        var acquiredRow = mock(ResultSet.class);
+        var failedReleaseRow = mock(ResultSet.class);
+        var rawHikari = mock(com.zaxxer.hikari.HikariDataSource.class);
+        when(rawHikari.isClosed()).thenReturn(false);
+        when(connection.getCatalog()).thenReturn("fake_ra_database");
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        when(connection.prepareStatement("SELECT GET_LOCK(?, ?)")).thenReturn(acquire);
+        when(connection.prepareStatement("SELECT RELEASE_LOCK(?)")).thenReturn(release);
+        when(acquire.executeQuery()).thenReturn(acquiredRow);
+        when(acquiredRow.next()).thenReturn(true);
+        when(acquiredRow.getInt(1)).thenReturn(1);
+        when(release.executeQuery()).thenReturn(failedReleaseRow);
+        when(failedReleaseRow.next()).thenReturn(true);
+        when(failedReleaseRow.getInt(1)).thenReturn(0);
+
+        var locks = new RaImportPaymentDateLocks(connection, rawHikari, () -> 0L);
+        locks.acquire(Set.of("20261115"));
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
+
+        verify(rawHikari, never()).evictConnection(any());
+        verify(connection).abort(any());
+    }
+
+    @Test
+    void shouldEvictTheSession_whenTheDriverFailsDuringLockOperations() throws Exception {
+        for (String operation : new String[]{"acquire", "verify", "release"}) {
+            var connection = mock(Connection.class);
+            var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+            var statement = mock(PreparedStatement.class);
+            var row = mock(ResultSet.class);
+            when(connection.getCatalog()).thenReturn("fake_ra_database");
+            when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+            when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+            when(row.next()).thenReturn(true);
+            when(row.getInt(1)).thenReturn(1);
+            var failure = new IllegalStateException("lost reply");
+            var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+            if (operation.equals("acquire")) {
+                when(statement.executeQuery()).thenThrow(failure);
+                assertThatThrownBy(() -> locks.acquire(Set.of("20261115"))).isSameAs(failure);
+            } else {
+                when(statement.executeQuery()).thenReturn(row).thenThrow(failure);
+                locks.acquire(Set.of("20261115"));
+                if (operation.equals("verify")) assertThatThrownBy(() -> locks.beforeCommit(false)).isSameAs(failure);
+            }
+            locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            verify(pool).invalidateConnection(connection);
+        }
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenMariaDbCannotConfirmOwnership() throws Exception {
+        for (boolean acquiring : new boolean[]{true, false}) {
+            var connection = mock(Connection.class);
+            var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+            var statement = mock(PreparedStatement.class);
+            var rows = mock(ResultSet.class);
+            when(connection.getCatalog()).thenReturn("fake_ra_database");
+            when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+            when(connection.prepareStatement(any(String.class))).thenReturn(statement);
+            when(statement.executeQuery()).thenReturn(rows);
+            when(rows.next()).thenReturn(true, false);
+            when(rows.getInt(1)).thenReturn(1);
+            when(rows.wasNull()).thenReturn(acquiring);
+            var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+            assertThatThrownBy(() -> {
+                locks.acquire(Set.of("20261115"));
+                locks.beforeCommit(false);
+            }).isInstanceOf(RaImportLockException.class);
+            locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            verify(pool).invalidateConnection(connection);
+        }
+    }
+
+    @Test
+    void shouldInvalidateCarlosDataSourceConnection_whenTransactionOutcomeIsUnknown() throws Exception {
+        var connection = mock(Connection.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN);
+
+        verify(pool).invalidateConnection(connection);
+        verify(connection, never()).abort(any());
+    }
+
+    @Test
+    void shouldAbortConnection_whenPoolEvictionThrowsRuntimeException() throws Exception {
+        var connection = mock(Connection.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        org.mockito.Mockito.doThrow(new RuntimeException("unexpected pool error"))
+                .when(pool).invalidateConnection(connection);
+        org.mockito.Mockito.doThrow(new RuntimeException("unexpected abort error"))
+                .when(connection).abort(any());
+        var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN);
+
+        verify(pool).invalidateConnection(connection);
+        verify(connection).abort(any());
     }
 }

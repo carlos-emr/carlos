@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Map;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -32,6 +34,7 @@ import static org.mockito.Mockito.*;
 /** Native upload/save/load path with an in-memory DAO; the XML and report objects are real. */
 @Tag("unit")
 @Tag("report")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     private final AtomicReference<ReportTemplates> stored = new AtomicReference<>();
     private final LoggedInInfo info = new LoggedInInfo();

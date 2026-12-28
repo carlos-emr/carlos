@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fc1cda6974c4489249c107fa09610dc026dfcd2d",
+  "comparisonSha256": "f7d8dff7fcd54fd1724b851e54a5f753709a5270e79b8f31e2c52d4226ef952b",
+  "baselineCommit": "f1a1137c2584dd8bded38ff2a31ad5fd94cc9d12",
+  "baselineSourceTree": "fc1cda6974c4489249c107fa09610dc026dfcd2d",
+  "baselineReportSha256": "38a429cccbbcb983e0019d34a79d570e210833b84c1140591f29a18eddd9acfd",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, clinical form ownership, XML archive and entity tests with H2 and MariaDB 11.8. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/ClinicalFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 35,
+      "sourceBlob": "db81d1abeb3aeb885748da48a65aba46a5dbd8e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAdfV2.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 87,
+      "sourceBlob": "bd5b571172f6cabdcd1cdedb0d370ea598fcd0bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormAlpha.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 62,
+      "sourceBlob": "183781d6ef8320ee55431bb2e177a33758577fc6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormBCClientChartChecklist.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 577,
+      "sourceBlob": "a3189ca9080f93cd53636743288e306f00bddba5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormChf.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 207,
+      "sourceBlob": "0b733a47807aeaa9b4b14689d1d7cc4ec30b353b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormConsult.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 26,
+      "sourceBlob": "f5d3b3d402e0b64d67692f729f15bb1e62b94355"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormCounseling.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 27,
+      "sourceBlob": "6d414446969adb32629565640838f79c91eebe5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormDischargeSummary.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 90,
+      "sourceBlob": "3904416ac2c62d66750ef5f1f8771aa231bcce95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealth.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 80,
+      "sourceBlob": "eb33aaf661088cb17932b2f2b52ab6b4b20e909e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealthForm1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 69,
+      "sourceBlob": "f6efaa3c5d8081cd7e2c76411f6e04409bc4f0ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealthForm14.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 21,
+      "sourceBlob": "b0e7b46e8cbd48ea148372d0561e5b75199047be"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

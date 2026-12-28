@@ -37,6 +37,7 @@ import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.SecObjectName;
 import io.github.carlos_emr.carlos.config.CacheConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -198,6 +199,13 @@ public class MeasurementTypeDaoImpl extends AbstractDaoImpl<MeasurementType> imp
                 .setParameter("id", typeId)
                 .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_READ)
                 .getSingleResult();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForAddition() {
+        // The right to measurements is one row that every clinic has and that nobody changes in daily work.
+        entityManager.find(SecObjectName.class, "_measurement", jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

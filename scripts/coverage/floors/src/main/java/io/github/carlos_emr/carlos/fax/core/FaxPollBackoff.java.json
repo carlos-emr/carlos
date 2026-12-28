@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxPollBackoff.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 35,
+    "executableLines": 48,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e2afeaa814e39da5fee719af3aab2258731eff69"
+    "sourceBlob": "57f61f5e3761f7d3dfc3ce8189ef54de18f737c9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

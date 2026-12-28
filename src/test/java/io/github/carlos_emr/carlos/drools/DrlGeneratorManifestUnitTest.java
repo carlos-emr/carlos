@@ -32,14 +32,18 @@ class DrlGeneratorManifestUnitTest {
     private static final Set<String> REVIEWED = Set.of(
             "decisionSupport/model/impl/drools/DSGuidelineDrools.java",
             "decisionSupport/prevention/DSPreventionDrools.java",
+            "drools/CompilerStartupListener.java",
             "drools/DroolsHelper.java",
             "drools/RuleBaseFactory.java",
             "encounter/oscarMeasurements/FlowSheetItem.java",
             "encounter/oscarMeasurements/MeasurementFlowSheet.java",
+            // Hands an updated item the rules its flowsheet has compiled already; builds no rule text.
+            "encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java",
             "encounter/oscarMeasurements/util/Recommendation.java",
             "encounter/oscarMeasurements/util/RuleBaseCreator.java",
             "encounter/oscarMeasurements/util/TargetColour.java",
             "prevention/PreventionDSImpl.java",
+            "report/ClinicCompilerCheck.java",
             "report/ClinicalReports/DroolsNumerator.java",
             "report/ClinicalReports/DroolsNumerator2.java",
             "report/ClinicalReports/DroolsNumerator3.java",

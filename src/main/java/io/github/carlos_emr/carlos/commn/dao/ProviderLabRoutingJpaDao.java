@@ -306,13 +306,27 @@ public class ProviderLabRoutingJpaDao
                         + "LEFT JOIN mdsZFR zfr ON zfr.segmentID = plr.lab_no "
                         + "LEFT JOIN mdsOBR obr ON obr.segmentID = plr.lab_no "
                         + "LEFT JOIN mdsZRG zrg ON zrg.segmentID = plr.lab_no "
-                        + "WHERE plr.lab_type = 'MDS' "
-                        + "AND COALESCE(plr.status, '') LIKE :status "
-                        + "AND plr.provider_no LIKE :providerNo");
+                        + "WHERE plr.lab_type = 'MDS'");
 
         Map<String, Object> params = new LinkedHashMap<>();
-        params.put("status", "%" + (status == null ? "" : status) + "%");
-        params.put("providerNo", (providerNo == null || providerNo.isBlank()) ? "%" : providerNo);
+        if (status != null && !status.isEmpty() && !"%".equals(status)) {
+            if (isExactSingleCharStatus(status)) {
+                sql.append(" AND plr.status = :status");
+                params.put("status", status);
+            } else {
+                sql.append(" AND COALESCE(plr.status, '') LIKE :status");
+                params.put("status", "%" + status + "%");
+            }
+        }
+        if (providerNo == null || providerNo.isBlank() || "%".equals(providerNo)) {
+            sql.append(" AND plr.provider_no IS NOT NULL");
+        } else if (isLiteralProviderNo(providerNo)) {
+            sql.append(" AND plr.provider_no = :providerNo");
+            params.put("providerNo", providerNo);
+        } else {
+            sql.append(" AND plr.provider_no LIKE :providerNo");
+            params.put("providerNo", providerNo);
+        }
 
         // Omit blank mdsPID predicates so LEFT JOIN is never collapsed into an INNER JOIN.
         if (patientLastName != null && !patientLastName.isBlank()) {
@@ -332,6 +346,30 @@ public class ProviderLabRoutingJpaDao
 
         Query query = entityManager.createNativeQuery(sql.toString());
         params.forEach(query::setParameter);
+        return query.getResultList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    @NativeSql({"providerLabRouting", "mdsMSH", "mdsPID", "mdsPV1", "mdsZFR", "mdsOBR", "mdsZRG"})
+    public List<Object[]> findMdsResultResultDataByLabNo(Integer labNo) {
+        Query query = entityManager.createNativeQuery(
+                "SELECT plr.lab_no, MAX(msh.messageConID), MAX(plr.status), MAX(pid.patientName), "
+                        + "MAX(pid.healthNumber), MAX(pid.sex), MAX(zfr.abnormalFlag), MAX(msh.dateTime), "
+                        + "MAX(obr.quantityTiming), MAX(pv1.refDoctor), MIN(zfr.reportFormStatus), "
+                        + "MAX(zrg.reportGroupDesc) "
+                        + "FROM providerLabRouting plr "
+                        + "LEFT JOIN mdsMSH msh ON msh.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsPID pid ON pid.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsPV1 pv1 ON pv1.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsZFR zfr ON zfr.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsOBR obr ON obr.segmentID = plr.lab_no "
+                        + "LEFT JOIN mdsZRG zrg ON zrg.segmentID = plr.lab_no "
+                        + "WHERE plr.lab_type = 'MDS' AND plr.lab_no = :labNo GROUP BY plr.lab_no");
+        query.setParameter("labNo", labNo);
         return query.getResultList();
     }
 
@@ -395,6 +433,21 @@ public class ProviderLabRoutingJpaDao
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("demographicNo", parsedDemoNo);
         return query.getResultList();
+    }
+
+    private static boolean isExactSingleCharStatus(String status) {
+        if (status.length() != 1) {
+            return false;
+        }
+        char c = status.charAt(0);
+        return c != '_' && c != '\\' && c != ' ';
+    }
+
+    private static boolean isLiteralProviderNo(String providerNo) {
+        return providerNo.indexOf('%') == -1
+                && providerNo.indexOf('_') == -1
+                && providerNo.indexOf('\\') == -1
+                && !providerNo.endsWith(" ");
     }
 
     private static Integer parsePositiveInt(String raw) {

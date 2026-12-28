@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartJwksCacheService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88888888888889,
+    "instructions": 86.3917525773196,
+    "branches": 87.93103448275862,
+    "sourceBlob": "897d3ce3cc373b5ef5a7977df64405b7b8de79e1"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

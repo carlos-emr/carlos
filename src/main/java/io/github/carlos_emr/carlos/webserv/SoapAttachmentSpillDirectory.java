@@ -41,17 +41,9 @@ import java.nio.file.attribute.UserPrincipalNotFoundException;
 import java.util.Set;
 
 /**
- * Resolves and initializes the dedicated temporary directory used by Apache CXF for
- * {@code attachment-directory} spills on the CARLOS web-service bus (issues #6676 / #6854).
- *
- * <p>CXF's {@code FileUtils.createTempFile} requires the configured {@code attachment-directory}
- * to exist before any temporary spill file can be created. Creating an owner-only subdirectory
- * under {@code java.io.tmpdir} isolates any CXF spill artifacts from shared temporary files,
- * refuses symbolic links or non-directory targets without following symlinks, verifies ownership
- * against the running service account on POSIX filesystems, and enforces {@code 0700} permissions
- * even when the directory already exists. If the fixed name is held by something unusable (another
- * account's directory, a file or a link), that entry is left untouched and a fresh, owner-only
- * directory with an unpredictable name is used instead, so a squatted name cannot stop startup.</p>
+ * Private directory for larger SOAP request bodies during XML preflight and dispatch.
+ * Verify ownership and permissions, using a fresh private fallback when the fixed
+ * name is held by another user, a symlink or a non-directory.
  *
  * @since 2026-12-06
  */
@@ -59,7 +51,7 @@ public final class SoapAttachmentSpillDirectory {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
-    static final String SUBDIRECTORY_NAME = "carlos-cxf-attachments";
+    static final String SUBDIRECTORY_NAME = "carlos-soap-requests";
     static final Set<PosixFilePermission> OWNER_ONLY_DIR_PERMS =
             PosixFilePermissions.fromString("rwx------");
 
@@ -68,7 +60,7 @@ public final class SoapAttachmentSpillDirectory {
     }
 
     /**
-     * Resolves or creates the dedicated CXF attachment spill directory inside
+     * Resolves or creates the dedicated SOAP request spill directory inside
      * {@code java.io.tmpdir}.
      *
      * @return File the verified, owner-restricted spill directory
@@ -96,7 +88,7 @@ public final class SoapAttachmentSpillDirectory {
     }
 
     /**
-     * Resolves or creates the dedicated CXF attachment spill subdirectory under the given base
+     * Resolves or creates the dedicated SOAP request spill subdirectory under the given base
      * directory, verifying ownership against the current JVM user on POSIX filesystems.
      *
      * @param baseDir Path the parent temporary directory
@@ -120,7 +112,7 @@ public final class SoapAttachmentSpillDirectory {
         Path normalizedBase = baseDir.toAbsolutePath().normalize();
         Path target = normalizedBase.resolve(SUBDIRECTORY_NAME).normalize();
         if (!target.startsWith(normalizedBase)) {
-            throw new SecurityException("Resolved CXF attachment directory escaped base directory");
+            throw new SecurityException("Resolved SOAP request directory escaped base directory");
         }
         try {
             Files.createDirectories(normalizedBase);
@@ -142,7 +134,7 @@ public final class SoapAttachmentSpillDirectory {
                 return privateFallback(normalizedBase, expectedOwnerName, unusable);
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("Failed to initialize CXF attachment spill directory", e);
+            throw new UncheckedIOException("Failed to initialize SOAP request spill directory", e);
         }
     }
 
@@ -169,9 +161,9 @@ public final class SoapAttachmentSpillDirectory {
             freshUnusable.addSuppressed(unusable);
             throw freshUnusable;
         }
-        // Spill files inside are deleted by CXF; only the empty directory would otherwise remain.
+        // Spill files are opened with DELETE_ON_CLOSE; only the empty directory would otherwise remain.
         fresh.toFile().deleteOnExit();
-        LOGGER.warn("CXF attachment spill path {} is unusable ({}); using private directory {}",
+        LOGGER.warn("SOAP request spill path {} is unusable ({}); using private directory {}",
                 base.resolve(SUBDIRECTORY_NAME), unusable.getMessage(), fresh);
         return fresh.toFile();
     }
@@ -181,7 +173,7 @@ public final class SoapAttachmentSpillDirectory {
             PosixFileAttributes attrs =
                     Files.readAttributes(target, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (attrs.isSymbolicLink() || !attrs.isDirectory()) {
-                throw new IOException("CXF attachment spill path is not a regular directory");
+                throw new IOException("SOAP request spill path is not a regular directory");
             }
             verifyOwner(target, attrs.owner(), expectedOwnerName);
             if (!OWNER_ONLY_DIR_PERMS.equals(attrs.permissions())) {
@@ -190,14 +182,14 @@ public final class SoapAttachmentSpillDirectory {
                         Files.readAttributes(target, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (rechecked.isSymbolicLink() || !rechecked.isDirectory()
                         || !OWNER_ONLY_DIR_PERMS.equals(rechecked.permissions())) {
-                    throw new IOException("CXF attachment spill directory failed 0700 permission verification");
+                    throw new IOException("SOAP request spill directory failed 0700 permission verification");
                 }
             }
         } catch (UnsupportedOperationException nonPosix) {
             BasicFileAttributes basic =
                     Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (basic.isSymbolicLink() || !basic.isDirectory()) {
-                throw new IOException("CXF attachment spill path is not a regular directory");
+                throw new IOException("SOAP request spill path is not a regular directory");
             }
         }
     }
@@ -205,17 +197,17 @@ public final class SoapAttachmentSpillDirectory {
     private static void verifyOwner(Path target, UserPrincipal actualOwner, String expectedOwnerName)
             throws IOException {
         if (actualOwner == null || expectedOwnerName == null || expectedOwnerName.isBlank()) {
-            throw new IOException("Cannot verify owner of CXF attachment spill directory");
+            throw new IOException("Cannot verify owner of SOAP request spill directory");
         }
         try {
             UserPrincipal expected = target.getFileSystem()
                     .getUserPrincipalLookupService()
                     .lookupPrincipalByName(expectedOwnerName);
             if (!expected.equals(actualOwner)) {
-                throw new IOException("CXF attachment spill directory is not owned by the current service account");
+                throw new IOException("SOAP request spill directory is not owned by the current service account");
             }
         } catch (UserPrincipalNotFoundException e) {
-            throw new IOException("CXF attachment spill directory owner does not match expected service account", e);
+            throw new IOException("SOAP request spill directory owner does not match expected service account", e);
         }
     }
 }

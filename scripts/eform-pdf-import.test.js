@@ -187,16 +187,42 @@ test('visual detection finds empty boxes and writing lines without OCR', async (
     assert.equal(fields[0].label, 'Patient Name');
 });
 
+const vendorDir = path.resolve(__dirname, '../src/main/webapp/library/eforms/pdf/vendor');
+const manifest = JSON.parse(fs.readFileSync(path.join(vendorDir, 'manifest.json'), 'utf8'));
+
+test('Liberation Sans stays on the upstream OFL release across pdfjs-dist refreshes', () => {
+    const fonts = manifest.packages.find((pkg) => pkg.name === 'liberation-fonts');
+    assert.ok(fonts);
+    assert.equal(fonts.version, '2.1.5');
+    assert.equal(fonts.license, 'OFL-1.1-RFN');
+    assert.equal(fonts.purl, 'pkg:github/liberationfonts/liberation-fonts@' + fonts.version);
+    assert.equal(
+        fonts.sourceUrl,
+        'https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz'
+    );
+    assert.match(fonts.archiveSha256, /^[0-9a-f]{64}$/);
+    const license = 'standard_fonts/LICENSE_LIBERATION';
+    const faces = ['Bold', 'BoldItalic', 'Italic', 'Regular'].map(
+        (style) => 'standard_fonts/LiberationSans-' + style + '.ttf'
+    );
+    assert.deepEqual(Object.keys(fonts.files).sort(), [license, ...faces]);
+    assert.match(fs.readFileSync(path.join(vendorDir, license), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/);
+    // Check the embedded names too, in case a refresh recomputes digests for the old fonts.
+    for (const face of faces) {
+        const data = fs.readFileSync(path.join(vendorDir, face));
+        assert.ok(data.includes('Version ' + fonts.version), face);
+        assert.ok(data.includes('Licensed under the SIL Open Font License, Version 1.1'), face);
+    }
+});
+
 test('vendored PDF and OCR assets match vendor/manifest.json SHA-256 digests with no untracked files', () => {
     const crypto = require('node:crypto');
-    const vendorDir = path.resolve(__dirname, '../src/main/webapp/library/eforms/pdf/vendor');
-    const manifest = JSON.parse(fs.readFileSync(path.join(vendorDir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.schemaVersion, 1);
-    assert.ok(Array.isArray(manifest.packages) && manifest.packages.length >= 4);
+    assert.ok(Array.isArray(manifest.packages) && manifest.packages.length >= 5);
 
     const declared = new Map();
     for (const pkg of manifest.packages) {
-        assert.match(pkg.purl, /^pkg:npm\/.+@.+$/);
+        if (pkg.name !== 'liberation-fonts') assert.match(pkg.purl, /^pkg:npm\/.+@.+$/);
         assert.ok(pkg.license && pkg.name && pkg.version);
         for (const [rel, expectedHash] of Object.entries(pkg.files)) {
             assert.ok(!declared.has(rel), 'duplicate manifest entry: ' + rel);

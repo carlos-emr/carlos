@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartClientDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 10,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "d0b3cf07038fa8584f3243493e477a205fb0b721"
+    "lines": 96.0,
+    "instructions": 96.93877551020408,
+    "branches": 66.66666666666667,
+    "sourceBlob": "11a369c12ad3615390d836313be8e848c6054de9"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

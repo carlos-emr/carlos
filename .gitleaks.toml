@@ -1,0 +1,21 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+# Gitleaks configuration extending the default rule set with narrow, auditable
+# allowlists for non-secret SHA-256 integrity digests in release manifests.
+
+title = "CARLOS EMR Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Lowercase 64-hex SHA-256 content digests in release test and browser evidence manifests"
+condition = "AND"
+rules = ["generic-api-key"]
+paths = [
+  '''^docs/testing/release-.*\.json$''',
+  '''^docs/native-forms/browser-results\.json$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^[0-9a-f]{64}$''',
+]

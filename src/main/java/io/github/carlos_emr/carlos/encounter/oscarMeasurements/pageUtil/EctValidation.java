@@ -32,6 +32,9 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -64,10 +67,18 @@ public class EctValidation {
     }
 
     public List<Validations> getValidationType(String inputType, String mInstrc) {
-        List<Validations> result = new ArrayList<Validations>();
-
         MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
-        List<MeasurementType> types = dao.findByTypeAndMeasuringInstruction(inputType, mInstrc);
+        return rulesOf(dao.findByTypeAndMeasuringInstruction(inputType, mInstrc));
+    }
+
+    /**
+     * The rules the given catalogue rows name, in the order of the rows.
+     *
+     * @param types rows of the measurement type catalogue
+     * @return their rules; empty when no row names an existing one
+     */
+    public List<Validations> rulesOf(List<MeasurementType> types) {
+        List<Validations> result = new ArrayList<Validations>();
         if (types.isEmpty()) {
             return result;
         }
@@ -175,6 +186,20 @@ public class EctValidation {
         }
 
         return validation;
+    }
+
+    /**
+     * Whether an observation date has not come yet. Readers take the latest observation date as the patient's current
+     * reading, so a reading dated ahead would stay "current" until that day. The calendar day after today still
+     * counts as today: a browser east of the server can already have reached it.
+     *
+     * @param observed the date a reading was taken
+     * @return {@code true} when a reading with this date must be refused
+     */
+    public boolean isFutureDate(Date observed) {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate day = LocalDate.ofInstant(Instant.ofEpochMilli(observed.getTime()), zone);
+        return day.isAfter(LocalDate.now(zone).plusDays(1));
     }
 
     public boolean isNumeric(Boolean numeric, String inputValue) {

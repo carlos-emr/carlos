@@ -23,11 +23,15 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -40,15 +44,17 @@ import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Clean-room Struts 7 action mapped to {@code /econsult} launching OntarioMD OTNhub eConsult
  * over CARLOS's {@link ContextualLaunchService} (ONE ID + CMS + SMART EHR launch).
  *
- * <p>Enforces {@code _con r} and patient-chart {@code _demographic r}, relies exclusively on
- * CARLOS's modern ONE ID grant enforcement and {@link OneIdReturnDestination#ECONSULT_RESUME}
- * step-up flow (zero reliance on retired legacy {@code "oneid_token"} session attributes), and
- * fails closed with HTTPS allowlist validation.</p>
+ * <p>Enforces {@code _con r} or {@code _ereferral r}, patient-chart {@code _demographic r}, and
+ * CAISI program-domain isolation, relies exclusively on CARLOS's modern ONE ID grant enforcement
+ * and {@link OneIdReturnDestination#ECONSULT_RESUME} step-up flow (zero reliance on retired
+ * legacy {@code "oneid_token"} session attributes), and fails closed with HTTPS allowlist
+ * validation.</p>
  *
  * @since 2026-12-21
  */
@@ -56,25 +62,60 @@ public class EConsult2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String RESULT_STEP_UP = "stepUp";
+    private static final String RESULT_CHOOSE_ORGANISATION = "chooseOrganisation";
+    private static final String RESULT_CONTINUE = "continueLaunch";
+    private static final String RESULT_NOT_LAUNCHED = "notLaunched";
+    /** The page's status when the window is back from ONE ID and nothing has been launched yet. */
+    private static final String STATUS_CONTINUE = "CONTINUE";
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient ContextualLaunchService contextualLaunchService;
+    private final transient SmartFeatureAvailability availability;
+    private final transient boolean resolveLaunchLazily;
+    private transient ContextualLaunchService contextualLaunchService;
+    private transient CaseManagementManager caseManagementManager;
+    private transient DemographicDao demographicDao;
 
     private String demographicNo;
     private String encounterId;
     private String serviceRequestId;
 
     public EConsult2Action() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ContextualLaunchService.class));
+        this.securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        SmartFeatureAvailability resolvedAvailability = resolveOptionalBean(SmartFeatureAvailability.class);
+        this.availability = resolvedAvailability != null ? resolvedAvailability : new SmartFeatureAvailability();
+        this.resolveLaunchLazily = true;
+        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
+        this.demographicDao = resolveOptionalBean(DemographicDao.class);
     }
 
     public EConsult2Action(
             SecurityInfoManager securityInfoManager,
             ContextualLaunchService contextualLaunchService) {
+        this(securityInfoManager, contextualLaunchService, (SmartFeatureAvailability) null);
+    }
+
+    public EConsult2Action(
+            SecurityInfoManager securityInfoManager,
+            ContextualLaunchService contextualLaunchService,
+            SmartFeatureAvailability availability) {
         this.securityInfoManager = securityInfoManager;
         this.contextualLaunchService = contextualLaunchService;
+        this.availability = availability;
+        this.resolveLaunchLazily = false;
+    }
+
+    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
+    public EConsult2Action(
+            SecurityInfoManager securityInfoManager,
+            ContextualLaunchService contextualLaunchService,
+            DemographicDao demographicDao) {
+        this(securityInfoManager, contextualLaunchService);
+        this.demographicDao = demographicDao;
+    }
+
+    @Autowired(required = false)
+    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getDemographicNo() {
@@ -106,7 +147,7 @@ public class EConsult2Action extends ActionSupport {
 
     @Override
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService or fixed same-origin ONE ID UAO select route")
+            justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService")
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
@@ -114,13 +155,26 @@ public class EConsult2Action extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
 
+        String method = request.getMethod();
+        if (!"GET".equals(method) && !"POST".equals(method)) {
+            response.setHeader("Allow", "GET, POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
+        if (!hasGlobalRead) {
+            throw new SecurityException("missing required sec object (_con/_ereferral)");
+        }
+        if (availability != null && !availability.isOntarioBillingRegion()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
         }
 
         int parsedDemoNo = parsePositiveInt(demographicNo != null
@@ -129,13 +183,28 @@ public class EConsult2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, parsedDemoNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, parsedDemoNo)
+                || !SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, parsedDemoNo)
+                || !SmartPrivileges.isInProgramDomain(
+                        caseManagementManager, loggedInInfo.getLoggedInProviderNo(), parsedDemoNo)) {
+            throw new SecurityException("missing required sec object (_demographic/_con)");
         }
 
-        if (contextualLaunchService == null) {
+        ContextualLaunchService launchService = resolveContextualLaunchService();
+        if (launchService == null) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return NONE;
+        }
+
+        if ("1".equals(request.getParameter("resumed"))) {
+            // The window has been away at ONE ID: say whose eConsult opens before it does. The launch
+            // is prepared only when the user goes on. While the page waits, another window can put its
+            // own patient into the context service, and a launch prepared earlier would show that one.
+            if (!launchService.isEnabled()) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            return showPage(request, response, STATUS_CONTINUE, parsedDemoNo, RESULT_CONTINUE);
         }
 
         String correlationId = UUID.randomUUID().toString();
@@ -146,7 +215,7 @@ public class EConsult2Action extends ActionSupport {
                 serviceRequestId,
                 null,
                 correlationId);
-        ContextualLaunchResult result = contextualLaunchService.prepareLaunch(
+        ContextualLaunchResult result = launchService.prepareLaunch(
                 request, loggedInInfo, launchRequest);
 
         switch (result.status()) {
@@ -155,20 +224,40 @@ public class EConsult2Action extends ActionSupport {
                 OneIdReturnDestination dest = result.returnDestination() != null
                         ? result.returnDestination()
                         : OneIdReturnDestination.ECONSULT_RESUME;
-                request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
-                request.setAttribute("econsultResumeStatus", "STEP_UP_REQUIRED");
                 request.setAttribute("econsultStepUpDestination", dest.name());
-                return RESULT_STEP_UP;
+                return showPage(request, response, result.status().name(), parsedDemoNo, RESULT_STEP_UP);
             }
             case AUTHORITY_PENDING -> {
-                String ctx = normalizeContextPath(request.getContextPath());
-                response.sendRedirect(ctx + OneIdReturnDestination.ONEID_UAO_SELECT.getApplicationPath());
+                // Not a redirect: the window must note its patient before it leaves.
+                return showPage(request, response, result.status().name(), parsedDemoNo, RESULT_CHOOSE_ORGANISATION);
             }
             case DENIED -> response.sendError(HttpServletResponse.SC_FORBIDDEN);
             case DISABLED -> response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            default -> response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            default -> {
+                if (result.isExplainedToUser()) {
+                    // The user must learn why eConsult did not open and what to do (CM08.01, CM08.02).
+                    request.setAttribute("econsultErrorCategory", result.errorCategory());
+                    request.setAttribute("econsultMissingItems", result.missingItems());
+                    return showPage(request, response, result.status().name(), parsedDemoNo, RESULT_NOT_LAUNCHED);
+                }
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            }
         }
         return NONE;
+    }
+
+    /** Prepares the page that names the patient and gives the window what it must note for ONE ID. */
+    private String showPage(HttpServletRequest request, HttpServletResponse response,
+            String status, int patientNo, String resultName) {
+        response.setHeader("X-Frame-Options", "DENY");
+        Demographic patient = demographicDao == null ? null : demographicDao.getDemographicById(patientNo);
+        request.setAttribute("econsultPatientName", patient == null ? "" : patient.getFormattedName());
+        request.setAttribute("econsultDemographicNo", patientNo);
+        request.setAttribute("econsultEncounterId", encounterId);
+        request.setAttribute("econsultServiceRequestId", serviceRequestId);
+        request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
+        request.setAttribute("econsultResumeStatus", status);
+        return resultName;
     }
 
     private static int parsePositiveInt(String raw) {
@@ -176,13 +265,25 @@ public class EConsult2Action extends ActionSupport {
             return -1;
         }
         try {
-            return Integer.parseInt(raw.trim());
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 ? parsed : -1;
         } catch (NumberFormatException ignored) {
             return -1;
         }
     }
 
-    private static String normalizeContextPath(String ctx) {
-        return (ctx == null || "/".equals(ctx)) ? "" : ctx;
+    private ContextualLaunchService resolveContextualLaunchService() {
+        if (contextualLaunchService == null && resolveLaunchLazily) {
+            contextualLaunchService = resolveOptionalBean(ContextualLaunchService.class);
+        }
+        return contextualLaunchService;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

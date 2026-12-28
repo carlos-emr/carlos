@@ -396,6 +396,9 @@ public class CommonLabTestValues {
 
         } else if (labType != null && labType.equals("HL7")) {
             MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+            // Results sent without a test code all share the empty code: only the name tells their tests apart.
+            String onlyName = identCode != null && identCode.isBlank() ? Objects.toString(testName, "").trim() : null;
+            if (onlyName != null && onlyName.isEmpty()) return labList;
 
             for (Object lNo : dao.findLabNumbers(demographicNo == null ? 0 : demographicNo, identCode)) {
                 String lab_no = String.valueOf(lNo);
@@ -406,7 +409,9 @@ public class CommonLabTestValues {
                 int i = 0;
                 while (i < handler.getOBRCount() && (!found || includeAll)) {
                     for (int j = 0; j < handler.getOBXCount(i); j++) {
-                        if (handler.getOBXIdentifier(i, j).equals(identCode) && MessageHandler.isCurrentMeasurement(handler, i, j)) {
+                        if (handler.getOBXIdentifier(i, j).equals(identCode)
+                                && (onlyName == null || onlyName.equals(Objects.toString(handler.getOBXName(i, j), "").trim()))
+                                && MessageHandler.isCurrentMeasurement(handler, i, j)) {
 
                             String result = handler.getOBXResult(i, j);
 

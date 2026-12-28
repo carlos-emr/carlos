@@ -3,12 +3,20 @@
 --
 -- Ontario ONE ID Identity & Shared ONE Access Provider Gateway Foundation (V1.0.59.86).
 --
--- Creates 12 dedicated Ontario operational/security tables without altering `security` or `provider`,
+-- Creates 12 dedicated Ontario operational/security tables without altering the columns or rows of
+-- `security` or `provider` (only the storage engine of an adopted `security` table is converted),
 -- and idempotently seeds the 4 non-inheriting ONE ID security objects and default role grants:
 --   _oneid.use             (clinician self-service/gateway eligibility; clinical roles only, never admin)
 --   _admin.oneid.config    (identity & gateway draft/validate/activate administration; admin)
 --   _admin.oneid.audit     (read-only redacted audit & gateway transaction log viewer; admin)
 --   _admin.oneid.recovery  (supervised enrollment & emergency unlink recovery; unseeded by default)
+
+-- An adopted OSCAR schema can still hold `security` as a MyISAM table. The foreign key of
+-- `oneid_account_link` below needs InnoDB on both sides, so convert it first.
+SET @oneid_engine_sql = IFNULL((SELECT IF(ENGINE = 'InnoDB', 'DO 0', 'ALTER TABLE `security` ENGINE=InnoDB') FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='security'), 'DO 0');
+PREPARE oneid_engine_stmt FROM @oneid_engine_sql;
+EXECUTE oneid_engine_stmt;
+DEALLOCATE PREPARE oneid_engine_stmt;
 
 CREATE TABLE IF NOT EXISTS `oneid_profile_config` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,

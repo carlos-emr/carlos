@@ -37,15 +37,29 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import org.apache.commons.lang3.StringUtils;
 import java.math.BigDecimal;
+import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** Teleplan 4.8 claim fields shared by the writer, WorkSafeBC records and validation. */
 public final class TeleplanClaimFields {
+    /**
+     * What twelve characters keep of a number of 8 to 11 digits, or a shorter one, joined with "null".
+     * A Northwest Territories number is one letter and seven digits.
+     */
+    private static final Pattern NULL_VERSION = Pattern.compile(
+            "^((?:[A-Za-z]\\d{7}|\\d{1,8})(?=null$)|\\d{9}(?=nul$)|\\d{10}(?=nu$)|\\d{11}(?=n$)).+");
+
+    private static final Pattern CANADIAN_POSTAL_CODE = Pattern.compile("(?:[A-Z][0-9]){3}");
+
     private TeleplanClaimFields() {
     }
 
-    /** Fold accents before padding so decomposed names occupy the same bytes as composed names. */
+    /**
+     * Fold accents before padding so decomposed names occupy the same bytes as composed names. Apostrophes come
+     * first, because folding would turn an acute accent sign that stands for one into a blank.
+     */
     public static String textField(String value, int width) {
-        return Misc.backwardSpace(StringUtils.stripAccents(value), width);
+        return Misc.backwardSpace(StringUtils.stripAccents(Misc.plainApostrophes(value)), width);
     }
 
     /** Every printable ASCII column occupies exactly one byte in the UTF-8 file and transmission log. */
@@ -95,13 +109,87 @@ public final class TeleplanClaimFields {
         return Misc.forwardZero(claimAmount(dollars).movePointRight(2).toBigIntegerExact().toString(), 7);
     }
 
+    /**
+     * Whether a patient's health card type names an insurer other than the clinic's own province. A
+     * missing or empty type names nobody: a claim without an insurer code (P100) is a BC claim, and
+     * that needs the patient's own health number (P14).
+     *
+     * @param cardType the card type of the chart, may be {@code null}
+     * @param billRegion the clinic's own province
+     * @return {@code true} when the claim must name the other insurer
+     */
+    public static boolean namesOtherInsurer(String cardType, String billRegion) {
+        return StringUtils.isNotBlank(cardType) && !cardType.trim().equals(StringUtils.trimToEmpty(billRegion));
+    }
+
+    /**
+     * The insurer code (P100) a claim keeps while the chart names no other insurer. The pay patient,
+     * institutional and WorkSafeBC codes are for BC patients. A province code would send the claim to a plan
+     * the chart no longer names, without a registration number (P102), so the claim becomes a BC claim.
+     *
+     * @param insurerCode the code of the claim, may be {@code null}
+     * @return the code, or an empty string for a BC claim
+     */
+    public static String insurerForBcPatient(String insurerCode) {
+        return StringUtils.equalsAny(insurerCode, "IN", "PP", "WC") ? insurerCode : "";
+    }
+
+    /**
+     * The card type a claim is billed by: the chart's. A chart without one says nothing against the province the
+     * claim names, unless it holds another number by now. A valid BC health number belongs to the BC plan.
+     *
+     * @param cardType the card type of the chart, may be {@code null}
+     * @param healthNumber the health number of the chart, may be {@code null}
+     * @param claim the stored claim
+     * @return the card type, or an empty string when neither names one
+     */
+    public static String billedCardType(String cardType, String healthNumber, Billingmaster claim) {
+        String billed = claim.getOinInsurerCode();
+        if (StringUtils.isNotBlank(cardType) || StringUtils.isBlank(billed) || !insurerForBcPatient(billed).isEmpty()) {
+            return Objects.toString(cardType, "");
+        }
+        String number = StringUtils.trimToEmpty(healthNumber);
+        boolean bcNumber = number.matches("9[0-9]{9}") && new CheckBillingData().checkPHN(number);
+        // The stored registration can carry the version after the number.
+        String registration = claim.getOinRegistrationNo();
+        return !bcNumber && holdsNumber(registration) && registration.startsWith(number) ? billed : "";
+    }
+
+    /** Whether a text holds a health number. P102 is padded with zeros, so zeros alone name nobody. */
+    public static boolean holdsNumber(String registration) {
+        return registration != null && registration.matches(".*[1-9].*");
+    }
+
     /** §2.4.1 P14–P18. Other insurers use the registration in P102 instead. */
     static String patientFields(Billingmaster bm) {
         if (!bm.getOinInsurerCode().isBlank()) {
             return "0".repeat(16);
         }
-        return Misc.forwardZero(bm.getPhn(), 10) + Misc.forwardSpace(bm.getNameVerify(), 4)
+        // A stored name check can end in a backslash: an apostrophe that was escaped for SQL and then cut to
+        // the column's four characters. P16 allows the apostrophe but not the backslash (code AP).
+        String nameVerify = bm.getNameVerify().replace("\\'", "'").replace('\\', '\'');
+        return Misc.forwardZero(bm.getPhn(), 10) + textField(nameVerify, 4)
                 + Misc.forwardSpace(bm.getDependentNum(), 2);
+    }
+
+    /** Whether a referral names a practitioner. P42 and P46 hold zeros when there is none. */
+    static boolean hasReferral(String practitionerNo) {
+        return StringUtils.isNotBlank(practitionerNo) && !practitionerNo.strip().matches("0+");
+    }
+
+    /**
+     * The "referred to" or "referred by" type of a referral, blank when it names no practitioner. The bill form
+     * preselects a type from the billing preferences, so a type alone does not mean that there was a referral.
+     */
+    public static String referralType(String type, String practitionerNo) {
+        return hasReferral(practitionerNo) ? type : "";
+    }
+
+    /** P41 and P42, or P44 and P46: the indicator describes the number that follows it, so both or neither are sent. */
+    public static String referralFields(String type, String practitionerNo) {
+        return hasReferral(practitionerNo)
+                ? Misc.forwardZero(type, 1) + Misc.forwardZero(practitionerNo, 5)
+                : "0".repeat(6);
     }
 
     /** P54 is returned to the sender for matching. Never truncate it to another claim's ID. */
@@ -137,7 +225,29 @@ public final class TeleplanClaimFields {
                 + textField(bm.getOinAddress2(), 25)                //p116 25
                 + textField(bm.getOinAddress3(), 25)                //p118 25
                 + textField(bm.getOinAddress4(), 25)                //p120 25
-                + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
+                + postalCode(bm.getOinPostalcode());                //p122  6
+    }
+
+    /**
+     * §2.4.1 P122 has the format ANANAN: the space or hyphen a chart keeps would push out the last character.
+     * The field stays blank when the code is not known or the address is not Canadian.
+     */
+    private static String postalCode(String stored) {
+        String code = StringUtils.toRootUpperCase(stored.replaceAll("[^A-Za-z0-9]", ""));
+        return CANADIAN_POSTAL_CODE.matcher(code).matches() ? code : " ".repeat(6);
+    }
+
+    /** The claim's registration without the text "null" some bills carry after the number. */
+    private static String storedRegistration(Billingmaster bill) {
+        return withoutNullVersion(bill.getOinRegistrationNo());
+    }
+
+    /**
+     * A chart without a version code was joined to the health number as "null", and the columns of the bill
+     * and of the WCB form kept the first twelve characters.
+     */
+    private static String withoutNullVersion(String stored) {
+        return NULL_VERSION.matcher(stored).replaceFirst("$1");
     }
 
     /** Show the same P102 on the report for BC registrations, including the newborn suffix. */
@@ -149,18 +259,37 @@ public final class TeleplanClaimFields {
         if ("PP".equals(insurer) || "WC".equals(insurer)) {
             return registrationNumber(bill);
         }
-        return bill.getOinRegistrationNo();
+        return storedRegistration(bill);
     }
 
     /** §2.4.1 P102. Only a Pay Patient newborn can use the mother's PHN with suffix 66. */
     private static String registrationNumber(Billingmaster bill) {
         String insurer = bill.getOinInsurerCode().trim();
-        String registration = bill.getOinRegistrationNo().trim();
+        String registration = storedRegistration(bill).trim();
         if (!"PP".equals(insurer) && !"WC".equals(insurer)) {
-            return Misc.forwardZero(bill.getOinRegistrationNo(), 12);
+            return Misc.forwardZero(storedRegistration(bill), 12);
         }
 
         return bcRegistration(bill, insurer, registration);
+    }
+
+    /** Whether the WorkSafeBC form reports the service that the claim bills, as its first or its extra item. */
+    public static boolean isForServiceCode(WCB form, Billingmaster claim) {
+        String code = claim.getBillingCode();
+        return StringUtils.isNotBlank(code) && (code.equals(form.getW_feeitem()) || code.equals(form.getW_extrafeeitem()));
+    }
+
+    /**
+     * Whether the WorkSafeBC record can name the worker (P102). It needs a valid BC health number on the chart, no other
+     * number on the form or the claim, and no dependent. The writer stops the whole file at a claim without them.
+     */
+    public static boolean namesWorker(Demographic worker, Billingmaster claim, WCB form) {
+        try {
+            workSafeRegistration(worker, claim, form);
+            return true;
+        } catch (IllegalArgumentException conflict) {
+            return false;
+        }
     }
 
     /** The WCB writer uses the worker's chart for P102. Never mask an absent or conflicting PHN. */
@@ -170,13 +299,13 @@ public final class TeleplanClaimFields {
             throw new IllegalArgumentException("Teleplan P102 requires a valid ten-digit BC PHN");
         }
         String registration = bcRegistration(bill, "WC", phn);
-        String formPhn = StringUtils.trimToEmpty(form.getW_phn());
+        String formPhn = withoutNullVersion(StringUtils.trimToEmpty(form.getW_phn()));
         // The correction page stores HIN + chart version. That version never replaces the WC suffix.
         if (!formPhn.isEmpty() && !formPhn.equals(phn)
                 && !formPhn.equals(phn + StringUtils.trimToEmpty(worker.getVer()))) {
             throw new IllegalArgumentException("WCB form PHN conflicts with the patient chart");
         }
-        String stored = bill.getOinRegistrationNo().trim();
+        String stored = storedRegistration(bill).trim();
         if (!stored.isEmpty() && !stored.equals(phn) && !stored.equals(registration)) {
             throw new IllegalArgumentException("Teleplan P102 conflicts with the claim PHN");
         }

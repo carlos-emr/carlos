@@ -6,8 +6,8 @@
 
     const context = settings.contextPath || '';
     const timeout = Number(settings.inactivityMinutes) * 60000;
-    const PEER_STALE_MS = 55000;
-    const LEASE_TTL_MS = 75000;
+    const POLL_INTERVAL_MS = 60000;
+    const LEASE_TTL_MS = POLL_INTERVAL_MS + 15000;
     const tabId = String(Date.now()) + ':' + Math.random().toString(36).slice(2);
     const hbChannelName = 'carlos_hb:' + context;
     const lockName = 'carlos_hb_lock:' + context;
@@ -15,7 +15,6 @@
     const peerOkKey = 'carlos_hb_ok:' + context;
 
     let lastOk = Date.now();
-    let lastPeerOk = 0;
     let done = false;
     let holdsLock = false;
     let releaseLock = null;
@@ -60,7 +59,6 @@
     // response — never on a leader-lease tick or tab focus alone.
     function recordPeerOk(ts) {
         const clamped = Math.min(ts, Date.now());
-        if (clamped > lastPeerOk) lastPeerOk = clamped;
         if (clamped > lastOk) lastOk = clamped;
     }
 
@@ -77,7 +75,6 @@
 
     function publishHeartbeatOk(ts) {
         lastOk = ts;
-        lastPeerOk = ts;
         try {
             hbChannel?.postMessage({type: 'heartbeat_ok', ts: ts});
         } catch (error) {
@@ -186,7 +183,7 @@
 
     // A response owned by the previous page lifetime must not log out a restored page.
     function lifetime() {
-        return {retired: false, controller: typeof AbortController === 'function' ? new AbortController() : null};
+        return {retired: false, polling: false, controller: typeof AbortController === 'function' ? new AbortController() : null};
     }
     let page = lifetime();
     window.addEventListener('pagehide', () => {
@@ -218,60 +215,52 @@
         if (done || owner.retired) return;
 
         const now = Date.now();
-        const storedPeerOk = readStoredPeerOk();
-        if (storedPeerOk > lastPeerOk) {
-            recordPeerOk(storedPeerOk);
-        }
-
+        recordPeerOk(readStoredPeerOk());
         const canCoordinate = Boolean(hbChannel || storageAvailable());
-        const isLeader = holdsLock || (!lockElectionActive && (!canCoordinate || tryAcquireStorageLease(now)));
-        const peerFresh = lastPeerOk > 0 && (now - lastPeerOk) < PEER_STALE_MS;
+        const isLeader = !canCoordinate || holdsLock || (!lockElectionActive && tryAcquireStorageLease(now));
+        // Timers can fire together, before the leader's first or next response. Allow one poll
+        // plus response time from page load or the latest confirmed success, never a lease renewal.
+        const elapsed = now - lastOk;
+        if (!isLeader && elapsed < LEASE_TTL_MS && elapsed <= timeout) return;
 
-        // Followers skip the network poll only when a genuine peer heartbeat_ok arrived recently.
-        // When no fresh peer heartbeat_ok arrived (leader throttled, frozen, or bfcached), followers
-        // execute a direct SessionHeartbeat fetch BEFORE evaluating the client-side inactivity timeout.
-        if (!isLeader && peerFresh) {
-            if (now - lastOk > timeout) {
-                logout(true);
-            }
+        // Check the server before timing out, including on takeover of an expired lease.
+        // A hung request must still fail closed during a prolonged outage.
+        if (owner.polling) {
+            if (elapsed > timeout) logout(true);
             return;
         }
 
-        if (isLeader && now - lastOk > timeout) {
-            logout(true);
-            return;
-        }
-
+        owner.polling = true;
         try {
             const response = await fetch(context + '/status/SessionHeartbeat?autoRefresh=true',
-                owner.controller ? {signal: owner.controller.signal} : {});
-            if (owner.retired) return;
-            if (response.status === 401 || response.status === 403) {
-                logout(true);
-                return;
-            }
-            if (!response.ok) {
-                if (Date.now() - lastOk > timeout) logout(true);
-                return;
-            }
+                {signal: owner.controller?.signal});
+            if (done || owner.retired) return;
+            // A filter that sends this request on to the sign-out page says the same as an idle answer.
+            if (response.redirected && /\/(?:logoutPage|index)(?:[?#;]|$)/.test(response.url)) endSession();
+            if (response.status === 401 || response.status === 403) logout(true);
+            if (done || !response.ok) return;
             const data = await response.json();
-            if (owner.retired) return;
-            if (data?.valid === true) {
-                publishHeartbeatOk(Date.now());
-                return;
-            }
-            if (data?.valid === false) {
-                logout(true);
-                return;
-            }
-            if (Date.now() - lastOk > timeout) logout(true);
+            if (done || owner.retired) return;
+            if (response.status === 200 && data?.valid === true) publishHeartbeatOk(Date.now());
+            if (data?.valid === false && data.idle === true) endSession();
+            if (data?.valid === false) logout(true);
         } catch (error) {
-            if (!owner.retired) {
-                console.warn('CARLOS session heartbeat error:', error);
-                if (Date.now() - lastOk > timeout) logout(true);
-            }
+            if (!owner.retired) console.warn('CARLOS session heartbeat error:', error);
+        } finally {
+            owner.polling = false;
+            if (!done && !owner.retired && Date.now() - lastOk > timeout) logout(true);
         }
-    }, 60000);
+    }, POLL_INTERVAL_MS);
+
+    // The server still holds this session and would turn the next sign-in away. The sign-out page ends it and
+    // tells the other windows, so this window goes there and is not closed first.
+    function endSession() {
+        if (done) return;
+        done = true;
+        clearHeartbeatCoordination(true);
+        cover();
+        window.location.href = context + '/logoutPage';
+    }
 
     function logout(broadcast) {
         if (done) return;
@@ -290,12 +279,16 @@
                 console.warn('CARLOS logout localStorage failed:', error);
             }
         }
+        cover();
+        setTimeout(() => { window.location.href = context + '/index'; }, 500);
+        window.close();
+    }
+
+    function cover() {
         const overlay = document.createElement('div');
         overlay.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:999999;display:flex;' +
             'align-items:center;justify-content:center;font-family:sans-serif;font-size:1.5em;color:#333;';
         overlay.textContent = settings.logoutMessage;
         document.body?.appendChild(overlay);
-        setTimeout(() => { window.location.href = context + '/index'; }, 500);
-        window.close();
     }
 })(document.currentScript.dataset);

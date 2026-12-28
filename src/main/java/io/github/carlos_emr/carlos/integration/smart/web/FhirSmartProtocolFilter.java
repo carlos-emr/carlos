@@ -22,12 +22,17 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import java.util.stream.Collectors;
+import java.net.URLEncoder;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartDiscoveryDocumentBuilder;
@@ -45,6 +50,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,9 +59,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -91,8 +98,8 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     static final String TOKEN_PATH = "/fhir/r4/smart/token";
 
     private static final String LAST_USER_ACTIVITY_ATTR = "LAST_USER_ACTIVITY";
-    private static final Pattern SAFE_HOST_PATTERN = Pattern.compile(
-            "^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*|\\[[0-9A-Fa-f:]+\\])$");
+    private static final String LAST_REQUEST_TIME_ATTR = "last_request_time";
+    private static final long DEFAULT_INACTIVITY_LIMIT_MINS = 60L;
 
     private static final int MAX_AUTH_BODY_BYTES = 16_384;
     private static final int MAX_FHIR_BODY_BYTES = 15 * 1024 * 1024;
@@ -101,7 +108,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
     private static final Set<String> AUTHORIZE_RECOGNIZED_PARAMS = Set.of(
             "response_type", "client_id", "redirect_uri", "scope", "state",
-            "aud", "launch", "code_challenge", "code_challenge_method");
+            "aud", "launch", "code_challenge", "code_challenge_method", "nonce");
 
     private static final Set<String> TOKEN_ALLOWED_PARAMS = Set.of(
             "grant_type", "code", "redirect_uri", "code_verifier", "refresh_token",
@@ -114,7 +121,9 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private final SmartAuthorizationService authorizationService;
     private final SmartAdminService adminService;
     private final List<FhirR4EndpointDispatcher> dispatchers;
+    private final FhirR4ResourcePolicy resourcePolicy;
     private final Clock clock;
+    private ObjectProvider<FhirProcessMessageDispatcher> ontarioMessageDispatcherProvider;
     private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
     private AccountLivenessResolver accountLivenessResolver;
 
@@ -124,17 +133,34 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
      * @param authorizationService SmartAuthorizationService OAuth2/OIDC &amp; bearer verifier
      * @param adminService         SmartAdminService public JWKS exporter
      * @param dispatchers          List&lt;FhirR4EndpointDispatcher&gt; optional authenticated FHIR R4 handlers
+     * @param resourcePolicy       regional registration and discovery policy
      * @param clock                Clock UTC clock
      */
     public FhirSmartProtocolFilter(
             SmartAuthorizationService authorizationService,
             SmartAdminService adminService,
             List<FhirR4EndpointDispatcher> dispatchers,
+            FhirR4ResourcePolicy resourcePolicy,
             Clock clock) {
         this.authorizationService = Objects.requireNonNull(authorizationService, "authorizationService");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
-        this.dispatchers = dispatchers != null ? List.copyOf(dispatchers) : List.of();
+        this.resourcePolicy = Objects.requireNonNull(resourcePolicy, "resourcePolicy");
+        this.dispatchers = dispatchers == null
+                ? List.of()
+                : dispatchers.stream()
+                        .filter(Objects::nonNull)
+                        .filter(dispatcher -> !dispatcher.ontarioOnly() || resourcePolicy.isOntario())
+                        .toList();
         this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Injects lazy provider for Ontario's {@link FhirProcessMessageDispatcher} so non-Ontario
+     * Tomcat filter initialization never instantiates Ontario eReferral beans.
+     */
+    @Autowired(required = false)
+    public void setOntarioMessageDispatcherProvider(ObjectProvider<FhirProcessMessageDispatcher> provider) {
+        this.ontarioMessageDispatcherProvider = provider;
     }
 
     /**
@@ -187,38 +213,53 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                         503, "temporarily_unavailable", "Clinical access paused during maintenance");
             }
 
+            Optional<SmartPlatformConfig> enabledConfigOpt = authorizationService.loadEnabledSmartConfig();
+            if (enabledConfigOpt.isEmpty()) {
+                throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
+            }
+
             applyCorsHeaders(request, response);
             if ("OPTIONS".equals(request.getMethod())) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 return;
             }
 
-            Optional<SmartPlatformConfig> enabledConfigOpt = authorizationService.loadEnabledSmartConfig();
-            if (enabledConfigOpt.isEmpty()) {
-                throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
-            }
             SmartPlatformConfig config = enabledConfigOpt.get();
-            String requestBaseUrl = deriveValidatedRequestFhirBaseUrl(request);
-            String fhirBaseUrl = authorizationService.resolveFhirBaseUrl(config, requestBaseUrl);
+            // Strictly use administrator-configured fhir_base_url; never fall back to request Host header.
+            String fhirBaseUrl = authorizationService.resolveFhirBaseUrl(config, null);
             request.setAttribute(RESOLVED_FHIR_BASE_URL_ATTR, fhirBaseUrl);
 
             if (DISCOVERY_PATH.equals(path)) {
                 requireMethod(request, "GET");
-                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(fhirBaseUrl));
+                var referral = resourcePolicy.activeReferralConfig();
+                boolean writeScopesEnabled = referral.isPresent() && referral.get().isDirectMessagingEnabled();
+                boolean encounterLaunchEnabled = referral.isPresent() && referral.get().isContextualLaunchEnabled();
+                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(
+                        fhirBaseUrl, writeScopesEnabled, encounterLaunchEnabled, adminService.idTokenSigningAlgorithm()));
+            } else if (OPENID_CONFIGURATION_PATH.equals(path)) {
+                requireMethod(request, "GET");
+                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildOpenIdConfiguration(
+                        fhirBaseUrl, adminService.idTokenSigningAlgorithm()));
             } else if (METADATA_PATH.equals(path)) {
                 requireMethod(request, "GET");
-                String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(fhirBaseUrl);
+                var referral = resourcePolicy.activeReferralConfig();
+                String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(
+                        fhirBaseUrl, referral.isPresent(), referral.isPresent() && referral.get().isDirectMessagingEnabled());
                 body.write(capJson.getBytes(StandardCharsets.UTF_8));
                 contentType = "application/fhir+json; fhirVersion=4.0; charset=UTF-8";
             } else if (JWKS_PATH.equals(path)) {
                 requireMethod(request, "GET");
                 JSON.writeValue(body, adminService.exportPublicJwks());
             } else if (AUTHORIZE_PATH.equals(path)) {
-                handleAuthorize(request, response, requestBaseUrl, correlationId);
+                handleAuthorize(request, response, fhirBaseUrl, correlationId);
                 return;
             } else if (TOKEN_PATH.equals(path)) {
                 requireMethod(request, "POST");
                 response.setHeader("Pragma", "no-cache");
+                if (hasNonBlankQueryString(request)) {
+                    throw new SmartProtocolException(
+                            400, "invalid_request", "Token endpoint parameters must be sent in the POST body");
+                }
                 if (!isFormUrlEncoded(request.getContentType())) {
                     throw new SmartProtocolException(
                             400, "invalid_request", "Token endpoint requires application/x-www-form-urlencoded");
@@ -234,7 +275,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                         params.get("client_assertion_type"),
                         params.get("client_assertion"),
                         singleHeader(request, "Authorization"),
-                        requestBaseUrl,
+                        fhirBaseUrl,
                         params.get("scope"));
                 JSON.writeValue(body, authorizationService.exchangeToken(tokenReq, correlationId));
             } else if (path.startsWith(FHIR_R4_PREFIX + "/")) {
@@ -244,7 +285,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(404, "not_found", "Unknown FHIR R4 endpoint");
             }
         } catch (SmartProtocolException e) {
-            writeProtocolError(response, body, correlationId, fhirResourceResponse, e);
+            writeProtocolError(request, response, body, correlationId, fhirResourceResponse, e);
             contentType = fhirResourceResponse
                     ? "application/fhir+json;charset=UTF-8"
                     : "application/json;charset=UTF-8";
@@ -273,15 +314,21 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private void handleAuthorize(
             HttpServletRequest request,
             HttpServletResponse response,
-            String requestBaseUrl,
+            String configuredFhirBaseUrl,
             String correlationId) {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"POST".equals(method)) {
             throw new SmartProtocolException(405, "invalid_request", "Only GET and POST are supported");
         }
-        if ("POST".equals(method) && !isFormUrlEncoded(request.getContentType())) {
-            throw new SmartProtocolException(
-                    400, "invalid_request", "POST authorize requires application/x-www-form-urlencoded");
+        if ("POST".equals(method)) {
+            if (hasNonBlankQueryString(request)) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "POST authorize parameters must be sent in the POST body");
+            }
+            if (!isFormUrlEncoded(request.getContentType())) {
+                throw new SmartProtocolException(
+                        400, "invalid_request", "POST authorize requires application/x-www-form-urlencoded");
+            }
         }
         if (maintenanceFilter.blocksClinicalAccess(request)) {
             throw new SmartProtocolException(
@@ -290,19 +337,16 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
         // EHR-launch-only: fail closed when no complete, active, live clinician session exists.
         HttpSession session = request.getSession(false);
+        if (session == null && "POST".equals(method)) {
+            repeatAsGet(request, response);
+            return;
+        }
         if (session == null
                 || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
             throw new SmartProtocolException(
                     401, "login_required", "Authenticated EHR clinician session is required for launch-ehr");
         }
-        Object lastActivityAttr = session.getAttribute(LAST_USER_ACTIVITY_ATTR);
-        int maxInactiveSeconds = session.getMaxInactiveInterval();
-        if (lastActivityAttr instanceof Long lastActivityMillis
-                && maxInactiveSeconds > 0
-                && clock.millis() - lastActivityMillis > maxInactiveSeconds * 1000L) {
-            throw new SmartProtocolException(
-                    401, "login_required", "Authenticated EHR clinician session expired due to inactivity");
-        }
+        enforceSessionInactivityLimit(session);
         Security sessionSecurity = session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) instanceof Security sec
                 ? sec
                 : null;
@@ -321,6 +365,19 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             }
         }
 
+        Map<String, String> callback = recognizedParams(request, Set.of("client_id", "redirect_uri"));
+        String registeredRedirectUri = authorizationService.requireRegisteredCallback(
+                callback.get("client_id"), callback.get("redirect_uri"));
+        try {
+            stageConsent(request, response, sessionSecurity, configuredFhirBaseUrl, correlationId);
+        } catch (SmartProtocolException refused) {
+            SmartCallback.send(response, SmartCallback.withError(registeredRedirectUri, refused.getErrorCode(),
+                    refused.getSafeDescription(), returnableState(request), configuredFhirBaseUrl));
+        }
+    }
+
+    private void stageConsent(HttpServletRequest request, HttpServletResponse response, Security sessionSecurity,
+            String configuredFhirBaseUrl, String correlationId) {
         Map<String, String> params = recognizedParams(request, AUTHORIZE_RECOGNIZED_PARAMS);
         SmartAuthorizationService.PendingConsent staged = authorizationService.stageAuthorizeRequest(
                 params.get("client_id"),
@@ -332,8 +389,11 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 params.get("launch"),
                 params.get("code_challenge"),
                 params.get("code_challenge_method"),
-                requestBaseUrl,
-                correlationId);
+                configuredFhirBaseUrl,
+                correlationId,
+                sessionSecurity.getSecurityNo(),
+                sessionSecurity.getProviderNo(),
+                params.get("nonce"));
 
         if (!Objects.equals(sessionSecurity.getSecurityNo(), staged.securityNo())) {
             authorizationService.abandonPendingConsent(staged.handle());
@@ -344,6 +404,43 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         String consentPath = SmartBrowser.stage(request, staged.handle(), clock.instant().getEpochSecond());
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", ContainerRequestPath.localPath(request, consentPath));
+    }
+
+    private void enforceSessionInactivityLimit(HttpSession session) {
+        long inactivityLimitMillis = resolveInactivityLimitMillis();
+        int maxInactiveSeconds = session.getMaxInactiveInterval();
+        long effectiveLimitMillis = maxInactiveSeconds > 0
+                ? Math.min(maxInactiveSeconds * 1000L, inactivityLimitMillis)
+                : inactivityLimitMillis;
+        long nowMillis = clock.millis();
+
+        Object lastRequestAttr = session.getAttribute(LAST_REQUEST_TIME_ATTR);
+        if (lastRequestAttr instanceof Date lastRequestDate
+                && nowMillis - lastRequestDate.getTime() > effectiveLimitMillis) {
+            throw new SmartProtocolException(
+                    401, "login_required", "Authenticated EHR clinician session expired due to inactivity");
+        }
+        Object lastActivityAttr = session.getAttribute(LAST_USER_ACTIVITY_ATTR);
+        if (lastActivityAttr instanceof Long lastActivityMillis
+                && nowMillis - lastActivityMillis > effectiveLimitMillis) {
+            throw new SmartProtocolException(
+                    401, "login_required", "Authenticated EHR clinician session expired due to inactivity");
+        }
+    }
+
+    private static long resolveInactivityLimitMillis() {
+        String configured = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
+        if (configured != null && !configured.isBlank()) {
+            try {
+                long mins = Long.parseLong(configured.trim());
+                if (mins > 0L) {
+                    return mins * 60_000L;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall back to default inactivity limit matching LoginFilter.
+            }
+        }
+        return DEFAULT_INACTIVITY_LIMIT_MINS * 60_000L;
     }
 
     private void handleAuthenticatedFhirRequest(
@@ -360,6 +457,13 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 authorizationService.authenticateBearerToken(rawToken, correlationId);
 
         String subPath = path.substring(FHIR_R4_PREFIX.length());
+        if (resourcePolicy.isOntario() && ontarioMessageDispatcherProvider != null) {
+            FhirProcessMessageDispatcher messageDispatcher = ontarioMessageDispatcherProvider.getIfAvailable();
+            if (messageDispatcher != null && messageDispatcher.handles(subPath, request.getMethod())) {
+                messageDispatcher.handle(request, response, principal, subPath, correlationId);
+                return;
+            }
+        }
         for (FhirR4EndpointDispatcher dispatcher : dispatchers) {
             if (dispatcher.handles(subPath, request.getMethod())) {
                 dispatcher.handle(request, response, principal, subPath, correlationId);
@@ -377,15 +481,19 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             throw new SmartProtocolException(400, "invalid_request", "Query string exceeds limit");
         }
         boolean authEndpoint = AUTHORIZE_PATH.equals(path) || TOKEN_PATH.equals(path);
-        long maxBody = authEndpoint ? MAX_AUTH_BODY_BYTES : MAX_FHIR_BODY_BYTES;
+        boolean searchPost = "POST".equals(request.getMethod())
+                && path.startsWith(FHIR_R4_PREFIX + "/")
+                && path.endsWith("/_search");
+        boolean formBodyEndpoint = authEndpoint || searchPost;
+        long maxBody = formBodyEndpoint ? MAX_AUTH_BODY_BYTES : MAX_FHIR_BODY_BYTES;
         long contentLength = request.getContentLengthLong();
         if (contentLength > maxBody) {
             throw new SmartProtocolException(413, "invalid_request", "Request body exceeds limit");
         }
-        if (authEndpoint && "POST".equals(request.getMethod())) {
+        if (formBodyEndpoint && "POST".equals(request.getMethod())) {
             if (request.getHeader("Transfer-Encoding") != null || contentLength < 0) {
                 throw new SmartProtocolException(
-                        400, "invalid_request", "Declared Content-Length is required on SMART auth POST");
+                        400, "invalid_request", "Declared Content-Length is required on SMART form POST");
             }
         }
     }
@@ -420,6 +528,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         return METADATA_PATH.equals(path)
                 || (path.startsWith(FHIR_R4_PREFIX + "/")
                         && !DISCOVERY_PATH.equals(path)
+                        && !OPENID_CONFIGURATION_PATH.equals(path)
                         && !JWKS_PATH.equals(path)
                         && !AUTHORIZE_PATH.equals(path)
                         && !TOKEN_PATH.equals(path));
@@ -477,38 +586,17 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         return result;
     }
 
-    /**
-     * Derives a syntax-validated fallback FHIR R4 base URL from the servlet request when
-     * {@code ereferral_config.fhir_base_url} is not explicitly configured.
-     *
-     * @param request HttpServletRequest incoming servlet request
-     * @return String validated {@code <scheme>://<host>[:<port>][<contextPath>]/fhir/r4} URL
-     */
-    @SuppressFBWarnings(value = "SERVLET_SERVER_NAME",
-            justification = "Fallback only when ereferral_config.fhir_base_url is unconfigured; host is strictly validated against RFC hostname/IPv6 syntax")
-    public static String deriveValidatedRequestFhirBaseUrl(HttpServletRequest request) {
-        String scheme = request.isSecure() ? "https" : "http";
-        String host = request.getServerName();
-        if (host == null || !SAFE_HOST_PATTERN.matcher(host).matches()) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid request Host header");
-        }
-        int port = request.getServerPort();
-        String portPart = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)
-                ? ""
-                : ":" + port;
-        String ctx = request.getContextPath();
-        String normalizedCtx = (ctx == null || "/".equals(ctx)) ? "" : ctx;
-        return scheme + "://" + host + portPart + normalizedCtx + FHIR_R4_PREFIX;
-    }
-
     private static void writeProtocolError(
+            HttpServletRequest request,
             HttpServletResponse response,
             ByteArrayOutputStream body,
             String correlationId,
             boolean fhirResourceResponse,
             SmartProtocolException e) throws IOException {
         if (e.getHttpStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
-            response.setHeader("WWW-Authenticate", "Bearer error=\"" + e.getErrorCode() + "\"");
+            response.setHeader("WWW-Authenticate", TOKEN_PATH.equals(ContainerRequestPath.of(request)) && triedBasic(request)
+                    ? "Basic realm=\"CARLOS SMART\""
+                    : "Bearer error=\"" + e.getErrorCode() + "\"");
         }
         writeErrorBody(
                 response,
@@ -535,9 +623,11 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 case 401 -> "login";
                 case 403 -> "forbidden";
                 case 404 -> "not-found";
-                case 405 -> "not-supported";
+                case 405, 415 -> "not-supported";
+                case 410 -> "deleted";
                 case 413 -> "too-long";
                 case 429 -> "throttled";
+                case 500 -> "exception";
                 case 503 -> "transient";
                 default -> "invalid";
             };
@@ -556,5 +646,39 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             error.put("correlationId", correlationId);
             JSON.writeValue(body, error);
         }
+    }
+
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "SERVLET_QUERY_STRING",
+            justification = "Inspects query string solely to fail closed with HTTP 400 when OAuth POST secrets are supplied in the URL")
+    private static boolean hasNonBlankQueryString(HttpServletRequest request) {
+        String qs = request.getQueryString();
+        return qs != null && !qs.isBlank();
+    }
+
+    static final String OPENID_CONFIGURATION_PATH = "/fhir/r4/.well-known/openid-configuration";
+
+    private static String returnableState(HttpServletRequest request) {
+        String[] values = request.getParameterValues("state");
+        return values != null && values.length == 1 && !values[0].isEmpty()
+                && values[0].length() <= SmartAuthorizationService.MAX_STATE_LENGTH ? values[0] : null;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Fixed path of this application; only recognized parameters, URL-encoded, follow in the query")
+    private static void repeatAsGet(HttpServletRequest request, HttpServletResponse response) {
+        String query = recognizedParams(request, AUTHORIZE_RECOGNIZED_PARAMS).entrySet().stream()
+                .map(p -> p.getKey() + "=" + URLEncoder.encode(p.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+        if (query.length() > MAX_QUERY_STRING_LEN) {
+            throw new SmartProtocolException(400, "invalid_request", "Authorization parameters exceed limit");
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", ContainerRequestPath.localPath(request, AUTHORIZE_PATH + "?" + query));
+    }
+
+    private static boolean triedBasic(HttpServletRequest request) {
+        String authorization = singleHeader(request, "Authorization");
+        return authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6);
     }
 }

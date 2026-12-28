@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -21,31 +22,32 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import java.lang.reflect.Method;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import jakarta.ws.rs.core.Response;
 
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.PhaseInterceptorChain;
+import org.apache.catalina.util.ParameterMap;
 import org.apache.logging.log4j.Level;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.Signature;
+import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.springframework.core.annotation.OrderUtils;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
@@ -55,6 +57,13 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.webserv.rest.AllergyService;
+import io.github.carlos_emr.carlos.webserv.rest.ConsultationWebService;
+import io.github.carlos_emr.carlos.webserv.rest.DemographicService;
+import io.github.carlos_emr.carlos.webserv.rest.PatientDetailStatusService;
+import io.github.carlos_emr.carlos.webserv.rest.PersonaService;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
+import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,7 +78,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>Pins the security-hardening contract for issue #2810: REST WebService access logging through
  * the application logger must stay at DEBUG (off in production by default) and must only carry the
- * {@code service.method} name — never the joinpoint argument values, which can hold PHI or
+ * {@code service.method} name — never the invocation argument values, which can hold PHI or
  * OAuth-derived context. The intentional, access-controlled OscarLog audit record is still
  * written for each invocation.</p>
  *
@@ -84,65 +93,91 @@ class WebServiceLoggingAdviceUnitTest {
 
     /** Stand-in declaring type so the logged description reads like a real REST service. */
     private interface PharmacyService {
+        void getPharmacies();
     }
 
-    private ProceedingJoinPoint mockJoinPoint(String methodName) {
-        ProceedingJoinPoint joinpoint = mock(ProceedingJoinPoint.class);
-        Signature signature = mock(Signature.class);
-        when(joinpoint.getSignature()).thenReturn(signature);
-        when(signature.getDeclaringType()).thenReturn(PharmacyService.class);
-        when(signature.getName()).thenReturn(methodName);
-        return joinpoint;
+    private MethodInvocation mockInvocation() throws NoSuchMethodException {
+        MethodInvocation invocation = mock(MethodInvocation.class);
+        when(invocation.getMethod()).thenReturn(PharmacyService.class.getMethod("getPharmacies"));
+        return invocation;
     }
 
-    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest() {
+    /** A call of a published service with the arguments its parameters were bound to. */
+    private MethodInvocation serviceCall(Class<?> service, String methodName, Object... arguments) {
+        Method method = Stream.of(service.getMethods())
+                .filter(each -> each.getName().equals(methodName) && each.getParameterCount() == arguments.length)
+                .findFirst().orElseThrow();
+        MethodInvocation invocation = mock(MethodInvocation.class);
+        when(invocation.getMethod()).thenReturn(method);
+        when(invocation.getArguments()).thenReturn(arguments);
+        return invocation;
+    }
+
+    private MethodInvocation allergiesOf(Integer demographicNo) {
+        return serviceCall(AllergyService.class, "getCurrentAllergies", demographicNo);
+    }
+
+    private MockedStatic<RestRequestContext> stubCurrentRequest() {
         return stubCurrentRequest(mock(HttpServletRequest.class));
     }
 
-    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest(HttpServletRequest request) {
+    private MockedStatic<RestRequestContext> stubCurrentRequest(HttpServletRequest request) {
         return stubCurrentRequest(request, "https://emr.example/ws/rest/PharmacyService");
     }
 
-    private MockedStatic<PhaseInterceptorChain> stubCurrentRequest(HttpServletRequest request, String url) {
+    private MockedStatic<RestRequestContext> stubCurrentRequest(HttpServletRequest request, String url) {
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
         when(request.getRequestURL()).thenReturn(new StringBuffer(url));
         // Parameter values may carry PHI; they belong only in the access-controlled audit store.
-        when(request.getParameterMap())
-                .thenReturn(Collections.singletonMap("demographicNo", new String[] {"12345SECRET"}));
+        when(request.getParameterMap()).thenReturn(parameters("demographicNo", "12345", "query", "FAKE SECRET"));
 
-        Message message = mock(Message.class);
-        when(message.get("HTTP.REQUEST")).thenReturn(request);
-
-        MockedStatic<PhaseInterceptorChain> chain = mockStatic(PhaseInterceptorChain.class);
-        chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var chain = mockStatic(RestRequestContext.class);
+        chain.when(RestRequestContext::current).thenReturn(request);
         return chain;
+    }
+
+    /**
+     * The parameters as the container hands them over. Tomcat's map does not print its content, which a JDK map
+     * in its place would hide.
+     */
+    private static Map<String, String[]> parameters(String... namesAndValues) {
+        ParameterMap<String, String[]> parameters = new ParameterMap<>();
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            parameters.put(namesAndValues[i], new String[] {namesAndValues[i + 1]});
+        }
+        parameters.setLocked(true);
+        return parameters;
     }
 
     @Test
     @DisplayName("returns the proceed result and logs only the service.method name at DEBUG")
     void shouldReturnProceedResultAndLogMethodNameOnly_whenLoggingAtDebug() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         Object expected = new Object();
-        when(joinpoint.proceed()).thenReturn(expected);
+        when(invocation.proceed()).thenReturn(expected);
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
         try (LogCapture capture = LogCapture.forLogger(WebServiceLoggingAdvice.class);
-             MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
+             MockedStatic<RestRequestContext> _ = stubCurrentRequest();
              MockedStatic<LogAction> ignoredLog = mockStatic(LogAction.class)) {
 
-            Object result = advice.logAccess(joinpoint);
+            Object result = advice.invoke(invocation);
 
             assertThat(result).isSameAs(expected);
-            verify(joinpoint).proceed();
+            verify(invocation).proceed();
 
-            assertThat(capture.messages()).contains("REST WS access: PharmacyService.getPharmacies");
-
-            // No INFO-level diagnostic logging, and no leak of parameter/argument values.
             assertThat(capture.events())
-                    .noneMatch(event -> event.getLevel() == Level.INFO);
+                    .anySatisfy(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .isEqualTo("REST WS access: PharmacyService.getPharmacies");
+                    })
+                    .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+
+            // No leak of parameter/argument values or legacy verbose phrasing.
             assertThat(capture.messages())
-                    .noneMatch(message -> message.contains("12345SECRET"))
+                    .noneMatch(message -> message.contains("SECRET") || message.contains("12345"))
                     .noneMatch(message -> message.contains("Logging access for"));
         }
     }
@@ -150,15 +185,15 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("writes a non-failure OscarLog audit record for a successful call")
     void shouldWriteAuditRecord_whenCallSucceeds() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-        when(joinpoint.proceed()).thenReturn("ok");
+        MethodInvocation invocation = mockInvocation();
+        when(invocation.proceed()).thenReturn("ok");
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest();
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            advice.logAccess(joinpoint);
+            advice.invoke(invocation);
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
@@ -169,26 +204,32 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("rethrows the original throwable and still records a FAILURE audit record")
     void shouldRethrowAndRecordFailure_whenTargetThrows() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         RuntimeException boom = new RuntimeException("boom");
-        when(joinpoint.proceed()).thenThrow(boom);
+        when(invocation.proceed()).thenThrow(boom);
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
         try (LogCapture capture = LogCapture.forLogger(WebServiceLoggingAdvice.class);
-             MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
+             MockedStatic<RestRequestContext> _ = stubCurrentRequest();
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            assertThatThrownBy(() -> advice.logAccess(joinpoint)).isSameAs(boom);
+            assertThatThrownBy(() -> advice.invoke(invocation)).isSameAs(boom);
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
             assertThat(captor.getValue().getAction()).isEqualTo("REST WS: FAILURE: PharmacyService.getPharmacies");
 
-            // Failure detail is logged at DEBUG, never INFO, and carries no argument values.
-            List<String> messages = capture.messages();
-            assertThat(capture.events()).noneMatch(event -> event.getLevel() == Level.INFO);
-            assertThat(messages).noneMatch(message -> message.contains("12345SECRET"));
+            // Failure detail is logged at DEBUG only and carries no argument values.
+            assertThat(capture.events())
+                    .anySatisfy(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                        assertThat(event.getMessage().getFormattedMessage()).isEqualTo("WS Failure");
+                        assertThat(event.getThrown()).isSameAs(boom);
+                    })
+                    .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+            assertThat(capture.messages())
+                    .noneMatch(message -> message.contains("SECRET") || message.contains("12345"));
         }
     }
 
@@ -210,18 +251,168 @@ class WebServiceLoggingAdviceUnitTest {
 
     /** Runs a successful call through the advice and returns the single audit record it wrote. */
     private OscarLog auditRecordForSuccessfulCall(HttpServletRequest request) throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-        when(joinpoint.proceed()).thenReturn("ok");
+        MethodInvocation invocation = mockInvocation();
+        when(invocation.proceed()).thenReturn("ok");
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            assertThat(new WebServiceLoggingAdvice().logAccess(joinpoint)).isEqualTo("ok");
+            assertThat(new WebServiceLoggingAdvice().invoke(invocation)).isEqualTo("ok");
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
             return captor.getValue();
         }
+    }
+
+    /** Runs one call that returns, or throws, the given outcome and returns the single audit record it wrote. */
+    private OscarLog auditRecord(MethodInvocation invocation, Map<String, String[]> parameters, Object outcome)
+            throws Throwable {
+        if (outcome instanceof Throwable failure) {
+            when(invocation.proceed()).thenThrow(failure);
+        } else {
+            when(invocation.proceed()).thenReturn(outcome);
+        }
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
+             MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+            when(request.getParameterMap()).thenReturn(parameters);
+            try {
+                new WebServiceLoggingAdvice().invoke(invocation);
+            } catch (Throwable thrown) {
+                assertThat(thrown).isSameAs(outcome);
+            }
+            ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
+            logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
+            return captor.getValue();
+        }
+    }
+
+    @Test
+    @DisplayName("names the patient a successful call was made for in the data and in the patient column")
+    void shouldRecordThePatient_whenTheServiceTookOne() throws Throwable {
+        OscarLog byNumber = auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), "ok");
+        assertThat(byNumber.getData()).isEqualTo("demographicNo=880401");
+        assertThat(byNumber.getDemographicId()).isEqualTo(880401);
+
+        OscarLog byIdentifier = auditRecord(
+                serviceCall(ConsultationWebService.class, "getRequestAttachments", 0, 880401, false),
+                parameters("requestId", "0", "demographicId", "880401"), "ok");
+        assertThat(byIdentifier.getData()).isEqualTo("demographicId=880401 requestId=0");
+        assertThat(byIdentifier.getDemographicId()).isEqualTo(880401);
+    }
+
+    @Test
+    @DisplayName("leaves the patient column empty when the service has no use for the patient the caller added")
+    void shouldLeaveThePatientColumnEmpty_whenTheServiceIgnoresTheParameter() throws Throwable {
+        OscarLog entry = auditRecord(serviceCall(PersonaService.class, "getMyRights"),
+                parameters("demographicNo", "1"), "ok");
+
+        assertThat(entry.getData()).isEqualTo("demographicNo=1");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    @Test
+    @DisplayName("names the patient from @PathParam demographicNo/demoNo/demographicId, ignoring spurious query params")
+    void shouldRecordThePatient_whenPassedAsPathParameter() throws Throwable {
+        OscarLog summary = auditRecord(serviceCall(DemographicService.class, "getDemographicSummary", 880401),
+                parameters("demographicNo", "1"), "ok");
+        assertThat(summary.getDemographicId()).isEqualTo(880401);
+
+        OscarLog forms = auditRecord(
+                serviceCall(io.github.carlos_emr.carlos.webserv.rest.FormsService.class, "getFormOptions", "880401"),
+                parameters(), "ok");
+        assertThat(forms.getDemographicId()).isEqualTo(880401);
+
+        OscarLog byDemoNo = auditRecord(serviceCall(PathParamProbeService.class, "readByDemoNo", "770123"),
+                parameters(), "ok");
+        assertThat(byDemoNo.getDemographicId()).isEqualTo(770123);
+
+        OscarLog byDemographicId = auditRecord(serviceCall(PathParamProbeService.class, "readByDemographicId", 770456),
+                parameters(), "ok");
+        assertThat(byDemographicId.getDemographicId()).isEqualTo(770456);
+
+        OscarLog nonPositive = auditRecord(serviceCall(PathParamProbeService.class, "readByDemoNo", "not-a-number"),
+                parameters(), "ok");
+        assertThat(nonPositive.getDemographicId()).isNull();
+    }
+
+    private interface PathParamProbeService {
+        String readByDemoNo(@jakarta.ws.rs.PathParam("demoNo") String demoNo);
+
+        String readByDemographicId(@jakarta.ws.rs.PathParam("demographicId") Integer demographicId);
+    }
+
+    @ParameterizedTest
+    @MethodSource("callsThatOpenNoChart")
+    @DisplayName("leaves the patient column empty for a call that opens no chart")
+    void shouldLeaveThePatientColumnEmpty_whenNoChartIsOpened(Class<?> service, String method, Object[] arguments)
+            throws Throwable {
+        OscarLog entry = auditRecord(serviceCall(service, method, arguments), parameters("demographicNo", "880401"),
+                "ok");
+
+        assertThat(entry.getData()).isEqualTo("demographicNo=880401");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    static Stream<Arguments> callsThatOpenNoChart() {
+        return Stream.of(Arguments.of(PatientDetailStatusService.class, "getStatus", new Object[] {880401}),
+                Arguments.of(PatientDetailStatusService.class, "isUniqueHC", new Object[] {"FAKE", 880401}),
+                Arguments.of(PersonaService.class, "hasRight", new Object[] {"_demographic", "r", "880401"}));
+    }
+
+    /**
+     * The recent-patient lists count every row of the patient column whose action is not 'no right', so a call that
+     * was refused or failed names the patient in the data only.
+     */
+    @ParameterizedTest
+    @MethodSource("failedOutcomes")
+    @DisplayName("names the patient of a failed call in the data only")
+    void shouldLeaveThePatientColumnEmpty_whenTheCallFailed(Object outcome) throws Throwable {
+        OscarLog entry = auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), outcome);
+
+        assertThat(entry.getData()).isEqualTo("demographicNo=880401");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    static Stream<Object> failedOutcomes() {
+        return Stream.of(new SecurityException("FAKE refusal"), Response.status(403).build(),
+                Response.status(404).build(), Response.serverError().build(),
+                RestResponse.errorResponse("Access denied"));
+    }
+
+    @Test
+    @DisplayName("counts a response object that reports no error as a successful call")
+    void shouldRecordThePatient_whenTheResponseIsNoError() throws Throwable {
+        for (Object outcome : List.of(Response.ok("ok").build(), RestResponse.successResponse("ok"))) {
+            assertThat(auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), outcome)
+                    .getDemographicId()).isEqualTo(880401);
+        }
+    }
+
+    @Test
+    @DisplayName("stores identifiers only, never the other parameters or a value that is no identifier")
+    void shouldLeaveOutEverythingElse_whenOtherParametersAreSent() throws Throwable {
+        OscarLog entry = auditRecord(allergiesOf(null), parameters("query", "FAKE-Patient", "hin", "9876543225", "string", "FAKE",
+                "demographicNo", "1\nURL=https://forged.example", "noteUUID", "3f0c-FAKE-uuid", "requestId", ""), "ok");
+
+        assertThat(entry.getData()).isEqualTo("noteUUID=3f0c-FAKE-uuid");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {0, -1})
+    @DisplayName("leaves the patient column empty for a number that is no patient")
+    void shouldLeaveThePatientColumnEmpty_whenTheNumberIsNoPatient(Integer number) throws Throwable {
+        assertThat(auditRecord(allergiesOf(number), parameters("demographicNo", String.valueOf(number)), "ok")
+                .getDemographicId()).isNull();
+    }
+
+    @Test
+    @DisplayName("stores no data for a call without identifiers")
+    void shouldStoreNoData_whenTheCallHasNoIdentifiers() throws Throwable {
+        assertThat(auditRecord(allergiesOf(null), parameters("startIndex", "0"), "ok").getData()).isNull();
     }
 
     @Test
@@ -230,14 +421,14 @@ class WebServiceLoggingAdviceUnitTest {
         String base = "https://emr.example/ws/services/";
         String prefix = base + "a".repeat(76 - base.length()) + "\uD83D\uDE00";
         for (String url : List.of(prefix + "123", prefix + "1234")) {
-            ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-            try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(mock(HttpServletRequest.class), url);
+            MethodInvocation invocation = mockInvocation();
+            try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(mock(HttpServletRequest.class), url);
                  MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-                new WebServiceLoggingAdvice().logAccess(joinpoint);
+                new WebServiceLoggingAdvice().invoke(invocation);
                 ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
                 logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
                 OscarLog entry = captor.getValue();
-                assertThat(entry.getData()).contains("demographicNo");
+                assertThat(entry.getData()).startsWith("demographicNo=12345");
                 if (url.endsWith("123")) {
                     assertThat(entry.getContent()).isEqualTo(url);
                     assertThat(entry.getData()).doesNotContain("URL=");
@@ -290,18 +481,27 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     @Test
+    void shouldKeepNotApplicable_whenSessionHasNoPrincipal() throws Throwable {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+
+        assertThat(auditRecordForSuccessfulCall(request).getProviderNo()).isEqualTo("N/A");
+    }
+
+    @Test
     @DisplayName("records the authenticated provider on the FAILURE audit record too")
     void shouldRecordProvider_onFailureRecord() throws Throwable {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute(LOGGED_IN_INFO_KEY)).thenReturn(callerWithProviderNo("999998"));
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         RuntimeException boom = new RuntimeException("boom");
-        when(joinpoint.proceed()).thenThrow(boom);
+        when(invocation.proceed()).thenThrow(boom);
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            assertThatThrownBy(() -> new WebServiceLoggingAdvice().logAccess(joinpoint)).isSameAs(boom);
+            assertThatThrownBy(() -> new WebServiceLoggingAdvice().invoke(invocation)).isSameAs(boom);
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
@@ -341,19 +541,19 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("returns the result of a successful call although the audit record cannot be built")
     void shouldReturnResult_whenSuccessAuditRecordCannotBeBuilt() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-        when(joinpoint.proceed()).thenReturn("ok");
+        MethodInvocation invocation = mockInvocation();
+        when(invocation.proceed()).thenReturn("ok");
         HttpServletRequest request = mock(HttpServletRequest.class);
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
             // After stubCurrentRequest: the resource's transaction has committed by the time the
             // audit record is built, so this must not surface as a failed call.
             when(request.getParameterMap()).thenThrow(new IllegalStateException("synthetic request failure"));
 
-            assertThat(new WebServiceLoggingAdvice().logAccess(joinpoint)).isEqualTo("ok");
+            assertThat(new WebServiceLoggingAdvice().invoke(invocation)).isEqualTo("ok");
 
-            verify(joinpoint).proceed();
+            verify(invocation).proceed();
             logAction.verifyNoInteractions();
         }
     }
@@ -361,23 +561,23 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("rethrows the failure of the call although the FAILURE audit record cannot be built")
     void shouldRethrowOriginalFailure_whenFailureAuditRecordCannotBeBuilt() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         RuntimeException boom = new RuntimeException("boom");
-        when(joinpoint.proceed()).thenThrow(boom);
+        when(invocation.proceed()).thenThrow(boom);
         HttpServletRequest request = mock(HttpServletRequest.class);
 
-        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> _ = mockStatic(LogAction.class)) {
             when(request.getParameterMap()).thenThrow(new IllegalStateException("synthetic request failure"));
 
-            assertThatThrownBy(() -> new WebServiceLoggingAdvice().logAccess(joinpoint)).isSameAs(boom);
+            assertThatThrownBy(() -> new WebServiceLoggingAdvice().invoke(invocation)).isSameAs(boom);
         }
     }
 
     @Test
-    @DisplayName("is ordered by @Order, which is what Spring reads to place an aspect in the advice chain")
+    @DisplayName("exposes the order used by Spring to sort advisors")
     void shouldCarryItsOrder_forSpringAdviceChain() {
-        assertThat(OrderUtils.getOrder(WebServiceLoggingAdvice.class)).isEqualTo(WebServiceLoggingAdvice.ORDER);
+        assertThat(new WebServiceLoggingAdvice().getOrder()).isEqualTo(WebServiceLoggingAdvice.ORDER);
     }
 
     /**

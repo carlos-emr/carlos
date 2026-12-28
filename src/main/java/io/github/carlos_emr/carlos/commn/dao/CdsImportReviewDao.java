@@ -114,15 +114,19 @@ public class CdsImportReviewDao extends AbstractDaoImpl<CdsImportReview> {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    /** Latest review, bounded pending count and inactive-draft count share one statement snapshot. */
+    /**
+     * Latest review, pending count and inactive-draft count share one statement snapshot. The counts
+     * are plain scalar sub-queries: for a sub-query in FROM, Hibernate writes a column list behind
+     * the alias, which MariaDB reads only from 11.7 on, and the package accepts 11.4.
+     */
     public io.github.carlos_emr.carlos.commn.dto.CdsImportReviewSummaryDto summary(String run) {
         var rows =
                 entityManager
                         .createQuery(
                                 "select new io.github.carlos_emr.carlos.commn.dto.CdsImportReviewSummaryDto("
                                         + "r.id,r.state,r.safeErrorCode,"
-                                        + "(select count(bounded.id) from (select p.id as id from CdsImportReview p where p.runId=:run "
-                                        + "and p.state in ('REQUESTED','VALIDATING','OVERLAY_PUBLISHED','PATIENT_DECLINED','REVISION_PUBLISHED') order by p.reviewVersion limit 2) bounded),"
+                                        + "(select count(p.id) from CdsImportReview p where p.runId=:run "
+                                        + "and p.state in ('REQUESTED','VALIDATING','OVERLAY_PUBLISHED','PATIENT_DECLINED','REVISION_PUBLISHED')),"
                                         + "(select count(d) from CdsImportReview d where d.runId=:run and d.state='DRAFT_REQUIRES_CORRECTION' "
                                         + "and not exists(select a.id from CdsImportReview a where a.runId=d.runId and a.sourceKey=d.sourceKey "
                                         + "and a.reviewVersion>d.reviewVersion and a.state in ('OVERLAY_PUBLISHED','OVERLAY_READY','REVALIDATED')))) "

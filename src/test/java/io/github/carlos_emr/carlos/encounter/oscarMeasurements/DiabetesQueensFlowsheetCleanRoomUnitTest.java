@@ -42,6 +42,8 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
 
@@ -59,6 +61,60 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
 
     private static final String RESOURCE_PATH =
             "/oscar/encounter/oscarMeasurements/flowsheets/diabetesQueensFlowsheet.xml";
+
+    /**
+     * These types hold one stored Yes or No that other flowsheets share, and their definitions in the
+     * {@code measurementType} table name a finding, a medication or a habit. A label that names a check
+     * ("Screened", "Assessed", "Reviewed") turns a stored Yes into a completed check, and a Yes entered after a
+     * normal check into a finding on the other sheets.
+     */
+    @ParameterizedTest(name = "{0} reads {1}, {2}: Yes")
+    @CsvSource({
+            "DEPR, Depression, Depressed",
+            "RETI, Retinopathy, Present",
+            "SUAB, Substance Use, Present",
+            "FICO, Financial Concerns, Present",
+            "OTCO, Other Psychosocial Concerns, Present",
+            "AHGM, Anti-Hyperglycemic Medication, On Therapy",
+            "EXE, Exercise, Exercise"})
+    @DisplayName("should name what a stored Yes says about the patient, on the row and in the definition")
+    void shouldNameTheFinding_forStoredYesOrNoAnswers(String type, String label, String answerLabel) throws Exception {
+        XmlElement root;
+        try (InputStream in = getClass().getResourceAsStream(RESOURCE_PATH)) {
+            root = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
+        }
+        XmlElement row = root.getDescendants("item", XmlNamespace.NONE).stream()
+                .filter(item -> type.equals(item.getAttributeValue("measurement_type")))
+                .findFirst()
+                .orElseThrow();
+        XmlElement definition = root.getChildren("measurement").stream()
+                .filter(measurement -> type.equals(measurement.getAttributeValue("type")))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(row.getAttributeValue("display_name")).isEqualTo(label);
+        assertThat(row.getAttributeValue("value_name")).isEqualTo(answerLabel);
+        assertThat(definition.getAttributeValue("typeDisplayName")).isEqualTo(label);
+        assertThat(definition.getAttributeValue("typeDesc")).isEqualTo(label);
+        assertThat(definition.getAttributeValue("measuringInstrc"))
+                .doesNotContainPattern("(?i)review|assess|discuss");
+    }
+
+    /** The value label is the only text beside a value on the screen, on the printed sheet and in the entry form. */
+    @ParameterizedTest(name = "{0} reads {1}")
+    @CsvSource({"WT, Weight (kg)", "HT, Height (cm)", "WAIS, Waist (cm)"})
+    @DisplayName("should name the unit beside a body measurement")
+    void shouldNameTheUnit_forBodyMeasurements(String type, String valueLabel) throws Exception {
+        XmlElement root;
+        try (InputStream in = getClass().getResourceAsStream(RESOURCE_PATH)) {
+            root = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
+        }
+
+        assertThat(root.getDescendants("item", XmlNamespace.NONE).stream()
+                .filter(item -> type.equals(item.getAttributeValue("measurement_type")))
+                .map(item -> item.getAttributeValue("value_name")))
+                .containsExactly(valueLabel);
+    }
 
     @Test
     void shouldDefineAllOntarioCdmGroupsDrcoDrugCoverageAndExactRulesetOrder() throws Exception {
@@ -79,7 +135,8 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         for (XmlElement indicator : root.getChildren("indicator")) {
             indicators.put(indicator.getAttributeValue("key"), indicator.getAttributeValue("colour"));
         }
-        assertThat(indicators).containsEntry("HIGH", "#800517").containsEntry("LOW", "#800517");
+        assertThat(indicators).containsEntry("HIGH", "#800517").containsEntry("LOW", "#800517")
+                .containsEntry("HIGH 1", "#E00000");
 
         List<String> headerNames = root.getChildren("header").stream()
                 .map(h -> h.getAttributeValue("display_name"))

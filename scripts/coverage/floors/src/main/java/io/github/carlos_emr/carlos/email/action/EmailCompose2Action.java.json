@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/action/EmailCompose2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 119,
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "eec3f196a01486b893376114dde5030d1a51dc5d"
+    "sourceBlob": "6b3230c32bd42ae43ba6455feb7c58bef9193f56"
   },
-  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

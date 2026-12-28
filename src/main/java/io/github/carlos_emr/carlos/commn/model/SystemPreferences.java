@@ -174,4 +174,23 @@ public class SystemPreferences extends AbstractModel<Integer> {
     public void setUpdateDate(Date updateDate) {
         this.updateDate = updateDate;
     }
+
+    /**
+     * Returns a detached copy of {@code source} preserving raw field values and cloning
+     * {@code updateDate}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source SystemPreferences entity to copy, may be {@code null}
+     * @return SystemPreferences detached copy, or {@code null}
+     */
+    public static SystemPreferences copyOf(SystemPreferences source) {
+        if (source == null) {
+            return null;
+        }
+        SystemPreferences copy = new SystemPreferences();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.value = source.value;
+        copy.updateDate = source.updateDate == null ? null : new Date(source.updateDate.getTime());
+        return copy;
+    }
 }

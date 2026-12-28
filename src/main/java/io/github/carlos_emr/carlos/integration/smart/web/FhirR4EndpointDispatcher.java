@@ -40,6 +40,11 @@ import java.io.IOException;
  */
 public interface FhirR4EndpointDispatcher {
 
+    /** Whether registration requires an Ontario clinic. */
+    default boolean ontarioOnly() {
+        return false;
+    }
+
     /**
      * Reports whether this dispatcher handles the FHIR R4 sub-path (relative to {@code /fhir/r4})
      * and HTTP method.

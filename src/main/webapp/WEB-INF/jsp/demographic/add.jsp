@@ -1,10 +1,10 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -69,6 +69,7 @@
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
 <%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
@@ -129,13 +130,12 @@
 
         <!-- Stylesheet for zdemographicfulltitlesearch.jsp -->
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/searchBox.css"/>
-        <link rel="stylesheet" type="text/css" href="<%=request.getContextPath() %>/css/Demographic.css"/>
 
         <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css"/>
         <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-2"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-0lcqfSe1p2yKvoIzJq83NR0oIxK1ocNwKIrJ5ae7BxQ3abmh0rHOLC04wjUwFyww"></script>
+        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-T5B0FD+lgL6+EuQ53jQNKDxaEkTNdUT4GVDPHadijt/iOoeK5SOn5MLVS/kQ/UtJ"></script>
         <script src="${pageContext.request.contextPath}/js/demographic/registration-jquery.js" integrity="sha384-6j5osSCgcaCyfekf/224AGyKQd6L001nMuOICtir8FkklodJQBu0ncLylQ3GAgpe"></script>
 
         <!-- main calendar program -->
@@ -146,14 +146,16 @@
         <%@ include file="record-calendar-language.jspf" %>
 
         <!-- calendar setup helper function -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-w+BNKTwnJXzI5dy9kycGxSQIj6N/IQhzrSVS7SSCXjzjqSt6lOugDCRKE9SAv/VV"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
 
-        <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-UK2gkt/XKuab4squS7DSA4CFubV0f/2rlZkPPfKEuRGxUwgoav4K5zY9d2FfEipy"></script>
 
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
         <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-kzz3zmFfFpLn8w0ZCzdb6p9QKud2OTbPZsu34VlEp+WnUoSnyHA2SJ+lrHmxHCUl"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
+                data-context-path="${pageContext.request.contextPath}"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-OxzPwFLyDOyirl9KTX1BF5G29mWJk/Epcz3VM/sj+ZVvQfrdmwm9rjDnp2gH878I"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"
@@ -185,7 +187,36 @@
             </div>
             <div class="card-body p-1">
 
-                <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
+                <%-- The search refuses a user without the right; its error page would show inside this one. --%>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_search" rights="r">
+                    <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
+                </security:oscarSec>
+
+                <%-- Why the last submission was refused; the form below still holds its entries. --%>
+                <c:if test="${invalidConsent or not empty hinDuplicateDemo or not empty fieldLengthValidationErrors}">
+                <div id="registrationRefusal" class="alert alert-danger m-2" role="alert">
+                    <c:choose>
+                        <c:when test="${invalidConsent}">
+                            <fmt:message key="demographic.consent.invalidChoice"/>
+                        </c:when>
+                        <c:when test="${not empty hinDuplicateDemo}">
+                            <strong><fmt:message key="demographic.demographicaddarecord.msgDuplicatedHINError"/></strong><br>
+                            <fmt:message key="demographic.msgDuplicatedHINDetail"/>
+                            <%-- In its own window: following it here would leave the entries behind. --%>
+                            <a href="${ctx}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(hinDuplicateDemo.demographicNo)}"
+                               target="_blank" rel="noopener"><carlos:encode value="${hinDuplicateDemo.lastName}, ${hinDuplicateDemo.firstName}"/></a>
+                        </c:when>
+                        <c:otherwise>
+                            <strong><fmt:message key="demographic.demographicaddarecord.msgFieldsTooLong"/></strong>
+                            <ul class="mb-0">
+                                <c:forEach items="${fieldLengthValidationErrors}" var="fieldError">
+                                    <li><carlos:encode value="${fieldError}"/></li>
+                                </c:forEach>
+                            </ul>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
+                </c:if>
 
                 <form method="post" id="adddemographic" name="adddemographic" action="${ctx}/demographic/DemographicAddRecord" novalidate class="needs-validation" data-record-submit="a-submit" autocomplete="off">
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
@@ -193,7 +224,7 @@
                          Add Record ends as the first registration did instead of adding the patient twice. --%>
                     <% String labPhone = request.getParameter("prefill_phone");
                        boolean fromLab = labPhone != null && !labPhone.isEmpty();
-                       String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
+                       String shownHome = fromLab ? labPhone : (String) request.getAttribute("phonePrefix");
                        if (fromLab) {
                            PhoneReading reading = PhoneNumberParser.read(labPhone,
                                    PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.FORM));

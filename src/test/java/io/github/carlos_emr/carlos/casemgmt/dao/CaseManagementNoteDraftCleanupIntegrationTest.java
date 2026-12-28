@@ -37,10 +37,12 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
+import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.HashAuditDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
+import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -242,6 +244,182 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
     }
 
     @Test
+    void shouldNameTheNewestRevision_whenADraftsNoteWasRevisedSince() throws Exception {
+        CaseManagementTmpSave draft = drafts.find(ownedDraftIds.getFirst());
+        assertThat(service.getNewerRevision(draft)).as("the draft's note is still the newest").isNull();
+
+        CaseManagementNote saved = save(null);
+        assertThat(service.getNewerRevision(draft).getId()).isEqualTo(saved.getId());
+
+        submitted.setId(saved.getId());
+        submitted.setNote("Second revision");
+        CaseManagementNote again = save(null);
+        assertThat(service.getNewerRevision(draft).getId()).isEqualTo(again.getId());
+        draft.setNoteId(Math.toIntExact(again.getId()));
+        assertThat(service.getNewerRevision(draft)).as("typed on the newest revision").isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no draft", "new note", "no note reference", "note removed", "note of another patient",
+            "note without a uuid"})
+    void shouldNameNoNewerRevision_whenTheDraftHasNoRevisedNoteOfItsPatient(String state) throws Exception {
+        save(null);
+        CaseManagementTmpSave draft = drafts.find(ownedDraftIds.getFirst());
+        switch (state) {
+            case "no draft" -> draft = null;
+            case "new note" -> draft.setNoteId(0);
+            case "no note reference" -> draft.setNoteId(null);
+            case "note removed" -> draft.setNoteId(Integer.MAX_VALUE);
+            case "note of another patient" -> draft.setDemographicNo(2);
+            default -> tx().executeWithoutResult(status -> entityManager.createQuery(
+                    "update CaseManagementNote n set n.uuid = null where n.id = :id")
+                    .setParameter("id", sourceNoteId).executeUpdate());
+        }
+
+        assertThat(service.getNewerRevision(draft)).isNull();
+    }
+
+    /** Where the clinic works with programs or facility filtering, each program keeps its own drafts. */
+    @ParameterizedTest
+    @CsvSource({"7,false,false", "7,true,false", "7,false,true", "7,true,true", "0,false,false", "0,true,true"})
+    void shouldKeepTheTextTypedForAnOlderVersion_whenAnotherNoteIsAutosaved(String program, boolean newNote,
+            boolean olderClient) {
+        CaseManagementNote newest = colleagueRevisesTheNote(program);
+        String reference = newNote ? "0" : newest.getId().toString();
+        List<Draft> before = snapshot();
+
+        Integer first = autosave(program, reference, "FAKE first sentence of today", olderClient ? null : 0);
+
+        assertThat(snapshot()).startsWith(before.toArray(Draft[]::new)).hasSize(before.size() + 1);
+
+        Integer second = autosave(program, reference, "FAKE two sentences of today", olderClient ? null : first);
+
+        assertThat(snapshot()).startsWith(before.toArray(Draft[]::new)).hasSize(before.size() + 1).last()
+                .satisfies(draft -> {
+                    assertThat(draft.id()).isEqualTo(second);
+                    assertThat(draft.noteId()).isEqualTo(Integer.parseInt(reference));
+                    assertThat(draft.note()).isEqualTo("FAKE two sentences of today");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7,false", "7,true", "0,false", "0,true"})
+    void shouldOfferTheTextTypedForAnOlderVersionAgain_whenTheOpenNoteIsSaved(String program, boolean compact) throws Exception {
+        CaseManagementNote newest = colleagueRevisesTheNote(program);
+        List<Draft> before = snapshot();
+        Integer own = autosave(program, newest.getId().toString(), "FAKE sentence of today", 0);
+        assertThat(service.getTmpSave("999998", "1", program).getId()).isEqualTo(own);
+        submitted.setId(newest.getId());
+        submitted.setNote("FAKE sentence of today");
+
+        if (compact) {
+            LoggedInInfo login = mock(LoggedInInfo.class);
+            when(login.getLoggedInProviderNo()).thenReturn("999998");
+            service.saveCompactNoteRevision(login, submitted, List.of(), program, own);
+        } else {
+            service.saveCaseManagementNote(mock(LoggedInInfo.class), submitted, List.of(), null, null, false,
+                    Locale.ENGLISH, new Date(), "Doctor", "999998", "192.0.2.1", "", program, null, own);
+        }
+
+        assertThat(noteTexts()).hasSize(3).last().isEqualTo("FAKE sentence of today");
+        assertThat(snapshot()).containsExactlyElementsOf(before);
+        CaseManagementTmpSave outdated = service.getTmpSave("999998", "1", program);
+        assertThat(outdated.getNoteId()).isEqualTo(Math.toIntExact(sourceNoteId));
+        assertThat(service.getNewerRevision(outdated)).isNotNull();
+
+        service.discardTmpSave("999998", "1", program, outdated.getId());
+
+        assertThat(snapshot()).containsExactlyElementsOf(before.stream().filter(d -> d.id() != outdated.getId()).toList());
+    }
+
+    @Test
+    void shouldRemoveEveryDraftOfTheSavedNote_whenTheEditorNamesOnlyItsOwn() throws Exception {
+        List<Draft> before = snapshot();
+
+        service.saveCaseManagementNote(mock(LoggedInInfo.class), submitted, List.of(), null, null, false,
+                Locale.ENGLISH, new Date(), "Doctor", "999998", "192.0.2.1", "", "7", null, before.getFirst().id());
+
+        assertThat(snapshot()).containsExactlyElementsOf(before.stream().filter(d -> !ownedBy(d, "7")).toList());
+    }
+
+    @Test
+    void shouldRemoveOnlyTheCurrentDraft_whenANewNoteIsStarted() {
+        CaseManagementNote newest = colleagueRevisesTheNote("7");
+        List<Draft> before = snapshot();
+        autosave("7", newest.getId().toString(), "FAKE sentence of today", 0);
+
+        service.deleteTmpSave("999998", "1", "7");
+
+        assertThat(snapshot()).containsExactlyElementsOf(before);
+    }
+
+    /** An editor can stand on the older version itself, for example one opened from an old link. */
+    @Test
+    void shouldReplaceOnlyItsOwnDraft_whenTheEditorStandsOnTheOlderVersion() {
+        colleagueRevisesTheNote("7");
+        List<Draft> before = snapshot();
+
+        Integer first = autosave("7", sourceNoteId.toString(), "FAKE first sentence", 0);
+        Integer second = autosave("7", sourceNoteId.toString(), "FAKE two sentences", first);
+
+        assertThat(snapshot()).startsWith(before.toArray(Draft[]::new)).hasSize(before.size() + 1).last()
+                .satisfies(draft -> assertThat(draft.id()).isEqualTo(second));
+    }
+
+    @Test
+    void shouldKeepOneDraftOfTheNote_whenAnOlderClientGoesOnTypingInTheOlderVersion() {
+        colleagueRevisesTheNote("7");
+        List<Draft> otherEditors = snapshot().stream().filter(d -> !ownedBy(d, "7")).toList();
+
+        autosave("7", sourceNoteId.toString(), "FAKE first sentence", null);
+        Integer second = autosave("7", sourceNoteId.toString(), "FAKE two sentences", null);
+
+        assertThat(snapshot()).startsWith(otherEditors.toArray(Draft[]::new)).hasSize(otherEditors.size() + 1).last()
+                .satisfies(draft -> assertThat(draft.id()).isEqualTo(second));
+    }
+
+    /** A chart that finds its note locked carries the draft into a new note; that editor's draft goes with it. */
+    @Test
+    void shouldReplaceTheCarriedDraft_whenItsNoteWasRevisedMeanwhile() {
+        colleagueRevisesTheNote("7");
+        List<Draft> before = snapshot();
+        int carried = service.getTmpSave("999998", "1", "7").getId();
+
+        Integer replacement = autosave("7", "0", "FAKE carried text and more", carried);
+
+        assertThat(snapshot()).startsWith(before.stream().filter(d -> d.id() != carried).toArray(Draft[]::new))
+                .hasSize(before.size()).last().satisfies(draft -> assertThat(draft.id()).isEqualTo(replacement));
+    }
+
+    /** From here on this provider's drafts of the note belong to an older version of it. */
+    private CaseManagementNote colleagueRevisesTheNote(String program) {
+        if ("0".equals(program)) {
+            doReturn(false).when(properties).isProgramsEnabled();
+            doReturn(true).when(properties).isFacilityFilteringEnabled();
+        }
+        doReturn(false).when(properties).isPropertyActive("maxTmpSave");
+        CasemgmtNoteLockDao locks = mock(CasemgmtNoteLockDao.class);
+        when(locks.lockOwnedNote(any(), any(), any(), any(), any())).thenReturn(true);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", locks);
+        return tx().execute(status -> {
+            CaseManagementNote newer = submitted.copyForRevision();
+            newer.setProviderNo("999997");
+            newer.setNote("FAKE colleague's version");
+            caseManagementNoteDAO.saveNote(newer);
+            return newer;
+        });
+    }
+
+    private Integer autosave(String program, String reference, String text, Integer openedDraftId) {
+        CasemgmtNoteLock lock = new CasemgmtNoteLock();
+        lock.setProviderNo("999998");
+        lock.setDemographicNo(1);
+        Integer stored = service.replaceTmpSaveWithOwnedLock(lock, program, reference, text, openedDraftId);
+        ownedDraftIds.add(stored);
+        return stored;
+    }
+
+    @Test
     void shouldRollBackInsertedRevisionAndPreserveEveryDraft_whenRevisionStorageFails() {
         CaseManagementNoteDAO failingNotes = mock(CaseManagementNoteDAO.class, delegatesTo(caseManagementNoteDAO));
         doAnswer(call -> {
@@ -266,13 +444,12 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         if (signed) submitted.setSigning_provider_no("999998");
         CaseManagementTmpSaveDao failingDrafts = mock(CaseManagementTmpSaveDao.class, delegatesTo(drafts));
         doAnswer(call -> {
-            drafts.remove(call.getArgument(0), call.getArgument(1), call.getArgument(2));
-            entityManager.flush();
-            assertThat(snapshotInTransaction()).noneMatch(d -> ownedBy(d, "7"));
+            int removed = drafts.removeCaptured(call.getArgument(0));
+            if (snapshotInTransaction().stream().anyMatch(d -> ownedBy(d, "7"))) return removed;
             assertThat(entityManager.createQuery("select count(n) from CaseManagementNote n where n.uuid = :uuid", Long.class)
                     .setParameter("uuid", uuid).getSingleResult()).isEqualTo(2L);
             throw new IllegalStateException("Draft cleanup failed");
-        }).when(failingDrafts).remove("999998", 1, 7);
+        }).when(failingDrafts).removeCaptured(anyInt());
         target.setCaseManagementTmpSaveDao(failingDrafts);
         List<Draft> before = snapshot();
 
@@ -376,7 +553,8 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
     @Test
     void shouldRecoverAndConsumeOnlyTheSelectedLegacyDraft_whenProgramsAreDisabled() throws Exception {
         doReturn(false).when(properties).isProgramsEnabled();
-        tx().executeWithoutResult(status -> drafts.remove("999998", 1, 0));
+        tx().executeWithoutResult(status -> drafts.findInProgram("999998", 1, 0)
+                .forEach(draft -> drafts.removeCaptured(draft.getId())));
         List<Draft> before = snapshot();
 
         CaseManagementTmpSave restored = service.restoreTmpSave("999998", "1", "0");
@@ -601,10 +779,9 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         if (failedAttempt) {
             CaseManagementTmpSaveDao failing = mock(CaseManagementTmpSaveDao.class, delegatesTo(drafts));
             doAnswer(call -> {
-                drafts.remove(call.getArgument(0), call.getArgument(1), call.getArgument(2));
-                entityManager.flush();
+                drafts.removeCaptured(call.getArgument(0));
                 throw new IllegalStateException("Legacy cleanup failed");
-            }).when(failing).remove("999998", 1, 7);
+            }).when(failing).removeCaptured(anyInt());
             target.setCaseManagementTmpSaveDao(failing);
 
             assertThatThrownBy(() -> save("7", "verify".equals(operation))).isInstanceOf(IllegalStateException.class)

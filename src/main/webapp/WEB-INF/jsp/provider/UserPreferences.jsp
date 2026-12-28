@@ -52,6 +52,7 @@
     <title><fmt:message key="provider.pref.title"/></title>
     <script src="${carlos:forHtmlAttribute(ctx)}/js/checkPassword.js.jsp"></script>
     <script src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-colour-picker.js"></script>
     <script>
         jQuery(document).ready(function () {
             //jQuery("#general").hide();
@@ -70,17 +71,15 @@
                 jQuery("#" + jQuery(this).attr('pane')).show();
             });
 
-            colourUpdate();
+            CarlosColourPicker.bind({
+                swatch: document.getElementById('colourSwatch'),
+                field: document.forms[0].elements['pref.colour'],
+                preview: document.getElementById('cdisp'),
+                fallbackSwatch: '#ffffff',
+                fallbackPreview: ''
+            });
         });
     </script>
-    <script type="text/javascript">
-        function colourUpdate() {
-            var elem = document.getElementById('cdisp');
-            elem.style.backgroundColor = document.forms[0].elements['pref.colour'].value;
-            setTimeout('colourUpdate()', 1000);
-        }
-    </script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/picker.js"></script>
 
     <script type="text/javascript">
         var remote = null;
@@ -237,12 +236,11 @@
                 <table border="0" cellspacing="2" cellpadding="2">
 
                     <tr>
-                        <td><fmt:message key="provider.pref.general.colour"/>:</td>
+                        <td><label for="colourSwatch"><fmt:message key="provider.pref.general.colour"/></label>:</td>
                         <td>
                             <input type="hidden" <%=UserPreference2Action.getTextData(prefs, "pref." + UserProperty.COLOUR)%> />
-                            <span id='cdisp' style='width: 100%'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
-                            <a href="javascript:TCP.popup(document.forms[0].elements['pref.colour'])"><img
-                                    width="15" height="13" border="0" src="<%= request.getContextPath() %>/images/sel.gif"></a>
+                            <span id='cdisp' style='display: inline-block; width: 3em; border: 1px solid #999;'>&nbsp;</span>
+                            <input type="color" id="colourSwatch" aria-label="<fmt:message key="provider.pref.general.colour"/>"/>
                         </td>
                     </tr>
                     <tr>

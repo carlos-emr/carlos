@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/assembler/DhdrSearchResultViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 257,
-    "lines": 99.61,
-    "instructions": 99.3,
-    "branches": 89.73,
-    "sourceBlob": "5fdc1e1de68fdccf0dfdff36958d37c74ce1107c"
+    "executableLines": 315,
+    "lines": 99.68253968253968,
+    "instructions": 99.43560800410467,
+    "branches": 90.9090909090909,
+    "sourceBlob": "bcedfdce300320c930bbc23e9f93fa3bef2ef537"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }
