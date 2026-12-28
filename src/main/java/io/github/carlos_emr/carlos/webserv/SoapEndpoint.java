@@ -14,22 +14,19 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
-import jakarta.xml.soap.MimeHeaders;
 import jakarta.xml.soap.SOAPException;
 import jakarta.xml.ws.soap.SOAPFaultException;
-import org.apache.commons.io.ByteOrderMark;
-import org.apache.commons.io.input.BOMInputStream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.web.HttpRequestHandler;
 import org.w3c.dom.Element;
 
 import javax.xml.namespace.QName;
+import javax.xml.stream.XMLStreamException;
 import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stax.StAXSource;
 import javax.xml.transform.stream.StreamResult;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 /** Spring MVC handler for one published SOAP 1.1 contract and its WSDL. */
@@ -71,20 +68,15 @@ final class SoapEndpoint implements HttpRequestHandler {
                 response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
                 return;
             }
-            var headers = new MimeHeaders();
-            // Preserve the SOAP 1.1 default for legacy clients that omit this header.
-            headers.setHeader("Content-Type", contentType == null ? "text/xml" : contentType);
-            // SAAJ fails to recognize XML declarations after a redundant byte-order mark.
-            // Preflight and byte limits saw the original bytes. Generic UTF-16 needs its BOM.
-            var mark = ByteOrderMark.UTF_8;
-            String encoding = request.getCharacterEncoding();
-            Charset charset = encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding, null);
-            if (StandardCharsets.UTF_16LE.equals(charset)) mark = ByteOrderMark.UTF_16LE;
-            if (StandardCharsets.UTF_16BE.equals(charset)) mark = ByteOrderMark.UTF_16BE;
-            try (var body = BOMInputStream.builder().setInputStream(request.getInputStream())
-                    .setByteOrderMarks(mark).get()) {
-                var message = MessageFactory.newInstance().createMessage(headers, body);
+            // SAAJ's byte-stream reader probes the first tag with a 4 KiB pushback buffer.
+            // A StAX source also handles byte-order marks exactly as the servlet preflight does.
+            var reader = SoapServlet.envelopeReader(request.getInputStream(), request.getCharacterEncoding());
+            try {
+                var message = MessageFactory.newInstance().createMessage();
+                message.getSOAPPart().setContent(new StAXSource(reader));
                 binding.invoke(policy.payload(message), response);
+            } finally {
+                reader.close();
             }
         } catch (SOAPFaultException fault) {
             var detail = fault.getFault();
@@ -97,7 +89,7 @@ final class SoapEndpoint implements HttpRequestHandler {
         } catch (SoapRequestRejection rejected) {
             SoapServlet.fault(response, rejected.getStatusCode(), SoapServlet.faultCode(rejected.getFaultCode()),
                     rejected.getMessage(), null);
-        } catch (SOAPException malformed) {
+        } catch (SOAPException | XMLStreamException malformed) {
             SoapServlet.fault(response, 500, SoapServlet.faultCode("Client"), "Problems creating SAAJ object model", null);
         } catch (IOException failure) {
             throw failure;

@@ -105,6 +105,48 @@ class SoapEndpointUnitTest {
         else assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
+    @Test
+    void shouldRecognizeHeadAsAMetadataRequest_whenQueryingTheWsdl() throws Exception {
+        var login = mock(LoginWs.class);
+        var endpoint = new SoapEndpoint("LoginService", LoginWs.class, login, null);
+        var request = new MockHttpServletRequest("HEAD", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setQueryString("wsdl");
+        var response = new MockHttpServletResponse();
+        endpoint.handleRequest(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("text/xml");
+        verifyNoInteractions(login);
+    }
+
+    @Test
+    void shouldAcceptLongEnvelopeStartTags_withoutAnXmlDeclaration() throws Exception {
+        var endpoint = new SoapEndpoint("SystemInfoService", SystemInfoWs.class, new SystemInfoWs(), null);
+        var request = new MockHttpServletRequest("POST", "/ws/SystemInfoService");
+        request.setContentType("text/xml");
+        var xml = new StringBuilder("<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"");
+        for (int i = 0; i < 100; i++) {
+            xml.append(" xmlns:ns").append(i).append("=\"urn:example:generated:soap:contract:").append(i).append("\"");
+        }
+        xml.append(" xmlns:ws=\"http://ws.oscarehr.org/\"><s:Body><ws:isAlive/></s:Body></s:Envelope>");
+        assertThat(xml.indexOf(">")).isGreaterThan(4096);
+        request.setContent(xml.toString().getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+        SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
+            endpoint.handleRequest(request, response);
+            return null;
+        });
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("<return>alive</return>");
+    }
+
+    @Test
+    void shouldReportAClientFault_whenTheReplayedXmlIsIncomplete() throws Exception {
+        var login = mock(LoginWs.class);
+        assertFault(LoginWs.class, login, "<ws:login>", "Client", "Problems creating SAAJ object model");
+        verifyNoInteractions(login);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "<s:Header/><s:Header/><s:Body><ws:login/></s:Body>",
