@@ -142,12 +142,18 @@ public final class UniqueMedicationList {
         }
 
         private boolean matches(Entry candidate) {
+            // Every recorded field must agree. Evidence of the same regimen can come from
+            // any renewal. An older row with a missing frequency may only match the wording
+            // of one renewal because the prescribed course length changed.
+            boolean match = false;
             for (Member member : members) {
-                if (!member.entry().sameRegimen(candidate)) {
+                Entry entry = member.entry();
+                if (!entry.compatibleFields(candidate)) {
                     return false;
                 }
+                match |= entry.sameRegimen(candidate);
             }
-            return true;
+            return match;
         }
 
         private void add(Drug drug, Entry entry) {
@@ -265,31 +271,31 @@ public final class UniqueMedicationList {
                     drug.isPrn() ? directions : null);
         }
 
-        private boolean sameRegimen(Entry other) {
+        private boolean compatibleFields(Entry other) {
             // A missing bound can be filled only if the resulting range is possible in both rows.
             float minimum = Math.max(takeMin, other.takeMin);
-            if (!allowsMinimum(minimum) || !other.allowsMinimum(minimum)) {
-                return false;
-            }
-            if (Float.compare(takeMin, other.takeMin) == 0
-                    && Float.compare(takeMax, other.takeMax) == 0
-                    && java.util.Objects.equals(freqCode, other.freqCode)
-                    && java.util.Objects.equals(route, other.route)
-                    && java.util.Objects.equals(method, other.method)
-                    && prn == other.prn
-                    && java.util.Objects.equals(writtenRegimen, other.writtenRegimen)) {
-                return true;
-            }
-            // A renewal written with the exact same directions after a parser upgrade may fill
-            // structured columns that were empty before; collapse when none contradict each other.
-            return writtenDirections != null
-                    && writtenDirections.equals(other.writtenDirections)
+            return allowsMinimum(minimum) && other.allowsMinimum(minimum)
                     && compatiblePrn(other)
                     && compatibleDose(takeMin, other.takeMin)
                     && compatibleDose(takeMax, other.takeMax)
                     && compatibleText(freqCode, other.freqCode)
                     && compatibleText(route, other.route)
                     && compatibleText(method, other.method);
+        }
+
+        /** Called only after ruling out contradictions in the recorded fields. */
+        private boolean sameRegimen(Entry other) {
+            // A parser upgrade can fill empty fields on a renewal with the same directions.
+            if (writtenDirections != null && writtenDirections.equals(other.writtenDirections)) {
+                return true;
+            }
+            return Float.compare(takeMin, other.takeMin) == 0
+                    && Float.compare(takeMax, other.takeMax) == 0
+                    && java.util.Objects.equals(freqCode, other.freqCode)
+                    && java.util.Objects.equals(route, other.route)
+                    && java.util.Objects.equals(method, other.method)
+                    && prn == other.prn
+                    && java.util.Objects.equals(writtenRegimen, other.writtenRegimen);
         }
 
         private boolean allowsMinimum(float minimum) {

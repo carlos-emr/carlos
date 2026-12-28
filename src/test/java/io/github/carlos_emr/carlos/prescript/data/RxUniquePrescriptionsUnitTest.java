@@ -1062,6 +1062,23 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                 .containsExactly(renewal, thursday);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3, 5})
+    void shouldKeepOneActiveRegimen_whenAnArchivedRowLacksFrequencyAndCourseLengthChanged(int archivedId) {
+        Drug renewal = drug(4, "Synthetic X");
+        renewal.setSpecial("Synthetic X\nTake 1 tablet daily for 30 days");
+        Drug archived = drug(archivedId, "Synthetic X");
+        archived.setSpecial(renewal.getSpecial());
+        archived.setArchived(true);
+        archived.setFreqCode(null);
+        Drug original = drug(2, "Synthetic X");
+        original.setSpecial("Synthetic X\nTake 1 tablet daily for 60 days");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(original, archived, renewal)))
+                .containsExactly(renewal);
+        assertThat(uniqueIds(renewal, original, archived)).containsExactly(4);
+    }
+
     @Test
     void shouldNotTransitivelyCollapseDistinctRegimens_throughBlankFrequencyRow() {
         Drug bid = drug(3, "Synthetic X");
