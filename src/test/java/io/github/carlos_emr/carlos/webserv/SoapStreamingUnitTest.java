@@ -1,0 +1,79 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.webserv;
+
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
+import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
+import jakarta.xml.soap.MessageFactory;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import javax.xml.namespace.QName;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** Bulk results must start reaching the response before JAXB reads the last row. */
+@Tag("unit")
+class SoapStreamingUnitTest {
+    private static final String NAMESPACE = "http://ws.oscarehr.org/";
+
+    @ParameterizedTest
+    @EnumSource(XmlWireProfile.class)
+    void shouldStreamInlineDocuments(XmlWireProfile profile) throws Exception {
+        var response = new MockHttpServletResponse();
+        var service = mock(DocumentWs.class);
+        var first = new DocumentTransfer();
+        first.setFileContents(new byte[32768]);
+        first.setStatus('A');
+        var last = mock(DocumentTransfer.class);
+        when(last.getStatus()).thenReturn('A');
+        when(last.getFileContents()).thenAnswer(call -> {
+            assertThat(response.getContentAsByteArray().length).isGreaterThan(32768);
+            return new byte[]{1, 2, 3};
+        });
+        when(service.getDocumentsByDemographicIdAfter(null, null)).thenReturn(new DocumentTransfer[]{first, last});
+        stream(DocumentWs.class, service, "getDocumentsByDemographicIdAfter", profile, response);
+        assertThat(response.getContentAsString()).contains("<fileContents>AQID</fileContents>");
+    }
+
+    @ParameterizedTest
+    @EnumSource(XmlWireProfile.class)
+    void shouldStreamBulkPrescriptions(XmlWireProfile profile) throws Exception {
+        var response = new MockHttpServletResponse();
+        var service = mock(PrescriptionWs.class);
+        var first = new PrescriptionTransfer();
+        first.setTextView("x".repeat(32768));
+        var last = mock(PrescriptionTransfer.class);
+        when(last.getTextView()).thenAnswer(call -> {
+            assertThat(response.getContentAsByteArray().length).isGreaterThan(16384);
+            return "last";
+        });
+        when(service.getPrescriptionsByDemographicIdAfter(null, null)).thenReturn(new PrescriptionTransfer[]{first, last});
+        stream(PrescriptionWs.class, service, "getPrescriptionsByDemographicIdAfter", profile, response);
+        assertThat(response.getContentAsString()).contains("<textView>last</textView>");
+    }
+
+    private static void stream(Class<?> type, Object bean, String name, XmlWireProfile profile,
+                               MockHttpServletResponse response) throws Exception {
+        var request = new MockHttpServletRequest();
+        request.addHeader(XmlWireProfile.HEADER, profile.wireName());
+        var context = new SoapRequestContext(request, response);
+        context.selectProfile();
+        var binding = new SoapOperations(type, bean, NAMESPACE, Set.of(name));
+        var body = MessageFactory.newInstance().createMessage().getSOAPBody();
+        var operation = body.addBodyElement(new QName(NAMESPACE, name, "ws"));
+        SoapRequestContext.bind(context).call(() -> {
+            binding.invoke(operation, response);
+            return null;
+        });
+    }
+}

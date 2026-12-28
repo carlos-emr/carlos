@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.edt.UploadData;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -101,7 +104,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /** Independent loopback SOAP peer: real WSS4J verification, signing, encryption and MIME. */
-final class EbsHttpsTestFixture implements AutoCloseable {
+public final class EbsHttpsTestFixture implements AutoCloseable {
     static final String SOAP = "http://schemas.xmlsoap.org/soap/envelope/";
     static final String EBS = "http://ebs.health.ontario.ca/";
     static final String IDP = "http://idp.ebs.health.ontario.ca/";
@@ -250,7 +253,16 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         Map<String, Attachment> attachments = new LinkedHashMap<>();
         byte[] envelope = input;
         if (multipart) {
+            var media = new jakarta.activation.MimeType(contentType);
+            if (!"multipart/related".equals(media.getBaseType())
+                    || !"application/xop+xml".equals(media.getParameter("type"))
+                    || !"text/xml".equals(media.getParameter("start-info"))) {
+                throw new IOException("Expected an MTOM SOAP 1.1 request");
+            }
             MimeMultipart mime = new MimeMultipart(new ByteArrayDataSource(input, contentType));
+            if (!mime.getBodyPart(0).isMimeType("application/xop+xml")) {
+                throw new IOException("Expected the first part to be the XOP root");
+            }
             envelope = mime.getBodyPart(0).getInputStream().readAllBytes();
             for (int i = 1; i < mime.getCount(); i++) {
                 var part = mime.getBodyPart(i);
@@ -448,6 +460,46 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 } else if (callback instanceof AttachmentResultCallback result) {
                     attachments.put(result.getAttachmentId(), result.getAttachment());
                 } else throw new UnsupportedCallbackException(callback);
+            }
+        }
+    }
+
+    static EdtClientBuilderConfig configuration(EbsHttpsTestFixture peer) {
+        var config = new EdtClientBuilderConfig();
+        config.setServiceUrl(peer.address() + "/ebs");
+        config.setConformanceKey("fixture-conformance");
+        config.setAuditId("fixture-audit");
+        config.setServiceId("TEST0001");
+        config.setKeystoreUser("client");
+        config.setKeystorePassword(PASSWORD);
+        config.setUserNameTokenUser("synthetic-user");
+        config.setUserNameTokenPassword(TOKEN_PASSWORD);
+        return config;
+    }
+
+    /** Observe the same signed client's wire format on both sides of an inbound SOAP request. */
+    public static List<Boolean> uploadFormats(Path directory, boolean mtom,
+                                               java.util.concurrent.Callable<?> inbound) throws Exception {
+        var keys = createKeys(directory);
+        try (var peer = new EbsHttpsTestFixture(keys, true)) {
+            var config = configuration(peer);
+            config.setMtomEnabled(mtom);
+            var builder = new EdtClientBuilder(config);
+            builder.setClientKeystoreFilename(keys.clientProperties().toUri().toString());
+            var tls = SSLContext.getInstance("TLS");
+            tls.init(keys.clientIdentity(), keys.trust(), null);
+            var edt = builder.build(EDTDelegate.class);
+            try (var client = (EbsSoapClient<?>) edt) {
+                client.getRequestContext().put(EbsSoapClient.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+                var upload = new UploadData();
+                upload.setContent(PAYLOAD);
+                upload.setDescription("synthetic");
+                upload.setResourceType("fixture");
+                edt.upload(List.of(upload));
+                inbound.call();
+                edt.upload(List.of(upload));
+                peer.assertHealthy();
+                return peer.requests.stream().map(Request::multipart).toList();
             }
         }
     }

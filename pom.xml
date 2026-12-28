@@ -991,13 +991,9 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-orm</artifactId>
         </dependency>
-        <!-- spring-webmvc not used in production (no DispatcherServlet, no @Controller annotations).
-             Kept at test scope only for MockMvcBuilders in CarlosWebTestBase.
-             Production code uses spring-web which provides WebApplicationContext for CXF and Struts. -->
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-webmvc</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
@@ -1386,13 +1382,12 @@
             <version>3.0.6</version>
         </dependency>
 
-        <!-- Servlet-hosted SOAP and REST. Use the shared GlassFish JAXB runtime.
-             Exclude GlassFish HA clustering API (EPL-2.0 / GPL-2.0+CPE): CARLOS serves
-             SOAP endpoints directly through Metro HttpAdapter without HA clustering. -->
+        <!-- Metro is only a test oracle for the published WSDL model. -->
         <dependency>
             <groupId>com.sun.xml.ws</groupId>
             <artifactId>jaxws-rt</artifactId>
             <version>${metro.version}</version>
+            <scope>test</scope>
             <exclusions>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
@@ -1737,7 +1732,7 @@
             <artifactId>jakarta.xml.bind-api</artifactId>
         </dependency>
         <!-- The former production JAXB provider is retained only as an XML compatibility oracle.
-             Metro supplies JAX-WS. Glassfish is the sole packaged JAXB implementation (#5476).
+             Glassfish is the sole packaged JAXB implementation (#5476).
              Declared after jaxb-runtime on purpose: both jars register a
              jakarta.xml.bind.JAXBContextFactory service, and ServiceLoader takes the first one on
              the class path, so this order is what keeps Glassfish the discovered provider in
@@ -2787,7 +2782,7 @@
                                         <exclude>org.apache.httpcomponents:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>Use Metro and Jersey with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
+                                    <message>Use Spring MVC for SOAP and Jersey for REST. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2804,7 +2799,7 @@
                                         <exclude>org.glassfish.ha:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>CARLOS serves Metro SOAP endpoints without GlassFish HA clustering. Keep org.glassfish.ha:ha-api (EPL-2.0 / GPL-2.0+CPE) excluded from every scope.</message>
+                                    <message>CARLOS does not use GlassFish HA clustering. Keep org.glassfish.ha:ha-api (EPL-2.0 / GPL-2.0+CPE) excluded from every scope.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

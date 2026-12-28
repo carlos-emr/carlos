@@ -361,7 +361,7 @@ class OlisPublishedReplyUnitTest {
         java.net.Socket expected = mock(java.net.Socket.class);
         when(delegate.createSocket()).thenReturn(expected);
 
-        MetroOlisSoapClient.PinnedTlsSocketFactory factory = new MetroOlisSoapClient.PinnedTlsSocketFactory(
+        OlisSoapClient.PinnedTlsSocketFactory factory = new OlisSoapClient.PinnedTlsSocketFactory(
                 delegate, "olis.example.invalid", new java.net.InetAddress[0], 1000, null);
 
         assertThat(factory.createSocket()).isSameAs(expected);
@@ -389,7 +389,7 @@ class OlisPublishedReplyUnitTest {
     }
 
     private static void assertRefused(String body, String category, String code) throws Exception {
-        try (LogCapture log = LogCapture.forLogger(MetroOlisSoapClient.class)) {
+        try (LogCapture log = LogCapture.forLogger(OlisSoapClient.class)) {
             OlisSoapResponse response = ask(body);
 
             assertThat(response.success()).isFalse();

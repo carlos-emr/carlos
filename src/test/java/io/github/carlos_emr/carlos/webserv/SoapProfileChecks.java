@@ -4,8 +4,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import com.sun.xml.ws.api.SOAPVersion;
-import com.sun.xml.ws.api.message.Messages;
+import io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriter;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdatePage;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
@@ -30,8 +29,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Exercise populated SOAP values on the Metro runtime, separately from the synthetic dispatch replay. */
-final class MetroProfileChecks {
+/** Exercise populated SOAP values on the SOAP runtime, separately from the synthetic dispatch replay. */
+final class SoapProfileChecks {
     static void verify() throws Exception {
         var context = JAXBContext.newInstance(ScheduleTemplateCodeTransfer.class, DrugTransfer.class, AppointmentExtTo.class);
         for (var profile : XmlWireProfile.values()) {
@@ -73,7 +72,7 @@ final class MetroProfileChecks {
             });
             assertThat(SoapRequestContext.current()).isNull();
         }
-        System.out.println("Metro profiles: JAXB character round trips, legacy field order and paging headers verified");
+        System.out.println("SOAP profiles: JAXB character round trips, legacy field order and paging headers verified");
     }
 
     private static <T> Element payload(JAXBContext context, Class<T> type, T value) throws Exception {
@@ -87,12 +86,11 @@ final class MetroProfileChecks {
         assertBefore(payload, first, second);
         var output = new java.io.ByteArrayOutputStream();
         var target = javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output, "UTF-8");
-        var message = Messages.createUsingPayload(payload, SOAPVersion.SOAP_11);
-        if (XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY) {
-            new MetroSoapHandler.PrescriptionMessage(message).copy().writeTo(target);
-        } else {
-            message.writeTo(MoxyAppointmentOrderWriter.wrap(target));
-        }
+        var orderedWriter = XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY
+                ? LegacyDrugOrderWriter.wrap(target) : MoxyAppointmentOrderWriter.wrap(target);
+        XmlUtils.createSecureTransformerFactory().newTransformer().transform(
+                new javax.xml.transform.dom.DOMSource(payload),
+                new javax.xml.transform.stax.StAXResult(orderedWriter));
         target.flush();
         var parser = XmlUtils.createSecureDocumentBuilderFactory();
         parser.setNamespaceAware(true);
@@ -119,7 +117,7 @@ final class MetroProfileChecks {
             var selection = ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new Date(0), 1);
             ScheduleSyncHeaders.complete(selection, new AppointmentUpdatePage<>(List.of(7), true, 123L, 7, 124L),
                     id -> new Date(123), id -> id);
-            MetroSoapServlet.responseHeaders(input);
+            SoapServlet.responseHeaders(input);
             assertThat(response.getHeader(DocumentListProfile.HEADER)).isEqualTo("metadata");
             assertThat(response.getHeader(ScheduleSyncHeaders.PROFILE)).isEqualTo("timestamp-id");
             assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isEqualTo("true");

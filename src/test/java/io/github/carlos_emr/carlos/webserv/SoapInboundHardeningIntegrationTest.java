@@ -22,9 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import ca.ontario.health.edt.EDTDelegate;
-import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
-import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
@@ -60,7 +58,7 @@ import java.util.zip.GZIPOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Replay requests through the production Metro servlet on a loopback-only Tomcat. */
+/** Replay requests through the production SOAP servlet on a loopback-only Tomcat. */
 @Tag("integration")
 @Tag("security")
 class SoapInboundHardeningIntegrationTest {
@@ -80,12 +78,12 @@ class SoapInboundHardeningIntegrationTest {
         Context context = tomcat.addContext("/carlos", docBase.toString());
         context.setParentClassLoader(SoapInboundHardeningIntegrationTest.class.getClassLoader());
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         when(beans.getBean(SystemInfoWs.class).isAlive()).thenReturn("alive");
-        var servlet = new MetroSoapServlet(beans, mock(OscarUsernameTokenValidator.class),
+        var servlet = new SoapServlet(beans, mock(OscarUsernameTokenValidator.class),
                 new SoapRequestGuardInInterceptor(256));
-        Tomcat.addServlet(context, "metro", servlet).setLoadOnStartup(1);
-        context.addServletMappingDecoded("/ws/SystemInfoService", "metro");
+        Tomcat.addServlet(context, "soap", servlet).setLoadOnStartup(1);
+        context.addServletMappingDecoded("/ws/SystemInfoService", "soap");
         tomcat.start();
         port = tomcat.getConnector().getLocalPort();
     }
@@ -215,25 +213,11 @@ class SoapInboundHardeningIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPreserveOutboundMtomSettingsWhileTheInboundGuardRejectsMultipart(boolean mtom) throws Exception {
-        EdtClientBuilderConfig config = new EdtClientBuilderConfig();
-        config.setLoggingRequired(false);
-        config.setMtomEnabled(mtom);
-        config.setServiceUrl("https://localhost:1/ebs");
-        config.setConformanceKey("CONF-TEST");
-        config.setAuditId("AUDIT-TEST");
-        config.setServiceId("12345");
-        config.setUserNameTokenUser("synthetic-user");
-        config.setUserNameTokenPassword("synthetic-pass");
-        config.setKeystoreUser("synthetic-ks");
-        config.setKeystorePassword("synthetic-ks-pass");
-        EDTDelegate proxy = new EdtClientBuilder(config).build(EDTDelegate.class);
-        try (var client = (java.io.Closeable) proxy) {
-            var binding = (jakarta.xml.ws.soap.SOAPBinding) ((jakarta.xml.ws.BindingProvider) proxy).getBinding();
-            assertThat(binding.isMTOMEnabled()).isEqualTo(mtom);
-            assertThat(post("multipart/related", null, new byte[1]).statusCode()).isEqualTo(415);
-            assertThat(binding.isMTOMEnabled()).isEqualTo(mtom);
-        }
+    void shouldPreserveOutboundMtomSettingsWhileTheInboundGuardRejectsMultipart(
+            boolean mtom, @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+        var formats = EbsHttpsTestFixture.uploadFormats(directory, mtom,
+                () -> assertThat(post("multipart/related", null, new byte[1]).statusCode()).isEqualTo(415));
+        assertThat(formats).containsExactly(mtom, mtom);
     }
 
     private static HttpResponse<String> post(String contentType, String contentEncoding, byte[] body) throws Exception {

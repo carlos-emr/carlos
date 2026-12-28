@@ -73,7 +73,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("OLIS HL7 query builder & Metro SOAP/mTLS Codec")
+@DisplayName("OLIS HL7 query builder & SOAP/mTLS Codec")
 public class OlisHl7AndSoapUnitTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-20T15:30:00Z");
@@ -189,7 +189,7 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
-    void shouldBuildHardenedMetroMtlsParameters_inMemory() throws Exception {
+    void shouldBuildHardenedMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
         try (OlisDecryptedSoapCredentials creds = new OlisDecryptedSoapCredentials(
                 "https://olis.pst.ehealthontario.ca/HIAL/OLIS",
@@ -206,7 +206,7 @@ public class OlisHl7AndSoapUnitTest {
                 km.password().toCharArray(),
                 km.certPem())) {
 
-            var client = new MetroOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+            var client = new OlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
             var tls = client.tlsSocketFactory(creds, null, null, null);
             assertThat(tls.getDefaultCipherSuites()).isNotEmpty();
         }
@@ -249,7 +249,7 @@ public class OlisHl7AndSoapUnitTest {
     @Test
     void shouldEnforceInboundResponseByteCapBeforeSaaj_whenStreamExceedsLimit() {
         byte[] oversized = new byte[128];
-        var cache = new io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache(64, 64, null);
+        var cache = new io.github.carlos_emr.carlos.integration.SoapHttpsTransport.ResponseCache(64, 64, null);
         assertThatThrownBy(() -> cache.read(new java.io.ByteArrayInputStream(oversized), -1))
                 .isInstanceOf(java.io.IOException.class);
     }

@@ -15,7 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-/** A bounded request can be read once by XML preflight and again by Metro. */
+/** A bounded request can be read once by XML preflight and again by the SOAP handler. */
 final class SoapRequestBody implements AutoCloseable {
     static final int MEMORY_LIMIT = 1024 * 1024;
     private final byte[] bytes;

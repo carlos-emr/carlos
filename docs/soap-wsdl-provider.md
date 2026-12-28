@@ -3,9 +3,11 @@
 
 # SOAP provider and release checks
 
-[CARLOS uses Metro and Jersey](soap-metro-comparison.md) for the web service routes. Metro reads the published CARLOS WSDLs and the two packaged Ontario WSDLs directly. The temporary EasyWSDL adapter and its JSR 110 compatibility API have been removed. `MetroSoapServlet` dispatches directly through Metro's `HttpAdapter` and `WSHTTPConnection` rather than `ServletAdapter`, so `org.glassfish.ha:ha-api` (EPL-2.0 / GPL-2.0+CPE) is excluded from `jaxws-rt`.
+[CARLOS](soap-metro-comparison.md) dispatches SOAP requests through Spring MVC and serves REST through Jersey. The SOAP servlet publishes the checked-in WSDLs and binds their operations to the existing Spring service beans. The Ontario clients use HTTPS and the existing SOAP and WS-Security contracts.
 
-Maven Enforcer rejects CXF, wsdl4j, the legacy javax.wsdl API and `org.glassfish.ha:*`. The release build checks the dependency lock and trusted Maven checksums. [The WAR check](../scripts/ci/check_service_war.py) examines class entries inside packaged libraries, including renamed JARs and multi-release classes, and rejects `org/glassfish/ha/` as well as CXF and wsdl4j. It also compares all 12 packaged Ontario metadata files with the repository snapshots. [The provider inventory](../scripts/ci/wsdl/providers.py) requires a single Metro provider and Jersey servlet on each of the test and release classpaths and rejects retired or excluded providers (including `org.glassfish.ha`) in either.
+Maven Enforcer rejects CXF, wsdl4j, the legacy javax.wsdl API and `org.glassfish.ha:*`. The release build checks the dependency lock and trusted Maven checksums. [The WAR check](../scripts/ci/check_service_war.py) looks inside packaged libraries, including renamed JARs and multi-release classes. It rejects Metro JAX-WS, CXF, wsdl4j and GlassFish HA, requires Spring MVC and Jersey, and compares all 12 Ontario metadata files with the repository snapshots.
+
+[The provider inventory](../scripts/ci/wsdl/providers.py) checks the test and release classpaths independently. The test classpath includes one Metro JAX-WS provider for reference clients and for regenerating the annotated service model to compare with the published WSDLs. The WAR and the packaged replay server run without Metro. Only the separate generated-client process uses Metro during replay.
 
 Run the full gate with `bash scripts/ci/wsdl/run.sh`. To inspect a built WAR and compiled tests independently, use the following commands from the checkout root.
 

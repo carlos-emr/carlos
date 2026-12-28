@@ -66,12 +66,39 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @DisplayName("AbstractWs privilege enforcement")
 @Tag("unit")
 @Tag("webservice")
 class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    void shouldUseOnlyTheCurrentSoapRequestForProviderAndDemographicAccess() {
+        var service = new AbstractWs() { };
+        var privileges = mock(SecurityInfoManager.class);
+        ReflectionTestUtils.setField(service, "securityInfoManager", privileges);
+        var caller = loggedInInfo("101");
+        var request = new MockHttpServletRequest();
+        LoggedInInfo.setLoggedInInfoIntoRequest(request, caller);
+        when(privileges.hasPrivilege(caller, "_demographic", "r", "42")).thenReturn(true);
+
+        SoapRequestContext.bind(new SoapRequestContext(request, new MockHttpServletResponse())).run(() -> {
+            assertThat(service.getLoggedInProvider()).isSameAs(caller.getLoggedInProvider());
+            assertThat(service.hasPrivilege("_demographic", "r", 42)).isTrue();
+            service.requirePrivilege("_demographic", "r", "42");
+        });
+
+        var next = new MockHttpServletRequest();
+        LoggedInInfo.setLoggedInInfoIntoSession(next.getSession(), caller);
+        SoapRequestContext.bind(new SoapRequestContext(next, new MockHttpServletResponse())).run(() -> {
+            assertThat(service.getLoggedInInfo()).isNull();
+            assertThat(service.hasPrivilege("_demographic", "r", 42)).isFalse();
+        });
+        assertThatThrownBy(service::getLoggedInInfo).isInstanceOf(IllegalStateException.class);
+    }
 
     @Test
     @DisplayName("requirePrivilege throws when access is missing")

@@ -11,8 +11,11 @@ from zipfile import ZipFile
 
 VERSIONED = re.compile(r"^META-INF/versions/[0-9]+/")
 RETIRED = ("javax/wsdl/", "com/ibm/wsdl/", "org/apache/cxf/", "org/ow2/easywsdl/", "org/glassfish/ha/")
-EXPECTED = ("com/sun/xml/ws/spi/ProviderImpl.class", "org/glassfish/jersey/servlet/ServletContainer.class")
-PACKAGES = RETIRED + EXPECTED
+EXPECTED = ("org/springframework/web/servlet/DispatcherServlet.class",
+            "org/glassfish/jersey/servlet/ServletContainer.class")
+METRO = "com/sun/xml/ws/"
+MODEL_PROVIDER = METRO + "spi/ProviderImpl.class"
+PACKAGES = RETIRED + EXPECTED + (METRO, MODEL_PROVIDER)
 
 
 def inventory(paths):
@@ -37,7 +40,13 @@ def classpath(file):
     return [Path(name) for name in file.read_text().strip().split(os.pathsep) if name]
 
 
-def replacement_ready(providers):
+def replacement_ready(providers, *, test=False):
+    # The WSDL model and reference clients use JAX-WS only on the test classpath.
+    if test:
+        if len(providers[MODEL_PROVIDER]) != 1 or len(providers[METRO]) != 1:
+            return False
+    elif providers[METRO]:
+        return False
     return all(not providers[key] for key in RETIRED) and all(
         len(providers[key]) == 1 for key in EXPECTED)
 
@@ -45,14 +54,15 @@ def replacement_ready(providers):
 def check_release(test_classpath, web_inf, lock, target=Path("target")):
     retired = {"org.apache.cxf", "javax.wsdl", "wsdl4j", "org.ow2.easywsdl", "org.glassfish.ha"}
     for entry in json.loads(lock.read_text())["dependencies"]:
-        if entry["groupId"] in retired:
+        if entry["groupId"] in retired or (
+                entry["groupId"] == "com.sun.xml.ws" and entry["scope"] != "test"):
             raise SystemExit(f"Retired service dependency in lock: {entry['groupId']}:{entry['artifactId']}")
     groups = {
         "test": [target / "classes", target / "test-classes", *classpath(test_classpath)],
         "WAR": [web_inf / "classes", *sorted((web_inf / "lib").glob("*.jar"))],
     }
     for label, paths in groups.items():
-        if not replacement_ready(report(label, paths)):
+        if not replacement_ready(report(label, paths), test=label == "test"):
             raise SystemExit(f"Unexpected service providers in {label}")
 
 

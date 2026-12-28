@@ -20,10 +20,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-/** Each rejection must occur before Metro reads the message or invokes a service. */
-final class MetroIngressChecks {
+/** Each rejection must occur before SOAP reads the message or invokes a service. */
+final class SoapIngressChecks {
     // No delegate is initialized. Calling through to dispatch is a test failure.
-    private final MetroSoapServlet servlet = new MetroSoapServlet();
+    private final SoapServlet servlet = new SoapServlet();
 
     void verify() throws Exception {
         reject(415, "Client", req -> req.setContentType("multipart/related"));
@@ -54,7 +54,7 @@ final class MetroIngressChecks {
         var service = (RequestService) new ProxyFactory(new RequestService()).getProxy();
         SoapRequestContext.bind(input).run(() -> assertThat(service.request()).isSameAs(request));
         assertThat(SoapRequestContext.current()).isNull();
-        System.out.println("Metro ingress: request guards, disabled endpoint and proxied request context verified");
+        System.out.println("SOAP ingress: request guards, disabled endpoint and proxied request context verified");
     }
 
     static class RequestService extends AbstractWs {

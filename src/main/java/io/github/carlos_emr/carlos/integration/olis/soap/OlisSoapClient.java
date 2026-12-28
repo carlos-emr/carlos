@@ -22,12 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
-import com.sun.xml.ws.api.message.Packet;
-import com.sun.xml.ws.api.pipe.Codec;
-import com.sun.xml.ws.api.pipe.ContentType;
-import com.sun.xml.ws.developer.JAXWSProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
+import io.github.carlos_emr.carlos.integration.SoapHttpsTransport;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultException;
@@ -37,27 +33,15 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
-import jakarta.xml.soap.MessageFactory;
-import jakarta.xml.soap.SOAPConstants;
-import jakarta.xml.soap.SOAPMessage;
-import jakarta.xml.ws.BindingProvider;
-import jakarta.xml.ws.Service;
-import jakarta.xml.ws.soap.SOAPBinding;
-import java.io.ByteArrayInputStream;
-import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.URI;
-import java.net.URL;
 import java.net.UnknownHostException;
-import java.nio.channels.ReadableByteChannel;
-import java.nio.channels.WritableByteChannel;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
@@ -70,7 +54,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import javax.net.ssl.HandshakeCompletedListener;
-import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SNIHostName;
@@ -80,32 +63,29 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
-import javax.xml.namespace.QName;
 import org.apache.logging.log4j.Logger;
 import org.xml.sax.InputSource;
 
 /**
- * Metro SOAP 1.1 client for Ontario Health OLIS. The query travels in a PKCS#7 signature
+ * SOAP 1.1 client for Ontario Health OLIS. The query travels in a PKCS#7 signature
  * ({@link OlisSignedMessage}) over mutually authenticated TLS. The reply is bounded before XML parsing.
  *
  * @since 2026-12-20
  */
-public final class MetroOlisSoapClient implements OlisSoapTransport {
+public final class OlisSoapClient implements OlisSoapTransport {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
-    private static final QName SERVICE_QNAME = new QName(OlisSoapEnvelopeCodec.SERVICE_NS, "OLIS");
-    private static final QName PORT_QNAME = new QName(OlisSoapEnvelopeCodec.SERVICE_NS, "OLISSoap");
 
     private final Clock clock;
     private final Function<String, InetAddress[]> hostResolver;
 
     /**
-     * Constructs the production Metro OLIS SOAP 1.1 client enforcing HTTPS and public IP DNS.
+     * Constructs the production OLIS SOAP 1.1 client enforcing HTTPS and public IP DNS.
      *
      * @param clock Clock UTC clock
      */
-    public MetroOlisSoapClient(Clock clock) {
-        this(clock, MetroOlisSoapClient::resolvePublicAddresses);
+    public OlisSoapClient(Clock clock) {
+        this(clock, OlisSoapClient::resolvePublicAddresses);
     }
 
     /**
@@ -114,7 +94,7 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
      * @param clock        Clock UTC clock
      * @param hostResolver Function giving the addresses to connect to for a host name
      */
-    MetroOlisSoapClient(Clock clock, Function<String, InetAddress[]> hostResolver) {
+    OlisSoapClient(Clock clock, Function<String, InetAddress[]> hostResolver) {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.hostResolver = Objects.requireNonNull(hostResolver, "hostResolver");
     }
@@ -141,23 +121,14 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             byte[] requestXml = OlisSoapEnvelopeCodec.serializeDocument(
                     OlisSoapEnvelopeCodec.buildSoap11RequestDocument(request.clientTransactionId(), signedRequest));
 
-            MessageFactory messageFactory = MessageFactory.newInstance(SOAPConstants.SOAP_1_1_PROTOCOL);
-            SOAPMessage soapRequest = messageFactory.createMessage(null, new ByteArrayInputStream(requestXml));
-
-            Service service = exchange.create(null, SERVICE_QNAME);
-            service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpointUri.toString());
-            var dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
-            try (var ignored = (Closeable) dispatch) {
-                var context = dispatch.getRequestContext();
-                context.put(BindingProvider.SOAPACTION_USE_PROPERTY, true);
-                context.put(BindingProvider.SOAPACTION_URI_PROPERTY, OlisSoapEnvelopeCodec.OLIS_SOAP_ACTION);
-                context.put(JAXWSProperties.CONNECT_TIMEOUT,
-                        Math.multiplyExact(credentials.getConnectTimeoutSeconds(), 1000));
-                context.put(JAXWSProperties.REQUEST_TIMEOUT,
-                        Math.multiplyExact(credentials.getReadTimeoutSeconds(), 1000));
-                context.put(JAXWSProperties.SSL_SOCKET_FACTORY, tlsSocketFactory(
-                        credentials, endpointUri.getHost(), pinnedAddrs, event -> exchange.secured = true));
-                dispatch.invoke(soapRequest);
+            var post = new SoapHttpsTransport.Request(tlsSocketFactory(
+                    credentials, endpointUri.getHost(), pinnedAddrs, event -> exchange.secured = true),
+                    Math.multiplyExact(credentials.getConnectTimeoutSeconds(), 1000),
+                    Math.multiplyExact(credentials.getReadTimeoutSeconds(), 1000),
+                    "text/xml; charset=utf-8", OlisSoapEnvelopeCodec.OLIS_SOAP_ACTION,
+                    output -> output.write(requestXml));
+            try (var replay = exchange.post(post)) {
+                exchange.readReply(replay);
             }
         } catch (Exception ex) {
             failure = ex;
@@ -174,7 +145,7 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
      */
     private OlisSoapResponse answer(OlisSoapRequest request, OlisDecryptedSoapCredentials credentials,
             ExchangeRecorder exchange, Exception failure, long durationMs) {
-        Integer status = exchange.httpStatus;
+        Integer status = exchange.status();
         OlisTransportException problem;
         try {
             OlisSoapReply reply = exchange.reply;
@@ -182,7 +153,6 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
                 return new OlisSoapResponse(false, status, null, null, reply.faultCode(),
                         OlisFailureCause.SOAP_FAULT, durationMs);
             }
-            // The recorder reads the entity before Metro validates it. Only a completed dispatch can deliver HL7.
             if (reply != null && status == HttpURLConnection.HTTP_OK && failure == null) {
                 return new OlisSoapResponse(true, status, null, checkedMessage(request, reply, credentials), null,
                         null, durationMs);
@@ -190,7 +160,7 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             problem = exchange.overLimit()
                     ? new OlisTransportException(OlisFailureCause.RESPONSE_TOO_LARGE, "RESPONSE_TOO_LARGE",
                             "OLIS SOAP response exceeded configured size cap")
-                    : OlisFailureCause.of(failure, exchange.secured);
+                    : OlisFailureCause.of(failure, exchange.secured || status != null);
         } catch (OlisTransportException ex) {
             problem = ex;
         }
@@ -451,85 +421,30 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         }
     }
 
-    /** Metro and the bounded reader must interpret the same SOAP 1.1 media type. */
-    private record OlisCodec(Codec delegate) implements Codec {
-        @Override public Codec copy() { return new OlisCodec(delegate.copy()); }
-        @Override public String getMimeType() { return delegate.getMimeType(); }
-        @Override public ContentType getStaticContentType(Packet packet) { return delegate.getStaticContentType(packet); }
-        @Override public ContentType encode(Packet packet, OutputStream output) throws IOException {
-            return delegate.encode(packet, output);
-        }
-        @Override public ContentType encode(Packet packet, WritableByteChannel output) {
-            return delegate.encode(packet, output);
-        }
-        @Override public void decode(InputStream input, String type, Packet packet) throws IOException {
-            delegate.decode(input, SoapMediaType.normalize(type), packet);
-        }
-        @Override public void decode(ReadableByteChannel input, String type, Packet packet) {
-            delegate.decode(input, SoapMediaType.normalize(type), packet);
-        }
-    }
-
-    /** One per dispatch. Retain the status even if Metro cannot decode a SOAP response. */
-    private static final class ExchangeRecorder extends MetroHttpsTransport {
+    private static final class ExchangeRecorder extends SoapHttpsTransport {
         /** After the handshake, a lost answer can mean the override has already reached OLIS. */
         private volatile boolean secured;
-        private HttpsURLConnection connection;
-        private Integer httpStatus;
         private OlisSoapReply reply;
 
         ExchangeRecorder(URI endpoint, int maxBytes) {
-            super(endpoint, maxBytes);
+            super(endpoint, new ResponseCache(maxBytes, maxBytes, null));
         }
 
-        @Override
-        protected Codec codec(Codec original) {
-            return new OlisCodec(original);
-        }
-
-        @Override
-        protected HttpsURLConnection openHttpsConnection(URL url) throws IOException {
-            connection = super.openHttpsConnection(url);
-            return connection;
-        }
-
-        @Override
-        protected ResponseCache cache(Packet request) throws IOException {
-            // Record the headers before the transport checks encoding and obtains the response stream.
-            httpStatus = connection.getResponseCode();
-            // A response confirms the handshake even if its asynchronous listener has not run yet.
-            secured = true;
-            return super.cache(request);
-        }
-
-        @Override
-        protected InputStream readBody(ResponseCache cache, int status, InputStream input, long length)
-                throws IOException {
-            // An interim acknowledgement or gateway error never completes a query, even with a valid payload.
-            if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_INTERNAL_ERROR) {
-                try (input) {
-                    throw new OlisTransportException(OlisFailureCause.HTTP_ERROR, "HTTP_" + status,
-                            "Unexpected OLIS HTTP status");
-                }
-            }
-            // The OLIS cache is entirely in memory. Parse the actual bounded entity, then replay it for Metro.
-            InputStream replay = super.readBody(cache, status, input, length);
+        private void readReply(InputStream replay) throws IOException {
+            // OLIS uses a bounded in-memory cache. Parse the original bytes once.
             if (replay.available() == 0) {
                 throw new OlisTransportException("SOAP_EMPTY_RESPONSE", "EMPTY_RESPONSE",
                         "OLIS SOAP response body was empty");
             }
             try {
-                String type = SoapMediaType.normalize(connection.getContentType());
+                String type = SoapMediaType.normalize(contentType());
                 MimeType media = new MimeType(type == null ? "" : type);
                 if (!"text/xml".equals(media.getBaseType())) {
                     throw new MimeTypeParseException();
                 }
-                replay.mark((int) cap);
                 InputSource source = new InputSource(replay);
                 source.setEncoding(media.getParameter("charset"));
                 reply = OlisSoapEnvelopeCodec.readBoundedResponse(source);
-                replay.reset();
-                return replay;
             } catch (MimeTypeParseException ex) {
                 throw new OlisTransportException("SOAP_INVALID_ENVELOPE", "INVALID_CONTENT_TYPE",
                         "Expected a SOAP 1.1 response from OLIS");

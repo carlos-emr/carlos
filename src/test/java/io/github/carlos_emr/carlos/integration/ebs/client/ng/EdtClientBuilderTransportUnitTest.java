@@ -40,10 +40,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.google.common.io.Closer;
-import com.sun.xml.ws.api.server.ContainerResolver;
-import com.sun.xml.ws.api.server.ThreadLocalContainerResolver;
-import com.sun.xml.ws.developer.JAXWSProperties;
-import com.sun.xml.ws.developer.WSBindingProvider;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture.GatewayReply;
 import io.github.carlos_emr.carlos.integration.mchcv.HCValidationResult;
@@ -313,16 +309,14 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
-    void shouldReuseHcvMetadata_withIndependentEndpointsAndSigningKeys() throws Exception {
-        var previous = ContainerResolver.getDefault().getContainer();
+    void shouldIsolateHcvPorts_withIndependentEndpointsAndSigningKeys() throws Exception {
         var first = client(HCValidation.class);
         var otherKeys = EbsHttpsTestFixture.createKeys(temporaryDirectory);
         try (var other = new EbsHttpsTestFixture(otherKeys, false)) {
             var builder = builder(other.address(), false);
             builder.setClientKeystoreFilename(otherKeys.clientProperties().toUri().toString());
             var second = configure(builder.build(HCValidation.class), otherKeys);
-            assertThat(ContainerResolver.getDefault().getContainer()).isSameAs(previous);
-            assertSharedContract(first, second);
+            assertThat(context(first)).isNotSameAs(context(second));
             EbsOperationChecks.validation(second, other);
             EbsOperationChecks.validation(first, peer);
             other.assertHealthy();
@@ -330,23 +324,13 @@ class EdtClientBuilderTransportUnitTest {
         }
     }
 
-    private static void assertSharedContract(Object first, Object second) {
-        var a = ((WSBindingProvider) first).getPortInfo();
-        var b = ((WSBindingProvider) second).getPortInfo();
-        assertThat(b.getPort().getOwner()).isSameAs(a.getPort().getOwner());
-        assertThat(b.getOwner()).isNotSameAs(a.getOwner());
-        assertThat(b.getOwner().getContainer()).isNotSameAs(a.getOwner().getContainer());
-    }
-
-    @Test
-    void shouldKeepTheEbsTransport_whenMetroUsesACustomContainerResolver() throws Exception {
-        var custom = new ThreadLocalContainerResolver();
-        try (var resolvers = mockStatic(ContainerResolver.class, CALLS_REAL_METHODS)) {
-            resolvers.when(ContainerResolver::getInstance).thenReturn(custom);
-            var client = client(HCValidation.class);
-            assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
-            peer.assertHealthy();
-        }
+    @ParameterizedTest
+    @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
+    void shouldRefuseUnrecognisedPortBeforeSending(Class<?> contract) {
+        var builder = builder(peer.address(), false);
+        assertThatThrownBy(() -> builder.build(contract, new javax.xml.namespace.QName("fixture")))
+                .isInstanceOf(WebServiceException.class).hasMessageContaining("Unknown Ontario SOAP port");
+        assertThat(peer.requests).isEmpty();
     }
 
     private void upload(EDTDelegate client) throws Exception {
@@ -451,7 +435,7 @@ class EdtClientBuilderTransportUnitTest {
     void shouldReleaseResponseCaches_withMultipleEncryptedFiles() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = EbsHttpsTestFixture.Mode.MULTIPLE_DOWNLOAD_FILES;
-        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 10000);
+        context(client).put(EbsSoapClient.REQUEST_TIMEOUT, 10000);
 
         var result = client.download(List.of(BigInteger.ONE, BigInteger.TWO));
 
@@ -491,7 +475,7 @@ class EdtClientBuilderTransportUnitTest {
         client.download(RESOURCE_IDS);
         long existingSpills;
         try (var files = Files.list(temporaryDirectory)) { existingSpills = files.count(); }
-        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 500);
+        context(client).put(EbsSoapClient.REQUEST_TIMEOUT, 500);
         peer.mode = mode;
         assertThatThrownBy(() -> client.download(RESOURCE_IDS))
                 .isInstanceOf(WebServiceException.class)
@@ -503,7 +487,7 @@ class EdtClientBuilderTransportUnitTest {
         }
         peer.assertHealthy();
         peer.mode = EbsHttpsTestFixture.Mode.NORMAL;
-        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 3000);
+        context(client).put(EbsSoapClient.REQUEST_TIMEOUT, 3000);
         assertThat(client.download(RESOURCE_IDS).getData().getFirst().getContent())
                 .containsExactly(EbsHttpsTestFixture.PAYLOAD);
         assertReplaysReleased();
@@ -550,42 +534,19 @@ class EdtClientBuilderTransportUnitTest {
         assertReplaysReleased();
     }
 
-    @Test
-    void shouldRejectInboundMessagesBeforeReadingThem_whenTheCodecHasNotVerifiedThem() throws Exception {
-        var binding = ((BindingProvider) client(EDTDelegate.class)).getBinding();
-        var handler = binding.getHandlerChain().getFirst();
-        var inbound = mock(jakarta.xml.ws.handler.soap.SOAPMessageContext.class);
-        when(inbound.get(jakarta.xml.ws.handler.MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(false);
-
-        assertThatThrownBy(() -> handler.handleMessage(inbound))
-                .isInstanceOf(WebServiceException.class).hasMessage("Unverified response");
-        assertThatThrownBy(() -> handler.handleFault(inbound))
-                .isInstanceOf(WebServiceException.class).hasMessage("Unverified response");
-        verify(inbound, org.mockito.Mockito.never()).getMessage();
-    }
-
-    @Test
-    void shouldReleaseReplay_whenInboundFaultProcessingFails() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {200, 500})
+    void shouldRejectUnverifiedSuccessAndFaultBodies_andReleaseTheReplay(int status) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
-        peer.mode = EbsHttpsTestFixture.Mode.SOAP_FAULT;
-        var binding = ((BindingProvider) client).getBinding();
-        var original = binding.getHandlerChain();
-        var handlers = binding.getHandlerChain();
-        handlers.add(new jakarta.xml.ws.handler.soap.SOAPHandler<jakarta.xml.ws.handler.soap.SOAPMessageContext>() {
-            @Override public java.util.Set<javax.xml.namespace.QName> getHeaders() { return java.util.Set.of(); }
-            @Override public boolean handleMessage(jakarta.xml.ws.handler.soap.SOAPMessageContext context) { return true; }
-            @Override public void close(jakarta.xml.ws.handler.MessageContext context) { }
-            @Override public boolean handleFault(jakarta.xml.ws.handler.soap.SOAPMessageContext context) {
-                throw new WebServiceException("synthetic fault handler failure");
-            }
-        });
-        binding.setHandlerChain(handlers);
-        assertThatThrownBy(() -> client.download(RESOURCE_IDS)).isInstanceOf(WebServiceException.class);
+        String payload = status == 200 ? "<downloadResponse xmlns='http://edt.health.ontario.ca/'/>"
+                : "<s:Fault><faultcode>s:Server</faultcode><faultstring>Untrusted message</faultstring></s:Fault>";
+        peer.gatewayReply = new GatewayReply(status, "text/xml", "<s:Envelope xmlns:s='"
+                + EbsHttpsTestFixture.SOAP + "'><s:Body>" + payload + "</s:Body></s:Envelope>");
+        assertThatThrownBy(() -> client.download(RESOURCE_IDS)).isInstanceOf(SOAPFaultException.class)
+                .hasMessage("EBS security processing failed");
         peer.assertHealthy();
         assertReplaysReleased();
-        assertThat(temporaryDirectory).isEmptyDirectory();
-        binding.setHandlerChain(original);
-        peer.mode = EbsHttpsTestFixture.Mode.NORMAL;
+        peer.gatewayReply = null;
         assertThat(client.download(RESOURCE_IDS).getData().getFirst().getContent())
                 .containsExactly(EbsHttpsTestFixture.PAYLOAD);
         assertReplaysReleased();
@@ -595,7 +556,7 @@ class EdtClientBuilderTransportUnitTest {
     void shouldAcceptProgressingDownload_beyondOneReadTimeout() throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         client.download(RESOURCE_IDS);
-        context(client).put(JAXWSProperties.REQUEST_TIMEOUT, 1000);
+        context(client).put(EbsSoapClient.REQUEST_TIMEOUT, 1000);
         peer.mode = EbsHttpsTestFixture.Mode.PROGRESSING_BODY;
         long started = System.nanoTime();
         assertThat(client.download(RESOURCE_IDS).getData().getFirst().getContent())
@@ -611,7 +572,7 @@ class EdtClientBuilderTransportUnitTest {
         HCValidation client = client(HCValidation.class);
         var tls = SSLContext.getInstance(protocol);
         tls.init(null, keys.trust(), null);
-        context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+        context(client).put(EbsSoapClient.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         assertThat(peer.negotiatedProtocol).isEqualTo(protocol);
         peer.assertHealthy();
@@ -668,9 +629,9 @@ class EdtClientBuilderTransportUnitTest {
     @Test
     void shouldVerifyServerIdentity_withScopedTransport() throws Exception {
         HCValidation client = client(HCValidation.class);
-        var trusted = context(client).remove(JAXWSProperties.SSL_SOCKET_FACTORY);
+        var trusted = context(client).remove(EbsSoapClient.SSL_SOCKET_FACTORY);
         assertThatThrownBy(() -> client.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
-        context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, trusted);
+        context(client).put(EbsSoapClient.SSL_SOCKET_FACTORY, trusted);
         var wrongName = client(HCValidation.class, peer.address().replace("localhost", "127.0.0.1"));
         assertThatThrownBy(() -> wrongName.validate(hcvRequest, "en")).isInstanceOf(WebServiceException.class);
         assertThat(peer.requests).isEmpty();
@@ -687,7 +648,7 @@ class EdtClientBuilderTransportUnitTest {
         assertThat(peer.requests).isEmpty();
         var tls = SSLContext.getInstance("TLS");
         tls.init(keys.clientIdentity(), keys.trust(), null);
-        context(client).put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+        context(client).put(EbsSoapClient.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         peer.assertHealthy();
     }
@@ -750,7 +711,7 @@ class EdtClientBuilderTransportUnitTest {
         try (var restore = isolateTlsProperties()) {
             var client = builder.build(EDTDelegate.class);
             try (var ignored = (Closeable) client) {
-                assertThat(context(client)).containsKey(JAXWSProperties.SSL_SOCKET_FACTORY);
+                assertThat(context(client)).containsKey(EbsSoapClient.SSL_SOCKET_FACTORY);
             }
             System.setProperty("javax.net.ssl.keyStore", keyDirectory.resolve("missing.p12").toString());
             assertThatThrownBy(() -> builder.build(EDTDelegate.class)).isInstanceOf(WebServiceException.class)
@@ -786,7 +747,7 @@ class EdtClientBuilderTransportUnitTest {
         HCValidation client = client(HCValidation.class);
         assertThat(client.validate(hcvRequest, "en").getAuditUID()).isEqualTo(EbsHttpsTestFixture.AUDIT);
         assertThat(javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory()).isSameAs(systemFactory);
-        assertThat(context(client).get(JAXWSProperties.SSL_SOCKET_FACTORY)).isNotSameAs(systemFactory);
+        assertThat(context(client).get(EbsSoapClient.SSL_SOCKET_FACTORY)).isNotSameAs(systemFactory);
         peer.assertHealthy();
     }
 
@@ -804,7 +765,7 @@ class EdtClientBuilderTransportUnitTest {
         Path unrelated = Files.writeString(temporaryDirectory.resolve("unrelated.tmp"), "synthetic unrelated file");
         List<EDTDelegate> ports = new ArrayList<>();
         for (int i = 0; i < 4; i++) ports.add(client(EDTDelegate.class));
-        assertSharedContract(ports.getFirst(), ports.getLast());
+        assertThat(context(ports.getFirst())).isNotSameAs(context(ports.getLast()));
         List<Callable<Boolean>> work = new ArrayList<>();
         for (EDTDelegate port : ports) work.add(() -> {
             for (int i = 0; i < 2; i++) {
@@ -836,7 +797,7 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     private static java.util.Map<String, Object> context(Object client) {
-        return ((BindingProvider) client).getRequestContext();
+        return ((EbsSoapClient<?>) client).getRequestContext();
     }
 
     private <T> T client(Class<T> contract) throws Exception {
@@ -872,11 +833,11 @@ class EdtClientBuilderTransportUnitTest {
         var tls = SSLContext.getInstance("TLS");
         tls.init(null, identity.trust(), null);
         var settings = context(port);
-        assertThat(settings).containsEntry(JAXWSProperties.CONNECT_TIMEOUT, 100_000)
-                .containsEntry(JAXWSProperties.REQUEST_TIMEOUT, 240_000);
-        settings.put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
-        settings.put(JAXWSProperties.CONNECT_TIMEOUT, 5_000);
-        settings.put(JAXWSProperties.REQUEST_TIMEOUT, 5_000);
+        assertThat(settings).containsEntry(EbsSoapClient.CONNECT_TIMEOUT, 100_000)
+                .containsEntry(EbsSoapClient.REQUEST_TIMEOUT, 240_000);
+        settings.put(EbsSoapClient.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+        settings.put(EbsSoapClient.CONNECT_TIMEOUT, 5_000);
+        settings.put(EbsSoapClient.REQUEST_TIMEOUT, 5_000);
         settings.put("attachment-directory", temporaryDirectory.toString());
         settings.put("attachment-memory-threshold", 128);
         return port;

@@ -165,7 +165,7 @@ public final class OlisSoapEnvelopeCodec {
         return readBoundedResponse(new InputSource(new ByteArrayInputStream(rawBytes)));
     }
 
-    /** Read only after the HTTP entity has passed the byte cap, without reserializing Metro's SOAP envelope. */
+    /** Read only after the HTTP entity has passed the byte cap, without reserializing the SOAP envelope. */
     @SuppressFBWarnings(
             value = "XXE_DOCUMENT",
             justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
