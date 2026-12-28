@@ -54,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -102,8 +103,10 @@ class HrmReportDisplay2ActionUnitTest {
         document.setReportFile("synthetic-report.xml");
     }
 
-    @Test
-    void shouldShowLinkedAdmissionAndAmendment_whenTheProviderReadsTheReport() throws IOException {
+    @ParameterizedTest
+    @CsvSource({"A, AMENDED", "C, CANCELLED"})
+    void shouldShowLinkedAdmissionAndStatus_whenTheProviderReadsTheReport(
+            String status, StatusKind expectedKind) throws IOException {
         when(documents.find(REPORT_ID)).thenReturn(document);
         HRMReport report = mock(HRMReport.class);
         when(report.getFirstReportClass()).thenReturn("Medical Records Report");
@@ -111,7 +114,7 @@ class HrmReportDisplay2ActionUnitTest {
         when(report.getSendingFacilityId()).thenReturn("FAKE-CHRIS-001");
         HrmReportDisplayViewModel view = mock(HrmReportDisplayViewModel.class);
         when(view.patientLinked()).thenReturn(true);
-        when(view.reportStatus()).thenReturn("C");
+        when(view.reportStatus()).thenReturn(status);
         when(assembler.assemble(user, HrmReportDisplayRequest.from(request), document, report, List.of(link),
                 request.getLocale())).thenReturn(view);
         HRMDocumentToProvider unread = providerLink(21, 0);
@@ -137,7 +140,7 @@ class HrmReportDisplay2ActionUnitTest {
                     assertThat(event.patientLinked()).isTrue();
                 });
         assertThat(request.getAttribute("hrmStatusBanner")).isInstanceOfSatisfying(Banner.class, banner -> {
-            assertThat(banner.kind()).isEqualTo(StatusKind.AMENDED);
+            assertThat(banner.kind()).isEqualTo(expectedKind);
             assertThat(banner.bannerRequired()).isTrue();
         });
     }
