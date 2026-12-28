@@ -82,7 +82,7 @@ class SoapInboundHardeningIntegrationTest {
         SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         when(beans.getBean(SystemInfoWs.class).isAlive()).thenReturn("alive");
         var servlet = new SoapServlet(beans, mock(OscarUsernameTokenValidator.class),
-                new SoapRequestGuardInInterceptor(256));
+                new SoapRequestGuardInInterceptor(512));
         Tomcat.addServlet(context, "soap", servlet).setLoadOnStartup(1);
         context.addServletMappingDecoded("/ws/SystemInfoService", "soap");
         tomcat.start();
