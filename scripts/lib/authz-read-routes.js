@@ -160,7 +160,6 @@ const DENIED = {
     'casemgmt/ViewClientNeverInTheProgramError',
     'casemgmt/ViewExpired',
     'casemgmt/ViewGroupNoteSelectAction',
-    'casemgmt/ViewNewEncounterLayoutJs',
     'casemgmt/ViewNoteIssueList',
     'casemgmt/ViewShowHistory',
     'common/omdDiseaseList',
