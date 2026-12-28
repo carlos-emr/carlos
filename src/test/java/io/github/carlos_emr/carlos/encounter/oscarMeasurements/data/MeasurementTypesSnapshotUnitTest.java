@@ -20,6 +20,10 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +33,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedStatic;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -89,6 +94,31 @@ class MeasurementTypesSnapshotUnitTest {
             assertThat(MeasurementTypes.getInstance().getByType("WT")).isNotNull();
         }
         verify(types, times(2)).findAll();
+    }
+
+    @Test
+    void shouldKeepMeasurementsAndPreventions_whenOnlyBulkValidationLookupFails() {
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        var weight = type(101, "WT");
+        when(types.findAll()).thenReturn(List.of(weight));
+        when(types.findByType("WT")).thenReturn(List.of(weight));
+        ValidationsDao validations = mock(ValidationsDao.class);
+        var numeric = new Validations();
+        numeric.setName("numeric");
+        when(validations.findAll()).thenThrow(new IllegalStateException("FAKE bulk query unavailable"));
+        when(validations.find(Integer.valueOf(1))).thenReturn(numeric);
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class)).thenReturn(types);
+            spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(validations);
+            var sheet = new MeasurementFlowSheet();
+            sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "WT")));
+            sheet.addListItem(new FlowSheetItem(Map.of("prevention_type", "Flu")));
+            assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo())).containsExactly("WT", "Flu");
+            var handler = new EctMeasurementTypeBeanHandler();
+            assertThat(handler.getMeasurementType("WT").getValidationName()).isEqualTo("numeric");
+            assertThat(handler.getMeasurementType("UNKNOWN")).isNull();
+            assertThat(catalogRef.get()).isNull();
+        }
     }
 
     @Test

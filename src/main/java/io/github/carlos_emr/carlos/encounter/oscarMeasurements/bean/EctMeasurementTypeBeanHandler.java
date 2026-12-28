@@ -30,7 +30,11 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 
+import java.util.Comparator;
+
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,9 +57,26 @@ public class EctMeasurementTypeBeanHandler {
 
     public EctMeasurementTypesBean getMeasurementType(String mType) {
         log.debug(" calling get MeasurementType");
-        MeasurementTypes mt = MeasurementTypes.getInstance();
-        return mt.getByType(mType);
+        try {
+            return MeasurementTypes.getInstance().getByType(mType);
+        } catch (RuntimeException unavailable) {
+            // A failed bulk read need not hide a measurement or the rest of its sheet.
+            // Look up just this type and its rule without publishing a partial catalog.
+            log.warn("Measurement catalog unavailable, reading stored type and rule ({})",
+                    unavailable.getClass().getSimpleName());
+            return SpringUtils.getBean(MeasurementTypeDao.class).findByType(mType).stream()
+                    .filter(row -> row.getType().equals(mType))
+                    .max(Comparator.comparing(MeasurementType::getId))
+                    .map(this::withValidation)
+                    .orElse(null);
+        }
+    }
 
+    private EctMeasurementTypesBean withValidation(MeasurementType row) {
+        var bean = new EctMeasurementTypesBean(row.getId(), row.getType(), row.getTypeDisplayName(),
+                row.getTypeDescription(), row.getMeasuringInstruction(), row.getValidation());
+        bean.setValidationName(getValidation(row.getValidation()));
+        return bean;
     }
 
     public String getValidation(String val) {

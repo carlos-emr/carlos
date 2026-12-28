@@ -41,9 +41,11 @@ import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Logger;
@@ -203,6 +205,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /** Published flowsheet snapshot; {@code null} until {@link #loadFlowsheets()} completes. */
     private final AtomicReference<FlowsheetSnapshot> snapshotRef = new AtomicReference<>();
 
+    // A committed write can outlive a failed reload. Retry on the next singleton
+    // lookup, then back off if the database is still unavailable.
+    private volatile Long retryAfterNanos;
+
     /** List of XML flowsheet definition files injected by Spring configuration. */
     private List<File> flowSheets;
 
@@ -253,16 +259,30 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      */
     static public MeasurementTemplateFlowSheetConfig getInstance() {
         MeasurementTemplateFlowSheetConfig config = INSTANCE.get();
-        if (config.snapshotRef.get() == null) {
+        if (config.snapshotRef.get() == null || config.retryDue()) {
             config.ensureLoaded();
         }
         return config;
+    }
+
+    private boolean retryDue() {
+        Long deadline = retryAfterNanos;
+        return deadline != null && System.nanoTime() - deadline >= 0;
     }
 
     private void ensureLoaded() {
         synchronized (loadLock) {
             if (snapshotRef.get() == null) {
                 loadFlowsheets();
+            } else if (retryDue()) {
+                retryAfterNanos = null;
+                try {
+                    loadFlowsheets();
+                } catch (RuntimeException failure) {
+                    retryAfterNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                    log.warn("Flowsheet reload failed again, retaining previous snapshot ({})",
+                            failure.getClass().getSimpleName());
+                }
             }
         }
     }
@@ -501,7 +521,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      */
     public void reloadFlowsheets() {
         synchronized (loadLock) {
-            loadFlowsheets();
+            retryAfterNanos = null;
+            try {
+                loadFlowsheets();
+            } catch (RuntimeException failure) {
+                retryAfterNanos = System.nanoTime();
+                throw failure;
+            }
         }
     }
 
@@ -540,12 +566,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
 
             List<FlowSheetUserCreated> custom = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
-            List<FlowSheetUserCreated> clinic = new ArrayList<>();
+            Map<String, FlowSheetUserCreated> clinic = new LinkedHashMap<>();
             List<FlowSheetUserCreated> other = new ArrayList<>();
             if (custom != null) {
                 for (FlowSheetUserCreated row : custom) {
                     if (FlowSheetUserCreated.SCOPE_CLINIC.equals(row.getScope())) {
-                        clinic.add(row);
+                        // Generated names can collide. Both DAO queries return the oldest
+                        // active row first, so index the one that opens in the chart.
+                        clinic.putIfAbsent(row.getName(), row);
                     } else {
                         other.add(row);
                     }
@@ -555,11 +583,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             loadFiles(built, flowsheetByName);
             loadCustomFlowsheets(built, flowsheetByName, other);
             loadDatabaseDefinitions(built, allFlowsheets);
-            loadCustomFlowsheets(built, flowsheetByName, clinic);
+            loadCustomFlowsheets(built, flowsheetByName, clinic.values());
             if (!flowsheetByName.isEmpty()) {
                 resolveSettings(built, flowsheetDao, custom, rows);
             }
             snapshotRef.set(built);
+            retryAfterNanos = null;
         }
     }
 
@@ -633,7 +662,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     }
 
     private void loadCustomFlowsheets(FlowsheetSnapshot built, Map<String, Flowsheet> settings,
-            List<FlowSheetUserCreated> records) {
+            Collection<FlowSheetUserCreated> records) {
         for (FlowSheetUserCreated row : records) {
             try {
                 String name = row.getName();

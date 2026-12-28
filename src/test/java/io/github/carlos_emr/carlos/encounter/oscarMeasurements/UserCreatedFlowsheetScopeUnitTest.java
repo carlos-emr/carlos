@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Vector;
@@ -71,6 +72,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -312,6 +314,61 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).isEmpty();
         assertThat(configuration.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
         assertThat(configuration.getDisplayName("clinic")).isEqualTo("FAKE clinic");
+    }
+
+    @Test
+    void shouldIndexTheSameClinicRowThatChartsOpen_whenGeneratedNamesCollide() {
+        add("abcd", FlowSheetUserCreated.SCOPE_CLINIC, null, content("First", "A1C"));
+        add("abcd", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Second", "WT")).setDxcodeTriggers("icd9:401");
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("abcd", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("abcd").getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("abcd");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).isEmpty();
+    }
+
+    @Test
+    void shouldRetryAfterAnAdminWrite_whenTheSettingsReloadFailsOnce() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            var before = switchedOff("builtin");
+            before.setEnabled(true);
+            var after = switchedOff("builtin");
+            when(settings.findAll()).thenReturn(List.of(before)).thenReturn(List.of(after));
+            when(settings.findSettingIds(any())).thenReturn(Map.of())
+                    .thenThrow(new IllegalStateException("FAKE settings query unavailable")).thenReturn(Map.of());
+            configuration.loadFlowsheets();
+            assertThatThrownBy(() -> configuration.disableFlowsheet("builtin"))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(switchedOff).contains("builtin");
+            assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isTrue();
+
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
+    void shouldServeTheLastSnapshotAndBackOff_whenTheRetryAlsoFails() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            configuration.loadFlowsheets();
+            var original = configuration.getFlowSheet("builtin");
+            when(settings.findAll()).thenThrow(new IllegalStateException("FAKE offline"))
+                    .thenThrow(new IllegalStateException("FAKE still offline")).thenReturn(List.of());
+            assertThatThrownBy(configuration::reloadFlowsheets).isInstanceOf(IllegalStateException.class);
+            assertThat(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("builtin")).isSameAs(original);
+            assertThat(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("builtin")).isSameAs(original);
+
+            configuration.reloadFlowsheets();
+            assertThat(configuration.getFlowSheet("builtin")).isNotSameAs(original);
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
     }
 
     @Test

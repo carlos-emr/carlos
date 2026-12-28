@@ -51,7 +51,7 @@ public class FlowSheetUserCreatedDaoImpl extends AbstractDaoImpl<FlowSheetUserCr
     }
 
     public List<FlowSheetUserCreated> getAllUserCreatedFlowSheets() {
-        Query query = entityManager.createQuery("SELECT f FROM FlowSheetUserCreated f WHERE f.archived=?1");
+        Query query = entityManager.createQuery("SELECT f FROM FlowSheetUserCreated f WHERE f.archived=?1 ORDER BY f.id");
         query.setParameter(1, false);
         return query.getResultList();
     }
@@ -110,7 +110,7 @@ public class FlowSheetUserCreatedDaoImpl extends AbstractDaoImpl<FlowSheetUserCr
     }
 
     public FlowSheetUserCreated findByClinicScopeName(String name) {
-        Query query = entityManager.createQuery("SELECT f FROM FlowSheetUserCreated f WHERE f.archived=?1 AND f.scope = ?2 AND f.name = ?3");
+        Query query = entityManager.createQuery("SELECT f FROM FlowSheetUserCreated f WHERE f.archived=?1 AND f.scope = ?2 AND f.name = ?3 ORDER BY f.id");
         query.setParameter(1, false);
         query.setParameter(2, FlowSheetUserCreated.SCOPE_CLINIC);
         query.setParameter(3, name);

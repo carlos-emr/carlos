@@ -107,6 +107,15 @@ public class FlowSheetUserCreatedDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    void shouldReturnTheFirstClinicDefinition_whenActiveNamesCollide() throws Exception {
+        var first = persistProviderFlowsheet(FlowSheetUserCreated.SCOPE_CLINIC, "abcd", "fakeFirst");
+        var second = persistProviderFlowsheet(FlowSheetUserCreated.SCOPE_CLINIC, "abcd", "fakeSecond");
+        assertThat(dao.getAllUserCreatedFlowSheets()).containsSubsequence(first, second);
+        assertThat(dao.findByClinicScopeName("abcd")).isEqualTo(first);
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("should find provider flowsheets stored with either spelling of the provider scope")
     void shouldFindProviderFlowsheets_inBothStoredScopes() throws Exception {
         // "provider" as saved before a namespace rename; "providers" as saved while it was in place.
