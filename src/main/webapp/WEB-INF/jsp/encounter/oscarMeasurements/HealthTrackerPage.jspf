@@ -579,7 +579,7 @@
         String encMeasure = SafeEncode.forHtmlAttribute(measure);
 
         if (h2.get("measurement_type") != null) {
-            var entry = mType.getEntryType(measure);
+            EctMeasurementTypeBeanHandler.EntryType entry = mType.getEntryType(measure);
             EctMeasurementTypesBean mtypeBean = entry.type();
             if (mtypeBean == null && (!entry.unavailable() || !hidden.isEmpty())) {
                 continue;

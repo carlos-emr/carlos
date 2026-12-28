@@ -316,17 +316,17 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnSavedReadingOnlyForTheRequestedPatientAndType_whenEntryMetadataIsUnavailable() {
-        Object[] joined = row("FAKE comment", new Date());
-        Measurement reading = (Measurement) joined[0];
+        Measurement reading = new Measurement();
         reading.setDemographicId(123);
         reading.setType("AACP");
-        when(measurementDao.findMeasurementsAndProviders(7)).thenReturn(Collections.singletonList(joined));
+        reading.setProviderNo("0");
+        when(measurementDao.find(7)).thenReturn(reading);
 
-        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 123, "AACP"))
-                .containsEntry("value", "Yes").containsEntry("comments", "FAKE comment");
-        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 124, "AACP")).isEmpty();
-        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 123, "WT")).isEmpty();
-        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 123, null)).isEmpty();
+        assertThat(EctMeasurementsDataBeanHandler.getSavedReading("7", 123, "AACP")).isSameAs(reading);
+        assertThat(EctMeasurementsDataBeanHandler.getSavedReading("7", 124, "AACP")).isNull();
+        assertThat(EctMeasurementsDataBeanHandler.getSavedReading("7", 123, "WT")).isNull();
+        assertThat(EctMeasurementsDataBeanHandler.getSavedReading("7", 123, null)).isNull();
+        assertThat(EctMeasurementsDataBeanHandler.getSavedReading("8", 123, "AACP")).isNull();
     }
 
     @Test

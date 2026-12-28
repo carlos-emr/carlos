@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
@@ -308,6 +307,25 @@ class FlowsheetPagesJspIntegrationTest {
     }
 
     @Test
+    void shouldShowSavedReadingAndDelete_whenAnAutomaticLabHasNoProviderRow() throws Exception {
+        when(types.findAll()).thenReturn(List.of(type(1, "WT")));
+        var reading = new Measurement();
+        reading.setType("WT");
+        reading.setProviderNo("0");
+        reading.setDemographicId(Integer.valueOf(PATIENT));
+        reading.setDataField("72.5");
+        reading.setComments("FAKE lab result");
+        when(measurements.find(17)).thenReturn(reading);
+
+        var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
+        assertThat(page.select("#inputValue-0").val()).isEqualTo("72.5");
+        assertThat(page.select("textarea[name=comments-0]").val()).isEqualTo("FAKE lab result");
+        assertThat(page.select("input[name=deleteCheckbox]").val()).isEqualTo("17");
+        assertThat(page.select("#deleteButton")).hasSize(1);
+        assertThat(page.select("#saveMeasurement")).isEmpty();
+    }
+
+    @Test
     void shouldKeepSavedReadingAndDelete_whenEntryLookupTimesOut() throws Exception {
         var timeout = new QueryTimeoutException("FAKE timeout");
         when(types.findAll()).thenThrow(timeout);
@@ -318,8 +336,8 @@ class FlowsheetPagesJspIntegrationTest {
         reading.setDemographicId(Integer.valueOf(PATIENT));
         reading.setDataField("72.5");
         reading.setComments("FAKE saved comment");
-        when(measurements.findMeasurementsAndProviders(17)).thenReturn(
-                List.<Object[]>of(new Object[] {reading, type(1, "WT"), new Provider()}));
+        reading.setProviderNo("0"); // Automatic lab readings need no matching provider row.
+        when(measurements.find(17)).thenReturn(reading);
 
         var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
 

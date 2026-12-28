@@ -65,13 +65,13 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.*, io.github.carlos_emr.carlos.commn.model.Validations" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler.EntryRow" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsForm" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ValidationsDao" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.Measurement" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDropdownOptions" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
@@ -90,35 +90,13 @@
     String temp = request.getParameter("template");
 
     FlowSheetCustomizationDao flowSheetCustomizationDao = (FlowSheetCustomizationDao) SpringUtils.getBean(FlowSheetCustomizationDao.class);
-    ValidationsDao validationsDao = (ValidationsDao) SpringUtils.getBean(ValidationsDao.class);
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
 
 
     MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), Integer.parseInt(demographic_no));
-    EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-
-    // Resolve before numbering the form. The calendars, BMI script and save action all
-    // index just the rendered rows. A returned form still uses its original row numbers.
-    record EntryRow(int sourceIndex, EctMeasurementTypesBean type, Validations validations) {}
-    List<EntryRow> rows = new ArrayList<>();
-    List<String> unavailable = new ArrayList<>();
-    for (int i = 0; measurements != null && i < measurements.length; i++) {
-        var entry = mType.getEntryType(measurements[i]);
-        if (entry.unavailable()) {
-            unavailable.add(measurements[i]);
-        } else if (entry.type() != null) {
-            String rule = entry.type().getValidation();
-            try {
-                // The popup also needs the full rule for the dropdown, not just its name.
-                Validations validation = rule == null || rule.isEmpty() ? null : validationsDao.find(Integer.parseInt(rule));
-                rows.add(new EntryRow(i, entry.type(), validation));
-            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
-                    | jakarta.persistence.PersistenceException failure) {
-                application.log("Unable to load measurement validation (" + failure.getClass().getSimpleName() + ")");
-                unavailable.add(measurements[i]);
-            }
-        }
-    }
+    EctMeasurementsDataBeanHandler.EntryForm entries = EctMeasurementsDataBeanHandler.getEntryForm(measurements);
+    List<EntryRow> rows = entries.rows();
+    List<String> unavailable = entries.unavailable();
 
     Hashtable existingPrevention = null;
 
@@ -454,20 +432,20 @@
                 <% String val = "";
                     String saveAction = "encounter/Measurements2";
                     String comment = "";
-                    Map<String, Object> h = Collections.emptyMap();
+                    Measurement saved = null;
                     if (id != null) {
                         saveAction = "encounter/oscarMeasurements/DeleteData2";
-                        if (!rows.isEmpty()) {
-                            h = EctMeasurementsDataBeanHandler.getMeasurementDataById(id);
-                        } else if (!unavailable.isEmpty() && measurements.length == 1) {
-                            h = EctMeasurementsDataBeanHandler.getMeasurementDataById(
+                        if (measurements != null && measurements.length == 1) {
+                            saved = EctMeasurementsDataBeanHandler.getSavedReading(
                                     id, Integer.parseInt(demographic_no), measurements[0]);
                         }
-                        prevDate = (String) h.get("dateObserved");
-                        val = (String) h.get("value");
-                        comment = (String) h.get("comments");
+                        if (saved != null) {
+                            prevDate = ConversionUtils.toTimestampString(saved.getDateObserved());
+                            val = saved.getDataField();
+                            comment = saved.getComments();
+                        }
                     }
-                    boolean showForm = id == null ? !rows.isEmpty() : !h.isEmpty();
+                    boolean showForm = id == null ? !rows.isEmpty() : saved != null;
                 %>
 
                 <% for (String code : unavailable) { %>
@@ -523,10 +501,10 @@
                     <%-- The saved reading can still be viewed and deleted without its entry rule. --%>
                     <% if (rows.isEmpty()) { %>
                     <fieldset>
-                        <legend><carlos:encode value='<%= (String) h.get("typeDisplayName") %>' context="html"/></legend>
+                        <legend><carlos:encode value='<%= saved.getType() %>' context="html"/></legend>
                         <carlos:encode value='<%= prevDate %>' context="html"/>
                         <strong><carlos:encode value='<%= val %>' context="html"/></strong>
-                        <carlos:encode value='<%= (String) h.get("measuringInstruction") %>' context="html"/>
+                        <carlos:encode value='<%= saved.getMeasuringInstruction() %>' context="html"/>
                         <p><carlos:encode value='<%= comment %>' context="html"/></p>
                     </fieldset>
                     <% }

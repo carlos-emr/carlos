@@ -39,7 +39,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
-import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -282,23 +281,58 @@ public class EctMeasurementsDataBeanHandler {
         return measurementsDataVector;
     }
 
+    /** The form numbers only usable entries. The source index locates any submitted values. */
+    public record EntryRow(int sourceIndex, EctMeasurementTypesBean type, Validations validations) { }
+
+    public record EntryForm(List<EntryRow> rows, List<String> unavailable) { }
+
+    /** Resolve each row independently so one failed lookup cannot disable Add All. */
+    public static EntryForm getEntryForm(String[] codes) {
+        if (codes == null || codes.length == 0) {
+            return new EntryForm(List.of(), List.of());
+        }
+        List<EntryRow> rows = new ArrayList<>();
+        List<String> unavailable = new ArrayList<>();
+        EctMeasurementTypeBeanHandler types = new EctMeasurementTypeBeanHandler();
+        ValidationsDao validations = SpringUtils.getBean(ValidationsDao.class);
+        for (int i = 0; i < codes.length; i++) {
+            var entry = types.getEntryType(codes[i]);
+            if (entry.unavailable()) {
+                unavailable.add(codes[i]);
+            } else if (entry.type() != null) {
+                // Dropdowns also need the full rule. A type with no validation uses a text field.
+                String rule = entry.type().getValidation();
+                try {
+                    Validations validation = rule == null || rule.isEmpty() ? null : validations.find(Integer.parseInt(rule));
+                    rows.add(new EntryRow(i, entry.type(), validation));
+                } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                        | jakarta.persistence.PersistenceException failure) {
+                    MiscUtils.getLogger().warn("Unable to load measurement validation ({})", failure.getClass().getSimpleName());
+                    unavailable.add(codes[i]);
+                }
+            }
+        }
+        return new EntryForm(List.copyOf(rows), List.copyOf(unavailable));
+    }
+
+    /**
+     * Load the reading even when the provider or type definition is unavailable.
+     * Automatic lab readings use provider number 0, which need not have a provider row.
+     */
+    public static Measurement getSavedReading(String id, int demographicNo, String typeCode) {
+        MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+        Measurement reading = dao.find(ConversionUtils.fromIntString(id));
+        if (reading == null || !Integer.valueOf(demographicNo).equals(reading.getDemographicId())
+                || typeCode == null || !typeCode.equals(reading.getType())) {
+            return null;
+        }
+        return reading;
+    }
+
     public static Hashtable<String, Object> getMeasurementDataById(String id) {
-        return getMeasurementDataById(id, reading -> true);
-    }
-
-    /** Match the saved reading to the open chart before showing it without an entry definition. */
-    public static Hashtable<String, Object> getMeasurementDataById(String id, int demographicNo, String typeCode) {
-        return getMeasurementDataById(id, reading -> Integer.valueOf(demographicNo).equals(reading.getDemographicId())
-                && typeCode != null && typeCode.equals(reading.getType()));
-    }
-
-    private static Hashtable<String, Object> getMeasurementDataById(String id, Predicate<Measurement> matches) {
         MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
         for (Object[] i : dao.findMeasurementsAndProviders(ConversionUtils.fromIntString(id))) {
             Measurement m = (Measurement) i[0];
-            if (!matches.test(m)) {
-                continue;
-            }
             MeasurementType mt = (MeasurementType) i[1];
             Provider p = (Provider) i[2];
             return toHashTable(m, mt, p);
