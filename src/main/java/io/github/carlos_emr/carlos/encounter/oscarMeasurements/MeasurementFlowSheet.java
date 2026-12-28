@@ -624,11 +624,10 @@ public class MeasurementFlowSheet {
             }
             String label = id;
             if (getFlowSheetItem(id).getMeasurementType() != null) {
-                var type = measurementTypes.getMeasurementTypeForDisplay(id);
-                if (type == null) {
+                label = measurementTypes.getMeasurementDisplayName(id);
+                if (label == null) {
                     continue;
                 }
-                label = java.util.Objects.requireNonNullElse(type.getTypeDisplayName(), id);
             }
             displayed.add(new DisplayedItem(id, label));
         }

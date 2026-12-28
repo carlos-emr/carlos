@@ -619,7 +619,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 try {
                     loadDatabaseDefinition(built, fs);
                 } catch (RuntimeException failure) {
-                    handleDefinitionFailure(failure);
+                    handleDefinitionFailure(built, fs.getName(), failure);
                     log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
                 }
             }
@@ -690,10 +690,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * is no previous snapshot, so serve the other definitions and retry next time.
      * Only the registry builder calls this, under loadLock.
      */
-    private void handleDefinitionFailure(Exception failure) {
+    private void handleDefinitionFailure(FlowsheetSnapshot built, String name, Exception failure) {
         if (failure instanceof RuntimeException runtime && isTransientImportFailure(runtime)) {
             if (snapshotRef.get() != null) {
                 throw runtime;
+            }
+            // Do not activate superseded clinical rules while the replacement is unavailable.
+            if (name != null) {
+                built.unregister(name);
             }
             retryAfterNanos = System.nanoTime();
         }
@@ -728,7 +732,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 registerDefinition(built, sheet, settings.get(sheet.getName()));
                 built.flowsheetFiles.put(sheet.getName(), file);
             } catch (Exception e) {
-                handleDefinitionFailure(e);
+                handleDefinitionFailure(built, null, e);
                 log.error("Unable to load a flowsheet file", e);
             }
         }
@@ -751,7 +755,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
             } catch (Exception e) {
-                handleDefinitionFailure(e);
+                handleDefinitionFailure(built, row.getName(), e);
                 log.error("Unable to load the custom flowsheet record {}", row.getId(), e);
             }
         }

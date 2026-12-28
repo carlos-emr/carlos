@@ -55,22 +55,39 @@ public class EctMeasurementTypeBeanHandler {
     public EctMeasurementTypeBeanHandler() {
     }
 
-    /**
-     * A missing rule can hide its row, but must not take away unrelated prevention reminders.
-     * Submission and export callers use getMeasurementType so a failed lookup still propagates.
-     */
-    public EctMeasurementTypesBean getMeasurementTypeForDisplay(String type) {
+    /** A missing clinic type is expected. A failed lookup needs a visible warning in Health Tracker. */
+    public record EntryType(EctMeasurementTypesBean type, boolean unavailable) { }
+
+    public EntryType getEntryType(String type) {
         try {
-            return getMeasurementType(type);
+            return new EntryType(getMeasurementType(type), false);
         } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
                 | jakarta.persistence.PersistenceException unavailable) {
-            log.warn("Unable to display measurement type and rule ({})", unavailable.getClass().getSimpleName());
-            return null;
+            log.warn("Unable to load measurement entry rule ({})", unavailable.getClass().getSimpleName());
+            return new EntryType(null, true);
+        }
+    }
+
+    /**
+     * Chart and print views need only a label. A confirmed missing type is omitted,
+     * while a lookup outage leaves existing readings visible under the measurement code.
+     */
+    public String getMeasurementDisplayName(String type) {
+        try {
+            EctMeasurementTypesBean bean = lookup(type, false);
+            return bean == null ? null : java.util.Objects.requireNonNullElse(bean.getTypeDisplayName(), type);
+        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                | jakarta.persistence.PersistenceException unavailable) {
+            log.warn("Unable to load measurement label ({})", unavailable.getClass().getSimpleName());
+            return type;
         }
     }
 
     public EctMeasurementTypesBean getMeasurementType(String mType) {
-        log.debug(" calling get MeasurementType");
+        return lookup(mType, true);
+    }
+
+    private EctMeasurementTypesBean lookup(String mType, boolean includeValidationName) {
         try {
             MeasurementTypes types = MeasurementTypes.getInstance();
             if (!types.isLookupDeferred()) {
@@ -84,21 +101,23 @@ public class EctMeasurementTypeBeanHandler {
             }
         } catch (RuntimeException unavailable) {
             // A failed bulk read need not hide a measurement or the rest of its sheet.
-            // Look up just this type and its rule without publishing a partial catalog.
-            log.warn("Measurement catalog unavailable, reading stored type and rule ({})",
+            // Look up just this type without publishing a partial catalog.
+            log.warn("Measurement catalog unavailable, reading stored type ({})",
                     unavailable.getClass().getSimpleName());
         }
         return SpringUtils.getBean(MeasurementTypeDao.class).findByType(mType).stream()
                 .filter(row -> row.getType().equals(mType))
                 .max(Comparator.comparing(MeasurementType::getId))
-                .map(this::withValidation)
+                .map(row -> toBean(row, includeValidationName))
                 .orElse(null);
     }
 
-    private EctMeasurementTypesBean withValidation(MeasurementType row) {
+    private EctMeasurementTypesBean toBean(MeasurementType row, boolean includeValidationName) {
         var bean = new EctMeasurementTypesBean(row.getId(), row.getType(), row.getTypeDisplayName(),
                 row.getTypeDescription(), row.getMeasuringInstruction(), row.getValidation());
-        bean.setValidationName(getValidation(row.getValidation()));
+        if (includeValidationName) {
+            bean.setValidationName(getValidation(row.getValidation()));
+        }
         return bean;
     }
 

@@ -579,7 +579,16 @@
         String encMeasure = SafeEncode.forHtmlAttribute(measure);
 
         if (h2.get("measurement_type") != null) {
-            EctMeasurementTypesBean mtypeBean = mType.getMeasurementTypeForDisplay(measure);
+            var entry = mType.getEntryType(measure);
+            if (entry.unavailable() && hidden.isEmpty()) {
+%>
+                <div class="alert alert-warning" role="alert">
+                    <strong><carlos:encode value='<%= measure %>' context="html"/></strong>
+                    <fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.healthtracker.entryUnavailable"/>
+                </div>
+<%
+            }
+            EctMeasurementTypesBean mtypeBean = entry.type();
             if (mtypeBean == null) {
                 continue;
             }

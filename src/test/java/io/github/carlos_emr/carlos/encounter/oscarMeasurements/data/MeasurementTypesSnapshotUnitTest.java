@@ -160,12 +160,13 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
-    void shouldKeepPreventionsButRejectWrites_whenTheIndividualRuleIsAlsoUnavailable() {
+    void shouldKeepMeasurementsAndPreventionsButRejectWrites_whenTheIndividualRuleIsAlsoUnavailable() {
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         var weight = type(101, "WT");
         when(types.findAll()).thenReturn(List.of(weight));
         when(types.findByType("WT")).thenReturn(List.of(weight));
         ValidationsDao rules = mock(ValidationsDao.class);
+        weight.setTypeDisplayName("Weight");
         var timeout = new org.springframework.dao.QueryTimeoutException("FAKE validation lookup failed");
         when(rules.findAll()).thenThrow(timeout);
         when(rules.find(Integer.valueOf(1))).thenThrow(timeout);
@@ -174,8 +175,18 @@ class MeasurementTypesSnapshotUnitTest {
             var sheet = new MeasurementFlowSheet();
             sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "WT")));
             sheet.addListItem(new FlowSheetItem(Map.of("prevention_type", "Flu")));
-            assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo())).containsExactly("Flu");
-            assertThatThrownBy(() -> new EctMeasurementTypeBeanHandler().getMeasurementType("WT")).isSameAs(timeout);
+            assertThat(sheet.getDisplayedItems(new MeasurementInfo())).containsExactly(
+                    new MeasurementFlowSheet.DisplayedItem("WT", "Weight"),
+                    new MeasurementFlowSheet.DisplayedItem("Flu", "Flu"));
+            verify(rules, never()).find(Integer.valueOf(1));
+            var handler = new EctMeasurementTypeBeanHandler();
+            assertThat(handler.getEntryType("WT")).isEqualTo(new EctMeasurementTypeBeanHandler.EntryType(null, true));
+            assertThat(handler.getEntryType("UNKNOWN")).isEqualTo(new EctMeasurementTypeBeanHandler.EntryType(null, false));
+            assertThatThrownBy(() -> handler.getMeasurementType("WT")).isSameAs(timeout);
+
+            when(types.findByType("WT")).thenThrow(timeout);
+            assertThat(handler.getMeasurementDisplayName("WT")).isEqualTo("WT");
+            assertThat(handler.getMeasurementDisplayName("UNKNOWN")).isNull();
         }
     }
 

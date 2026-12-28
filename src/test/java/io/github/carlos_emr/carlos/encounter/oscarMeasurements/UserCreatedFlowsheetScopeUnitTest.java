@@ -448,18 +448,49 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         when(settings.findAll()).thenReturn(List.of(upload));
     }
 
+    @Test
+    void shouldHideSupersededRulesUntilRetry_whenAnUploadedReplacementTimesOutOnFirstLoad() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            add("other", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Other", "A1C"));
+            var upload = new Flowsheet();
+            upload.setName("builtin");
+            upload.setEnabled(true);
+            upload.setContent("<flowsheet name='builtin' display_name='Uploaded' dxcode_triggers='icd9:401'>"
+                    + "<item measurement_type='A1C'/></flowsheet>");
+            when(settings.findAll()).thenReturn(List.of(upload));
+            failImportOnce("display_name", "Uploaded");
+
+            var initial = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(initial.getFlowSheet("builtin", PROVIDER, PATIENT)).isNull();
+            assertThat(initial.getFileMap()).doesNotContainKey("builtin");
+            assertThat(initial.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("other");
+            assertThat(initial.getFlowSheet("other")).isNotNull();
+
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+            assertThat(recovered.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
     private void failOnceFor(String source) {
-        importMeasurementTypes.close();
-        var failed = new java.util.concurrent.atomic.AtomicBoolean();
         String name = switch (source) {
             case "file" -> "builtin";
             case "clinic" -> "stored";
             default -> "upload";
         };
+        failImportOnce("name", name);
+    }
+
+    private void failImportOnce(String attribute, String value) {
+        importMeasurementTypes.close();
+        var failed = new java.util.concurrent.atomic.AtomicBoolean();
         importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
                 doAnswer(call -> {
                     XmlElement root = call.getArgument(0);
-                    if (name.equals(root.getAttributeValue("name")) && !failed.getAndSet(true)) {
+                    if (value.equals(root.getAttributeValue(attribute)) && !failed.getAndSet(true)) {
                         throw new org.springframework.dao.QueryTimeoutException("FAKE import lookup timeout");
                     }
                     return null;

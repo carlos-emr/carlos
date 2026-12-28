@@ -76,8 +76,15 @@ class FlowSheetEditorJspRegressionTest {
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
             assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
                     .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedItems(mi)", "displayed.id()")
-                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()", "getMeasurementTypeForDisplay(");
+                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()", "getMeasurementDisplayName(", "getEntryType(");
         }
+    }
+
+    @Test
+    void shouldWarnAboutAnUnavailableInput_withoutRevealingHiddenRows() throws IOException {
+        assertThat(Files.readString(HEALTH_TRACKER_PAGE))
+                .containsSubsequence("mType.getEntryType(measure)", "entry.unavailable() && hidden.isEmpty()",
+                        "encounter.healthtracker.entryUnavailable", "if (mtypeBean == null)", "continue;");
     }
 
     @Test
