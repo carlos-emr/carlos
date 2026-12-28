@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
  * Integration tests covering Track 4B SQL sargability and guarded Caffeine reference caches
@@ -216,6 +218,53 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
                 .extracting(io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode::serviceCode)
                 .contains("_PRIV99")
                 .doesNotContain("A9999");
+    }
+
+    @Test
+    void shouldRefreshReferenceData_whenLegacySqlUpdatesRowsBetweenRequests() {
+        var location = new ClinicLocation();
+        location.setClinicNo(1);
+        location.setClinicLocationNo("W4B3");
+        location.setClinicLocationName("FAKE Old Clinic");
+        var payment = new BillingPaymentType();
+        payment.setPaymentType("FAKE_W4B_OLD");
+        var service = new ConsultationServices("FAKE Old Service");
+        service.setActive(ConsultationServiceDao.ACTIVE);
+        writeTx.executeWithoutResult(status -> {
+            entityManager.persist(location);
+            entityManager.persist(payment);
+            entityManager.persist(service);
+        });
+        clinicLocationIds.add(location.getId());
+        paymentTypeIds.add(payment.getId());
+        consultServiceIds.add(service.getId());
+
+        try (var _ = DaoCacheSupport.openRequestScope()) {
+            assertThat(clinicLocationDao.searchVisitLocation("W4B3")).isEqualTo("FAKE Old Clinic");
+            assertThat(billingPaymentTypeDao.findIdByName("FAKE_W4B_OLD")).isEqualTo(payment.getId());
+            assertThat(activeServiceNames()).contains("FAKE Old Service");
+        }
+
+        writeTx.executeWithoutResult(status -> {
+            entityManager.createNativeQuery("update clinic_location set clinic_location_name='FAKE New Clinic' where id=?1")
+                    .setParameter(1, location.getId()).executeUpdate();
+            entityManager.createNativeQuery("update billing_payment_type set payment_type='FAKE_W4B_NEW' where id=?1")
+                    .setParameter(1, payment.getId()).executeUpdate();
+            entityManager.createNativeQuery("update consultationServices set serviceDesc='FAKE New Service' where serviceId=?1")
+                    .setParameter(1, service.getId()).executeUpdate();
+        });
+
+        try (var _ = DaoCacheSupport.openRequestScope()) {
+            assertAll(
+                    () -> assertThat(clinicLocationDao.searchVisitLocation("W4B3")).isEqualTo("FAKE New Clinic"),
+                    () -> assertThat(billingPaymentTypeDao.findIdByName("FAKE_W4B_OLD")).isNull(),
+                    () -> assertThat(activeServiceNames()).contains("FAKE New Service").doesNotContain("FAKE Old Service"));
+        }
+    }
+
+    private List<String> activeServiceNames() {
+        List<?> rows = consultationServiceDao.findActiveNames();
+        return rows.stream().map(row -> (String) ((Object[]) row)[1]).toList();
     }
 
     @Test
