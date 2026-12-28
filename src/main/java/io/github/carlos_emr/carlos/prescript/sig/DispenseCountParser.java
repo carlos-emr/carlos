@@ -87,7 +87,7 @@ public final class DispenseCountParser {
                 continue;
             }
             int count = tokens.skip(i + 1, ".", ":");
-            if (!tokens.isNumber(count)) {
+            if (!tokens.isNumber(count) || SupplyParser.isFractionalDose(tokens, i, tokens.at(count).value())) {
                 continue;
             }
             boolean counted = isCounted(DoseUnit.of(tokens.at(count + 1).word()));
@@ -104,9 +104,24 @@ public final class DispenseCountParser {
 
     /** {@code for 7 days} and {@code , 1 refill} may follow the number of tablets that are supplied in all. */
     private static boolean isComplete(SigTokens tokens, int next) {
-        boolean refills = tokens.is(next, ",", "(", "with") && (tokens.is(next + 1, "no") || tokens.isNumber(next + 1))
-                && tokens.is(next + 2, "repeat", "repeats", "refill", "refills");
-        return refills || tokens.isEnd(next) || tokens.is(next, ")", ".", ";", "\n", "total")
+        // A terminal qualifier closes the count. A period of supply such as "only per week" does not.
+        if (tokens.is(next, "only")) {
+            return endsCount(tokens, next + 1);
+        }
+        if (tokens.is(next, "x") && tokens.is(next + 1, "0")
+                || tokens.is(next, "in") && tokens.is(next + 1, "total")) {
+            return endsCount(tokens, next + 2);
+        }
+        if (tokens.is(next, ",", "(", "with", "and")) {
+            boolean no = tokens.is(next + 1, "no");
+            return (no || tokens.isNumber(next + 1)) && tokens.is(next + 2, "repeat", "repeats", "refill", "refills")
+                    || no && tokens.is(next + 2, "substitution", "substitutions", "subs") && endsCount(tokens, next + 3);
+        }
+        return endsCount(tokens, next) || tokens.is(next, "total")
                 || tokens.is(next, "for") && tokens.isNumber(next + 1);
+    }
+
+    private static boolean endsCount(SigTokens tokens, int next) {
+        return tokens.isEnd(next) || tokens.is(next, ")", ".", ";", "\n");
     }
 }

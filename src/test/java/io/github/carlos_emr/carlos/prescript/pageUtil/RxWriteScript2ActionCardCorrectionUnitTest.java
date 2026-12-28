@@ -703,6 +703,11 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @CsvSource(delimiter = '|', value = {
             "TABLET  | Take 1 tablet daily for 60 days. Dispense 60",
             "TABLET  | Take 1 tablet daily for 60 days. #60",
+            "TABLET  | Take 1 tablet daily for 60 days. #60 x 0",
+            "TABLET  | Take 1 tablet daily for 60 days. Dispense 60 only.",
+            "TABLET (ENTERIC-COATED) | Take 1 tablet daily for 60 days. Dispense 60",
+            "TABLET (EXTENDED-RELEASE) | Take 2 tabs daily x 30 days. #60",
+            "CAPSULE (EXTENDED-RELEASE) | Take 2 capsules daily x 30 days. Dispense 60",
             "CAPSULE | Take 1 capsule twice daily for 30 days. Mitte 60",
             "CAPSULE | Take 1 capsule twice daily for 30 days. Dispense #60"})
     void shouldRefuseConflictingSingleFill_whenProductAndCourseConfirmWrittenCount(String form, String directions)
@@ -715,6 +720,29 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         assertDirectionsSaveRefused(directions, "30");
         assertThat(response.getContentAsString()).contains("written dispensing quantity");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"60 tablets only", "60 tablets in total.", "60 tabs and no refills",
+            "60 tablets, no substitutions", "60 tabs, no subs."})
+    void shouldReportADispensingConflict_whenAQualifiedCountNamesTheUnit(String order) throws Exception {
+        String directions = "Take 1 tablet daily for 60 days. Dispense " + order;
+        card.setDrugForm("TABLET");
+        card.setRepeat(0);
+        card.claimQuantity();
+        StagedSigCalculator.applyDirectionsEdit(card.copyForCalculation(), card, directions, false);
+        assertThat(card.getQuantity()).isEqualTo("30");
+
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+        request.setParameter("instructions_1", directions);
+        request.setParameter("quantity_1", "30");
+        action = spy(action);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+        verify(action, never()).persistStash(any(), any());
     }
 
     @ParameterizedTest

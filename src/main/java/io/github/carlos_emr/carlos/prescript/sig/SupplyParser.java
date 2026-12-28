@@ -367,8 +367,7 @@ final class SupplyParser {
             return packs;
         }
         AmountParser.Range count = supplied(i);
-        boolean part = count != null && ExactAmount.ONE.isAbove(count.max()) && !count.max().isZero()
-                && !tokens.is(i, HANDED_OUT);
+        boolean part = count != null && isFractionalDose(tokens, i, count.max());
         if (count == null || part
                 || SigVocabulary.DAYS_IN.containsKey(tokens.at(count.next()).word()) || containers(i) > 0) {
             return null;
@@ -381,6 +380,11 @@ final class SupplyParser {
         // "#60 x 3"
         boolean refills = tokens.is(next, "x") && tokens.isNumber(next + 1) && !isMeasured(next + 2);
         return new PhraseMatch<>(counted(count, unit), refills ? next + 2 : next);
+    }
+
+    /** A fractional quantity can be the dose itself unless an explicit dispensing verb precedes it. */
+    static boolean isFractionalDose(SigTokens tokens, int label, ExactAmount amount) {
+        return ExactAmount.ONE.isAbove(amount) && !amount.isZero() && !tokens.is(label, HANDED_OUT);
     }
 
     /** A drop, puff, spray, spoon or strength after {@code quantity} is one dose, not what the pharmacy hands out. */

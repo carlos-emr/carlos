@@ -1072,7 +1072,10 @@ public class RxUtil {
                 || Objects.requireNonNullElse(rx.getRefillDuration(), 0) != 0) {
             return null;
         }
-        String form = comparableDispensingUnit(rx.getDrugForm());
+        // Use the same form classification as the editor for qualified catalog names such as
+        // TABLET (ENTERIC-COATED). Preserve exact count aliases when no form label is available.
+        String label = administrationUnit(rx.getDrugForm());
+        String form = comparableDispensingUnit(StringUtils.defaultIfBlank(label, rx.getDrugForm()));
         if (!FORM_TABLET.equals(form) && !FORM_CAPSULE.equals(form)) {
             return null;
         }

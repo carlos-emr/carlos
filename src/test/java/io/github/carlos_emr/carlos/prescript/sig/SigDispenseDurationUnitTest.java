@@ -238,6 +238,20 @@ class SigDispenseDurationUnitTest {
         assertThat(DispenseCountParser.conflicts(COURSE + order, new BigDecimal("21"), null)).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty: 1/2 tablet", "Quantity: 0.5 tablet", "Quantity: half tablet"})
+    void shouldNotBlockACourse_whenTheQuantityLabelIntroducesAFractionalDose(String dose) {
+        String text = dose + ". Take daily for 60 days.";
+        assertThat(SigParser.parse(text, ProductContext.ofForm("TABLET")).suggestedQuantity()).isEqualTo(30);
+        assertThat(DispenseCountParser.conflicts(text, new BigDecimal("30"), null)).isFalse();
+    }
+
+    @Test
+    void shouldStillCheckAnExplicitFractionalDispenseOrder() {
+        assertThat(DispenseCountParser.conflicts("Dispense 1/2 tablet.", BigDecimal.ONE, null)).isTrue();
+        assertThat(DispenseCountParser.conflicts("Dispense 7 tablets only per week", BigDecimal.TEN, null)).isFalse();
+    }
+
     @Test
     void shouldFindNoConflict_whenThereIsNothingToCompare() {
         String order = COURSE + "Dispense 7 tablets.";
