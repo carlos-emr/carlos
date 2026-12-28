@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a142e9cc87f788040a2e4f29e8007feff6494839",
+  "comparisonSha256": "bc87bbd93d478a889e946863f56a58f547b4eb4af73aa3ce1fc7fef68c0336a0",
+  "baselineCommit": "bab59f497646d78a1284e7cad62ccee3ba37b6ad",
+  "baselineSourceTree": "a142e9cc87f788040a2e4f29e8007feff6494839",
+  "baselineReportSha256": "45023dbe8748bbe49705cabe051aa097ec4bca76049deba6cc66bb4c196a678a",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 869,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowsheetDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 14,
+      "sourceBlob": "b328b908eaaedec2a5951313adacaff391905bcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowsheetDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 24,
+      "sourceBlob": "302fc6d7610e941a032b9f24d9ab1ba021e05c0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/jobs/OscarJobUtils.java": {
+      "lines": 89.36170212765957,
+      "instructions": 89.56043956043956,
+      "branches": 95.0,
+      "executableLines": 47,
+      "sourceBlob": "ddc0cd6fb8de235808985ba8072d76d81a99e183"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/ConvertToEdoc.java": {
+      "lines": 87.67123287671232,
+      "instructions": 85.03649635036497,
+      "branches": 64.28571428571429,
+      "executableLines": 73,
+      "sourceBlob": "890a8dd69f1e4f4842bea1f9a33a3e3af68e183c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/HtmlPdfRenderService.java": {
+      "lines": 90.0,
+      "instructions": 84.61538461538461,
+      "branches": 100.0,
+      "executableLines": 10,
+      "sourceBlob": "fbf93e572415313e5537f1ef2b427e5575d36490"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementFlowSheet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.61904761904762,
+      "executableLines": 63,
+      "sourceBlob": "3263b3d285d2761b39624e9b492d884c9164ca1e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 90.64587973273942,
+      "instructions": 90.26128266033254,
+      "branches": 83.33333333333333,
+      "executableLines": 449,
+      "sourceBlob": "d9f118b4ef35deb1cf82f8e651e7a2351b44d934"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 22,
+      "sourceBlob": "8ccb409117c6727efcdd82491fa0bb61c2ade1e9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "lines": 53.84615384615385,
+      "instructions": 58.11965811965812,
+      "branches": 43.333333333333336,
+      "executableLines": 78,
+      "sourceBlob": "6bb371562db5db3fd9a696d17442b7460a03802d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateDrugref2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.0,
+      "branches": 100.0,
+      "executableLines": 31,
+      "sourceBlob": "7559c38c51fb0a550040fdc8364ce3f93c500124"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "lines": 96.42857142857143,
+      "instructions": 94.11764705882354,
+      "branches": 91.66666666666667,
+      "executableLines": 28,
+      "sourceBlob": "a4973564a6ff15d53db62ab1ea7315d63f9974fd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/QueueCache.java": {
+      "lines": 95.83333333333333,
+      "instructions": 98.0327868852459,
+      "branches": 93.33333333333333,
+      "executableLines": 48,
+      "sourceBlob": "f8cc02d85c838820f82c358b60add44aa102ca5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/QueueCacheValueCloner.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "fd21e797a96f0da73b55438f456419cebdcc289b"
+    }
+  }
+}
