@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 116,
-    "lines": 88.79310344827586,
-    "instructions": 86.62674650698602,
-    "branches": 71.73913043478261,
-    "sourceBlob": "510ece5628655cf971df49cfcf749f2b162f1ac4"
+    "executableLines": 170,
+    "lines": 92.3529411764706,
+    "instructions": 89.91228070175438,
+    "branches": 76.3157894736842,
+    "sourceBlob": "1aa2474f9c2fb913739b96b493680768200bfbda"
   },
-  "evidenceSha256": "257d5af8fdf2b830edf0d3fc00e45cc68ff851ec0f734594f3a0cf78e5d6383b"
+  "evidenceSha256": "4250ead56c967007e05da6afa1aba0b5b2405b73904b49592973c60e737ad1a2"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 91,
+    "executableLines": 92,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 94.74,
-    "sourceBlob": "7a197aa975ddaf2539cc7e5bc740a15033c661ff"
+    "sourceBlob": "05f19a697e03890ae9ef4358b678ed918aec0673"
   },
-  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
+  "evidenceSha256": "4250ead56c967007e05da6afa1aba0b5b2405b73904b49592973c60e737ad1a2"
 }
