@@ -272,6 +272,56 @@ class CdsImportStatementWaitsUnitTest {
     }
 
     @Test
+    void shouldNotRetry_whenSuppressedConnectionFailureIsAttachedToTimeout() {
+        var timeout = new SQLTimeoutException("statement timeout", "70100", 1969);
+        timeout.addSuppressed(new java.sql.SQLNonTransientConnectionException("session aborted", "08003"));
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(timeout))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(timeout, true))
+                .isFalse();
+
+        var ioSuppressed = new SQLTimeoutException("statement timeout", "70100", 1969);
+        ioSuppressed.addSuppressed(new java.io.IOException("socket reset"));
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(ioSuppressed))
+                .isFalse();
+
+        // A suppressed cleanup timeout must never promote a permanent primary failure to retryable.
+        var permanent = new java.sql.SQLException("CDS maintenance active", "45000");
+        permanent.addSuppressed(new SQLTimeoutException("cleanup timeout", "70100", 1969));
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(permanent))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(permanent, false))
+                .isFalse();
+    }
+
+    @Test
+    void shouldNotRetryExternalKill_butKeepRetryForBinaryReadTimeout() {
+        var interrupted = new SQLTimeoutException("Query execution was interrupted", "70100", 1317);
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(interrupted))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(interrupted, false))
+                .isFalse();
+
+        var connectionKilled = new SQLTimeoutException("Connection was killed", "70100", 1927);
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(connectionKilled))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(connectionKilled, false))
+                .isFalse();
+
+        // CdsMariaDbBinaryRead cancels via raw.cancel() -> MariaDB 1317 wrapped as CDS_BINARY_READ_TIMEOUT.
+        var binaryReadTimeout = new SQLTimeoutException("CDS_BINARY_READ_TIMEOUT", "70100", interrupted);
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(binaryReadTimeout))
+                .isTrue();
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.retryableWrite(binaryReadTimeout, false))
+                .isTrue();
+
+        // If the wrapped cause is a connection kill (1927), CDS_BINARY_READ_TIMEOUT must still stop.
+        var binaryReadKilled = new SQLTimeoutException("CDS_BINARY_READ_TIMEOUT", "70100", connectionKilled);
+        assertThat(io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsStatementTimeouts.expired(binaryReadKilled))
+                .isFalse();
+    }
+
+    @Test
     void shouldEndTheWait_whenTheScopesStallWindowHasPassed() {
         List<Long> told = new ArrayList<>();
         AtomicInteger sent = new AtomicInteger();

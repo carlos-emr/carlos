@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "55379b239f88b7d817a502d540fd3015b25578bd",
+  "comparisonSha256": "f12bcb2a50788e3879aba3cb3f05100c4b5f348a721d86c01ea3f42cdfab5707",
+  "baselineCommit": "4ccc0f572fe686eb0827bafcec07fd82c73e4062",
+  "baselineSourceTree": "55379b239f88b7d817a502d540fd3015b25578bd",
+  "baselineReportSha256": "fac0501e94e42af8c7ffa24158c17745d24f6e16cabb2416766737afb890fa96",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java": {
+      "executableLines": 229,
+      "lines": 41.92139737991266,
+      "instructions": 41.21827411167513,
+      "branches": 30.158730158730158,
+      "sourceBlob": "ca62b966872ba4dcc12d2dfa6c00b7310ce656ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 33,
+      "lines": 93.93939393939394,
+      "instructions": 93.0635838150289,
+      "branches": 84.61538461538461,
+      "sourceBlob": "611a24570208720314c81cfed853ca9aab23fec1"
+    }
+  }
+}

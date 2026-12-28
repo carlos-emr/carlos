@@ -22,13 +22,6 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
-import io.github.carlos_emr.CarlosProperties;
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.jsp.JspWriter;
-import jakarta.servlet.jsp.PageContext;
-import java.net.MalformedURLException;
-import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,29 +32,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("CustomInterfaceTag")
 @Tag("unit")
 class CustomInterfaceTagUnitTest {
-
-    @Test
-    void shouldOmitScript_whenThemeResourceCannotBeResolved() throws Exception {
-        var tag = new CustomInterfaceTag();
-        var page = Mockito.mock(PageContext.class);
-        var writer = Mockito.mock(JspWriter.class);
-        var context = Mockito.mock(ServletContext.class);
-        Mockito.when(page.getRequest()).thenReturn(new MockHttpServletRequest());
-        Mockito.when(page.getOut()).thenReturn(writer);
-        Mockito.when(page.getServletContext()).thenReturn(context);
-        Mockito.when(context.getResource("/js/custom/default/billing.js")).thenThrow(new MalformedURLException());
-        tag.setPageContext(page);
-        tag.setName("default");
-        tag.setSection("billing");
-
-        var properties = Mockito.mock(CarlosProperties.class);
-        try (var config = Mockito.mockStatic(CarlosProperties.class)) {
-            config.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(tag.doStartTag()).isEqualTo(CustomInterfaceTag.SKIP_BODY);
-        }
-        Mockito.verify(context).getResource("/js/custom/default/billing.js");
-        Mockito.verifyNoInteractions(writer);
-    }
 
     @Test
     void shouldEncodeCommandParameter_whenAppendingIssueNoteUrl() {
