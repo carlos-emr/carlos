@@ -197,8 +197,8 @@ public final class ReportConnectionGate {
         }
 
         private void discard() {
-            try (this) {
-                abort(Runnable::run);
+            try (Lease lease = this) {
+                lease.abort(Runnable::run);
             } catch (SQLException | RuntimeException failure) {
                 MiscUtils.getLogger().warn("Report cleanup failed ({})", failure.getClass().getSimpleName());
             }
