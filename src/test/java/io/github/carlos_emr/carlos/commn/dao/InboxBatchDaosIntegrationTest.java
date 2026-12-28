@@ -273,21 +273,63 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     @Test
     void shouldReturnFirstDemographicPerLabNoAndRespectLabType_whenBatchLoadingPatientMatches() {
         entityManager.persist(new PatientLabRouting(8101, PatientLabRoutingDao.HL7, 4242));
-        entityManager.persist(new PatientLabRouting(8101, PatientLabRoutingDao.HL7, 4243));
+        entityManager.persist(new PatientLabRouting(8101, PatientLabRoutingDao.HL7, 4242));
         entityManager.persist(new PatientLabRouting(8102, PatientLabRoutingDao.HL7, 0));
-        entityManager.persist(new PatientLabRouting(8102, PatientLabRoutingDao.HL7, 5000));
         entityManager.persist(new PatientLabRouting(8103, "DOC", 6000));
         entityManager.flush();
         entityManager.clear();
 
-        Map<Integer, Integer> matched = patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
-                PatientLabRoutingDao.HL7, List.of(8101, 8102, 8103, 8104));
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            Map<Integer, Integer> matched = patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
+                    PatientLabRoutingDao.HL7, List.of(8101, 8102, 8103, 8104, 8101));
 
-        assertThat(matched).containsEntry(8101, 4242);
-        assertThat(matched).containsEntry(8102, 0);
-        assertThat(matched).doesNotContainKeys(8103, 8104);
-        assertThat(patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
-                PatientLabRoutingDao.HL7, List.of())).isEmpty();
+            assertThat(matched).containsEntry(8101, 4242).containsEntry(8102, 0);
+            assertThat(matched).doesNotContainKeys(8103, 8104);
+            assertThat(patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(null, List.of(8101))).isEmpty();
+            assertThat(patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos("HL7", null)).isEmpty();
+            assertThat(patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos("HL7", List.of())).isEmpty();
+            assertThat(patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
+                    "HL7", java.util.Collections.singletonList(null))).isEmpty();
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(1);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
+    void shouldUseLegacyLookupOncePerReport_whenPatientRoutesDisagreeInEitherOrder() {
+        String type = PatientLabRoutingDao.HL7;
+        entityManager.persist(new PatientLabRouting(8111, type, 0));
+        entityManager.persist(new PatientLabRouting(8111, type, 5000));
+        entityManager.persist(new PatientLabRouting(8112, type, 4242));
+        entityManager.persist(new PatientLabRouting(8112, type, 0));
+        entityManager.persist(new PatientLabRouting(8112, "DOC", 6000));
+        entityManager.persist(new PatientLabRouting(8113, type, 7000));
+        entityManager.persist(new PatientLabRouting(8113, type, 6500));
+        entityManager.persist(new PatientLabRouting(8113, type, 6600));
+        entityManager.persist(new PatientLabRouting(8114, type, 8000));
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            var matched = patientLabRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
+                    type, List.of(8111, 8112, 8113, 8114, 8113));
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(4);
+            assertThat(matched).hasSize(4).containsEntry(8114, 8000);
+            for (int id : List.of(8111, 8112, 8113)) {
+                assertThat(matched).containsEntry(id, patientLabRoutingDao.findDemographics(type, id).getDemographicNo());
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
     }
 
     @Test

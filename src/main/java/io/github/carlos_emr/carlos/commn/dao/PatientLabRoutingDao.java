@@ -102,8 +102,8 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
 
     /**
      * Batch-loads the first routed {@code demographicNo} per lab number for {@code labType},
-     * preserving {@link #findDemographics(String, Integer)} first-row semantics without hydrating
-     * full routing entities.
+     * using {@link #findDemographics(String, Integer)} only for reports whose routes disagree.
+     * Identical routes and single matches require no entity loading.
      *
      * @param labType String lab type code (e.g. {@link #HL7})
      * @param labNos  Collection of lab numbers to look up
