@@ -24,7 +24,14 @@ public final class XmlProviders {
         require(SAXParserFactory.newInstance(), SAXParserFactory.newDefaultInstance().getClass());
         require(SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI), SchemaFactory.newDefaultInstance().getClass());
         require(TransformerFactory.newInstance(), TransformerFactory.newDefaultInstance().getClass());
-        require(XMLInputFactory.newFactory(), InputFactoryImpl.class);
+        XMLInputFactory factory = XMLInputFactory.newFactory();
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        require(factory, InputFactoryImpl.class);
+        if (!Boolean.FALSE.equals(factory.getProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES))
+                || !Boolean.FALSE.equals(factory.getProperty(XMLInputFactory.SUPPORT_DTD))) {
+            throw new IllegalStateException("StAX input provider did not disable DTDs and external entities");
+        }
         require(XMLEventFactory.newFactory(), EventFactoryImpl.class);
         var output = XMLOutputFactory.newFactory();
         require(output, OutputFactoryImpl.class);

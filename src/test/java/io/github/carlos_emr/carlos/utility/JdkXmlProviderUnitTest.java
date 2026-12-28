@@ -65,7 +65,12 @@ class JdkXmlProviderUnitTest {
     @Test
     void shouldDiscoverAalto_whenSelectingStaxProviders() {
         assertThat(XMLEventFactory.newFactory()).isInstanceOf(com.fasterxml.aalto.stax.EventFactoryImpl.class);
-        assertThat(XMLInputFactory.newFactory()).isInstanceOf(com.fasterxml.aalto.stax.InputFactoryImpl.class);
+        XMLInputFactory factory = XMLInputFactory.newFactory();
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        assertThat(factory).isInstanceOf(com.fasterxml.aalto.stax.InputFactoryImpl.class);
+        assertThat(factory.getProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES)).isEqualTo(false);
+        assertThat(factory.getProperty(XMLInputFactory.SUPPORT_DTD)).isEqualTo(false);
         assertThat(XMLOutputFactory.newFactory()).isInstanceOf(com.fasterxml.aalto.stax.OutputFactoryImpl.class);
     }
 

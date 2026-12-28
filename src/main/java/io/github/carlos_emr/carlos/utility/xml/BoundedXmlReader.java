@@ -34,7 +34,7 @@ final class BoundedXmlReader extends Reader {
         if (count <= 0) return count;
         characters = Math.addExact(characters, count);
         if (characters > limits.characters()) throw limit("XML document length exceeded");
-        for (int i = offset; i < offset + count; i++) guard.accept(buffer[i]);
+        guard.accept(buffer, offset, offset + count);
         return count;
     }
 
@@ -66,6 +66,16 @@ final class BoundedXmlReader extends Reader {
         private char quote;
         private long units;
         private long attributes;
+
+        void accept(char[] chars, int offset, int end) throws IOException {
+            while (offset < end) {
+                if (state == State.TEXT) {
+                    while (offset < end && chars[offset] != '<') offset++;
+                    if (offset == end) return;
+                }
+                accept(chars[offset++]);
+            }
+        }
 
         void accept(char c) throws IOException {
             switch (state) {
@@ -112,6 +122,7 @@ final class BoundedXmlReader extends Reader {
                 case REFERENCE -> {
                     if (c == ';') state = State.VALUE;
                 }
+                default -> throw new IllegalStateException("Unexpected XML attribute scanner state");
             }
             beforePrevious = previous;
             previous = c;
