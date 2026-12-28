@@ -49,10 +49,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -65,11 +65,13 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
-import ca.uhn.hl7v2.model.Primitive;
 import ca.uhn.hl7v2.model.Segment;
+import ca.uhn.hl7v2.model.Type;
+import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -83,9 +85,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class CMLHandler implements MessageHandler {
 
-    private static final Pattern NOTE = Pattern.compile("(?m)^NTE\\|[^\\r\\n]*");
-    private static final Pattern NOTE_ESCAPE = Pattern.compile("\\\\[^\\\\|]*\\\\");
     ORU_R01 msg = null;
+    private final Map<FT, String> displayedNotes = new IdentityHashMap<>();
     Logger logger = MiscUtils.getLogger();
 
     /** Creates a new instance of CMLHandler */
@@ -94,14 +95,49 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public void init(String hl7Body) throws HL7Exception {
-        Parser p = new PipeParser();
+        displayedNotes.clear();
+        Parser p = new PipeParser() {
+            @Override
+            public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
+                super.parse(field, wire, encoding);
+                if (field instanceof FT note && wire.contains(".br")) {
+                    // Keep display markers out of the original message and its encoded form.
+                    var displayed = new FT(note.getMessage());
+                    // The display marker itself can contain a sender's field delimiters.
+                    String marker = getParserConfiguration().getEscaping().escape("<br />", encoding);
+                    super.parse(displayed, noteBreaks(wire, encoding.getEscapeCharacter(), marker), encoding);
+                    displayedNotes.put(note, displayed.getValue());
+                }
+            }
+        };
         p.setValidationContext(new NoValidation());
-        // Identify breaks before HAPI decodes literal backslashes. In particular,
-        // \E\.br\E\ is text entered by a user, whereas \.br\ is a formatting command.
-        String body = NOTE.matcher(hl7Body).replaceAll(note -> Matcher.quoteReplacement(
-                NOTE_ESCAPE.matcher(note.group()).replaceAll(escape ->
-                        "\\.br\\".equals(escape.group()) ? "<br />" : Matcher.quoteReplacement(escape.group()))));
-        msg = (ORU_R01) p.parse(body.replace("\n", "\r\n"));
+        msg = (ORU_R01) p.parse(hl7Body.replaceAll( "\n", "\r\n" ));
+    }
+
+    /**
+     * Read whole escape sequences before HAPI decodes them. A literal {@code \.br\}
+     * entered in a note arrives as {@code \E\.br\E\}, two escaped backslashes.
+     */
+    private static String noteBreaks(String wire, char escape, String marker) {
+        var text = new StringBuilder(wire.length());
+        int copied = 0;
+        int start = wire.indexOf(escape);
+        while (start >= 0) {
+            int end = wire.indexOf(escape, start + 1);
+            if (end < 0) break;
+            if (end == start + 4 && wire.startsWith(".br", start + 1)) {
+                text.append(wire, copied, start).append(marker);
+                copied = end + 1;
+            }
+            start = wire.indexOf(escape, end + 1);
+        }
+        return text.append(wire, copied, wire.length()).toString();
+    }
+
+    private String commentText(FT[] comments) {
+        return Arrays.stream(comments).map(note -> displayedNotes.getOrDefault(note, note.getValue()))
+                .filter(text -> text != null && !text.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
 
     @Override
@@ -351,7 +387,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBRComment(int i, int j){
-        return Hl7Utils.safeHl7String(() -> noteText(
+        return Hl7Utils.safeHl7String(() -> commentText(
                 msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
     }
 
@@ -379,14 +415,8 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXComment(int i, int j, int k){
-        return Hl7Utils.safeHl7String(() -> noteText(
+        return Hl7Utils.safeHl7String(() -> commentText(
                 msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
-    }
-
-    private static String noteText(Primitive[] repetitions) {
-        return Arrays.stream(repetitions).map(Primitive::getValue)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .collect(Collectors.joining("\n"));
     }
 
 
@@ -778,7 +808,7 @@ public class CMLHandler implements MessageHandler {
     public String getNteForPID() {
         var patient = msg.getRESPONSE().getPATIENT();
         return IntStream.range(0, patient.getNTEReps())
-                .mapToObj(i -> Hl7Utils.safeHl7String(() -> noteText(patient.getNTE(i).getComment())))
+                .mapToObj(i -> Hl7Utils.safeHl7String(() -> commentText(patient.getNTE(i).getComment())))
                 .filter(note -> !note.isEmpty())
                 .collect(Collectors.joining("\n"));
     }

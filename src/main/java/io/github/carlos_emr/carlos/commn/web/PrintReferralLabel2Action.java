@@ -53,6 +53,7 @@ import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -84,14 +85,22 @@ public class PrintReferralLabel2Action extends ActionSupport {
         }
     }
 
+    private static final String JDBC_QUERY_TIMEOUT_PROPERTY =
+            JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
+    private static final String DEFAULT_QUERY_TIMEOUT_SECONDS = "30";
+
     byte[] renderLabel(JasperReport template, String id) throws Exception {
+        if (template.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+            template.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+        }
         HashMap<String, Object> parameters = new HashMap<>();
         parameters.put("billingreferral_no", id);
+        JasperPrint print;
         try (Connection connection = LegacyJdbcQuery.getConnection()) {
-            JasperPrint print = JasperFillManager.fillReport(template, parameters, connection);
-            if (print.getPages().isEmpty()) throw new MissingReferralException();
-            return JasperExportManager.exportReportToPdf(print);
+            print = JasperFillManager.fillReport(template, parameters, connection);
         }
+        if (print.getPages().isEmpty()) throw new MissingReferralException();
+        return JasperExportManager.exportReportToPdf(print);
     }
 
     private static final class MissingReferralException extends Exception { }

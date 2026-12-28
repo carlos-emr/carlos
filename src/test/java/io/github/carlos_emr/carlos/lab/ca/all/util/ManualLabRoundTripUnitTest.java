@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.ca.all.util;
 
+import ca.uhn.hl7v2.parser.PipeParser;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.model.Lab;
 import io.github.carlos_emr.carlos.commn.model.LabTest;
@@ -139,6 +140,21 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(comments(report, 0, 1)).containsExactly("NOTE: PID and MSH", "MSH|^~");
         assertThat(report.getAccessionNum()).isEqualTo("ACC77");
         assertThat(report.getOrderStatus()).isEqualTo("F");
+    }
+
+    @ParameterizedTest
+    @ValueSource(chars = {'^', '>', '/'})
+    void shouldDistinguishBreaksFromLiteralBackslashes_whenBothAppearInACmlNote(char component) throws Exception {
+        String message = CMLLabHL7Generator.generate(lab("CML",
+                labTest("Potassium", "6.9", "mg", "A", "literal \\.br\\ then BREAKnext")));
+        String wire = message.replace('^', component).replace("BREAKnext", "\\.br\\next~another\\.br\\line");
+        CMLHandler report = new CMLHandler();
+        report.init(wire);
+
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("6.9");
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: literal \\.br\\ then <br />next\nanother<br />line");
+        var original = PipeParser.getInstanceWithNoValidation().parse(wire.replace("\n", "\r\n"));
+        assertThat(report.getOBXSegment(0, 0).getMessage().encode()).isEqualTo(original.encode());
     }
 
     @Test
