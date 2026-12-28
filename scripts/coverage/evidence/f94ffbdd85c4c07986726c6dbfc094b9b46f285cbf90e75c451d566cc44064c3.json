@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2ce3096b1d849cf6fe7bd9edb475d62e8b450ec1",
+  "comparisonSha256": "9d791e99175e94e27985048177e0e0c261e3ac1b31a13f28a63761a1e602cdbe",
+  "baselineCommit": "1b26091dd6b8ea16eb7fc25416c7f86edd503b34",
+  "baselineSourceTree": "2ce3096b1d849cf6fe7bd9edb475d62e8b450ec1",
+  "baselineReportSha256": "489ae4db5fb9f4c4d8d2f0d6ad54242a9d6431a2c701e8d4d4acb50fb6170b31",
+  "baselineLane": "Focused JDK 25 Maven lab upload, OLIS, forms and SMART regression tests for the release licence-only change (PR 7535)",
+  "baselineTests": {
+    "tests": 119,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    }
+  }
+}
