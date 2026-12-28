@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f305361c830c0971e1f4a641b7f14a6159f7246b",
+  "comparisonSha256": "ee20c1bfc1a034d9e1a792670888c63a9990b6cc087773c78db4a32fd6ef8cff",
+  "baselineCommit": "553678bade99dee5f58b4999a04536695908bfd7",
+  "baselineSourceTree": "f305361c830c0971e1f4a641b7f14a6159f7246b",
+  "baselineReportSha256": "856f9e9a29e9399e5dd4fe30e82480e37391cc09b407ed2de37b09fc000e7370",
+  "baselineLane": "PR #7541 CML parser, lab version, form, ONE ID and release regressions (323 passed)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 287,
+      "lines": 57.8397212543554,
+      "instructions": 65.70327552986512,
+      "branches": 58.4,
+      "sourceBlob": "c3c703788fda4afc9320241fe575265b16437d57"
+    }
+  }
+}
