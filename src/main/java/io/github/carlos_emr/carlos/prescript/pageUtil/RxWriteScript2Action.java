@@ -1480,6 +1480,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 calculateDirections(staged, calculated, input, false);
             } else {
                 calculateStagedQuantity(calculated, input);
+                StagedSigCalculator.compareEditedQuantity(current, calculated);
             }
             if (!Float.isFinite(calculated.getTakeMin()) || !Float.isFinite(calculated.getTakeMax())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);

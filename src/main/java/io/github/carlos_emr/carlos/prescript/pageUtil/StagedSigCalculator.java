@@ -184,6 +184,23 @@ public final class StagedSigCalculator {
         }
     }
 
+    /**
+     * Compares a numeric card edit with the last confirmed directions count. A structured
+     * dose edit invalidates that count. Defaults and as-needed ceilings are not fixed totals.
+     */
+    static void compareEditedQuantity(Prescription before, Prescription edited) {
+        if (!edited.isQuantityTyped() || !before.isDirectionsParsed() || before.hasEditedDosingField()
+                || before.hasStructuredOverrides() || before.isQuantityAtMost()
+                || !RxUtil.isBareQuantity(edited.getDispenseQuantityText())) {
+            return;
+        }
+        String counted = before.getStagedSig().quantityOrigin() == StagedSig.QuantityOrigin.SUGGESTED
+                ? before.getDispenseQuantityText() : before.getDirectionsCountedQuantity();
+        if (RxUtil.isBareQuantity(counted)) {
+            edited.setDirectionsCountedQuantity(counted);
+        }
+    }
+
     private static void applySubmittedQuantity(Prescription rx, String normalizedQuantity,
                                                String displayedQuantity, boolean carriedDispensing) {
         if (normalizedQuantity.isBlank() && !(carriedDispensing && displayedQuantity.isEmpty())) {
@@ -214,7 +231,8 @@ public final class StagedSigCalculator {
             RxUtil.applyDefaultQuantity(rx, priorDefault);
         } else {
             RxUtil.applyQuantityText(rx, normalizedQuantity);
-            if (unchanged) {
+            // The browser may still show "30.0" after the server stored "30".
+            if (unchanged || displayedQuantity.equals(rx.getDispenseQuantityText())) {
                 rx.restoreQuantityOriginAndDefault(priorOrigin, priorDefault);
             } else {
                 rx.claimQuantity();

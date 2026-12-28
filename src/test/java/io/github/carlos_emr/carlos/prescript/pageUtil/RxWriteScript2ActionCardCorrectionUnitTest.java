@@ -424,6 +424,31 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.isQuantityTyped()).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"30.0", "30 ", ".5"})
+    void shouldKeepTheWarning_whenTheBrowserEchoesTheOriginalNumericSpelling(String entered) throws Exception {
+        request.setParameter("quantityTyped", "true");
+        calculate("updateQty", "quantity", entered);
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet daily for 60 days");
+        assertThat(parsed.path("quantityNotice").asText()).contains("60");
+
+        var echoed = calculate("updateQty", "quantity", entered);
+        assertThat(echoed.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
+        assertThat(card.isQuantityTyped()).isTrue();
+    }
+
+    @Test
+    void shouldCompareWithTheLastCalculatedCount_whenTypingTheQuantityAfterTheDirections() throws Exception {
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet daily for 60 days");
+        assertThat(parsed.path("calQuantity").asText()).isEqualTo("60");
+        request.setParameter("quantityTyped", "true");
+
+        assertThat(calculate("updateQty", "quantity", "30").path("quantityNotice").asText()).contains("60");
+        assertThat(card.getQuantity()).isEqualTo("30");
+        assertThat(calculate("updateQty", "quantity", "60.0").path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQty", "quantity", "2 boxes").path("quantityNotice").asText()).isEmpty();
+    }
+
     @Test
     void shouldRetainTheDiscrepancy_whenASecondBlurEchoesAnExplicitBlank() throws Exception {
         request.setParameter("quantityTyped", "true");
