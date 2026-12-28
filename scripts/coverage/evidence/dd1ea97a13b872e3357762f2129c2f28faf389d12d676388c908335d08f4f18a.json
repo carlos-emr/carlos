@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "55fc12eb8520c286f39c1c8acd15d2b11d3d4ca8",
+  "comparisonSha256": "d947fd0a622ab88cdeb132e04b660a437ad7286801f01ddf3b211a94cfe3257e",
+  "baselineCommit": "e566e5dd04619e60ae9bcb107ce159527cf2e1c4",
+  "baselineSourceTree": "55fc12eb8520c286f39c1c8acd15d2b11d3d4ca8",
+  "baselineTestSourceTree": "bb002d5c2c45eeb0cdf6d92ef31aa0e607251010",
+  "baselineReportSha256": "217ddf8a615362e3d3ea59cdcf6a3a02a475b2fa606ca9c905370d6e2f290fbf",
+  "baselineTestReportsSha256": "8f1cd6c87097a41e7faf1e737b37684fd0aaecd480b43da22b241369bb06c7c5",
+  "baselineTestCounts": {
+    "tests": 1961,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 5
+  },
+  "baselineLane": "PR #7545 JDK 25 expanded run and focused regression reruns of schedule, prevention, eChart, inbox and HRM unit, JSP and H2 tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "23e2c591ed176378eb1436d886e9aac9aa743ded"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "lines": 85.24590163934427,
+      "instructions": 83.22147651006712,
+      "branches": 91.66666666666667,
+      "executableLines": 61,
+      "sourceBlob": "13b1ede2573f67365d20175290b5d5d97078b97a"
+    }
+  }
+}
