@@ -157,10 +157,7 @@ public class CdsImportMaintenanceService {
             }
             connection.commit();
             connection.setAutoCommit(true);
-            Lease lease = new Lease(token, generation, id);
-            Owner owner = new Owner(connection, state, lease);
-            if (!state.install(lease)) throw new CdsImportException("LOCAL_MAINTENANCE_OWNER_BUSY");
-            return owner;
+            return new Owner(connection, state, new Lease(token, generation, id));
         } catch (SQLException | RuntimeException | Error failure) {
             String lockName = locked ? state.lockName() : null;
             Throwable result = connection == null ? failure : closeSession(connection, lockName, failure);
@@ -268,6 +265,9 @@ public class CdsImportMaintenanceService {
             this.connection = connection;
             this.state = state;
             this.lease = lease;
+            // Acquire owns cleanup until construction succeeds. Publish only the completed
+            // lease, as the last step, so a failed handoff cannot displace a local owner.
+            if (!state.install(lease)) throw new CdsImportException("LOCAL_MAINTENANCE_OWNER_BUSY");
         }
 
         /** Dedicated metadata pins share this owner's lifetime, without exposing a raw connection. */
@@ -385,12 +385,7 @@ public class CdsImportMaintenanceService {
             closed = true;
             // Stop admitting new units while previously admitted transactions drain.
             state.release(lease);
-            Throwable failure = null;
-            try {
-                finishMaintenance();
-            } catch (SQLException | RuntimeException | Error problem) {
-                failure = problem;
-            }
+            Throwable failure = attemptCleanup(null, this::finishMaintenance);
             failure = closeSession(connection, state.lockName(), failure);
             if (failure != null) {
                 releaseVerified = false;

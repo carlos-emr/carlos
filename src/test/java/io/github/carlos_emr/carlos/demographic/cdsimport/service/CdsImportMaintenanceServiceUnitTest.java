@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
-
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.util.Properties;
 import org.junit.jupiter.api.Tag;
@@ -107,16 +107,36 @@ class CdsImportMaintenanceServiceUnitTest {
                 .hasMessage("MAINTENANCE_OWNER_FENCED");
     }
 
+    @Test
+    void shouldReleaseOnlyTheNewSession_whenLocalOwnerAlreadyExists() throws Exception {
+        var state = new CdsJdbcAdmissionState("cds_fixture");
+        var current = new CdsJdbcAdmissionState.Lease("local", 7, 41);
+        assertThat(state.install(current)).isTrue();
+        var connection = ownerConnection(new java.util.ArrayList<>(), call -> rows(42L));
+        var maintenance = service(connection, state);
+
+        assertThatThrownBy(maintenance::acquire)
+                .isInstanceOf(CdsImportException.class)
+                .hasMessage("LOCAL_MAINTENANCE_OWNER_BUSY");
+        assertThat(state.owner()).isSameAs(current);
+        var order = inOrder(connection);
+        order.verify(connection).rollback();
+        order.verify(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
+        order.verify(connection).close();
+    }
+
     private CdsImportMaintenanceService service(java.sql.Connection connection) throws Exception {
+        return service(connection, new CdsJdbcAdmissionState("cds_fixture"));
+    }
+
+    private CdsImportMaintenanceService service(java.sql.Connection connection, CdsJdbcAdmissionState state)
+            throws Exception {
         Properties policy = new Properties();
         policy.setProperty("cds.import.enabled", "true");
         policy.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
         policy.setProperty("cds.import.maintenanceMode", "true");
         var pool = mock(CarlosDataSource.class);
-        when(pool.getCdsAdmissionState())
-                .thenReturn(
-                        new io.github.carlos_emr.carlos.demographic.cdsimport.support
-                                .CdsJdbcAdmissionState("cds_fixture"));
+        when(pool.getCdsAdmissionState()).thenReturn(state);
         when(pool.openUnpooledCdsMaintenanceConnection()).thenReturn(connection);
         return new CdsImportMaintenanceService(pool, new CdsImportConfigurationService(policy));
     }
@@ -208,7 +228,7 @@ class CdsImportMaintenanceServiceUnitTest {
     void shouldReleaseLockAndCloseConnection_whenAcquireThrowsError() throws Exception {
         var released = new java.util.concurrent.atomic.AtomicBoolean();
         var dataSource = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
-        var state = new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("FAKE-lock");
+        var state = new CdsJdbcAdmissionState("FAKE-lock");
         when(dataSource.getCdsAdmissionState()).thenReturn(state);
         var connection = mock(java.sql.Connection.class);
         when(connection.prepareStatement(org.mockito.ArgumentMatchers.anyString()))
