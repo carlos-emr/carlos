@@ -1606,6 +1606,19 @@ public class RxUtil {
         return new DispensingFooter(labelStart, amountStart, amountStart + amount.length(), count.start(1), count.end(1));
     }
 
+    /**
+     * Checks the final line against the actual quantity and repeats, including free-text pack sizes.
+     *
+     * @param line String last line of the prescription
+     * @param drug Drug recorded medication
+     * @return boolean whether the recorded fields confirm a complete dispensing line
+     */
+    public static boolean isRecordedDispensingLine(String line, Drug drug) {
+        String recorded = recordedDispenseText(drug.getQuantity(), drug.getUnitName());
+        return drug.getRepeat() != null && StringUtils.isNotBlank(recorded)
+                && isDispensingTrailer(line, recorded, drug.getRepeat(), true);
+    }
+
     /** Removes a complete generated one-line or two-line dispensing footer from normalized directions. */
     public static String stripDispensingTrailer(String text, String recordedQuantity) {
         return stripDispensingTrailer(text, recordedQuantity, null, false);

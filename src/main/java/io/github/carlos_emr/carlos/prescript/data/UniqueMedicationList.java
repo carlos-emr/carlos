@@ -190,14 +190,21 @@ public final class UniqueMedicationList {
             if (text.isBlank()) continue;
             // A renewal can change the quantity without changing the directions. Keep the newest
             // written line, including its dispensing details, for each distinct set of directions.
-            Line key = new Line(regimenKey(drug), directionsWithoutQuantity(text));
+            Line key = new Line(regimenKey(drug), directionsWithoutQuantity(drug, text));
             lines.merge(key, drug, (first, next) -> first.getId() >= next.getId() ? first : next);
         }
         return lines.values().stream().map(MedicationDisplay::importLine).toList();
     }
 
-    private static String directionsWithoutQuantity(String special) {
-        return Arrays.stream(special.split("\\R"))
+    private static String directionsWithoutQuantity(Drug drug, String special) {
+        // Free-text supplies such as "1 large tube" are safe to exclude when the recorded
+        // dispensing fields confirm the footer. Keep unverified clinical text in the key.
+        String[] lines = special.stripTrailing().split("\\R");
+        int end = lines.length;
+        if (end > 0 && RxUtil.isRecordedDispensingLine(lines[end - 1].strip(), drug)) {
+            end--;
+        }
+        return Arrays.stream(lines, 0, end)
                 .map(String::trim)
                 .filter(line -> !line.isEmpty() && !PrescriptionDispensingFooter.isDispensingLine(line))
                 .collect(Collectors.joining("\n"));
@@ -337,7 +344,7 @@ public final class UniqueMedicationList {
          */
         private static String writtenDirections(Drug drug) {
             String special = StringUtils.defaultString(drug.getSpecial());
-            String instructions = directionsWithoutQuantity(special);
+            String instructions = directionsWithoutQuantity(drug, special);
             return instructions.isEmpty() ? null : instructions;
         }
 

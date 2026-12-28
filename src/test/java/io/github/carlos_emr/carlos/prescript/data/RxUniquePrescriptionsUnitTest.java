@@ -692,6 +692,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic tablet 250 Dose: 1 tab oral OD");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1 large tube", "1 tube of 30g", "QS"})
+    void shouldGroupVerifiedTextualDispensingAmounts_whenRenewingAnUnscheduledMedication(String amount) {
+        String directions = "Synthetic cream\nApply as directed\nQty:";
+        Drug first = drug(11, "Synthetic cream");
+        first.setFreqCode(null);
+        first.setExactMedicationDetails(amount, null, null, null);
+        first.setSpecial(directions + amount + " Repeats:0");
+        Drug latest = drug(12, "Synthetic cream");
+        latest.setFreqCode(null);
+        latest.setExactMedicationDetails("2", "tubes", null, null);
+        latest.setSpecial(directions + "2 tubes Repeats:0");
+        List<Drug> orders = List.of(first, latest);
+
+        assertThat(UniqueMedicationList.currentForDisplay(orders)).containsExactly(latest);
+        assertThat(UniqueMedicationList.currentImportLines(orders))
+                .containsExactly("Synthetic cream Apply as directed Qty:2 tubes Repeats:0");
+
+        first.setSpecial(directions + "1 large tube per affected area Repeats:0");
+        assertThat(UniqueMedicationList.currentForDisplay(orders)).containsExactly(latest, first);
+    }
+
     @Test
     void shouldImportTheLatestQuantity_whenRenewalsArriveInEitherOrder() {
         Drug older = drug(11, "Synthetic renewal");
