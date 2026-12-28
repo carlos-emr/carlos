@@ -333,6 +333,33 @@ class SigDispenseDurationUnitTest {
         assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", minScale, "tabs")).isTrue();
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "once weekly for 1 year    | 312",
+        "once weekly for 365 days  | 318",
+        "every 7 days for 1 year   | 318",
+        "every 26 weeks for 1 year | 12"
+    })
+    void shouldKeepTheWrittenCourse_whenPreviewingAnUnchangedDuration(String timing, int expected) {
+        String directions = "Take 6 tablets " + timing;
+        ParsedSig card = parse(directions);
+        SigDispense.DispenseRequest preview = new SigDispense.DispenseRequest(
+                card.maxDose(), card.suggestionSites(), card.frequencyCode(), null,
+                ExactAmount.parse(card.duration()), card.durationUnit(), directions, ProductContext.ofForm("TABLET"));
+
+        assertThat(card.suggestedQuantity()).isEqualTo(expected);
+        assertThat(SigDispense.dispenseAmount(preview)).isEqualTo(ExactAmount.of(expected));
+    }
+
+    @Test
+    void shouldUseTheEditedDuration_whenTheStoredCourseWasAYear() {
+        SigDispense.DispenseRequest preview = new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "Q1Week", null, ExactAmount.of(28), "D",
+                "Take 1 tablet weekly for 1 year", ProductContext.ofForm("TABLET"));
+
+        assertThat(SigDispense.dispenseAmount(preview)).isEqualTo(ExactAmount.of(4));
+    }
+
     @Test
     void shouldIgnoreDoubtfulStoredDirections_whenComputingLegacyDispenseAmount() {
         // Doubtful stored directions must not override the schedule basis for a fractional-day preview.

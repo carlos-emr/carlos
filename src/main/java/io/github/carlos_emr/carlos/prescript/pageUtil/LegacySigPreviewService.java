@@ -409,6 +409,13 @@ public final class LegacySigPreviewService {
         String supply = StringUtils.trimToEmpty(input.unitName());
         String effectiveDoseUnit = resolveEffectiveDoseUnit(
                 rx, input.doseUnit(), supply, view.administrationUnit(), input.doseUnitUserSelected());
+        // Custom liquids can have a measured dose in the directions and no unit in the form.
+        // An unlabelled preview would otherwise round a fractional volume up to a whole item.
+        if ("".equals(effectiveDoseUnit) && stored != null && !stored.quantityUnit().isEmpty()) {
+            effectiveDoseUnit = !input.doseUnitUserSelected()
+                    && RxUtil.isSameDispensingUnit(stored.quantityUnit(), view.administrationUnit())
+                    ? stored.quantityUnit() : null;
+        }
         PreviewContext ctx = new PreviewContext(
                 rx, stored, view, resolved,
                 matchesStagedFields(rx, stored, input),

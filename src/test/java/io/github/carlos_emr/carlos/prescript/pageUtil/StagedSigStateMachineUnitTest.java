@@ -1204,6 +1204,23 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldKeepTheMeasuredVolume_whenTheCustomCardHasNoStructuredUnit() {
+        Prescription current = new Prescription(0, "999998", 1001);
+        current.setCustomName("Compound Liquid");
+        Prescription card = current.copyForCalculation();
+        StagedSigCalculator.applyDirectionsEdit(current, card, "Take 0.5 mL daily for 7 days", false);
+        assertThat(card.getQuantity()).isEqualTo("3.5");
+        var preview = LegacySigPreviewService.initialLegacyPreview(card,
+                new LegacySigPreviewService.InitialPreviewInput(card.getTakeMinString(), card.getTakeMaxString(),
+                        card.getFrequencyCode(), "", "", card.getDuration(), card.getDurationUnit(),
+                        card.getUnit(), card.getUnitName(), card.getRecordedQuantity()), request);
+        assertThat(preview.available()).isTrue();
+        assertThat(preview.quantityUnit()).isEqualTo("mL");
+        assertThat(preview.suggestedMaxText()).isEqualTo("3.5");
+        assertThat(preview.quantityNotice()).isEmpty();
+    }
+
+    @Test
     void shouldSupportMeasuredDecimalsAndUnifiedDoseUnits_inLegacyQuantityPreview() {
         // Decision 7: exact 6-decimal formatting for mL and g, non-terminating ceiling, and exact BigDecimal match.
         Prescription suspension = new Prescription(0, "999998", 1001);

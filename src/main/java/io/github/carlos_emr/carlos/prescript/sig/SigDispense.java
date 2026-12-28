@@ -288,9 +288,13 @@ public final class SigDispense {
             return null;
         }
         String trimmedFreq = request.frequency() == null ? "" : request.frequency().strip();
-        Schedule schedule = storedScheduleMatching(request.storedDirections(), trimmedFreq, request.product());
-        if (schedule == null && !trimmedFreq.isEmpty()) {
+        SigReading.Step stored = trimmedFreq.isEmpty() ? null : storedStep(request.storedDirections(), request.product());
+        Schedule schedule = stored == null ? null : stored.schedule();
+        if (schedule == null || !schedule.isConvertible() || !SigText.sameAscii(schedule.code(), trimmedFreq)) {
             schedule = scheduleOf(trimmedFreq);
+        } else if (stored.course() != null && stored.course().days().sameValue(course.days())) {
+            // Both "1 year" and "365 days" are stored as 365 D. Weekly dosing counts 52 or 53 doses respectively.
+            course = stored.course();
         }
         ExactAmount administrations = administrationsForPreview(
                 course, schedule, trimmedFreq, request.dailyRateOverride());
@@ -343,8 +347,8 @@ public final class SigDispense {
         return frequency != null && (frequency.indexOf('-') >= 0 || frequency.indexOf('\u2013') >= 0);
     }
 
-    private static Schedule storedScheduleMatching(String storedDirections, String frequency, ProductContext product) {
-        if (storedDirections == null || storedDirections.isBlank() || frequency.isEmpty()) {
+    private static SigReading.Step storedStep(String storedDirections, ProductContext product) {
+        if (storedDirections == null || storedDirections.isBlank()) {
             return null;
         }
         SigText text = SigText.of(storedDirections);
@@ -359,11 +363,7 @@ public final class SigDispense {
         if (!reading.doubts().isEmpty() || reading.steps().size() != 1) {
             return null;
         }
-        Schedule stored = reading.steps().getFirst().schedule();
-        if (stored == null || !stored.isConvertible() || !SigText.sameAscii(stored.code(), frequency)) {
-            return null;
-        }
-        return stored;
+        return reading.steps().getFirst();
     }
 
     /**
