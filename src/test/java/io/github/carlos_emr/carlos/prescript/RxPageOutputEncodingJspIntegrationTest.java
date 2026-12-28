@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -345,6 +346,17 @@ class RxPageOutputEncodingJspIntegrationTest {
     }
 
     @Test
+    void shouldWarnWhenTheInteractionCheckFailsWithOneStagedDrug() throws Exception {
+        Document unavailable = renderInteractions(null);
+        assertThat(unavailable.select("[role=alert]").text())
+                .isEqualTo("Drug interactions could not be checked. Please try again.");
+
+        Document empty = renderInteractions(new RxDrugData.Interaction[0]);
+        assertThat(empty.select("[role=alert]")).isEmpty();
+        assertThat(empty.body().text()).isEmpty();
+    }
+
+    @Test
     void shouldShowDrugRefTextsAsText_inTheInteractionList() throws Exception {
         RxDrugData.Interaction interaction = mock(RxDrugData.Interaction.class);
         interaction.affectingdrug = "FAKE one " + SCRIPT;
@@ -353,14 +365,19 @@ class RxPageOutputEncodingJspIntegrationTest {
         interaction.effect = "A";
         interaction.significance = "3";
         interaction.evidence = "G";
+
+        assertShownAsText(renderInteractions(new RxDrugData.Interaction[]{interaction}),
+                "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
+    }
+
+    private static Document renderInteractions(RxDrugData.Interaction[] interactions) throws Exception {
         RxSessionBean bean = new RxSessionBean() {
             @Override
             public RxDrugData.Interaction[] getInteractions() {
-                return new RxDrugData.Interaction[]{interaction};
+                return interactions;
             }
         };
-
-        assertShownAsText(render("InteractionDisplay.jsp", bean, request -> { }),
-                "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
+        bean.getStashList().add(new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT));
+        return render("InteractionDisplay.jsp", bean, request -> { });
     }
 }

@@ -58,7 +58,7 @@
         return;
     }
 
-    RxDrugData.Interaction[] interactions = (RxDrugData.Interaction[]) bean.getInteractions();
+    RxDrugData.Interaction[] interactions = bean.getInteractions();
     if (interactions != null && interactions.length > 0) {
         for (int i = 0; i < interactions.length; i++) { %>
 <div
@@ -69,8 +69,8 @@
     <%= SafeEncode.forHtmlContent(interactions[i].comment) %>
 </div>
 <% }
-} else if (interactions == null && bean.getStashSize() > 1) { %>
-<div>Drug to Drug Interaction Service not available</div>
+} else if (interactions == null) { %>
+<div role="alert"><fmt:message key="oscarRx.interactions.unavailable"/></div>
 <% } %>
 <%!
 

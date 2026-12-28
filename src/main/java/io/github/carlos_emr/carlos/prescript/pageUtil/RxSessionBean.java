@@ -568,46 +568,36 @@ public class RxSessionBean implements java.io.Serializable {
         return regionalIdentifierCodes;
     }
 
+    /**
+     * Checks the combined list of current and staged medicines. An empty array means
+     * there was no pair to check or no interaction was found. A null result means
+     * the check could not be completed and the display must show a warning.
+     */
     public RxDrugData.Interaction[] getInteractions() {
-        RxDrugData.Interaction[] interactions = null;
-        long start = System.currentTimeMillis();
-        long start2 = 0;
-        long end2 = 0;
         try {
-            start2 = System.currentTimeMillis();
-            RxPrescriptionData rxData = new RxPrescriptionData();
-
-            RxInteractionData rxInteract = RxInteractionData.getInstance();
-            Vector atcCodes = rxData.getCurrentATCCodesByPatient(this.getDemographicNo());
-
-            RxPrescriptionData.Prescription rx;
-            for (int i = 0; i < this.getStashSize(); i++) {
-                rx = this.getStashItem(i);
+            Vector atcCodes = new RxPrescriptionData().getCurrentATCCodesByPatient(getDemographicNo());
+            for (int i = 0; i < getStashSize(); i++) {
+                RxPrescriptionData.Prescription rx = getStashItem(i);
                 if (rx.isValidAtcCode()) {
                     atcCodes.add(rx.getAtcCode());
                 }
             }
-            // Counts only: the patient's ATC codes and interactions describe their medications.
-            logger.debug("Interaction check over {} ATC code(s)", atcCodes == null ? 0 : atcCodes.size());
-            if (atcCodes != null && atcCodes.size() > 1) {
-                try {
-                    interactions = rxInteract.getInteractions(atcCodes);
-                    logger.debug("interactions {}", interactions.length);
-                    Arrays.sort(interactions);
-                } catch (Exception e) {
-                    logger.error("Error", e);
-                }
+            if (atcCodes.size() < 2) {
+                return new RxDrugData.Interaction[0];
             }
 
-            end2 = System.currentTimeMillis() - start2;
-        } catch (Exception _) {
-            // Preserve the legacy unavailable-result fallback if interaction lookup cannot start.
+            RxDrugData.Interaction[] result = RxInteractionData.getInstance().getInteractions(atcCodes);
+            if (result == null) {
+                return null;
+            }
+            // The lookup can return a cached array shared by concurrent requests.
+            RxDrugData.Interaction[] sorted = result.clone();
+            Arrays.sort(sorted);
+            return sorted;
+        } catch (Exception failure) {
+            logger.warn("Drug interaction check failed ({})", failure.getClass().getSimpleName());
+            return null;
         }
-        long end = System.currentTimeMillis() - start;
-
-
-        logger.debug("took " + end + "milliseconds vs " + end2);
-        return interactions;
     }
 
     @Override
