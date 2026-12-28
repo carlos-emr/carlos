@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisRequestNomenclatur
 import io.github.carlos_emr.carlos.integration.olis.model.OlisResultNomenclature;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
@@ -45,7 +47,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -54,7 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>No copyrighted Ontario Health vendor nomenclature files are ever committed to source control.
  * Administrators holding {@code _admin.olis w} upload licensed nomenclature tables at runtime; this
- * service enforces a strict 10 MiB payload ceiling, strict UTF-8 decoding, row/column bounds,
+ * service enforces a strict 20 MiB payload ceiling, strict UTF-8 decoding, row/column bounds,
  * SHA-256 content digesting, idempotent batch upserts, and spreadsheet formula-injection
  * neutralization for display exports.</p>
  *
@@ -62,17 +69,80 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class OlisNomenclatureLoaderService {
 
-    /** Strict maximum nomenclature upload size (10 MiB). */
-    public static final int MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+    /** Strict maximum nomenclature upload size: Ontario Health's list of test results is 11.7 MB as CSV. */
+    public static final int MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
     /** Maximum permitted rows per single upload to prevent memory/CPU exhaustion. */
     public static final int MAX_LINES = 100_000;
 
-    /** Maximum permitted characters per line. */
+    /** Maximum permitted characters per row. */
     public static final int MAX_LINE_LENGTH = 2048;
 
     private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,32}$");
     private static final Pattern VERSION_PATTERN = Pattern.compile("^[A-Za-z0-9._:-]{1,64}$");
+
+    /**
+     * The columns of a code list by their names in the first line, in lower case and without spaces or
+     * punctuation: short names of our own, and the names in Ontario Health's published workbook.
+     */
+    private enum Layout {
+        REQUEST(
+                Set.of("code", "requestcode", "testrequestcode", "olistestrequestcode"),
+                Set.of("name", "testrequestname"),
+                Set.of("category", "testrequestcategory"),
+                Set.of("sortkey")),
+        RESULT(
+                Set.of("code", "loinc", "loinccode", "testresultcode"),
+                Set.of("name", "resultalternatename1"),
+                Set.of("category", "resultcategory"),
+                Set.of("units"));
+
+        private static final Set<String> STATUS =
+                Set.of("active", "status", "validationstatusindicator", "workflowstatusindicator");
+
+        private final Set<String> code;
+        private final Set<String> name;
+        private final Set<String> category;
+        private final Set<String> detail;
+
+        Layout(Set<String> code, Set<String> name, Set<String> category, Set<String> detail) {
+            this.code = code;
+            this.name = name;
+            this.category = category;
+            this.detail = detail;
+        }
+    }
+
+    /** Where the columns of a file are; -1 for an optional column that it does not have. */
+    private record Columns(int code, int name, int category, int detail, List<Integer> status) {
+
+        static Columns named(CSVRecord header, Layout layout) {
+            List<String> names = header.stream()
+                    .map(name -> name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "")).toList();
+            Columns columns = new Columns(first(names, layout.code), first(names, layout.name),
+                    first(names, layout.category), first(names, layout.detail),
+                    positions(names, Layout.STATUS).boxed().toList());
+            if (columns.code < 0 || columns.name < 0) {
+                throw new OlisValidationException("Nomenclature file does not name the columns of a " + layout + " list");
+            }
+            return columns;
+        }
+
+        private static int first(List<String> names, Set<String> accepted) {
+            return positions(names, accepted).findFirst().orElse(-1);
+        }
+
+        private static IntStream positions(List<String> names, Set<String> accepted) {
+            return IntStream.range(0, names.size()).filter(column -> accepted.contains(names.get(column)));
+        }
+    }
+
+    /** One usable row; {@code detail} is the sort key of a test request or the units of a test result. */
+    private record CodeRow(String code, String name, String category, String detail, boolean active) {
+    }
+
+    private record CodeList(List<CodeRow> rows, int skipped) {
+    }
 
     private final OlisRequestNomenclatureDao requestDao;
     private final OlisResultNomenclatureDao resultDao;
@@ -102,7 +172,7 @@ public class OlisNomenclatureLoaderService {
      * Imports an operator-uploaded OLIS Test Request ({@code TR*}) TSV or CSV file.
      *
      * @param loggedInInfo        LoggedInInfo authenticated administrator context
-     * @param payloadBytes        byte[] UTF-8 TSV/CSV payload (max 10 MiB)
+     * @param payloadBytes        byte[] UTF-8 TSV/CSV payload (max 20 MiB)
      * @param nomenclatureVersion String version metadata tag
      * @return OlisNomenclatureImportResult SHA-256 digest and row counts
      * @throws SecurityException if caller lacks {@code _admin.olis w}
@@ -118,7 +188,7 @@ public class OlisNomenclatureLoaderService {
      * Imports an operator-uploaded OLIS Test Result ({@code LOINC}) TSV or CSV file.
      *
      * @param loggedInInfo        LoggedInInfo authenticated administrator context
-     * @param payloadBytes        byte[] UTF-8 TSV/CSV payload (max 10 MiB)
+     * @param payloadBytes        byte[] UTF-8 TSV/CSV payload (max 20 MiB)
      * @param nomenclatureVersion String version metadata tag
      * @return OlisNomenclatureImportResult SHA-256 digest and row counts
      * @throws SecurityException if caller lacks {@code _admin.olis w}
@@ -146,47 +216,15 @@ public class OlisNomenclatureLoaderService {
         Instant now = clock.instant();
         String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : truncate(actor.trim(), 16);
 
-        List<String> lines = splitBoundedLines(content);
-        char delimiter = detectDelimiter(lines);
-        int processed = 0;
+        CodeList list = readCodeList(content, Layout.REQUEST);
         int upserted = 0;
-        int skipped = 0;
-
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            if (line == null || line.isBlank()) {
-                continue;
-            }
-            if (delimiter != '\t') {
-                line = line.trim();
-            } else {
-                line = line.replace("\r", "").replace("\n", "");
-            }
-            List<String> cols = parseRow(line, delimiter);
-            if (i == 0 && looksLikeHeader(cols)) {
-                continue;
-            }
-            processed++;
-            if (cols.size() < 2) {
-                skipped++;
-                continue;
-            }
-            String code = cols.get(0).trim();
-            String name = stripControls(cols.get(1));
-            if (!CODE_PATTERN.matcher(code).matches() || name.isEmpty()) {
-                skipped++;
-                continue;
-            }
-            String category = cols.size() > 2 ? trimToNull(stripControls(cols.get(2))) : null;
-            String sortKey = cols.size() > 3 ? trimToNull(stripControls(cols.get(3))) : null;
-            boolean active = cols.size() <= 4 || parseActiveFlag(cols.get(4));
-
+        for (CodeRow row : list.rows()) {
             OlisRequestNomenclature entry = new OlisRequestNomenclature();
-            entry.setCode(code);
-            entry.setName(truncate(name, 255));
-            entry.setCategory(truncate(category, 128));
-            entry.setSortKey(truncate(sortKey, 64));
-            entry.setActive(active);
+            entry.setCode(row.code());
+            entry.setName(truncate(row.name(), 255));
+            entry.setCategory(truncate(row.category(), 128));
+            entry.setSortKey(truncate(row.detail(), 64));
+            entry.setActive(row.active());
             entry.setNomenclatureVersion(version);
             entry.setLastUpdateUser(safeActor);
             entry.setLastUpdateDate(now);
@@ -196,7 +234,8 @@ public class OlisNomenclatureLoaderService {
                 requestDao.flushAndClear();
             }
         }
-        return new OlisNomenclatureImportResult("REQUEST", version, sha256, processed, upserted, skipped);
+        return new OlisNomenclatureImportResult(
+                "REQUEST", version, sha256, upserted + list.skipped(), upserted, list.skipped());
     }
 
     /**
@@ -215,47 +254,15 @@ public class OlisNomenclatureLoaderService {
         Instant now = clock.instant();
         String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : truncate(actor.trim(), 16);
 
-        List<String> lines = splitBoundedLines(content);
-        char delimiter = detectDelimiter(lines);
-        int processed = 0;
+        CodeList list = readCodeList(content, Layout.RESULT);
         int upserted = 0;
-        int skipped = 0;
-
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            if (line == null || line.isBlank()) {
-                continue;
-            }
-            if (delimiter != '\t') {
-                line = line.trim();
-            } else {
-                line = line.replace("\r", "").replace("\n", "");
-            }
-            List<String> cols = parseRow(line, delimiter);
-            if (i == 0 && looksLikeHeader(cols)) {
-                continue;
-            }
-            processed++;
-            if (cols.size() < 2) {
-                skipped++;
-                continue;
-            }
-            String code = cols.get(0).trim();
-            String name = stripControls(cols.get(1));
-            if (!CODE_PATTERN.matcher(code).matches() || name.isEmpty()) {
-                skipped++;
-                continue;
-            }
-            String category = cols.size() > 2 ? trimToNull(stripControls(cols.get(2))) : null;
-            String units = cols.size() > 3 ? trimToNull(stripControls(cols.get(3))) : null;
-            boolean active = cols.size() <= 4 || parseActiveFlag(cols.get(4));
-
+        for (CodeRow row : list.rows()) {
             OlisResultNomenclature entry = new OlisResultNomenclature();
-            entry.setCode(code);
-            entry.setName(truncate(name, 255));
-            entry.setCategory(truncate(category, 128));
-            entry.setUnits(truncate(units, 64));
-            entry.setActive(active);
+            entry.setCode(row.code());
+            entry.setName(truncate(row.name(), 255));
+            entry.setCategory(truncate(row.category(), 128));
+            entry.setUnits(truncate(row.detail(), 64));
+            entry.setActive(row.active());
             entry.setNomenclatureVersion(version);
             entry.setLastUpdateUser(safeActor);
             entry.setLastUpdateDate(now);
@@ -265,7 +272,8 @@ public class OlisNomenclatureLoaderService {
                 resultDao.flushAndClear();
             }
         }
-        return new OlisNomenclatureImportResult("RESULT", version, sha256, processed, upserted, skipped);
+        return new OlisNomenclatureImportResult(
+                "RESULT", version, sha256, upserted + list.skipped(), upserted, list.skipped());
     }
 
     /**
@@ -277,6 +285,19 @@ public class OlisNomenclatureLoaderService {
     @Transactional(readOnly = true)
     public Optional<String> findRequestNameByCode(String code) {
         return requestDao.findByCode(code).map(OlisRequestNomenclature::getName);
+    }
+
+    /**
+     * Looks up the category (Chemistry, Microbiology, ...) of a Test Request code. OLIS does not send it
+     * with a report; its nomenclature gives one for every request.
+     *
+     * @param code String Test Request code (e.g. {@code TR10101-1})
+     * @return Optional&lt;String&gt; category if the code is loaded with one
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> findRequestCategoryByCode(String code) {
+        return requestDao.findByCode(code).map(OlisRequestNomenclature::getCategory)
+                .filter(category -> !category.isBlank());
     }
 
     /**
@@ -379,7 +400,7 @@ public class OlisNomenclatureLoaderService {
         }
         if (bytes.length > MAX_UPLOAD_BYTES) {
             throw new OlisValidationException(
-                    "Nomenclature upload exceeds maximum permitted size of 10 MiB");
+                    "Nomenclature upload exceeds maximum permitted size of 20 MiB");
         }
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -395,66 +416,69 @@ public class OlisNomenclatureLoaderService {
         }
     }
 
-    private static List<String> splitBoundedLines(String content) {
-        String[] raw = content.split("\r?\n");
-        if (raw.length > MAX_LINES) {
+    /**
+     * Reads a code list and refuses it as a whole when it is not one: nothing is stored from a file
+     * whose columns are unknown or whose rows are mostly unusable, because the rest would be wrong too.
+     */
+    private static CodeList readCodeList(String content, Layout layout) {
+        CSVFormat format = CSVFormat.DEFAULT.builder()
+                .setDelimiter(detectDelimiter(content))
+                .setIgnoreSurroundingSpaces(true)
+                .get();
+        List<CodeRow> rows = new ArrayList<>();
+        int skipped = 0;
+        Columns columns = null;
+        try (CSVParser parser = CSVParser.parse(content, format)) {
+            for (CSVRecord row : parser) {
+                requireWithinBounds(row);
+                // Excel exports the empty rows below a sheet as lines of delimiters.
+                if (row.stream().allMatch(String::isBlank)) {
+                    continue;
+                }
+                if (columns == null) {
+                    columns = Columns.named(row, layout);
+                    continue;
+                }
+                String code = cell(row, columns.code());
+                String name = cell(row, columns.name());
+                if (!CODE_PATTERN.matcher(code).matches() || name.isEmpty()) {
+                    skipped++;
+                    continue;
+                }
+                rows.add(new CodeRow(code, name, trimToNull(cell(row, columns.category())),
+                        trimToNull(cell(row, columns.detail())),
+                        columns.status().stream().allMatch(column -> parseActiveFlag(cell(row, column)))));
+            }
+        } catch (IOException | UncheckedIOException unreadable) {
+            throw new OlisValidationException("Nomenclature file is not a readable CSV or TSV file", unreadable);
+        }
+        if (rows.isEmpty() || skipped > rows.size()) {
+            throw new OlisValidationException("Nomenclature file has too few rows with a valid code and name");
+        }
+        return new CodeList(rows, skipped);
+    }
+
+    private static void requireWithinBounds(CSVRecord row) {
+        if (row.getRecordNumber() > MAX_LINES) {
             throw new OlisValidationException("Nomenclature upload exceeds maximum row limit of " + MAX_LINES);
         }
-        List<String> lines = new ArrayList<>(raw.length);
-        for (String line : raw) {
-            if (line.length() > MAX_LINE_LENGTH) {
-                throw new OlisValidationException(
-                        "Nomenclature row exceeds maximum line length of " + MAX_LINE_LENGTH + " characters");
-            }
-            lines.add(line);
+        if (row.stream().mapToInt(String::length).sum() > MAX_LINE_LENGTH) {
+            throw new OlisValidationException(
+                    "Nomenclature row exceeds maximum length of " + MAX_LINE_LENGTH + " characters");
         }
-        return lines;
     }
 
-    private static char detectDelimiter(List<String> lines) {
-        for (String line : lines) {
-            if (!line.isBlank()) {
-                return line.indexOf('\t') >= 0 ? '\t' : ',';
-            }
+    private static char detectDelimiter(String content) {
+        String header = content.lines().filter(line -> !line.isBlank()).findFirst().orElse("");
+        if (header.indexOf('\t') >= 0) {
+            return '\t';
         }
-        return ',';
+        // Excel separates the cells of a CSV file with semicolons where Windows does, as under French (Canada).
+        return header.indexOf(';') >= 0 && header.indexOf(',') < 0 ? ';' : ',';
     }
 
-    private static List<String> parseRow(String line, char delimiter) {
-        List<String> fields = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean inQuotes = false;
-        for (int i = 0; i < line.length(); i++) {
-            char ch = line.charAt(i);
-            if (ch == '"') {
-                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    current.append('"');
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
-                }
-            } else if (ch == delimiter && !inQuotes) {
-                fields.add(current.toString());
-                current.setLength(0);
-            } else {
-                current.append(ch);
-            }
-        }
-        fields.add(current.toString());
-        return fields;
-    }
-
-    private static boolean looksLikeHeader(List<String> cols) {
-        if (cols.isEmpty()) {
-            return false;
-        }
-        String first = cols.get(0).trim().toLowerCase(Locale.ROOT);
-        return "code".equals(first)
-                || "loinc".equals(first)
-                || "loinc_code".equals(first)
-                || "request_code".equals(first)
-                || "test_request_code".equals(first)
-                || "test_result_code".equals(first);
+    private static String cell(CSVRecord row, int column) {
+        return column < 0 || column >= row.size() ? "" : stripControls(row.get(column).replaceAll("[\\r\\n]+", " "));
     }
 
     private static boolean parseActiveFlag(String raw) {
@@ -463,7 +487,7 @@ public class OlisNomenclatureLoaderService {
         }
         String lower = raw.trim().toLowerCase(Locale.ROOT);
         return !("0".equals(lower) || "false".equals(lower) || "n".equals(lower)
-                || "no".equals(lower) || "inactive".equals(lower));
+                || "no".equals(lower) || "inactive".equals(lower) || lower.startsWith("retired"));
     }
 
     private static String sha256Hex(byte[] bytes) {

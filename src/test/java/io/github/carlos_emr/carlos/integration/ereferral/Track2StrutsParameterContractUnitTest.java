@@ -41,6 +41,8 @@ import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Actio
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
 import java.io.IOException;
+import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
@@ -69,6 +71,8 @@ class Track2StrutsParameterContractUnitTest {
             SaveSmartConfig2Action.class,
             SaveSmartClient2Action.class,
             RotateSmartSigningKey2Action.class,
+            WithdrawSmartSigningKey2Action.class,
+            SetSmartClientEnabled2Action.class,
             ViewEReferralWorkqueue2Action.class,
             ViewEReferralDetail2Action.class,
             PrintEReferralPacket2Action.class,

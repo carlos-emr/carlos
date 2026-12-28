@@ -4,6 +4,8 @@
 
     Both medication tables show the recorded status independently of row colour.
 --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <% if (prescriptDrug.isArchived()) { %>
     <strong class="rx-import-status"><fmt:message key="carlosrx.print.archived"/></strong>
 <% } else if (importedStatus != null) { %>

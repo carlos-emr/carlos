@@ -29,18 +29,17 @@ import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
+
 import org.apache.commons.lang3.time.DateUtils;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
-import java.util.Collections;
 import java.util.Date;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -71,9 +70,6 @@ import java.util.stream.Collectors;
  */
 public final class UniqueMedicationList {
 
-    private static final Set<String> STOPPED_STATUSES =
-            Set.of("SUSPENDED", "ABORTED", "COMPLETED", "OBSOLETE", "NULLIFIED");
-
     /** The quantity line that {@code RxWriteScript2Action} appends to every written instruction. */
     private static final Pattern DISPENSE_LINE = Pattern.compile("^(?:qty|mitte)\\s*:.*$",
             Pattern.CASE_INSENSITIVE);
@@ -101,8 +97,7 @@ public final class UniqueMedicationList {
             if (drug.getCdsCurrentness() != null && !isActive(drug)) {
                 continue;
             }
-            // An unidentified product is its own entry: equal blanks do not make two drugs the same.
-            Object key = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
+            Object key = regimenKey(drug);
             Drug current = chosen.get(key);
             if (current == null || (!isActive(current) && isActive(drug))) {
                 chosen.put(key, drug);
@@ -122,26 +117,34 @@ public final class UniqueMedicationList {
     /** An explicit import keeps separate products and sites even if their rendered directions overlap. */
     public static List<String> currentImportLines(List<Drug> drugs) {
         record Line(Object regimen, String directions) {}
-        Map<Line, String> lines = new LinkedHashMap<>();
+        Map<Line, Drug> lines = new LinkedHashMap<>();
         for (Drug drug : drugs) {
             if (!isActive(drug)) continue;
-            String text = displayText(drug).replace('\n', ' ').replace('\r', ' ');
+            String text = MedicationDisplay.text(drug);
             if (text.isBlank()) continue;
-            Object regimen = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
-            lines.putIfAbsent(new Line(regimen, text), text);
+            // A renewal can change the quantity without changing the directions. Keep the newest
+            // written line, including its dispensing details, for each distinct set of directions.
+            Line key = new Line(regimenKey(drug), directionsWithoutQuantity(text));
+            lines.merge(key, drug, (first, next) -> first.getId() >= next.getId() ? first : next);
         }
-        return List.copyOf(lines.values());
+        return lines.values().stream().map(MedicationDisplay::importLine).toList();
+    }
+
+    private static String directionsWithoutQuantity(String special) {
+        return Arrays.stream(special.split("\\R"))
+                .map(String::trim)
+                .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
+                .collect(Collectors.joining("\n"));
     }
 
     /** Text for chart views, including legacy records without written instructions. */
     public static String displayText(Drug drug) {
-        if (io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getSpecial())) return drug.getSpecial();
-        String name = productName(drug);
-        String doseUnit = doseUnit(io.github.carlos_emr.carlos.util.StringUtils.filled(drug.getCustomName()),
-                drug.getUnit(), drug.getDrugForm(), drug.getDosage(), drug.getCdsDoseText());
-        return recordedRegimen(name, drug.getDosage(), drug.getUnit(), doseUnit,
-                recordedDose(drug.getTakeMin(), drug.getTakeMax(), drug.getCdsDoseText(), doseUnit),
-                drug.getRoute(), drug.getFreqCode(), drug.isPrn());
+        return MedicationDisplay.text(drug);
+    }
+
+    /** Whether the chart and prescribing views should treat this row as current. */
+    public static boolean isActive(Drug drug) {
+        return MedicationActivity.isActive(drug);
     }
 
     /** Legacy and imported records may use a zero DIN for unrelated products. */
@@ -223,7 +226,7 @@ public final class UniqueMedicationList {
             return false;
         }
         if (!sameDateWithoutDuration(drug) && recordedEnd(drug, partialStart) != null) return false;
-        return isActive(drug) != isActiveCourse(drug.isLongTerm(), recordedStart(drug, false), null,
+        return isActive(drug) != MedicationActivity.isActiveCourse(drug.isLongTerm(), recordedStart(drug, false), null,
                 drug.isPastMed(), drug.getRxStatus());
     }
 
@@ -234,31 +237,9 @@ public final class UniqueMedicationList {
         return recordedEnd(drug, partialStart);
     }
 
-    /** A catalogue product's unit can describe the strength, even when its strength field is blank. */
-    static String doseUnit(boolean custom, String unit, String form, String strength, String explicitDose) {
-        if (!custom && StringUtils.isBlank(explicitDose) && !RxUtil.isCountedForm(StringUtils.trimToEmpty(unit))
-                && !org.apache.commons.lang3.Strings.CI.equals(StringUtils.trimToNull(unit), StringUtils.trimToNull(form))) {
-            return null;
-        }
-        return RxUtil.recordedDoseUnit(unit, form, strength, explicitDose);
-    }
-
-    /** Legacy numeric fields use zero and -1 for missing bounds. Never turn them into a dose. */
-    static String recordedDose(float low, float high, String explicit, String doseUnit) {
-        if (StringUtils.isNotBlank(explicit)) return RxUtil.recordedDoseText(explicit, doseUnit);
-        if (RxUtil.isOnlyRecordedDoseBound(low, high)) return "min " + RxUtil.recordedDoseText(DoseText.of(low), doseUnit);
-        if (RxUtil.isOnlyRecordedDoseBound(high, low)) return "max " + RxUtil.recordedDoseText(DoseText.of(high), doseUnit);
-        return low > 0 && high >= low && Float.isFinite(high)
-                ? RxUtil.recordedDoseText(DoseText.range(low, high), doseUnit) : null;
-    }
-
-    /** Keep the selected course's identity, dates and restrictions. Never borrow older dispensing instructions. */
-    static String recordedRegimen(String name, String strength, String unit, String doseUnit, String dose,
-                                  String route, String frequency, boolean prn) {
-        String amount = dose == null ? null : "Dose: " + dose;
-        String product = doseUnit == null ? RxUtil.recordedDoseText(strength, unit) : strength;
-        return java.util.stream.Stream.of(name, product, amount, route, frequency, prn ? "PRN" : null)
-                .filter(StringUtils::isNotBlank).collect(Collectors.joining(" "));
+    /** An unidentified product is its own entry. Equal blanks do not make two drugs the same. */
+    private static Object regimenKey(Drug drug) {
+        return hasProductIdentity(drug) ? Entry.from(drug) : new Object();
     }
 
     private static boolean hasProductIdentity(Drug drug) {
@@ -267,34 +248,6 @@ public final class UniqueMedicationList {
                 || StringUtils.isNotBlank(drug.getBrandName())
                 || StringUtils.isNotBlank(drug.getGenericName())
                 || StringUtils.isNotBlank(drug.getRegionalIdentifier());
-    }
-
-    /**
-     * An archive takes effect immediately, even on the last day of a course.
-     * Imported rows use their CDS status. An absent end date alone does not imply expiry.
-     */
-    public static boolean isActive(Drug drug) {
-        if (drug.isArchived() || drug.isCustomNote()) return false;
-        if (drug.getCdsCurrentness() != null) return drug.isCurrent();
-        return isActiveCourse(drug.isLongTerm(), drug.getStartDateUnknown() ? null : drug.getRxDate(),
-                drug.getEndDate(), drug.isPastMed(), drug.getRxStatus());
-    }
-
-    /** Shared by stored drugs and their prescription views, including chart printouts. */
-    static boolean isActiveCourse(boolean longTerm, Date startDate, Date endDate, boolean past, String status) {
-        // An explicit stop overrides maintenance status and remaining days on the prescription.
-        String state = StringUtils.trimToEmpty(status).toUpperCase(Locale.ROOT);
-        if (STOPPED_STATUSES.contains(state)) return false;
-        // Past medication can also mean an existing home treatment explicitly marked Active.
-        boolean historical = past && !"ACTIVE".equals(state);
-        if (endDate == null) {
-            // Do not infer an open-ended course from a planned or historical entry.
-            return !historical && !"NEW".equals(state)
-                    && (startDate == null || DateUtils.truncatedCompareTo(startDate, new Date(), Calendar.DATE) <= 0);
-        }
-        if (longTerm && !historical) return true;
-        // Compare calendar days, including the whole last day of the course.
-        return !DateUtils.truncate(new Date(), Calendar.DATE).after(endDate);
     }
 
     /** GCN {@code 0} is the "no code" value custom and drugref entries carry. */
@@ -332,10 +285,7 @@ public final class UniqueMedicationList {
                 special = RxUtil.renewalDirections(drug);
                 if (!RxUtil.hasMultipleDosingSteps(special)) return null;
             }
-            String instructions = Arrays.stream(special.split("\\R"))
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
-                    .collect(Collectors.joining("\n"));
+            String instructions = directionsWithoutQuantity(special);
             return instructions.isEmpty() ? null : instructions;
         }
 

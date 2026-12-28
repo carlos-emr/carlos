@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.smart;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -141,7 +140,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Query;
-import jakarta.persistence.TypedQuery;
 import jakarta.servlet.FilterChain;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -462,8 +460,11 @@ class SmartSecurityAuditRemediationUnitTest {
         req.setStatus("active");
         req.setTaskStatus("accepted");
         when(reqDao.findByFhirServiceRequestId("FAKE-sr-h2")).thenReturn(Optional.of(req));
-        when(reqDao.countActive(eq(1001), any(), any(), any(), any())).thenReturn(1L);
-        when(reqDao.searchActive(eq(1001), any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(req));
+        when(reqDao.countActive(
+                eq(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria.ofPatient(1001)))).thenReturn(1L);
+        when(reqDao.searchActive(
+                eq(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria.ofPatient(1001)),
+                anyInt(), anyInt())).thenReturn(List.of(req));
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         // Only _demographic r — NO _ereferral and NO _con!
@@ -526,6 +527,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
         // Granting _con w unblocks write!
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         assertThat(msgSvc.processInboundMessage(addJson, writePrincipal, "corr-h2-write-ok").httpStatus())
                 .isEqualTo(200);
@@ -589,8 +591,8 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class);
         assertThat(fetches.get()).isEqualTo(1);
 
-        // After 31s cooldown, unknown kid refreshes once and succeeds!
-        clockNow.set(NOW.plusSeconds(31));
+        // The partner returned no cache header, so the default freshness period is ten minutes.
+        clockNow.set(NOW.plusSeconds(601));
         verifier.verify(client, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
                 signAssertion(key2, CLIENT_ID, TOKEN_URL, "jti-4", clockNow.get()), TOKEN_URL);
         assertThat(fetches.get()).isEqualTo(2);
@@ -768,7 +770,8 @@ class SmartSecurityAuditRemediationUnitTest {
         Demographic demo2002 = buildDemo(2002, "FAKE-Two", "9992223333", "BC", "AC");
         Demographic demo3003 = buildDemo(3003, "FAKE-Three", "9993334444", "BC", "AC");
         when(demoDao.getDemographicById(2002)).thenReturn(demo2002);
-        when(demoDao.searchDemographicByName(eq("FAKE"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true)))
+        when(demoDao.findNumbersByIdentity(any())).thenReturn(List.of(2002, 3003));
+        when(demoDao.getDemographics(List.of(2002, 3003)))
                 .thenReturn(List.of(demo2002, demo3003));
 
         ClinicDAO clinicDao = mock(ClinicDAO.class);
@@ -849,6 +852,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_ereferral"), eq("w"), isNull())).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_ereferral"), eq("w"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
@@ -927,15 +931,16 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
-        // H-7: REVOKE_SERVICE_REQUEST with nonexistent ServiceRequest id fails closed (404, never 200!).
+        // Record the withdrawal without revealing whether the order is known locally.
         Bundle revMissing = EReferralMessageBundleBuilder.buildServiceRequestBundle(
                 EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-h7-rev-miss",
                 "https://source.example.test/fhir/r4", BASE_FHIR_URL,
                 buildFakeSr("FAKE-sr-nonexistent"), null, List.of());
-        assertThatThrownBy(() -> msgSvc.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(revMissing), srOnlyPrincipal, "corr-h7-rev-miss"))
-                .isInstanceOf(EReferralMessageValidationException.class)
-                .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(404));
+        var withdrawal = msgSvc.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(revMissing), srOnlyPrincipal, "corr-h7-rev-miss");
+        assertThat(withdrawal.httpStatus()).isEqualTo(200);
+        assertThat(withdrawal.responseJson()).doesNotContain("FAKE-Stored", "9991112222");
+        verify(reqDao, never()).merge(any());
     }
 
     @Test
@@ -1022,6 +1027,7 @@ class SmartSecurityAuditRemediationUnitTest {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo admin = fakeClinician(42, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
+        when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "r", null)).thenReturn(true);
 
         SmartAdminService adminSvc = new SmartAdminService(
                 cfgDao, clientDao, mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
@@ -1264,9 +1270,9 @@ class SmartSecurityAuditRemediationUnitTest {
             Bundle page = rest.searchResources(user, type, Map.of("_count", "20", "_offset", "10000"),
                     BASE_FHIR_URL, "directory-post", true);
             assertThat(page.getTotal()).isEqualTo(10_021);
-            assertThat(page.getLink("next").getUrl())
-                    .isEqualTo(BASE_FHIR_URL + "/" + type + "?_count=20&_offset=10020");
-            Bundle last = rest.searchResources(user, type, Map.of("_count", "20", "_offset", "10020"),
+            String prefix = BASE_FHIR_URL + "/" + type + "?_page=";
+            assertThat(page.getLink("next").getUrl()).startsWith(prefix);
+            Bundle last = rest.searchResources(user, type, Map.of("_page", page.getLink("next").getUrl().substring(prefix.length())),
                     BASE_FHIR_URL, "directory-next");
             assertThat(last.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart())
                     .containsExactly("Practitioner".equals(type) ? "110020" : "pr-110020");
@@ -1310,8 +1316,9 @@ class SmartSecurityAuditRemediationUnitTest {
                     BASE_FHIR_URL, "directory-post", true);
             assertThat(first.getTotal()).isEqualTo(2);
             assertThat(first.getLink("self").getUrl()).isEqualTo(BASE_FHIR_URL + "/" + type + "/_search");
-            assertThat(first.getLink("next").getUrl()).isEqualTo(BASE_FHIR_URL + "/" + type + "?_count=1&_offset=1");
-            Bundle last = rest.searchResources(chart, type, Map.of("_count", "1", "_offset", "1"),
+            String prefix = BASE_FHIR_URL + "/" + type + "?_page=";
+            assertThat(first.getLink("next").getUrl()).startsWith(prefix);
+            Bundle last = rest.searchResources(chart, type, Map.of("_page", first.getLink("next").getUrl().substring(prefix.length())),
                     BASE_FHIR_URL, "directory-next");
             assertThat(last.getEntry()).extracting(e -> e.getResource().getIdElement().getIdPart())
                     .containsExactly("Practitioner".equals(type) ? "999997" : "pr-999997");
@@ -1363,7 +1370,8 @@ class SmartSecurityAuditRemediationUnitTest {
         Demographic mergedDemo = buildDemo(1002, "FAKE-Smith", "9991112223", "BC", "AC");
         Demographic outOfDomainDemo = buildDemo(1003, "FAKE-Smith", "9991112224", "BC", "AC");
         when(demoDao.getDemographicById(1002)).thenReturn(mergedDemo);
-        when(demoDao.searchDemographicByName(eq("FAKE-Smith"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true)))
+        when(demoDao.findNumbersByIdentity(any())).thenReturn(List.of(1001, 1002, 1003));
+        when(demoDao.getDemographics(List.of(1001, 1002, 1003)))
                 .thenReturn(List.of(activeDemo, mergedDemo, outOfDomainDemo));
 
         DemographicMergedDao mergedDao = mock(DemographicMergedDao.class);
@@ -1397,12 +1405,10 @@ class SmartSecurityAuditRemediationUnitTest {
                 "g-m5", CLIENT_ID, "999998", 42, null, null, null,
                 "user/Patient.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
 
-        // M-5: LIKE wildcards rejected with 400!
-        for (String badFamily : List.of("%", "A_B", "Smith!", "Smith,John")) {
-            assertThatThrownBy(() -> rest.searchResources(
-                    userPrincipal, "Patient", Map.of("family", badFamily), BASE_FHIR_URL, "corr-m5-wild"))
-                    .isInstanceOf(SmartProtocolException.class)
-                    .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
+        // Literal punctuation is escaped in the identity query. It must never broaden the search.
+        for (String literal : List.of("%", "A_B", "Smith!", "Smith,John")) {
+            assertThat(rest.searchResources(userPrincipal, "Patient", Map.of("family", literal),
+                    BASE_FHIR_URL, "corr-m5-wild").getEntry()).isEmpty();
         }
 
         // HIGH-3: Merged patient (patientStatus=AC + demographic_merged row) returns 404 on read and is excluded from search!
@@ -1419,7 +1425,7 @@ class SmartSecurityAuditRemediationUnitTest {
             props.setProperty("program_domain.show_echart", "false");
             Bundle results = rest.searchResources(
                     userPrincipal, "Patient", Map.of("family", "FAKE-Smith"), BASE_FHIR_URL, "corr-m5-ok");
-            verify(demoDao).searchDemographicByName(eq("FAKE-Smith"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true));
+            verify(demoDao, times(5)).getDemographics(List.of(1001, 1002, 1003));
             assertThat(results.getEntry())
                     .extracting(e -> e.getResource().getIdElement().getIdPart())
                     .doesNotContain("1002", "1003")
@@ -1746,23 +1752,22 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
-    void shouldCancelRemoteRequestBeforeConsumingRejectedJwksResponse() {
-        var response = mock(org.apache.hc.core5.http.ClassicHttpResponse.class);
-        var request = new org.apache.hc.client5.http.classic.methods.HttpGet("https://example.test/jwks");
-        when(response.getCode()).thenReturn(503);
-        String rejected = ReflectionTestUtils.invokeMethod(SmartJwtAssertionVerifier.class,
-                "readBoundedJwksBody", response, request, System.nanoTime() + 1_000_000_000L);
-        assertThat(rejected).isNull();
-        assertThat(request.isCancelled()).isTrue();
-        verify(response, never()).getEntity();
+    void shouldDisconnectWithoutReadingBody_whenPartnerRejectsJwksRequest() throws Exception {
+        var rejected = mock(java.net.HttpURLConnection.class);
+        when(rejected.getResponseCode()).thenReturn(503);
+        Class<?> cache = io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwksCacheService.class;
+        Object result = ReflectionTestUtils.invokeMethod(cache, "read", rejected);
+        assertThat(result).isNull();
+        verify(rejected).disconnect();
+        verify(rejected, never()).getInputStream();
 
-        var accepted = new org.apache.hc.client5.http.classic.methods.HttpGet("https://example.test/jwks");
-        when(response.getCode()).thenReturn(200);
-        when(response.getEntity()).thenReturn(new org.apache.hc.core5.http.io.entity.StringEntity("FAKE-body"));
-        String body = ReflectionTestUtils.invokeMethod(SmartJwtAssertionVerifier.class,
-                "readBoundedJwksBody", response, accepted, System.nanoTime() + 1_000_000_000L);
-        assertThat(body).isEqualTo("FAKE-body");
-        assertThat(accepted.isCancelled()).isFalse();
+        var accepted = mock(java.net.HttpURLConnection.class);
+        when(accepted.getResponseCode()).thenReturn(200);
+        when(accepted.getInputStream()).thenReturn(new java.io.ByteArrayInputStream(
+                "FAKE-body".getBytes(StandardCharsets.UTF_8)));
+        Object downloaded = ReflectionTestUtils.invokeMethod(cache, "read", accepted);
+        assertThat(downloaded).isNotNull();
+        verify(accepted).disconnect();
     }
 
     @Test
@@ -1887,11 +1892,13 @@ class SmartSecurityAuditRemediationUnitTest {
         config.setFhirBaseUrl(BASE_FHIR_URL);
         when(configs.findSingletonForUpdate()).thenReturn(Optional.of(config));
         SmartAuditService audit = mock(SmartAuditService.class);
+        SmartSigningKeyDao keys = mock(SmartSigningKeyDao.class);
+        when(keys.findPrimaryActiveKey()).thenReturn(Optional.of(mock(SmartSigningKey.class)));
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo admin = fakeClinician(42, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
         SmartAdminService service = new SmartAdminService(configs, mock(SmartClientDao.class),
-                mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                keys, mock(SmartKeyEnvelopeService.class),
                 new SmartOriginValidator(), sec, audit, FIXED_CLOCK);
         service.savePlatformConfig(admin, true, BASE_FHIR_URL + "/");
         verifyNoInteractions(audit);
@@ -1909,13 +1916,15 @@ class SmartSecurityAuditRemediationUnitTest {
     void shouldWriteAdminAuditsAndFallbackBaseUrl_whenConfigChanges() throws Exception {
         SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
         SmartAuditService audit = mock(SmartAuditService.class);
+        SmartSigningKeyDao keys = mock(SmartSigningKeyDao.class);
+        when(keys.findPrimaryActiveKey()).thenReturn(Optional.of(mock(SmartSigningKey.class)));
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo admin = fakeClinician(42, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "r", null)).thenReturn(true);
 
         SmartAdminService adminSvc = new SmartAdminService(
-                cfgDao, mock(SmartClientDao.class), mock(SmartSigningKeyDao.class),
+                cfgDao, mock(SmartClientDao.class), keys,
                 mock(SmartKeyEnvelopeService.class), new SmartOriginValidator(), sec, audit, FIXED_CLOCK);
 
         // L-2: Missing singleton row throws 503 SmartProtocolException (not NoSuchElementException).
@@ -2033,10 +2042,10 @@ class SmartSecurityAuditRemediationUnitTest {
     void shouldPrintAllAnswersInOrder_whenStoredResponsesAreValid(boolean download) throws Exception {
         var composer = mock(EReferralPdfComposer.class);
         var answers = List.of(
-                new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("first")),
-                new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("second")));
+                new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("first"), false),
+                new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("second"), false));
         byte[] pdf = "%PDF-test".getBytes(StandardCharsets.US_ASCII);
-        when(composer.compose(any(), isNull(), isNull(), eq(answers), any(), any())).thenReturn(pdf);
+        when(composer.compose(any(), isNull(), any(), eq(answers), any(), any())).thenReturn(pdf);
         var response = requestReferralPdf(
                 download, List.of(storedAnswer(1001, "first"), storedAnswer(1001, "second")), composer);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -2108,9 +2117,12 @@ class SmartSecurityAuditRemediationUnitTest {
             ServletActionContext.setResponse(getResp);
 
             // L-3: ViewEReferralDetail2Action fails closed with SecurityException when demographicNo <= 0!
-            ViewEReferralDetail2Action viewAction = new ViewEReferralDetail2Action(
-                    sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
-                    mock(EReferralQuestionnaireResponseDao.class), mock(EReferralConfigDao.class));
+            ViewEReferralDetail2Action viewAction = new ViewEReferralDetail2Action(sec, onAvail, reqDao,
+                    mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                    mock(EReferralConfigDao.class),
+                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
             viewAction.setServiceRequestId("FAKE-sr-baddemo");
             assertThatThrownBy(viewAction::execute).isInstanceOf(SecurityException.class);
 

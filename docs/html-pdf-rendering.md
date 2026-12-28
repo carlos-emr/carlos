@@ -411,6 +411,10 @@ What callers do with a failure:
   an HTML report cannot be converted; it deletes the converted temporary PDF once copied.
   `HRMUtil.renderHRM` names the report in the exception; `PrintHRMReport2Action` answers with its
   existing 500, "Unable to generate HRM PDF"; the consultation print action already catches it.
+  An attachment of a type that is never printed, such as rich text, is not a failure:
+  `HrmAttachmentNotPrintableException` makes `PrintHRMReport2Action` answer 422 with a page that asks
+  for the download instead, and the report page does not offer Print for it
+  (`HrmAttachmentFormat.isPrintable`).
 - `EmailManager.createMessageAttachment` throws `EmailSendingException("Encrypted message could not
   be converted to PDF")`; `sendEmail` records the email as failed with that fixed message and sends
   nothing.

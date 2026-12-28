@@ -183,7 +183,12 @@ public class DemographicWs extends AbstractWs {
                 : readableRows(DEMOGRAPHIC_OBJECT, demographics, Demographic::getDemographicNo);
     }
 
-    /** Reports changes to historical consent records, subject to patient discovery permissions. */
+    /**
+     * The patients who agreed under the caller's provider-specific consent type, from the consents changed
+     * after {@code lastUpdate}, and only those the caller may read. A patient who refused is left out: the
+     * reply is a list of numbers and cannot tell the two apart. A client therefore does not learn from it
+     * that a patient it already holds has since refused.
+     */
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         var visibility = loggedInInfo == null ? null : getSecurityInfoManager();
@@ -196,7 +201,9 @@ public class DemographicWs extends AbstractWs {
         if (consentType == null) return new Integer[0];
         List<Consent> consents = patientConsentManager.getConsentsByTypeAndEditDate(loggedInInfo, consentType, lastUpdate.getTime());
         var uniqueIds = new java.util.LinkedHashSet<Integer>();
-        for (Consent consent : consents) uniqueIds.add(consent.getDemographicNo());
+        for (Consent consent : consents) {
+            if (consent.getPatientConsented()) uniqueIds.add(consent.getDemographicNo());
+        }
         List<Integer> demoIds = new ArrayList<>(uniqueIds);
 
         List<Integer> result = new ArrayList<>();

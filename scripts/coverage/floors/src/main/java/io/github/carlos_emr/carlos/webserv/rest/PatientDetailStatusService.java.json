@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PatientDetailStatusService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 46,
-    "lines": 63.04,
-    "instructions": 69.43,
-    "branches": 40.0,
-    "sourceBlob": "e265839428d22a246df25003103afd39d5f36944"
+    "executableLines": 4,
+    "lines": 75.0,
+    "instructions": 69.56521739130434,
+    "branches": 50.0,
+    "sourceBlob": "f6e8976fb9fad04583b0152a1aff4ac3e3f72a11"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

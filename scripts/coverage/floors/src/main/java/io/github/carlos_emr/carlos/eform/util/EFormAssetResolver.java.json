@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 95.1219512195122,
+    "instructions": 97.10743801652893,
+    "branches": 95.83333333333333,
+    "sourceBlob": "2d04685a0688e5fb33d437cde1a298bb0c4464ac"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

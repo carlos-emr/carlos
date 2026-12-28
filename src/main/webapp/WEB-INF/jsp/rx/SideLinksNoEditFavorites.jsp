@@ -55,7 +55,7 @@
         return;
     }
 
-    var rxSidebarReview = rxSidebarAllergyBean == null ? null
+    io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview = rxSidebarAllergyBean == null ? null
             : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forSidebar(
                     LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
                     RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),

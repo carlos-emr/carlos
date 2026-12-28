@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.DateFullOrPartial;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PatientRecord;
@@ -31,7 +32,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportContent;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportsReceived;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportsReceived.OBRContent;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.TransactionInformation;
-import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -79,7 +79,7 @@ import org.xml.sax.helpers.XMLFilterImpl;
  * Clean-room OntarioMD HRM 1.1.2 export reader preserving binary ABI compatibility with
  * {@link DemographicExportAction42Action}.
  *
- * <p>Provides XXE-hardened SAX/JAXB parsing with JDK 25 entity limits, bounded 25 MiB file
+ * <p>Provides XXE-hardened SAX/JAXB parsing with JDK 25 entity limits, bounded file
  * reading with {@link PathValidationUtils} path validation, incremental streaming Base64
  * {@code <Content>/<Media>} spooling into validated files inside {@code mediaSpoolDirectory},
  * corrected {@code <OBRContent>} index bounds checking ({@code o} vs {@code obr.size()}), and
@@ -89,8 +89,8 @@ import org.xml.sax.helpers.XMLFilterImpl;
  */
 public class ReadHRMFile {
 
-    /** Maximum permitted HRM XML file size (25 MiB) enforced before reading bytes. */
-    public static final int MAX_HRM_FILE_BYTES = HrmPayloadDecryptor.DEFAULT_MAX_PAYLOAD_BYTES;
+    /** Maximum permitted HRM XML file size, enforced before reading bytes. */
+    public static final int MAX_HRM_FILE_BYTES = HRMReportParser.MAX_STORED_REPORT_BYTES;
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -117,6 +117,7 @@ public class ReadHRMFile {
     private final List<TransactionInformation> transactionInformation;
     private final Map<Integer, File> spooledMediaFiles = new HashMap<>();
     private boolean unreadable;
+    private boolean tooLarge;
 
     /**
      * Parses an HRM XML file keeping any binary {@code <Media>} payloads in memory.
@@ -186,7 +187,8 @@ public class ReadHRMFile {
 
         try {
             if (Files.size(path) > MAX_HRM_FILE_BYTES) {
-                throw new IOException("HRM export file exceeds 25 MiB size limit");
+                this.tooLarge = true;
+                throw new IOException("HRM export file exceeds the size limit");
             }
             OmdCds root = parseHardened(path, validatedSpoolDir);
             PatientRecord record = root.getPatientRecord();
@@ -233,6 +235,15 @@ public class ReadHRMFile {
      */
     public boolean isUnreadable() {
         return unreadable;
+    }
+
+    /**
+     * Returns whether the file was not read because it exceeds {@link #MAX_HRM_FILE_BYTES}.
+     *
+     * @return boolean {@code true} when {@link #isUnreadable()} is due to the size of the file
+     */
+    public boolean isTooLarge() {
+        return tooLarge;
     }
 
     /**

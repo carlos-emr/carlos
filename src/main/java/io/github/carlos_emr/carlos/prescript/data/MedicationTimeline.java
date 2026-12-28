@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -120,7 +121,7 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
 
     /** A voided order is not a historical course, even when it still has scheduled dates. */
     private static Reason correctionReason(Drug drug) {
-        if ("Nullified".equalsIgnoreCase(java.util.Objects.toString(drug.getRxStatus(), "").trim())) {
+        if (Ascii.equalsIgnoreCase("Nullified", java.util.Objects.toString(drug.getRxStatus(), "").trim())) {
             return Reason.NULLIFIED;
         }
         if (!drug.isArchived()) return null;

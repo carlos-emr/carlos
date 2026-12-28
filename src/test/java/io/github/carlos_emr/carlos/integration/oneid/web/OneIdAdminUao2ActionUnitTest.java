@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -67,10 +71,9 @@ import static org.mockito.Mockito.when;
  * for by method (read for a GET, write for a POST), which methods it answers and what a GET may
  * carry, and what each POST operation does to the stored UAO authorities and what it revokes.
  *
- * <p>This class pins the action as it is. Three behaviours a reader may not expect are pinned and
- * named in their tests: a {@code deactivate} for a pair that does not exist saves a new, active
- * authority; an operation that is neither {@code save} nor {@code deactivate} is handled as a save
- * without needing a friendly name; and an existing row's friendly name is then cleared.</p>
+ * <p>One behaviour a reader may not expect is pinned and named in its test: an operation that is
+ * neither {@code save} nor {@code deactivate} is handled as a save. What the audit keeps of a change
+ * is pinned on the real tables in {@link OneIdAdminUaoIntegrationTest}.</p>
  */
 @Tag("unit")
 @Tag("security")
@@ -85,6 +88,8 @@ class OneIdAdminUao2ActionUnitTest {
     private final OneIdSecurityAuditService audit = mock(OneIdSecurityAuditService.class);
     private final OneIdBrowserGrantDao grantDao = mock(OneIdBrowserGrantDao.class);
     private final OneIdTokenCleanupQueueDao queueDao = mock(OneIdTokenCleanupQueueDao.class);
+    private final ProviderDao providerDao = mock(ProviderDao.class);
+    private final SecurityDao securityDao = mock(SecurityDao.class);
     private final List<OneIdUaoAuthority> listed = List.of(new OneIdUaoAuthority());
 
     @BeforeEach
@@ -93,13 +98,15 @@ class OneIdAdminUao2ActionUnitTest {
         when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
         when(runtimeLoader.getTrustRoots()).thenReturn(roots);
         when(dao.findAllOrdered()).thenReturn(listed);
-        when(audit.record(anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), anyString()))
+        when(audit.recordInTransaction(
+                anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), anyString()))
                 .thenReturn("REF-3");
+        when(providerDao.getProvider("999997")).thenReturn(new Provider());
     }
 
     private OneIdAdminUao2Action action(OneIdActionScenario scenario) {
         return new OneIdAdminUao2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                runtimeLoader, dao, audit, grantDao, queueDao);
+                runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao);
     }
 
     private static OneIdUaoAuthority existing(String providerNo, String upi, String name, boolean defaultAuthority,
@@ -265,7 +272,7 @@ class OneIdAdminUao2ActionUnitTest {
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
 
             String result = new OneIdAdminUao2Action(OneIdActionScenario.notOntario(), scenario.securityInfoManager,
-                    runtimeLoader, dao, audit, grantDao, queueDao).execute();
+                    runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao).execute();
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -390,16 +397,21 @@ class OneIdAdminUao2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should audit a save with the deployment, the operation, the actor and the caller's address")
+    @DisplayName("should audit a save with the deployment, the operation, the clinician, the actor, the address and both states")
     void shouldAuditTheSave_whenAnAuthorityIsSaved() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
+            Security clinician = mock(Security.class);
+            when(clinician.getSecurityNo()).thenReturn(4711);
+            when(securityDao.findByProviderNo("999997")).thenReturn(List.of(clinician));
 
             action(scenario).execute();
 
-            verify(audit).record(DEPLOYMENT, "ONEID_UAO_UPDATED", "SUCCESS", "save", OneIdActionScenario.SECURITY_NO,
-                    null, null, OneIdActionScenario.REMOTE_ADDR, null, "updated local UAO authority");
+            verify(audit).recordInTransaction(DEPLOYMENT, "ONEID_UAO_UPDATED", "SUCCESS", "save", 4711,
+                    OneIdActionScenario.SECURITY_NO, null, OneIdActionScenario.REMOTE_ADDR, null,
+                    "provider=999997;org=fake-upi;before=(none);"
+                            + "after=(active=true,default=false,name=\"FAKE Clinic\")");
             assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-3");
         }
@@ -451,7 +463,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             action(scenario).execute();
 
-            verify(audit).record(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("save"), any(), any(),
+            verify(audit).recordInTransaction(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("save"), any(), any(),
                     any(), any(), any(), anyString());
         }
     }
@@ -563,36 +575,44 @@ class OneIdAdminUao2ActionUnitTest {
             verify(queueDao).transitionHeldToPendingByRevokedProviderAndUao(
                     aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
             verify(queueDao, never()).transitionHeldToPendingByDeployment(any(), any());
-            verify(audit).record(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("deactivate"), any(),
+            verify(audit).recordInTransaction(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("deactivate"), any(),
                     any(), any(), any(), any(), anyString());
         }
     }
 
     @Test
-    @DisplayName("should save a NEW ACTIVE authority with no friendly name when a deactivate names a pair that does not exist")
-    void shouldSaveANewActiveAuthority_whenADeactivateNamesAPairThatDoesNotExist() throws Exception {
-        // Pinned as it is, see body.
+    @DisplayName("should save nothing and say so when a deactivate names a pair that does not exist")
+    void shouldSaveNothing_whenADeactivateNamesAPairThatDoesNotExist() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "deactivate", "999997", "fake-upi", null);
 
             action(scenario).execute();
 
-            ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
-            verify(dao).persist(saved.capture());
-            assertThat(saved.getValue().isActive()).isTrue();
-            assertThat(saved.getValue().getFriendlyName()).isNull();
-            verifyNoInteractions(grantDao, queueDao);
+            assertThat(scenario.request.getAttribute("oneIdUaoErrorKey"))
+                    .isEqualTo("oneid.admin.uao.error.assignmentNotFound");
+            assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(listed);
+            verifyNothingWritten();
         }
     }
 
     @ParameterizedTest(name = "operation=\"{0}\" is handled as a save")
     @ValueSource(strings = {"delete", "Save", "DEACTIVATE", "deactivate "})
-    @DisplayName("should handle an operation that is not exactly save or deactivate as a save that needs no friendly name")
+    @DisplayName("should handle an operation that is not exactly save or deactivate as a save, which needs a friendly name")
     void shouldHandleAsASave_whenTheOperationIsNotExactlySaveOrDeactivate(String operation) throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, operation, "999997", "fake-upi", null);
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdUaoError"))
+                    .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
+            verifyNothingWritten();
+        }
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            post(scenario, operation, "999997", "fake-upi", "FAKE Clinic");
 
             action(scenario).execute();
 
@@ -602,9 +622,8 @@ class OneIdAdminUao2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should clear an existing authority's friendly name when a request with no operation sends none")
-    void shouldClearTheFriendlyName_whenAnExistingRowIsUpdatedWithNoOperationAndNoName() throws Exception {
-        // Pinned as it is, see body.
+    @DisplayName("should keep an existing authority's friendly name when a request with no operation sends none")
+    void shouldKeepTheFriendlyName_whenAnExistingRowIsUpdatedWithNoOperationAndNoName() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
             OneIdUaoAuthority row = existing("999997", "fake-upi", "Old name", false, true);
@@ -613,8 +632,8 @@ class OneIdAdminUao2ActionUnitTest {
 
             action(scenario).execute();
 
-            assertThat(row.getFriendlyName()).isNull();
-            verify(dao).merge(row);
+            assertThat(row.getFriendlyName()).isEqualTo("Old name");
+            verifyNothingWritten();
         }
     }
 

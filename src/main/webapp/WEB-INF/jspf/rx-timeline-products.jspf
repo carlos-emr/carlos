@@ -2,11 +2,13 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <ul>
     <% for (Map.Entry<String, List<MedicationTimeline.Course>> product : products.entrySet()) { %>
         <li>
-            <label>
-                <input type="checkbox" <% if (selected.contains(product.getKey())) { %>checked<% } %> name="drug"
+            <label for="timeline-product-<carlos:encode value='<%= Integer.toString(product.getValue().getFirst().id()) %>' context="htmlAttribute"/>">
+                <input id="timeline-product-<carlos:encode value='<%= Integer.toString(product.getValue().getFirst().id()) %>' context="htmlAttribute"/>" type="checkbox" <% if (selected.contains(product.getKey())) { %>checked<% } %> name="drug"
                        value="<carlos:encode value='<%= product.getKey() %>' context="htmlAttribute"/>"/>
                 <strong><carlos:encode value='<%= product.getValue().getFirst().name() %>' context="html"/></strong>
             </label>

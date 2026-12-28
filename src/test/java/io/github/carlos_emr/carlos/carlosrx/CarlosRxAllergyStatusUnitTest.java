@@ -110,6 +110,7 @@ class CarlosRxAllergyStatusUnitTest extends CarlosUnitTestBase {
         assertThat(status.canReactivate(entry(2, "NKDA ", 0, null, true))).isFalse();
         assertThat(status.canReactivate(entry(3, " no known  DRUG allergies ", 0, null, true))).isFalse();
         assertThat(CarlosRxAllergyStatus.isNkdaLabel("NKDA unconfirmed")).isFalse();
+        assertThat(CarlosRxAllergyStatus.isNkdaLabel("No Known Drug Allergıes")).isFalse();
         assertThat(CarlosRxAllergyStatus.isNkdaLabel(null)).isFalse();
     }
 

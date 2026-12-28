@@ -134,6 +134,34 @@ class CachedDateFormatsUnitTest {
     }
 
     @Test
+    @DisplayName("should use the default time zone of the call, like new SimpleDateFormat(pattern)")
+    void shouldFollowTheDefaultTimeZone_whenItChangesAfterTheFirstUse() throws Exception {
+        TimeZone before = TimeZone.getDefault();
+        try {
+            for (String zone : new String[]{"UTC", "Pacific/Auckland", "America/Toronto"}) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone));
+                assertThat(CachedDateFormats.format(FIXED, "yyyy-MM-dd HH"))
+                        .as("format in %s", zone).isEqualTo(new SimpleDateFormat("yyyy-MM-dd HH").format(FIXED));
+                assertThat(CachedDateFormats.parse("2024-06-01", "yyyy-MM-dd", Locale.CANADA))
+                        .as("parse in %s", zone)
+                        .isEqualTo(new SimpleDateFormat("yyyy-MM-dd", Locale.CANADA).parse("2024-06-01"));
+                assertThat(CachedDateFormats.formatDefault(FIXED))
+                        .as("default format in %s", zone).isEqualTo(new SimpleDateFormat().format(FIXED));
+            }
+        } finally {
+            TimeZone.setDefault(before);
+        }
+    }
+
+    @Test
+    @DisplayName("should not keep the zone of a parsed text for the next caller of the pattern")
+    void shouldFormatInTheDefaultZone_afterParsingATextWithItsOwnZone() throws Exception {
+        String pattern = "yyyy-MM-dd'T'HH:mm:ssZ";
+        CachedDateFormats.parse("2024-01-01T00:00:00+1300", pattern);
+        assertThat(CachedDateFormats.format(FIXED, pattern)).isEqualTo(new SimpleDateFormat(pattern).format(FIXED));
+    }
+
+    @Test
     @DisplayName("should give each thread its own formatter cache")
     void shouldIsolateCache_acrossThreads() throws Exception {
         // Populate this thread's cache, then prove a different thread sees an independent (empty)

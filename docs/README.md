@@ -37,7 +37,7 @@ This directory contains technical documentation for CARLOS EMR (Clinical Assisti
 | Category | Documents | Description |
 |----------|-----------|-------------|
 | **Web architecture** | [CARLOS MVC standard](architecture/mvc.md) and [layer names](architecture/layer-names.md) | Struts, Spring, DTOs, JSPs and compatibility checks |
-| **Installation & Deployment** | [Installing CARLOS (.deb packages)](install-deb.md)<br>[carlos-ctl administration reference](https://github.com/carlos-emr/carlos-ctl/blob/main/docs/carlos-ctl.md) (its own repository and package)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md) | Single-server production install on Ubuntu 26.04: packages, an illustrated installer walkthrough, quickstart, day-two administration, troubleshooting, backups, TLS — plus the post-install configuration and `carlos-ctl` verb reference. Development environments use the [devcontainer](../.devcontainer/README.md); a container-based deployment is under development at [carlos-podman](https://github.com/carlos-emr/carlos-podman) |
+| **Installation & Deployment** | [Installing CARLOS (.deb packages)](install-deb.md)<br>[carlos-ctl administration reference](https://github.com/carlos-emr/carlos-ctl/blob/main/docs/carlos-ctl.md) (its own repository and package)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md)<br>[Stored times of day](stored-times-of-day.md) | Single-server production install on Ubuntu 26.04: packages, an illustrated installer walkthrough, quickstart, day-two administration, troubleshooting, backups, TLS — plus the post-install configuration and `carlos-ctl` verb reference. Development environments use the [devcontainer](../.devcontainer/README.md); a container-based deployment is under development at [carlos-podman](https://github.com/carlos-emr/carlos-podman) |
 | **Migration** | [OSCAR 19 → CARLOS Migration Plan](oscar19-to-carlos-migration-plan.md)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md)<br>[OSCAR 19 importer — review ledger](o19-review-ledger.md)<br>[OSCAR 19 capacity and package recovery](oscar19-capacity-recovery.md)<br>[Jasypt → Spring Crypto](migration/jasypt-to-spring-crypto.md) | Design and operational spec plus the operator runbook for the experimental OSCAR 19 clinic import, the per-finding audit record of the review behind it, and the credential-encryption migration |
 | **CDS Import** | [CDS documentation index](cds-import.md)<br>[Architecture and framework integration](cds-import-architecture.md)<br>[Operator guide](cds-import-operator-guide.md)<br>[Recovery runbook](cds-import-recovery-runbook.md)<br>[JDK XML providers and schema metadata](cds-xml-providers.md) | Shared web/CLI import, clinical normalization, CARLOS DAO composition, durable jobs, reporting, recovery, bounded-resource design and verification gates |
 | **Testing** | [Release verification guide (testing/)](testing/release-2026.08-verification.md)<br> [📂 test/](test/)<br>[📂 ui-tests/](ui-tests/)<br>[eForm PDF Render Smoke Test](ui-tests/eform-pdf-render-smoke-test.md) | Modern test framework docs, browser-backed UI testing, and the eForm PDF smoke runbook |
@@ -72,6 +72,8 @@ records the staged persistence migration and module follow-ups.
 | [Schedule Workspace](schedule-workspace/README.md) | [Turn on the opt-in calendar schedule](schedule-workspace/README.md#turn-it-on) or [trace a schedule request](schedule-workspace/design.md) |
 | [Spreadsheet exports](spreadsheet-exports.md) | BC billing CSV and Dx Research XLSX column contracts, compatibility changes, and failure behavior |
 | [MyDrugref](MyDrugref.md) | Drug reference system documentation |
+| [Ontario eReferral and eConsult workqueue](ereferral-workqueue.md) | Where to find the workqueue, what it lists, where new referrals are created and how long a partner can report back |
+| [Ontario specifications in 2026.08](ontario-specification-status.md)<br>[OLIS in 2026.08](olis-release-scope.md) | Rows of the HRM, OLIS and eReferral traceability matrices that read differently in this release, and which parts of OLIS are offered |
 | [Prescribing quantities](rx/prescribing-quantities.md) | How to check calculated quantities, enter manual dispensing amounts and resolve unclear eye-drop directions |
 | [Prescription quantity calculation](rx/prescribing-quantity-calculation.md) | How prescription cards and the full-page editor parse directions, calculate quantities and validate saves |
 | [Form Resources README](README-form-resources.md) | Medical forms and resources |
@@ -112,7 +114,8 @@ records the staged persistence migration and module follow-ups.
 
 1. Read the main project context: [CLAUDE.md](../CLAUDE.md)
 2. Follow the branch and release policy: [Release Process](release-process.md).
-   Read the [2026.08 release notes](release-notes-2026.08.md) and
+   Read the [2026.08 release notes](release-notes-2026.08.md), the
+   [corrections from the review](release-2026.08-review-corrections.md) and the
    [startup encryption key guide](startup-encryption-key.md) before deploying.
 3. Review development guidelines: [DS Guideline](dsGuideline.md)
 4. Understand the test framework: [test/](test/)
@@ -164,7 +167,8 @@ For questions about documentation:
 
 Documentation added since February 2026 is under [CC BY 4.0](../LICENSES/CC-BY-4.0.txt), copyright
 CARLOS Contributors. Code samples keep the licence of the code they come from. Older documents and
-material from other organizations keep their own terms. [`REUSE.toml`](REUSE.toml) lists what is covered.
+material from other organizations keep their own terms. [`REUSE.toml`](REUSE.toml) lists what is covered;
+a page that is not listed and has no notice of its own keeps its original terms.
 
 ---
 

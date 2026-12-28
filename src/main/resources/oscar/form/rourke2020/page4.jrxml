@@ -513,6 +513,10 @@
 			<element kind="image" uuid="f7de53b3-b932-4aaf-b8d0-fdcf900a3efb" x="1047" y="801" width="20" height="24">
 				<expression><![CDATA[$P{p4_smokeSafety24mOk} != null ? $P{check_image} : ($P{p4_smokeSafety24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
+			<!-- "Matches" is an answer of its own on the form but the last word of this row on the paper: mark it after that word. -->
+			<element kind="image" uuid="7d90c3a2-41be-4f5d-b0c8-6e2d9f1a7b35" x="1464" y="801" width="20" height="24">
+				<expression><![CDATA[$P{p4_injuryMatches24mOk} != null ? $P{check_image} : ($P{p4_injuryMatches24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
+			</element>
 			<element kind="image" uuid="131b89a6-98a9-41f0-a13a-1d73b704fde6" x="1047" y="823" width="20" height="24">
 				<expression><![CDATA[$P{p4_falls24mOk} != null ? $P{check_image} : ($P{p4_falls24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>

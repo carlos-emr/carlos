@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,10 +36,12 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.openpdf.text.DocumentException;
 
 /**
- * Discloses unavailable forms and HRMs without exposing a hidden report's type, ID or title.
+ * Discloses unavailable documents, eForms, forms and HRMs without naming them: a hidden record's
+ * title, or an HRM report's type, must not show through the notice.
  * Callers authorize the consultation and its stored patient before looking up attachments.
  *
  * @since 2026-11-04
@@ -55,47 +59,61 @@ public final class ConsultationAttachmentsNotIncluded {
      * @param manager ConsultationManager used to read the stored attachment relationships
      * @param info LoggedInInfo for the authorized consultation user
      * @param requestId int ID of the verified consultation
+     * @param documents List of the patient's documents the renderer can include
+     * @param eForms List of the patient's eForms available to the renderer
      * @param forms List of clinical forms available to the renderer
      * @param hrms List of HRM maps available to the renderer
      * @param locale Locale negotiated for the reader, or null for English
      * @return List of localized omission warnings, empty when every attachment is available
      */
     public static List<String> describe(ConsultationManager manager, LoggedInInfo info, int requestId,
-            List<EctFormData.PatientForm> forms, List<? extends Map<String, ?>> hrms, Locale locale) {
-        return describe(manager.getAttachedDocumentsByType(info, requestId, ConsultDocs.DOCTYPE_FORM),
-                manager.getAttachedDocumentsByType(info, requestId, ConsultDocs.DOCTYPE_HRM), forms, hrms, locale);
+            List<EDoc> documents, List<EFormData> eForms, List<EctFormData.PatientForm> forms,
+            List<? extends Map<String, ?>> hrms, Locale locale) {
+        List<ConsultDocs> stored = Stream.of(ConsultDocs.DOCTYPE_DOC, ConsultDocs.DOCTYPE_EFORM,
+                        ConsultDocs.DOCTYPE_FORM, ConsultDocs.DOCTYPE_HRM)
+                .flatMap(type -> manager.getAttachedDocumentsByType(info, requestId, type).stream()).toList();
+        return describe(stored, documents, eForms, forms, hrms, locale);
     }
 
     /**
      * Compares already-fetched relationships with the same patient-scoped lists used by the view.
      * No attachment queries are performed. Callers must authorize the consultation and its patient.
      *
-     * @param storedForms List of stored clinical-form relationships for the verified consultation
-     * @param storedHrms List of stored HRM relationships for the same consultation
+     * @param stored List of the stored relationships of the verified consultation, of every type
+     * @param documents List of the patient's documents the renderer can include
+     * @param eForms List of the patient's eForms available to the renderer
      * @param forms List of clinical forms available to the renderer
      * @param hrms List of HRM maps available to the renderer
      * @param locale Locale negotiated for the reader, or null for English
      * @return List of localized omission warnings, empty when every attachment is available
      */
-    public static List<String> describe(List<ConsultDocs> storedForms, List<ConsultDocs> storedHrms,
+    public static List<String> describe(List<ConsultDocs> stored, List<EDoc> documents, List<EFormData> eForms,
             List<EctFormData.PatientForm> forms, List<? extends Map<String, ?>> hrms, Locale locale) {
         ResourceBundle bundle = ConsultationLabsNotIncluded.bundle(locale == null ? Locale.ENGLISH : locale);
+        Set<String> documentIds = documents.stream().filter(Objects::nonNull).map(EDoc::getDocId).collect(Collectors.toSet());
+        Set<String> eFormIds = eForms.stream().filter(Objects::nonNull).map(row -> String.valueOf(row.getId())).collect(Collectors.toSet());
         Set<String> formIds = forms.stream().filter(Objects::nonNull).map(EctFormData.PatientForm::getFormId).collect(Collectors.toSet());
         Set<String> hrmIds = hrms.stream().filter(Objects::nonNull).map(row -> String.valueOf(row.get("id"))).collect(Collectors.toSet());
         List<String> warnings = new ArrayList<>();
-        if (hasOmission(storedForms, formIds)) {
+        if (hasOmission(stored, ConsultDocs.DOCTYPE_DOC, documentIds)) {
+            warnings.add(bundle.getString(PREFIX + "document"));
+        }
+        if (hasOmission(stored, ConsultDocs.DOCTYPE_EFORM, eFormIds)) {
+            warnings.add(bundle.getString(PREFIX + "eForm"));
+        }
+        if (hasOmission(stored, ConsultDocs.DOCTYPE_FORM, formIds)) {
             warnings.add(bundle.getString(PREFIX + "form"));
         }
         // Collapse HRM omissions to one generic message, including when permission or region hides
         // the whole list. Neither the report type nor its count identifies restricted records.
-        if (hasOmission(storedHrms, hrmIds)) {
+        if (hasOmission(stored, ConsultDocs.DOCTYPE_HRM, hrmIds)) {
             warnings.add(bundle.getString(PREFIX + "restricted"));
         }
         return warnings;
     }
 
-    private static boolean hasOmission(List<ConsultDocs> stored, Set<String> available) {
-        return stored.stream().anyMatch(row -> !available.contains(Integer.toString(row.getDocumentNo())));
+    private static boolean hasOmission(List<ConsultDocs> stored, String type, Set<String> available) {
+        return stored.stream().filter(row -> type.equals(row.getDocType())).anyMatch(row -> !available.contains(Integer.toString(row.getDocumentNo())));
     }
 
     /**

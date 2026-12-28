@@ -54,8 +54,10 @@
      encoded where it is used: a translation may contain a quote (French "dates d'observation"),
      which ended the string, so the form script failed to parse in that language. --%>
 <fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
+<fmt:message key="form.rourke.startOfPregnancyError" var="rourkeStartOfPregnancyError"/>
 <fmt:message key="form.rourke2020.saving" var="rourkeSavingMessage"/>
 <fmt:message key="form.rourke2020.preparingPrint" var="rourkePreparingPrintMessage"/>
+<fmt:message key="form.rourke2020.printNotSaved" var="rourkePrintNotSavedMessage"/>
 
 
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
@@ -114,8 +116,8 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=2" integrity="sha384-BiG9mXJV8jCxMA3fD/Z2G/9fIM1BG+y1+7RmQZbDswA7/fR85W4glZb9vrjSTWH8"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=8" integrity="sha384-Sv+ALD3l9xCG9BDKFaDxAE35YtGc0ylyz2/z/Pk73kZfpGdG761ssAGbVf2Bb1bA"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=7" integrity="sha384-ful4P68ksGcW8uMHBb6HCnIewPRnWKxjsiPc3uMhJ9wts2/PjKWmk+sSxqxP9TDE"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=9" integrity="sha384-xZjHycsi5/Spu1vXGHyzKFWrqrc/4MHfGg5lqq1wSFnYlZEDUwBhywqnPhEDLFBi"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-E/1lX2jxVaJ9kPmd6wN+UsKeInj2nNe84eLdbHAqwWLZCcjA5OO/LMaWAwh/DpCf"></script>
     <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="true"/>
     <title><%= SafeEncode.forHtmlContent("Rourke2020 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
@@ -136,8 +138,8 @@
            adding a calendar a matter of 1 or 2 lines of code. -->
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
 
-    <!-- popup mouseover js code -->
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/mouseover.js"></script>
+    <!-- popup hover help js code -->
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-hover-layer.js"></script>
 
     <!--Text Area text max limit code -->
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/carlosTextCounter.js"></script>
@@ -305,20 +307,68 @@
             return onPrintAll();
         }
 
+        let printWaiting = false;
+
+        // The server makes the PDF from the stored record, so unsaved entries are stored first.
         function onPrintAll() {
-            if (formsTimedAutosaver?.reportBlocked()) return false;
+            if (printWaiting || formsTimedAutosaver?.manualPending) return false;
             const notice = document.getElementById('unavailable-print');
             if (notice && !window.confirm(notice.textContent)) return false;
-            document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020";
-            document.forms["frmP1"].action += "&submit=printAllJasperReport";
+            let unsaved = formsTimedAutosaver?.hasUnsavedEntries();
+            const entryError = unsaved ? findEntryError() : '';
+            if (entryError) alert(entryError);
+            // A draft that cannot be saved can only print the previous revision,
+            // with explicit confirmation. Never resubmit an unconfirmed write.
+            if (entryError || formsTimedAutosaver?.saveBlocked || !unsaved && formsTimedAutosaver?.demographicsRefreshed) {
+                if (!Number(document.forms.frmP1.elements.namedItem('formId').value)
+                        || formsTimedAutosaver.reportBlocked()) return false;
+                unsaved = false;
+            }
+            const form = document.forms["frmP1"];
+            const printAction = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020&submit=printAllJasperReport";
             const printTarget = 'rourke2020Print' + Date.now();
             const printWindow = window.open('', printTarget);
             if (printWindow) {
                 printWindow.document.body.textContent = '<carlos:encode value="${rourkePreparingPrintMessage}" context="javascript"/>';
             }
-            document.forms["frmP1"].target = printWindow ? printTarget : '_blank';
+            if (!unsaved) {
+                form.action = printAction;
+                form.target = printWindow ? printTarget : '_blank';
+                return true;
+            }
 
-            return true;
+            printWaiting = true;
+            formsTimedAutosaver.saveThen(function () {
+                printWaiting = false;
+                form.action = printAction;
+                form.target = printWindow ? printTarget : '_blank';
+                form.submit();
+            }, function () {
+                printWaiting = false;
+                if (printWindow) {
+                    printWindow.close();
+                }
+                alert(findEntryError() || '${carlos:forJavaScript(rourkePrintNotSavedMessage)}');
+            });
+            return false;
+        }
+
+        /* What keeps the entries from being saved, as a message for the user; empty when nothing does. */
+        function findEntryError() {
+            if (!checkMeasures()) {
+                return '${carlos:forJavaScript(rourkeMeasurementError)}';
+            }
+            return checkStartOfPregnancy() ? '' : '${carlos:forJavaScript(rourkeStartOfPregnancyError)}';
+        }
+
+        /* The start of pregnancy may be missing. The server refuses the same dates: RourkeStartOfPregnancyValidator. */
+        function checkStartOfPregnancy() {
+            const text = document.getElementById("c_startOfGestation").value.trim();
+            // The server accepts d/M/yyyy or ISO yyyy-MM-dd. Only the slash format allows single digits.
+            if (text.includes("-") && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+            const start = calendarDay(text);
+            const ageAtBirth = completedAge(text, document.getElementById("c_birthDate").value);
+            return text === "" || (start !== null && start.year >= 1900 && !(ageAtBirth && ageAtBirth.days < 0));
         }
 
         /*We have to check that measurements are numeric and an observation date has
@@ -752,7 +802,12 @@
         () => formsTimedAutosaver?.formChangedEvent());
     const formsTimedAutosaver = unavailable ? null : new RevisionedFormAutosave({
         formId: 'frmP1', interval: 10000, endpoint: '<%=request.getContextPath()%>/form/formname',
-        validate: checkMeasures, invalidMessage: validationFailedMessage, status: 'saveMessageDiv', captureRevision
+        validate: () => {
+            formsTimedAutosaver.validationFailedMessage = checkMeasures()
+                ? 'Unable to autosave: ${carlos:forJavaScript(rourkeStartOfPregnancyError)}' : validationFailedMessage;
+            return !findEntryError();
+        },
+        invalidMessage: validationFailedMessage, status: 'saveMessageDiv', captureRevision
     });
 
     function restoreSaveStatus() {
@@ -761,33 +816,29 @@
     }
 
     function onSave() {
-        if (unavailable || formsTimedAutosaver.manualBlocked()) return false;
-        if (checkMeasures()) {
-            reset();
-            document.getElementById("frmP1").action += "?submit=save";
-            if (confirm("<fmt:message key='global.msgWannaSave'/>")) {
-                document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
-                document.getElementById('frmP1').setAttribute('aria-busy', 'true');
-                formsTimedAutosaver.submitManual('save', restoreSaveStatus);
-            }
-        } else {
-            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
-        }
-        return false;
+        return saveRourkeForm('save', "<fmt:message key='global.msgWannaSave'/>");
     }
 
     function onSaveExit() {
+        return saveRourkeForm('exit', "<fmt:message key='global.msgSaveExit'/>");
+    }
+
+    function saveRourkeForm(action, confirmation) {
+        // Print already saves edits made while it waits. A second POST would create another record.
+        if (printWaiting) {
+            formsTimedAutosaver.setMessageDivs('${carlos:forJavaScript(rourkePreparingPrintMessage)}');
+            return false;
+        }
         if (unavailable || formsTimedAutosaver.manualBlocked()) return false;
-        if (checkMeasures()) {
+        const entryError = findEntryError();
+        if (entryError) {
+            alert(entryError);
+        } else if (confirm(confirmation)) {
             reset();
-            document.getElementById("frmP1").action += "?submit=exit";
-            if (confirm("<fmt:message key='global.msgSaveExit'/>")) {
-                document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
-                document.getElementById('frmP1').setAttribute('aria-busy', 'true');
-                formsTimedAutosaver.submitManual('exit', restoreSaveStatus);
-            }
-        } else {
-            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+            document.getElementById("frmP1").action += "?submit=" + action;
+            document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
+            document.getElementById('frmP1').setAttribute('aria-busy', 'true');
+            formsTimedAutosaver.submitManual(action, restoreSaveStatus);
         }
         return false;
     }

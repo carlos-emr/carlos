@@ -52,6 +52,8 @@
 <fmt:message key="carlosrx.rx.allergyDialog.msgSaveRefused" var="rxAllergyMsgSaveRefused"/>
 <fmt:message key="carlosrx.rx.allergyDialog.msgSaveUnconfirmed" var="rxAllergyMsgSaveUnconfirmed"/>
 <fmt:message key="carlosrx.rx.allergyDialog.msgSaveConflict" var="rxAllergyMsgSaveConflict"/>
+<fmt:message key="rx.allergyDialog.msgSaveInvalidStartDate" var="rxAllergyMsgSaveInvalidStartDate"/>
+<fmt:message key="rx.allergyDialog.msgSaveInvalidAgeOfOnset" var="rxAllergyMsgSaveInvalidAgeOfOnset"/>
 <script type="text/javascript">
     window.CarlosAllergyDialogMessages = {
         msgReasonUnreachable: '${carlos:forJavaScript(rxAllergyMsgReasonUnreachable)}',
@@ -65,6 +67,8 @@
         msgRequestFailedReload: '${carlos:forJavaScript(rxAllergyMsgRequestFailedReload)}',
         msgSaveRefused: '${carlos:forJavaScript(rxAllergyMsgSaveRefused)}',
         msgSaveUnconfirmed: '${carlos:forJavaScript(rxAllergyMsgSaveUnconfirmed)}',
+        msgSaveInvalidStartDate: '${carlos:forJavaScript(rxAllergyMsgSaveInvalidStartDate)}',
+        msgSaveInvalidAgeOfOnset: '${carlos:forJavaScript(rxAllergyMsgSaveInvalidAgeOfOnset)}',
         msgSaveConflict: '${carlos:forJavaScript(rxAllergyMsgSaveConflict)}'
     };
 </script>

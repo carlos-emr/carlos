@@ -41,13 +41,57 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
         super(EReferralMessageLog.class);
     }
 
-    public Optional<EReferralMessageLog> findByMessageHeaderId(String messageHeaderId) {
+    /** Finds the entry of a message this clinic sends, whichever partner it is for. */
+    public Optional<EReferralMessageLog> findOutbound(String messageHeaderId) {
+        if (messageHeaderId == null || messageHeaderId.isBlank()) {
+            return Optional.empty();
+        }
+        return entityManager.createQuery(
+                        "SELECT m FROM EReferralMessageLog m WHERE m.direction = :direction AND m.clientId = ''"
+                                + " AND m.messageHeaderId = :mhId ORDER BY m.id",
+                        EReferralMessageLog.class)
+                .setParameter("direction", EReferralMessageLog.DIRECTION_OUTBOUND)
+                .setParameter("mhId", messageHeaderId)
+                .setMaxResults(1)
+                .getResultStream().findFirst();
+    }
+
+    /**
+     * Finds the entry of a received message. A header id is unique only among the messages of one sender, and one
+     * app can carry the messages of several.
+     */
+    public Optional<EReferralMessageLog> findInbound(
+            String clientId, String sourceEndpoint, String messageHeaderId) {
+        return findInStream(EReferralMessageLog.DIRECTION_INBOUND, clientId, sourceEndpoint, messageHeaderId);
+    }
+
+    /** Whether a sender withdrew a referral that this clinic did not hold for it. */
+    public boolean hasWithdrawal(String clientId, String sourceEndpoint, String serviceRequestRef) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(m) FROM EReferralMessageLog m WHERE m.serviceRequestRef = :srRef"
+                                + " AND m.outcome = :outcome AND m.direction = :direction"
+                                + " AND m.clientId = :clientId AND m.sourceEndpoint = :sourceEndpoint",
+                        Long.class)
+                .setParameter("srRef", serviceRequestRef)
+                .setParameter("outcome", EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED)
+                .setParameter("direction", EReferralMessageLog.DIRECTION_INBOUND)
+                .setParameter("clientId", clientId)
+                .setParameter("sourceEndpoint", sourceEndpoint)
+                .getSingleResult() > 0;
+    }
+
+    private Optional<EReferralMessageLog> findInStream(
+            String direction, String clientId, String sourceEndpoint, String messageHeaderId) {
         if (messageHeaderId == null || messageHeaderId.isBlank()) {
             return Optional.empty();
         }
         TypedQuery<EReferralMessageLog> query = entityManager.createQuery(
-                "SELECT m FROM EReferralMessageLog m WHERE m.messageHeaderId = :mhId",
+                "SELECT m FROM EReferralMessageLog m WHERE m.direction = :direction AND m.clientId = :clientId"
+                        + " AND m.sourceEndpoint = :sourceEndpoint AND m.messageHeaderId = :mhId",
                 EReferralMessageLog.class);
+        query.setParameter("direction", direction);
+        query.setParameter("clientId", clientId);
+        query.setParameter("sourceEndpoint", sourceEndpoint);
         query.setParameter("mhId", messageHeaderId);
         List<EReferralMessageLog> rows = query.getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
@@ -76,7 +120,10 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
         query.setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT);
         query.setParameter("now", now);
         query.setMaxResults(Math.max(1, Math.min(maxResults, 100)));
-        return query.getResultList();
+        List<EReferralMessageLog> due = query.getResultList();
+        // The delivery works on copies. What it learns reaches the table only through finishDelivery.
+        due.forEach(entityManager::detach);
+        return due;
     }
 
     /**
@@ -106,10 +153,9 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
     }
 
     /**
-     * Atomically records the delivery outcome of an {@code IN_FLIGHT} outbound retry row only if
-     * it still holds this worker's lease ({@code outcome = 'IN_FLIGHT' AND nextRetryAt = :leaseUntil}),
-     * preventing a detached {@code merge()} from resurrecting rows concurrently marked
-     * {@code CANCELLED} by referral revocation or a later correction.
+     * Records a delivery under the current worker's lease. If revocation cancelled a send
+     * already accepted by the partner, record that terminal success for the audit trail.
+     * A cancellation can never schedule a retry or overwrite a correction.
      *
      * @param id             Long message log row id
      * @param leaseUntil     LocalDateTime lease timestamp acquired by {@link #claimForDelivery}
@@ -140,7 +186,12 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
                         + "m.outcome = :newOutcome, m.deadLettered = :deadLettered, m.nextRetryAt = :nextRetryAt, "
                         + "m.errorCategory = :errorCategory, m.lastUpdateUser = 'retry-worker', "
                         + "m.lastUpdateDate = :now "
-                        + "WHERE m.id = :id AND m.outcome = :inFlight AND m.nextRetryAt = :leaseUntil")
+                        + "WHERE m.id = :id AND ((m.outcome = :inFlight AND m.nextRetryAt = :leaseUntil) "
+                        + "OR (:accepted = true AND m.outcome = :cancelled "
+                        + "AND m.errorCategory = 'SERVICE_REQUEST_REVOKED'))")
+                .setParameter("accepted", EReferralMessageLog.OUTCOME_SENT.equals(newOutcome)
+                        && httpStatus >= 200 && httpStatus < 300 && nextRetryAt == null && !deadLettered)
+                .setParameter("cancelled", EReferralMessageLog.OUTCOME_CANCELLED)
                 .setParameter("httpStatus", httpStatus)
                 .setParameter("retryCount", retryCount)
                 .setParameter("newOutcome", newOutcome)

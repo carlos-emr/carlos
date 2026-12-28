@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SecRole.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 9,
+    "executableLines": 16,
     "lines": 77.78,
     "instructions": 65.38,
     "branches": 100.0,
-    "sourceBlob": "b998281b754185fb30ed7f355e30eb4a419630cf"
+    "sourceBlob": "09b36e1945c217af202ba26b4d2ec55ef3262c74"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

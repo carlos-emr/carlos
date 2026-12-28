@@ -2,6 +2,8 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <fmt:message key="clinical.graph.alt" var="graphAlt"/>
 <p id="graphUnavailable" hidden role="alert"><fmt:message key="clinical.graph.unavailable"/>
     <button type="button" onclick="window.location.reload()"><fmt:message key="clinical.graph.retry"/></button>

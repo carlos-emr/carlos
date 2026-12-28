@@ -316,7 +316,10 @@ async function checkCarlosRxAllergySave(context) {
     assert(result.saves === 1, 'An unchanged allergy warning must allow the next Save exactly once');
     // Providers with read access alone load the same page script without a prescribing form.
     await page.evaluate(() => document.getElementById('drugForm').remove());
-    await page.evaluate(`(() => { ${wiring} })()`);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addScriptTag({ content: `(() => { ${wiring} })()` });
+    assert(!errors.length, 'Read-only allergy setup failed: ' + errors.join(', '));
   } finally {
     await page.close();
   }

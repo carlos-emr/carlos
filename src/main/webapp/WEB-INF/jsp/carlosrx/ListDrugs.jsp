@@ -112,8 +112,8 @@
         if (!hasRxWriteAccess || patient == null) { response.sendError(403); return; }
         RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
         // History includes linked charts. Reprinting requires a script owned by this chart.
-        var historyIds = Arrays.stream(prescribedDrugs).map(RxPrescriptionData.Prescription::getDrugId).toList();
-        var localIds = new HashSet<Integer>();
+        List<Integer> historyIds = Arrays.stream(prescribedDrugs).map(RxPrescriptionData.Prescription::getDrugId).toList();
+        Set<Integer> localIds = new HashSet<Integer>();
         for (Drug local : SpringUtils.getBean(DrugDao.class).findSelectedForPatient(patient.getDemographicNo(), historyIds)) {
             localIds.add(local.getId());
         }

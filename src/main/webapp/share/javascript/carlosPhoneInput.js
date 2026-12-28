@@ -176,12 +176,13 @@
     let nextId = 0;
     const markedSelector = 'input[data-carlos-phone]';
     const editable = input => input?.matches?.(markedSelector) && !input.readOnly && !input.matches(':disabled');
+    // Through HTMLElement: an old Prototype.js in an installed eForm puts a function of its own in window.Element.
     function fields(scope, selector) {
         if (scope instanceof root.HTMLFormElement) {
             const controls = Reflect.get(root.HTMLFormElement.prototype, 'elements', scope);
-            return Array.from(controls).filter(control => root.Element.prototype.matches.call(control, selector));
+            return Array.from(controls).filter(control => root.HTMLElement.prototype.matches.call(control, selector));
         }
-        const proto = scope.nodeType === 9 ? root.Document.prototype : root.Element.prototype;
+        const proto = scope.nodeType === 9 ? root.Document.prototype : root.HTMLElement.prototype;
         return Array.from(proto.querySelectorAll.call(scope, selector));
     }
 
@@ -368,7 +369,7 @@
 
     function check(scope) {
         let first;
-        const inputs = scope.nodeType === 1 && root.Element.prototype.matches.call(scope, markedSelector)
+        const inputs = scope.nodeType === 1 && root.HTMLElement.prototype.matches.call(scope, markedSelector)
             ? [scope] : fields(scope, markedSelector);
         for (const input of inputs) {
             if (editable(input) && tidy(input).outcome === 'flagged' && !first) first = input;

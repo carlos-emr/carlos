@@ -173,7 +173,6 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
 
     public static final String MCEDT_ACCOUNT_PASSWORD = "mcedt_account_password";
     public static final String MCEDT_PASSWORD_PREFIX = "{MCEDT:1}";
-    public static final String TICKLER_EMAIL_PROVIDER = "tickler_email_provider";
 
     public static final String DASHBOARD_SHARE = "dashboard_share";
 
@@ -308,6 +307,27 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
      */
     public UserProperty() {
         assign(null, null);
+    }
+
+    /**
+     * Returns a detached copy of {@code source} copying raw backing fields directly (without
+     * re-normalizing phone values), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source UserProperty entity to copy, may be {@code null}
+     * @return UserProperty detached copy, or {@code null}
+     */
+    public static UserProperty copyOf(UserProperty source) {
+        if (source == null) {
+            return null;
+        }
+        UserProperty copy = new UserProperty();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.value = source.value;
+        copy.providerNo = source.providerNo;
+        copy.valueArray = source.valueArray == null ? null : source.valueArray.clone();
+        copy.checked = source.checked;
+        return copy;
     }
 
 }

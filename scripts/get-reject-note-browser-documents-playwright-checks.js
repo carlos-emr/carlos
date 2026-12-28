@@ -25,7 +25,8 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const { createLedger } = require('./lib/get-reject-probe');
 const {
-  directory, ownedPdfDocuments, seedOwnedPdfDocuments, removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
+  directory, ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments, removeOwnedPdfDocuments,
+  assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
 
 const NAME = 'get-reject-note-browser-documents';
@@ -36,16 +37,17 @@ async function workflow(s) {
   const incoming = directory('INCOMINGDOCUMENT_DIR', 'INCOMINGDOCUMENT_DIR');
   const docs = ownedPdfDocuments(store, marker, [{ key: 'A' }, { key: 'B' }]);
   const [published, deleted] = docs;
-  // EDocUtil.getRefiledDocumentFileName drops the 14-character upload timestamp and prefixes R.
-  const refiled = path.join(incoming, '1', 'Refile', `R${published.filename.substring(14)}`);
-  const owned = { sql, marker, patient, docs, files: [...docs.map(doc => doc.file), refiled] };
+  const owned = { sql, marker, patient, docs, files: docs.map(doc => doc.file) };
   s.cleanup(() => {
     removeOwnedPdfDocuments(owned);
     assertOwnedPdfDocumentsRemoved(owned);
   });
 
-  h.assert(!fs.existsSync(refiled), 'The refile destination already exists');
   seedOwnedPdfDocuments({ sql, store, patient, provider, docs });
+  // The refile copy is named after the document number, so it can only be claimed now.
+  const refiled = path.join(incoming, '1', 'Refile', refiledPdfName(published));
+  h.assert(!fs.existsSync(refiled), 'The refile destination already exists');
+  owned.files.push(refiled);
   sql.execute(`UPDATE document SET status='D' WHERE document_no=${deleted.id}`);
   const statuses = () => sql.value(`SELECT GROUP_CONCAT(status ORDER BY document_no) FROM document
     WHERE document_no IN (${published.id},${deleted.id})`);

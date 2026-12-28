@@ -58,6 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.Gender" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderBillCenter" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%
     String curProvider_no = (String) session.getAttribute("user");
     //display the main providers page
@@ -178,6 +179,9 @@
             </tr>
         </table>
         <form method="post" action="${pageContext.request.contextPath}/admin/ProviderAddARecord" name="searchprovider" onsubmit="return onsub()">
+            <%-- One save per rendering: a double click or a reload of the result adds no second provider. --%>
+            <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                   value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PROVIDER_ADD, null) %>' context="htmlAttribute"/>"/>
             <table cellspacing="0" cellpadding="2" width="90%" border="0">
                 <tr>
                     <td width="50%" align="right"><fmt:message key="admin.provider.formProviderNo"/><font color="red">:</font></td>
@@ -295,10 +299,9 @@
                         </td>
                     </tr>
                     <tr>
-                        <td align="right"><fmt:message key="admin.provider.formDOB"/>(<font
-                                size="-1"><i><fmt:message key="admin.provideraddrecordhtm.dateFormat"/></i></font>):
+                        <td align="right"><fmt:message key="admin.provider.formDOB"/>:
                         </td>
-                        <td><input type="text" name="dob" maxlength="11"></td>
+                        <td><input type="date" name="dob" max="9999-12-31"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formAddress"/>:

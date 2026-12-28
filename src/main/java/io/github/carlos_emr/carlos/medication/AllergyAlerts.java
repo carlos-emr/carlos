@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.medication;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import java.util.Comparator;
 import org.apache.commons.lang3.StringUtils;
@@ -26,8 +27,9 @@ public final class AllergyAlerts {
 
     /** The legacy chooser also stored the abbreviation. Do not match longer clinical text. */
     public static boolean isNkdaLabel(String name) {
+        if (name == null) return false;
         String label = StringUtils.normalizeSpace(name);
-        return "No Known Drug Allergies".equalsIgnoreCase(label) || "NKDA".equalsIgnoreCase(label);
+        return Ascii.equalsIgnoreCase("No Known Drug Allergies", label) || Ascii.equalsIgnoreCase("NKDA", label);
     }
 
     /** The NKDA button records an uncoded, custom entry. Never discard a drug code based on its label. */

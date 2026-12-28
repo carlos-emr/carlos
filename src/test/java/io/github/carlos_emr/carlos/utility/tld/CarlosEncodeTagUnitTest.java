@@ -9,6 +9,7 @@
  */
 package io.github.carlos_emr.carlos.utility.tld;
 
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.Writer;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.owasp.encoder.Encode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 @Tag("encoding")
 @DisplayName("CarlosEncodeTag")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CarlosEncodeTagUnitTest {
 
     private CarlosEncodeTag tag;

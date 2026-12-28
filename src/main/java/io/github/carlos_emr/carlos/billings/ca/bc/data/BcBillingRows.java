@@ -35,7 +35,7 @@ public final class BcBillingRows {
     private BcBillingRows() {}
     /**
      * Invoice/report columns joined to the billing provider. {@code billAmount} is a decimal
-     * dollar string and {@code serviceDate} retains compact {@code yyyyMMdd}. {@code serviceToDay}
+     * dollar string and {@code serviceDate} comes from {@link BcBillingDates#reportDay}. {@code serviceToDay}
      * is the legacy two-digit end-day field. {@code updateDate} and {@code dob} retain their source
      * JDBC/legacy representations.
      *
@@ -75,7 +75,8 @@ public final class BcBillingRows {
     /**
      * MSP payment/refund columns. {@code tPaidamt} and {@code tAja1} through {@code tAja7}
      * retain Teleplan implied-cent strings, including negative overpunch suffixes.
-     * Payment and service dates retain compact {@code yyyyMMdd} values.
+     * Payment dates retain compact {@code yyyyMMdd} values; {@code serviceDate} comes from
+     * {@link BcBillingDates#reportDay}.
      *
      * @since 2026-11-02
      */
@@ -110,8 +111,8 @@ public final class BcBillingRows {
 
     /**
      * Private payment-history columns, excluding internal adjustments in the report query.
-     * {@code amountReceived} is a signed decimal dollar string; {@code serviceDate} is compact
-     * {@code yyyyMMdd}. {@code creationDate} is an immutable SQL-calendar date ({@code yyyy-MM-dd}),
+     * {@code amountReceived} is a signed decimal dollar string; {@code serviceDate} comes from
+     * {@link BcBillingDates#reportDay}. {@code creationDate} is an immutable SQL-calendar date ({@code yyyy-MM-dd}),
      * or null when the database value is null.
      *
      * @since 2026-11-02
@@ -153,7 +154,8 @@ public final class BcBillingRows {
     /**
      * The unchanged 18-field Jasper remittance contract. Snake-case component names match
      * template fields. {@code t_paidamt} retains implied cents and Teleplan overpunch encoding;
-     * {@code t_servicedate} and {@code t_payment} retain compact {@code yyyyMMdd} strings.
+     * {@code t_servicedate} comes from {@link BcBillingDates#reportDay} and {@code t_payment} retains
+     * the compact {@code yyyyMMdd} string.
      * Nullable identifiers and explanation fields remain null.
      *
      * @since 2026-11-02

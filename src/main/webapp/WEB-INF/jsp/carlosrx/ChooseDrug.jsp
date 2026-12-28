@@ -250,7 +250,7 @@
                                             <oscar:oscarPropertiesCheck property="drugref_route_search" value="on">
                                                 <fmt:message key="SearchDrug.drugSearchRouteLabel"/><br>
                                                 <% for (int j = 0; j < d_route.length; j++) { %>
-                                                <label><input type="checkbox" <%=selRoute[j]%> name="route<%=j%>"
+                                                <label for="rx-route-<carlos:encode value='<%= Integer.toString(j) %>' context="htmlAttribute"/>"><input id="rx-route-<carlos:encode value='<%= Integer.toString(j) %>' context="htmlAttribute"/>" type="checkbox" <%=selRoute[j]%> name="route<%=j%>"
                                                        value="<carlos:encode value='<%= d_route[j].trim() %>' context="htmlAttribute"/>"><carlos:encode value='<%= d_route[j].trim() %>' context="html"/></label>
                                                 <% } %>
                                                 <input type="hidden" name="searchRoute" id="searchRoute"/>

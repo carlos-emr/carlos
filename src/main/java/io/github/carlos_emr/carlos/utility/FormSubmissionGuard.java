@@ -121,8 +121,15 @@ public final class FormSubmissionGuard {
         BILLING_BC_PAYMENT,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
+        /** {@code admin/ProviderAddARecord} from Administration &gt; Add a Provider Record. */
+        PROVIDER_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
+        /**
+         * {@code encounter/RequestConsultation} from the form of a new consultation request (Submit,
+         * Submit And Print Preview, Submit And Fax), bound to the patient.
+         */
+        CONSULTATION_CREATE,
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */
         RX_FAVORITE_GROUP,
         PREGNANCY_CREATE,
@@ -136,6 +143,11 @@ public final class FormSubmissionGuard {
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
         ENCOUNTER_MEASUREMENTS,
+        /**
+         * {@code CaseManagementEntry?method=saveAndExit}: Sign &amp; Save, Verify &amp; Sign and Bill in the
+         * chart, and Save and Exit in the classic note editor, bound to the patient.
+         */
+        CHART_NOTE_EXIT,
         /**
          * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
          * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.

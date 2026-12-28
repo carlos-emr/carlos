@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>11-24-2016</version>
+		<version>12-25-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -29,14 +29,14 @@
 			<parameter id="rosterstatus" name="Patient Roster Status" value="'%RO%'" />	
 			<parameter id="dTaPIPVHib" name="DTaPIPVHib" value="'DTaP-IPV-Hib'" />
 			<parameter id="pneumococcal" name="Pneumococcal" value="'Pneu-C%'" />
-			<parameter id="rotavirus" name="Rotavirus" value="'Rot'" />
-			<parameter id="meningococcal" name="Meningococcal" value="'MenC-C'" />
-			<parameter id="measlesMumpsRubella" name="MeaslesMumpsRubella" value="'MMR'" />
-			<parameter id="varicella" name="Varicella" value="'VZ'" />		
+			<parameter id="rotavirus" name="Rotavirus" value="Rota,Rota-1,Rota-5,Rot,Rotavirus" />
+			<parameter id="meningococcal" name="Meningococcal" value="Men-C-C,MenC-C" />
+			<parameter id="measlesMumpsRubella" name="MeaslesMumpsRubella" value="MMR,MMR-Var,MMRV" />
+			<parameter id="varicella" name="Varicella" value="Var,VZ,Varicella,MMR-Var,MMRV" />		
 		</params>
 		<range>
-			<upperLimit id="age" label="Max Age In Months" name="Age Upper" value="4.5" />
-			<lowerLimit id="age" label="Min Age In Months" name="Age Lower" value="2.5" />
+			<upperLimit id="age" label="Max Age In Months" name="Age Upper" value="42" />
+			<lowerLimit id="age" label="Min Age In Months" name="Age Lower" value="30" />
 			
 			<upperLimit id="date" label="Cutoff Date" name="Date Upper" value="STR_TO_DATE( CONCAT( '31,', '03,', YEAR(NOW()) ),'%d,%m,%Y')" />		
 		</range>
@@ -80,6 +80,7 @@
 					IFNULL( VZ.id, 0 ) AS 'vz'
 				FROM demographic d
 			
+				-- Refused 0 = given here, 3 = given elsewhere, for example by public health.
 				-- 4 instances of - DTaP-IPV-Hib - Diphtheria, Tetanus, Pertussis, Polio, Haemophilus influenzae type B
 				LEFT JOIN ( 
 					SELECT p.demographic_no, MAX(p.id) AS id
@@ -87,7 +88,7 @@
 					WHERE p.prevention_type LIKE ${dTaPIPVHib}
 					AND p.prevention_date &lt;= ${upperLimit.date}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					GROUP BY p.demographic_no HAVING COUNT(p.id) >= 4
 				) DTaP
 				ON (d.demographic_no = DTaP.demographic_no)
@@ -99,7 +100,7 @@
 					WHERE p.prevention_type LIKE ${pneumococcal}
 					AND p.prevention_date &lt;= ${upperLimit.date}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					GROUP BY p.demographic_no HAVING COUNT(p.id) >= 3
 				) PNEU
 				ON (d.demographic_no = PNEU.demographic_no)
@@ -108,10 +109,10 @@
 				LEFT JOIN ( 
 					SELECT p.demographic_no, MAX(p.id) AS id
 					FROM preventions p		 
-					WHERE p.prevention_type LIKE ${rotavirus}
+					WHERE p.prevention_type IN ${rotavirus}
 					AND p.prevention_date &lt;= ${upperLimit.date}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					GROUP BY p.demographic_no HAVING COUNT(p.id) >= 2
 				) ROT
 				ON (d.demographic_no = ROT.demographic_no)
@@ -120,10 +121,10 @@
 				LEFT JOIN ( 
 					SELECT p.demographic_no, COUNT(p.id) AS id
 					FROM preventions p		 
-					WHERE p.prevention_type LIKE ${meningococcal}
+					WHERE p.prevention_type IN ${meningococcal}
 					AND p.prevention_date &lt;= ${upperLimit.date}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					GROUP BY p.demographic_no
 				) MC
 				ON (d.demographic_no = MC.demographic_no)
@@ -132,10 +133,10 @@
 				LEFT JOIN ( 
 					SELECT p.demographic_no, COUNT(p.id) AS id
 					FROM preventions p		 
-					WHERE p.prevention_type LIKE ${measlesMumpsRubella}
+					WHERE p.prevention_type IN ${measlesMumpsRubella}
 					AND p.prevention_date &lt;= ${upperLimit.date}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					GROUP BY p.demographic_no
 				) MM
 				ON (d.demographic_no = MM.demographic_no)
@@ -144,10 +145,10 @@
 				LEFT JOIN ( 
 					SELECT p.demographic_no, COUNT(p.id) AS id
 					FROM preventions p		 
-					WHERE p.prevention_type LIKE ${varicella}
+					WHERE p.prevention_type IN ${varicella}
 					AND p.prevention_date &lt;= ${upperLimit.date}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					GROUP BY p.demographic_no
 				) VZ
 				ON (d.demographic_no = VZ.demographic_no)
@@ -158,13 +159,13 @@
 				AND d.roster_status LIKE ${rosterstatus}
 				AND d.demographic_no > 0 
 				AND d.provider_no LIKE ${provider}
-				AND ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), ${upperLimit.date} ) / 365.25 ) 
+				AND TIMESTAMPDIFF( MONTH, DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), ${upperLimit.date} )
 					BETWEEN ${lowerLimit.age} AND ${upperLimit.age}
 			) fin;			
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-10-2026</version>
+		<version>12-25-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="serviceCode" name="billing_service_codes" value="G538A,G539A,G688A,G689A,G840A,G841A,G844A,G845A,G846A,G848A" />
@@ -173,14 +174,14 @@
 			<parameter id="rosterstatus" name="Patient Roster Status" value="'%RO%'" />
 			<parameter id="dTaPIPVHib" name="DTaPIPVHib" value="'DTaP-IPV-Hib'" />
 			<parameter id="pneumococcal" name="Pneumococcal" value="'Pneu-C%'" />
-			<parameter id="rotavirus" name="Rotavirus" value="'Rot'" />
-			<parameter id="meningococcal" name="Meningococcal" value="'MenC-C'" />
-			<parameter id="measlesMumpsRubella" name="MeaslesMumpsRubella" value="'MMR'" />
-			<parameter id="varicella" name="Varicella" value="'VZ'" />	
+			<parameter id="rotavirus" name="Rotavirus" value="Rota,Rota-1,Rota-5,Rot,Rotavirus" />
+			<parameter id="meningococcal" name="Meningococcal" value="Men-C-C,MenC-C" />
+			<parameter id="measlesMumpsRubella" name="MeaslesMumpsRubella" value="MMR,MMR-Var,MMRV" />
+			<parameter id="varicella" name="Varicella" value="Var,VZ,Varicella,MMR-Var,MMRV" />	
 		</params>
 		<range>
-			<upperLimit id="age" label="Max Age In Months" name="Age Upper" value="4.5" />
-			<lowerLimit id="age" label="Min Age In Months" name="Age Lower" value="2.5" />
+			<upperLimit id="age" label="Max Age In Months" name="Age Upper" value="42" />
+			<lowerLimit id="age" label="Min Age In Months" name="Age Lower" value="30" />
 			
 			<upperLimit id="date" label="Cutoff Date" name="Date Upper" value="STR_TO_DATE( CONCAT( '31,', '03,', YEAR(NOW()) ),'%d,%m,%Y')" />			
 		</range>
@@ -238,9 +239,10 @@
 			*		
 			FROM demographic d
 		
+			-- A dose given elsewhere (refused = 3) is a dose, not a refusal.
 			-- 4 instances of - DTaP-IPV-Hib - Diphtheria, Tetanus, Pertussis, Polio, Haemophilus influenzae type B
 			LEFT JOIN ( 
-				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(p.refused) AS refused
+				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(CASE WHEN p.refused = 3 THEN 0 ELSE p.refused END) AS refused
 				FROM preventions p		 
 				WHERE p.prevention_type LIKE ${dTaPIPVHib}
 				AND p.prevention_date &lt;= ${upperLimit.date}
@@ -251,7 +253,7 @@
 		
 			-- 3 instances of - Pneu-C-13  - Pneumococcal Conjugate 13
 			LEFT JOIN ( 
-				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(p.refused) AS refused
+				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(CASE WHEN p.refused = 3 THEN 0 ELSE p.refused END) AS refused
 				FROM preventions p		 
 				WHERE p.prevention_type LIKE ${pneumococcal}
 				AND p.prevention_date &lt;= ${upperLimit.date}
@@ -262,9 +264,9 @@
 		
 			-- 2 instances of - Rot-1  - Rotavirus
 			LEFT JOIN ( 
-				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(p.refused) AS refused
+				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(CASE WHEN p.refused = 3 THEN 0 ELSE p.refused END) AS refused
 				FROM preventions p		 
-				WHERE p.prevention_type LIKE ${rotavirus}
+				WHERE p.prevention_type IN ${rotavirus}
 				AND p.prevention_date &lt;= ${upperLimit.date}
 				AND p.deleted = 0
 				GROUP BY p.demographic_no
@@ -273,9 +275,9 @@
 		
 			-- 1 instance of - Men-C-C  - Meningococcal Conjugate 
 			LEFT JOIN ( 
-				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(p.refused) AS refused
+				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(CASE WHEN p.refused = 3 THEN 0 ELSE p.refused END) AS refused
 				FROM preventions p		 
-				WHERE p.prevention_type LIKE ${meningococcal}
+				WHERE p.prevention_type IN ${meningococcal}
 				AND p.prevention_date &lt;= ${upperLimit.date}
 				AND p.deleted = 0
 				GROUP BY p.demographic_no 
@@ -284,9 +286,9 @@
 		
 			-- 1 instance of - MMR  - Measles, Mumps, Rubella
 			LEFT JOIN ( 
-				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(p.refused) AS refused
+				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(CASE WHEN p.refused = 3 THEN 0 ELSE p.refused END) AS refused
 				FROM preventions p		 
-				WHERE p.prevention_type LIKE ${measlesMumpsRubella}
+				WHERE p.prevention_type IN ${measlesMumpsRubella}
 				AND p.prevention_date &lt;= ${upperLimit.date}
 				AND p.deleted = 0
 				GROUP BY p.demographic_no
@@ -295,22 +297,24 @@
 		
 			-- 1 instance of - Var  - Varicella
 			LEFT JOIN ( 
-				SELECT p.demographic_no, COUNT(p.id) AS id,  MAX(p.refused) AS refused
+				SELECT p.demographic_no, COUNT(p.id) AS id, MAX(CASE WHEN p.refused = 3 THEN 0 ELSE p.refused END) AS refused
 				FROM preventions p		 
-				WHERE p.prevention_type LIKE ${varicella}
+				WHERE p.prevention_type IN ${varicella}
 				AND p.prevention_date &lt;= ${upperLimit.date}
 				AND p.deleted = 0
 				GROUP BY p.demographic_no
 			) VZ
 			ON (d.demographic_no = VZ.demographic_no)
 		
-				-- TRACKING/EXCLUSION CODE USED.
+				-- TRACKING/EXCLUSION CODE USED. A deleted claim or claim item (status D) does not count.
 			LEFT JOIN ( 
 				SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date
 				FROM billing_on_cheader1 boc 
 				INNER JOIN billing_on_item boi
 				ON (boi.ch1_id = boc.id) 
 				WHERE boi.service_code LIKE ${trackingCode}
+				AND IFNULL(boc.status, '') != 'D'
+				AND IFNULL(boi.status, '') != 'D'
 				AND boi.service_date &lt;= ${upperLimit.date}
 				GROUP BY boc.demographic_no 
 			) TRACK
@@ -326,11 +330,14 @@
 					JOIN billing_on_cheader1 boc
 					ON (boi.ch1_id = boc.id) 
 					WHERE boi.service_code IN ${serviceCode} 
+					AND IFNULL(boc.status, '') != 'D'
+					AND IFNULL(boi.status, '') != 'D'
 					AND boi.service_date &lt;= ${upperLimit.date}
 					GROUP BY boc.demographic_no
 				) boc2
 				ON (boc2.id = boi.ch1_id)
 				WHERE boi.service_code IN ${serviceCode}
+				AND IFNULL(boi.status, '') != 'D'
 				AND boi.service_date &lt;= ${upperLimit.date}
 				GROUP BY boc2.demographic_no
 			) BILL
@@ -342,7 +349,7 @@
 			AND d.roster_status LIKE ${rosterstatus}
 			AND d.demographic_no > 0 
 			AND d.provider_no LIKE ${provider}
-			AND ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), ${upperLimit.date} ) / 365.25 ) 
+			AND TIMESTAMPDIFF( MONTH, DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), ${upperLimit.date} )
 				BETWEEN ${lowerLimit.age} AND ${upperLimit.age}	
 		</query>
 	</drillDownQuery>

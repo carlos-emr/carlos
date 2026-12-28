@@ -193,4 +193,27 @@ public class Issue extends BaseObject {
     protected Object equalityId() {
         return getId();
     }
+
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code update_date} and its
+     * own {@code DateFormat} instance, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Issue entity to copy, may be {@code null}
+     * @return Issue detached copy, or {@code null}
+     */
+    public static Issue copyOf(Issue source) {
+        if (source == null) {
+            return null;
+        }
+        Issue copy = new Issue();
+        copy.id = source.id;
+        copy.code = source.code;
+        copy.description = source.description;
+        copy.role = source.role;
+        copy.update_date = source.update_date == null ? null : new Date(source.update_date.getTime());
+        copy.priority = source.priority;
+        copy.type = source.type;
+        copy.sortOrderId = source.sortOrderId;
+        return copy;
+    }
 }

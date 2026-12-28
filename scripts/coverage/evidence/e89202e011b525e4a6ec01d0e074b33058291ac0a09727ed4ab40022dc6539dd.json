@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "63d146bf0f4eecfe9da2de14dfdc7e1a6666c0d3",
+  "comparisonSha256": "2f41d580dacd7fd9e76d8fa06a411e75ed39fb2b50a81a15657753257f8ea52d",
+  "baselineCommit": "fcc051052d8dbec80ad0ee0098082c33616d07ac",
+  "baselineSourceTree": "63d146bf0f4eecfe9da2de14dfdc7e1a6666c0d3",
+  "baselineReportSha256": "c684222efd1dcf012eccfbbc322a243dd48d3dbb297e0eac0ab5d5a133f8a6cf",
+  "baselineLane": "Local JaCoCo run at fcc051052d (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS search, manual and automatic filing, merged charts and BC billing history. JaCoCo ExecFileLoader merged the passing sessions before mvn jacoco:report. Focused run for #7555 across 11 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 516,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.CDMReminderHlpIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.CDMReminderHlpUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ServiceCodeValidationLogicSameDayUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDatesIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDaoSargableDateUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest",
+    "io.github.carlos_emr.carlos.util.AlertTimerUnitTest"
+  ],
+  "baselineTestReportsSha256": "4d373acd0a803284d19316fdb391793ebc9a335e26773fe51c27ad4c265bcc2e",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ServiceCodeValidationLogic.java": {
+      "lines": 96.29629629629629,
+      "instructions": 97.05882352941177,
+      "branches": 90.9090909090909,
+      "sourceBlob": "a5ac1ad9195fe31c9e6f81739cab457d6ca5a036"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientResolver.java": {
+      "lines": 100.0,
+      "instructions": 99.3730407523511,
+      "branches": 97.05882352941177,
+      "sourceBlob": "d6920f139c61f6210fa070be2d8f142ff36bfe76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQuery2Action.java": {
+      "lines": 88.2903981264637,
+      "instructions": 88.61176470588235,
+      "branches": 73.97769516728624,
+      "sourceBlob": "347c43f048e88213c9b715c7fde71cc77dc245cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ImportOlisResult2Action.java": {
+      "lines": 89.91596638655462,
+      "instructions": 92.07920792079207,
+      "branches": 80.88235294117646,
+      "sourceBlob": "8d8dda097cc7a86cb66c169b94fa3592964247aa"
+    }
+  }
+}

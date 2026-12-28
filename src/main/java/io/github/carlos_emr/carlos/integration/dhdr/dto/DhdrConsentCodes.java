@@ -95,7 +95,10 @@ public final class DhdrConsentCodes {
     public enum CloseStatus {
         /** No {@code Patient-open} was attempted. */
         NOT_NEEDED,
-        /** Sent and acknowledged. */
+        /**
+         * Sent and acknowledged, or no longer needed because CMS has since acknowledged another
+         * patient on the topic, whom the close would have cleared.
+         */
         ACKNOWLEDGED,
         /**
          * Sent and refused or not answered. A take-over records this before it sends the close

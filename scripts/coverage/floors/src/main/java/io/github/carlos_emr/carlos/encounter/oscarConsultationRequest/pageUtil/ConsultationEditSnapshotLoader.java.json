@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationEditSnapshotLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 49,
+    "executableLines": 69,
     "lines": 100.0,
     "instructions": 99.69135802469135,
-    "branches": 91.67,
-    "sourceBlob": "26b1a9101d4a2504e23c6a6406033c56f4714f78"
+    "branches": 94.44444444444444,
+    "sourceBlob": "45553f2a967e73505705c3567e920b9e6257db83"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

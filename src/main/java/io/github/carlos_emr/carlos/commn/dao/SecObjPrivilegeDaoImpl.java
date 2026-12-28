@@ -31,19 +31,43 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @SuppressWarnings("unchecked")
 public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> implements SecObjPrivilegeDao {
 
+    private static final String OBJECT_NAMES_KEY = "commn:objects";
+    private static final String ROLE_OBJ_KEY_PREFIX = "commn:roleObj:";
+
+    private CacheManager cacheManager;
+
     public SecObjPrivilegeDaoImpl() {
         super(SecObjPrivilege.class);
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache authCache() {
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES);
     }
 
     @Override
@@ -90,6 +114,7 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public SecObjPrivilege findForUpdate(io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey id) {
@@ -102,29 +127,78 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
 
     @Override
     public List<SecObjPrivilege> findByRoleUserGroupAndObjectName(String roleUserGroup, String objectName) {
+        Cache cache = authCache();
+        SimpleKey cacheKey = null;
+        long generation = 0L;
+        if (cache != null && roleUserGroup != null && objectName != null) {
+            generation = DaoCacheSupport.captureGeneration(cache);
+            cacheKey = new SimpleKey(ROLE_OBJ_KEY_PREFIX, roleUserGroup, objectName);
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<SecObjPrivilege>) wrapper.get());
+            }
+        }
+
         String sql = "select s FROM SecObjPrivilege s WHERE s.id.roleUserGroup = ?1 AND  s.id.objectName = ?2";
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, roleUserGroup);
         query.setParameter(2, objectName);
 
-
         List<SecObjPrivilege> result = query.getResultList();
-
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.put(cache, cacheKey, Collections.unmodifiableList(copyList(result)), generation);
+            return copyList(result);
+        }
         return result;
     }
 
     @Override
     public List<SecObjPrivilege> findByObjectNames(Collection<String> objectNames) {
+        if (objectNames == null || objectNames.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Cache cache = authCache();
+        if (cache == null) {
+            return queryByObjectNames(objectNames);
+        }
+
+        // MariaDB can match several spellings to the same stored name. Cache the
+        // entire ordered result so only the database decides which rows match.
+        SimpleKey key = DaoCacheSupport.sortedNamesKey(OBJECT_NAMES_KEY, objectNames);
+        if (key == null || (!DaoCacheSupport.isRequestScopeActive()
+                && objectNames.stream().anyMatch(name -> name.indexOf('$') >= 0))) {
+            // Keep high-cardinality patient directives out of the shared cache.
+            return copyList(queryByObjectNames(objectNames));
+        }
+        long generation = DaoCacheSupport.captureGeneration(cache);
+        Cache.ValueWrapper cached = cache.get(key);
+        if (cached != null) {
+            return copyList((List<SecObjPrivilege>) cached.get());
+        }
+        List<SecObjPrivilege> rows = queryByObjectNames(objectNames);
+        DaoCacheSupport.put(cache, key, Collections.unmodifiableList(copyList(rows)), generation);
+        return copyList(rows);
+    }
+
+    private List<SecObjPrivilege> queryByObjectNames(Collection<String> objectNames) {
         String sql = "select s FROM SecObjPrivilege s WHERE s.id.objectName IN (?1) "
                 + "order by s.priority desc, s.id.objectName asc, s.id.roleUserGroup asc";
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, objectNames);
+        return query.getResultList();
+    }
 
-        List<SecObjPrivilege> result = query.getResultList();
-
-        return result;
+    private static List<SecObjPrivilege> copyList(List<SecObjPrivilege> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<SecObjPrivilege> copies = new ArrayList<>(source.size());
+        for (SecObjPrivilege item : source) {
+            copies.add(SecObjPrivilege.copyOf(item));
+        }
+        return copies;
     }
 
     @Override
@@ -165,4 +239,57 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
         query.setParameter(3, providerNo);
         return query.getResultList();
     }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public SecObjPrivilege saveEntity(SecObjPrivilege entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<SecObjPrivilege> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<SecObjPrivilege> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<SecObjPrivilege> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<SecObjPrivilege> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchPersistAtomically(List<SecObjPrivilege> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchPersistAtomically(List<SecObjPrivilege> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SecObjPrivilege> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SecObjPrivilege> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecObjPrivilege> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecObjPrivilege> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecObjPrivilege> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecObjPrivilege> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES); } }
 }

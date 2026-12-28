@@ -140,20 +140,18 @@ const UPLOAD_TIME = { date: '20260820', time: '0945' };
 const DIAB_TEMPLATE = 'diab2';
 
 /**
- * The flowsheet's own A1C target ("Target <= 7.0%") as a number, or null. The page HTML-encodes the boxover tooltip
- * payload before attribute-encoding it (SafeEncode.forTooltipText, #4418), so the raw page holds "Target &amp;lt;= 7.0%"
- * and the DOM attribute "Target &lt;= 7.0%": either spelling of the comparator is read in one pass. The body may also
- * open with the decision-support warning ("A1C has never been reviewed") before the target.
+ * The flowsheet's own A1C target ("Target <= 7.0%") as a number, or null. The page attribute-encodes the tooltip body
+ * (SafeEncode.forHtmlAttribute), so the raw page holds "Target &lt;= 7.0%" and the DOM attribute "Target <= 7.0%":
+ * either spelling (and legacy double-encoded strings) is read in one pass.
  */
 function targetOf(guideline) {
-  // The page encodes the tooltip body twice (SafeEncode.forTooltipText, #4448), so the raw HTML holds `&amp;lt;`.
   const match = /Target\s*(?:<=?|<|≤)\s*(\d+(?:\.\d+)?)/.exec(String(guideline || '').replace(/&(?:amp;)?lt;/g, '<'));
   return match ? Number(match[1]) : null;
 }
 
 // Read only the A1C heading. A missing guideline must never borrow the next section's tooltip.
 function a1cGuideline(html) {
-  const match = /<div class="preventionSection" id="A1C"[^>]*>\s*<div class="headPrevention">\s*<p class="noborder"[^>]*?\sdata-boxover="([^"]*)"/.exec(String(html || ''));
+  const match = /<div class="preventionSection" id="A1C"[^>]*>\s*<div class="headPrevention">\s*<p class="noborder"[^>]*?\sdata-carlos-tooltip-body="([^"]*)"/.exec(String(html || ''));
   return match ? match[1] : null;
 }
 
@@ -281,13 +279,13 @@ async function workflow(s) {
   await s.step('the Diabetes Flowsheet states an A1C target the lab results can be judged against', async () => {
     // The flowsheet page renders for any chart whatever its diagnoses; read it the way the Measurements module's own
     // link would (a GET of the same route) and take the A1C item's guideline, which the page writes as the item's
-    // data-boxover attribute: header=[A1C] body=[Target &lt;= 7.0%].
+    // data-carlos-tooltip-body attribute: Target &lt;= 7.0%.
     const response = await context.request.get(h.appUrl(s.config.baseUrl,
       `/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=${encodeURIComponent(patient)}&template=${DIAB_TEMPLATE}`));
     h.assert(response.status() === 200, `The Diabetes Flowsheet answered HTTP ${response.status()}`);
     const html = await response.text();
     const guideline = a1cGuideline(html);
-    h.assert(guideline !== null, 'Missing A1C heading or data-boxover guideline in the Diabetes Flowsheet');
+    h.assert(guideline !== null, 'Missing A1C heading or data-carlos-tooltip-body guideline in the Diabetes Flowsheet');
     target = targetOf(guideline);
     h.assert(target !== null && target > 3 && target < 15,
       `The flowsheet's A1C item states no numeric target in per cent: ${JSON.stringify(guideline.slice(0, 120))}`);
@@ -420,7 +418,7 @@ async function workflow(s) {
     flowsheet = await s.popup(chart, chart.locator(`#measurementslist a[onclick*="ViewTemplateFlowSheet"][onclick*="template=${DIAB_TEMPLATE}'"]`).first(), 'lab-flowsheet-diab');
     await flowsheet.waitForLoadState('networkidle').catch(() => {});
     h.assert(await flowsheet.locator('#A1C').count() === 1, 'The Diabetes Flowsheet has no A1C item');
-    h.assert(targetOf(await flowsheet.locator('#A1C .headPrevention p').first().getAttribute('data-boxover')) === target,
+    h.assert(targetOf(await flowsheet.locator('#A1C .headPrevention p').first().getAttribute('data-carlos-tooltip-body')) === target,
       'The rendered A1C target is not the one the labs were derived from');
     for (const lab of Object.values(labs)) {
       const row = a1cRow(lab);

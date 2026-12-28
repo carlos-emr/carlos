@@ -27,7 +27,10 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -62,6 +65,9 @@ public class OneIdRateLimiter {
 
     private final Cache<String, AtomicInteger> minuteBuckets;
     private final Cache<String, AtomicInteger> lockoutCounters;
+
+    /** The logins one of whose local proofs is being checked now. Guarded by itself. */
+    private final Set<Integer> proofsInCheck = new HashSet<>();
 
     /**
      * Constructs the rate limiter using the system monotonic clock.
@@ -151,6 +157,46 @@ public class OneIdRateLimiter {
         }
         AtomicInteger refusalCount = lockoutCounters.getIfPresent("refusal:" + securityNo);
         return refusalCount != null && refusalCount.get() >= MAX_BROKER_REFUSALS;
+    }
+
+    /**
+     * Waits until no other local proof of this login is being checked and marks this one as such, so
+     * that a burst of answers cannot be checked before the first wrong one is counted.
+     *
+     * @param securityNo    Integer CARLOS {@code security_no}
+     * @param maxWaitMillis long the longest wait, in milliseconds
+     * @return boolean {@code true} when the caller may check its proof, and must then call
+     *         {@link #endLocalProof(Integer)}; {@code false} when the wait ran out or was interrupted
+     */
+    boolean beginLocalProof(Integer securityNo, long maxWaitMillis) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMillis);
+        synchronized (proofsInCheck) {
+            while (!proofsInCheck.add(securityNo)) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) {
+                    return false;
+                }
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(proofsInCheck, remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /**
+     * Ends what {@link #beginLocalProof(Integer, long)} began and wakes the requests that wait.
+     *
+     * @param securityNo Integer CARLOS {@code security_no}
+     */
+    void endLocalProof(Integer securityNo) {
+        synchronized (proofsInCheck) {
+            proofsInCheck.remove(securityNo);
+            proofsInCheck.notifyAll();
+        }
     }
 
     /**

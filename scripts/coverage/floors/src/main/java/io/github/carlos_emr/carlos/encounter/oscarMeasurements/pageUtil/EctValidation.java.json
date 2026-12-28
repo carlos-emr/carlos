@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctValidation.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 112,
-    "lines": 75.0,
-    "instructions": 75.53,
-    "branches": 62.86,
-    "sourceBlob": "6dcc3d01047ba95c786bd98d26d08694bee69b1d"
+    "executableLines": 5,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ffba2ab58eeabfd411de72c376fe5e8de5a60834"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

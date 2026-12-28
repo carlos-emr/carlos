@@ -152,11 +152,16 @@ public class ReportReassign2Action extends ActionSupport {
     @Override
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        boolean ajax = "yes".equals(request.getParameter("ajax"));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
+            if (ajax) {
+                // The Inbox tells a missing right apart from an ended session by this JSON.
+                logger.warn("Lab forward refused: the user has no lab write access");
+                return refuse(true, HttpServletResponse.SC_FORBIDDEN);
+            }
             throw new SecurityException("missing required sec object (_lab)");
         }
 
-        boolean ajax = "yes".equals(request.getParameter("ajax"));
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             return refuse(ajax, HttpServletResponse.SC_METHOD_NOT_ALLOWED);

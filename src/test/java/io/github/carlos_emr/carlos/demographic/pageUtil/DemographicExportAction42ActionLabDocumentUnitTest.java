@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import java.io.StringReader;
@@ -108,16 +107,24 @@ class DemographicExportAction42ActionLabDocumentUnitTest extends DemographicExpo
     }
 
     private void acknowledgedBy(String providerNo) {
-        ProviderLabRoutingModel routing = new ProviderLabRoutingModel();
-        routing.setProviderNo(providerNo);
-        routing.setTimestamp(new Date(1_788_000_000_000L));
-        when(providerLabRoutingDao.findByLabNoAndLabType(LAB_NO, "HL7")).thenReturn(routing);
+        routedTo(route(providerNo, "A", 1_788_000_000_000L));
+        provider(providerNo, "FAKE-Reviewer", "123456");
+    }
 
+    private void routedTo(ProviderLabRoutingModel... routes) {
+        when(providerLabRoutingDao.findAllLabRoutingByIdandType(LAB_NO, "HL7")).thenReturn(List.of(routes));
+    }
+
+    private static ProviderLabRoutingModel route(String providerNo, String status, long time) {
+        return new ProviderLabRoutingModel(providerNo, LAB_NO, status, "", new Date(time), "HL7");
+    }
+
+    private void provider(String providerNo, String lastName, String ohipNo) {
         ProviderData provider = new ProviderData();
         provider.setFirstName("FAKE-Pat");
-        provider.setLastName("FAKE-Reviewer");
-        provider.setOhipNo("123456");
-        when(providerDataDao.findByProviderNo(anyString())).thenReturn(provider);
+        provider.setLastName(lastName);
+        provider.setOhipNo(ohipNo);
+        when(providerDataDao.findByProviderNo(providerNo)).thenReturn(provider);
     }
 
     @Test
@@ -192,6 +199,21 @@ class DemographicExportAction42ActionLabDocumentUnitTest extends DemographicExpo
     }
 
     @Test
+    @DisplayName("should export every line of a result as text, without the marker the lab views use")
+    void shouldExportEveryLineAsPlainText_whenAResultRepeats() {
+        String body = PathL7EmbeddedDocumentMessage.message().replace(
+                PathL7EmbeddedDocumentMessage.LONG_TEXT_RESULT, "FAKE low sodium~repeat within 24 h");
+        replaceMessage(body);
+
+        action.exportHl7LabResults(patientRecord, String.valueOf(LAB_NO));
+
+        assertThat(patientRecord.getLaboratoryResultsArray())
+                .filteredOn(lab -> "NOTE".equals(lab.getLabTestCode())).singleElement()
+                .satisfies(lab -> assertThat(lab.getResult().getValue().split("\\s*\\n\\s*"))
+                        .containsExactly("FAKE low sodium", "repeat within 24 h"));
+    }
+
+    @Test
     @DisplayName("should export labs without a reviewer when the lab has no routing row")
     void shouldExportWithoutReviewer_whenLabHasNoRoutingRow() {
         action.exportHl7LabResults(patientRecord, String.valueOf(LAB_NO));
@@ -201,6 +223,41 @@ class DemographicExportAction42ActionLabDocumentUnitTest extends DemographicExpo
         assertThat(patientRecord.getLaboratoryResultsArray())
                 .allSatisfy(lab -> assertThat(lab.getResultReviewerArray()).isEmpty());
     }
+
+    @Test
+    @DisplayName("should name the provider who acknowledged the lab first, whatever order its routes come in")
+    void shouldNameTheFirstAcknowledgingProvider_whenTheLabHasSeveralRoutes() {
+        routedTo(route("100", "N", 1_786_000_000_000L), route("400", "F", 1_786_500_000_000L),
+                route("300", "A", 1_788_000_000_000L), route("200", "A", 1_787_000_000_000L));
+        provider("100", "FAKE-Not-Yet", "111111");
+        provider("200", "FAKE-First", "222222");
+        provider("300", "FAKE-Second", "333333");
+        provider("400", "FAKE-Filed", "444444");
+
+        action.exportHl7LabResults(patientRecord, String.valueOf(LAB_NO));
+
+        assertThat(patientRecord.getReportsArray(0).getReportReviewedArray()).singleElement().satisfies(reviewed -> {
+            assertThat(reviewed.getName().getLastName()).isEqualTo("FAKE-First");
+            assertThat(reviewed.getReviewingOHIPPhysicianId()).isEqualTo("222222");
+        });
+        assertThat(patientRecord.getLaboratoryResultsArray()).isNotEmpty()
+                .allSatisfy(lab -> assertThat(lab.getResultReviewerArray()).singleElement()
+                        .satisfies(reviewer -> assertThat(reviewer.getName().getLastName()).isEqualTo("FAKE-First")));
+    }
+
+    @Test
+    @DisplayName("should name no reviewer when nobody has acknowledged the lab")
+    void shouldExportWithoutReviewer_whenNobodyAcknowledgedTheLab() {
+        routedTo(route("0", "N", 1_786_000_000_000L), route("100", "N", 1_786_000_000_000L));
+        provider("100", "FAKE-Not-Yet", "111111");
+
+        action.exportHl7LabResults(patientRecord, String.valueOf(LAB_NO));
+
+        assertThat(patientRecord.getReportsArray(0).getReportReviewedArray()).isEmpty();
+        assertThat(patientRecord.getLaboratoryResultsArray()).isNotEmpty()
+                .allSatisfy(lab -> assertThat(lab.getResultReviewerArray()).isEmpty());
+    }
+
     private void replaceMessage(String body) {
         Hl7TextMessage message = new Hl7TextMessage();
         message.setType("PATHL7");

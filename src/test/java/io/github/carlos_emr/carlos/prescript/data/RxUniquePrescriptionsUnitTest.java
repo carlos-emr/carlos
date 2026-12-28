@@ -64,8 +64,6 @@ import static org.mockito.Mockito.when;
 @Tag("prescription")
 @DisplayName("Unique prescription content")
 class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
-    private static final LocalDate TODAY = LocalDate.now();
-
     private DrugDao dao;
     private RxPrescriptionData data;
 
@@ -77,7 +75,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     private static Date daysFromToday(int days) {
-        return Date.valueOf(TODAY.plusDays(days));
+        return Date.valueOf(LocalDate.now().plusDays(days));
     }
 
     /** A current custom-name prescription with parsed (structured) instructions. */
@@ -326,8 +324,8 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PartialDateDao.class);
         var timeline = MedicationTimeline.load(1001, null);
 
-        assertThat(timeline.products().get("#1").getFirst().last()).isEqualTo(TODAY.minusDays(53));
-        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(TODAY.minusDays(30));
+        assertThat(timeline.products().get("#1").getFirst().last()).isEqualTo(daysFromToday(-53).toLocalDate());
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(daysFromToday(-30).toLocalDate());
         assertThat(shortCourse.getEndDate()).isEqualTo(shortCourse.getArchivedDate());
     }
 
@@ -345,7 +343,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PartialDateDao.class);
         var timeline = MedicationTimeline.load(1001, null);
         assertThat(timeline.products()).containsOnlyKeys("#2");
-        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(TODAY.minusDays(30));
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(daysFromToday(-30).toLocalDate());
         assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
                 "Compound", MedicationTimeline.Reason.SUPERSEDED));
 
@@ -397,7 +395,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
         assertThat(UniqueMedicationList.uncertainStatus(row, false)).isTrue();
         assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
-        assertThat(course.first()).isEqualTo(TODAY.minusDays(60));
+        assertThat(course.first()).isEqualTo(daysFromToday(-60).toLocalDate());
         assertThat(course.last()).isEqualTo(course.first());
 
         row.setArchived(true);
@@ -408,7 +406,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
         var stopped = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
         assertThat(stopped.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
-        assertThat(stopped.last()).isEqualTo(TODAY.minusDays(21));
+        assertThat(stopped.last()).isEqualTo(daysFromToday(-21).toLocalDate());
     }
 
     @Test
@@ -432,10 +430,10 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         var timeline = MedicationTimeline.load(1001, null);
         var course = timeline.products().get("#1").getFirst();
         assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.START);
-        assertThat(course.first()).isEqualTo(TODAY.minusDays(60));
+        assertThat(course.first()).isEqualTo(daysFromToday(-60).toLocalDate());
         var written = timeline.products().get("#2").getFirst();
         assertThat(written.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
-        assertThat(written.first()).isEqualTo(TODAY.minusDays(55));
+        assertThat(written.first()).isEqualTo(daysFromToday(-55).toLocalDate());
 
         imported.setArchivedReason(Drug.ALLERGY);
         assertThat(UniqueMedicationList.recordedEnd(imported, false)).isEqualTo(imported.getArchivedDate());
@@ -455,7 +453,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
         var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
         assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
-        assertThat(course.last()).isEqualTo(TODAY.minusDays(60));
+        assertThat(course.last()).isEqualTo(daysFromToday(-60).toLocalDate());
     }
 
     @Test
@@ -492,7 +490,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
         var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
         assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
-        assertThat(course.last()).isEqualTo(TODAY.minusDays(14));
+        assertThat(course.last()).isEqualTo(daysFromToday(-14).toLocalDate());
 
         row.setRxDate(placeholder);
         row.setArchivedDate(placeholder);
@@ -555,7 +553,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(timeline.omissions()).isEmpty();
         var course = timeline.products().get("#1").getFirst();
         assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
-        assertThat(course.first()).isEqualTo(TODAY.minusDays(7));
+        assertThat(course.first()).isEqualTo(daysFromToday(-7).toLocalDate());
     }
 
     @Test
@@ -633,13 +631,13 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(timeline.products().get("#1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.START);
         assertThat(timeline.products().get("#2").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
         assertThat(timeline.products().get("#7").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
-        assertThat(timeline.products().get("#7").getFirst().first()).isEqualTo(TODAY.minusDays(3));
+        assertThat(timeline.products().get("#7").getFirst().first()).isEqualTo(daysFromToday(-3).toLocalDate());
         assertThat(timeline.products().get("#8").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
         var issued = timeline.products().get("#3").getFirst();
         assertThat(issued.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
-        assertThat(issued.first()).isEqualTo(TODAY.minusDays(55));
+        assertThat(issued.first()).isEqualTo(daysFromToday(-55).toLocalDate());
         assertThat(timeline.products().get("##1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
-        assertThat(timeline.products().values()).allSatisfy(courses -> assertThat(courses)
+        assertThat(timeline.products().values()).isNotEmpty().allSatisfy(courses -> assertThat(courses).isNotEmpty()
                 .allSatisfy(course -> assertThat(course.first()).isEqualTo(course.last())));
         assertThat(timeline.omissions()).extracting(MedicationTimeline.Omission::name)
                 .containsExactlyInAnyOrder("Year only", "Missing date");
@@ -789,6 +787,10 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         addChange(changes, "past medication", d -> d.setPastMed(true));
         addChange(changes, "long term", d -> d.setLongTerm(true));
         addChange(changes, "additional instructions", d -> d.setSpecialInstruction("Take with food"));
+        addChange(changes, "pharmacy note containing then", d -> {
+            d.setSpecialInstruction("Order then notify patient");
+            d.setSpecial("Synthetic X\n1 tab daily\nOrder then notify patient");
+        });
         // Parsed instructions: the structured fields above carry the regimen, not the wording.
         addChange(changes, "reworded parsed instructions", d -> d.setSpecial("Synthetic X\n1 tab daily x 90 days\nQty:90 Repeats:1"));
         return changes.stream();
@@ -835,6 +837,14 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug renewal = freeText(2, "Synthetic X\nApply thinly to rash twice daily\nMitte:2 tube Repeats:3");
         Drug other = freeText(3, "Synthetic X\nApply thickly to scalp at night\nQty:1 tube Repeats:0");
         assertThat(uniqueIds(first, renewal, other)).containsExactly(3, 2);
+    }
+
+    @Test
+    void shouldMergeBlankDirectionsWithDispensingDetailsAlone_whenNoFrequencyWasParsed() {
+        Drug first = freeText(1, null);
+        Drug renewal = freeText(2, "Qty:30\n\nMitte:30");
+        renewal.setCustomInstructions(false);
+        assertThat(UniqueMedicationList.select(List.of(first, renewal))).containsExactly(renewal);
     }
 
     private Drug freeText(int id, String special) {
@@ -967,6 +977,41 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(UniqueMedicationList.displayText(liquid)).doesNotContain("Dose:");
     }
 
+    @Test
+    void shouldPreferWrittenDirectionsThenTheRecordedDose_whenImportingARegimen() {
+        Drug imported = drug(1, "Synthetic liquid");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setCustomName(null);
+        imported.setCdsDoseText("2.5");
+        imported.setUnit("mL");
+        imported.setDosage("10 mg/mL");
+        imported.setPrn(true);
+        imported.setSpecial("Synthetic liquid\nUse as directed");
+        assertThat(UniqueMedicationList.displayText(imported)).isEqualTo("Synthetic liquid\nUse as directed");
+        assertThat(UniqueMedicationList.currentImportLines(List.of(imported))).containsExactly("Synthetic liquid Use as directed");
+
+        imported.setSpecial(null);
+        String fallback = "Synthetic liquid 10 mg/mL Dose: 2.5 mL oral OD PRN";
+        assertThat(UniqueMedicationList.displayText(imported)).isEqualTo(fallback);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(imported))).containsExactly(fallback);
+    }
+
+    @Test
+    void shouldShowOnlyAValidDose_whenCatalogueUnitMatchesTheForm() {
+        Drug spray = drug(1, "Synthetic spray");
+        spray.setCustomName(null);
+        spray.setSpecial(null);
+        spray.setUnit("actuation");
+        spray.setDrugForm("ACTUATION");
+        spray.setTakeMin(2);
+        spray.setTakeMax(-1);
+        assertThat(UniqueMedicationList.displayText(spray)).contains("Dose: min 2 actuation");
+        spray.setTakeMax(1);
+        assertThat(UniqueMedicationList.displayText(spray)).doesNotContain("Dose:");
+        spray.setTakeMax(Float.POSITIVE_INFINITY);
+        assertThat(UniqueMedicationList.displayText(spray)).doesNotContain("Dose:");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"null", "", " "})
     void shouldNotUseTheCatalogueStrengthUnitForATabletCount(String storedName) {
@@ -998,6 +1043,72 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         tablet.setUnit("tab");
         tablet.setSpecial(null);
         assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic tablet 250 Dose: 1 tab oral OD");
+    }
+
+    @Test
+    void shouldImportTheLatestQuantity_whenRenewalsArriveInEitherOrder() {
+        Drug older = drug(11, "Synthetic renewal");
+        Drug newer = drug(12, "Synthetic renewal");
+        older.setSpecial("Synthetic renewal\n\n1 tab daily\nQty:15");
+        newer.setSpecial("Synthetic renewal\n1 tab daily\nQty:30");
+        String expected = "Synthetic renewal 1 tab daily Qty:30";
+        assertThat(UniqueMedicationList.currentImportLines(List.of(older, newer))).containsExactly(expected);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(newer, older))).containsExactly(expected);
+    }
+
+    @Test
+    void shouldSkipBlankRowsButKeepUnidentifiedDirections_whenImportingCurrentMedications() {
+        Drug blank = new Drug();
+        Drug first = new Drug();
+        Drug second = new Drug();
+        first.setSpecial("One daily");
+        second.setSpecial("One daily");
+        assertThat(UniqueMedicationList.currentImportLines(List.of(blank, first, second)))
+                .containsExactly("One daily", "One daily");
+    }
+
+    @Test
+    void shouldPreferTheRecordedDoseAndKeepPrn_whenCatalogueStrengthIsAlsoPresent() {
+        Drug row = drug(1, "Synthetic liquid");
+        row.setCustomName(null);
+        row.setSpecial(null);
+        row.setCdsDoseText("2.5");
+        row.setPrn(true);
+        assertThat(UniqueMedicationList.displayText(row)).isEqualTo("Synthetic liquid 10 Dose: 2.5 mg oral OD PRN");
+    }
+
+    @Test
+    void shouldShowOnlySupportedBounds_whenRecordedDoseLimitsAreIncompleteOrInvalid() {
+        Drug liquid = drug(1, "Synthetic liquid");
+        liquid.setSpecial(null);
+        liquid.setDosage(null);
+        liquid.setUnit("mL");
+        liquid.setTakeMin(2);
+        liquid.setTakeMax(-1);
+        assertThat(UniqueMedicationList.displayText(liquid)).isEqualTo("Synthetic liquid Dose: min 2 mL oral OD");
+        liquid.setTakeMax(1);
+        assertThat(UniqueMedicationList.displayText(liquid)).isEqualTo("Synthetic liquid oral OD");
+        liquid.setTakeMax(Float.POSITIVE_INFINITY);
+        assertThat(UniqueMedicationList.displayText(liquid)).isEqualTo("Synthetic liquid oral OD");
+    }
+
+    @Test
+    void shouldIgnoreThePlaceholderDate_whenTheStartOfAnOpenCourseIsUnknown() {
+        Drug row = drug(1, "Synthetic ongoing");
+        row.setEndDate(null);
+        row.setRxDate(daysFromToday(1));
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setStartDateUnknown(true);
+        assertThat(UniqueMedicationList.isActive(row)).isTrue();
+    }
+
+    @Test
+    void shouldMergeRenewals_whenOnlyThePharmacyNoteMentionsAnotherStep() {
+        Drug older = drug(1, "Synthetic renewal");
+        Drug newer = drug(2, "Synthetic renewal");
+        newer.setSpecialInstruction("Check stock then call the clinic");
+        newer.setSpecial("Synthetic renewal\n1 tab once daily\n" + newer.getSpecialInstruction());
+        assertThat(uniqueIds(older, newer)).containsExactly(2);
     }
 
     @Test
@@ -1104,8 +1215,65 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
         home.setEndDate(daysFromToday(-5));
         assertThat(data.getActivePrescriptionsByPatient(1001)).hasSize(1);
+        home.setRxStatus(null);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(home))).isEmpty();
         home.setRxStatus("Suspended");
         assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
+    }
+
+    private static Stream<String> stoppedStatuses() {
+        return Stream.of("suspended", "Aborted", "COMPLETED", "Obsolete", "Nullified");
+    }
+
+    @ParameterizedTest
+    @MethodSource("stoppedStatuses")
+    void shouldOverrideLongTermAndRemainingDays_whenCourseIsStopped(String status) {
+        Drug stopped = drug(1, "Synthetic maintenance");
+        stopped.setLongTerm(true);
+        stopped.setRxStatus(status);
+
+        assertThat(UniqueMedicationList.isActive(stopped)).isFalse();
+        assertThat(unique(stopped)[0].isCurrent()).isFalse();
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(stopped))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("stoppedStatuses")
+    void shouldExcludeStoppedMaintenanceFromCurrentLists_whenTheLegacyQueryReturnsIt(String status) {
+        Drug active = drug(1, "Synthetic active");
+        active.setAtc("A01AA01");
+        active.setRegionalIdentifier("12345678");
+        active.setLongTerm(true);
+        active.setEndDate(daysFromToday(-5));
+        active.setRxStatus("Active");
+        Drug stopped = drug(2, "Synthetic stopped");
+        stopped.setAtc("A01AA02");
+        stopped.setRegionalIdentifier("12345679");
+        stopped.setLongTerm(true);
+        stopped.setEndDate(daysFromToday(-5));
+        stopped.setRxStatus(status);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(active, stopped));
+
+        // Long-term status alone qualifies a legacy candidate, even after the course end date.
+        var candidates = data.getPrescriptionsByPatientHideDeleted(1001);
+        assertThat(candidates).extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(1, 2);
+        assertThat(candidates[1].isCurrent()).isFalse();
+        assertThat(data.getActivePrescriptionsByPatient(1001))
+                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(1);
+        List<?> atcCodes = data.getCurrentATCCodesByPatient(1001);
+        assertThat(atcCodes).isEqualTo(List.of("A01AA01"));
+        assertThat(data.getCurrentRegionalIdentifiersCodesByPatient(1001)).containsExactly("12345678");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Legacy, 1, true", "Legacy, -1, false", ", 1, true", ", -1, false"})
+    void shouldUseCourseDates_whenNativeStatusIsUnknownOrAbsent(String status, int endDay, boolean expected) {
+        Drug nativeDrug = drug(1, "Synthetic course");
+        nativeDrug.setRxStatus(status);
+        nativeDrug.setEndDate(daysFromToday(endDay));
+
+        assertThat(UniqueMedicationList.isActive(nativeDrug)).isEqualTo(expected);
+        assertThat(unique(nativeDrug)[0].isCurrent()).isEqualTo(expected);
     }
 
     @Test
@@ -1117,6 +1285,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(data.getActivePrescriptionsByPatient(1001)).isEmpty();
         planned.setStartDateUnknown(true);
         assertThat(unique(planned)[0].isCurrent()).isTrue();
+        assertThat(UniqueMedicationList.isActive(planned)).isTrue();
         planned.setStartDateUnknown(false);
         planned.setRxDate(daysFromToday(0));
         assertThat(unique(planned)[0].isCurrent()).isTrue();
@@ -1231,6 +1400,30 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         first.setGcnSeqNo(null);
         second.setGcnSeqNo(null);
         assertThat(uniqueIds(first, second)).containsExactly(2, 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Synthetic generic,", ", 12345678"})
+    void shouldUseTheSameProductIdentityForChartAndImport_whenNamesAreIncomplete(String generic, String identifier) {
+        Drug first = drug(1, null);
+        Drug renewal = drug(2, null);
+        for (Drug row : List.of(first, renewal)) {
+            row.setGenericName(generic);
+            row.setRegionalIdentifier(identifier);
+            row.setSpecial("Apply once daily");
+        }
+        assertThat(UniqueMedicationList.select(List.of(first, renewal))).containsExactly(renewal);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(first, renewal))).containsExactly("Apply once daily");
+    }
+
+    @Test
+    void shouldKeepUnidentifiedRowsInHistory_butSkipEmptyImportLines() {
+        Drug empty = new Drug();
+        empty.setId(1);
+        empty.setRxDate(daysFromToday(-1));
+        empty.setEndDate(daysFromToday(1));
+        assertThat(UniqueMedicationList.select(java.util.Arrays.asList(null, empty))).containsExactly(empty);
+        assertThat(UniqueMedicationList.currentImportLines(List.of(empty))).isEmpty();
     }
 
     @Test

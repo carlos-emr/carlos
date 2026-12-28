@@ -136,19 +136,6 @@
         <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
         <tr>
             <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
-            <%
-                if (!rxSidebarComplete) {
-                    // Never build an amendment form with only a subset of the active records.
-                    %><td id="addAllergyDialogue" role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></td><%
-                    return;
-                }
-                // The merged list governs NKDA. Only this chart's own rows can be amended here.
-                int ownerNo = patient.getDemographicNo();
-                Allergy[] reviewEntries = allergies;
-                CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(reviewEntries);
-                CarlosRxAllergyStatus localStatus = CarlosRxAllergyStatus.from(java.util.Arrays.stream(allergies)
-                        .filter(entry -> entry.getDemographicNo() == ownerNo).toArray(Allergy[]::new));
-            %>
             <fmt:message key="carlosrx.nkdaConflict" var="nkdaConflict"/>
             <fmt:message key="carlosrx.replaceNkda" var="replaceNkda"/>
             <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%"
@@ -171,7 +158,21 @@
                         </td>
                     </tr>
                     <tr>
-                        <td id="addAllergyDialogue"><form action="<%=request.getContextPath()%>/rx/addAllergy2" method="post"
+                        <td id="addAllergyDialogue">
+                            <%
+                                if (!rxSidebarComplete) {
+                                    // Never build an amendment form with only a subset of the active records.
+                                    %><p role="alert"><fmt:message key="WriteScript.allergyCheck.failed"/></p></td><%
+                                    return;
+                                }
+                                // The merged list governs NKDA. Only this chart's own rows can be amended here.
+                                int ownerNo = patient.getDemographicNo();
+                                Allergy[] reviewEntries = allergies;
+                                CarlosRxAllergyStatus allergyStatus = CarlosRxAllergyStatus.from(reviewEntries);
+                                CarlosRxAllergyStatus localStatus = CarlosRxAllergyStatus.from(java.util.Arrays.stream(allergies)
+                                        .filter(entry -> entry.getDemographicNo() == ownerNo).toArray(Allergy[]::new));
+                            %>
+                            <form action="<%=request.getContextPath()%>/rx/addAllergy2" method="post"
                                                                name="RxAddAllergyForm" id="RxAddAllergyForm" focus="reactionDescription"
                                                                onsubmit="return doSubmit(this)"
                                                                data-edit-id="<carlos:encode value='<%= allergyToArchive %>' context="htmlAttribute"/>"
@@ -202,10 +203,7 @@
                                 function checkStartDate() {
                                     var field = document.forms.RxAddAllergyForm.startDate;
                                     if (field.value.trim() != "") {
-                                        var t = /^\d{4}(-[0-1]*\d{1}(-[0-3]*\d{1})*)*$/;
-                                        var startDate = new Date(field.value);
-
-                                        if (!t.test(field.value) || startDate == "Invalid Date") {
+                                        if (!CarlosAllergyDialog.isStartDate(field.value.trim())) {
                                             alert("Invalid Start Date");
                                             setTimeout(function () {
                                                 field.focus();
@@ -216,9 +214,10 @@
 
                                 function checkAgeOfOnset() {
                                     var field = document.forms.RxAddAllergyForm.ageOfOnset;
-                                    if (field.value.trim() !== "") {
+                                    // The server keeps an imported text that is left as it was.
+                                    if (field.value.trim() !== "" && field.value !== field.defaultValue) {
                                         var t = /^\d{1,3}$/;
-                                        if (!t.test(field.value)) {
+                                        if (!t.test(field.value.trim())) {
                                             alert("Invalid Age of Onset (3-digit integer only)");
                                             setTimeout(function () {
                                                 field.focus();
@@ -267,7 +266,8 @@
                                                 showsTime: false,
                                                 button: "startDateCal",
                                                 singleClick: true,
-                                                step: 1
+                                                step: 1,
+                                                partialDates: true // a year, or a year and month, as the hint beside the box says
                                             });
                                         </script>
 

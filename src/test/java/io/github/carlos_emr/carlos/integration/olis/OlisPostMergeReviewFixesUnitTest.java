@@ -32,18 +32,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -57,6 +59,9 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OpenInboxes;
+import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
@@ -73,6 +78,7 @@ import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayClient;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -82,14 +88,21 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -102,6 +115,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
  */
 @Tag("unit")
 @DisplayName("OLIS Post-Merge Review & CI Regression Fixes")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class OlisPostMergeReviewFixesUnitTest {
 
     private static final Instant T0 = Instant.parse("2026-12-21T01:00:00Z");
@@ -140,8 +154,58 @@ class OlisPostMergeReviewFixesUnitTest {
         assertThat(nfSummary.continuationPointer()).isNull();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("answersOlisDidNotAccept")
+    void shouldFailThePoll_forEveryAnswerOlisDidNotAccept(String description, String answer, String category) {
+        OlisInboxIngestionService service = createIngestionService(
+                mock(Hl7TextMessageDao.class),
+                mock(Hl7TextInfoDao.class),
+                mock(ProviderLabRoutingDao.class),
+                mock(PatientLabRoutingDao.class),
+                mock(LabRoutingLookupDao.class));
+
+        assertThatThrownBy(() -> service.ingestResponsePage(answer, new OlisProviderPollState(), "SYSTEM"))
+                .isInstanceOfSatisfying(OlisTransportException.class,
+                        refused -> assertThat(refused.getErrorCategory()).isEqualTo(category));
+    }
+
+    private static Stream<Arguments> answersOlisDidNotAccept() {
+        String header = "MSH|^~\\&|^OLIS^X500||CARLOS|CLINIC|20261221010000-0500||ERP^Z99^ERP_R09|FAKE-1|P|2.3.1\r";
+        String error = "ERR|||207^Application internal error^HL70357|E\r";
+        return Stream.of(
+                Arguments.of("commit error", header + "MSA|CE|FAKE-Q\r", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("commit reject", header + "MSA|CR|FAKE-Q\r", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("an error without an acknowledgement", header + error, "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("a status without an acknowledgement", header + "QAK|FAKE-Q|OK\r", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("accepted without a query status", header + "MSA|AA|FAKE-Q\r" + error,
+                        "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("a header alone", header, "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("an empty answer", " ", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("accepted, but the query failed", header + "MSA|AA|FAKE-Q\rQAK|FAKE-Q|AE\r",
+                        "HL7_APP_ERROR"),
+                Arguments.of("accepted, but the query was refused", header + "MSA|AA|FAKE-Q\rQAK|FAKE-Q|AR\r",
+                        "HL7_APP_REJECT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OK", "NF"})
+    void shouldAcceptTheAnswer_whenItOnlyCarriesWarnings(String queryStatus) {
+        OlisInboxIngestionService service = createIngestionService(
+                mock(Hl7TextMessageDao.class),
+                mock(Hl7TextInfoDao.class),
+                mock(ProviderLabRoutingDao.class),
+                mock(PatientLabRoutingDao.class),
+                mock(LabRoutingLookupDao.class));
+        String answer = "MSH|^~\\&|^OLIS^X500||CARLOS|CLINIC|20261221010000-0500||ERP^Z99^ERP_R09|FAKE-1|P|2.3.1\r"
+                + "MSA|AA|FAKE-Q\r"
+                + "ERR|^^^320&FAKE warning about withheld data&HL70357\r"
+                + "QAK|FAKE-Q|" + queryStatus + "\r";
+
+        assertThat(service.ingestResponsePage(answer, new OlisProviderPollState(), "SYSTEM").reportsReceived()).isZero();
+    }
+
     @Test
-    void shouldPreserveOriginalWindowEndAcrossContinuationResume_whenPollingCapsPages() {
+    void shouldAskForTheWholePeriodAgain_whenAPageFailedInTheRunBefore() {
         OlisFeatureAvailability onGuard = new OlisFeatureAvailability(() -> "ON");
         OlisConfigDao configDao = mock(OlisConfigDao.class);
         OlisProviderPollStateDao stateDao = mock(OlisProviderPollStateDao.class);
@@ -175,41 +239,42 @@ class OlisPostMergeReviewFixesUnitTest {
         when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
         when(lockDao.renewLease(any(), any(), any(), any(), any())).thenReturn(true);
 
-        AtomicReference<OlisHl7QueryRequest> secondRunQuery = new AtomicReference<>();
+        List<OlisHl7QueryRequest> queries = new ArrayList<>();
+        OlisSoapResponse page = new OlisSoapResponse(true, 200, "FAKE-SRV", "MSH|FAKE", null, null, 10L);
         when(gateway.executeSystemPollQuery(any(OlisHl7QueryRequest.class), eq("SYSTEM")))
                 .thenAnswer(inv -> {
-                    OlisHl7QueryRequest req = inv.getArgument(0);
-                    if (req.getContinuationPointer() != null) {
-                        secondRunQuery.set(req);
+                    queries.add(inv.getArgument(0));
+                    if (queries.size() == 2) {
+                        throw new OlisTransportException("TIMEOUT", "SOAP_TIMEOUT", "FAKE timeout");
                     }
-                    return new OlisSoapResponse(true, 200, "FAKE-SRV", "MSH|FAKE", null, null, 10L);
+                    return page;
                 });
+        OlisPollIngestionCallback twoPages = (payload, target, actor) ->
+                queries.getLast().getContinuationPointer() == null
+                        ? new OlisPollIngestionCallback.IngestionPageSummary(
+                                1, 1, 0, "FAKE-DSC-P2", List.of(T1), List.of())
+                        : new OlisPollIngestionCallback.IngestionPageSummary(
+                                1, 1, 0, null, List.of(T0.plusSeconds(1)), List.of());
 
-        // Run 1 at T1 hits maxPagesPerTarget=1 while a DSC continuation pointer remains
-        OlisPollingOrchestrator run1Orch = new OlisPollingOrchestrator(
+        // The second page of run 1 fails, so its first page may not move the start.
+        OlisPollRun run1 = new OlisPollingOrchestrator(
                 onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
-                noOpTransactionManager(), Clock.fixed(T1, ZoneOffset.UTC),
-                "node-test", 1,
-                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, "FAKE-DSC-P2"));
-
-        OlisPollRun run1 = run1Orch.runScheduledPoll();
-        assertThat(run1.getStatus()).isEqualTo(OlisPollRun.RunStatus.SUCCESS.name());
+                noOpTransactionManager(), Clock.fixed(T1, ZoneOffset.UTC), "node-test", 5, twoPages)
+                .runScheduledPoll();
+        assertThat(run1.getStatus()).isEqualTo(OlisPollRun.RunStatus.FAILED.name());
         assertThat(state.getLastPollTimestamp()).isEqualTo(T0);
-        assertThat(state.getContinuationPointer()).contains("FAKE-DSC-P2");
-
-        // Run 2 at T2 finishes the continuation pages; watermark must advance strictly to T1, NOT T2!
-        OlisPollingOrchestrator run2Orch = new OlisPollingOrchestrator(
-                onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
-                noOpTransactionManager(), Clock.fixed(T2, ZoneOffset.UTC),
-                "node-test", 1,
-                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, null));
-
-        OlisPollRun run2 = run2Orch.runScheduledPoll();
-        assertThat(run2.getStatus()).isEqualTo(OlisPollRun.RunStatus.SUCCESS.name());
-        assertThat(secondRunQuery.get()).isNotNull();
-        assertThat(secondRunQuery.get().getContinuationPointer()).isEqualTo("FAKE-DSC-P2");
         assertThat(state.getContinuationPointer()).isNull();
-        assertThat(state.getLastPollTimestamp()).isEqualTo(T1);
+
+        // At run 2 the pointer has expired: the query is sent again from its first page.
+        OlisPollRun run2 = new OlisPollingOrchestrator(
+                onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
+                noOpTransactionManager(), Clock.fixed(T2, ZoneOffset.UTC), "node-test", 5, twoPages)
+                .runScheduledPoll();
+        assertThat(run2.getStatus()).isEqualTo(OlisPollRun.RunStatus.SUCCESS.name());
+        assertThat(queries).extracting(OlisHl7QueryRequest::getContinuationPointer)
+                .containsExactly(null, "FAKE-DSC-P2", null, "FAKE-DSC-P2");
+        assertThat(queries.get(2).getStartTimestamp()).isEqualTo(T0);
+        assertThat(state.getLastPollTimestamp()).as("the newest report of both pages").isEqualTo(T1);
     }
 
     @Test
@@ -240,21 +305,24 @@ class OlisPostMergeReviewFixesUnitTest {
         otherPatRoute.setDemographicNo(222);
         when(patDao.findByLabNoAndLabType(102, PatientLabRoutingDao.HL7)).thenReturn(List.of(otherPatRoute));
 
-        // Lab 103: OLIS_HL7 lab with same accession AND same patient (demo 111) -> MUST be included
+        // Lab 103: OLIS_HL7 lab with the same order and patient (demo 111) -> MUST be included
         Hl7TextInfo samePatientInfo = new Hl7TextInfo();
         samePatientInfo.setLabNumber(103);
         samePatientInfo.setHealthNumber("1234567890");
         Hl7TextMessage samePatientMsg = new Hl7TextMessage();
         samePatientMsg.setType(LabType.OLIS_HL7.name());
-        samePatientMsg.setBase64EncodedeMessage("");
         when(msgDao.find(103)).thenReturn(samePatientMsg);
         PatientLabRouting samePatRoute = new PatientLabRouting();
         samePatRoute.setLabNo(103);
         samePatRoute.setDemographicNo(111);
         when(patDao.findByLabNoAndLabType(103, PatientLabRoutingDao.HL7)).thenReturn(List.of(samePatRoute));
 
-        when(infoDao.searchByAccessionNumber("FAKE-ACC-COLLIDE"))
-                .thenReturn(List.of(nonOlisInfo, otherPatientInfo, samePatientInfo));
+        var candidates = List.of(nonOlisInfo, otherPatientInfo, samePatientInfo);
+        for (var info : candidates) {
+            info.setAccessionNumber("FAKE-ACC-COLLIDE");
+            info.setObrDate("2026-12-21 00:00:00");
+        }
+        when(infoDao.searchByAccessionNumber("FAKE-ACC-COLLIDE")).thenReturn(candidates);
         when(infoDao.findByFillerOrderNumber(any())).thenReturn(List.of());
         when(infoDao.findLabelHistory(any(), any(), any(), any())).thenReturn(List.of());
         when(provDao.findAllLabRoutingByIdandType(any(Integer.class), eq(ProviderLabRoutingDao.LAB_TYPE.HL7.name())))
@@ -273,6 +341,11 @@ class OlisPostMergeReviewFixesUnitTest {
                 + "ORC|RE|FAKE-P1|FAKE-F1|FAKE-ACC-COLLIDE\r"
                 + "OBR|1|FAKE-P1|FAKE-F1|718-7^Hemoglobin^LN|||20261221000000||||||||||||||||||F\r"
                 + "OBX|1|NM|718-7^Hemoglobin^LN||135|g/L|120-160|N|||F\r";
+        // Use readable prior copies so both candidates pass the order check independently of patient matching.
+        String earlier = er7.replace("FAKE-MSG-500", "FAKE-MSG-103").replace("|135|", "|130|");
+        samePatientMsg.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(earlier.getBytes(StandardCharsets.UTF_8)));
+        otherPatientMsg.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                earlier.replace("1234567890", "9999999999").getBytes(StandardCharsets.UTF_8)));
         OlisNormalizedReport report = parser.parseSingleReport(er7);
 
         OlisInboxIngestionService service = createIngestionService(msgDao, infoDao, provDao, patDao, lookupDao);
@@ -404,10 +477,14 @@ class OlisPostMergeReviewFixesUnitTest {
                 provDao,
                 patDao,
                 lookupDao,
-                mock(MeasurementDao.class),
-                mock(MeasurementsExtDao.class),
+                new OlisPatientResolver(lookupDao, mock(DemographicDao.class),
+                        new DemographicMergeResolver(mock(DemographicMergedDao.class))),
+                OpenInboxes.ofEveryone(),
                 mock(MeasurementMapDao.class),
-                Clock.fixed(T1, ZoneOffset.UTC));
+                RecordedMeasurementFiling.into(new ArrayList<>(), new ArrayList<>()),
+                mock(OscarLogDao.class),
+                Clock.fixed(T1, ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class));
     }
 
     private static PlatformTransactionManager noOpTransactionManager() {

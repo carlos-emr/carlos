@@ -516,7 +516,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     // paperclip rather than a link to the wrong form; count both shapes, and require that the
     // lab (always addressable) is a real link.
     const listTableRow = listPage.locator('#ticklerResults tbody tr', { hasText: stamp }).first();
-    const listLinks = await listTableRow.locator('a[href^="javascript:reportWindow"], i.fa-paperclip[title]').count();
+    const listLinks = await listTableRow.locator('a[onclick^="reportWindow"], i.fa-paperclip[title]').count();
     cancellation?.throwIfCancelled();
     assert(listLinks === expectedCount - 1, `tickler list rendered ${listLinks} attachment markers, expected ${expectedCount - 1} (picked ${JSON.stringify(picked)})`);
     assert(await listTableRow.locator('a[href*="segmentID="]').count() >= 1, 'tickler list did not link the lab attachment');

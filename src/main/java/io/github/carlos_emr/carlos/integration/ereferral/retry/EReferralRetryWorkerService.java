@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.retry;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -34,6 +35,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -156,8 +158,7 @@ public class EReferralRetryWorkerService {
             }
             int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
             // Keep the eligibility cutoff fixed so another worker's rescheduled rows stay out of this sweep.
-            LocalDateTime cutoff = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
-                    .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+            LocalDateTime cutoff = utcNow();
             List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(cutoff, BATCH_LIMIT));
 
             int processed = 0;
@@ -200,13 +201,18 @@ public class EReferralRetryWorkerService {
         }
     }
 
+    /** The current time as the table keeps it, to the millisecond, so that a reservation can be recognised by its time. */
+    private LocalDateTime utcNow() {
+        return LocalDateTime.now(clock.withZone(ZoneOffset.UTC)).truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /** @return int 1 delivered, 2 given up, 3 to be tried again, 0 when the message changed meanwhile and was left alone */
     private int persistAttemptOutcome(
             EReferralMessageLog entry,
             RetryAttemptOutcome outcome,
             int maxRetries,
             LocalDateTime leaseUntil) {
-        LocalDateTime completedAt = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
-                .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        LocalDateTime completedAt = utcNow();
         int nextAttempt = entry.getRetryCount();
         String newOutcome;
         boolean newDeadLettered;
@@ -283,9 +289,11 @@ public class EReferralRetryWorkerService {
     }
 
     /**
-     * Safely re-queues a dead-lettered outbound message for manual redelivery by an authorized
-     * administrator, refusing inbound logs and non-revocation messages belonging to revoked
-     * referrals. Reconciliation notifications also require a locked, open referral with no pending review.
+     * Safely re-queues a dead-lettered message for manual redelivery by an authorized administrator. A revocation notice
+     * is queued only when it can be sent now, and only for the partner address it is for. When none was recorded, the
+     * administrator decides with this that it is for the present one.
+     *
+     * @return boolean whether the message was queued
      */
     @Transactional
     public boolean requeueDeadLetterMessage(long messageLogId, String adminProviderNo, String correlationId) {
@@ -314,8 +322,17 @@ public class EReferralRetryWorkerService {
                 return false;
             }
         }
-        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
-                .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        if (EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(entry.getEventCode())) {
+            String address = configDao.findSingleton().filter(EReferralConfig::isMessageDeliveryConfigured)
+                    .map(EReferralConfig::findPartnerMessagingUrl).orElse(null);
+            if (address != null && entry.getSourceEndpoint().isEmpty()) {
+                entry.setPartnerAddress(address);
+            }
+            if (!entry.isForPartnerAt(address)) {
+                return false;
+            }
+        }
+        LocalDateTime now = utcNow();
         // A correction may have cancelled the row while we waited for the referral lock.
         if (messageLogDao.requeueDeadLetterIfCurrent(messageLogId, adminProviderNo, now) != 1) {
             return false;

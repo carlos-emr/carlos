@@ -34,12 +34,14 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.TimeZone;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -119,6 +121,57 @@ class ScheduleWsEndpointTest extends CarlosSoapTestBase {
 
         verify(scheduleManager).updateAppointment(any(LoggedInInfo.class), eq(42), isNull(),
                 eq(AppointmentUpdateAction.UPDATE), any());
+    }
+
+    /** The day schedule and other readers take the name for granted, and a caller may leave it out. */
+    @Nested
+    @DisplayName("a booking that names nobody")
+    class BookingWithoutAName {
+
+        @Test
+        @DisplayName("is stored with an empty name when it is added")
+        void shouldStoreAnEmptyName_whenAnAddedBookingHasNone() {
+            createClient(ScheduleWs.class).addAppointment(new AppointmentTransfer());
+
+            ArgumentCaptor<Appointment> stored = ArgumentCaptor.forClass(Appointment.class);
+            verify(scheduleManager).addAppointment(any(LoggedInInfo.class), any(), stored.capture());
+            assertThat(stored.getValue().getDemographicNo()).isZero();
+            assertThat(stored.getValue().getName()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("is stored with an empty name when it is changed")
+        void shouldStoreAnEmptyName_whenAChangedBookingHasNone() {
+            AppointmentTransfer edit = new AppointmentTransfer();
+            edit.setId(42);
+            createClient(ScheduleWs.class).updateAppointment(edit);
+
+            Appointment stored = new Appointment();
+            stored.setName("FAKE-Earlier name");
+            applyEdit(stored);
+            assertThat(stored.getName()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("is stored under its name when it has one")
+        void shouldStoreTheName_whenTheBookingHasOne() {
+            AppointmentTransfer edit = new AppointmentTransfer();
+            edit.setId(42);
+            edit.setName("FAKE-Walkin, Wim");
+            createClient(ScheduleWs.class).updateAppointment(edit);
+
+            Appointment stored = new Appointment();
+            applyEdit(stored);
+            assertThat(stored.getName()).isEqualTo("FAKE-Walkin, Wim");
+        }
+
+        @SuppressWarnings("unchecked")
+        private void applyEdit(Appointment stored) {
+            ArgumentCaptor<Consumer<Appointment>> edit = ArgumentCaptor.forClass(Consumer.class);
+            verify(scheduleManager).updateAppointment(any(LoggedInInfo.class), eq(42), isNull(),
+                    eq(AppointmentUpdateAction.UPDATE), edit.capture());
+            edit.getValue().accept(stored);
+        }
     }
 
     /** Tests for the getScheduleTemplateCodes SOAP operation. */

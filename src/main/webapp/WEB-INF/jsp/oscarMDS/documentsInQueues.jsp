@@ -1758,7 +1758,8 @@
         }
 
         function popupConsultation(segmentId) {
-            var page = contextpath + '/encounter/ViewRequest?segmentId=' + segmentId;
+            // A received referral is an HL7 message, not a consultation of this clinic: only the HL7 viewer shows it.
+            var page = contextpath + '/lab/CA/ALL/ViewLabDisplay?segmentID=' + encodeURIComponent(segmentId);
             var windowprops = "height=960,width=700,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
             // msgConsReq was never defined here, so this threw before the window opened.
             var popup = window.open(page, 'consultationRequest', windowprops);
@@ -2000,21 +2001,19 @@
         }
 
         /***methos for showDocument.jsp***/
-        function addDocToPatient(doclabid, patientId) {//if doc is previously not assigned to a patient, add it to a patient's list of docs
+        // Moves a document to a patient's list, from the unassigned ones or from the patient it was filed to before.
+        // False when it is not listed there, for example when it is saved again: the counts then stay as they are.
+        function addDocToPatient(doclabid, patientId, formerPatientId) {
             doclabid = doclabid.replace(/\s/g, '');
-            if (doclabid.length > 0) {
-                //delete doclabid from not assigned list
-                var na = patientDocs['-1'];
-                var index = na.indexOf(doclabid);
-                if (index != -1) {
-                    na.splice(index, 1);
-                    addIdToPatient(doclabid, patientId);//add to patient
-                }
-                return true;
-            }
+            var former = patientDocs[formerPatientId || '-1'];
+            var index = former ? former.indexOf(doclabid) : -1;
+            if (index === -1) return false;
+            former.splice(index, 1);
+            addIdToPatient(doclabid, patientId);
+            return true;
         }
 
-        function updatePatientDocLabNav(num, patientId) {
+        function updatePatientDocLabNav(num, patientId, formerPatientId) {
             //oscarLog(num+';;'+patientId);
             if (num && patientId) {
                 var changed = false;
@@ -2057,12 +2056,13 @@
                     var ele = createPatientDocLabEle(patientId, num);
                     changed = true;
                 }
-                if (changed) {//decrease Not,Assigned by 1
-                    decreaseCount('patientNumDocs-1');
+                if (changed) {//decrease Not,Assigned (or the former patient) by 1
+                    var former = formerPatientId || '-1';
+                    decreaseCount('patientNumDocs' + former);
                     if (type == 'DOC') {
-                        decreaseCount('pDocNum_-1');
+                        decreaseCount('pDocNum_' + former);
                     } else if (type == 'HL7') {
-                        decreaseCount('pLabNum_-1');
+                        decreaseCount('pLabNum_' + former);
                     }
                     return true;
                 }
@@ -2160,10 +2160,33 @@
 
         }
 
+        /** Loads the viewer of one document again, in its place, and leaves nothing of the old one while it waits. */
+        function redrawDocument(num) {
+            var place = document.getElementById('docPlaceholder_' + num);
+            if (!place) {
+                place = document.createElement('div');
+                place.id = 'docPlaceholder_' + num;
+                document.getElementById('labdoc_' + num).replaceWith(place);
+            }
+            place.textContent = '';
+            showDocLab(nowChildId, num, providerNo, searchProviderNo, getAckStatusFromDocLabId(num), '', queueID);
+        }
+
         function updateDocument(eleId, isNext) {
             if (!checkObservationDate(eleId)) return false;
             return window.CarlosDocumentMetadata.save(eleId, function (json, num) {
                 var patientId = json.patientId;
+                var filed = document.getElementById(eleId).elements.filedPatient;
+                if (!isNext && patientId !== null && filed && filed.value !== '0' && filed.value !== String(patientId)) {
+                    // Every chart, tickler and message button of the open viewer still belongs to the former patient.
+                    if (addDocToPatient(num, patientId, filed.value)) updatePatientDocLabNav(num, patientId, filed.value);
+                    redrawDocument(num);
+                    return;
+                }
+                var heading = document.getElementById('assignedPId_' + num);
+                var patientName = document.getElementById('demofindName' + num);
+                // This page keeps the open viewer, whose heading still says that the document is not assigned.
+                if (patientId !== null && heading && patientName && patientName.value) heading.textContent = patientName.value;
                 if (patientId !== null && addDocToPatient(num, patientId) && updatePatientDocLabNav(num, patientId)) {
                     var input = document.getElementById('autocompletedemo' + num);
                     if (input) input.disabled = true;

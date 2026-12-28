@@ -2,6 +2,8 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <% pageContext.setAttribute("scriptEnteredDate", drug.getScriptEnteredDate()); %>
 <strong>
     <fmt:message key="carlosrx.entered"/>

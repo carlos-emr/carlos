@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicDAOImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 14,
+    "executableLines": 56,
     "lines": 50.0,
     "instructions": 44.0,
     "branches": 33.33,
-    "sourceBlob": "40e15b6a7c4549089fef5f863c4e1256f0ee5fed"
+    "sourceBlob": "cc7f06c841e0e1942dc46e930ab8806a2e661912"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

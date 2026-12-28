@@ -6,6 +6,8 @@ version = 1
 # Code, JSON and older documents under docs/ are not listed, nor is material from other
 # organizations, such as the Ministry of Health manuals in billing/. A new page can carry its
 # own notice instead of being added here; see copyright-header-carlos.md.
+# oauth-o19-compatibility.md is left out on purpose, so do not add a pattern that matches it: CARLOS
+# has no agreement of its author to CC BY 4.0. See legal/relicensing/outside-authors-2026-12-24.md.
 [[annotations]]
 path = [
   "account-access-revocation.md",
@@ -16,7 +18,6 @@ path = [
   "architecture/**",
   "archive/caisi-*.md",
   "archive/legacy-tests/README.md",
-  "audit-log-purge.md",
   "audit/httpclient-4-to-5-migration.md",
   "billing-ontario-module.md",
   "billing/oma-uninsured-fees-2026.md",
@@ -70,8 +71,8 @@ path = [
   "mobile-oauth.md",
   "modern-chart-cutover.md",
   "native-forms/**/*.md",
-  "o*.md",
-  "oauth-*.md",
+  "o19-*.md",
+  "oauth-configuration-contracts.md",
   "oneid-identity-profile.md",
   "opencode-workflow.md",
   "oscar*.md",

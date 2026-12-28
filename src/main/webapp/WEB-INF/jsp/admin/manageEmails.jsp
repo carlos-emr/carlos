@@ -176,7 +176,7 @@
         const manageEmailsNoData = "<fmt:message key='admin.manageEmails.noData'/>";
         const manageEmailsFetchFailed = "<fmt:message key='admin.manageEmails.fetchFailed'/>";
         const manageEmailsResolveConfirm = "<fmt:message key='admin.manageEmails.resolveConfirm'/>";
-        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.resolved'/>";
+        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.status.RESOLVED'/>";
         const manageEmailsResolveError = "<fmt:message key='admin.manageEmails.resolveError'/>";
         const manageEmailsServerError = "<fmt:message key='admin.manageEmails.serverError'/>";
 
@@ -258,9 +258,10 @@
                         alert(manageEmailsServerError);
                         return;
                     }
-                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed').addClass('status-tag-resolved');
-                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed').addClass('vertical-status-divider-resolved');
+                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed status-tag-unconfirmed').addClass('status-tag-resolved');
+                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed vertical-status-divider-unconfirmed').addClass('vertical-status-divider-resolved');
                     $("#btnResolve" + emailLogId).remove();
+                    $("#deliveryNote" + emailLogId).remove();
                     $('#emailStatus' + emailLogId).text(manageEmailsResolved);
                     HideSpin();
                 },
@@ -282,6 +283,8 @@
         }
 
         function resetForm() {
+            // A form reset does not touch hidden fields, so the patient of the last search has to be cleared here.
+            $("#demographic_no").val("");
             $("#emailSearchForm").trigger("reset");
             $("#results").empty();
             return false;
@@ -340,7 +343,7 @@
                             <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ emailStatusList }" var="status">
                                 <option value="${ status }">
-                                    ${carlos:forHtml(status)}
+                                    <fmt:message key="admin.manageEmails.status.${status}"/>
                                 </option>
                             </c:forEach>
                         </select>

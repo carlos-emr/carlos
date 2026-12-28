@@ -81,7 +81,6 @@ public class DocumentUploadService {
     private static final String PDF_SUFFIX = ".pdf";
     private static final String PDF_CONTENT_TYPE = "application/pdf";
     private static final String LAB_TYPE_DOC = "DOC";
-    private static final String ACCESS_DENIED_MESSAGE = "You do not have access to this document queue.";
     private static final Pattern SIGNED_INTEGER_PATTERN = Pattern.compile("^-?\\d+$");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final Pattern DISALLOWED_INCOMING_CHARS = Pattern.compile("[^\\p{L}\\p{M}\\p{N}._-]");
@@ -242,7 +241,7 @@ public class DocumentUploadService {
                     securityInfoManager, command.loggedInInfo(), trimmedQueue);
         } catch (SecurityException ex) {
             logger.warn("Incoming document upload denied by queue authorization");
-            return new DocumentUploadOutcome.Forbidden(ACCESS_DENIED_MESSAGE);
+            return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.error.queueAccessDenied"));
         }
 
         String destFolder = command.destFolder();
@@ -259,7 +258,7 @@ public class DocumentUploadService {
             targetFile = PathValidationUtils.validateGeneratedChildPath(cleanFilename, targetDir);
         } catch (SecurityException ex) {
             logger.warn("Incoming document target path denied");
-            return new DocumentUploadOutcome.Forbidden(ACCESS_DENIED_MESSAGE);
+            return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.addDocument.errorNoWrite"));
         } catch (RuntimeException ex) {
             logger.error("Failed resolving incoming document directory: {}", LogSafe.exceptionTrace(ex));
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
@@ -302,7 +301,7 @@ public class DocumentUploadService {
                         securityInfoManager, command.loggedInInfo(), trimmedQueue);
             } catch (SecurityException ex) {
                 logger.warn("Standard document upload denied by queue authorization");
-                return new DocumentUploadOutcome.Forbidden(ACCESS_DENIED_MESSAGE);
+                return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.error.queueAccessDenied"));
             }
             validatedQueueId = Integer.valueOf(trimmedQueue);
         }
@@ -353,7 +352,7 @@ public class DocumentUploadService {
             targetFile = PathValidationUtils.validatePath(newDoc.getFileName(), documentDir);
         } catch (SecurityException ex) {
             logger.warn("Document storage path validation denied");
-            return new DocumentUploadOutcome.Forbidden(ACCESS_DENIED_MESSAGE);
+            return new DocumentUploadOutcome.Forbidden(bundle.getString("dms.addDocument.errorNoWrite"));
         } catch (RuntimeException ex) {
             logger.error("Failed validating document storage directory: {}", LogSafe.exceptionTrace(ex));
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));

@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RevokeSmartGrants2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 46,
     "lines": 93.47826086956522,
-    "instructions": 93.93939393939394,
-    "branches": 90.0,
-    "sourceBlob": "18da29a748c2b0b72c4563755bfceca555624e14"
+    "instructions": 95.41984732824427,
+    "branches": 92.0,
+    "sourceBlob": "74a2a50ad8a399f820e4e80718548d3c42e8a145"
   },
-  "evidenceSha256": "22d5756ba182e6ea587ffae69a6237d167bba4ef15ea346f4c08bba6b95711e1"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

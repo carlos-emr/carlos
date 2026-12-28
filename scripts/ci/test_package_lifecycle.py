@@ -63,25 +63,42 @@ class PackageLifecycleTest(unittest.TestCase):
                         with self.assertRaises(SystemExit):
                             verify(archive)
 
-    def test_packaged_recovery_pairs_cover_published_beta10_and_current_physical_contracts(self):
+    def test_packaged_recovery_pairs_cover_every_published_and_the_current_physical_contracts(self):
+        """An import staged on a published release resumes after the upgrade only through its own entry."""
         root = gate.ROOT / 'database/mysql/schema-contract'
-        # Canonical contract hashes from the published beta 10 EMR package.
-        beta10 = {
-            'on': 'c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2',
-            'bc': 'a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
+        # Canonical (contract, migrations) hashes of the published EMR packages. Beta 12 ships beta 11's contracts.
+        published = {
+            '2026.08.0-beta10': {
+                'on': ('c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2',
+                       'ba49a0e2626cf0269fc5580d459b9e8c006fa07982ca445b24d3b587beb7333a'),
+                'bc': ('a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
+                       '0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147')},
+            '2026.08.0-beta11': {
+                'on': ('9b7ba27106b7512b529858014672a38fa81eb9e73781bb3713274e7cae2f139c',
+                       'e36cc24fcb991c671b5e9ee0a2518f9c7c959028a7a6fb067d697e144655e20c'),
+                'bc': ('1f2a2aae557bd2f31cfba7e10e1b11e934a26e658c5e02efe013bf93f7f6657d',
+                       'd11c3bb609d8591ccbae16a9cc55b76b4f7d86970edd8ada71113b94f05db583')},
         }
+        # Recording a release's migrations here brings its contracts into this check too.
+        recorded = list(dict.fromkeys(
+            line.split()[0] for line in (gate.ROOT / 'scripts/flyway-released-migrations.txt').read_text().splitlines()
+            if line and not line.startswith(('#', 'floor '))))
+        self.assertEqual(recorded[recorded.index('2026.08.0-beta10'):], list(published),
+                         'add the contract of the release, and its entries in o19-pre-copy-transitions.json')
         transitions = json.loads((root / 'o19-pre-copy-transitions.json').read_text())
         migration_digest = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))['migration_digest']
-        for province, previous in beta10.items():
-            with self.subTest(province=province):
-                # Even a SQL-only edit that preserves the physical tables changes the migration digest.
-                contract = root / (province + '.json')
-                self.assertEqual(json.loads(contract.read_text())['migration_sha256'], migration_digest(province))
-                target = contract_digest(contract)
-                matches = [step for step in transitions if step['province'] == province
-                           and step['from_contract_sha256'] == previous and step['to_contract_sha256'] == target]
-                self.assertEqual(len(matches), 1)
-                self.assertRegex(matches[0]['from_migrations_sha256'], r'^[0-9a-f]{64}$')
+        for province in ('on', 'bc'):
+            # Even a SQL-only edit that preserves the physical tables changes the migration digest.
+            contract = root / (province + '.json')
+            self.assertEqual(json.loads(contract.read_text())['migration_sha256'], migration_digest(province))
+            target = contract_digest(contract)
+            for release, contracts in published.items():
+                with self.subTest(province=province, release=release):
+                    previous, migrations = contracts[province]
+                    self.assertEqual([step for step in transitions if step['province'] == province
+                                      and step['from_contract_sha256'] == previous],
+                                     [{'province': province, 'from_contract_sha256': previous,
+                                       'from_migrations_sha256': migrations, 'to_contract_sha256': target}])
 
     def test_fresh_history_requires_the_exact_successful_java_phone_migration(self):
         exporter = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))

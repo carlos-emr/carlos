@@ -241,6 +241,13 @@ public class IHAPOIHandler extends MEDITECHHandler implements MessageHandler {
         return loinc;
     }
 
+    /** The laboratory's own code (OBX-3.1) when it sent no LOINC code. */
+    @Override
+    public String getOBXCode(int i, int j) {
+        String loinc = getOBXIdentifier(i, j);
+        return loinc.isBlank() ? super.getOBXIdentifier(i, j) : loinc;
+    }
+
     @Override
     public String getOBRName(int i) {
         return this.getObservationHeader(0);

@@ -5,9 +5,11 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 @Tag("prescription")
 @DisplayName("Oral prescription quantities from written directions")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
 
     // Each schedule has a hand-counted number of administrations, independent of the parser

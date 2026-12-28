@@ -77,6 +77,31 @@ public final class TeleplanExportErrors {
         return new Failure(500, GENERIC);
     }
 
+    /** The fixed message for the operator, with the invoice to correct when one claim stopped the batch. */
+    public static String operatorMessage(Throwable failure) {
+        String message = describe(failure).message();
+        var seen = new IdentityHashMap<Throwable, Boolean>();
+        for (Throwable cause = failure; cause != null && seen.put(cause, true) == null; cause = cause.getCause()) {
+            if (cause instanceof InvoiceFailure invoice) return forInvoice(invoice.invoiceNo, message);
+        }
+        return message;
+    }
+
+    /** The text the simulation and the generation page show for a claim that cannot be written. */
+    public static String forInvoice(String invoiceNo, String message) {
+        return "Invoice " + invoiceNo + " — " + message;
+    }
+
+    /** A claim that stops the batch. Its number stays out of the exception text, which has to match a fixed message. */
+    public static final class InvoiceFailure extends IllegalArgumentException {
+        private final String invoiceNo;
+
+        public InvoiceFailure(String invoiceNo, IllegalArgumentException cause) {
+            super(cause.getMessage(), cause);
+            this.invoiceNo = invoiceNo;
+        }
+    }
+
     /** Keep cause/suppression topology and stack locations without copying untrusted exception text. */
     public static Throwable diagnostic(Throwable failure) {
         return diagnostic(failure, new IdentityHashMap<>());

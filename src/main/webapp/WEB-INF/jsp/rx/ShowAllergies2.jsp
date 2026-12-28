@@ -659,7 +659,7 @@
                                                 int intSOR;
                                                 Allergy[] records = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.history(
                                                         allergyLoggedInInfo, patient.getDemographicNo(), patient.getAllergies(allergyLoggedInInfo));
-                                                var status = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(records);
+                                                io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus status = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(records);
                                                 boolean hasDrugAllergy = status.hasDrugAllergy();
                                                 int iNKDA = hasDrugAllergy ? 0 : status.nkdaId();
 

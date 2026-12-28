@@ -118,6 +118,14 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public List<Appointment> findByDateRangeAndProvider(Date startTime, Date endTime, String providerNo);
 
+    /**
+     * The visits that take a provider's time on a day, by start time: not cancelled, deleted or
+     * no-show ones. A visit of the day before that runs past midnight is one of them.
+     *
+     * @param date the day
+     * @param providerNo appointment provider number
+     * @return the visits, never {@code null}
+     */
     public List<Appointment> getByProviderAndDay(Date date, String providerNo);
 
     public List<Appointment> getByDemoNoAndDay(int demoNo, Date date);

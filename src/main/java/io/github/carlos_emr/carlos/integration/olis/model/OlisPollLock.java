@@ -31,7 +31,7 @@ import java.time.Instant;
 
 /**
  * Cluster-safe distributed lease lock mapped to {@code olis_poll_lock} ensuring at most one
- * CARLOS node polls OntarioMD OLIS HL7 v2.5.1 targets concurrently.
+ * CARLOS node polls OntarioMD OLIS HL7 targets concurrently.
  *
  * @since 2026-12-20
  */

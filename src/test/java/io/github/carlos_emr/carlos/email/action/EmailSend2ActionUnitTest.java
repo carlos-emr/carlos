@@ -26,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -451,6 +453,25 @@ class EmailSend2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("isEmailEncrypted")).isEqualTo(true);
         assertThat(request.getAttribute("isEmailAttachmentEncrypted")).isEqualTo(true);
         assertThat(request.getAttribute("emailLengthViolations")).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should keep telling staff to pass on a proposed password when a field is too long")
+    void shouldKeepTheProposedPasswordNote_whenFieldTooLong(boolean proposed) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("transactionType", "DIRECT");
+        request.setParameter("demographicId", "7");
+        request.setParameter("emailPDFPassword", "FAKE-password");
+        if (proposed) {
+            request.setParameter("emailPasswordProposed", "true");
+        }
+        EmailSend2Action action = overLengthAction(request);
+
+        action.sendDirectEmail();
+
+        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-password");
+        assertThat(request.getAttribute("emailPasswordProposed")).isEqualTo(proposed);
     }
 
 }

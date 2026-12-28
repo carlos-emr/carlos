@@ -12,7 +12,7 @@
 <% if (rxSidebarComplete && allergies.length == 0) { %>
     <p class="PropSheetMenuItemLevel1"><fmt:message key="carlosrx.none"/></p>
 <% } %>
-<% var sidebarStatus = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(allergies);
+<% io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus sidebarStatus = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(allergies);
    if (sidebarStatus.hasDrugAllergy() && sidebarStatus.nkdaCount() > 0) { %>
     <p class="rx-severe"><fmt:message key="carlosrx.nkdaConflict"/></p>
 <% } %>

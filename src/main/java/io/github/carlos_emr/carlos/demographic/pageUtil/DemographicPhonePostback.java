@@ -54,6 +54,9 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
     // These hidden parts are the submitted backing values for the patient editors' date controls.
     private static final Pattern EDITABLE_DATE_PART = Pattern.compile(
             "(year|month|date)_of_birth|(roster_date|date_joined|end_date|eff_date|hc_renew_date)_(year|month|date)");
+    /** Lists that a script fills, or replays from data-phone-postback, after the page has loaded. */
+    private static final Set<String> SCRIPTED_LISTS = Set.of("province", "residentialProvince",
+            "country", "residentialCountry", "fNationCom", "paper_chart_archived");
     private static final Pattern DISPLAY = Pattern.compile("(?i)(?:^|;)\\s*display\\s*:[^;]*;?");
     /**
      * Only a server-selected patient JSP supplies the page markup. The tag takes no body,
@@ -109,8 +112,7 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 if (values != null || control.hasAttr("multiple")) {
                     // The ISO lists are populated asynchronously. Keep an explicit blank
                     // distinct from an absent control so the configured default stays cleared.
-                    if (values != null && values.length > 0 && Set.of("province", "residentialProvince",
-                            "country", "residentialCountry", "fNationCom", "paper_chart_archived").contains(name)) {
+                    if (values != null && values.length > 0 && SCRIPTED_LISTS.contains(name)) {
                         // Replaying an unchanged Yes would replace the original archive program
                         // with the current user's program when record-actions.js runs.
                         if ("paper_chart_archived".equals(name) && "YES".equals(values[0])
@@ -125,6 +127,7 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                         option.attr("selected", selected.contains(value));
                         replaceOpening(edits, option, "");
                     }
+                    if (!SCRIPTED_LISTS.contains(name)) keepAddedChoices(edits, control, selected);
                 }
                 continue;
             }
@@ -190,6 +193,23 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
         edits.sort(Comparator.comparingInt(Edit::start).reversed());
         for (Edit edit : edits) restored.replace(edit.start(), edit.end(), edit.html());
         return restored.toString();
+    }
+
+    /** A status typed at the Add New button is an option of the user's page only, not yet of the server's list. */
+    private static void keepAddedChoices(List<Edit> edits, Element select, List<String> submitted) {
+        List<String> offered = select.select("option").stream()
+                .map(option -> option.hasAttr("value") ? option.val() : option.text()).toList();
+        StringBuilder added = new StringBuilder();
+        for (String value : submitted) {
+            if (!value.isBlank() && !offered.contains(value)) {
+                added.append("<option value=\"").append(SafeEncode.forHtmlAttribute(value)).append("\" selected>")
+                        .append(SafeEncode.forHtmlContent(value)).append("</option>");
+            }
+        }
+        var opening = select.sourceRange();
+        if (!added.isEmpty() && opening.isTracked()) {
+            edits.add(new Edit(opening.endPos(), opening.endPos(), added.toString()));
+        }
     }
 
     private static void replaceOpening(List<Edit> edits, Element element, String afterOpening) {

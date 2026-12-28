@@ -51,7 +51,7 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartAdminService adminService;
 
-    private String algorithm = "ES384";
+    private String algorithm;
     private String deactivateKid;
     private String actionMode;
 
@@ -106,7 +106,12 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.rotateSigningKey(loggedInInfo, algorithm);
+                String selected = algorithm == null || algorithm.isBlank() ? "RS256" : algorithm.trim();
+                if (!"ES384".equals(selected) && !"RS256".equals(selected)) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                adminService.rotateSigningKey(loggedInInfo, selected);
             } else {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;

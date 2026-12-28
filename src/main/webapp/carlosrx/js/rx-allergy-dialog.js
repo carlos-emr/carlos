@@ -69,6 +69,7 @@
     var SAVE_STATUS_CLASS = 'allergySaveStatus';
     var SAVING_ATTRIBUTE = 'data-allergy-saving';
     // Set by RxAddAllergy2Action on a 409 that answers a reused save token, not a stale amendment.
+    var INVALID_FIELD_HEADER = 'X-Allergy-Invalid-Field';
     var SAVE_TOKEN_HEADER = 'X-Allergy-Save-Token';
 
     /**
@@ -96,8 +97,15 @@
             + ' form. It may or may not have been recorded. Check the patient\u2019s allergy list in'
             + ' another window before pressing the save button again, so it is not recorded twice.',
         msgSaveConflict: 'Allergy not saved. Copy your entries from this form, then reload the page'
-            + ' and review the patient\u2019s current allergies before trying again.'
+            + ' and review the patient\u2019s current allergies before trying again.',
+        msgSaveInvalidStartDate: 'Allergy NOT saved: the start date is not a date on the calendar. Enter it as'
+            + ' yyyy-mm-dd, yyyy-mm or yyyy. Your entries are still in this form.',
+        msgSaveInvalidAgeOfOnset: 'Allergy NOT saved: the age of onset must be a whole number of at most three'
+            + ' digits. Your entries are still in this form.'
     };
+
+    /** Which message reports a save refused because of one form field. */
+    var INVALID_FIELDS = {startDate: 'msgSaveInvalidStartDate', ageOfOnset: 'msgSaveInvalidAgeOfOnset'};
 
     /** Which message reports a failure of each allergy-page AJAX route. */
     var REQUESTS = [
@@ -129,6 +137,22 @@
             return localized;
         }
         return DEFAULT_MESSAGES[name];
+    }
+
+    /**
+     * Whether text is a year, a year and month, or a day that exists: the rule RxAddAllergy2Action
+     * applies. The browser's own Date cannot be asked, because Chromium reads 2024-02-30 as 1 March.
+     */
+    function isStartDate(text) {
+        var parts = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(text);
+        if (!parts || Number(parts[1]) === 0) {
+            return false;
+        }
+        var month = parts[2] === undefined ? 1 : Number(parts[2]);
+        var day = parts[3] === undefined ? 1 : Number(parts[3]);
+        // Day 0 of the following month is the last day of this one.
+        return month >= 1 && month <= 12 && day >= 1
+            && day <= new Date(Date.UTC(Number(parts[1]), month, 0)).getUTCDate();
     }
 
     /** template with every "{0}" replaced by value, taken as plain text. */
@@ -197,8 +221,11 @@
      * @param {boolean} [saveTokenConflict] true when a 409 carries the save-token marker header
      * @returns {string} the message shown in the dialogue
      */
-    function saveFailureMessage(status, messages, afterRedirect, saveTokenConflict) {
+    function saveFailureMessage(status, messages, afterRedirect, saveTokenConflict, invalidField) {
         var code = Number(status) || 0;
+        if (!afterRedirect && code === 400 && Object.hasOwn(INVALID_FIELDS, invalidField)) {
+            return message(messages, INVALID_FIELDS[invalidField]);
+        }
         if (!afterRedirect && code === 409) {
             // A 409 marked by the save token (#3488) means this dialogue's earlier attempt may
             // already have saved (with other values) or is still saving, so it is not a refusal.
@@ -307,10 +334,10 @@
         }
 
         /** Ends a save that was not confirmed: re-enables the form and says why, keeping every value. */
-        function fail(form, submitter, status, afterRedirect, saveTokenConflict) {
+        function fail(form, submitter, status, afterRedirect, saveTokenConflict, invalidField) {
             setBusy(form, false);
             showMessage(saveStatusRegion(form),
-                saveFailureMessage(status, win.CarlosAllergyDialogMessages, afterRedirect, saveTokenConflict));
+                saveFailureMessage(status, win.CarlosAllergyDialogMessages, afterRedirect, saveTokenConflict, invalidField));
             // The button was disabled while the request was out, which drops keyboard focus to the
             // page. Put it back so a keyboard user can retry with Enter.
             if (submitter && typeof submitter.focus === 'function') {
@@ -374,7 +401,7 @@
                 }
                 fail(form, submitter, response.ok ? 200 : response.status,
                     response.redirected === true || !routeEndsWith(response.url, '/carlosrx/addAllergy2'),
-                    isSaveTokenConflict(response));
+                    isSaveTokenConflict(response), response.headers?.get?.(INVALID_FIELD_HEADER));
                 return 'failed';
             }, function () {
                 fail(form, submitter, 0);
@@ -473,6 +500,7 @@
         create: create,
         requestFailureMessage: requestFailureMessage,
         saveFailureMessage: saveFailureMessage,
+        isStartDate: isStartDate,
         DEFAULT_MESSAGES: DEFAULT_MESSAGES
     };
     if (typeof module !== 'undefined' && module.exports) {
@@ -486,7 +514,8 @@
             reportRequestFailure: dialog.reportRequestFailure,
             clearRequestFailure: dialog.clearRequestFailure,
             requestFailureMessage: requestFailureMessage,
-            saveFailureMessage: saveFailureMessage
+            saveFailureMessage: saveFailureMessage,
+            isStartDate: isStartDate
         };
     }
 })(typeof window !== 'undefined' ? window : null);

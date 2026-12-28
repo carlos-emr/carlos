@@ -211,12 +211,18 @@ class Pr7562SmartFhirRemediationUnitTest {
         sr2002.setFhirServiceRequestId("FAKE-sr-2002");
         sr2002.setDemographicNo(2002);
         sr2002.setStatus("active");
+        sr2002.setAppointmentsJson("""
+                [{"id":"fake-visit","status":"booked","start":"2027-02-01T14:30:00Z","end":"2027-02-01T15:00:00Z"}]
+                """);
         sr2002.setTaskStatus("requested");
         sr2002.setLastUpdateDate(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC));
         when(reqDao.findByFhirServiceRequestId("FAKE-sr-2002")).thenReturn(Optional.of(sr2002));
-        when(reqDao.searchActive(isNull(), isNull(), isNull(), isNull(), eq("EXT-2002"), eq(0), anyInt()))
+        when(reqDao.searchActive(
+                eq(new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("EXT-2002"))),
+                eq(0), anyInt()))
                 .thenReturn(List.of(sr2002));
-        when(reqDao.countActive(isNull(), isNull(), isNull(), isNull(), eq("EXT-2002"))).thenReturn(1L);
+        when(reqDao.countActive(
+                eq(new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("EXT-2002"))))).thenReturn(1L);
 
         EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
         EReferralCommunication comm = new EReferralCommunication();
@@ -420,10 +426,12 @@ class Pr7562SmartFhirRemediationUnitTest {
         for (int i = 201; i <= 207; i++) {
             page2.add(buildDemo(i, "FAKE-Common", "9990000" + i, "BC", i == 201 ? " MERGED " : "AC"));
         }
-        when(demoDao.searchDemographicByName(eq("FAKE-Common"), eq(200), eq(0), eq("demographic_no"), isNull(), eq(true)))
-                .thenReturn(page1);
-        when(demoDao.searchDemographicByName(eq("FAKE-Common"), eq(200), eq(200), eq("demographic_no"), isNull(), eq(true)))
-                .thenReturn(page2);
+        List<Integer> firstIds = page1.stream().map(Demographic::getDemographicNo).toList();
+        List<Integer> secondIds = page2.stream().map(Demographic::getDemographicNo).toList();
+        when(demoDao.findNumbersByIdentity(any())).thenReturn(
+                java.util.stream.Stream.concat(firstIds.stream(), secondIds.stream()).toList());
+        when(demoDao.getDemographics(firstIds)).thenReturn(page1);
+        when(demoDao.getDemographics(secondIds)).thenReturn(page2);
         DemographicMergedDao merges = mock(DemographicMergedDao.class);
         DemographicMerged merged = new DemographicMerged();
         merged.setDemographicNo(202);
@@ -566,6 +574,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         SmartAuthorizationDao authDao = mock(SmartAuthorizationDao.class);
         SmartAuthorization prior = new SmartAuthorization();
         prior.setId(55L);
+        prior.setRedirectUri("https://app.example.test/cb");
         prior.setGrantId("FAKE-grant-1");
         prior.setRefreshFamilyId("FAKE-fam-1");
         prior.setClientId(CLIENT_ID);
@@ -589,14 +598,15 @@ class Pr7562SmartFhirRemediationUnitTest {
                 mock(SecurityInfoManager.class), audit, FIXED_CLOCK);
         authSvc.setTransactionManager(txManager);
 
-        // Narrow refresh scope dropping offline_access -> response omits refresh_token AND zero nested REQUIRES_NEW!
+        // Narrowing the access token leaves the original offline grant intact.
         String basic = "Basic " + java.util.Base64.getEncoder().encodeToString(
                 (CLIENT_ID + ":FAKE-secret-1234567890").getBytes(StandardCharsets.UTF_8));
         Map<String, Object> tokenResp = authSvc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null,
                 "FAKE-refresh-raw-token", null, null, null,
                 basic, BASE_FHIR_URL, "patient/Patient.rs"), "corr-ref-narrow");
-        assertThat(tokenResp).containsKey("access_token").doesNotContainKey("refresh_token");
+        assertThat(tokenResp).containsKeys("access_token", "refresh_token");
+        assertThat(tokenResp.get("refresh_token")).isNotEqualTo("FAKE-refresh-raw-token");
         assertThat(tokenResp.get("scope")).isEqualTo("patient/Patient.rs");
         assertThat(nestedRequiresNewCount.get()).isZero();
         assertThat(activeTxDepth.get()).isZero();
@@ -1340,10 +1350,10 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             // 1. GET SESSION_MISMATCH
             String hMismatch = String.format("FAKEhandle%033d", 1);
-            var pMismatch = new SmartAuthorizationService.PendingConsent(
-                    hMismatch, CLIENT_ID, "FAKE App", "https://app.example.test/cb", "patient/Patient.rs",
-                    List.of("patient/Patient.rs"), "s1", pkce, 88L, "999999", 99, 1001, null, null, null,
-                    SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+            var pMismatch = new SmartAuthorizationService.PendingConsent(hMismatch, CLIENT_ID, "FAKE App", "https://app.example.test/cb",
+                    "patient/Patient.rs", List.of("patient/Patient.rs"), "s1", null, pkce, 88L, "999999", 99, 1001,
+                    null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW,
+                    NOW.plusSeconds(300));
             when(mockAuthSvc.getPendingConsent(hMismatch)).thenReturn(Optional.of(pMismatch));
             MockHttpServletRequest r1 = new MockHttpServletRequest("GET", "/carlos/smart/consent");
             r1.setSecure(true);
@@ -1360,10 +1370,10 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             // 2. GET ASSURANCE_UNVERIFIED (same clinician, no MFA attribute)
             String hNoMfa = String.format("FAKEhandle%033d", 2);
-            var pNoMfa = new SmartAuthorizationService.PendingConsent(
-                    hNoMfa, CLIENT_ID, "FAKE App", "https://app.example.test/cb", "patient/Patient.rs",
-                    List.of("patient/Patient.rs"), "s2", pkce, 88L, "999998", 42, 1001, null, null, null,
-                    SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+            var pNoMfa = new SmartAuthorizationService.PendingConsent(hNoMfa, CLIENT_ID, "FAKE App", "https://app.example.test/cb",
+                    "patient/Patient.rs", List.of("patient/Patient.rs"), "s2", null, pkce, 88L, "999998", 42, 1001,
+                    null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW,
+                    NOW.plusSeconds(300));
             when(mockAuthSvc.getPendingConsent(hNoMfa)).thenReturn(Optional.of(pNoMfa));
             MockHttpServletRequest r2 = new MockHttpServletRequest("GET", "/carlos/smart/consent");
             r2.setSecure(true);
@@ -1376,14 +1386,14 @@ class Pr7562SmartFhirRemediationUnitTest {
             s2.setAttribute(SessionConstants.LOGGED_IN_SECURITY, clinician.getLoggedInSecurity());
             SmartBrowser.stage(r2, hNoMfa, nowEpoch);
             authFilter.doFilter(r2, new MockHttpServletResponse(), mock(FilterChain.class));
-            verify(mockAuthSvc).denyPendingConsentOnGet(eq(hNoMfa), eq(clinician), eq(true), eq("ASSURANCE_UNVERIFIED"), anyString());
+            verify(mockAuthSvc).denyPendingConsentOnGet(eq(hNoMfa), eq(clinician), eq(true), eq("NATIVE_MFA_REQUIRED"), anyString());
 
             // 3. GET CHART_ACCESS_DENIED (same clinician + MFA verified, chart denied)
             String hNoChart = String.format("FAKEhandle%033d", 3);
-            var pNoChart = new SmartAuthorizationService.PendingConsent(
-                    hNoChart, CLIENT_ID, "FAKE App", "https://app.example.test/cb", "patient/Patient.rs",
-                    List.of("patient/Patient.rs"), "s3", pkce, 88L, "999998", 42, 2002, null, null, null,
-                    SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+            var pNoChart = new SmartAuthorizationService.PendingConsent(hNoChart, CLIENT_ID, "FAKE App", "https://app.example.test/cb",
+                    "patient/Patient.rs", List.of("patient/Patient.rs"), "s3", null, pkce, 88L, "999998", 42, 2002,
+                    null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW,
+                    NOW.plusSeconds(300));
             when(mockAuthSvc.getPendingConsent(hNoChart)).thenReturn(Optional.of(pNoChart));
             MockHttpServletRequest r3 = new MockHttpServletRequest("GET", "/carlos/smart/consent");
             r3.setSecure(true);
@@ -1401,10 +1411,10 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             // 4. GET ONEID_SESSION_INVALID (Direct ONE ID grant revoked)
             String hOneId = String.format("FAKEhandle%033d", 4);
-            var pOneId = new SmartAuthorizationService.PendingConsent(
-                    hOneId, CLIENT_ID, "FAKE App", "https://app.example.test/cb", "patient/Patient.rs",
-                    List.of("patient/Patient.rs"), "s4", pkce, 88L, "999998", 42, 1001, null, null, 77L,
-                    SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+            var pOneId = new SmartAuthorizationService.PendingConsent(hOneId, CLIENT_ID, "FAKE App", "https://app.example.test/cb",
+                    "patient/Patient.rs", List.of("patient/Patient.rs"), "s4", null, pkce, 88L, "999998", 42, 1001,
+                    null, null, 77L, SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT, BASE_FHIR_URL, NOW,
+                    NOW.plusSeconds(300));
             when(mockAuthSvc.getPendingConsent(hOneId)).thenReturn(Optional.of(pOneId));
             MockHttpServletRequest r4 = new MockHttpServletRequest("GET", "/carlos/smart/consent");
             r4.setSecure(true);
@@ -1422,13 +1432,11 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             // 5. POST ASSURANCE_UNVERIFIED -> passes explicitDenialReason="ASSURANCE_UNVERIFIED" and redirects with access_denied.
             String hPost = String.format("FAKEhandle%033d", 5);
-            var pPost = new SmartAuthorizationService.PendingConsent(
-                    hPost, CLIENT_ID, "FAKE App", "https://app.example.test/cb", "patient/Patient.rs",
-                    List.of("patient/Patient.rs"), "s5", pkce, 88L, "999998", 42, 1001, null, null, null,
-                    SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+            var pPost = new SmartAuthorizationService.PendingConsent(hPost, CLIENT_ID, "FAKE App", "https://app.example.test/cb",
+                    "patient/Patient.rs", List.of("patient/Patient.rs"), "s5", null, pkce, 88L, "999998", 42, 1001,
+                    null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW,
+                    NOW.plusSeconds(300));
             when(mockAuthSvc.getPendingConsent(hPost)).thenReturn(Optional.of(pPost));
-            when(mockAuthSvc.decideConsent(eq(hPost), eq(clinician), eq(false), eq("ASSURANCE_UNVERIFIED"), anyString()))
-                    .thenReturn(new SmartAuthorizationService.ConsentOutcome("https://app.example.test/cb", "s5", null, "access_denied"));
             MockHttpServletRequest r5 = new MockHttpServletRequest("POST", "/carlos/smart/consent");
             r5.setSecure(true);
             r5.setContextPath("/carlos");
@@ -1443,9 +1451,10 @@ class Pr7562SmartFhirRemediationUnitTest {
             SmartBrowser.stage(r5, hPost, nowEpoch);
             MockHttpServletResponse postResp = new MockHttpServletResponse();
             authFilter.doFilter(r5, postResp, mock(FilterChain.class));
-            assertThat(postResp.getStatus()).isEqualTo(303);
-            assertThat(postResp.getHeader("Location")).contains("error=access_denied");
-            verify(mockAuthSvc).decideConsent(eq(hPost), eq(clinician), eq(false), eq("ASSURANCE_UNVERIFIED"), anyString());
+            assertThat(postResp.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/smart/denied.jsp");
+            assertThat(r5.getAttribute("smartDeniedReturn").toString()).contains("error=access_denied");
+            verify(mockAuthSvc).denyPendingConsentOnGet(eq(hPost), eq(clinician), eq(true),
+                    eq("NATIVE_MFA_REQUIRED"), anyString());
         }
     }
 

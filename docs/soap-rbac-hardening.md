@@ -45,7 +45,7 @@ patient scope — identifiers only, never clinical content.
 | `DemographicWs` | `searchDemographicByName`, `searchDemographicsByAttributes` | `_demographic r`; results additionally filtered per patient |
 | `DemographicWs` | `getActiveDemographicsAfter`, `getActiveDemographicsAfter2` | `_demographic r`; results additionally filtered per patient |
 | `DemographicWs` | `getAdmittedDemographicIdsByProgramProvider` | `_demographic r`, with results filtered by patient scope |
-| `DemographicWs` | `getConsentedDemographicIdsAfter` | Existing `_demographic r` and consent check |
+| `DemographicWs` | `getConsentedDemographicIdsAfter` | `_demographic r`, with results filtered by patient scope; returns only patients whose consent is given, never one who refused |
 | `DocumentWs` | `getDocument` | `_edoc r`, then the shared stored-document content policy |
 | `DocumentWs` | `getDocumentsByDemographicIdAfter`, `getDocumentsByProgramProviderDemographicDate` | `_edoc r` at entry and for the requested patient, plus the stored-document list policy |
 | `DocumentWs` | `getDocumentsUpdateAfterDate` | `_edoc r`, with results filtered by the stored-document list policy |

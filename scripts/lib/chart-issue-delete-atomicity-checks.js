@@ -170,7 +170,9 @@ async function checkIssueDeleteAtomicity(session, { applicationStatus }) {
   await settled(chart);
   const savedEditor = chart.locator(`#caseNote_note${noteId}`);
   // Reopening an owned unsigned note selects its editor automatically. A note
-  // shown as a card has an Edit link; drive it when the editor is absent.
+  // shown as a card has an Edit link; drive it when the editor is absent. The chart loads its
+  // notes on their own request, so wait until one of the two is there.
+  await savedEditor.or(chart.locator(`#edit${noteId}`)).first().waitFor({ state: 'visible' });
   if (!(await savedEditor.isVisible())) {
     const [response] = await Promise.all([
       chart.waitForResponse(answer => answer.request().method() === 'POST'

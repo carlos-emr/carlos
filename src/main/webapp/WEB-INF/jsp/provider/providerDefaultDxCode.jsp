@@ -101,7 +101,7 @@
 
         <tr>
             <td><fmt:message key="provider.providerDefaultDxCode.labelDxCode"/>&nbsp;&nbsp;
-                <input type="text" name="dxCode" size="5" maxlength="5" ondblClick="dxScriptAttach('dxCode')"
+                <input type="text" name="dxCode" size="5" maxlength="4" ondblClick="dxScriptAttach('dxCode')"
                        value="<carlos:encode value='<%= defaultDxCode %>' context="htmlAttribute"/>"/>
                 <a href="#" onclick="dxScriptAttach('dxCode');"><fmt:message key="provider.providerDefaultDxCode.btnSearch"/></a>
             </td>

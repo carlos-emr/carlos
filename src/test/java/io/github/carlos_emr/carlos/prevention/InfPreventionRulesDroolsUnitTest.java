@@ -30,11 +30,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
 
 import io.github.carlos_emr.carlos.drools.DroolsCompilationException;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -50,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("drools")
 @Tag("prevention")
 @DisplayName("Influenza prevention rules")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class InfPreventionRulesDroolsUnitTest {
 
     private static final String NEEDS_FLU_SHOT = "Needs Flu Shot ";

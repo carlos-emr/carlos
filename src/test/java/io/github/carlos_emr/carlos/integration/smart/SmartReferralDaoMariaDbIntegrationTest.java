@@ -59,6 +59,16 @@ class SmartReferralDaoMariaDbIntegrationTest {
     private static final String LEGACY = "db/migration/on/V1.0.59.90__smart_ereferral_econsult_foundation.sql";
     private static final String COMMON = "db/migration/common/V1.0.59.114__smart_fhir_common_foundation.sql";
 
+    /** Apply the Ontario changes that follow the shared SMART foundation before loading the current entities. */
+    private static void upgradeReferrals(IsolatedJpaTestDatabase database) {
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/on/V1.0.59.115__keep_ereferral_corrections_and_message_identity.sql"),
+                new ClassPathResource("db/migration/on/V1.0.59.116__store_ereferral_appointments.sql"),
+                new ClassPathResource("db/migration/on/V1.0.59.119__record_when_ereferral_content_was_applied.sql"),
+                new ClassPathResource("db/migration/on/V1.0.59.121__track_late_ereferral_answers.sql"))
+                .execute(database.dataSource());
+    }
+
     private static JdbcTemplate baseSchema(IsolatedJpaTestDatabase database) {
         var jdbc = new JdbcTemplate(database.dataSource());
         jdbc.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, hin VARCHAR(20), hc_type VARCHAR(20))"
@@ -103,7 +113,7 @@ class SmartReferralDaoMariaDbIntegrationTest {
                     .isFalse();
 
             jdbc.update("UPDATE ereferral_request SET needs_in_person_visit=1, status='data-correction-pending', "
-                    + "status_after_correction='on-hold', reconciliation_hcn='0123456789' "
+                    + "status_after_correction='on-hold', reconciliation_hcn='0123456789', payload_json='FAKE-current' "
                     + "WHERE fhir_service_request_id='fake-sr'");
             migration.execute(database.dataSource());
             assertThat(jdbc.queryForObject("SELECT needs_in_person_visit FROM ereferral_request", Boolean.class))
@@ -115,6 +125,26 @@ class SmartReferralDaoMariaDbIntegrationTest {
                     .containsEntry("status_after_correction", "on-hold")
                     .containsEntry("task_status", "completed");
 
+            jdbc.update("INSERT INTO ereferral_request (fhir_service_request_id, demographic_no, provider_no, "
+                    + "workflow_kind, status, task_status, payload_json, created_at, lastUpdateDate) "
+                    + "VALUES ('fake-earlier', 1001, '999998', 'EREFERRAL', 'data-correction-pending', "
+                    + "'on-hold', 'FAKE-earlier', NOW(3), NOW(3))");
+            upgradeReferrals(database);
+            upgradeReferrals(database);
+            assertThat(jdbc.queryForMap("SELECT status, status_after_correction, reconciliation_hcn, "
+                    + "needs_in_person_visit, payload_json, pending_correction_json FROM ereferral_request "
+                    + "WHERE fhir_service_request_id='fake-sr'"))
+                    .containsEntry("status", "data-correction-pending")
+                    .containsEntry("status_after_correction", "on-hold")
+                    .containsEntry("reconciliation_hcn", "0123456789")
+                    .containsEntry("needs_in_person_visit", true)
+                    .containsEntry("payload_json", "FAKE-current")
+                    .containsEntry("pending_correction_json", null);
+            assertThat(jdbc.queryForMap("SELECT status, payload_json, pending_correction_json FROM ereferral_request "
+                    + "WHERE fhir_service_request_id='fake-earlier'"))
+                    .containsEntry("status", "on-hold")
+                    .containsEntry("payload_json", "FAKE-earlier")
+                    .containsEntry("pending_correction_json", "FAKE-earlier");
             var cfg = new Configuration().addAnnotatedClass(EReferralRequest.class);
             cfg.getProperties().put("hibernate.connection.datasource", database.dataSource());
             try (var factory = cfg.buildSessionFactory()) {
@@ -127,7 +157,9 @@ class SmartReferralDaoMariaDbIntegrationTest {
                     assertThat(requests.findByFhirServiceRequestIdForUpdate("Fake-SR")).isEmpty();
                     assertThat(requests.findByFhirServiceRequestIdForUpdate("fake-sr"))
                             .map(EReferralRequest::getFhirServiceRequestId).contains("fake-sr");
-                    assertThat(requests.findServiceRequestIdCollisionForAdd("Fake-SR"))
+                    // The Ontario upgrade makes FHIR ids case-sensitive at the unique index.
+                    assertThat(requests.findServiceRequestIdCollisionForAdd("Fake-SR")).isEmpty();
+                    assertThat(requests.findServiceRequestIdCollisionForAdd("fake-sr"))
                             .map(EReferralRequest::getFhirServiceRequestId).contains("fake-sr");
                 });
             }
@@ -146,19 +178,25 @@ class SmartReferralDaoMariaDbIntegrationTest {
                                 + "VALUES (?, ?, '999998', ?, '{}', NOW(3), NOW(3))",
                         "fake-sr-" + i, 1001 + i, values[i]);
             }
+            upgradeReferrals(database);
             var cfg = new Configuration().addAnnotatedClass(EReferralRequest.class);
             cfg.getProperties().put("hibernate.connection.datasource", database.dataSource());
             try (var factory = cfg.buildSessionFactory()) {
                 factory.inTransaction(session -> {
                     var requests = new EReferralRequestDao();
                     ReflectionTestUtils.setField(requests, "entityManager", session);
-                    assertThat(requests.searchActive(null, null, null, null, "Réf-1", 1, 1))
+                    assertThat(requests.searchActive(
+                            new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("Réf-1")),
+                            1, 1))
                             .extracting(EReferralRequest::getDemographicNo).containsExactly(1001);
                     assertThat(session.getStatistics().getEntityCount()).as("only the requested page").isOne();
                     session.clear();
-                    assertThat(requests.countActive(null, null, null, null, "Réf-1")).isEqualTo(2);
-                    assertThat(requests.countActive(1001, null, null, null, "fake-sr-0")).isOne();
-                    assertThat(requests.countActive(1001, null, null, null, "FAKE-SR-0")).isZero();
+                    assertThat(requests.countActive(
+                            new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(null, null, null, null, null, java.util.Set.of("Réf-1")))).isEqualTo(2);
+                    assertThat(requests.countActive(
+                            new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, null, null, null, null, java.util.Set.of("fake-sr-0")))).isOne();
+                    assertThat(requests.countActive(
+                            new io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria(1001, null, null, null, null, java.util.Set.of("FAKE-SR-0")))).isZero();
                     assertThat(session.getStatistics().getEntityCount()).as("no payloads for counts").isZero();
                 });
             }
@@ -260,6 +298,8 @@ class SmartReferralDaoMariaDbIntegrationTest {
     void shouldCompleteDeliveryOnce_whenClockHasSubMillisecondPrecision() throws Exception {
         try (var database = new IsolatedJpaTestDatabase("referral_retry")) {
             var jdbc = legacySchema(database);
+            new ResourceDatabasePopulator(new ClassPathResource(COMMON)).execute(database.dataSource());
+            upgradeReferrals(database);
             jdbc.update("UPDATE ereferral_config SET enabled=1, direct_messaging_enabled=1 WHERE id=1");
             Instant instant = Instant.parse("2026-08-01T12:00:00.123456Z");
             LocalDateTime now = LocalDateTime.ofInstant(instant, ZoneOffset.UTC);

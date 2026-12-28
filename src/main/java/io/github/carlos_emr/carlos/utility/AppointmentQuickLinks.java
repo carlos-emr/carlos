@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.model.QuickLink;
 import java.util.Collection;
 import java.util.regex.Pattern;
@@ -16,7 +17,21 @@ public final class AppointmentQuickLinks {
     private AppointmentQuickLinks() { }
 
     public static boolean valid(Collection<QuickLink> links) {
-        return links != null && links.stream().allMatch(link -> link != null && allowed(link.getUrl()));
+        return links != null && links.stream().allMatch(link ->
+                link != null && allowed(link.getUrl()) && fits(link.getName(), link.getUrl()));
+    }
+
+    /**
+     * Whether the columns can hold the whole link. Only what is stored is limited: the destination
+     * that {@link #allowed} checks at display time may be longer.
+     */
+    public static boolean fits(String name, String url) {
+        return length(name) <= ProviderPreference.QuickLink.NAME_MAX_LENGTH
+                && length(url) <= ProviderPreference.QuickLink.URL_MAX_LENGTH;
+    }
+
+    private static int length(String value) {
+        return value == null ? 0 : value.codePointCount(0, value.length());
     }
 
     /** Validate the template at save time and the expanded destination at display time. */

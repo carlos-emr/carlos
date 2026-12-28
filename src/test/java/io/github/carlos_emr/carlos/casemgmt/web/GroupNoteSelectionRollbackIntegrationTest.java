@@ -104,8 +104,8 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
                         added.set(entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE noteId=:note AND demographicNo=404")
                                 .setParameter("note",source.getId().intValue()).getResultList());
                     }
-                    return transactional.findLinksByNoteId(call.getArgument(0));
-                }).when(observed).findLinksByNoteId(anyInt());
+                    return transactional.findLinksOfEveryRevision(call.getArgument(0));
+                }).when(observed).findLinksOfEveryRevision(anyInt());
             }
             var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");
             request.setParameter("noteId",source.getId().toString());request.setParameter("group_client_id","203");

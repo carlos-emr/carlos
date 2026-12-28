@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/schedule/EReferralRetryBootstrap.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 25,
-    "lines": 36.0,
-    "instructions": 40.0,
-    "branches": 12.5,
-    "sourceBlob": "a69990bf68b80dcbe8f0a9864bbbfe87fa464c86"
+    "executableLines": 31,
+    "lines": 96.7741935483871,
+    "instructions": 98.98989898989899,
+    "branches": 62.5,
+    "sourceBlob": "f578bc56cf9054fcea712cddb95f2972067d03b5"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

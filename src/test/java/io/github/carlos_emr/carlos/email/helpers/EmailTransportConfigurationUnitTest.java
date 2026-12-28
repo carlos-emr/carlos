@@ -5,11 +5,13 @@
 package io.github.carlos_emr.carlos.email.helpers;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -102,6 +104,43 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
         assertThat(part.path("disposition").asText()).isEqualTo("attachment");
         assertThat(part.path("content").asText()).isEqualTo("JVBERi0A+/8=");
         assertThat(part.path("content").binaryValue()).containsExactly(bytes);
+    }
+
+    @Test
+    void shouldSignInWithTheRealPassword_whenItIsStoredEncrypted() throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(org.springframework.mail.javamail.JavaMailSender.class);
+        prepareEncryptionKey();
+        EmailConfig config = new EmailConfig();
+        config.setConfigDetailsJson("{\"host\":\"localhost\",\"port\":25,\"username\":\"operator\",\"password\":\""
+                + EncryptionUtils.encrypt("private-sentinel") + "\"}");
+
+        for (SMTPEmailSender sender : List.of(
+                new SMTPEmailSender(null, config, new String[0], "", "", List.of()),
+                new LocalSMTPEmailSender(null, config, new String[0], "", "", List.of()))) {
+            assertThat(((JavaMailSenderImpl) sender.createTLSMailSender(config)).getPassword())
+                    .isEqualTo("private-sentinel");
+        }
+    }
+
+    @Test
+    void shouldNameTheSettingOnly_whenStoredPasswordCannotBeRead() throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(org.springframework.mail.javamail.JavaMailSender.class);
+        prepareEncryptionKey();
+        EmailConfig config = new EmailConfig();
+        config.setConfigDetailsJson("{\"host\":\"localhost\",\"port\":25,\"username\":\"operator\","
+                + "\"password\":\"{ENC}bm90IG1hZGUgd2l0aCB0aGlzIGtleQ==\"}");
+        var sender = new SMTPEmailSender(null, config, new String[0], "", "", List.of());
+
+        assertThatThrownBy(() -> sender.createTLSMailSender(config))
+                .isInstanceOf(EmailSendingException.class)
+                .hasMessageContaining("password").hasMessageNotContaining("{ENC}").hasNoCause();
+    }
+
+    private static void prepareEncryptionKey() throws Exception {
+        CarlosProperties.getInstance().setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
+        EncryptionUtils.prepareSecretKeySpec();
     }
 
     @Test

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteToEncounter2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 151,
+    "executableLines": 45,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 97.72727272727273,
-    "sourceBlob": "8fce80bf352ed265249bdff3314d4e239c0b2a3a"
+    "branches": 97.82608695652173,
+    "sourceBlob": "3f7a33c05f1d2817f26396747bef49113a413825"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -169,30 +169,26 @@ class HrmPollingDaoUnitTest {
         verify(query).setParameter("pollRunId", 15L);
     }
 
-    @ParameterizedTest(name = "requested retained hashes {0}, effective limit {1}")
-    @CsvSource(value = {"0,unlimited", "-1,unlimited", "7,7"}, nullValues = "unlimited")
-    void shouldBoundTheRetainedQueue_whenListingPriorSuccessfulFiles(
-            int requested, Integer expected, @Mock TypedQuery<String> query) {
-        String first = "a".repeat(64);
-        String second = "b".repeat(64);
+    @Test
+    void shouldReturnTheLastCommittedItemForEveryRetainedFile(@Mock TypedQuery<HrmPollItem> query) {
+        HrmPollItem first = new HrmPollItem();
+        first.setRemoteFilenameSha256("a".repeat(64));
+        HrmPollItem second = new HrmPollItem();
+        second.setRemoteFilenameSha256("b".repeat(64));
         when(entityManager.createQuery(
-                        "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        "SELECT f FROM HrmPollItem f WHERE f.id IN (SELECT MAX(i.id) FROM HrmPollItem i "
                                 + "WHERE i.remoteDeleted = false "
                                 + "AND i.remoteFilenameSha256 IS NOT NULL "
                                 + "AND i.outcome IN (:committedOutcomes) "
-                                + "GROUP BY i.remoteFilenameSha256 "
-                                + "ORDER BY MAX(i.id) DESC",
-                        String.class))
+                                + "GROUP BY i.remoteFilenameSha256)",
+                        HrmPollItem.class))
                 .thenReturn(query);
         when(query.getResultList()).thenReturn(List.of(first, second));
 
-        assertThat(items.findRetainedProcessedFilenameHashes(requested)).containsExactly(first, second);
-        if (expected == null) {
-            // The orchestrator asks for every hash: a cap would let a retained file be fetched again.
-            verify(query, never()).setMaxResults(anyInt());
-        } else {
-            verify(query).setMaxResults(expected);
-        }
+        assertThat(items.findRetainedProcessedFiles()).containsExactlyInAnyOrder(first, second);
+        verify(query).setParameter("committedOutcomes", List.of("INGESTED", "DUPLICATE_EXACT", "ROUTED_EXISTING"));
+        // A cap would let a retained file be fetched again.
+        verify(query, never()).setMaxResults(anyInt());
     }
 
     @Test
@@ -208,6 +204,7 @@ class HrmPollingDaoUnitTest {
     void shouldKeepFirstProviderAndTime_whenAnAlertIsAcknowledgedTwice() {
         HrmAlertEvent alert = new HrmAlertEvent();
         alert.setId(17L);
+        alert.setAlertType(HrmAlertEvent.AlertType.SCHEMA_FAILURE.name());
         when(entityManager.find(HrmAlertEvent.class, 17L)).thenReturn(alert);
         when(entityManager.find(HrmAlertEvent.class, 18L)).thenReturn(null);
 
@@ -227,6 +224,7 @@ class HrmPollingDaoUnitTest {
     void shouldPropagatePersistenceFailure_whenAnAcknowledgementCannotBeStored() {
         HrmAlertEvent alert = new HrmAlertEvent();
         alert.setId(17L);
+        alert.setAlertType(HrmAlertEvent.AlertType.SCHEMA_FAILURE.name());
         when(entityManager.find(HrmAlertEvent.class, 17L)).thenReturn(alert);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo administrator = mock(LoggedInInfo.class);

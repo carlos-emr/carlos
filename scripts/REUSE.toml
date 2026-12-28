@@ -6,6 +6,10 @@ version = 1
 #
 # A licence or holder the tool can read in the file itself wins. Left out on purpose: files from
 # before February 2026 and files from other projects. Do not add "**".
+#
+# The "chartspace" entry of playwright-suite.json, by José Martínez Ríos (#4627), is
+# not under AGPL-3.0-or-later. It keeps the terms it came with:
+# docs/legal/relicensing/outside-authors-2026-12-24.md.
 [[annotations]]
 path = [
   "REUSE.toml",

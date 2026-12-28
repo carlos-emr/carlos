@@ -409,8 +409,8 @@ class Pr7562SecurityRemediationUnitTest {
         retiredKey.setRetiredAt(NOW.minusSeconds(10));
         when(keyDao.findPrimaryActiveKey()).thenReturn(Optional.of(retiredKey));
         SmartIdTokenIssuer issuer = new SmartIdTokenIssuer(keyDao, envelope);
-        assertThatThrownBy(() -> issuer.issueIdToken(
-                BASE_FHIR_URL, CLIENT_ID, "999998", NOW, NOW.plusSeconds(300)))
+        assertThatThrownBy(() -> issuer.issueIdToken(BASE_FHIR_URL, CLIENT_ID, "999998", false, null, NOW,
+                NOW.plusSeconds(300)))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(503));
 
@@ -490,16 +490,16 @@ class Pr7562SecurityRemediationUnitTest {
         verifier.verify(client, jwtType, signAssertion(validKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-1"), tokenEndpoint);
         assertThat(fetchCount.get()).isEqualTo(1);
 
-        // Advance past the 30s unknown-kid refresh cooldown so refresh IS attempted while remote endpoint fails.
-        nowRef.set(NOW.plusSeconds(31));
+        // Expire the cached copy before simulating a failed refresh.
+        nowRef.set(NOW.plusSeconds(601));
         failRemote.set(true);
         assertThatThrownBy(() -> verifier.verify(
-                client, jwtType, signAssertion(unknownKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-2"), tokenEndpoint))
+                client, jwtType, signAssertion(unknownKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-2", nowRef.get()), tokenEndpoint))
                 .isInstanceOf(SmartProtocolException.class);
         assertThat(fetchCount.get()).isEqualTo(2);
 
         // Subsequent valid assertion with goodKey MUST still succeed from preserved cache without another fetch!
-        verifier.verify(client, jwtType, signAssertion(validKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-3"), tokenEndpoint);
+        verifier.verify(client, jwtType, signAssertion(validKey, CLIENT_ID, tokenEndpoint, "FAKE-jti-3", nowRef.get()), tokenEndpoint);
         assertThat(fetchCount.get()).isEqualTo(2);
 
         // MED-8: EReferralOutboundTransport rejects bearer secrets containing CRLF, whitespace, or brace characters.
@@ -699,6 +699,7 @@ class Pr7562SecurityRemediationUnitTest {
                 SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
 
         // HIGH-4: Pre-auth oracle blocked — user/* WITHOUT _demographic r gets 403 BEFORE demographicDao is touched!
+        when(sec.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL_CLINICAL), eq("w"), isNull())).thenReturn(true);
         String addWithHcnJson = buildServiceRequestJson(EReferralEventCode.ADD_SERVICE_REQUEST,
                 "FAKE-sr-oracle", ServiceRequest.ServiceRequestStatus.ACTIVE, "1001", "9991112222");
         when(sec.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001"))).thenReturn(false);
@@ -826,7 +827,9 @@ class Pr7562SecurityRemediationUnitTest {
             req.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse resp = new MockHttpServletResponse();
             withStrutsContext(req, resp, () -> {
-                ViewEReferralWorkqueue2Action action = new ViewEReferralWorkqueue2Action(sec, onAvail, reqDao);
+                ViewEReferralWorkqueue2Action action = new ViewEReferralWorkqueue2Action(sec, onAvail, reqDao,
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class),
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
                 action.setDemographicNo(badDemo);
                 action.execute();
             });
@@ -836,7 +839,9 @@ class Pr7562SecurityRemediationUnitTest {
         // HIGH-5 + MED-4: Clinic-wide workqueue uses read-only privilege checks and filters CAISI out-of-domain rows.
         EReferralRequest r1 = buildReferral("FAKE-sr-1", 1001, false);
         EReferralRequest r2 = buildReferral("FAKE-sr-2", 1002, false);
-        when(reqDao.findRecent(anyInt())).thenReturn(List.of(r1, r2));
+        when(reqDao.findForWorkqueue(any(), eq(false), any(), any(), anyInt())).thenReturn(List.of(r1, r2));
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnlyOrThrow(any(), any(), any(), any())).thenCallRealMethod();
         when(sec.hasPrivilegeReadOnly(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
         when(sec.hasPrivilegeReadOnly(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1002")).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(true);
@@ -851,7 +856,9 @@ class Pr7562SecurityRemediationUnitTest {
             req.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse resp = new MockHttpServletResponse();
             withStrutsContext(req, resp, () -> {
-                ViewEReferralWorkqueue2Action action = new ViewEReferralWorkqueue2Action(sec, onAvail, reqDao);
+                ViewEReferralWorkqueue2Action action = new ViewEReferralWorkqueue2Action(sec, onAvail, reqDao,
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class),
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
                 action.setCaseManagementManager(cmMgr);
                 action.execute();
             });
@@ -927,8 +934,10 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletRequest req = postReq(staff, "/carlos/ereferral/reconcile");
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
-                        ReconcileEReferralCorrection2Action a = new ReconcileEReferralCorrection2Action(
-                                sec, onAvail, reqDao, mock(EReferralWorkflowService.class));
+                        ReconcileEReferralCorrection2Action a = new ReconcileEReferralCorrection2Action(sec, onAvail,
+                                reqDao,
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
+                                null, mock(EReferralWorkflowService.class));
                         a.setServiceRequestId("FAKE-sr-rev");
                         a.execute();
                     })).isInstanceOf(SecurityException.class);
@@ -947,7 +956,7 @@ class Pr7562SecurityRemediationUnitTest {
             mutatorCheck.run();
         }
 
-        // Authorized clinician revoking an already-revoked referral gets 409 Conflict (never re-revokes).
+        // A second authorized tab sees the existing revocation without submitting it again.
         when(sec.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1002")).thenReturn(true);
         when(sec.hasPrivilege(staff, SmartPrivileges.EREFERRAL_CLINICAL, "w", "1002")).thenReturn(true);
         EReferralRevocationService revSvc = mock(EReferralRevocationService.class);
@@ -958,7 +967,8 @@ class Pr7562SecurityRemediationUnitTest {
             a.setServiceRequestId("FAKE-sr-rev");
             a.execute();
         });
-        assertThat(revConflictResp.getStatus()).isEqualTo(409);
+        assertThat(revConflictResp.getStatus()).isEqualTo(303);
+        assertThat(revConflictResp.getHeader("Location")).endsWith("/ereferral/viewDetail?serviceRequestId=FAKE-sr-rev");
         verifyNoInteractions(revSvc);
     }
 
@@ -1022,7 +1032,7 @@ class Pr7562SecurityRemediationUnitTest {
         verify(audit).record(eq("999998"), eq(1001), eq("FHIR_READ:ServiceRequest"),
                 any(), eq(CLIENT_ID), eq("GONE"), eq("corr-gone"), anyString());
 
-        // MED-7: FhirR4RestResourceMapper.toFhirQuestionnaireResponse strips narrative/contained and rebinds id & subject.
+        // MED-7: A conflicting form keeps its local id but is never attributed to another patient.
         QuestionnaireResponse rawQr = new QuestionnaireResponse();
         rawQr.setId("FAKE-spoofed-id");
         rawQr.setSubject(new Reference("Patient/9999"));
@@ -1040,7 +1050,8 @@ class Pr7562SecurityRemediationUnitTest {
 
         QuestionnaireResponse sanitized = FhirR4RestResourceMapper.toFhirQuestionnaireResponse(qrRow, parent);
         assertThat(sanitized.getIdElement().getIdPart()).isEqualTo("FAKE-authoritative-qr");
-        assertThat(sanitized.getSubject().getReference()).isEqualTo("Patient/1001");
+        assertThat(sanitized.hasSubject()).isFalse();
+        assertThat(sanitized.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.ENTEREDINERROR);
         assertThat(sanitized.hasText()).isFalse();
         assertThat(sanitized.getContained()).isEmpty();
 
@@ -1353,7 +1364,9 @@ class Pr7562SecurityRemediationUnitTest {
         EReferralRequest reqRow = buildReferral("FAKE-sr-map", 1001, false);
         reqRow.setTaskStatus("received");
         assertThat(FhirR4RestResourceMapper.toFhirTask(reqRow).getStatus()).isEqualTo(Task.TaskStatus.RECEIVED);
-        assertThat(FhirR4RestResourceMapper.toFhirAppointment(reqRow)).isNotNull();
+        assertThat(FhirR4RestResourceMapper.toFhirAppointment(
+                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments.Entry("appointment", "cancelled", null, null, null, null, null, null, null),
+                reqRow)).isNotNull();
         EReferralQuestionnaireResponse emptyQrRow = new EReferralQuestionnaireResponse();
         emptyQrRow.setFhirQrId("FAKE-qr-empty");
         emptyQrRow.setQuestionnaireUrl("https://example.org/q");
@@ -1408,9 +1421,12 @@ class Pr7562SecurityRemediationUnitTest {
         detReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse detResp = new MockHttpServletResponse();
         withStrutsContext(detReq, detResp, () -> {
-            var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(
-                    detailSec, onAvail, refReqDao, mock(EReferralCommunicationDao.class),
-                    mock(EReferralQuestionnaireResponseDao.class), mock(EReferralConfigDao.class));
+            var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(detailSec, onAvail, refReqDao,
+                    mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                    mock(EReferralConfigDao.class),
+                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
             when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(true);
             detAction.setCaseManagementManager(cm);
             detAction.setServiceRequestId("FAKE-sr-map");
@@ -1422,9 +1438,12 @@ class Pr7562SecurityRemediationUnitTest {
         // ViewEReferralDetail2Action CAISI denial throws SecurityException.
         when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(false);
         assertThatThrownBy(() -> withStrutsContext(detReq, new MockHttpServletResponse(), () -> {
-            var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(
-                    detailSec, onAvail, refReqDao, mock(EReferralCommunicationDao.class),
-                    mock(EReferralQuestionnaireResponseDao.class), mock(EReferralConfigDao.class));
+            var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(detailSec, onAvail, refReqDao,
+                    mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                    mock(EReferralConfigDao.class),
+                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
             detAction.setCaseManagementManager(cm);
             detAction.setServiceRequestId("FAKE-sr-map");
             detAction.execute();
@@ -1493,18 +1512,17 @@ class Pr7562SecurityRemediationUnitTest {
         @SuppressWarnings("unchecked")
         com.github.benmanes.caffeine.cache.Cache<Long, String> ahCache =
                 (com.github.benmanes.caffeine.cache.Cache<Long, String>) ahField.get(realAuthSvc);
-        SmartAuthorizationService.PendingConsent matchClient = new SmartAuthorizationService.PendingConsent(
-                "FAKE-h1", CLIENT_ID, "FAKE App", "https://app.example.org/cb", "launch",
-                List.of("launch"), "st1", "cc1", 501L, "999998", 42, 1001, null, null, null,
-                SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
-        SmartAuthorizationService.PendingConsent matchDemo = new SmartAuthorizationService.PendingConsent(
-                "FAKE-h2", "FAKE-other-client", "FAKE App 2", "https://app.example.org/cb", "launch",
-                List.of("launch"), "st2", "cc2", 502L, "999998", 42, 1001, null, null, null,
-                SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
-        SmartAuthorizationService.PendingConsent otherEntry = new SmartAuthorizationService.PendingConsent(
-                "FAKE-h3", "FAKE-other-client", "FAKE App 2", "https://app.example.org/cb", "launch",
-                List.of("launch"), "st3", "cc3", null, "999998", 42, 2002, null, null, null,
-                SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+        SmartAuthorizationService.PendingConsent matchClient = new SmartAuthorizationService.PendingConsent("FAKE-h1", CLIENT_ID, "FAKE App",
+                "https://app.example.org/cb", "launch", List.of("launch"), "st1", null, "cc1", 501L, "999998", 42, 1001,
+                null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW, NOW.plusSeconds(300));
+        SmartAuthorizationService.PendingConsent matchDemo = new SmartAuthorizationService.PendingConsent("FAKE-h2", "FAKE-other-client",
+                "FAKE App 2", "https://app.example.org/cb", "launch", List.of("launch"), "st2", null, "cc2", 502L,
+                "999998", 42, 1001, null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW,
+                NOW.plusSeconds(300));
+        SmartAuthorizationService.PendingConsent otherEntry = new SmartAuthorizationService.PendingConsent("FAKE-h3", "FAKE-other-client",
+                "FAKE App 2", "https://app.example.org/cb", "launch", List.of("launch"), "st3", null, "cc3", null,
+                "999998", 42, 2002, null, null, null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA, BASE_FHIR_URL, NOW,
+                NOW.plusSeconds(300));
         pcCache.put("FAKE-h1", matchClient);
         ahCache.put(501L, "FAKE-h1");
         pcCache.put("FAKE-h2", matchDemo);
@@ -1681,7 +1699,7 @@ class Pr7562SecurityRemediationUnitTest {
         assertThat(authCtResp.getStatus()).isEqualTo(400);
 
         when(enabledAuth.stageAuthorizeRequest(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(matchClient);
         MockHttpServletRequest authGetOk = new MockHttpServletRequest("GET", "/carlos/fhir/r4/smart/authorize");
         authGetOk.setSecure(true);
@@ -1729,9 +1747,9 @@ class Pr7562SecurityRemediationUnitTest {
                     erefOnlySec, launchServiceMock);
             ecAction.setCaseManagementManager(cm);
             ecAction.setDemographicNo("1001");
-            ecAction.execute();
+            assertThat(ecAction.execute()).isEqualTo("chooseOrganisation");
         });
-        assertThat(ecRootResp.getRedirectedUrl()).isNotBlank();
+        assertThat(ecRootResp.getRedirectedUrl()).isNull();
         when(launchServiceMock.prepareLaunch(any(), eq(staff), any())).thenReturn(
                 io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.stepUpRequired(
                         null, "STEP_UP"));
@@ -1807,14 +1825,14 @@ class Pr7562SecurityRemediationUnitTest {
         String conflictBundle = buildServiceRequestJson(
                 EReferralEventCode.ADD_SERVICE_REQUEST, "FAKE-sr-conf",
                 ServiceRequest.ServiceRequestStatus.ACTIVE, "1001", null);
-        when(msgLogDao.findByMessageHeaderId(anyString())).thenReturn(Optional.of(outboundConflict));
+        when(msgLogDao.findOutbound(anyString())).thenReturn(Optional.of(outboundConflict));
         assertThatThrownBy(() -> dmSvc.processInboundMessage(conflictBundle, CLIENT_ID, "999998", 1001, "corr-conf"))
                 .isInstanceOf(EReferralMessageValidationException.class);
         EReferralMessageLog missingSrLog = new EReferralMessageLog();
         missingSrLog.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
         missingSrLog.setEventCode(EReferralEventCode.ADD_SERVICE_REQUEST.getCode());
         missingSrLog.setServiceRequestRef(" ");
-        when(msgLogDao.findByMessageHeaderId(anyString())).thenReturn(Optional.of(missingSrLog));
+        when(msgLogDao.findOutbound(anyString())).thenReturn(Optional.of(missingSrLog));
         SmartAuthorizationService.SmartPrincipal dmPrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "FAKE-grant-dm", CLIENT_ID, "999998", 42, 1001, null, null,
                 "user/ServiceRequest.write user/ServiceRequest.c user/ServiceRequest.u user/ServiceRequest.r", null,
@@ -1830,13 +1848,17 @@ class Pr7562SecurityRemediationUnitTest {
     }
 
     private static String signAssertion(ECKey key, String clientId, String aud, String jti) throws Exception {
+        return signAssertion(key, clientId, aud, jti, NOW);
+    }
+
+    private static String signAssertion(ECKey key, String clientId, String aud, String jti, Instant time) throws Exception {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(clientId)
                 .subject(clientId)
                 .audience(aud)
                 .jwtID(jti)
-                .issueTime(Date.from(NOW))
-                .expirationTime(Date.from(NOW.plusSeconds(120)))
+                .issueTime(Date.from(time))
+                .expirationTime(Date.from(time.plusSeconds(120)))
                 .build();
         SignedJWT jwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.ES384).keyID(key.getKeyID()).build(), claims);

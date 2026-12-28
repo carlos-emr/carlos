@@ -402,3 +402,29 @@ for (const phase of ['opening', 'shown', 'already dismissed']) {
         assert.equal(element.showing, true);
     });
 }
+
+for (const [move, direction] of [['moveDrugDown', 'down'], ['moveDrugUp', 'up']]) {
+    test(`${move} shows the new order and leaves the staged cards alone`, () => {
+        const requests = [];
+        let refreshed = 0;
+        const refused = [];
+        const context = {
+            CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
+            refreshDrugProfile() { refreshed++; },
+            reportRefusedRequest(response) { refused.push(response); },
+            resetStash() { assert.fail('the staged prescriptions are not part of the saved list'); },
+        };
+        vm.runInNewContext(slice('function moveDrug(', 'function showPreviousPrints(')
+            .replaceAll('${carlos:forJavaScript(ctx)}', '/carlos'), context);
+        context[move](41, 42, 7);
+        assert.equal(requests[0].url, '/carlos/rx/reorderDrug');
+        assert.deepEqual({ ...requests[0].options.parameters },
+            { method: 'update', direction, drugId: 41, swapDrugId: 42, demographicNo: 7 });
+        const unexpected = { status: 200, responseText: '<html>Login</html>' };
+        requests[0].options.onSuccess(unexpected);
+        assert.deepEqual(refused, [unexpected]);
+        assert.equal(refreshed, 0);
+        requests[0].options.onSuccess({ status: 200, responseText: 'ok\n' });
+        assert.equal(refreshed, 1);
+    });
+}

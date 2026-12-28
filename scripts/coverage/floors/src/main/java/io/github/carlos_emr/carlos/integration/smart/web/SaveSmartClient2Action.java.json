@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SaveSmartClient2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 65,
-    "lines": 84.61538461538461,
-    "instructions": 87.03703703703704,
-    "branches": 75.0,
-    "sourceBlob": "e625a29795845cc3bdd28bcaa3fc58cc7a1181e1"
+    "lines": 92.1875,
+    "instructions": 93.38842975206612,
+    "branches": 80.0,
+    "sourceBlob": "c06fb15e371aa279223a0d9b97a21ebfbfc7541f"
   },
-  "evidenceSha256": "fff4bc37760f40d98721eb60f48a434bd2ff1eb517b226ea02914837f2799800"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

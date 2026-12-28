@@ -380,14 +380,14 @@ class RxPatientLinkJspRegressionUnitTest {
                     .contains("RxSessionBean bean2 = RxRequestedPatientAccess.resolveAuthorised(request, \"_rx\", \"r\")")
                     .contains("RxSessionBean rxSidebarAllergyBean = RxRequestedPatientAccess.resolveAuthorised(request, \"_allergy\", \"r\")")
                     .contains("if (bean2 == null) bean2 = rxSidebarAllergyBean;")
-                    .contains("var rxSidebarReview = rxSidebarAllergyBean == null ? null")
+                    .contains("io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview = rxSidebarAllergyBean == null ? null")
                     .contains("Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries()")
                     .contains("<% if (rxSidebarAllergyBean != null) { %>")
                     .contains("rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies()");
             // Missing or unauthorized patient still stops the fragment before any data access.
             assertThat(jsp.indexOf("if (bean2 == null) {"))
                     .isGreaterThan(jsp.indexOf("if (bean2 == null) bean2 = rxSidebarAllergyBean;"))
-                    .isLessThan(jsp.indexOf("var rxSidebarReview"));
+                    .isLessThan(jsp.indexOf("io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview"));
         }
         assertThat(read("rx/SideLinksEditFavorites2.jsp"))
                 .contains("<% if (rxSidebarMayReadRx) { %>")

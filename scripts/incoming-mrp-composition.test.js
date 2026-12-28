@@ -143,3 +143,129 @@ test('changed owned provider fingerprint blocks MRP deletion and dependent progr
     assert.equal(f.events.includes('mrp-deleted'), false);assert.equal(f.events.includes('admission-deleted'), false);
   } finally {f.dispose();}
 });
+
+// The pages' own scripts, against a DOM that holds only what they touch. The most responsible
+// provider (MRP) on the list belongs to the chosen patient; a provider picked by hand does not.
+const webapp = path.join(scripts, '../src/main/webapp');
+const read = file => fs.readFileSync(path.join(webapp, file), 'utf8');
+const incomingDocs = read('WEB-INF/jsp/documentManager/incomingDocs.jsp');
+const patientA = {demographicNo: '1', name: 'FAKE, Adam', providerNo: '101', providerName: 'FAKE, Doctor A'};
+const patientB = {demographicNo: '2', name: 'FAKE, Beth', providerNo: '102', providerName: 'FAKE, Doctor B'};
+const patientC = {demographicNo: '3', name: 'FAKE, Carl', providerNo: '', providerName: ''};
+
+function pageDocument() {
+  const byId = new Map();
+  function node(id) {
+    const item = {id, value: '', children: [], dataset: {}, style: {}, parentNode: null, listeners: {},
+      addEventListener(name, fn) {this.listeners[name] = fn;}, setAttribute(name, value) {this[name] = value;}, removeAttribute() {}, getAttribute: () => '',
+      appendChild(child) {child.parentNode = this; this.children.push(child); return child;},
+      remove() {this.parentNode.children = this.parentNode.children.filter(child => child !== this); this.parentNode = null;},
+      replaceChildren() {this.children = [];}, closest: () => null,
+      get lastElementChild() {return this.children.at(-1) || null;},
+      querySelectorAll(selector) {
+        const [, name] = /^\[data-([a-z]+)\]$/.exec(selector);
+        return this.children.filter(child => name in child.dataset);
+      }};
+    if (id) byId.set(id, item);
+    return item;
+  }
+  return {node, getElementById: id => byId.get(id) || null, createElement: () => node(), createTextNode: text => ({textContent: text})};
+}
+const flaggedOn = list => list.children.map(row => row.children.find(child => child.name === 'flagproviders').value);
+
+/** One function of the page, with its messages in place of their tags. */
+function pageFunction(name) {
+  const start = incomingDocs.indexOf(`function ${name}(`);
+  if (start < 0) return '';
+  let depth = 0, end = incomingDocs.indexOf('{', start);
+  do {depth += {'{': 1, '}': -1}[incomingDocs[end++]] || 0;} while (depth);
+  return incomingDocs.slice(start, end).replace(/<fmt:message key="([^"]+)"\/>/g, '$1');
+}
+
+function incomingPage(folder) {
+  const document = pageDocument(), alerts = [], callbacks = {};
+  for (const id of ['demofind', 'MRPNo', 'MRPName', 'autocompletedemo', 'save', 'save-disabled-help', 'providerList', 'provfind', 'autocompleteprov', 'autocomplete_choices']) document.node(id);
+  document.getElementById('demofind').value = '-1';
+  document.PdfInfoForm = {pdfDir: {value: folder}};
+  const context = vm.createContext({document, selectedDemos: [], alert: text => alerts.push(text),
+    initDemographicAutocomplete: (input, root, fn) => {callbacks.patient = fn;}, initProviderAutocomplete: (input, root, fn) => {callbacks.provider = fn;}});
+  const names = [...incomingDocs.matchAll(/^ +function (\w*(?:MRP|Patient|flagprovider|SaveTooltip))\(/gm)].map(match => match[1]);
+  vm.runInContext(names.map(pageFunction).join('\n'), context);
+  const start = incomingDocs.indexOf('initProviderAutocomplete("#autocompleteprov"');
+  vm.runInContext(incomingDocs.slice(start, incomingDocs.indexOf('</script>', start))
+    .replace(/<%=[^%]*%>/g, '').replace(/<fmt:message key="([^"]+)"\/>/g, '$1'), context);
+  const recentButton = /onclick="(choosePatient\([\s\S]*?\))"\/>/.exec(incomingDocs)[1];
+  return {alerts, field: id => document.getElementById(id).value, flagged: () => flaggedOn(document.getElementById('providerList')),
+    search(patient) {callbacks.patient(patient.demographicNo, patient.name, '2000-01-01', 'AC', patient);},
+    pickProvider(number) {callbacks.provider(number, 'FAKE', 'Picked');},
+    pressMRP() {vm.runInContext('addMRP()', context);},
+    recent(patient) {
+      const answers = {valueid: patient.demographicNo, 'demo.getProviderNo()': patient.providerNo, 'mrp == null ? "" : mrp.getFormattedName()': patient.providerName};
+      vm.runInContext(recentButton.replace(/<carlos:encode value='<%= ([\s\S]*?) %>' context="javaScriptAttribute"\/>/g,
+        (tag, expression) => answers[expression] ?? patient.name), context);
+    }};
+}
+
+for (const choose of ['search', 'recent']) {
+  test(`Incoming Docs: a new patient chosen by ${choose} replaces only the previous patient's MRP`, () => {
+    const page = incomingPage('Fax');
+    page.search(patientA);
+    page.pickProvider('900');
+    assert.deepEqual(page.flagged(), ['101', '900']);
+    page[choose](patientB);
+    assert.equal(page.field('demofind'), '2');
+    assert.deepEqual(page.flagged(), ['900', '102']);
+    page[choose](patientC);
+    assert.deepEqual(page.flagged(), ['900']);
+    assert.equal(page.field('MRPNo') + page.field('MRPName'), '');
+    page.pressMRP();
+    assert.deepEqual(page.flagged(), ['900']);
+    assert.deepEqual(page.alerts, ['dms.incomingDocs.noMRP']);
+  });
+
+  test(`Incoming Docs: in the File folder a patient chosen by ${choose} flags nobody until MRP is pressed`, () => {
+    const page = incomingPage('File');
+    page[choose](patientA);
+    assert.deepEqual(page.flagged(), []);
+    page.pressMRP();
+    page.pickProvider('101');
+    assert.deepEqual(page.flagged(), ['101', '101']);
+    page[choose](patientA);
+    assert.deepEqual(page.flagged(), ['101', '101'], 'the same patient again changes nothing');
+    page[choose](patientB);
+    assert.deepEqual(page.flagged(), ['101'], 'a hand-picked provider stays, whoever it is');
+    page.pressMRP();
+    assert.deepEqual(page.flagged(), ['101', '102']);
+  });
+}
+
+for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pending Docs', 'WEB-INF/jsp/oscarMDS/documentsInQueues.jsp']]) {
+  test(`${host} document viewer: another patient replaces only the previous patient's MRP`, async () => {
+    const document = pageDocument();
+    for (const id of ['autocompletedemo7', 'autocomplete_choices7', 'providerList7']) document.node(id);
+    const input = document.getElementById('autocompletedemo7'), list = document.getElementById('providerList7');
+    input.form = {dataset: {}, elements: {demog: {value: '-1'}, demofindName: {value: ''}}};
+    document.activeElement = input;
+    let found;
+    const context = vm.createContext({document, URLSearchParams, AbortController, console, getCsrfToken: () => 'token',
+      $: id => document.getElementById(id), fetch: async () => ({ok: true, json: async () => found})});
+    vm.runInContext(read('documentManager/showDocument.js'), context);
+    const source = read(file), start = source.indexOf('function addDocToList('), next = source.indexOf('\n' + (/( *)$/.exec(source.slice(0, start))[1]) + '}', start);
+    vm.runInContext(source.slice(start, next) + '\n}', context);
+    vm.runInContext("setupDemoAutoCompletion('7', '/carlos')", context);
+    async function choose(patient) {
+      found = [{label: patient.name, value: patient.demographicNo, formattedName: patient.name, providerNo: patient.providerNo, provider: patient.providerName}];
+      input.value = patient.name;
+      await input.listeners.input();
+      document.getElementById('autocomplete_choices7').children[0].listeners.mousedown({preventDefault() {}});
+      assert.equal(input.form.elements.demog.value, patient.demographicNo);
+    }
+    await choose(patientA);
+    vm.runInContext("addDocToList('900', 'FAKE, Picked', '7')", context);
+    assert.deepEqual(flaggedOn(list), ['101', '900']);
+    await choose(patientB);
+    assert.deepEqual(flaggedOn(list), ['900', '102']);
+    await choose(patientC);
+    assert.deepEqual(flaggedOn(list), ['900']);
+  });
+}

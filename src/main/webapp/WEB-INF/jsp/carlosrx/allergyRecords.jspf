@@ -8,11 +8,10 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%
-    String view = switch (java.util.Objects.toString(request.getParameter("view"), "")) {
-        case "All" -> "All";
-        case "Inactive" -> "Inactive";
-        default -> "Active";
-    };
+    String view = request.getParameter("view");
+    if (!"All".equals(view) && !"Inactive".equals(view)) {
+        view = "Active";
+    }
     int active = 0;
     for (Allergy entry : records) {
         if (!entry.getArchived()) active++;

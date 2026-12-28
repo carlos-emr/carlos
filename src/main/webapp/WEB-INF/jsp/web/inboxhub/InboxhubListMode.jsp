@@ -124,7 +124,8 @@
                     <td>${carlos:forHtml(labResult.sex)}</td>
                     <td><c:if test="${labResult.resultStatus == 'A'}"><fmt:message key="inboxhub.list.abnormal"/></c:if></td>
                     <td>${carlos:forHtml(labResult.label == 'null' ? '' : labResult.label)}</td>
-                    <td>${carlos:forHtml(labResult.dateTime)}${labResult.document ? ' / ' : ''}${carlos:forHtml(labResult.document ? labResult.lastUpdateDate : '')}</td>
+                    <%-- The table sorts by data-order: a hospital report can show a year alone or no date. --%>
+                    <td data-order="${carlos:forHtmlAttribute(labResult.dateTimeOrder)}">${carlos:forHtml(labResult.dateTime)}${labResult.document ? ' / ' : ''}${carlos:forHtml(labResult.document ? labResult.lastUpdateDate : '')}</td>
                     <td>${carlos:forHtml(labResult.requestingClient)}</td>
                     <td>${carlos:forHtml(labResult.document ? labResult.discipline : labResult.disciplineDisplayString)}</td>
                     <td>${carlos:forHtml(labResult.reportStatus)}</td>

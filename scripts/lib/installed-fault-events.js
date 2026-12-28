@@ -25,23 +25,29 @@ const cmlRules = [
     message: 'Could not create message handler: io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler. Using default message handler instead.',
     exception: 'ca.uhn.hl7v2.parser.EncodingNotSupportedException'},
   {role: 'invalid-cml-fallback', logger: 'parsers.Factory', frame: 'parsers.DefaultGenericHandler.init',
-    message: 'Could not create message handler', exception: 'ca.uhn.hl7v2.parser.EncodingNotSupportedException'},
+    message: 'Could not create message handler:', exception: 'ca.uhn.hl7v2.parser.EncodingNotSupportedException'},
   {role: 'invalid-cml-upload', logger: 'handlers.CMLHandler', frame: 'upload.MessageUploader.routeReport',
     message: 'Could not upload message:', exception: 'java.lang.Exception'},
-  {role: 'invalid-cml-handler', logger: 'handlers.CMLHandler', frame: 'upload.MessageUploader.routeReport',
-    message: 'Error', exception: 'java.lang.Exception'},
 ];
 const cmlLoggers = new Set(cmlRules.map(rule => rule.logger));
 
-function recognizedCmlEvent(event, message, stack) {
-  const firstFrame = stack.map(line => /^\s+at io\.github\.carlos_emr\.carlos\.lab\.ca\.all\.([\w.$]+)\(/.exec(line)?.[1]).find(Boolean);
-  const causes = stack.map(line => /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error))(?::|$)/.exec(line)?.[1]).filter(Boolean);
+// What LogSafe.exceptionTrace writes: types and frames. A line with any other text, such as an exception's
+// message, is not part of a recognized trace.
+const typeLine = /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error|Throwable))$/;
+
+// Include the timestamp, source location, message and redacted stack. A
+// second occurrence with the same identity is ambiguous and fails the audit.
+function eventDigest(first, stack) {
+  const trace = stack.filter(line => line.startsWith('  at ') || typeLine.test(line));
+  return createHash('sha256').update([first, ...trace].join('\n')).digest('hex');
+}
+
+function recognizedCmlEvent(event, message, first, stack) {
+  const firstFrame = stack.map(line => /^ {2}at io\.github\.carlos_emr\.carlos\.lab\.ca\.all\.([\w.$]+):-?\d+$/.exec(line)?.[1]).find(Boolean);
+  const causes = stack.map(line => typeLine.exec(line)?.[1]).filter(Boolean);
   const rule = cmlRules.find(item => item.logger === event.logger && item.message === message && item.frame === firstFrame
     && causes.length === 1 && causes[0] === item.exception);
-  if (!rule) return null;
-  const markers = new Set(event.text.match(/SYNTHETIC INVALID LAB [A-F0-9]{8}\b/g));
-  const digest = createHash('sha256').update(event.text.trimEnd()).digest('hex');
-  return {role: rule.role, digest, marker: markers.size === 1 ? [...markers][0] : null};
+  return rule ? {role: rule.role, digest: eventDigest(first, stack)} : null;
 }
 
 function recognizedEvent(event) {
@@ -54,23 +60,19 @@ function recognizedEvent(event) {
   if (event.logger !== 'app.CarlosExceptionMappingInterceptor'
       && !uploadReference.test(reference)) return null;
   if (cmlLoggers.has(event.logger)) {
-    const record = recognizedCmlEvent(event, message, rest);
+    const record = recognizedCmlEvent(event, message, first, rest);
     return record && {...record, reference};
   }
   if (!Object.hasOwn(types, event.logger)) return null;
   const rule = types[event.logger];
-  const causes = rest.map(line => /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error|Throwable))$/.exec(line)?.[1]).filter(Boolean);
+  const causes = rest.map(line => typeLine.exec(line)?.[1]).filter(Boolean);
   if (causes.length !== rule.causes.length || causes.some((name, i) => name !== rule.causes[i])) return null;
   let incident;
   if (rule.role === 'cpp-rollback') {
     incident = incidentInLog.exec(message)?.[1];
     if (!incident || !message.startsWith('Unhandled ' + cppCauses[0] + ' ') || !message.includes(' (POST) provider=')) return null;
   } else if (message !== rule.message) return null;
-  // Include the timestamp, source location, message and redacted stack. A
-  // second occurrence with the same identity is ambiguous and fails the audit.
-  const trace = rest.filter(line => /^(?:  at |Caused by: |Suppressed: |[\w.$]+(?:Exception|Error|Throwable)$)/.test(line));
-  const digest = createHash('sha256').update([first, ...trace].join('\n')).digest('hex');
-  return {role: rule.role, digest, incident, reference};
+  return {role: rule.role, digest: eventDigest(first, rest), incident, reference};
 }
 
 function startFaultObservation(scenario, env = process.env, timing = {}) {
@@ -86,8 +88,10 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
     const incident = scenario === 'cpp-rollback' && incidentOnPage.exec(evidence)?.[1].toLowerCase();
     if (scenario === 'cpp-rollback' && !incident) throw new Error('The rejected CPP response did not identify its incident');
     if (scenario === 'invalid-lab' && !uploadReference.test(reference)) throw new Error('The rejected lab response did not identify its upload');
+    let logged = '';
     function read() {
-      const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
+      logged = log.since(mark);
+      const records = splitLogEvents(logged).map(recognizedEvent).filter(Boolean);
       return scenario === 'invalid-lab' ? records.filter(record => record.role.startsWith('invalid-') && record.reference === reference)
         : records.filter(record => record.role === 'cpp-rollback' && record.incident === incident);
     }
@@ -109,11 +113,16 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
       selected = read();
       sawEvent ||= selected.length > 0;
     }
+    // The rejected file's own text is unique to this run. It stands for a patient's report, which the
+    // application must not write to its log: neither in an event of this upload nor in any other line.
+    if (scenario === 'invalid-lab' && evidence && logged.includes(evidence)) {
+      throw new Error('The application log repeats the text of the rejected lab file');
+    }
     if (sawEvent && !selected.length) throw new Error('The application log lost a previously observed fault');
     if (selected.some(record => record.role.startsWith('invalid-cml-'))) {
-      if (!/^SYNTHETIC INVALID LAB [A-F0-9]{8}$/.test(evidence) || selected[0].marker !== evidence
+      if (!/^SYNTHETIC INVALID LAB [A-F0-9]{8}$/.test(evidence)
           || selected.length !== cmlRules.length || selected.some((record, index) => record.role !== cmlRules[index].role)) {
-        throw new Error('The rejected CML upload could not be correlated with its fixture and four journal events');
+        throw new Error('The rejected CML upload could not be correlated with its fixture and three journal events');
       }
     }
     if (new Set(selected.map(record => record.role)).size !== selected.length) {

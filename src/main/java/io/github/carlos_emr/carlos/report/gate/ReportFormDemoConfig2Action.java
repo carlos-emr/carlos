@@ -23,8 +23,6 @@ package io.github.carlos_emr.carlos.report.gate;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -87,10 +85,9 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
 
         if (isPost) {
             String submit = request.getParameter("submit");
-            Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
-            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
-            String submitAdd = bundle.getString("global.btnAdd");
-            String submitDelete = bundle.getString("global.btnDelete");
+            // The buttons post these words in every language; only their labels are translated.
+            String submitAdd = "Add";
+            String submitDelete = "Delete";
 
             if (submitAdd.equals(submit) || submitDelete.equals(submit)) {
                 String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";

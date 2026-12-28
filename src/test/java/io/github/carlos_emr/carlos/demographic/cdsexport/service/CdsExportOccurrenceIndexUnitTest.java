@@ -27,9 +27,11 @@ import static org.assertj.core.api.Assertions.*;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDispositionDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportIdentityDto;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * The packed occurrence index answers exactly as the sets and maps of identities, dispositions
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.*;
  */
 @Tag("unit")
 @Tag("cds-export")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportOccurrenceIndexUnitTest {
     private static final String PATIENT = "c".repeat(64), CAPTURE = "a".repeat(64);
 

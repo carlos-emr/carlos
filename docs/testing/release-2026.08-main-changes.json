@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "about": "Changes of main that the back-merge of #7462 left out. Checked by scripts/ci/check_main_changes.py; docs/release-process.md explains the entries.",
+  "merge": "d504f16a7e2533b85da3d2e73905c56ce1b8a539",
+  "changes": [
+    {
+      "id": "imported-eform-signatures",
+      "source": "#7333",
+      "behaviour": "Pad and letter signatures of eForms imported from OSCAR 19 display and print, and a PDF stops when a signature is hidden in print.",
+      "status": "restored",
+      "paths": [
+        "scripts/eform-imported-signature.test.js",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderTokenService.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
+        "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
+        "src/main/webapp/library/eforms/imageControl.js",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/RendererLoopbackOriginUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlPipelineUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java",
+        "scripts/eform-saved-signature-image.test.js",
+        "scripts/eform-page-exclusion-playwright-checks.js"
+      ]
+    },
+    {
+      "id": "imported-eform-subfolders",
+      "source": "#7334",
+      "behaviour": "Images and scripts of imported eForms load from subfolders of eform/images, on the page and in the PDF.",
+      "status": "restored",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetPath.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormAssetPathUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposerUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSubfolderAssetUnitTest.java"
+      ]
+    },
+    {
+      "id": "ontario-moh-report-view",
+      "source": "#7455",
+      "behaviour": "Ontario ES and OU reports are transformed on the server, because current Chrome has no XSLTProcessor.",
+      "status": "restored",
+      "paths": [
+        "scripts/billing-moh-report.test.js",
+        "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingLegacyReportViewModel.java",
+        "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2Action.java",
+        "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp",
+        "src/main/webapp/js/billing-moh-report.js",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2ActionUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingMohReportHtmlComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohLReportJspIntegrationTest.java"
+      ]
+    },
+    {
+      "id": "closed-chart-editors",
+      "source": "fbda1e1fa6",
+      "behaviour": "Closing a chart window releases its editor form from the session without disturbing other drafts.",
+      "status": "restored",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartEditorForms.java",
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContext.java",
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementEntryFormBean.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryRequestIsolationUnitTest.java",
+        "scripts/echart-closed-editor-release.test.js"
+      ]
+    },
+    {
+      "id": "chart-draft-retries",
+      "source": "9fc3305e9a, 76619f7ba8",
+      "behaviour": "A lost autosave answer leaves no old draft behind that fills a later note, and a failed measurement save leaves no false draft.",
+      "status": "missing",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementAutosaveContextUnitTest.java"
+      ]
+    },
+    {
+      "id": "cpp-save-under-lock",
+      "source": "1d768aefe7",
+      "behaviour": "A cumulative patient profile (CPP) item is saved while its note lock is held, not only after a check of the lock.",
+      "status": "missing",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementNoteRevisionConflictUnitTest.java"
+      ]
+    },
+    {
+      "id": "issue-refusal-names-the-right",
+      "source": "#7415 (this part only)",
+      "behaviour": "An issue change refused for one patient names the access right that is missing.",
+      "status": "missing",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementIssueWriteAuthorizationUnitTest.java"
+      ]
+    },
+    {
+      "id": "hospital-reports-in-inbox",
+      "source": "c413227920, 37f12f630e",
+      "behaviour": "The inbox pages and counts unsigned hospital reports on their own, sorts them by the configured date, keeps unmatched reports and filters classic labs.",
+      "status": "restored",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java",
+        "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java",
+        "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java",
+        "src/main/java/io/github/carlos_emr/carlos/managers/InboxManager.java",
+        "src/main/java/io/github/carlos_emr/carlos/managers/InboxManagerImpl.java",
+        "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/InboxHospitalReportIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/InboxIdentifierDisclosureEndpointTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/HrmInboxVersionsIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/InboxHospitalReportIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HrmDataLayerIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/InboxLegacyLabsIntegrationTest.java"
+      ]
+    },
+    {
+      "id": "referral-attachment-order",
+      "source": "#7301 (faa9a5672b)",
+      "behaviour": "When several Ocean attachment batches wait for one patient, the oldest is fetched first.",
+      "status": "restored",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDao.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDaoImpl.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AbstractDaoFindAllOrderingIntegrationTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AbstractDaoFindAllOrderingIntegrationTest.java"
+      ]
+    },
+    {
+      "id": "alpha-repeated-flags",
+      "source": "#7228",
+      "behaviour": "An Alpha lab result sent with repeated abnormal flags such as N~HH stays abnormal.",
+      "status": "restored",
+      "paths": [
+        "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/RepeatedAbnormalFlagsUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/RepeatedAbnormalFlagsUnitTest.java"
+      ]
+    },
+    {
+      "id": "fax-cancel-message",
+      "source": "4e94c13191",
+      "behaviour": "When a fax cannot be cancelled, the page shows the reason that the server gives.",
+      "status": "missing",
+      "paths": [
+        "scripts/fax-resend.test.js",
+        "src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp",
+        "src/main/webapp/js/manageFaxes.js"
+      ]
+    },
+    {
+      "id": "inbox-blocked-message",
+      "source": "c1c644dbd3",
+      "behaviour": "A bulk inbox action that is blocked before it reaches CARLOS asks for a refresh instead of blaming the access rights.",
+      "status": "restored",
+      "paths": [
+        "scripts/inbox-bulk-action-failure.test.js",
+        "src/main/webapp/share/javascript/oscarMDSIndex.js"
+      ],
+      "tests": [
+        "scripts/inbox-bulk-action-failure.test.js"
+      ]
+    }
+  ],
+  "settled": {
+    "pom.xml": "Only the version and the SCM tag of the published beta.",
+    "scripts/coverage/floors/": "Generated numbers. They are measured again on this branch.",
+    "scripts/gap-records-label-print-setting-playwright-checks.js": "This check was updated here too: it expects one height and one gap between labels.",
+    "scripts/lab-to-flowsheet-playwright-checks.js": "This check was updated here too: it reads the data-boxover attribute.",
+    "scripts/lab-to-flowsheet.test.js": "This check was updated here too: it reads the data-boxover attribute.",
+    "src/main/java/io/github/carlos_emr/carlos/form/model/FormValuePK.java": "The class here also compares its keys by value (equals and hashCode).",
+    "src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp": "Main differs from the common base in white space only.",
+    "src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp": "Main differs from the common base in white space only.",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp": "Main corrected the base address of the page. The page here sets none."
+  }
+}

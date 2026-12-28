@@ -186,6 +186,12 @@ span.num {
     background-color: #e9ecef;
 }
 
+.carlos-split-page-select[aria-pressed="true"] {
+    border-color: #0d6efd;
+    background-color: #0d6efd;
+    color: #ffffff;
+}
+
 #carlos-split-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -206,7 +212,7 @@ span.num {
     padding: 0;
 }
 
-#carlos-split-toolbar-list li {
+#carlos-split-toolbar-list button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -215,27 +221,28 @@ span.num {
     border-radius: 4px;
     background-color: #ffffff;
     color: #212529;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     user-select: none;
 }
 
-#carlos-split-toolbar-list li:hover {
+#carlos-split-toolbar-list button:hover {
     background-color: #f1f3f5;
 }
 
-#carlos-split-toolbar-list li#tool_savecontinue {
+#carlos-split-toolbar-list button#tool_savecontinue {
     background-color: #0d6efd;
     border-color: #0d6efd;
     color: #ffffff;
 }
 
-#carlos-split-toolbar-list li#tool_savecontinue:hover {
+#carlos-split-toolbar-list button#tool_savecontinue:hover {
     background-color: #0b5ed7;
 }
 
-#carlos-split-toolbar-list li[aria-disabled="true"] {
+#carlos-split-toolbar-list button[aria-disabled="true"] {
     opacity: 0.55;
     pointer-events: none;
     cursor: not-allowed;

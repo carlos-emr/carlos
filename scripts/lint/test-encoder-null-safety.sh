@@ -325,15 +325,15 @@ stage_and_run \
 stage_and_run \
   "encoder-class-f-positive.jsp" \
   "1" \
-  "Class F" \
-  "Class F positive fixture (raw props.getProperty in clinical form) is flagged" \
+  "Class F — raw clinical form props.getProperty output]: src/main/webapp/WEB-INF/jsp/form/formFixture.jsp (7 site(s))" \
+  "Class F positive fixture (raw props.getProperty in clinical form) flags all 7 sites" \
   "WEB-INF/jsp/form/formFixture.jsp"
 
 stage_and_run \
   "encoder-class-f-negative.jsp" \
   "0" \
   "Result: PASS" \
-  "Class F negative fixture (FormPropertyEncoder in clinical form) passes" \
+  "Class F negative fixture (encoded values, tick states and constant choices in clinical form) passes" \
   "WEB-INF/jsp/form/formFixture.jsp"
 
 if [[ $fails -eq 0 ]]; then

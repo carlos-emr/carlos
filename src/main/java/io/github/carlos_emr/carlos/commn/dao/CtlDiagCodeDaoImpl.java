@@ -36,10 +36,20 @@ import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class CtlDiagCodeDaoImpl extends AbstractDaoImpl<CtlDiagCode> implements CtlDiagCodeDao {
+
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
 
     public CtlDiagCodeDaoImpl() {
         super(CtlDiagCode.class);
@@ -64,4 +74,57 @@ public class CtlDiagCodeDaoImpl extends AbstractDaoImpl<CtlDiagCode> implements 
 
         return results;
     }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public void persist(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.persist(o); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public void merge(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.merge(o); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public void remove(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.remove(o); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public CtlDiagCode saveEntity(CtlDiagCode entity) { return super.saveEntity(entity); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<CtlDiagCode> oList) { try { super.batchPersist(oList); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<CtlDiagCode> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<CtlDiagCode> oList) { try { super.batchRemove(oList); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<CtlDiagCode> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchPersistAtomically(List<CtlDiagCode> list) { super.batchPersistAtomically(list); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchPersistAtomically(List<CtlDiagCode> list, int size) { super.batchPersistAtomically(list, size); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<CtlDiagCode> list) { super.batchRemoveAtomically(list); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<CtlDiagCode> list, int size) { super.batchRemoveAtomically(list, size); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<CtlDiagCode> list) { try { super.batchPersistWithIndependentCommits(list); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<CtlDiagCode> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<CtlDiagCode> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<CtlDiagCode> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.DIAGNOSTIC_CODES); } }
 }

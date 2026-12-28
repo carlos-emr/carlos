@@ -450,9 +450,9 @@ test('only a confirmed deletion or discontinuation withdraws that drug from pend
     const selectedReRxIDs = new Set([12, 31, 99]);
     let request;
     const context = {
-        ctx: '', jsMsg: {discontinueIncomplete: 'Note failed'}, selectedReRxIDs, confirm: () => true,
+        ctx: '', jsMsg: {discontinueFailed: 'Discontinuation failed'}, selectedReRxIDs, confirm: () => true,
         changeDraft: (send, options) => send(options),
-        alert: message => assert.equal(message, 'Note failed'),
+        alert: message => assert.equal(message, 'Discontinuation failed'),
         CarlosAjax: {request(url, options) { request = options; }},
         document: {getElementById: () => ({value: '99'})},
         reportRefusedDelete() {}, reportRefusedRequest() {}, refreshDrugProfile() {}, updateCurrentInteractions() {}
@@ -469,12 +469,13 @@ test('only a confirmed deletion or discontinuation withdraws that drug from pend
     assert.deepEqual([...selectedReRxIDs], [31, 99]);
     request.onSuccess({responseText: '{"id":31}'});
     assert.deepEqual([...selectedReRxIDs], [99]);
-    for (const error of ['STALE_RX_DISCONTINUE', 'INCOMPLETE_RX_DISCONTINUE']) {
-        selectedReRxIDs.add(31);
-        context.Discontinue2('31', 'reason', '', 'medication');
-        request.onFailure({status: error.startsWith('STALE') ? 409 : 500, responseJSON: {error}});
-        assert.deepEqual([...selectedReRxIDs], [99]);
-    }
+    selectedReRxIDs.add(31);
+    context.Discontinue2('31', 'reason', '', 'medication');
+    request.onFailure({status: 500, responseJSON: {error: 'RX_DISCONTINUE_FAILED'}});
+    assert.deepEqual([...selectedReRxIDs], [99, 31]);
+    context.Discontinue2('31', 'reason', '', 'medication');
+    request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
+    assert.deepEqual([...selectedReRxIDs], [99]);
 });
 
 test('a pending product status check holds Save until the result is displayed', () => {

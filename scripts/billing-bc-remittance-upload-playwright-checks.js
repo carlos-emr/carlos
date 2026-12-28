@@ -6,8 +6,8 @@
  * User path: Schedule ▸ Administration ▸ Billing ▸ Upload Remittance Files (billing/CA/BC/ViewBillingTA,
  * in the #dynamic-content iframe) ▸ choose the file ▸ Submit (the upload servlet stores it in
  * DOCUMENT_DIR, ProcessRemittance parses it, and the reconciliation list opens) ▸ the remittance's Detail
- * (ViewGenTAS00) and Summary (ViewGenTAS22). Then Administration ▸ Billing ▸ MSP Reconciliation
- * Reports (ProcessRemittance), which every BC install offers.
+ * (ViewGenTAS00), Paid as billed (ViewGenTAS01) and Summary (ViewGenTAS22). Then Administration ▸ Billing ▸
+ * MSP Reconciliation Reports (ProcessRemittance), which every BC install offers.
  * The FAKE remittance: an S21 header for the owned physician's payee number, an S01 paid line for the
  * first owned claim, an S03 refusal (explanation AA) for the second, a transferred S00 with
  * the same folio as the refusal and an S22 practitioner summary,
@@ -15,8 +15,9 @@
  * Asserted: Submit opens the reconciliation list, which lists the remittance; the list shows its payee and its
  * billed, paid, balance-forward, cheque and new-balance amounts in dollars; the header, all three detail
  * lines and the summary are stored once, even after a duplicate and a renamed retry. The paid claim
- * is settled (S). Both reports link only the local refusal and show the transferred folio as text.
- * Detail shows the explanation and nothing paid. Summary lists the practitioner's billed and paid totals.
+ * is settled (S). Detail links only the local refusal and shows the transferred folio as text, with the explanation
+ * and nothing paid. Beside Detail the list links the page of claims paid as billed, which lists the S01 line alone.
+ * Summary lists the practitioner's billed and paid totals.
  * the refused claim is marked refused (F); MSP Reconciliation Reports opens from the menu; LAST, that list's
  * Billed PDF names the owned claims (patient number and both fee codes) and its Summary PDF the payee and
  * practitioner numbers; both CSV links download flat tables containing the same identifiers.
@@ -250,23 +251,30 @@ async function workflow(s) {
   await s.step(STEP.detail, async () => {
     const detail = await s.context.newPage();
     const folio = refused.master.padStart(7, '0');
-    for (const report of ['ViewGenTAS00', 'ViewGenTAS01']) {
-      await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/${report}?rano=${raNo}&proNo=`);
-      await h.assertNotErrorPage(detail, report);
-      const row = type => detail.locator(`xpath=//tr[not(.//tr)][contains(., "${type}")][contains(., "${folio}")]`);
-      const moved = row('S00');
-      h.assert(await moved.count() === 1, `${report} must retain the transferred folio for review`);
-      h.assert(await moved.locator('a[href*="reprocessBill"]').count() === 0,
-        `${report} links a transferred folio to the local bill`);
-      const local = row('S03');
-      h.assert(await local.count() === 1 && await local.locator(`a[href*="billingmaster_no=${folio}"]`).count() === 1,
-        `${report} must link the local refusal to its bill once`);
-      if (report === 'ViewGenTAS00') {
-        const rowText = await local.innerText();
-        h.assert(rowText.includes('0.00') && rowText.includes('AA'),
-          `Detail must show nothing paid and explanation AA for the refusal: ${JSON.stringify(rowText)}`);
-      }
-    }
+    const rows = (type, office) => detail.locator(`xpath=//tr[not(.//tr)][contains(., "${type}")][contains(., "${office}")]`);
+    await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/ViewGenTAS00?rano=${raNo}&proNo=`);
+    await h.assertNotErrorPage(detail, 'the remittance Detail');
+    const moved = rows('S00', folio);
+    h.assert(await moved.count() === 1, 'Detail must retain the transferred folio for review');
+    h.assert(await moved.locator('a[href*="reprocessBill"]').count() === 0, 'Detail links a transferred folio to the local bill');
+    const refusal = rows('S03', folio);
+    h.assert(await refusal.count() === 1 && await refusal.locator(`a[href*="billingmaster_no=${folio}"]`).count() === 1,
+      'Detail must link the local refusal to its bill once');
+    const rowText = await refusal.innerText();
+    h.assert(rowText.includes('0.00') && rowText.includes('AA'),
+      `Detail must show nothing paid and explanation AA for the refusal: ${JSON.stringify(rowText)}`);
+    const paidFolio = paid.master.padStart(7, '0');
+    h.assert(await rows('', paidFolio).count() === 0, 'Detail lists the claim paid as billed among the exceptions');
+
+    h.assert(await listRow().locator(`a[href*="ViewGenTAS01?rano=${raNo}&"]`).count() === 1,
+      'The reconciliation list does not link the claims paid as billed beside Detail');
+    await h.gotoApp(detail, s.config.baseUrl, `/billing/CA/BC/ViewGenTAS01?rano=${raNo}&proNo=`);
+    await h.assertNotErrorPage(detail, 'the claims paid as billed');
+    const paidRow = rows('', paidFolio);
+    h.assert(await paidRow.count() === 1 && await paidRow.locator(`a[href*="billingmaster_no=${paidFolio}"]`).count() === 1,
+      'The page of claims paid as billed must link the paid claim to its bill once');
+    h.assert((await paidRow.innerText()).includes(PAID.amount), `The paid claim's line does not show ${PAID.amount}`);
+    h.assert(await rows('', folio).count() === 0, 'The page of claims paid as billed lists a refused or transferred claim');
     await detail.close();
   });
 

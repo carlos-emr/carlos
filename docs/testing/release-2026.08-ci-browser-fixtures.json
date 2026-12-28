@@ -77,8 +77,8 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "6dfdaf364818508429d6e9a3467e275cbe768b3b7a185c08d20f85eccd2e75bf",
-      "minimumAssertions": 202
+      "sourceSha256": "23e57f2b7a5eabb5c85c6eb50af4339c01d4ccb87223677f5d3cb005b1c2c18f",
+      "minimumAssertions": 206
     },
     {
       "id": "eform-toolbar-browser-check",
@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "9b3095c114d6ac5c07f52d0d8d66a75f7cf2d9f8f1ba994e798d29384ca279cf",
-      "minimumAssertions": 1464
+      "sourceSha256": "86c32feadb6ea05aec4c45e3012c81553321a819f82812dc1f7d6c20c17278a3",
+      "minimumAssertions": 1955
     },
     {
       "id": "tablet-signature-browser-check",
@@ -97,8 +97,8 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "50fb6088fe1cf8811aeddfb69be7ca0042dea6e87372aeb34aaadb498b5da945",
-      "minimumAssertions": 43
+      "sourceSha256": "a7d02c7ea44ef91a3c8041e90ce3c76c1bbbe100662cf797c4bac2d19c557e91",
+      "minimumAssertions": 98
     },
     {
       "id": "eform-select-prefill-fixture-check",
@@ -117,8 +117,8 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "1f23e4e5f3f5d33afd98379288e9a91583084b1f2ef15e9ee8d51b4c455e7430",
-      "minimumAssertions": 149
+      "sourceSha256": "12d91b17cf905518a7ea7db4519a6a2527d1f33cb211d73242eb72965a91a198",
+      "minimumAssertions": 173
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -137,8 +137,8 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "ff6593e3709fd27506d9a665a87ebfc37d47273314b752ec23cdc28d25177743",
-      "minimumAssertions": 86
+      "sourceSha256": "ff4e1b7007b9a2af471df5a43659de4b0268b5196f94bdf294bad1a97e104950",
+      "minimumAssertions": 473
     },
     {
       "id": "prevention-print-popup-browser-check",
@@ -167,7 +167,7 @@
         "scripts/hrm-report-list-browser-check.js"
       ],
       "source": "scripts/hrm-report-list-browser-check.js",
-      "sourceSha256": "73180afa3f052efb030835d4453f807817d70d266e447c6347dbafe933424820",
+      "sourceSha256": "fef0b319d29ad70fd2eb22d453dbc9e1fc9535d549cc73bc6ccc9cba3c6ecc52",
       "minimumAssertions": 8
     },
     {
@@ -234,7 +234,7 @@
         "scripts/job-types-datatable-browser-check.js"
       ],
       "source": "scripts/job-types-datatable-browser-check.js",
-      "sourceSha256": "a494a77c5abb879eeab99675552863ac4bccbfa653c2f4992bb5ef353a8e85aa",
+      "sourceSha256": "db43a2d2480b3dc06f1acb174f745b1d96431d031a77f994d9c57683faa4d9aa",
       "minimumAssertions": 139
     },
     {
@@ -273,8 +273,70 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "71957c8f76c54cc5b7d1ba2612f3db55d2ee979424807f43ed89f7c9b36f9f82",
-      "minimumAssertions": 160
+      "sourceSha256": "444bd5469123aafe94ef5b3fe5c9913efafa01520756921543939d2e0dba3be9",
+      "minimumAssertions": 177
+    },
+    {
+      "id": "inbox-classic-list-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/inbox-classic-list-browser-checks.js"
+      ],
+      "source": "scripts/inbox-classic-list-browser-checks.js",
+      "sourceSha256": "1c85cf776df301c3e270beae898d96b73198b3f36d7fb940550507f3e96b1fa7",
+      "minimumAssertions": 4687,
+      "requiredCases": [
+        "shouldShowEachItemOnce_whenTheListPageArrives",
+        "shouldShowEachItemOnce_whenThePreviewPageArrives",
+        "shouldRefreshTheSidebarOnce_afterAnItemIsRemoved",
+        "shouldFileTheTickedRows_fromTheCopiedButtons",
+        "shouldEmptyTheList_whileAnotherSelectionLoads",
+        "shouldOfferARetry_whenTheServerFailsForAnotherSelection",
+        "shouldOfferARetry_whenTheConnectionDropsForAnotherSelection",
+        "shouldOfferARetry_whenTheAnswerIsNotAnInboxPageForAnotherSelection",
+        "shouldOfferARetry_whenTheAnswerIsEmptyForAnotherSelection",
+        "shouldRetryTheSamePage_whenALaterPageFails",
+        "shouldReportNoFailure_whenANewerSelectionReplacesARequest",
+        "shouldLoadEveryItem_whenTheListIsShorterThanTheWindow",
+        "shouldLoadOn_whenTheFirstListPageHoldsNothingThisUserMaySee",
+        "shouldAskForOnePage_whenTheListIsLongerThanTheWindow",
+        "shouldLoadEveryItem_whenThePreviewIsShorterThanTheWindow",
+        "shouldLoadOn_whenTheFirstPreviewPageHoldsNothingThisUserMaySee",
+        "shouldAskForOnePage_whenThePreviewIsLongerThanTheWindow",
+        "shouldLoadOn_whenTheWindowIsMadeLarger",
+        "shouldSayThereAreNoReports_whenTheInboxIsEmpty",
+        "shouldListEveryResult_afterFilingInBulk",
+        "shouldListEveryResult_afterReportsAreRemovedByTheirWindows",
+        "shouldFillAShortListAgain_afterFilingInBulk",
+        "shouldListEveryResult_afterADocumentIsFiledInItsPreview",
+        "shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled",
+        "shouldListEveryResult_whenAnItemIsRemovedWhileAPageLoads",
+        "shouldListEveryResult_whenAnItemIsRemovedWhileTheListLoads",
+        "shouldKeepTheRowsAndOfferARetry_whenTheListCannotBeReadAgain"
+      ]
+    },
+    {
+      "id": "document-split-keyboard-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/document-split-keyboard-browser-checks.js"
+      ],
+      "source": "scripts/document-split-keyboard-browser-checks.js",
+      "sourceSha256": "7580d3a5a599df72f9c9b0086e6ed69dc1145af0addcfa55ef48186c19c133b7",
+      "minimumAssertions": 292,
+      "requiredCases": [
+        "shouldChooseAndAddPages_withEnter",
+        "shouldChooseAndAddPages_withSpace",
+        "shouldAnnounceTheSelection_whenAPageIsClicked",
+        "shouldRotateRemoveAndOrderPages_withTheKeyboard",
+        "shouldSaveOnceAndLockTheToolbar_withTheKeyboard",
+        "shouldCloseTheWindow_withTheKeyboard",
+        "shouldShowThePageRotated_whenRotatedBeforeItsPictureHasLoaded",
+        "shouldAskBeforeClosing_whenArrangedPagesAreNotSaved",
+        "shouldAskOnlyOnce_whenTheUserConfirmsTheClosing"
+      ]
     },
     {
       "id": "native-form-browser-checks",
@@ -284,7 +346,7 @@
         "scripts/native-form-browser/native-form-browser-checks.js"
       ],
       "source": "scripts/native-form-browser/native-form-browser-checks.js",
-      "sourceSha256": "d2d5b5fa740569bcca5d75820c78b81a2a43312af2102e056da36ad184e9f02d",
+      "sourceSha256": "b4d9759dfefe8a6550d6e8020d670fe87da134c087b3b178c062c873ed7094ac",
       "timeoutSeconds": 600,
       "minimumAssertions": 500,
       "requiredCases": [
@@ -550,6 +612,7 @@
         "says after a timed revision that the session has ended, and sends nothing more by itself",
         "keeps nothing by itself in river-walk, so that they are not overwritten",
         "keeps nothing by itself in kite-club, so that they are not overwritten",
+        "leaves the form untouched and the draft pending when a question no longer fits",
         "says with the offer that the record is another one by now, and no longer than the offer stands",
         "stay until they are discarded when nothing of them fits the record any more, and cannot be used",
         "says that they could not be discarded, and still offers them",
@@ -557,6 +620,8 @@
         "does not remove them when newer changes are thrown away",
         "says which newer saved answers an older draft would replace, and discards it only when asked",
         "says of a box whether it is ticked, and yes or no only of a question that offers these words",
+        "distinguishes automatic cleanup from explicitly discarding a partially restored draft",
+        "does not confirm newer edits when a private draft response arrives late",
         "is removed at the next time, so that nothing offers them again",
         "is removed when the clinician leaves before that with \u201cExit\u201d, also when it was one of an earlier window",
         "is removed when the clinician leaves before that with \u201cSave and exit\u201d, also when it was one of an earlier window",
@@ -701,5 +766,5 @@
       ]
     }
   ],
-  "workflowSha256": "a410d5fe3b53f209efc326537500ee9f56d4ddce70674d018b7e4c5afb539d39"
+  "workflowSha256": "974b48cc61034614b447fc485526a75ad7760940ceff93f39377b2de59dd12e9"
 }

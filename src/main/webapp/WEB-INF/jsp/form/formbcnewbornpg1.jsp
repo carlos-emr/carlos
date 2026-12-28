@@ -495,7 +495,7 @@
 
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
-                            <th><%=bView ? "<font color='yellow'><fmt:message key='form.bcnewborn.viewPage'/></font>" : ""%>
+                            <th><% if (bView) { %><font color='yellow'><fmt:message key='form.bcnewborn.viewPage'/></font><% } %>
                                 <fmt:message key='form.bcnewborn.recordTitlePart1'/>
                             </th>
                         </tr>

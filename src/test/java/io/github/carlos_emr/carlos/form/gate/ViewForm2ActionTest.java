@@ -316,6 +316,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
+        verify(removedForms).explainUninstalled(mockRequest, mockResponse, "/form/formannual");
         if ("0".equals(record)) {
             verify(clinicalForms).requireReadable(mockLoggedInInfo, ClinicalForms.forView("formannual").orElseThrow(), 123, 0);
         } else {

@@ -57,7 +57,6 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/screen.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/carlosrx/js/rx.js"></script>
 
         <title><fmt:message key="ChooseAllergy.title"/></title>
