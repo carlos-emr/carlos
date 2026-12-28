@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
@@ -36,6 +37,8 @@ import org.xml.sax.SAXParseException;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.SocketException;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -408,6 +411,84 @@ class SimpleXmlRpcClientTest {
     }
 
     @Test
+    @DisplayName("should fail promptly when a custom per-request timeout is exceeded")
+    void shouldTimeoutPromptly_whenCustomTimeoutIsExceeded() {
+        CountDownLatch releaseResponse = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                // Withhold headers until the client times out. If it ignores the short timeout,
+                // return a distinct HTTP error well before the 30-second default.
+                if (!releaseResponse.await(5, TimeUnit.SECONDS)) {
+                    exchange.sendResponseHeaders(503, -1);
+                }
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>(), Duration.ofMillis(150)))
+                    .isInstanceOf(HttpTimeoutException.class);
+        } finally {
+            releaseResponse.countDown();
+        }
+    }
+
+    @Test
+    void shouldUseTheDefaultTimeout_whenTheOverrideIsMissingOrNotPositive() throws Exception {
+        serveXml("<methodResponse><params><param><value>ok</value></param></params></methodResponse>");
+        for (Duration timeout : new Duration[]{null, Duration.ZERO, Duration.ofSeconds(-1)}) {
+            assertThat(client.execute("identify", new Vector<>(), timeout)).isEqualTo("ok");
+        }
+    }
+
+    @Test
+    void shouldNotDispatch_whenTheCallerIsAlreadyInterrupted() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>()))
+                    .isInstanceOf(InterruptedException.class);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void shouldCancelThePendingResponse_whenTheCallerIsInterrupted() throws Exception {
+        // Observe the HTTP/1.1 peer directly: interrupting get() alone leaves its exchange open.
+        try (var server = new ServerSocket()) {
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            server.setSoTimeout(5000);
+            var stalled = new SimpleXmlRpcClient("http://127.0.0.1:" + server.getLocalPort());
+            var outcome = new java.util.concurrent.CompletableFuture<Exception>();
+            Thread caller = Thread.ofPlatform().start(() -> {
+                try {
+                    stalled.execute("identify", new Vector<>());
+                    outcome.complete(null);
+                } catch (Exception failure) {
+                    outcome.complete(failure);
+                }
+            });
+            try (var peer = server.accept()) {
+                peer.setSoTimeout(5000);
+                var request = peer.getInputStream();
+                assertThat(request.read()).isNotNegative();
+                caller.interrupt();
+                assertThat(outcome.get(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedException.class);
+                try {
+                    // EOF or a reset confirms cancellation. An orphaned request times out here
+                    // well before the 30-second RPC deadline.
+                    request.transferTo(java.io.OutputStream.nullOutputStream());
+                } catch (SocketException _) {
+                    // The peer reset the connection instead of sending a FIN.
+                }
+            } finally {
+                caller.interrupt();
+                caller.join(5000);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("should enforce HTTPS for non-loopback DrugRef endpoints unless explicitly opted in")
     void shouldEnforceHttps_forNonLoopbackEndpoints() throws Exception {
         java.net.URI httpsUri = java.net.URI.create("https://drugref.example.invalid/drugref2/DrugrefService");
@@ -456,6 +537,36 @@ class SimpleXmlRpcClientTest {
     }
 
     @Test
+    void shouldReportTransportFailure_whenTheServerClosesWithoutAResponse() {
+        mockServer.createContext("/", HttpExchange::close);
+        assertThatThrownBy(() -> client.execute("identify", new Vector<>())).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldTimeOutReadingTheBody_whenHeadersArriveBeforeTheDeadline() {
+        CountDownLatch releaseBody = new CountDownLatch(1);
+        CountDownLatch bodyStarted = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 100);
+                exchange.getResponseBody().write('<');
+                exchange.getResponseBody().flush();
+                bodyStarted.countDown();
+                releaseBody.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>(), Duration.ofSeconds(1)))
+                    .isInstanceOf(HttpTimeoutException.class);
+            assertThat(bodyStarted.getCount()).isZero();
+        } finally {
+            releaseBody.countDown();
+        }
+    }
+
+    @Test
     void shouldAcceptResponse_whenExactlyAtByteLimit() throws Exception {
         String xml = "<methodResponse/>";
         serveXml(xml + " ".repeat(SimpleXmlRpcClient.MAX_RESPONSE_BYTES - xml.length()));
@@ -473,14 +584,16 @@ class SimpleXmlRpcClientTest {
     @Test
     void shouldPreserveTransportTimeout_whenRequestDeadlineFiresFirst() {
         var timeout = new HttpTimeoutException("request timed out");
-        assertThatThrownBy(() -> client.awaitResponse(CompletableFuture.failedFuture(timeout)))
+        assertThatThrownBy(() -> SimpleXmlRpcClient.awaitResponse(
+                CompletableFuture.failedFuture(timeout), Duration.ofSeconds(1)))
                 .isSameAs(timeout);
     }
 
     @Test
     void shouldKeepCause_whenAsyncHandlerFails() {
         var failure = new IllegalStateException("response handler failed");
-        assertThatThrownBy(() -> client.awaitResponse(CompletableFuture.failedFuture(failure)))
+        assertThatThrownBy(() -> SimpleXmlRpcClient.awaitResponse(
+                CompletableFuture.failedFuture(failure), Duration.ofSeconds(1)))
                 .isInstanceOf(IOException.class)
                 .hasCause(failure);
     }

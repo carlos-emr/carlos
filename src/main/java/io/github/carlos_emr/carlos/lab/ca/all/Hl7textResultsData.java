@@ -557,14 +557,25 @@ public class Hl7textResultsData {
     }
 
     /**
-     * A result's joined comment as a measurement stores it: handler line-break markers removed and
+     * Preserve line breaks in the joined comment so adjacent numbers cannot merge. The comment is
      * cut to the column width, which the packaged database would otherwise do silently and a
      * strict one would refuse. The full comment remains in the report.
      */
     private static String measurementComment(String joinedComments) {
-        String comment = joinedComments.replaceAll("\\<br\\s?/?\\>", "");
-        return comment.codePointCount(0, comment.length()) <= Measurement.COMMENTS_MAX_LENGTH ? comment
-                : comment.substring(0, comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH));
+        String comment = joinedComments.replaceAll("<br\\s?/?>", "\n");
+        if (comment.codePointCount(0, comment.length()) <= Measurement.COMMENTS_MAX_LENGTH) {
+            return comment;
+        }
+
+        int end = comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH);
+        String prefix = comment.substring(0, end);
+        if (joinedComments.startsWith(prefix)) {
+            return prefix; // No break marker changed the stored prefix.
+        }
+
+        // A preserved break can push the last digit of a value out of the column.
+        // Replace the entire last token (or just the trailing space) with an ellipsis.
+        return prefix.replaceFirst("(?:\\S+|\\s)\\z", "\u2026");
     }
 
     /**

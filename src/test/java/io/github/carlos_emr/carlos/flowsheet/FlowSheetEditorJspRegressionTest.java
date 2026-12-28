@@ -75,9 +75,33 @@ class FlowSheetEditorJspRegressionTest {
         // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
             assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
-                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedMeasurementList(mi)")
-                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()");
+                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedItems(mi)", "displayed.id()")
+                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()", "getMeasurementDisplayName(", "getEntryType(");
         }
+    }
+
+    @Test
+    void shouldEscapeHeadingsAndFilterByStableCodes_whileSupportingOlderLabelLinks() throws IOException {
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
+            assertThat(Files.readString(page)).as(page.toString())
+                    .containsSubsequence("String rowHeading = displayed.rowHeading(item);",
+                            "<carlos:encode value='<%= rowHeading %>' context=\"html\"/>");
+        }
+        assertThat(Files.readString(CHART_FLOWSHEET_PAGE))
+                .contains("SafeEncode.forHtmlAttribute(rowHeading)")
+                .containsSubsequence("&selectedMeasurement=", "encodeURIComponent(elements[i].value)",
+                        "getParameterValues(\"selectedMeasurement\")", "getParameter(\"selectedItems\")",
+                        "selectedCodes.contains(measure)", "selectedLabels.contains(prevName)",
+                        "SafeEncode.forHtmlAttribute(measure)", "prevName.hashCode()");
+    }
+
+    @Test
+    void shouldWarnAboutAnUnavailableInput_withoutRevealingHiddenRows() throws IOException {
+        assertThat(Files.readString(HEALTH_TRACKER_PAGE))
+                .containsSubsequence("mType.getEntryType(measure)", "!entry.unavailable() || !hidden.isEmpty()",
+                        "continue;", "if (entry.unavailable())", "encounter.healthtracker.entryUnavailable",
+                        "entry-controls", "fieldName + \"_definition\"", "mtypeBean.getId()",
+                        "if (!entry.unavailable())", "add-box", "history-strip");
     }
 
     @Test
@@ -97,6 +121,14 @@ class FlowSheetEditorJspRegressionTest {
                     .containsPattern("mFlowsheet=templateConfig\\.getFlowSheet\\(\\w+,\\w+(\\.getLoggedInProviderNo\\(\\))?,"
                             + "\\w+(\\.\\w+\\(\\w+\\))?,\\w+\\);");
         }
+    }
+
+    @Test
+    void shouldShowTheSavedChangeNotice_whenCustomFlowsheetRefreshIsPending() throws IOException {
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetAdd.jsp")))
+                .contains("data.refreshPending", "ViewFlowsheetManager' + pending");
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetManager.jsp")))
+                .contains("get('refreshPending')", "!xml.refreshPending", "flowsheet.refreshPending");
     }
 
     @Test

@@ -42,11 +42,14 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.ReflectionConstants;
 
 import io.github.carlos_emr.CarlosProperties;
+import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class SecurityTokenManager {
 
     private static final Object INSTANCE_LOCK = new Object();
-    private static SecurityTokenManager instance = null;
+    // A published configuration with no manager is distinct from an uninitialized one.
+    private record Configuration(SecurityTokenManager manager) { }
+    private static final AtomicReference<Configuration> CONFIGURATION = new AtomicReference<>();
 
     /**
      * Allowed package prefix for SecurityTokenManager implementation class loading.
@@ -60,39 +63,47 @@ public abstract class SecurityTokenManager {
     private static final String ALLOWED_PACKAGE_PREFIX = ReflectionConstants.CARLOS_PACKAGE_PREFIX;
 
     public static SecurityTokenManager getInstance() {
-        synchronized (INSTANCE_LOCK) {
-            if (instance != null) {
-                return instance;
-            }
-
-            String managerName = CarlosProperties.getInstance().getProperty("sec.token.manager");
-            if (managerName != null) {
-                managerName = managerName.trim();
-                if (managerName.isEmpty()) {
-                    return null;
-                }
-                if (!managerName.startsWith(ALLOWED_PACKAGE_PREFIX)) {
-                    MiscUtils.getLogger().error("Rejected token manager class outside allowed package: {}",
-                            LogSafe.sanitize(managerName));
-                    throw new IllegalStateException("Configured token manager is outside the allowed package");
-                }
-                try {
-                    instance = (SecurityTokenManager) Class.forName(managerName) // nosemgrep: unsafe-reflection -- managerName is validated against ALLOWED_PACKAGE_PREFIX above
-                            .getDeclaredConstructor().newInstance();
-                } catch (ReflectiveOperationException | ClassCastException | LinkageError e) {
-                    MiscUtils.getLogger().error("Unable to load token manager: {}",
-                            LogSafe.sanitize(managerName), e);
-                    throw new IllegalStateException("Unable to load configured token manager", e);
-                }
-            }
-
-            return instance;
+        Configuration current = CONFIGURATION.get();
+        if (current != null) {
+            return current.manager();
         }
+        synchronized (INSTANCE_LOCK) {
+            current = CONFIGURATION.get();
+            if (current == null) {
+                current = new Configuration(loadManager());
+                CONFIGURATION.set(current);
+            }
+            return current.manager();
+        }
+    }
+
+    private static SecurityTokenManager loadManager() {
+        String managerName = CarlosProperties.getInstance().getProperty("sec.token.manager");
+        if (managerName != null) {
+            managerName = managerName.trim();
+            if (managerName.isEmpty()) {
+                return null;
+            }
+            if (!managerName.startsWith(ALLOWED_PACKAGE_PREFIX)) {
+                MiscUtils.getLogger().error("Rejected token manager class outside allowed package: {}",
+                        LogSafe.sanitize(managerName));
+                throw new IllegalStateException("Configured token manager is outside the allowed package");
+            }
+            try {
+                return (SecurityTokenManager) Class.forName(managerName) // nosemgrep: unsafe-reflection -- managerName is validated against ALLOWED_PACKAGE_PREFIX above
+                        .getDeclaredConstructor().newInstance();
+            } catch (ReflectiveOperationException | ClassCastException | LinkageError e) {
+                MiscUtils.getLogger().error("Unable to load token manager: {}",
+                        LogSafe.sanitize(managerName), e);
+                throw new IllegalStateException("Unable to load configured token manager", e);
+            }
+        }
+        return null;
     }
 
     static void resetForTesting() {
         synchronized (INSTANCE_LOCK) {
-            instance = null;
+            CONFIGURATION.set(null);
         }
     }
 
