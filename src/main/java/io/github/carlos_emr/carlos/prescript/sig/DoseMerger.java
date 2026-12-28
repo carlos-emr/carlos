@@ -217,8 +217,15 @@ final class DoseMerger {
         }
         boolean samePlace = state.current().site == null || state.current().site.isSamePlaces(each)
                 && (link == Link.BRACKET || each.side() == Site.Side.EACH);
-        return samePlace && stated.max().times(each.places()).sameValue(known.max())
+        boolean share = samePlace && stated.max().times(each.places()).sameValue(known.max())
                 && stated.min().times(each.places()).sameValue(known.min());
+        // "2 drops each eye" is already per site. A later "1 per eye" cannot turn that into
+        // a shared two-drop total unless the first amount was explicitly split.
+        if (share && state.current().site != null && !state.current().wholeDose) {
+            state.doubt(SigDoubt.SITES_DIFFER);
+            return false;
+        }
+        return share;
     }
 
     /** Two amounts before any schedule: {@code 500 mg, 2 tabs BID} is one dose said twice. */

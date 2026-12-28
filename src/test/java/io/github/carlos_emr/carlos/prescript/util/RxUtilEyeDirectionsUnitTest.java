@@ -218,6 +218,20 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(parse(course + " then 2 drops in left eye daily x 7 days").getQuantity()).isEqualTo("63");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "2 drops in each eye BID (1 drop in each eye BID) x 7 days",
+            "2 drops OU BID (1 drop OU BID) x 7 days",
+            "2 drops in each eye (1 drop in each eye) BID x 7 days",
+            "2 drops in each eye BID (1 drop in each eye) x 7 days",
+            "2 drops per eye, 1 drop in each eye BID x 7 days",
+            "2 gouttes dans chaque œil (1 goutte dans chaque œil) BID x 7 jours"})
+    void shouldNotReinterpretAPerEyeDoseAsATotal_whenAnotherPerEyeAmountFollows(String text) {
+        Prescription rx = parse(text);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.eyeDirectionClarification(text, rx)).isNotBlank();
+    }
+
     @Test
     void shouldNeverEstimateFromTheSavedWeeklyAverage_whenTheStartAffectsTheCount() {
         String directions = "1 drop OU BID on Mondays and Tuesdays for 10 days";

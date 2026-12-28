@@ -177,6 +177,7 @@ final class RepeatedDoseResolver {
                 && rest.stream().allMatch(dose -> placeOf(whole, dose) == Place.ADDED
                         && dose.site.isSamePlaces(rest.getFirst().site))) {
             whole.site = rest.getFirst().site;
+            whole.wholeDose |= rest.stream().allMatch(dose -> dose.wholeDose);
         }
         if (!rest.stream().allMatch(dose -> placeOf(whole, dose) == Place.SAME)) {
             // "1 drop OD BID (1 drop OS qam and 1 drop OS qhs)" explains the doses, but for the other eye
@@ -222,12 +223,36 @@ final class RepeatedDoseResolver {
             }
             return;
         }
-        int places = whole.site == null ? 1 : Math.max(1, whole.site.places());
-        if (sum.sameValue(daily) || sum.sameValue(daily.times(places))) {
+        if (whole.site != null && whole.site.places() > 1
+                && rest.stream().anyMatch(dose -> dose.site != null || dose.wholeDose)) {
+            // An explicit amount per eye cannot also be the total for both eyes.
+            if (!sameDailyAllocation(whole, rest)) {
+                doubts.accept(SigDoubt.TOTAL_DIFFERS);
+                return;
+            }
+            rest.clear();
+        } else if (sum.sameValue(daily) || sum.sameValue(daily.times(places(whole)))) {
             rest.clear();
         } else {
             doubts.accept(SigDoubt.TIMES_DIFFER);
         }
+    }
+
+    private static int places(StepDraft.TimedDose dose) {
+        return dose.wholeDose || dose.site == null ? 1 : Math.max(1, dose.site.places());
+    }
+
+    /** For example, one drop per eye twice daily is two drops shared in the morning and two at bedtime. */
+    private static boolean sameDailyAllocation(StepDraft.TimedDose whole, List<StepDraft.TimedDose> rest) {
+        ExactAmount min = ExactAmount.ZERO;
+        ExactAmount max = ExactAmount.ZERO;
+        for (StepDraft.TimedDose dose : rest) {
+            int sites = dose.site == null && !dose.wholeDose ? places(whole) : places(dose);
+            min = min.plus(dose.dose.min().times(sites).times(dose.schedule.times()));
+            max = max.plus(dose.dose.max().times(sites).times(dose.schedule.times()));
+        }
+        return min.sameValue(whole.dose.min().times(places(whole)).times(whole.schedule.times()))
+                && max.sameValue(whole.dose.max().times(places(whole)).times(whole.schedule.times()));
     }
 
     /**
@@ -362,11 +387,20 @@ final class RepeatedDoseResolver {
     /** The dose before gets the place of the same dose in other words, and a doubt when it has another one. */
     private static void sayAgain(StepDraft.TimedDose before, StepDraft.TimedDose dose, Consumer<SigDoubt> doubts) {
         switch (placeOf(before, dose)) {
-            case ADDED -> before.site = dose.site;
-            case APART, OVERLAPPING -> doubts.accept(SigDoubt.SITES_DIFFER);
+            case ADDED -> {
+                before.site = dose.site;
+                before.wholeDose |= dose.wholeDose;
+            }
+            case APART, OVERLAPPING -> {
+                doubts.accept(SigDoubt.SITES_DIFFER);
+                return;
+            }
             default -> {
                 // Same or compatible site: keep the existing site without adding a doubt.
             }
+        }
+        if ((dose.site != null || dose.wholeDose) && places(before) != places(dose)) {
+            doubts.accept(SigDoubt.TOTAL_DIFFERS);
         }
     }
 

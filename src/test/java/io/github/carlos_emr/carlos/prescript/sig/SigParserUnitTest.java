@@ -297,6 +297,38 @@ class SigParserUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {
+        "1 drop OU BID (2 drops in each eye every 12 hours) x 7 days",
+        "1 drop OU BID (2 drops OU QAM and 2 drops OU QHS) x 7 days",
+        "2 drops split between both eyes BID (2 drops in each eye BID) x 7 days",
+        "2 drops in each eye BID (2 drops split between both eyes BID) x 7 days",
+        "2 drops total BID (2 drops in each eye) x 7 days",
+        "2 drops split between both eyes BID. 2 drops in each eye BID x 7 days",
+        "2 drops in each eye BID. 2 drops split between both eyes BID x 7 days"
+    })
+    void shouldBlockSaving_whenRestatedEyeDosesDisagreeOnTheAmountForBothEyes(String directions) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+        assertThat(answer.saveBlocker()).isIn(SigClarification.ALLOCATION, SigClarification.SEPARATE_EYES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "1 drop OU BID (1 drop in each eye every 12 hours) x 7 days",
+        "1 drop OU BID (1 drop OU QAM and 1 drop OU QHS) x 7 days",
+        "2 drops split between both eyes BID (1 drop in each eye BID) x 7 days",
+        "1 drop in each eye BID (2 drops split between both eyes BID) x 7 days",
+        "1 drop in each eye BID (total 4 drops daily) x 7 days",
+        "2 drops BID (2 drops split between both eyes BID) x 7 days"
+    })
+    void shouldCountTheDoseOnce_whenRestatedEyeDosesAgreeOnTheAmountForBothEyes(String directions) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.suggestedQuantity()).isEqualTo(28);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"1 gtt L. or R. eyes BID x 7 days", "1 gtt L. or R. eyes BID x 7j"})
     void shouldNotTreatAnAlternativeAsBothEyes_whenTheSideAbbreviationsEndWithPeriods(String text) {
         ParsedSig answer = SigParser.parse(text, ProductContext.ofForm(EYE_DROPS));
