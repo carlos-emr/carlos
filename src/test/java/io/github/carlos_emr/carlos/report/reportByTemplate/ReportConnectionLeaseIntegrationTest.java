@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
@@ -167,15 +169,16 @@ class ReportConnectionLeaseIntegrationTest {
     @Test
     void shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull() throws Exception {
         try (var pool = pool(Map.of("db_max_active", "1", "db_report_max_active", "1"));
-             var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+             var workers = Executors.newVirtualThreadPerTaskExecutor();
+             var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
             try (var setup = direct.getConnection(); var statement = setup.createStatement()) {
                 statement.execute("CREATE TABLE report_progress (id INT PRIMARY KEY)");
             }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
             Future<Boolean> waiter;
-            try (var report = pool.openReportConnection(deadline);
-                 var query = report.prepareStatement("SELECT 1");
-                 var rows = query.executeQuery()) {
+            var sql = LegacyJdbcQuery.trustedReportSelectSql("SELECT 1");
+            try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(sql, 2, deadline)) {
                 assertTrue(rows.next());
                 waiter = workers.submit(() -> {
                     try (var queued = pool.openReportConnection(deadline)) {
@@ -187,7 +190,7 @@ class ReportConnectionLeaseIntegrationTest {
                 while (pool.getReportMetrics().waiting() == 0 && System.nanoTime() < end) Thread.sleep(5);
                 assertEquals(1, pool.getReportMetrics().waiting());
                 assertEquals(1, pool.getReportMetrics().active());
-                assertThrows(SQLTransientConnectionException.class, () -> pool.openReportConnection(deadline));
+                assertThrows(SQLTransientConnectionException.class, () -> ReportSession.open(null, 10));
                 assertEquals(1, pool.getReportMetrics().rejected());
                 assertEquals(0, pool.getNumActive());
                 try (var chart = pool.getConnection(); var write = chart.createStatement()) {
@@ -203,8 +206,12 @@ class ReportConnectionLeaseIntegrationTest {
                     assertEquals(1, result.getInt(1));
                 }
                 assertFalse(waiter.isDone());
+                assertFalse(rows.next());
             }
             assertTrue(waiter.get(5, TimeUnit.SECONDS));
+            try (var recovered = ReportSession.open(null, 10)) {
+                executeLeaseProbe(recovered.connection());
+            }
             assertEquals(0, pool.getReportMetrics().waiting());
             assertEquals(0, pool.getReportMetrics().active());
         }
