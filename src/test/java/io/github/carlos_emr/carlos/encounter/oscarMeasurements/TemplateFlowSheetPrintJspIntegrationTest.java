@@ -89,12 +89,12 @@ class TemplateFlowSheetPrintJspIntegrationTest {
     private final PreventionDao preventions = mock(PreventionDao.class);
     private final PartialDateDao partialDates = mock(PartialDateDao.class);
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
-    private MeasurementTypes previousCatalogue;
+    private Object previousCatalogue;
 
     @SuppressWarnings("unchecked")
-    private static java.util.concurrent.atomic.AtomicReference<MeasurementTypes> measurementCatalogue() {
-        return (java.util.concurrent.atomic.AtomicReference<MeasurementTypes>)
-                ReflectionTestUtils.getField(MeasurementTypes.class, "INSTANCE");
+    private static java.util.concurrent.atomic.AtomicReference<Object> measurementCatalogue() {
+        return (java.util.concurrent.atomic.AtomicReference<Object>)
+                ReflectionTestUtils.getField(MeasurementTypes.getInstance(), "catalog");
     }
 
     private Object previousPreventions;

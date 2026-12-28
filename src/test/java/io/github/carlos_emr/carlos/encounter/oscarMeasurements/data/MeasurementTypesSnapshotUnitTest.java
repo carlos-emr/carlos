@@ -39,20 +39,20 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Isolated
 class MeasurementTypesSnapshotUnitTest {
-    private MeasurementTypes original;
-    private AtomicReference<MeasurementTypes> singleton;
+    private Object original;
+    private AtomicReference<Object> catalogRef;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
     void preserveSingleton() {
-        singleton = (AtomicReference<MeasurementTypes>) org.springframework.test.util.ReflectionTestUtils
-                .getField(MeasurementTypes.class, "INSTANCE");
-        original = singleton.getAndSet(null);
+        catalogRef = (AtomicReference<Object>) org.springframework.test.util.ReflectionTestUtils
+                .getField(MeasurementTypes.getInstance(), "catalog");
+        original = catalogRef.getAndSet(null);
     }
 
     @AfterEach
     void restoreSingleton() {
-        singleton.set(original);
+        catalogRef.set(original);
     }
 
     private MeasurementType type(int id, String name) {
@@ -72,7 +72,23 @@ class MeasurementTypesSnapshotUnitTest {
     private MeasurementTypes initial() {
         MeasurementTypeDao dao = mock(MeasurementTypeDao.class);
         when(dao.findAll()).thenReturn(List.of(type(101, "OLD")));
-        try (var _ = beans(dao)) { return MeasurementTypes.getInstance(); }
+        try (var _ = beans(dao)) {
+            MeasurementTypes registry = MeasurementTypes.getInstance();
+            assertThat(registry.getByType("OLD")).isNotNull();
+            return registry;
+        }
+    }
+
+    @Test
+    void shouldNotFailAnImport_whenTheFirstPostWriteRefreshFails() {
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        when(types.findAll()).thenThrow(new IllegalStateException("FAKE database unavailable"))
+                .thenReturn(List.of(type(101, "WT")));
+        try (var _ = beans(types)) {
+            MeasurementTypes.getInstance().reInit();
+            assertThat(MeasurementTypes.getInstance().getByType("WT")).isNotNull();
+        }
+        verify(types, times(2)).findAll();
     }
 
     @Test
@@ -84,12 +100,12 @@ class MeasurementTypesSnapshotUnitTest {
         org.springframework.test.util.ReflectionTestUtils.setField(numeric, "id", 1);
         numeric.setName("numeric");
         when(validations.findAll()).thenThrow(new IllegalStateException("FAKE database unavailable"))
-                .thenReturn(List.of(numeric));
+                .thenReturn(java.util.Arrays.asList(null, new Validations(), numeric));
         try (var spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class)).thenReturn(types);
             spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(validations);
-            assertThatThrownBy(MeasurementTypes::getInstance).isInstanceOf(IllegalStateException.class);
-            assertThat(singleton.get()).isNull();
+            assertThatThrownBy(() -> MeasurementTypes.getInstance().getByType("WT")).isInstanceOf(IllegalStateException.class);
+            assertThat(catalogRef.get()).isNull();
             MeasurementTypes recovered = MeasurementTypes.getInstance();
             assertThat(recovered.getById("101")).isNotNull().isSameAs(recovered.getByType("WT"));
             assertThat(recovered.getByType("WT").getValidationName()).isEqualTo("numeric");
@@ -142,10 +158,9 @@ class MeasurementTypesSnapshotUnitTest {
             var reloaded = reloader.submit(() -> { try (var _ = beans(replacement)) { catalog.reInit(); } });
             try {
                 assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
-                // A reader fetching the singleton must not queue behind the paused database read.
-                var acquired = reader.submit(MeasurementTypes::getInstance);
-                assertThat(acquired.get(5, TimeUnit.SECONDS)).isSameAs(catalog);
-                assertThat(catalog.getByType("OLD")).isSameAs(old);
+                // A reader must not queue behind the paused database read.
+                var acquired = reader.submit(() -> MeasurementTypes.getInstance().getByType("OLD"));
+                assertThat(acquired.get(5, TimeUnit.SECONDS)).isSameAs(old);
             } finally { resume.countDown(); }
             reloaded.get(5, TimeUnit.SECONDS);
         }

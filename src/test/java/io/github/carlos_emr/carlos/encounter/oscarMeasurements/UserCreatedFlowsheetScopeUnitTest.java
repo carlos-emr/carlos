@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -292,6 +293,64 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
         assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).isEmpty();
         assertThat(configuration.getProgramTrigHash()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepClinicTriggersAndChartDefinitionTogether_whenUploadHasSameName() {
+        add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+        var upload = new Flowsheet();
+        upload.setName("clinic");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='clinic' dxcode_triggers='icd9:401'>"
+                + "<item measurement_type='BP'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("clinic", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("clinic");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).isEmpty();
+        assertThat(configuration.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getDisplayName("clinic")).isEqualTo("FAKE clinic");
+    }
+
+    @Test
+    void shouldKeepProgramTrigger_whenReimportingExportWithEmptyDiagnoses() throws Exception {
+        Files.writeString(builtIn, "<flowsheet name='builtin' display_name='Program' program_triggers='31'/>");
+        configuration.loadFlowsheets();
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        var upload = new Flowsheet();
+        upload.setName("builtin");
+        upload.setEnabled(true);
+        upload.setContent(configuration.getExportFlowsheet(configuration.getFlowSheet("builtin")).toXml(XmlFormat.pretty()));
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.reloadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("builtin").isUploadedDefinition()).isTrue();
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(""))).isEmpty();
+    }
+
+    @Test
+    void shouldReplaceRuntimeVisibilityAndLeaveThePriorSnapshotIntact() {
+        configuration.loadFlowsheets();
+        var oldIndex = configuration.getDxTrigHash();
+        String xml = "<flowsheet name='builtin' program_triggers='31, 32'/>";
+        var program = configuration.createflowsheet(new java.io.ByteArrayInputStream(
+                xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(program.isTriggeredBy(List.of(DIABETES))).isFalse();
+        assertThat(configuration.getFlowsheetForDxCode(DIABETES)).isNull();
+        assertThat(oldIndex.get(DIABETES)).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetForProgramId("31")).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31", "32"))).containsExactly("builtin");
+
+        var replacement = new MeasurementFlowSheet();
+        replacement.setName("builtin");
+        replacement.setUniversal(true);
+        configuration.addFlowsheet(replacement);
+        assertThat(configuration.getUniveralFlowsheets()).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetForProgramId("31")).isNull();
     }
 
     @Test

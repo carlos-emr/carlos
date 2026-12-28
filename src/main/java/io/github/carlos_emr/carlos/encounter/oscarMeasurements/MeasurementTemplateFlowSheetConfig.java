@@ -432,8 +432,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 m.setName("U" + (snap.flowsheets.size() + 1));
             }
 
-            snap.register(m.getName(), m);
-            addTriggers(snap, m.getDxTriggers(), m.getName());
+            registerDefinition(snap, m, null);
             snapshotRef.set(snap);
             return m.getName();
         }
@@ -514,14 +513,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *   <li><strong>Phase 1 -- File-based flowsheets:</strong> Reads each XML file from the
      *       Spring-injected {@code flowSheets} list, parses it into a {@link MeasurementFlowSheet},
      *       and categorizes it as universal, diagnosis-triggered, or program-triggered.</li>
-     *   <li><strong>Phase 2 -- User-created flowsheets:</strong> Loads the clinic's own
+     *   <li><strong>Phase 2 -- Database-stored flowsheets:</strong> Loads full XML flowsheet
+     *       content stored in the {@link Flowsheet} entity. External flowsheets (those whose
+     *       definitions come from files, not the database) are skipped.</li>
+     *   <li><strong>Phase 3 -- User-created flowsheets:</strong> Loads the clinic's own
      *       flowsheets from the database via {@link FlowSheetUserCreatedDao}. One made for a
      *       single patient or provider is not registered here, where every chart would offer it;
      *       {@link #getFlowSheet(String, String, Integer)} and {@link #getScopedFlowsheets} find
      *       it for the charts it was made for.</li>
-     *   <li><strong>Phase 3 -- Database-stored flowsheets:</strong> Loads full XML flowsheet
-     *       content stored in the {@link Flowsheet} entity. External flowsheets (those whose
-     *       definitions come from files, not the database) are skipped.</li>
      * </ol>
      *
      * <p>Database {@link Flowsheet} records are preloaded once via {@link FlowsheetDao#findAll()}
@@ -551,9 +550,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
 
             loadFiles(built, flowsheetByName);
+            loadDatabaseDefinitions(built, allFlowsheets);
+            // Charts resolve a clinic-created sheet by name before falling back to
+            // uploaded or bundled XML. Give its label and triggers the same priority.
             List<FlowSheetUserCreated> custom = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
             loadCustomFlowsheets(built, flowsheetByName, custom);
-            loadDatabaseDefinitions(built, allFlowsheets);
             if (!flowsheetByName.isEmpty()) {
                 resolveSettings(built, flowsheetDao, custom, rows);
             }
@@ -778,7 +779,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
         synchronized (loadLock) {
             FlowsheetSnapshot snap = new FlowsheetSnapshot(currentSnapshot());
-            snap.register(d.getName(), d);
+            registerDefinition(snap, d, null);
             snapshotRef.set(snap);
         }
         return d;

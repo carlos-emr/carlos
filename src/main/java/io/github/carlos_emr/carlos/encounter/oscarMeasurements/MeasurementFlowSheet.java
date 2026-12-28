@@ -340,7 +340,7 @@ public class MeasurementFlowSheet {
      *          {@code dxcode_triggers} attribute
      */
     public void parseDxTriggers(String s) {
-        dxTriggers = s.split(","); //TODO: what do about different coding systems.
+        dxTriggers = parseTriggers(s);
     }
 
     /**
@@ -349,7 +349,12 @@ public class MeasurementFlowSheet {
      * @param s String comma-separated program identifiers that trigger this flowsheet
      */
     public void parseProgramTriggers(String s) {
-        programTriggers = s.split(",");
+        programTriggers = parseTriggers(s);
+    }
+
+    // Exports include an empty attribute when there are no triggers of this kind.
+    private static String[] parseTriggers(String value) {
+        return Arrays.stream(value.split(",")).map(String::trim).filter(code -> !code.isEmpty()).toArray(String[]::new);
     }
 
     /**

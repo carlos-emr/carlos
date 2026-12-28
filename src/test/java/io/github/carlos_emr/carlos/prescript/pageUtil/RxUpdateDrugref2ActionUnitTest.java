@@ -517,10 +517,13 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull()))
                 .thenReturn(false);
         mockRequest.setParameter("method", "UPDATEDB");
+        var client = mock(RxDrugRef.class);
+        when(client.getLastUpdateTime()).thenReturn("2026-12-25");
 
-        action.execute();
+        actionWithClient(client).execute();
 
         assertThat(mockResponse.getContentAsString())
+                .contains("2026-12-25")
                 .as("a case variant must reach a read-only status branch, never the rebuild")
                 .doesNotContain("\"result\"");
     }
@@ -804,10 +807,14 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         verify(slowClient).verify();
     }
 
-    @Test
-    void shouldRetryDrugRef_whenALaterOrdinaryProbeReportsAnOutage() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetryDrugRef_whenALaterOrdinaryProbeReportsAnOutage(boolean firstIsFresh) throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
         mockRequest.setParameter("method", "verify");
+        if (firstIsFresh) {
+            mockRequest.setParameter("fresh", "1");
+        }
         var started = new CountDownLatch(1);
         var overlapping = new CountDownLatch(1);
         var published = new CountDownLatch(1);
@@ -847,6 +854,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(failure.getContentAsString()).contains("\"lastUpdate\":null");
 
         var next = actionWithClient(down);
+        next.request = request;
         var nextResponse = new MockHttpServletResponse();
         next.response = nextResponse;
         next.execute();

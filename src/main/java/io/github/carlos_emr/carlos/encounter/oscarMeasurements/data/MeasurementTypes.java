@@ -54,10 +54,7 @@ public class MeasurementTypes {
 
     private static Logger log = MiscUtils.getLogger();
 
-    // Creation and refresh use separate monitors, as the former class and instance monitors did:
-    // once the first catalog is published, getInstance() never waits for a refresh's database reads.
-    private static final Object INSTANCE_LOCK = new Object();
-    private static final AtomicReference<MeasurementTypes> INSTANCE = new AtomicReference<>();
+    private static final MeasurementTypes INSTANCE = new MeasurementTypes();
 
     private record Catalog(Map<String, EctMeasurementTypesBean> byId,
                            Map<String, EctMeasurementTypesBean> byType) { }
@@ -75,33 +72,32 @@ public class MeasurementTypes {
     }
 
     public EctMeasurementTypesBean getByType(String type) {
-        return catalog.get().byType().get(type);
+        return currentCatalog().byType().get(type);
     }
 
     public EctMeasurementTypesBean getById(String type) {
-        return catalog.get().byId().get(type);
+        return currentCatalog().byId().get(type);
+    }
+
+    /** Returns the shared registry. Post-write refreshes need no preliminary database read. */
+    public static MeasurementTypes getInstance() {
+        return INSTANCE;
     }
 
     /**
-     * Returns the shared catalog, loading it on first use. Callers that arrive during that first
-     * load wait for the complete catalog; later callers never wait for a {@link #reInit()} in
-     * progress and read the last complete catalog until its replacement is published.
-     *
-     * @return MeasurementTypes the shared catalog
+     * Load on the first lookup. A failed read propagates and leaves the next lookup
+     * free to retry. Once initialized, readers never queue behind a refresh.
      */
-    public static MeasurementTypes getInstance() {
-        MeasurementTypes current = INSTANCE.get();
+    private Catalog currentCatalog() {
+        Catalog current = catalog.get();
         if (current != null) {
             return current;
         }
-        synchronized (INSTANCE_LOCK) {
-            current = INSTANCE.get();
+        synchronized (reloadLock) {
+            current = catalog.get();
             if (current == null) {
-                current = new MeasurementTypes();
-                // Never publish an empty placeholder after a transient first-load failure.
-                // Let the caller see the error and the next request retry initialization.
-                current.catalog.set(loadCatalog());
-                INSTANCE.set(current);
+                current = loadCatalog();
+                catalog.set(current);
             }
             return current;
         }

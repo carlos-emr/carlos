@@ -298,7 +298,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         } finally {
             if (bypassCache) {
                 endRefresh(cached, completed);
-            } else if (cached.pendingRefreshes() == 0) {
+            } else {
                 finishOrdinaryProbe(cached, completed);
             }
         }
@@ -308,9 +308,11 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     private static void finishOrdinaryProbe(VerifyCacheEntry started, VerifyCacheEntry completed) {
         if (completed.payload() == null) {
-            // Failure or an update in progress supersedes every overlapping success.
-            VERIFY_CACHE.updateAndGet(current -> current.generation() == started.generation() ? completed : current);
-        } else {
+            // A prescriber may have started during an admin refresh. Invalidate that
+            // generation whether or not the refresh has finished, keeping its count.
+            VERIFY_CACHE.updateAndGet(current -> current.generation() == started.generation()
+                    ? new VerifyCacheEntry(current.pendingRefreshes()) : current);
+        } else if (started.pendingRefreshes() == 0) {
             VERIFY_CACHE.compareAndSet(started, completed);
         }
     }
