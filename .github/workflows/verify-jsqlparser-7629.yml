@@ -1,0 +1,130 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+# One-time verification of the issue 7629 candidate. Remove once results are attached.
+name: JSqlParser 5.4 candidate verification
+on:
+  push:
+    branches: ['codex/issue-7629']
+    paths: ['.github/workflows/verify-jsqlparser-7629.yml']
+permissions:
+  contents: read
+env:
+  MAVEN_OPTS: -Xmx3700m -XX:ActiveProcessorCount=3
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 879dd1833d77c129f20fc19bb233d008b453f657
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          overwrite-settings: false
+      - name: Run focused and database regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn -v
+          git rev-parse HEAD
+          tests='QueryByExampleSqlValidatorUnitTest,QueryByExampleReportingClassificationUnitTest,RptByExampleDataUnitTest,DemographicReportColumnsUnitTest,PreventionReadSafetyServiceUnitTest,SqlTableReferencesUnitTest,AbstractQueryHandlerSubstitutionUnitTest,DashboardQueryHandlerScopeUnitTest,DashboardQuerySecurityUnitTest,CdsJdbcAdmissionGuardUnitTest,CdsJdbcAdmissionGuardExportPlanUnitTest,CdsRuntimeIdentityUnitTest,RptByExampleDataReportingAccountIntegrationTest,AbstractQueryHandlerIntegrationTest,ShippedIndicatorTemplateSubstitutionUnitTest,ShippedBonusIndicatorTemplateSqlUnitTest,IndicatorTemplateXMLUnitTest,PreventionDateServiceUnitTest,CdsExportNativePreventionDateMapperUnitTest,CdsImportLedgerControlUnitTest,CdsRulesetFingerprintUnitTest,CdsRulesetFingerprintMappingUnitTest,CdsExportImplementationIdentityServiceUnitTest,CdsExportClinicalJobServiceUnitTest,CdsExportEngineRegistryUnitTest,CdsImportObservationServiceUnitTest,CdsExportLedgerIntegrationTest,ReportObjectGenericUnitTest,PreventionPrecisionRulesUnitTest,PreventionPrecisionDisplayUnitTest,BundledDatabaseApSqlUnitTest'
+          mvn -B -ntp test jacoco:report -Dtest.forkCount=1 -Dtest="$tests" >"$RUNNER_TEMP/test.log" 2>&1 || {
+            grep -E '^\[ERROR\]|<<< FAILURE|<<< ERROR' "$RUNNER_TEMP/test.log" | cut -c1-300 | tail -50
+            exit 1
+          }
+          grep -E '^\[INFO\] Tests run:|BUILD SUCCESS' "$RUNNER_TEMP/test.log"
+          grep -Eq '^\[INFO\] Tests run: ([9][0-9]{2}|[1-9][0-9]{3,}), Failures: 0, Errors: 0, Skipped: 0$' "$RUNNER_TEMP/test.log"
+      - name: Measure the two changed Java sources with the release tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=e53e6cb555125a942bbb28e52097972a24c88ad1
+          git fetch --no-tags --depth=1 origin "$base"
+          val=src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java
+          guard=src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java
+          python3 scripts/coverage/manage-coverage-floors.py --measure-jacoco target/site/jacoco/jacoco.xml \
+            --source "$val" --source "$guard" \
+            --lane "Issue #7629 review follow-up. JDK 25 Maven Surefire with JaCoCo. Reporting, eForm, dashboard, prevention and CDS suites, including H2 integration. Retain higher floors."
+          python3 scripts/coverage/check-coverage-floors.py --freshness-only --base "$base" \
+            --floors scripts/coverage/release-coverage-floors.json --output target/freshness-7629.json
+          python3 - "$val" "$guard" <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path('scripts/coverage')
+          outputs=[root/'floors'/(src+'.json') for src in sys.argv[1:]]
+          digest=json.loads(outputs[0].read_text())['evidenceSha256']
+          outputs.append(root/'evidence'/(digest+'.json'))
+          for path in outputs:
+              print("Coverage record",path,json.dumps(path.read_text()))
+          PY
+  archives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 879dd1833d77c129f20fc19bb233d008b453f657
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          overwrite-settings: false
+      - name: Record trusted downloads and repeat the release build through the mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn -v
+          git rev-parse HEAD
+          python3 scripts/maven_trusted_checksums.py record carlos --check-mirror > "$RUNNER_TEMP/record.log" 2>&1 || {
+            tail -45 "$RUNNER_TEMP/record.log" | cut -c1-290
+            exit 1
+          }
+          grep -E 'Recorded [0-9]+ artifacts|delivered the same bytes|BUILD SUCCESS|^Wrote ' "$RUNNER_TEMP/record.log"
+          git diff --exit-code -- .mvn/checksums/checksums.sha512
+      - name: Verify the WAR, nested JAR, selected licence and CycloneDX identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/check_service_war.py target/*.war
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/github/jsqlparser/jsqlparser/5.3/jsqlparser-5.3.jar -o target/parser53.jar
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/openjdk/jmh/jmh-core/1.37/jmh-core-1.37.jar -o target/core137.jar
+          python3 - <<'PY'
+          import hashlib, io, json
+          from pathlib import Path
+          from zipfile import ZipFile
+          out=Path("target")
+          war,=out.glob("*.war")
+          with ZipFile(war) as archive:
+              assert archive.testzip() is None
+              libs=[s for s in archive.namelist() if s.endswith(".jar")]
+              parsers=[s for s in libs if "jsqlparser" in s.lower()]
+              assert parsers==["WEB-INF/lib/jsqlparser-5.4.jar"],parsers
+              assert not any("jmh" in s.lower() for s in libs)
+              data=archive.read(parsers[0])
+              for name in ["src/main/webapp/WEB-INF/licenses/jsqlparser.txt","LICENSES/Apache-2.0.txt"]:
+                  assert archive.read("WEB-INF/licenses/"+Path(name).name)==Path(name).read_bytes()
+              for name in libs:
+                  with ZipFile(io.BytesIO(archive.read(name))) as jar:
+                      assert not any(n.startswith("org/openjdk/jmh/") for n in jar.namelist()),name
+                      if name!=parsers[0]:
+                          assert "net/sf/jsqlparser/parser/CCJSqlParserUtil.class" not in jar.namelist(),name
+          sha=hashlib.sha512(data).hexdigest()
+          assert sha=="eff0ecc430d4718b33ca89ac54112d2eaf48445e7a4b99ed0d39fb6f126072d1f216a4eb2450755b01e7fafd804054e3566703eb128bfd2bef5d8c89149d0c37"
+          print(war,len(libs),"JARs",parsers,"licence and attribution OK",sha)
+          with ZipFile(out/"parser53.jar") as old,ZipFile(out/"core137.jar") as core,ZipFile(io.BytesIO(data)) as new:
+              shared={n:old.read(n) for n in set(old.namelist())&set(core.namelist()) if "/" not in n and old.read(n)==core.read(n)}
+              assert len(shared)==8 and set(shared).isdisjoint(new.namelist())
+              assert not any(new.read(n) in shared.values() for n in new.namelist() if not n.endswith("/"))
+              print("JMH files removed by name and content",sorted(shared))
+          sbom,=out.glob("*cyclonedx.json")
+          bom=json.loads(sbom.read_bytes())
+          assert bom["bomFormat"]=="CycloneDX" and bom["specVersion"]=="1.6"
+          assert "org.openjdk.jmh" not in str(bom) and "jsqlparser@5.3" not in str(bom)
+          parser,=[x for x in bom["components"] if x["name"]=="jsqlparser"]
+          assert parser["version"]=="5.4"
+          assert any(x["alg"]=="SHA-512" and x["content"]==sha for x in parser["hashes"])
+          print(sbom,len(bom["components"]),"components",parser["purl"],"matches WAR, no JMH")
+          PY
