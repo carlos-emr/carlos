@@ -54,6 +54,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
+import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.AlertTimer;
@@ -200,9 +201,6 @@ public final class Login2Action extends ActionSupport {
 
     /** The only route that accepts an MFA code; see {@code struts-login.xml}. */
     private static final String MFA_SUBMIT_PATH = "/mfa/loginMfa";
-
-    /** Maximum UTF-8 byte length accepted by Spring Security's BCrypt encoder. */
-    private static final int MAX_BCRYPT_PASSWORD_BYTES = 72;
 
     /**
      * Closed allowlist of resource-bundle keys permitted in {@code /loginfailed?errorCode=...}
@@ -1851,7 +1849,7 @@ public final class Login2Action extends ActionSupport {
         }
         // Reject passwords exceeding BCrypt's 72-byte UTF-8 input limit as a retryable error
         // before consuming the staged token or attempting persistence.
-        else if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_BCRYPT_PASSWORD_BYTES) {
+        else if (PasswordHashHelper.exceedsBcryptLimit(newPassword)) {
             return rejectForcedPasswordReset(login, "new_password_too_long",
                     "provider.providerchangepassword.errorPasswordTooLong");
         }

@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
+import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -732,6 +733,7 @@ public class OneIdDirectLoginService {
             }
             if (submission.newPassword() == null
                     || !Objects.equals(submission.newPassword(), submission.confirmNewPassword())
+                    || PasswordHashHelper.exceedsBcryptLimit(submission.newPassword())
                     || PasswordPolicy.validate(
                             submission.newPassword(),
                             io.github.carlos_emr.CarlosProperties.getInstance()).messageKey() != null) {

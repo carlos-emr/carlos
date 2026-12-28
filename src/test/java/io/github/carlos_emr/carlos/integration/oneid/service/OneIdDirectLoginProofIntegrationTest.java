@@ -247,6 +247,31 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should allow retry with the same MFA code after a forced reset exceeds 72 UTF-8 bytes")
+    void shouldKeepMfaCodeForRetry_whenNewPasswordExceedsBcryptLimit() throws Exception {
+        changeLogin(login -> {
+            login.setForcePasswordReset(Boolean.TRUE);
+            login.setMfaSecret(encrypted(TOTP_SECRET));
+        });
+        String originalHash = storedLogin().getPassword();
+        String mfaCode = code();
+        String atLimit = "FAKE-a1!" + "\u00e9".repeat(32); // 8 ASCII bytes plus 32 two-byte characters
+
+        OneIdDirectLoginService.DirectLoginOutcome refused = submit(proof(CURRENT_PASSWORD, atLimit + "x", mfaCode));
+
+        assertThat(refused.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+        assertThat(refused.reasonCode()).isEqualTo("PASSWORD_POLICY_VIOLATION");
+        Security unchanged = storedLogin();
+        assertThat(unchanged.isForcePasswordReset()).isTrue();
+        assertThat(unchanged.getPassword()).isEqualTo(originalHash);
+
+        OneIdDirectLoginService.DirectLoginOutcome retry = submit(proof(CURRENT_PASSWORD, atLimit, mfaCode));
+
+        assertThat(retry.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.PASSWORD_UPDATED);
+        assertThat(securityManager.matchesPassword(atLimit, storedLogin().getPassword())).isTrue();
+    }
+
+    @Test
     @DisplayName("should set up MFA and save the new password in one step when the login needs both")
     void shouldSetUpMfaAndSaveTheNewPassword_whenTheLoginNeedsBoth() throws Exception {
         changeLogin(login -> login.setForcePasswordReset(Boolean.TRUE));
