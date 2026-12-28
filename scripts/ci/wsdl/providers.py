@@ -19,6 +19,7 @@ RETIRED = (
     "org/glassfish/jersey/",
     "org/glassfish/hk2/",
     "jakarta/ws/rs/",
+    "javax/ws/rs/",
     "com/fasterxml/jackson/jakarta/rs/",
 )
 EXPECTED = ("org/springframework/web/servlet/DispatcherServlet.class",)
@@ -68,6 +69,7 @@ def check_release(test_classpath, web_inf, lock, target=Path("target")):
         "org.ow2.easywsdl",
         "org.glassfish.ha",
         "jakarta.ws.rs",
+        "javax.ws.rs",
         "com.fasterxml.jackson.jakarta.rs",
     }
     retired_prefixes = ("org.glassfish.jersey", "org.glassfish.hk2")

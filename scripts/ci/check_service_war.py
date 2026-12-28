@@ -17,6 +17,7 @@ RETIRED = (
     "org/glassfish/jersey/",
     "org/glassfish/hk2/",
     "jakarta/ws/rs/",
+    "javax/ws/rs/",
     "com/fasterxml/jackson/jakarta/rs/",
 )
 REQUIRED = {
@@ -38,7 +39,7 @@ def check(war_path):
             if entry.startswith("WEB-INF/classes/"):
                 inspect("WEB-INF/classes", entry.removeprefix("WEB-INF/classes/"))
             if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
-                if re.match(r"(?:jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|jakarta\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
+                if re.match(r"(?:jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
                             Path(entry).name):
                     raise ValueError(f"Retired service library: {entry}")
                 with ZipFile(BytesIO(war.read(entry))) as jar:
