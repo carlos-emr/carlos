@@ -514,7 +514,10 @@ class LoginCheckLoginLockExpiryUnitTest {
         int previousMax = LoginCheckLogin.maxLockListEntries;
         CarlosProperties.getInstance().setProperty("login_lock", "false");
         LoginList lockList = LoginList.getLoginListInstance();
+        // Other tests in the same JVM may have left unrelated addresses in the singleton.
+        Map<?, ?> previousEntries = new HashMap<>(lockList);
         try {
+            lockList.clear();
             LoginCheckLogin.maxLockListEntries = 2;
 
             // Put two non-pending entries with identical timestamps so both comparison outcomes execute.
@@ -547,6 +550,7 @@ class LoginCheckLoginLockExpiryUnitTest {
         } finally {
             LoginCheckLogin.maxLockListEntries = previousMax;
             lockList.clear();
+            lockList.putAll(previousEntries);
         }
     }
 }
