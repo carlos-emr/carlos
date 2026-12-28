@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestHandlerExceptionResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 248,
-    "lines": 93.14516129032258,
-    "instructions": 92.19858156028369,
-    "branches": 83.17757009345794,
-    "sourceBlob": "3a9248793481d5d14e0a2d56a859e7c1f2b99c47"
+    "executableLines": 251,
+    "lines": 93.22709163346613,
+    "instructions": 92.29422066549913,
+    "branches": 83.63636363636364,
+    "sourceBlob": "e7fa762dea3333f0be895a9a01e1912e721ada8a"
   },
-  "evidenceSha256": "48543eaf9a30b646c0f6f941cbe7b5bbea16cdfbdae125d9ca4b1950021d1c15"
+  "evidenceSha256": "62a7a0512d3f23463cf52f4a6c86dcdec1ad2dfa4b163cd1cf8cf719970050c3"
 }
