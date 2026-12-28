@@ -157,6 +157,13 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), any())).thenReturn(true);
     }
 
+    @Test
+    void shouldReturnNoCoProviders_whenCallerNumberIsMissing() {
+        assertThat(accessService.getSiteCoProviderNos(null)).isEmpty();
+        assertThat(accessService.getSiteCoProviderNos(" ")).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(providerSiteDao, siteDao);
+    }
+
     @Nested
     @DisplayName("Referral creation and confidentiality")
     class ReferralCreationTests {

@@ -79,7 +79,7 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
             Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
             List<BillingPaymentType> results = query.getResultList();
             List<BillingPaymentType> snapshot = copyList(results);
-            DaoCacheSupport.put(cache, ALL_KEY, snapshot, gen);
+            DaoCacheSupport.put(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
@@ -157,7 +157,7 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
         for (BillingPaymentType item : source) {
             copies.add(BillingPaymentType.copyOf(item));
         }
-        return Collections.unmodifiableList(copies);
+        return copies;
     }
 
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true)

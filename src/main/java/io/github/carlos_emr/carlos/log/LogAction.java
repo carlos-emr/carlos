@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.log;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -41,6 +42,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -395,7 +397,8 @@ public class LogAction {
      *
      * <p>Uses a single {@code REQUIRES_NEW} transaction when the caller's transaction is read-only
      * (preserving #6995 safety while avoiding N connection checkouts and commit fsyncs). A batch
-     * that owns its transaction retries failed writes one row at a time. A batch that participates
+     * that owns its transaction retries failed inserts one row at a time only when commit has
+     * not been attempted. A batch that participates
      * in a clinical write must never commit those rows independently of the caller.</p>
      *
      * @param oscarLogs List&lt;OscarLog&gt; the audit entries to persist
@@ -405,6 +408,14 @@ public class LogAction {
         if (oscarLogs == null || oscarLogs.isEmpty()) {
             return;
         }
+        if (oscarLogs.stream().anyMatch(Objects::isNull)) {
+            var valid = oscarLogs.stream().filter(Objects::nonNull).toList();
+            logger.error("Skipped {} null audit entries", oscarLogs.size() - valid.size());
+            if (valid.isEmpty()) {
+                return;
+            }
+            oscarLogs = valid;
+        }
         if (oscarLogs.size() == 1) {
             addLogSynchronous(oscarLogs.get(0));
             return;
@@ -412,11 +423,7 @@ public class LogAction {
         boolean readOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
         boolean joinsWrite = !readOnly && TransactionSynchronizationManager.isActualTransactionActive();
         try {
-            if (readOnly) {
-                getOscarLogDao().persistBatchInNewTransaction(oscarLogs);
-            } else {
-                getOscarLogDao().persistBatch(oscarLogs);
-            }
+            persistAuditBatch(oscarLogs, readOnly, joinsWrite);
         } catch (Exception e) {
             if (joinsWrite) {
                 // The failed insert can mark the caller rollback-only. Retrying in a new transaction
@@ -424,11 +431,41 @@ public class LogAction {
                 logger.error("Batch audit log persist failed in caller's transaction ({} entries)", oscarLogs.size(), e);
                 return;
             }
-            logger.error("Batch audit log persist failed ({} entries); falling back to per-row persistence",
+            if (!(e instanceof OscarLogDao.BatchInsertException)) {
+                // A lost commit acknowledgement or an afterCommit failure can leave durable rows.
+                logger.error("Audit batch outcome unknown ({} entries), skipping replay to avoid duplicates",
+                        oscarLogs.size(), e);
+                return;
+            }
+            logger.error("Batch audit log persist failed ({} entries), falling back to per-row persistence",
                     oscarLogs.size(), e);
             for (OscarLog entry : oscarLogs) {
                 addLogSynchronousInNewTransaction(copyAsTransient(entry));
             }
+        }
+    }
+
+    private static void persistAuditBatch(List<OscarLog> entries, boolean readOnly, boolean joinsWrite) {
+        OscarLogDao dao = getOscarLogDao();
+        try {
+            insertBatch(dao, entries, readOnly);
+        } catch (CannotCreateTransactionException failure) {
+            // Bound the cost of a temporarily exhausted pool to one retry. A nested
+            // operation after commit can also fail to start, but IDENTITY inserts
+            // would already have assigned IDs in that case.
+            if (joinsWrite || entries.stream().anyMatch(entry -> entry.getId() != null)) {
+                throw failure;
+            }
+            logger.warn("Could not start audit transaction for {} entries, retrying once", entries.size(), failure);
+            insertBatch(dao, entries, readOnly);
+        }
+    }
+
+    private static void insertBatch(OscarLogDao dao, List<OscarLog> entries, boolean readOnly) {
+        if (readOnly) {
+            dao.persistBatchInNewTransaction(entries);
+        } else {
+            dao.persistBatch(entries);
         }
     }
 

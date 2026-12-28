@@ -71,6 +71,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Service
 public class DemographicManagerImpl implements DemographicManager {
 
+    private static final String AUDIT_DEMOGRAPHIC_ID = "demographicId=";
     private static Logger logger = MiscUtils.getLogger();
 
     @Autowired
@@ -248,16 +249,10 @@ public class DemographicManagerImpl implements DemographicManager {
         if (demographicIds == null || demographicIds.isEmpty()) {
             return demographics;
         }
-        List<Integer> positiveIds = new ArrayList<>();
-        Set<Integer> seen = new LinkedHashSet<>();
-        for (Integer id : demographicIds) {
-            if (id != null && id > 0 && seen.add(id)) {
-                positiveIds.add(id);
-            }
-        }
-        if (positiveIds.isEmpty()) {
-            return demographics;
-        }
+        List<Integer> positiveIds = demographicIds.stream()
+                .filter(id -> id != null && id > 0)
+                .distinct()
+                .toList();
         for (int start = 0; start < positiveIds.size(); start += DemographicDao.MAX_SEARCH_RESULT_SIZE) {
             List<Integer> chunk = positiveIds.subList(start,
                     Math.min(positiveIds.size(), start + DemographicDao.MAX_SEARCH_RESULT_SIZE));
@@ -303,7 +298,7 @@ public class DemographicManagerImpl implements DemographicManager {
         if (!results.isEmpty()) {
             List<String> auditData = new ArrayList<>(results.size());
             for (Demographic demographic : results) {
-                auditData.add("demographicId=" + demographic.getDemographicNo());
+                auditData.add(AUDIT_DEMOGRAPHIC_ID + demographic.getDemographicNo());
             }
             LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchDemographicByName result", auditData);
         }
@@ -1050,7 +1045,7 @@ public class DemographicManagerImpl implements DemographicManager {
         // --- log action ---
         if (result != null) {
             LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographicWorkPhoneAndExtension",
-                    "demographicId=" + result.getDemographicNo() + "result=" + workPhone);
+                    AUDIT_DEMOGRAPHIC_ID + result.getDemographicNo() + "result=" + workPhone);
         }
 
         return (workPhone);
@@ -1134,7 +1129,7 @@ public class DemographicManagerImpl implements DemographicManager {
         if (!results.isEmpty()) {
             List<String> auditData = new ArrayList<>(results.size());
             for (DemographicSearchResult demographic : results) {
-                auditData.add("demographicId=" + demographic.getDemographicNo());
+                auditData.add(AUDIT_DEMOGRAPHIC_ID + demographic.getDemographicNo());
             }
             LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchPatients result", auditData);
         }
@@ -1692,7 +1687,7 @@ public class DemographicManagerImpl implements DemographicManager {
         DemographicHeaderDTO result = demographicDao.getDemographicHeader(demographicId);
         if (result != null) {
             LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographicHeader",
-                    "demographicId=" + result.getDemographicNo());
+                    AUDIT_DEMOGRAPHIC_ID + result.getDemographicNo());
         }
         return result;
     }
@@ -1710,7 +1705,7 @@ public class DemographicManagerImpl implements DemographicManager {
         if (results != null && !results.isEmpty()) {
             List<String> auditData = new ArrayList<>(results.size());
             for (DemographicListItemDTO dto : results) {
-                auditData.add("demographicId=" + dto.getDemographicNo());
+                auditData.add(AUDIT_DEMOGRAPHIC_ID + dto.getDemographicNo());
             }
             LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchDemographicDTOs result", auditData);
         }

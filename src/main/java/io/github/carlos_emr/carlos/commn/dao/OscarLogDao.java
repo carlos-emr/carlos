@@ -39,6 +39,18 @@ import io.github.carlos_emr.carlos.commn.model.OscarLog;
 public interface OscarLogDao extends AbstractDao<OscarLog> {
 
     /**
+     * A row failed inside the transactional method, before commit was attempted.
+     * Other exceptions from the transaction proxy may follow a successful commit.
+     */
+    final class BatchInsertException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        BatchInsertException(RuntimeException cause) {
+            super("Audit batch insert failed before commit", cause);
+        }
+    }
+
+    /**
      * Inserts an audit entry in a transaction of its own, which commits before this method returns.
      *
      * <p>Unlike {@link #persist}, which joins a transaction the caller has open, the entry does not

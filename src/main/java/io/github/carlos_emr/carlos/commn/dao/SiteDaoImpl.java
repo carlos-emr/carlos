@@ -197,15 +197,15 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     @SuppressWarnings("unchecked")
     @Transactional(readOnly = true)
     @Override
-    public List<Site> getActiveSitesByProviderNo(String provider_no) {
+    public List<Site> getActiveSitesByProviderNo(String providerNo) {
         Cache cache = cacheForRead();
-        if (cache == null || provider_no == null) {
-            return queryActiveSitesByProviderNo(provider_no);
+        if (cache == null || providerNo == null) {
+            return queryActiveSitesByProviderNo(providerNo);
         }
         // A site-wide billing scan looks up every provider. Keep just one copy
         // of each eager roster, with ordered site IDs for each provider.
-        String key = ACTIVE_BY_PROVIDER_PREFIX + provider_no;
-        long generation = DaoCacheSupport.captureGeneration(cache);
+        String key = ACTIVE_BY_PROVIDER_PREFIX + providerNo;
+        long snapshotGeneration = DaoCacheSupport.snapshotGeneration(cache);
         List<Integer> ids = cache.get(key, List.class);
         if (ids != null) {
             List<Site> snapshots = new ArrayList<>(ids.size());
@@ -216,11 +216,12 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 }
                 snapshots.add(site);
             }
-            if (snapshots.size() == ids.size() && generation == DaoCacheSupport.captureGeneration(cache)) {
+            if (snapshots.size() == ids.size() && snapshotGeneration == DaoCacheSupport.snapshotGeneration(cache)) {
                 return copySiteList(snapshots);
             }
         }
-        List<Site> sites = queryActiveSitesByProviderNo(provider_no);
+        long generation = DaoCacheSupport.captureGeneration(cache);
+        List<Site> sites = queryActiveSitesByProviderNo(providerNo);
         for (Site site : sites) {
             String siteKey = BY_ID_PREFIX + site.getSiteId();
             if (cache.get(siteKey) == null) {
@@ -231,12 +232,12 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         return copySiteList(sites);
     }
 
-    private List<Site> queryActiveSitesByProviderNo(String provider_no) {
+    private List<Site> queryActiveSitesByProviderNo(String providerNo) {
         jakarta.persistence.TypedQuery<Site> query = this.entityManager.createQuery(
                 "select s from Site s left join fetch s.providers where s.status <> 0 "
                         + "and exists (select 1 from ProviderSite ps where ps.id.siteId = s.siteId and ps.id.providerNo = ?1)",
                 Site.class);
-        query.setParameter(1, provider_no);
+        query.setParameter(1, providerNo);
 
         List<Site> rs = new ArrayList<Site>(query.getResultList());
         Collections.sort(rs, new Comparator<Site>() {

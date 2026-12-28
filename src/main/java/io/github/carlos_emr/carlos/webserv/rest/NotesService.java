@@ -1004,8 +1004,19 @@ public class NotesService extends AbstractServiceImpl {
                 position = next++;
             }
             if (peer.getPosition() != position) {
-                requireNoteVisibility(login, patient, program, peer);
+                if (!patient.toString().equals(peer.getDemographic_no())) {
+                    throw new WebApplicationException("Clinical note access denied", Response.Status.FORBIDDEN);
+                }
                 changes.put(peer, position);
+            }
+        }
+        // The save holds the chart lock. Resolve program membership once for all
+        // shifted peers while retaining the per-note role and facility checks.
+        if (!changes.isEmpty()) {
+            var visible = caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(),
+                    List.copyOf(changes.keySet()), program);
+            if (!changes.keySet().equals(new HashSet<>(visible))) {
+                throw new WebApplicationException("Clinical note access denied", Response.Status.FORBIDDEN);
             }
         }
         if (!submitted.isArchived() && desired > next) {

@@ -224,6 +224,16 @@ public final class DaoCacheSupport {
     }
 
     /**
+     * Samples the live store before or after assembling a result from several keys.
+     * Keep using {@link #captureGeneration(Cache)} for database fills, whose validity
+     * depends on when the transaction began.
+     */
+    public static long snapshotGeneration(Cache cache) {
+        return cache instanceof TransactionAwareCacheService.ReadYourWritesTransactionAwareCache txCache
+                ? txCache.snapshotGeneration() : 0L;
+    }
+
+    /**
      * Stores a non-null value in the cache only if no invalidation has committed since
      * {@code expectedGeneration} was captured via {@link #captureGeneration(Cache)}.
      *

@@ -69,7 +69,6 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     private static final String ALL_NON_COMM_KEY = "allNonComm";
     private static final String ALL_ACTIVE_KEY = "allActive";
     private static final String FILTER_PREFIX = "filter:";
-    private static final String PROGRAMS_KEY = "programs";
     private static final String ACTIVE_PROGRAMS_KEY = "activePrograms";
     private static final String BY_FAC_PREFIX = "byFac:";
     private static final String COMM_BY_FAC_PREFIX = "commByFac:";
@@ -119,7 +118,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public boolean isServiceProgram(Integer programId) {
-        Program result = getProgram(programId);
+        Program result = readProgram(programId);
         if (result == null)
             return (false);
         return (result.isService());
@@ -134,7 +133,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public boolean isCommunityProgram(Integer programId) {
-        Program result = getProgram(programId);
+        Program result = readProgram(programId);
         if (result == null)
             return (false);
         return (result.isCommunity());
@@ -149,7 +148,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public boolean isExternalProgram(Integer programId) {
-        Program result = getProgram(programId);
+        Program result = readProgram(programId);
         if (result == null)
             return (false);
         return (result.isExternal());
@@ -164,6 +163,10 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public Program getProgram(Integer programId) {
+        return readProgram(programId);
+    }
+
+    private Program readProgram(Integer programId) {
         if (programId == null || programId.intValue() <= 0) {
             return null;
         }
@@ -243,7 +246,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public String getProgramName(Integer programId) {
-        Program result = getProgram(programId);
+        Program result = readProgram(programId);
         if (result == null)
             return (null);
         return (result.getName());
@@ -323,36 +326,36 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
      *
      * @deprecated 2013-12-09 don't use this anymore it's misleading
      */
-    @SuppressWarnings("unchecked")
     @Deprecated
     @Transactional(readOnly = true)
     @Override
     public List<Program> getAllPrograms() {
+        return readNonCommunityPrograms();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Program> readNonCommunityPrograms() {
         Cache cache = cacheForRead();
         if (cache != null) {
             Cache.ValueWrapper wrapper = cache.get(ALL_NON_COMM_KEY);
-            if (wrapper != null && wrapper.get() != null) {
+            if (wrapper != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = DaoCacheSupport.captureGeneration(cache);
-            String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
-            TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
-            query.setParameter(1, Program.COMMUNITY_TYPE);
-            List<Program> results = query.getResultList();
-            List<Program> snapshot = copyList(results);
-            DaoCacheSupport.put(cache, ALL_NON_COMM_KEY, Collections.unmodifiableList(snapshot), gen);
-            return copyList(snapshot);
         }
-        String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
-        TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
-        query.setParameter(1, Program.COMMUNITY_TYPE);
-
-        List<Program> results = query.getResultList();
-        if (log.isDebugEnabled()) {
-            log.debug("getAllPrograms: # of programs: " + results.size());
+        long generation = DaoCacheSupport.captureGeneration(cache);
+        List<Program> programs = queryNonCommunityPrograms();
+        if (cache == null) {
+            return programs;
         }
+        List<Program> snapshot = copyList(programs);
+        DaoCacheSupport.put(cache, ALL_NON_COMM_KEY, Collections.unmodifiableList(snapshot), generation);
+        return copyList(snapshot);
+    }
 
-        return results;
+    private List<Program> queryNonCommunityPrograms() {
+        return entityManager.createQuery("FROM Program p WHERE p.type != ?1 ORDER BY p.name", Program.class)
+                .setParameter(1, Program.COMMUNITY_TYPE)
+                .getResultList();
     }
 
     /**
@@ -452,26 +455,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public List<Program> getPrograms() {
-        Cache cache = cacheForRead();
-        if (cache != null) {
-            Cache.ValueWrapper wrapper = cache.get(PROGRAMS_KEY);
-            if (wrapper != null && wrapper.get() != null) {
-                return copyList((List<Program>) wrapper.get());
-            }
-            long gen = DaoCacheSupport.captureGeneration(cache);
-            String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
-            TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
-            query.setParameter(1, Program.COMMUNITY_TYPE);
-            List<Program> results = query.getResultList();
-            List<Program> snapshot = copyList(results);
-            DaoCacheSupport.put(cache, PROGRAMS_KEY, Collections.unmodifiableList(snapshot), gen);
-            return copyList(snapshot);
-        }
-        String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
-        TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
-        query.setParameter(1, Program.COMMUNITY_TYPE);
-
-        return query.getResultList();
+        return readNonCommunityPrograms();
     }
 
     /**
@@ -936,7 +920,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     })
     @Override
     public void resetHoldingTank() {
-        List<Program> programs = this.getAllPrograms();
+        List<Program> programs = queryNonCommunityPrograms();
         for (Program p : programs) {
             if (p.isHoldingTank()) {
                 p.setHoldingTank(false);
@@ -1001,7 +985,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     @Transactional(readOnly = true)
     @Override
     public boolean programExists(Integer programId) {
-        return (getProgram(programId) != null);
+        return readProgram(programId) != null;
     }
 
 
@@ -1024,8 +1008,8 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             throw new IllegalArgumentException();
         }
 
-        Program p1 = getProgram(programId1);
-        Program p2 = getProgram(programId2);
+        Program p1 = readProgram(programId1);
+        Program p2 = readProgram(programId2);
 
         if (p1 == null || p2 == null)
             return false;

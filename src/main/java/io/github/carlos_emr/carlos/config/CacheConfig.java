@@ -45,7 +45,9 @@ import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.event.spi.AbstractCollectionEvent;
-import org.hibernate.event.spi.AbstractDatabaseOperationEvent;
+import org.hibernate.event.spi.DeleteContext;
+import org.hibernate.event.spi.DeleteEvent;
+import org.hibernate.event.spi.DeleteEventListener;
 import org.hibernate.event.spi.EventType;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -279,37 +281,51 @@ public class CacheConfig {
         return () -> factories.ifAvailable(factory -> {
             CacheManager manager = cacheManager();
             var registry = factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry();
-            registry.appendListeners(EventType.POST_INSERT, event -> invalidateReference(manager, event));
-            registry.appendListeners(EventType.POST_UPDATE, event -> invalidateReference(manager, event));
-            registry.appendListeners(EventType.POST_DELETE, event -> invalidateReference(manager, event));
+            registry.appendListeners(EventType.POST_INSERT, event -> invalidateReference(manager, event.getSession(), event.getEntity()));
+            registry.appendListeners(EventType.POST_UPDATE, event -> invalidateReference(manager, event.getSession(), event.getEntity()));
+            registry.appendListeners(EventType.DELETE, new ReferenceDeletionListener(manager));
             registry.appendListeners(EventType.POST_COLLECTION_UPDATE, event -> invalidateMembership(manager, event));
             registry.appendListeners(EventType.POST_COLLECTION_REMOVE, event -> invalidateMembership(manager, event));
             registry.appendListeners(EventType.POST_COLLECTION_RECREATE, event -> invalidateMembership(manager, event));
         });
     }
 
-    private static void invalidateReference(CacheManager manager, AbstractDatabaseOperationEvent event) {
-        Object entity = event.getEntity();
+    // A custom POST_DELETE listener forces Hibernate to load even unrelated proxies before
+    // removal. Observe both direct and cascaded deletes after Hibernate's default handler
+    // instead. Only inspect the type, and still defer eviction until a successful commit.
+    private record ReferenceDeletionListener(CacheManager manager) implements DeleteEventListener {
+        @Override
+        public void onDelete(DeleteEvent event) {
+            invalidateReference(manager, event.getSession(), event.getObject());
+        }
+
+        @Override
+        public void onDelete(DeleteEvent event, DeleteContext context) {
+            onDelete(event);
+        }
+    }
+
+    private static void invalidateReference(CacheManager manager, SharedSessionContractImplementor writer, Object entity) {
         if (entity instanceof Provider || entity instanceof ProviderData || entity instanceof SecProvider) {
-            invalidateOnCommit(manager, event.getSession(), PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
+            invalidateOnCommit(manager, writer, PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
                     PROVIDERS, SEC_USER_ROLES, SITES, PROVIDER_SITES, PROGRAM_PROVIDERS);
         } else if (entity instanceof Site || entity instanceof ProviderSite) {
-            invalidateOnCommit(manager, event.getSession(), SITES, PROVIDER_SITES);
+            invalidateOnCommit(manager, writer, SITES, PROVIDER_SITES);
         } else if (entity instanceof MyGroup) {
-            invalidateOnCommit(manager, event.getSession(), MY_GROUPS, SITES);
+            invalidateOnCommit(manager, writer, MY_GROUPS, SITES);
         } else if (entity instanceof Program || entity instanceof Admission) {
             // Program.numOfMembers is a formula over current admissions.
-            invalidateOnCommit(manager, event.getSession(), PROGRAMS, PROGRAM_PROVIDERS);
+            invalidateOnCommit(manager, writer, PROGRAMS, PROGRAM_PROVIDERS);
         } else if (entity instanceof ProgramProvider || entity instanceof ProgramTeam) {
-            invalidateOnCommit(manager, event.getSession(), PROGRAM_PROVIDERS);
+            invalidateOnCommit(manager, writer, PROGRAM_PROVIDERS);
         } else if (entity instanceof SecRole || entity instanceof Secrole) {
-            invalidateOnCommit(manager, event.getSession(), SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
+            invalidateOnCommit(manager, writer, SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
         } else if (entity instanceof BillingPaymentType) {
-            invalidateOnCommit(manager, event.getSession(), BILLING_PAYMENT_TYPES);
+            invalidateOnCommit(manager, writer, BILLING_PAYMENT_TYPES);
         } else if (entity instanceof ClinicLocation) {
-            invalidateOnCommit(manager, event.getSession(), CLINIC_LOCATIONS);
+            invalidateOnCommit(manager, writer, CLINIC_LOCATIONS);
         } else if (entity instanceof ConsultationServices) {
-            invalidateOnCommit(manager, event.getSession(), CONSULTATION_SERVICE_NAMES);
+            invalidateOnCommit(manager, writer, CONSULTATION_SERVICE_NAMES);
         }
     }
 

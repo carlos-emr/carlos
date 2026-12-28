@@ -59,6 +59,18 @@ class LogActionUnitTest {
     }
 
     @Test
+    void shouldBoundRetries_whenTheAuditTransactionCannotStart() {
+        var dao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(dao);
+        var entries = List.of(new OscarLog(), new OscarLog());
+        doThrow(new org.springframework.transaction.CannotCreateTransactionException("Pool timeout"))
+                .when(dao).persistBatch(entries);
+        LogAction.addLogsSynchronous(entries);
+        verify(dao, org.mockito.Mockito.times(2)).persistBatch(entries);
+        org.mockito.Mockito.verifyNoMoreInteractions(dao);
+    }
+
+    @Test
     void shouldBoundAuditBatchesInResultOrder_whenSearchReturnsMoreThanOneBatch() {
         var dao = mock(OscarLogDao.class);
         LogAction.setOscarLogDaoForTesting(dao);

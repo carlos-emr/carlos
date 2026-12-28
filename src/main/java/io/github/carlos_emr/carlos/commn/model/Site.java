@@ -375,7 +375,7 @@ public class Site extends AbstractModel<Integer> implements java.io.Serializable
         copy.siteUrl = unproxied.siteUrl;
         copy.siteLogoDesc = unproxied.siteLogoDesc;
         if (unproxied.providers != null && org.hibernate.Hibernate.isInitialized(unproxied.providers)) {
-            Set<Provider> copiedProviders = new java.util.HashSet<>(unproxied.providers.size());
+            Set<Provider> copiedProviders = java.util.HashSet.newHashSet(unproxied.providers.size());
             for (Provider provider : unproxied.providers) {
                 copiedProviders.add(Provider.copyOf(provider));
             }

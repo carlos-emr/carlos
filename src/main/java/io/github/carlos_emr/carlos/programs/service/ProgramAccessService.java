@@ -133,7 +133,7 @@ public class ProgramAccessService {
     }
 
     private Set<String> getSiteCoProviderNos(String callerProviderNo, Set<Integer> activeSiteIds) {
-        if (activeSiteIds.isEmpty()) {
+        if (StringUtils.isBlank(callerProviderNo) || activeSiteIds.isEmpty()) {
             return Collections.emptySet();
         }
         Set<String> result = new LinkedHashSet<>();

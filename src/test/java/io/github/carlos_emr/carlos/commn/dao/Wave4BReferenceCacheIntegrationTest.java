@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.config.CacheConfig;
@@ -146,6 +147,50 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldDeleteUnrelatedProxiesWithoutLoadingThem_whenReferenceCachingIsEnabled() {
+        writeTx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var measurement = new Measurement();
+            measurement.setType("BP");
+            measurement.setDemographicId(1);
+            measurement.setProviderNo("999998");
+            measurement.setDateObserved(new java.util.Date());
+            entityManager.persist(measurement);
+            entityManager.flush();
+            entityManager.clear();
+
+            var proxy = entityManager.getReference(Measurement.class, measurement.getId());
+            assertThat(org.hibernate.Hibernate.isInitialized(proxy)).isFalse();
+            entityManager.remove(proxy);
+            entityManager.flush();
+            assertThat(org.hibernate.Hibernate.isInitialized(proxy)).isFalse();
+            assertThat(entityManager.find(Measurement.class, measurement.getId())).isNull();
+        });
+    }
+
+    @Test
+    void shouldEvictOnlyOnCommittedRemoval_whenDeletingAReferenceByProxy() {
+        Integer id = writeTx.execute(status -> {
+            var payment = new BillingPaymentType();
+            payment.setPaymentType("FAKE_W4B_REMOVE");
+            entityManager.persist(payment);
+            paymentTypeIds.add(payment.getId());
+            return payment.getId();
+        });
+        assertThat(billingPaymentTypeDao.findIdByName("FAKE_W4B_REMOVE")).isEqualTo(id);
+        writeTx.executeWithoutResult(status -> {
+            entityManager.remove(entityManager.getReference(BillingPaymentType.class, id));
+            entityManager.flush();
+            status.setRollbackOnly();
+        });
+        assertThat(cacheSize(CacheConfig.BILLING_PAYMENT_TYPES)).isPositive();
+        writeTx.executeWithoutResult(status ->
+                entityManager.remove(entityManager.getReference(BillingPaymentType.class, id)));
+        paymentTypeIds.remove(id);
+        assertThat(billingPaymentTypeDao.findIdByName("FAKE_W4B_REMOVE")).isNull();
+    }
+
+    @Test
     @DisplayName("should match only underscore-prefixed private billing codes using sargable escaped LIKE")
     void shouldMatchOnlyUnderscorePrefixedCodes_whenQueryingPrivateBillingCodes() {
         writeTx.executeWithoutResult(status -> {
@@ -189,12 +234,16 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
         assertThat(cacheSize(CacheConfig.CLINIC_LOCATIONS)).isPositive();
         first.stream().filter(l -> "W4B1".equals(l.getClinicLocationNo()))
                 .forEach(l -> l.setClinicLocationName("MUTATED_BY_CALLER"));
+        first.clear();
 
         List<ClinicLocation> second = clinicLocationDao.findByClinicNo(1);
         assertThat(second)
                 .filteredOn(l -> "W4B1".equals(l.getClinicLocationNo()))
                 .extracting(ClinicLocation::getClinicLocationName)
                 .containsExactly("FAKE Clinic W4B");
+        second.clear();
+        clinicLocationDao.findAll().clear();
+        assertThat(clinicLocationDao.findAll()).extracting(ClinicLocation::getClinicLocationNo).contains("W4B1");
 
         writeTx.executeWithoutResult(status -> clinicLocationDao.removeByClinicLocationNo("W4B1"));
         clinicLocationIds.clear();
@@ -246,6 +295,11 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
         BillingPaymentType cached = billingPaymentTypeDao.getPaymentTypeByName("FAKE_W4B_PAY");
         assertThat(cached).isNotNull();
         assertThat(cacheSize(CacheConfig.BILLING_PAYMENT_TYPES)).isPositive();
+        billingPaymentTypeDao.findAll().clear();
+        List<BillingPaymentType> payments = billingPaymentTypeDao.findAll();
+        assertThat(payments).extracting(BillingPaymentType::getId).contains(ptId);
+        payments.clear();
+        assertThat(billingPaymentTypeDao.findAll()).extracting(BillingPaymentType::getId).contains(ptId);
 
         // Inside a read-write transaction, getPaymentTypeByName must return a managed entity so dirty-checking persists!
         writeTx.executeWithoutResult(status -> {

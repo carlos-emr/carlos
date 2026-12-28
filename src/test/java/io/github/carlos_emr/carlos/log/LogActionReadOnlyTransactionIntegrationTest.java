@@ -252,6 +252,46 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetryTheWholeBatchOnce_whenAReadOnlyCallerCannotStartTheAuditTransaction() {
+        var proxy = Mockito.mock(OscarLogDao.class, org.mockito.AdditionalAnswers.delegatesTo(logDao));
+        var entries = java.util.List.of(entry("begin-first"), entry("begin-second"));
+        Mockito.doThrow(new org.springframework.transaction.CannotCreateTransactionException("Pool timeout"))
+                .doAnswer(invocation -> {
+                    logDao.persistBatchInNewTransaction(entries);
+                    return null;
+                }).when(proxy).persistBatchInNewTransaction(entries);
+        LogAction.setOscarLogDaoForTesting(proxy);
+
+        readOnly().executeWithoutResult(status -> LogAction.addLogsSynchronous(entries));
+
+        assertThat(rows("begin-first")).isEqualTo(1L);
+        assertThat(rows("begin-second")).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldNotReplayDurableRows_whenTheCommitAcknowledgementFails() {
+        var failingProxy = Mockito.mock(OscarLogDao.class, org.mockito.AdditionalAnswers.delegatesTo(logDao));
+        var entries = java.util.List.of(entry("ack-first"), entry("ack-second"));
+        Mockito.doAnswer(invocation -> {
+            logDao.persistBatch(entries);
+            throw new org.springframework.transaction.TransactionSystemException("Lost commit acknowledgement");
+        }).when(failingProxy).persistBatch(entries);
+        LogAction.setOscarLogDaoForTesting(failingProxy);
+
+        LogAction.addLogsSynchronous(entries);
+
+        assertThat(rows("ack-first")).isEqualTo(1L);
+        assertThat(rows("ack-second")).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldKeepValidEntries_whenANullEntryOccursInTheBatch() {
+        LogAction.addLogsSynchronous(java.util.Arrays.asList(entry("null-before"), null, entry("null-after")));
+        assertThat(rows("null-before")).isEqualTo(1L);
+        assertThat(rows("null-after")).isEqualTo(1L);
+    }
+
+    @Test
     @DisplayName("should retry valid entries when a standalone batch fails")
     void shouldPreserveValidAuditRows_whenStandaloneBatchFails() {
         OscarLog malformed = entry("batch-standalone-bad");

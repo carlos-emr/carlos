@@ -93,30 +93,29 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
 
-        List<ProviderSite> results = query.getResultList();
-        return results;
+        return query.getResultList();
     }
 
     @Transactional(readOnly = true)
     @Override
-    public List<Provider> findActiveProvidersWithSites(String provider_no) {
+    public List<Provider> findActiveProvidersWithSites(String providerNo) {
         Cache cache = cacheForRead();
-        if (cache != null && provider_no != null) {
-            String key = ACTIVE_WITH_SITES_PREFIX + provider_no;
+        if (cache != null && providerNo != null) {
+            String key = ACTIVE_WITH_SITES_PREFIX + providerNo;
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return copyProviderList((List<Provider>) wrapper.get());
             }
             long gen = DaoCacheSupport.captureGeneration(cache);
-            List<Provider> results = queryActiveProvidersWithSites(provider_no);
+            List<Provider> results = queryActiveProvidersWithSites(providerNo);
             List<Provider> snapshot = copyProviderList(results);
             DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyProviderList(snapshot);
         }
-        return queryActiveProvidersWithSites(provider_no);
+        return queryActiveProvidersWithSites(providerNo);
     }
 
-    private List<Provider> queryActiveProvidersWithSites(String provider_no) {
+    private List<Provider> queryActiveProvidersWithSites(String providerNo) {
         String sql = "FROM Provider p where p.status = '1' AND p.ohipNo != '' " +
                 "AND EXISTS( " +
                 "   FROM ProviderSite s WHERE p.providerNo = s.id.providerNo " +
@@ -126,7 +125,7 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
                 ")" +
                 "ORDER BY p.lastName, p.firstName";
         Query query = entityManager.createQuery(sql);
-        query.setParameter(1, provider_no);
+        query.setParameter(1, providerNo);
         return query.getResultList();
     }
 
@@ -187,8 +186,7 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, siteName);
 
-        List<String> results = query.getResultList();
-        return results;
+        return query.getResultList();
     }
 
     @Transactional(readOnly = true)
@@ -214,8 +212,7 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, siteId);
 
-        List<ProviderSite> results = query.getResultList();
-        return results;
+        return query.getResultList();
     }
 
     private Cache cacheForRead() {

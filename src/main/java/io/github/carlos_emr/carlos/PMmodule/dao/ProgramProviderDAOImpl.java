@@ -62,6 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramProviderDAO {
 
     private static final String BY_PROVIDER_PROGRAM_PREFIX = "pp:";
+    private static final String BY_PROVIDER_QUERY = "from ProgramProvider pp where pp.providerNo = ?1";
     private static final String DOMAIN_PREFIX = "domain:";
     private static final String ACTIVE_DOMAIN_PREFIX = "activeDomain:";
     private static final String DOMAIN_BY_FACILITY_PREFIX = "domainFac:";
@@ -160,7 +161,7 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
             copy.setProvider(Provider.copyOf(provider));
             copy.setProgram(Program.copyOf(program));
             if (teams != null) {
-                Set<ProgramTeam> teamSet = new LinkedHashSet<>(teams.size());
+                Set<ProgramTeam> teamSet = LinkedHashSet.newLinkedHashSet(teams.size());
                 for (ProgramTeamSnapshot team : teams) {
                     teamSet.add(team.toDetached());
                 }
@@ -264,13 +265,22 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
             throw new IllegalArgumentException();
         }
 
-        String sSQL = "from ProgramProvider pp where pp.providerNo = ?1";
-        List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
+        List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), BY_PROVIDER_QUERY, providerNo);
 
         if (log.isDebugEnabled()) {
             log.debug("getProgramProvidersByProvider: providerNo=" + providerNo + ",# of results=" + results.size());
         }
         return results;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<ProgramProvider> queryProviderFacility(String providerNo, Integer facilityId) {
+        String hql = "from ProgramProvider pp where pp.providerNo = :providerNo and pp.programId in "
+                + "(select s.id from Program s where s.facilityId = :facilityId or s.facilityId is null)";
+        Map<String, Object> params = new HashMap<>();
+        params.put("providerNo", providerNo);
+        params.put("facilityId", facilityId);
+        return (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), hql, params);
     }
 
     @Override
@@ -279,11 +289,7 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
             throw new IllegalArgumentException();
         }
 
-        String hql = "from ProgramProvider pp where pp.providerNo = :providerNo and pp.programId in (select s.id from Program s where s.facilityId = :facilityId or s.facilityId is null)";
-        Map<String, Object> params = new HashMap<>();
-        params.put("providerNo", providerNo);
-        params.put("facilityId", facilityId);
-        List results = JpqlQueryHelper.find(entityManager(), hql, params);
+        List<ProgramProvider> results = queryProviderFacility(providerNo, facilityId);
 
         if (log.isDebugEnabled()) {
             log.debug("getProgramProvidersByProviderAndFacility: providerNo=" + providerNo + ",# of results="
@@ -455,15 +461,13 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
                 return materializeSnapshots((List<ProgramProviderSnapshot>) wrapper.get());
             }
             long gen = DaoCacheSupport.captureGeneration(cache);
-            String sSQL = "from ProgramProvider pp where pp.providerNo = ?1";
-            List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
+            List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), BY_PROVIDER_QUERY, providerNo);
             List<ProgramProviderSnapshot> snapshots = toSnapshots(results);
             DaoCacheSupport.put(cache, key, snapshots, gen);
             return materializeSnapshots(snapshots);
         }
 
-        String sSQL = "from ProgramProvider pp where pp.providerNo = ?1";
-        List results = JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
+        List results = JpqlQueryHelper.find(entityManager(), BY_PROVIDER_QUERY, providerNo);
 
         if (log.isDebugEnabled()) {
             log.debug("getProgramDomain: providerNo=" + providerNo + ",# of results=" + results.size());
@@ -519,21 +523,13 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
                 return materializeSnapshots((List<ProgramProviderSnapshot>) wrapper.get());
             }
             long gen = DaoCacheSupport.captureGeneration(cache);
-            String hql = "from ProgramProvider pp where pp.providerNo = :providerNo and pp.programId in (select s.id from Program s where s.facilityId = :facilityId or s.facilityId is null)";
-            Map<String, Object> params = new HashMap<>();
-            params.put("providerNo", providerNo);
-            params.put("facilityId", facilityId);
-            List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), hql, params);
+            List<ProgramProvider> results = queryProviderFacility(providerNo, facilityId);
             List<ProgramProviderSnapshot> snapshots = toSnapshots(results);
             DaoCacheSupport.put(cache, key, snapshots, gen);
             return materializeSnapshots(snapshots);
         }
 
-        String hql = "from ProgramProvider pp where pp.providerNo = :providerNo and pp.programId in (select s.id from Program s where s.facilityId = :facilityId or s.facilityId is null)";
-        Map<String, Object> params = new HashMap<>();
-        params.put("providerNo", providerNo);
-        params.put("facilityId", facilityId);
-        List results = JpqlQueryHelper.find(entityManager(), hql, params);
+        List<ProgramProvider> results = queryProviderFacility(providerNo, facilityId);
 
         if (log.isDebugEnabled()) {
             log.debug("getProgramDomainByFacility: providerNo=" + providerNo + ",# of results=" + results.size());

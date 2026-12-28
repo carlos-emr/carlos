@@ -366,21 +366,46 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseIssueSave_whenItWouldRepositionAnInvisibleNote() {
         summaryIssue();
+        var visible = new CaseManagementNote();
+        visible.setId(502L);
+        visible.setDemographic_no("101");
+        visible.setPosition(1);
         var hidden = new CaseManagementNote();
         hidden.setId(503L);
         hidden.setDemographic_no("101");
         hidden.setProgram_no("33");
-        hidden.setPosition(1);
-        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(java.util.List.of(hidden));
-        when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "0")).thenReturn(java.util.List.of());
+        hidden.setPosition(2);
+        var peers = java.util.List.of(visible, hidden);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(peers);
+        when(manager.filterNotes(login, "999998", peers, "0")).thenReturn(java.util.List.of(visible));
 
-        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
+        var submitted = issueNote(501);
+        assertThatThrownBy(() -> service.saveIssueNote(101, submitted))
                 .isInstanceOfSatisfying(WebApplicationException.class,
                         error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
-        assertThat(hidden.getPosition()).isEqualTo(1);
+        verify(manager).filterNotes(login, "999998", peers, "0");
+        assertThat(visible.getPosition()).isEqualTo(1);
+        assertThat(hidden.getPosition()).isEqualTo(2);
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).updateNote(any());
         verify(manager, never()).saveCaseIssue(any());
+    }
+
+    @Test
+    void shouldRefuseIssueSave_whenAShiftedPeerBelongsToAnotherPatient() {
+        summaryIssue();
+        var peer = new CaseManagementNote();
+        peer.setId(504L);
+        peer.setDemographic_no("202");
+        peer.setPosition(1);
+        var peers = java.util.List.of(peer);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(peers);
+        var submitted = issueNote(501);
+        assertThatThrownBy(() -> service.saveIssueNote(101, submitted))
+                .isInstanceOfSatisfying(WebApplicationException.class,
+                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        verify(manager, never()).filterNotes(login, "999998", peers, "0");
+        verify(manager, never()).updateNote(any());
     }
 
     private io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue summaryIssue() {

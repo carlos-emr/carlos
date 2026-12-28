@@ -84,7 +84,7 @@ class LabBadgeTagUnitTest extends CarlosUnitTestBase {
 
         assertThat(startResult).isEqualTo(jakarta.servlet.jsp.tagext.Tag.EVAL_BODY_INCLUDE);
         assertThat(endResult).isEqualTo(jakarta.servlet.jsp.tagext.Tag.EVAL_PAGE);
-        assertThat(rendered.toString()).isEqualTo("<span class='tabalert'>  <sup>4</sup></span>");
+        assertThat(rendered).hasToString("<span class='tabalert'>  <sup>4</sup></span>");
         verify(routingDao).countByProviderNoAndStatus("999998", "N");
         verify(routingDao, never()).findByProviderNo(anyString(), anyString());
     }

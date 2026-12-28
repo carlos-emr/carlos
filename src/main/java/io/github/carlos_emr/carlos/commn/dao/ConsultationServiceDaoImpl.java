@@ -122,8 +122,7 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, "1");
 
-        List<ConsultationServices> results = query.getResultList();
-        return results;
+        return query.getResultList();
     }
 
     private static List<Object[]> materializeActiveNameRows(List<ServiceNameEntry> entries) {

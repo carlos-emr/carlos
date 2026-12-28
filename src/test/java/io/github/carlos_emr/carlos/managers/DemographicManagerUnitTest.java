@@ -442,7 +442,8 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, TEST_DEMO_NO))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> manager.getDemographic(mockLoggedInInfo, String.valueOf(TEST_DEMO_NO)))
+            String number = String.valueOf(TEST_DEMO_NO);
+            assertThatThrownBy(() -> manager.getDemographic(mockLoggedInInfo, number))
                     .isInstanceOf(SecurityException.class);
             verify(mockDemographicDao, never()).getDemographicById(any());
         }

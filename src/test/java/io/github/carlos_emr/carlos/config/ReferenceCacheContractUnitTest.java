@@ -23,9 +23,11 @@
 package io.github.carlos_emr.carlos.config;
 
 import java.lang.reflect.Method;
+import java.util.AbstractList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDaoImpl;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAOImpl;
@@ -55,6 +57,7 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -137,6 +140,45 @@ class ReferenceCacheContractUnitTest {
     }
 
     @Test
+    void shouldReloadMembership_whenSiteIsRepopulatedBetweenCacheReads() {
+        var dao = new SiteDaoImpl();
+        var manager = new TransactionAwareCacheService(new ConcurrentMapCacheManager(CacheConfig.SITES));
+        dao.setCacheManager(manager);
+        var cache = manager.getCache(CacheConfig.SITES);
+        var query = siteQuery(dao);
+        when(query.getResultList()).thenReturn(List.of());
+
+        // Start at the current global sequence so both transaction baseline reads are identical.
+        cache.clear();
+        cache.put("activeByProvider:FAKE1", new AbstractList<Integer>() {
+            @Override
+            public int size() {
+                return 1;
+            }
+
+            @Override
+            public Integer get(int index) {
+                // The caller already holds the old IDs. Another thread commits a transfer
+                // and a lookup for a different provider refills the shared site snapshot.
+                CompletableFuture.runAsync(() -> {
+                    cache.clear();
+                    var changedSite = new Site();
+                    changedSite.setSiteId(1);
+                    cache.put("byId:1", changedSite);
+                }).join();
+                return 1;
+            }
+        });
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        manager.afterBegin(new SimpleTransactionStatus(), null);
+
+        assertThat(dao.getActiveSitesByProviderNo("FAKE1")).isEmpty();
+        verify(query).getResultList();
+    }
+
+    @Test
     void shouldPropagateCacheWriteFailure_whenSiteExists() {
         var dao = new SiteDaoImpl();
         var manager = mock(CacheManager.class);
@@ -202,7 +244,7 @@ class ReferenceCacheContractUnitTest {
 
     @Test
     @DisplayName("should declare cross-cache evictions on all participating writer DAOs")
-    void shouldDeclareCrossCacheEvictions_onAllWriterDaos() throws Exception {
+    void shouldDeclareCrossCacheEvictions_onAllWriterDaos() {
         assertEvicts(SiteDaoImpl.class, "save", CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
         assertEvicts(ProviderSiteDaoImpl.class, "persist", CacheConfig.PROVIDER_SITES, CacheConfig.SITES);
         assertEvicts(MyGroupDaoImpl.class, "deleteGroupMember", CacheConfig.SITES);

@@ -50,6 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> implements ClinicLocationDao {
 
+    private static final String BY_LOCATION_NUMBER = "select c from ClinicLocation c where c.clinicLocationNo=?1";
     private static final String ALL_KEY = "all";
     private static final String BY_CLINIC_NO_PREFIX = "clinicNo:";
     private static final String VISIT_LOC_PREFIX = "visitLoc:";
@@ -80,7 +81,7 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
             List<ClinicLocation> results = query.getResultList();
             List<ClinicLocation> snapshot = copyList(results);
-            DaoCacheSupport.put(cache, ALL_KEY, snapshot, gen);
+            DaoCacheSupport.put(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
@@ -104,7 +105,7 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             query.setParameter(1, clinicNo);
             List<ClinicLocation> results = query.getResultList();
             List<ClinicLocation> snapshot = copyList(results);
-            DaoCacheSupport.put(cache, key, snapshot, gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String sql = "select c from ClinicLocation c where c.clinicNo=?1 order by c.clinicLocationNo";
@@ -125,17 +126,17 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
                 return (String) wrapper.get();
             }
             long gen = DaoCacheSupport.captureGeneration(cache);
-            String sql = "select c from ClinicLocation c where c.clinicLocationNo=?1";
+            String sql = BY_LOCATION_NUMBER;
             Query query = entityManager.createQuery(sql);
             query.setParameter(1, clinicLocationNo);
             List<ClinicLocation> results = query.getResultList();
-            String locationName = !results.isEmpty() ? results.get(0).getClinicLocationName() : null;
+            String locationName = results.isEmpty() ? null : results.get(0).getClinicLocationName();
             if (locationName != null) {
                 DaoCacheSupport.put(cache, key, locationName, gen);
             }
             return locationName;
         }
-        String sql = "select c from ClinicLocation c where c.clinicLocationNo=?1";
+        String sql = BY_LOCATION_NUMBER;
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, clinicLocationNo);
 
@@ -180,7 +181,7 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true)
     @Override
     public void removeByClinicLocationNo(String clinicLocationNo) {
-        String sql = "select c from ClinicLocation c where c.clinicLocationNo=?1";
+        String sql = BY_LOCATION_NUMBER;
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, clinicLocationNo);
 
@@ -205,7 +206,7 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
         for (ClinicLocation item : source) {
             copies.add(ClinicLocation.copyOf(item));
         }
-        return Collections.unmodifiableList(copies);
+        return copies;
     }
 
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true)

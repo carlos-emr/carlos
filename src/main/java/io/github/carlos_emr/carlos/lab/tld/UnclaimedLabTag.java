@@ -42,14 +42,9 @@ public class UnclaimedLabTag extends TagSupport {
 
     private static final long serialVersionUID = 1L;
 
-    public UnclaimedLabTag() {
-        numNewLabs = 0;
-    }
-
     public int doStartTag() throws JspException {
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
         boolean hasUnclaimed = dao.existsByProviderNoAndStatus(ProviderLabRoutingDao.UNCLAIMED_PROVIDER, "N");
-        numNewLabs = hasUnclaimed ? 1 : 0;
 
         if (hasUnclaimed) {
             return EVAL_BODY_INCLUDE;
@@ -62,6 +57,4 @@ public class UnclaimedLabTag extends TagSupport {
     public int doEndTag() throws JspException {
         return EVAL_PAGE;
     }
-
-    private int numNewLabs;
 }
