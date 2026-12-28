@@ -138,7 +138,7 @@ public class SmartAdminService {
     }
 
     /** Changes the SMART issuer and switch independently of provincial integrations. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void savePlatformConfig(LoggedInInfo admin, boolean enabled, String fhirBaseUrl) {
         requireAdmin(admin, "w");
         String base = trimToNull(fhirBaseUrl);

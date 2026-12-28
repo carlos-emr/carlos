@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,11 +37,13 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -48,6 +52,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -84,6 +89,35 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
                 configs.saveOrUpdate(config);
             }
         });
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("should create only one initial key when two administrators enable SMART at once")
+    void shouldCreateOneSigningKey_whenTwoRequestsEnableSmart(
+            @Autowired SecurityInfoManager security, @Autowired SmartClientDao clients) throws Exception {
+        LoggedInInfo administrator = new LoggedInInfo();
+        administrator.setLoggedInProvider(new Provider("999998"));
+        assertThat(service.hasSigningKey()).isFalse();
+
+        CyclicBarrier permissionsRead = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            clients.findByClientId("permission-read");
+            permissionsRead.await(20, TimeUnit.SECONDS);
+            return true;
+        }).when(security).hasPrivilege(same(administrator), eq(SmartPrivileges.SMART_ADMIN), eq("w"), isNull());
+
+        Callable<Void> enable = () -> {
+            service.savePlatformConfig(administrator, true, "https://clinic.example.test/carlos/fhir/r4");
+            return null;
+        };
+        try (ExecutorService requests = Executors.newFixedThreadPool(2)) {
+            for (Future<Void> change : requests.invokeAll(List.of(enable, enable))) {
+                change.get();
+            }
+        }
+        assertThat(service.platformConfig(administrator).isSmartEnabled()).isTrue();
+        assertThat(service.listActiveSigningKeys(administrator)).hasSize(1);
     }
 
     @RepeatedTest(20)
@@ -161,15 +195,19 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
             return new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES"));
         }
 
-        @Bean SmartAdminService adminService(
-                SmartPlatformConfigDao configDao, SmartClientDao clientDao,
-                SmartSigningKeyDao signingKeyDao, SmartKeyEnvelopeService envelopes) {
+        @Bean SecurityInfoManager security(SmartClientDao clientDao) {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), isNull())).thenAnswer(invocation -> {
                 // Model the ordinary database read on a permission cache miss before the key lock.
                 clientDao.findByClientId("permission-read");
                 return true;
             });
+            return security;
+        }
+
+        @Bean SmartAdminService adminService(
+                SmartPlatformConfigDao configDao, SmartClientDao clientDao, SecurityInfoManager security,
+                SmartSigningKeyDao signingKeyDao, SmartKeyEnvelopeService envelopes) {
             return new SmartAdminService(
                     configDao, clientDao, signingKeyDao, envelopes, null, security, null, Clock.systemUTC());
         }
