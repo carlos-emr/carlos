@@ -567,6 +567,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 if (!sheet.itemRulesLoaded()) {
                     logRejectedRule("Flowsheet", fs.getId());
                 }
+                sheet.markUploadedDefinition();
                 registerDefinition(built, sheet, fs);
             }
         }
@@ -574,7 +575,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     /**
      * An earlier row can match under the database collation even if a later spelling
-     * matches exactly. Both enabled and external must come from the same first row.
+     * matches exactly. The toggle follows the first matching row even when the
+     * registered XML came from a later upload with the same name.
      */
     private static void resolveSettings(FlowsheetSnapshot built, FlowsheetDao dao,
             List<FlowSheetUserCreated> custom, Map<Integer, Flowsheet> rows) {
@@ -651,8 +653,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /**
      * Returns the database-level settings for all loaded flowsheets.
      *
-     * <p>These settings include enabled/disabled state and the external flag indicating
-     * whether the flowsheet definition comes from a file or the database.</p>
+     * <p>These settings include enabled/disabled state. An earlier external tracking row
+     * can control a later {@link MeasurementFlowSheet#isUploadedDefinition() uploaded definition}.</p>
      *
      * @return HashMap&lt;String, Flowsheet&gt; map of flowsheet names to their database settings
      */

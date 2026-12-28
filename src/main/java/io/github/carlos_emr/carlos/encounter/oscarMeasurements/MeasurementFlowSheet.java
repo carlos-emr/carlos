@@ -196,6 +196,9 @@ public class MeasurementFlowSheet {
     /** Whether this flowsheet was created/customized by the clinic rather than shipped with the application. */
     private boolean custom = false;
 
+    // Origin of the registered XML, independent of template eligibility (isCustom).
+    private boolean uploadedDefinition;
+
     /**
      * Compiled Drools knowledge base for flowsheet-level decision support rules.
      * Built from {@link Recommendation} objects across all items via {@link #loadRuleBase()},
@@ -1438,6 +1441,14 @@ public class MeasurementFlowSheet {
         this.custom = custom;
     }
 
+    /** @return true if the active definition came from an administrator's XML upload */
+    public boolean isUploadedDefinition() {
+        return uploadedDefinition;
+    }
+
+    void markUploadedDefinition() {
+        uploadedDefinition = true;
+    }
 
     /**
      * Comparator that sorts items according to the display order defined in the flowsheet.

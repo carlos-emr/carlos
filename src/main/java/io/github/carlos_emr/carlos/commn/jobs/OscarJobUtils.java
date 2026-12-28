@@ -28,8 +28,8 @@
  */
 package io.github.carlos_emr.carlos.commn.jobs;
 
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -85,22 +85,43 @@ public class OscarJobUtils {
         return Class.forName(name, false, OscarRunnable.class.getClassLoader()); // nosemgrep: unsafe-reflection -- package checked above
     }
 
-    // Cancelling a schedule does not interrupt an invocation already running. Keep
-    // the same non-overlap policy across cron edits as within a single CronTrigger.
-    private static final Set<Integer> RUNNING_JOBS = ConcurrentHashMap.newKeySet();
+    // A replacement cron can fire while its cancelled predecessor is still executing.
+    // Defer that tick as the single worker did, without delaying other job IDs.
+    private static final ConcurrentHashMap<Integer, CountDownLatch> RUNNING_JOBS = new ConcurrentHashMap<>();
 
-    static Runnable scheduledInvocation(int jobId, Runnable job) {
-        Runnable invocation = withDatabaseCleanup(job);
-        return () -> {
-            if (!RUNNING_JOBS.add(jobId)) {
-                return;
+    static final class ScheduledInvocation implements Runnable {
+        private final int jobId;
+        private final Runnable invocation;
+        volatile ScheduledFuture<?> timer;
+
+        ScheduledInvocation(int jobId, Runnable job) {
+            this.jobId = jobId;
+            this.invocation = withDatabaseCleanup(job);
+        }
+
+        @Override
+        public void run() {
+            CountDownLatch done = new CountDownLatch(1);
+            CountDownLatch previous;
+            while ((previous = RUNNING_JOBS.putIfAbsent(jobId, done)) != null) {
+                try {
+                    previous.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
             try {
-                invocation.run();
+                // A further edit may have cancelled this timer while we were waiting.
+                // The first tick can start before schedule() returns its future.
+                if (timer == null || !timer.isCancelled()) {
+                    invocation.run();
+                }
             } finally {
-                RUNNING_JOBS.remove(jobId);
+                RUNNING_JOBS.remove(jobId, done);
+                done.countDown();
             }
-        };
+        }
     }
 
     static Runnable withDatabaseCleanup(Runnable job) {
@@ -211,7 +232,10 @@ public class OscarJobUtils {
         oscarRunnableInstance.setConfig(job.getConfig());
 
         TaskScheduler taskScheduler = SpringUtils.getBean(TaskScheduler.class);
-        return (ScheduledFuture<Object>) taskScheduler.schedule(scheduledInvocation(job.getId(), oscarRunnableInstance), trigger);
+        ScheduledInvocation invocation = new ScheduledInvocation(job.getId(), oscarRunnableInstance);
+        ScheduledFuture<Object> timer = (ScheduledFuture<Object>) taskScheduler.schedule(invocation, trigger);
+        invocation.timer = timer;
+        return timer;
     }
 
 }

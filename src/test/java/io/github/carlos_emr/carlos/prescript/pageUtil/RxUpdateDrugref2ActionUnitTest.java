@@ -564,6 +564,45 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         verify(prescriberClient, times(2)).verify();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"updateDB", "status", "verify"})
+    @DisplayName("should prevent a prescriber from caching an old timestamp during an admin probe")
+    void shouldDiscardOverlappingVerify_whenAdminProbeFinishesLast(String method) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        RxDrugRef prescriberClient = mock(RxDrugRef.class);
+        RxDrugRef adminClient = mock(RxDrugRef.class);
+        var prescriber = actionWithClient(prescriberClient);
+        var admin = actionWithClient(adminClient);
+        mockRequest.setParameter("method", "verify");
+        var adminRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
+        adminRequest.setParameter("method", method);
+        adminRequest.setParameter("fresh", "1");
+        admin.request = adminRequest;
+        admin.response = new MockHttpServletResponse();
+        when(prescriberClient.verify()).thenReturn(Map.of("lastUpdate", "old"))
+                .thenReturn(Map.of("lastUpdate", "updating"));
+        // A regular request finishes while the admin is still waiting for DrugRef.
+        when(adminClient.verify()).thenAnswer(invocation -> {
+            prescriber.execute();
+            return Map.of("lastUpdate", "updating");
+        });
+        when(adminClient.getUpdateStatus()).thenAnswer(invocation -> {
+            prescriber.execute();
+            return Map.of("state", "RUNNING");
+        });
+        when(adminClient.updateDB()).thenAnswer(invocation -> {
+            prescriber.execute();
+            return "running";
+        });
+        admin.execute();
+        assertThat(mockResponse.getContentAsString()).contains("old");
+        mockResponse = new MockHttpServletResponse();
+        prescriber.response = mockResponse;
+        prescriber.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        verify(prescriberClient, times(2)).verify();
+    }
+
     @Test
     @DisplayName("should refresh a cached verify result exactly at expiry and retry an unavailable probe")
     void shouldRefreshAtExpiryAndRetryUnavailableProbe() throws Exception {

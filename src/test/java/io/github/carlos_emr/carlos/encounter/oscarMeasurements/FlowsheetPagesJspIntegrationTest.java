@@ -99,6 +99,7 @@ class FlowsheetPagesJspIntegrationTest {
     Path files;
 
     private final Set<String> switchedOff = new HashSet<>();
+    private final FlowsheetDao settings = mock(FlowsheetDao.class);
     /** Flowsheets whose own right lets the role read only. */
     private final Set<String> readOnly = new HashSet<>();
     private final FlowSheetUserCreated ownVersion = new FlowSheetUserCreated();
@@ -121,7 +122,6 @@ class FlowsheetPagesJspIntegrationTest {
         when(custom.findByProviderScope(anyString(), eq(PROVIDER))).thenAnswer(call ->
                 call.getArgument(0).equals(ownVersion.getTemplate()) ? ownVersion : null);
         when(custom.findByProviderScopeName("fprv", PROVIDER)).thenReturn(ownVersion);
-        FlowsheetDao settings = mock(FlowsheetDao.class);
         when(settings.findByName(anyString())).thenAnswer(call -> {
             Flowsheet setting = new Flowsheet();
             setting.setName(call.getArgument(0));
@@ -210,6 +210,28 @@ class FlowsheetPagesJspIntegrationTest {
         assertThat(flowsheetsOffered()).containsExactly("Built-in sheet");
         assertThat(linkedInTheOlderChart()).containsExactly("Built-in sheet");
         assertThat(flowsheetPage("builtin")).contains("<title>Built-in sheet").doesNotContain("FAKE own version");
+    }
+
+    @Test
+    void shouldShowCustomAndKeepToggleState_whenUploadedXmlReplacesATrackedSystemSheet() throws Exception {
+        switchedOff.add("builtin");
+        Flowsheet toggle = settings.findByName("builtin");
+        ReflectionTestUtils.setField(toggle, "id", 8);
+        Flowsheet upload = new Flowsheet();
+        ReflectionTestUtils.setField(upload, "id", 9);
+        upload.setName("builtin");
+        upload.setEnabled(true);
+        upload.setExternal(false);
+        upload.setContent("<flowsheet name='builtin' display_name='FAKE upload'/>");
+        org.mockito.Mockito.doReturn(List.of(toggle, upload)).when(settings).findAll();
+        when(settings.findSettingIds(any())).thenReturn(java.util.Map.of("builtin", 8));
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+
+        var row = open(MANAGE_FLOWSHEETS, "").document().select("tbody tr:contains(FAKE upload)");
+
+        assertThat(row).hasSize(1);
+        assertThat(row.select("a[onclick]").eachAttr("onclick")).containsExactly("submitFlowsheetAction('enable','builtin');");
+        assertThat(row.select("td").eachText()).contains("Custom").doesNotContain("System");
     }
 
     @Test

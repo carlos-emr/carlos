@@ -8,6 +8,14 @@ import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils.ScheduledInvocation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,22 +50,49 @@ class OscarJobUtilsUnitTest {
         assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isFalse();
     }
 
-    @Test
-    void shouldSkipOnlyOverlappingInvocations_whenAJobIsRescheduledDuringExecution() {
-        var runs = new java.util.concurrent.atomic.AtomicInteger();
-        Runnable replacement = OscarJobUtils.scheduledInvocation(51027, runs::incrementAndGet);
-        Runnable unrelated = OscarJobUtils.scheduledInvocation(51028, runs::incrementAndGet);
-        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-            Runnable original = OscarJobUtils.scheduledInvocation(51027, () -> {
-                java.util.concurrent.CompletableFuture.runAsync(replacement, worker).join();
-                assertThat(runs.get()).isZero();
-                java.util.concurrent.CompletableFuture.runAsync(unrelated, worker).join();
-                assertThat(runs.get()).isOne();
-                throw new IllegalStateException("Failed job");
-            });
-            assertThatThrownBy(original::run).isInstanceOf(IllegalStateException.class).hasMessage("Failed job");
-            replacement.run();
-            assertThat(runs.get()).isEqualTo(2);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeferOnlyTheSameJobUnlessCancelled_whenRescheduledDuringExecution(boolean cancel) throws Exception {
+        var events = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        var started = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        var original = new ScheduledInvocation(51027, () -> {
+            started.countDown();
+            try {
+                assertThat(finish.await(10, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            events.add("original");
+            throw new IllegalStateException("Failed job");
+        });
+        var replacement = new ScheduledInvocation(51027, () -> events.add("replacement"));
+        var unrelated = new ScheduledInvocation(51028, () -> events.add("unrelated"));
+        try (var workers = Executors.newFixedThreadPool(3); var scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            var timer = scheduler.schedule(() -> {}, 1, TimeUnit.HOURS);
+            replacement.timer = timer;
+            try {
+                var running = workers.submit(original);
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                var pending = workers.submit(replacement);
+                workers.submit(unrelated).get(5, TimeUnit.SECONDS);
+                assertThat(events).containsExactly("unrelated");
+                assertThat(pending.isDone()).isFalse();
+                if (cancel) {
+                    timer.cancel(false);
+                }
+                finish.countDown();
+                assertThatThrownBy(() -> running.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);
+                pending.get(5, TimeUnit.SECONDS);
+                if (cancel) {
+                    assertThat(events).containsExactly("unrelated", "original");
+                } else {
+                    assertThat(events).containsExactly("unrelated", "original", "replacement");
+                }
+            } finally {
+                timer.cancel(false);
+                finish.countDown();
+            }
         }
     }
 
