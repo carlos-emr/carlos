@@ -49,11 +49,8 @@
  * fault was the mirror image (a stale band from the previous patient). A valid
  * age is entered again afterwards to prove a refusal leaves nothing stuck.
  *
- * THE FRAMINGHAM/UKPDS CALCULATOR had the same fault in every box (#3665,
- * findings-log 129): a blank or mistyped value became NaN and the page
- * highlighted its HIGHEST-risk band, and it ignored the patient the chart
- * passed. FRAMINGHAM_REFUSALS / UKPDS_REFUSALS pin each refusal, and the check
- * proves the chart's sex and age arrive in the form.
+ * The chart must omit the retired Framingham/UKPDS calculator. Both old
+ * bookmarks and the shared script URL must return HTTP 403 without redirecting.
  *
  * ENTERED THE WAY A CLINICIAN ENTERS IT: login, Search, the patient's Master
  * Record, E-Chart, the Calculators drop-down beside the notes' Filter button,
@@ -155,47 +152,6 @@ const CORONARY_OUTSIDE_TABLE_AGES = ['19', '80'];
 const REFUSED_AGE_TEXT = /whole number from \d+ to \d+/;
 /* The band highlight the fracture page paints on a computed answer. */
 const FRACTURE_HIGHLIGHT = 'rgb(204, 204, 255)';
-
-/*
- * The Framingham/UKPDS calculator (riskcalc/). A valid entry and the cell it
- * must highlight: systolic 140 is the "140" row (bp6) and 5 / 1 the "5"
- * column (c3); on the UKPDS page 149.5 is the 140 row (bp2, the ladder used to
- * throw on it), a ratio of 5 is c2 and an A1C of 6 is h2.
- */
-const FRAMINGHAM_VALID = { cAge: '55', cSystolic: '140', cCholesterol: '5', cHDL: '1' };
-const FRAMINGHAM_VALID_CELL = 'bp6c3';
-const UKPDS_VALID = { ...FRAMINGHAM_VALID, cSystolic: '149.5', cDuration: '5', cALC: '6' };
-const UKPDS_VALID_CELL = 'UKPDS_bp2c2h2';
-/*
- * Boxes each page must refuse. `says` is the stable fragment of the message
- * naming the box and its range. Each of these used to compute: a NaN fell
- * through to the highest band, a zero HDL divided by zero into the highest
- * column, a comma decimal was read as its integer part, and an out-of-range
- * age was clamped and the box rewritten.
- */
-const FRAMINGHAM_REFUSALS = [
-  { field: 'cAge', value: '', says: /age as a whole number from 30 to 75/, why: 'blank age' },
-  { field: 'cAge', value: 'abc', says: /age as a whole number from 30 to 75/, why: 'non-numeric age' },
-  { field: 'cAge', value: '80', says: /covers ages 30 to 75 years; it does not apply to a patient aged 80/,
-    why: 'age above the range (was clamped to 75)' },
-  { field: 'cSystolic', value: '', says: /systolic blood pressure as a number from 60 to 300/, why: 'blank systolic' },
-  { field: 'cCholesterol', value: '1,2', says: /total cholesterol as a number from 1 to 25/, why: 'comma decimal' },
-  { field: 'cHDL', value: '0', says: /HDL cholesterol as a number from 0\.1 to 5/, why: 'zero HDL' },
-  { field: 'cHDL', value: '4', values: { cCholesterol: '4' }, says: /HDL cholesterol below the total cholesterol/,
-    why: 'HDL equals total cholesterol' },
-  { field: 'cHDL', value: '5', values: { cCholesterol: '4' }, says: /HDL cholesterol below the total cholesterol/,
-    why: 'HDL exceeds total cholesterol' },
-];
-const UKPDS_REFUSALS = [
-  { field: 'cSystolic', value: 'abc', says: /systolic blood pressure/, why: 'non-numeric systolic (used to throw)' },
-  { field: 'cALC', value: '', says: /A1C as a number from 3 to 20/, why: 'blank A1C' },
-  { field: 'cDuration', value: '55', says: /duration of diabetes as a number from 0 to 54 years \(it must be less than the patient's age\)/,
-    why: 'a duration as long as the patient has lived' },
-  { field: 'cHDL', value: '4', values: { cCholesterol: '4' }, says: /HDL cholesterol below the total cholesterol/,
-    why: 'HDL equals total cholesterol' },
-  { field: 'cHDL', value: '5', values: { cCholesterol: '4' }, says: /HDL cholesterol below the total cholesterol/,
-    why: 'HDL exceeds total cholesterol' },
-];
 
 /*
  * Keystroke sequences for the simple calculator, as button labels. Each entry is
@@ -385,12 +341,13 @@ async function checkCoronaryRisk(context, chartPage, recorder, timeout) {
   }
 }
 
-/** Neither saved calculator nor the script that renders their counseling text may be served. */
+/** Keep the retired page and script URLs blocked even after removal of the files. */
 async function assertRetiredRiskBookmarks(context, baseUrl) {
   for (const file of ['index.html', 'diabetic.html', 'js/js.js']) {
     const url = appCalculatorUrl(baseUrl, file);
     const response = await context.request.get(url, {maxRedirects: 0});
-    assert(response.status() === 403, 'A saved Framingham/UKPDS bookmark still serves the calculator: ' + file);
+    assert(response.status() === 403,
+      `Retired Framingham/UKPDS URL ${file} returned HTTP ${response.status()}, expected 403`);
   }
 }
 
@@ -468,7 +425,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  ARITHMETIC_CASES, CORONARY_OUTSIDE_TABLE_AGES, FRACTURE_BELOW_TABLE_AGE, FRACTURE_CASES, FRAMINGHAM_REFUSALS,
-  FRAMINGHAM_VALID, FRAMINGHAM_VALID_CELL, INVALID_AGE_CASES, REFUSED_AGE_TEXT, T_SCORES, UKPDS_REFUSALS, UKPDS_VALID,
-  UKPDS_VALID_CELL, assertRetiredRiskBookmarks, main, openCalculator, parsePointCount, parsePrediction,
+  ARITHMETIC_CASES, CORONARY_OUTSIDE_TABLE_AGES, FRACTURE_BELOW_TABLE_AGE, FRACTURE_CASES, INVALID_AGE_CASES,
+  REFUSED_AGE_TEXT, T_SCORES, assertRetiredRiskBookmarks, main, openCalculator, parsePointCount, parsePrediction,
 };
