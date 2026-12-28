@@ -53,6 +53,10 @@ The quantity is the highest dose, times the number of places, times the number o
 
 When the prescriber edits the quantity, the calculation runs backwards through `SigParser.lengthCoveredBy` and `SigDispense` (bridged by `RxUtil.wholeDurationUnits` and `RxUtil.findDuration`), using the same number of places and rounding down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `SigDispense` decodes standalone saved frequency codes directly through `ScheduleParser` and `ScheduleCombiner`.
 
+A written number of scheduled doses includes the day of the last dose. For example, five doses eight hours apart end 32 hours after the first dose, on day two. Without a stated dose count, a supply of five tablets at one every eight hours covers one complete day.
+
+For as-needed directions with a rolling maximum, each dose must fit the dose range and every window must meet the limit. With two to three tablets daily as needed for eight days and at most four tablets in any seven days, the most the patient can take is six tablets, three on each of days one and eight. A seventh tablet would require a dose below the stated minimum or a seven-day window above the maximum. When the parser cannot verify that a total respects both the dose spacing and the limit, it leaves the suggestion blank.
+
 When deciding whether refills cover a fixed course, the card compares the combined supply with the whole weekday pattern. For example, one tablet on Mondays and Thursdays over 13 weeks uses 26 tablets. Two fills of 13 cover the same course even though each fill ends partway through a week.
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
