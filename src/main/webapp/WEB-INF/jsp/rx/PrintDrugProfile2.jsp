@@ -38,11 +38,13 @@
 
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@page import="java.util.List" %>
 
 <%@page import="java.util.ArrayList, java.util.*, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxMedicationReview" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
@@ -100,6 +102,13 @@
         }
     }
 
+    // Apply the legacy Current or All query to every chart in the profile before filtering by ID.
+    boolean showall = "all".equals(request.getParameter("show"));
+    DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+    List<Drug> prescriptDrugs = RxMedicationReview.complete(
+            LoggedInInfo.getLoggedInInfoFromSession(request), bean.getDemographicNo(),
+            drugDao.getPrescriptions(profileDemographicNo, showall),
+            chart -> drugDao.getPrescriptions(Integer.toString(chart), showall));
 %>
 
 <% RxPharmacyData pharmacyData = new RxPharmacyData();
@@ -123,15 +132,6 @@
 
     </head>
 
-    <%
-        boolean showall = false;
-
-        if (request.getParameter("show") != null) {
-            if (request.getParameter("show").equals("all")) {
-                showall = true;
-            }
-        }
-    %>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <table border="0" cellpadding="0" cellspacing="0"
            style="border-collapse: collapse" bordercolor="#111111" width="100%"
@@ -201,10 +201,6 @@
                                             </tr>
 
                                             <%
-
-                                                DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-                                                List<Drug> prescriptDrugs = drugDao.getPrescriptions(profileDemographicNo, showall);
-
 
                                                 for (Drug drug : prescriptDrugs) {
 

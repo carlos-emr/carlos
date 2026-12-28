@@ -31,8 +31,10 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,9 +50,15 @@ class PrintDrugProfileJspIntegrationTest {
     private static final String OPEN_RX = "/WEB-INF/jsp/rx/openRxAndPrint.jsp";
     private static final int PATIENT = 41;
     private final DrugDao drugs = mock(DrugDao.class);
+    private final DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
 
     @TempDir
     Path directory;
+
+    @BeforeEach
+    void openPrimaryChart() {
+        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
+    }
 
     /** The chart stores the code of its province list; an address on paper has the symbol of Canada Post. */
     @ParameterizedTest(name = "{0} is printed as {1}")
@@ -65,6 +73,28 @@ class PrintDrugProfileJspIntegrationTest {
         patient.setPostal("V8V 1A1");
 
         assertThat(profileOf(patient, PROFILE, null, null).body().text()).contains("Victoria, " + printed + " V8V 1A1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({",,false", ",all,true", "11,all,false"})
+    void shouldPrintPrimaryChartOrdersFromLegacyChildProfile(String ids, String show, boolean includeEarlier) throws Exception {
+        Demographic child = new Demographic();
+        child.setDemographicNo(PATIENT);
+        child.setLastName("FAKE-Child");
+        int primary = 40;
+        when(merges.findHead(PATIENT)).thenReturn(primary);
+        when(merges.getTail(primary)).thenReturn(new ArrayList<>(List.of(String.valueOf(PATIENT))));
+        Drug current = order(11, "FAKE parent dose", null);
+        Drug earlier = order(12, "FAKE earlier dose", Drug.DOSE_CHANGE);
+        current.setDemographicId(primary);
+        earlier.setDemographicId(primary);
+        when(drugs.getPrescriptions(String.valueOf(primary), false)).thenReturn(List.of(current));
+        when(drugs.getPrescriptions(String.valueOf(primary), true)).thenReturn(List.of(current, earlier));
+
+        Document profile = profileOf(child, PROFILE, ids, show);
+        String text = profile.body().text();
+        assertThat(text).contains("FAKE-Child").containsOnlyOnce("FAKE parent dose");
+        assertThat(text.contains("FAKE earlier dose")).isEqualTo(includeEarlier);
     }
 
     @ParameterizedTest
@@ -130,8 +160,6 @@ class PrintDrugProfileJspIntegrationTest {
     }
 
     private Document profileOf(Demographic patient, String profile, String ids, String show) throws Exception {
-        var merges = mock(DemographicMergeResolver.class);
-        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);

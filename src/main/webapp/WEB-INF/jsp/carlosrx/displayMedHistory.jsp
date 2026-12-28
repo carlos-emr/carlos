@@ -79,9 +79,16 @@
         boolean renderedHistory = false;
         if (bean != null && randomId != null && randomId.matches("\\d+")) {
             try {
-                RxPrescriptionData.Prescription rx = bean.getStashItem2(Integer.parseInt(randomId));
+                // A custom rename in another window advances the sequence without replacing
+                // the card. Snapshot under the edit lock, then query outside that lock.
+                RxPrescriptionData.Prescription rx;
+                synchronized (bean) {
+                    var current = bean.getStashItem2(Integer.parseInt(randomId));
+                    rx = current == null ? null : current.copyForCalculation();
+                }
                 String revision = request.getParameter("draftRevision");
-                if (rx != null && revision != null && revision.equals(rx.getDraftRevision())) {
+                if (rx != null && revision != null && revision.equals(rx.getDraftRevision())
+                        && Integer.toString(rx.getCalculationSequence()).equals(request.getParameter("calculationAck"))) {
                     // Resolve the heading and examples from one card in this request. A session-wide
                     // previous-instructions list can be overwritten by another tab for this patient.
                     String drugName = rx.getPrescribingName();
@@ -183,7 +190,12 @@
     <%
         }
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            MiscUtils.getLogger().error("Medication history unavailable ({})", e.getClass().getSimpleName());
+            response.setStatus(500);
+    %>
+    <div role="alert">Medication history is unavailable.</div>
+    <button type="button" class="rx-link" onclick="parent.mb.hide();">Close</button>
+    <%
         }
     %>
 </body>

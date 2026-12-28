@@ -1215,6 +1215,8 @@ function renderRxStage() {
         const selection = rxHistorySelection(randomId);
         if (!selection) return reportRefusedRequest({status: 409});
         const params = new URLSearchParams({randomId, draftRevision: selection.revision});
+        const ack = document.getElementById('calculationAck_' + randomId);
+        if (ack) params.set('calculationAck', ack.value);
         const frame = document.createElement('iframe');
         frame.id = 'xmaskframe';
         frame.title = 'Medication history';
