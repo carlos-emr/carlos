@@ -344,16 +344,30 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
             second.set(CompletableFuture.supplyAsync(() -> refresh(refreshToken, null)));
             try {
                 second.get().get(1, TimeUnit.SECONDS);
-            } catch (TimeoutException | ExecutionException | InterruptedException e) {
-                // It waits for the first request or was refused; both are looked at below.
+            } catch (TimeoutException | ExecutionException expected) {
+                // The second request can wait or already be refused. Verify it below.
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
             }
         });
 
-        Map<String, Object> renewed = refresh(refreshToken, null);
-
-        assertThatThrownBy(() -> second.get().get(20, TimeUnit.SECONDS))
-                .hasCauseInstanceOf(SmartProtocolException.class);
-        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-twice"))
+        // The initial claim commits before issuance. Reuse can revoke the family before
+        // the issuer's final check, in which case neither request may receive a token.
+        try {
+            Map<String, Object> renewed = refresh(refreshToken, null);
+            assertThatThrownBy(() -> second.get().get(20, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(SmartProtocolException.class);
+            assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-twice"))
+                    .isInstanceOf(SmartProtocolException.class);
+            assertThatThrownBy(() -> refresh((String) renewed.get("refresh_token"), null))
+                    .isInstanceOf(SmartProtocolException.class);
+        } catch (SmartProtocolException revokedBeforeIssuance) {
+            assertThat(revokedBeforeIssuance).hasMessage("Refresh grant was concurrently revoked");
+            assertThatThrownBy(() -> second.get().get(20, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(SmartProtocolException.class);
+        }
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) token.get("access_token"), "corr-original"))
                 .isInstanceOf(SmartProtocolException.class);
     }
 
