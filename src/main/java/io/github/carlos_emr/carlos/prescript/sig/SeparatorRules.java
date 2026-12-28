@@ -385,8 +385,9 @@ final class SeparatorRules {
         // "(with metronidazole 500 mg TID)"
         boolean otherDrug = scan.has(Schedule.class) && scan.tokens.is(i + 1, "with", "plus")
                 && scan.isUnknownWord(i + 2) && scan.doses.dose(i + 3) != null;
-        if (otherDrug || scan.tokens.at(i + 1).kind() == SigToken.Kind.MEASUREMENT
-                || scan.tokens.in(i + 1, SigVocabulary.ADVICE)) {
+        // Let NoteRules.advice check a stop against the course before treating it as a note.
+        boolean advice = scan.tokens.in(i + 1, SigVocabulary.ADVICE) && !scan.tokens.is(i + 1, "stop", "discontinue");
+        if (otherDrug || scan.tokens.at(i + 1).kind() == SigToken.Kind.MEASUREMENT || advice) {
             scan.openNegatedNotePreservingCondition();
         } else {
             scan.enter(Mode.CONTINUING);

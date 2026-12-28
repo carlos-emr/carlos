@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,6 +44,9 @@ class SigStopInstructionUnitTest {
             "Take 1 tab daily x 7 days. Stop after 1 dose",
             "Take 1 tab daily x 7 days. Discontinue after 1 day",
             "Take 1 tab daily x 7 days. Stop after the first dose",
+            "Take 1 tab daily x 7 days (stop after the first dose)",
+            "Take 1 tab daily x 7 days (discontinue after 3 days)",
+            "Take 1 tab daily x 7 days (stop for 3 days then take 1 tab daily x 7 days)",
             "Take 1 tab daily x 7 days. Stop after the first 2 doses",
             "Take 1 tab daily x 7 days. Stop after the 3rd dose",
             "Take 1 tab daily x 7 days. Stop after the next dose",
@@ -68,6 +72,17 @@ class SigStopInstructionUnitTest {
         assertThat(answer.suggestionSites()).isZero();
     }
 
+    @Test
+    void shouldBlockEyePrescription_whenParenthesizedStopContradictsCourse() {
+        ParsedSig answer = SigParser.parse("1 drop OU BID x 7 days (stop after the first dose)",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.LENGTH_UNCLEAR);
+        assertThat(answer.durationSpecifiedByUser()).isFalse();
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.TAPER);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "Take 1 tab BID x 7 days. Stop after 14 doses, 14",
@@ -80,6 +95,10 @@ class SigStopInstructionUnitTest {
             "Take 1 tab daily x 7 days. Stop after 3 days if dizzy, 7",
             "Take 1 tab daily x 7 days. May stop after 3 days, 7",
             "Take 1 tab daily x 7 days. Do not stop after 3 days, 7",
+            "Take 1 tab daily x 7 days (stop after 7 doses), 7",
+            "Take 1 tab daily x 7 days (discontinue after 1 week), 7",
+            "Take 1 tab daily x 7 days (stop after the first dose if dizzy), 7",
+            "Take 1 tab daily x 7 days (stop for 3 days before surgery), 7",
             "Take 1 tab daily x 7 days then stop, 7"
     })
     void shouldKeepQuantity_whenStopMatchesOrIsConditional(String directions, int expected) {
