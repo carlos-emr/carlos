@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 
@@ -166,7 +167,10 @@ public final class QueueCache<K, V> implements AutoCloseable {
     }
 
     public V get(K key) {
-        rwLock.readLock().lock();
+        // A cloner can re-enter remove/put. A read lock cannot be upgraded,
+        // so preserve exclusive, reentrant callbacks for caches using a cloner.
+        Lock lock = cloner == null ? rwLock.readLock() : rwLock.writeLock();
+        lock.lock();
         try {
             for (Map<K, V> pool : data) {
                 V result = pool.get(key);
@@ -174,7 +178,7 @@ public final class QueueCache<K, V> implements AutoCloseable {
             }
             return null;
         } finally {
-            rwLock.readLock().unlock();
+            lock.unlock();
         }
     }
 

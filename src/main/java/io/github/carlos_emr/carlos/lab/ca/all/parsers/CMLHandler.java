@@ -64,11 +64,11 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
+import ca.uhn.hl7v2.model.Type;
 import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
-import ca.uhn.hl7v2.model.v23.segment.NTE;
 import ca.uhn.hl7v2.parser.EncodingCharacters;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -102,16 +102,18 @@ public class CMLHandler implements MessageHandler {
      */
     private static final class CommentParser extends PipeParser {
         @Override
-        public void parse(Segment segment, String wire, EncodingCharacters encoding, int repetition)
-                throws HL7Exception {
-            String data = segment instanceof NTE ? renderBreaks(wire, encoding.getEscapeCharacter()) : wire;
-            super.parse(segment, data, encoding, repetition);
+        public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
+            // HAPI has split NTE-3 repetitions here. An unfinished escape cannot consume
+            // the first break of the next comment. Component splitting still follows.
+            super.parse(field, field instanceof FT ? renderBreaks(wire, encoding) : wire, encoding);
         }
 
-        private static String renderBreaks(String wire, char escape) {
-            if (!wire.contains(".br")) {
+        private String renderBreaks(String wire, EncodingCharacters encoding) {
+            if (wire == null || !wire.contains(".br")) {
                 return wire;
             }
+            char escape = encoding.getEscapeCharacter();
+            String marker = getParserConfiguration().getEscaping().escape("<br />", encoding);
             StringBuilder result = new StringBuilder(wire.length());
             int copied = 0;
             int start = wire.indexOf(escape);
@@ -124,10 +126,15 @@ public class CMLHandler implements MessageHandler {
                     break;
                 }
                 if (end == start + 4 && wire.startsWith(".br", start + 1)) {
-                    result.append(wire, copied, start).append("<br />");
+                    result.append(wire, copied, start).append(marker);
                     copied = end + 1;
                 }
-                start = wire.indexOf(escape, end + 1);
+                // HAPI consumes the closing delimiter only for a known escape. For
+                // unknown codes it skips the opener, so the next delimiter can start a break.
+                char code = wire.charAt(start + 1);
+                boolean paired = ".CMXZ".indexOf(code) >= 0
+                        || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
+                start = paired ? wire.indexOf(escape, end + 1) : end;
             }
             return result.append(wire, copied, wire.length()).toString();
         }

@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
@@ -40,6 +41,18 @@ public interface FlowsheetDao extends AbstractDao<Flowsheet> {
     List<Flowsheet> findAll();
 
     Flowsheet findByName(String name);
+
+    /** Map each requested spelling to the first matching row under the database collation. */
+    default Map<String, Integer> findSettingIds(List<String> names) {
+        Map<String, Integer> matches = new java.util.HashMap<>();
+        for (String name : names) {
+            Flowsheet settings = findByName(name);
+            if (settings != null) {
+                matches.put(name, settings.getId());
+            }
+        }
+        return matches;
+    }
 
     /** Requested names whose first matching settings row is disabled. An absent row is enabled. */
     default Set<String> findDisabledNames(List<String> names) {

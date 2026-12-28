@@ -411,4 +411,84 @@ class SimpleXmlRpcClientTest {
             releaseResponse.countDown();
         }
     }
+
+    @Test
+    void shouldUseTheDefaultTimeout_whenTheOverrideIsMissingOrNotPositive() throws Exception {
+        serveXml("<methodResponse><params><param><value>ok</value></param></params></methodResponse>");
+        for (Duration timeout : new Duration[]{null, Duration.ZERO, Duration.ofSeconds(-1)}) {
+            assertThat(client.execute("identify", new Vector<>(), timeout)).isEqualTo("ok");
+        }
+    }
+
+    @Test
+    void shouldNotDispatch_whenTheCallerIsAlreadyInterrupted() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>()))
+                    .isInstanceOf(InterruptedException.class);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void shouldCancelThePendingResponse_whenTheCallerIsInterrupted() throws Exception {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                started.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var outcome = new java.util.concurrent.CompletableFuture<Exception>();
+        Thread caller = Thread.ofPlatform().start(() -> {
+            try {
+                client.execute("identify", new Vector<>());
+                outcome.complete(null);
+            } catch (Exception failure) {
+                outcome.complete(failure);
+            }
+        });
+        try {
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            caller.interrupt();
+            assertThat(outcome.get(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedException.class);
+        } finally {
+            release.countDown();
+            caller.join(5000);
+        }
+    }
+
+    @Test
+    void shouldReportTransportFailure_whenTheServerClosesWithoutAResponse() {
+        mockServer.createContext("/", exchange -> exchange.close());
+        assertThatThrownBy(() -> client.execute("identify", new Vector<>())).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldTimeOutReadingTheBody_whenHeadersArriveBeforeTheDeadline() {
+        CountDownLatch releaseBody = new CountDownLatch(1);
+        CountDownLatch bodyStarted = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 100);
+                exchange.getResponseBody().write('<');
+                exchange.getResponseBody().flush();
+                bodyStarted.countDown();
+                releaseBody.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>(), Duration.ofSeconds(1)))
+                    .isInstanceOf(HttpTimeoutException.class);
+            assertThat(bodyStarted.getCount()).isZero();
+        } finally {
+            releaseBody.countDown();
+        }
+    }
 }

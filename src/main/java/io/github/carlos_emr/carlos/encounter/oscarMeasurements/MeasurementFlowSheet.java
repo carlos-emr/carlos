@@ -957,21 +957,19 @@ public class MeasurementFlowSheet {
      * Copies the full compiled flowsheet-level rule state from a source flowsheet onto a fresh
      * copy before customizations are applied.
      *
-     * <p>Unlike {@link #useFlowsheetRulesOf(MeasurementFlowSheet)}, this preserves both
-     * {@code ds_rules} and already-compiled item recommendations (as well as compilation-failure
-     * flags) without re-running {@link #loadRuleBase()}, keeping {@link #runsOnlyFlowsheetRules()}
-     * and {@link #loadCustomizedRuleBase()} precedence (#4433) identical to the source.</p>
+     * <p>Keep compiled item recommendations when available. If none compiled, restore
+     * the source's rules file as the original XML copy did, so custom warnings cannot
+     * displace the file's warnings (#4433). Keep any item failure visible to validation.</p>
      *
      * @param source MeasurementFlowSheet the base flowsheet being cloned
      * @see MeasurementTemplateFlowSheetConfig#makeNewFlowsheet(MeasurementFlowSheet)
      */
     void copyCompiledRulesFrom(MeasurementFlowSheet source) {
-        this.dsRulesFileName = source.dsRulesFileName;
-        this.flowsheetRuleBase = source.flowsheetRuleBase;
         this.ruleBase = source.ruleBase;
         this.rulesLoaded = source.rulesLoaded;
         this.itemRecommendationsFailed = source.itemRecommendationsFailed;
         this.customizationRuleBase = source.customizationRuleBase;
+        useFlowsheetRulesOf(source);
     }
 
     /**

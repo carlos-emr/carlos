@@ -321,7 +321,7 @@ public final class ConvertToEdoc {
                                   final String resolvedWebappRoot)
             throws PDFGenerationException, IOException {
         HtmlPdfRenderService service = SpringUtils.getBean(HtmlPdfRenderService.class);
-        service.render(buildRenderRequest(document, source, resolvedWebappRoot)).writeTo(os);
+        service.renderConversion(buildRenderRequest(document, source, resolvedWebappRoot)).writeTo(os);
     }
 
     /**

@@ -44,7 +44,6 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Logger;
@@ -159,6 +158,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         final Hashtable<String, File> flowsheetFiles = new Hashtable<>();
 
         FlowsheetSnapshot() {
+        }
+
+        /** JSPs read both the registry label and the definition itself. Keep them consistent. */
+        void register(String name, MeasurementFlowSheet sheet) {
+            String label = Objects.requireNonNullElse(sheet.getDisplayName(), name);
+            sheet.setDisplayName(label);
+            flowsheets.put(name, sheet);
+            flowsheetDisplayNames.put(name, label);
         }
 
         /** Runtime registration adds to the existing registry without mutating the published maps. */
@@ -410,8 +417,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 m.setName("U" + (snap.flowsheets.size() + 1));
             }
 
-            snap.flowsheets.put(m.getName(), m);
-            snap.flowsheetDisplayNames.put(m.getName(), m.getDisplayName());
+            snap.register(m.getName(), m);
             addTriggers(snap, m.getDxTriggers(), m.getName());
             snapshotRef.set(snap);
             return m.getName();
@@ -518,11 +524,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             // Preload all Flowsheet settings records once to avoid N+1 findByName lookups across Phases 1-3.
             List<Flowsheet> allFlowsheets = flowsheetDao.findAll();
-            Map<String, Flowsheet> flowsheetByName = new HashMap<String, Flowsheet>();
+            Map<String, Flowsheet> flowsheetByName = new HashMap<>();
+            Map<Integer, Flowsheet> rows = new HashMap<>();
             if (allFlowsheets != null) {
                 for (Flowsheet fs : allFlowsheets) {
                     if (fs != null && fs.getName() != null) {
                         flowsheetByName.putIfAbsent(fs.getName(), fs);
+                        rows.put(fs.getId(), fs);
                     }
                 }
             }
@@ -531,8 +539,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             List<FlowSheetUserCreated> custom = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
             loadCustomFlowsheets(built, flowsheetByName, custom);
             loadDatabaseDefinitions(built, allFlowsheets);
-            if (allFlowsheets != null && allFlowsheets.stream().anyMatch(row -> row != null && !row.isEnabled())) {
-                resolveDisabledAliases(built, flowsheetDao, custom);
+            if (!flowsheetByName.isEmpty()) {
+                resolveSettings(built, flowsheetDao, custom, rows);
             }
             snapshotRef.set(built);
         }
@@ -544,8 +552,18 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 if (fs == null || fs.isExternal()) {
                     continue;
                 }
+                String content = fs.getContent();
+                if (content == null) {
+                    log.warn("Missing XML for stored flowsheet {}", fs.getId());
+                    continue;
+                }
                 MeasurementFlowSheet sheet = parseFlowsheet(
-                        new ByteArrayInputStream(fs.getContent().getBytes(StandardCharsets.UTF_8)));
+                        new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+                // A rejected definition must not prevent publication of the other sheets.
+                if (sheet.getName() == null || sheet.getName().isBlank()) {
+                    log.warn("Missing name for stored flowsheet {}", fs.getId());
+                    continue;
+                }
                 if (!sheet.itemRulesLoaded()) {
                     logRejectedRule("Flowsheet", fs.getId());
                 }
@@ -555,12 +573,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     }
 
     /**
-     * An earlier row may match under the database collation even when a later row
-     * matches the Java name exactly. Check the effective state in batches, then fetch
-     * the first matching record only when that state disagrees with the preload.
+     * An earlier row can match under the database collation even if a later spelling
+     * matches exactly. Both enabled and external must come from the same first row.
      */
-    private static void resolveDisabledAliases(FlowsheetSnapshot built, FlowsheetDao dao,
-            List<FlowSheetUserCreated> custom) {
+    private static void resolveSettings(FlowsheetSnapshot built, FlowsheetDao dao,
+            List<FlowSheetUserCreated> custom, Map<Integer, Flowsheet> rows) {
         List<String> names = new ArrayList<>(built.flowsheets.keySet());
         if (custom != null) {
             for (FlowSheetUserCreated row : custom) {
@@ -569,14 +586,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 }
             }
         }
-        Set<String> disabled = dao.findDisabledNames(names);
-        for (String name : names) {
-            Flowsheet setting = built.flowsheetSettings.get(name);
-            boolean preloadedDisabled = setting != null && !setting.isEnabled();
-            if (disabled.contains(name) != preloadedDisabled) {
-                built.flowsheetSettings.compute(name, (key, prior) -> dao.findByName(key));
+        dao.findSettingIds(names).forEach((name, id) -> {
+            Flowsheet match = rows.get(id);
+            if (match != null) {
+                built.flowsheetSettings.put(name, match);
             }
-        }
+        });
     }
 
     private void loadFiles(FlowsheetSnapshot built, Map<String, Flowsheet> settings) {
@@ -609,9 +624,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // Scoped definitions are resolved for the requesting chart, never clinic-wide.
                 if (!isForOnePatientOrProvider(row)) {
                     MeasurementFlowSheet sheet = customFlowsheet(row);
-                    built.flowsheets.put(name, sheet);
+                    built.register(name, sheet);
                     addTriggers(built, sheet.getDxTriggers(), name);
-                    built.flowsheetDisplayNames.put(name, sheet.getDisplayName());
                 }
             } catch (Exception e) {
                 log.error("Unable to load the custom flowsheet record {}", row.getId(), e);
@@ -621,7 +635,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     private static void registerDefinition(FlowsheetSnapshot built, MeasurementFlowSheet sheet, Flowsheet setting) {
         String name = sheet.getName();
-        built.flowsheets.put(name, sheet);
+        built.register(name, sheet);
         if (sheet.isUniversal()) {
             built.universalFlowSheets.add(name);
         } else if (sheet.getDxTriggers() != null && sheet.getDxTriggers().length > 0) {
@@ -629,7 +643,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         } else if (sheet.getProgramTriggers() != null && sheet.getProgramTriggers().length > 0) {
             addProgramTriggers(built, sheet.getProgramTriggers(), name);
         }
-        built.flowsheetDisplayNames.put(name, sheet.getDisplayName());
         if (setting != null) {
             built.flowsheetSettings.put(name, setting);
         }
@@ -744,8 +757,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
         synchronized (loadLock) {
             FlowsheetSnapshot snap = new FlowsheetSnapshot(currentSnapshot());
-            snap.flowsheets.put(d.getName(), d);
-            snap.flowsheetDisplayNames.put(d.getName(), d.getDisplayName());
+            snap.register(d.getName(), d);
             snapshotRef.set(snap);
         }
         return d;

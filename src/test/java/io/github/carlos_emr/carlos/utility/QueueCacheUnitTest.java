@@ -107,6 +107,26 @@ class QueueCacheUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowEvictionFromACloner_whenReadingAStaleEntry() throws Exception {
+        var owner = new java.util.concurrent.atomic.AtomicReference<QueueCache<String, String>>();
+        var cache = new QueueCache<String, String>(2, 100, value -> {
+            var current = owner.get();
+            if (current != null) {
+                current.remove("stale");
+            }
+            return value;
+        });
+        cache.put("stale", "value");
+        owner.set(cache);
+
+        var read = new java.util.concurrent.FutureTask<>(() -> cache.get("stale"));
+        Thread.ofVirtual().start(read);
+        assertThat(read.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("value");
+        assertThat(cache.get("stale")).isNull();
+        cache.close();
+    }
+
+    @Test
     @DisplayName("should overwrite existing key")
     void shouldOverwriteExistingKey() {
         QueueCache<String, String> cache = new QueueCache<>(2, 100, null);

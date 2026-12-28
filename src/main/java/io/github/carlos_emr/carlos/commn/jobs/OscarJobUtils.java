@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.commn.jobs;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -81,6 +83,24 @@ public class OscarJobUtils {
     private static Class<?> jobClass(String name) throws ClassNotFoundException {
         if (!name.startsWith(ALLOWED_JOB_PACKAGE_PREFIX)) throw new SecurityException("Unsupported job package");
         return Class.forName(name, false, OscarRunnable.class.getClassLoader()); // nosemgrep: unsafe-reflection -- package checked above
+    }
+
+    // Cancelling a schedule does not interrupt an invocation already running. Keep
+    // the same non-overlap policy across cron edits as within a single CronTrigger.
+    private static final Set<Integer> RUNNING_JOBS = ConcurrentHashMap.newKeySet();
+
+    static Runnable scheduledInvocation(int jobId, Runnable job) {
+        Runnable invocation = withDatabaseCleanup(job);
+        return () -> {
+            if (!RUNNING_JOBS.add(jobId)) {
+                return;
+            }
+            try {
+                invocation.run();
+            } finally {
+                RUNNING_JOBS.remove(jobId);
+            }
+        };
     }
 
     static Runnable withDatabaseCleanup(Runnable job) {
@@ -191,7 +211,7 @@ public class OscarJobUtils {
         oscarRunnableInstance.setConfig(job.getConfig());
 
         TaskScheduler taskScheduler = SpringUtils.getBean(TaskScheduler.class);
-        return (ScheduledFuture<Object>) taskScheduler.schedule(withDatabaseCleanup(oscarRunnableInstance), trigger);
+        return (ScheduledFuture<Object>) taskScheduler.schedule(scheduledInvocation(job.getId(), oscarRunnableInstance), trigger);
     }
 
 }

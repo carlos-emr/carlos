@@ -492,7 +492,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         var job = createFaxJob(41, "4165550100", FaxJob.STATUS.SENT, 62L);
         var account = createActiveFaxConfig(2, "4165550100");
         account.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
-        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.List.of(job));
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.Collections.singletonList(job));
         when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(account);
 
         faxStatusUpdater.updateStatus();
@@ -505,7 +505,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepDeliveryUnconfirmed_whenLineBecomesAmbiguousAfterSweep() {
         var job = createFaxJob(42, "14165550100", FaxJob.STATUS.SENT, 63L);
-        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.List.of(job));
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.Collections.singletonList(job));
         when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(
                 createActiveFaxConfig(1, "4165550100"), createActiveFaxConfig(2, "14165550100")));
         faxStatusUpdater.updateStatus();
@@ -530,7 +530,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldMemoizeOnlySuccessfulConfigLookups_withinSingleSweep() throws FaxProviderException {
+    void shouldRecheckEachAccount_whenAnActiveLineIsSuspendedDuringSweep() throws FaxProviderException {
         FaxJob active1 = createFaxJob(70, FAX_LINE_A, FaxJob.STATUS.SENT, 7001L);
         FaxJob active2 = createFaxJob(71, FAX_LINE_A, FaxJob.STATUS.SENT, 7002L);
         FaxJob orphan1 = createFaxJob(72, FAX_LINE_B, FaxJob.STATUS.SENT, 7003L);
@@ -538,7 +538,9 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(active1, active2, orphan1, orphan2));
 
         FaxConfig activeConfig = createActiveFaxConfig(1, FAX_LINE_A);
-        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(activeConfig);
+        FaxConfig suspendedConfig = createActiveFaxConfig(1, FAX_LINE_A);
+        suspendedConfig.setActive(false);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(activeConfig, suspendedConfig);
         when(faxConfigDao.getConfigByNumber(FAX_LINE_B)).thenReturn(null);
         when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(activeConfig));
         when(faxProviderClientFactory.getClient(activeConfig)).thenReturn(faxProviderClient);
@@ -547,13 +549,33 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         complete.setStatus(FaxJob.STATUS.COMPLETE);
         complete.setStatusString("Delivered");
         when(faxProviderClient.fetchFaxStatus(activeConfig, active1)).thenReturn(complete);
-        when(faxProviderClient.fetchFaxStatus(activeConfig, active2)).thenReturn(complete);
 
         faxStatusUpdater.updateStatus();
 
-        verify(faxConfigDao, times(1)).getConfigByNumber(FAX_LINE_A);
+        verify(faxJobDao).merge(active1);
+        verify(faxProviderClient, never()).fetchFaxStatus(any(), org.mockito.ArgumentMatchers.eq(active2));
+        verify(faxJobDao, never()).merge(active2);
         verify(faxConfigDao, times(2)).getConfigByNumber(FAX_LINE_B);
         verify(faxConfigDao, times(2)).findAll(null, null);
+    }
+
+    @Test
+    void shouldSaveChangedMessage_whenDeliveryStatusStaysTheSame() throws FaxProviderException {
+        FaxJob job = createFaxJob(82, FAX_LINE_A, FaxJob.STATUS.SENT, 8003L);
+        job.setStatusString("In queue");
+        FaxConfig config = createActiveFaxConfig(1, FAX_LINE_A);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Collections.singletonList(job));
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(config);
+        when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+        FaxJob updated = new FaxJob();
+        updated.setStatus(FaxJob.STATUS.SENT);
+        updated.setStatusString("Dialling");
+        when(faxProviderClient.fetchFaxStatus(config, job)).thenReturn(updated);
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao).merge(job);
+        assertThat(job.getStatusString()).isEqualTo("Dialling");
     }
 
     @Test

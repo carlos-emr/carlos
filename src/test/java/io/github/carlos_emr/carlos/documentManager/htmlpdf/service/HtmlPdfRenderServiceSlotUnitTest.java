@@ -191,6 +191,48 @@ class HtmlPdfRenderServiceSlotUnitTest {
         assertThat(production.slotsAreFair()).isTrue();
     }
 
+    @Test
+    void shouldRespectTheSharedSlotTimeout_whenOtherWorkflowsHoldBothSlots() throws Exception {
+        service = serviceWaiting(Duration.ZERO);
+        holdBothSlots();
+        var textOnly = executor.submit(() -> service.renderConversion(request("<p>FAKE-Body</p>")));
+        var result = textOnly.get(10, TimeUnit.SECONDS);
+        assertThat(result.degradations()).isEmpty();
+        assertThat(String.join(" ", TestPdfs.pageTexts(result.pdf()))).contains("FAKE-Body");
+        assertThat(service.availableSlots()).isZero();
+    }
+
+    @Test
+    void shouldLeaveRoomForOrdinaryRenders_whenConversionsAreQueued() throws Exception {
+        service = serviceWaiting(Duration.ZERO);
+        gate = new Gate(1);
+        TestImages.write(webRoot, "image.png", TestImages.png(40, 40));
+        var page = request("<img src=\"image.png\">");
+        var first = executor.submit(() -> service.renderConversion(page));
+        gate.awaitHolding();
+        var second = executor.submit(() -> service.renderConversion(page));
+        awaitCondition("second conversion", () -> service.conversionsWaiting() == 1 || second.isDone());
+
+        assertThat(second.isDone()).isFalse();
+        assertThat(service.render(page).degradations()).isEmpty();
+        gate.releaseOne();
+        assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).degradations()).isEmpty();
+        assertThat(second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).degradations()).isEmpty();
+    }
+
+    @Test
+    void shouldRestoreInterruptStatus_whenInterruptedBeforeConversionAdmission() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThatExceptionOfType(PDFGenerationException.class)
+                    .isThrownBy(() -> service.renderConversion(request("<p>interrupted</p>")))
+                    .satisfies(failure -> assertThat(failure.isRetryable()).isTrue());
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     // ---- no slot free -----------------------------------------------------------------------
 
     @Test

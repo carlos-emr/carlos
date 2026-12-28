@@ -26,9 +26,7 @@
 package io.github.carlos_emr.carlos.fax.core;
 
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -197,14 +195,11 @@ public class FaxStatusUpdater {
 
         log.info("CHECKING STATUS OF {} FAXES", faxJobList.size());
 
-        Map<String, FaxConfig> configCache = new HashMap<>();
-
         for (FaxJob faxJob : faxJobList) {
             try {
                 String faxLine = faxJob.getFax_line();
-                // A failed or missing lookup must be retried. A line can become ambiguous
-                // between the initial job query and this lookup, even within one sweep.
-                FaxConfig faxConfig = configCache.computeIfAbsent(faxLine, faxConfigDao::getConfigByNumber);
+                // A previous poll may have blocked while this line was suspended or reassigned.
+                FaxConfig faxConfig = faxConfigDao.getConfigByNumber(faxLine);
                 if (faxConfig == null) {
                     Set<String> blockedLines = FaxRouting.blockedLines(faxConfigDao.findAll(null, null));
                     if (FaxRouting.isBlocked(blockedLines, faxLine)) {

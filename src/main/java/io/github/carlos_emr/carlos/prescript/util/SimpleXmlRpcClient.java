@@ -28,6 +28,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -37,6 +38,9 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Vector;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
@@ -132,7 +136,27 @@ public class SimpleXmlRpcClient {
                 .POST(HttpRequest.BodyPublishers.ofString(requestXml))
                 .build();
 
-        HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        // JDK 25 stops the request timer at the headers. Bound the full XML response too.
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
+        long timeoutNanos = effectiveTimeout.toNanos();
+        var pending = HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response;
+        try {
+            response = pending.get(timeoutNanos, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException _) {
+            pending.cancel(true);
+            throw new HttpTimeoutException("DrugRef XML-RPC response timed out");
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            throw e;
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException failure) {
+                throw failure;
+            }
+            throw new IOException("DrugRef XML-RPC request failed", e.getCause());
+        }
         if (response.statusCode() != 200) {
             throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
                     + " for '" + methodName + "'");

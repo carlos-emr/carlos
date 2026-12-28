@@ -32,8 +32,9 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.persistence.Query;
@@ -61,34 +62,45 @@ public class FlowsheetDaoImpl extends AbstractDaoImpl<Flowsheet> implements Flow
         return results;
     }
 
-    /**
-     * Project only the positions of disabled settings. The database compares each requested
-     * name under its column collation. Even two distinct input spellings that match the
-     * same row keep their own keys. No flowsheet XML is read by this query.
-     */
     @Override
     public Set<String> findDisabledNames(List<String> names) {
+        return settingIds(names, true).keySet();
+    }
+
+    @Override
+    public Map<String, Integer> findSettingIds(List<String> names) {
+        return settingIds(names, false);
+    }
+
+    /**
+     * Project the requested position and first matching row ID. The database compares
+     * names under its column collation. Distinct input spellings keep their own keys
+     * and the registry can reuse the XML already loaded by findAll().
+     */
+    private Map<String, Integer> settingIds(List<String> names, boolean disabledOnly) {
         List<String> keys = names.stream().distinct().toList();
-        Set<String> disabled = new HashSet<>();
+        Map<String, Integer> matches = new HashMap<>();
         var cb = entityManager.getCriteriaBuilder();
         for (int start = 0; start < keys.size(); start += SETTINGS_BATCH_SIZE) {
             int end = Math.min(start + SETTINGS_BATCH_SIZE, keys.size());
-            CriteriaSelect<Integer> batch = null;
+            CriteriaSelect<Object[]> batch = null;
             for (int i = start; i < end; i++) {
-                var lookup = cb.createQuery(Integer.class);
+                var lookup = cb.createQuery(Object[].class);
                 var row = lookup.from(Flowsheet.class);
                 var first = lookup.subquery(Integer.class);
                 var candidate = first.from(Flowsheet.class);
                 first.select(cb.min(candidate.<Integer>get("id")))
                         .where(cb.equal(candidate.get("name"), keys.get(i)));
-                lookup.select(cb.literal(i)).where(cb.equal(row.get("id"), first), cb.isFalse(row.get("enabled")));
+                var match = cb.equal(row.get("id"), first);
+                lookup.select(cb.array(cb.literal(i), row.get("id")))
+                        .where(disabledOnly ? cb.and(match, cb.isFalse(row.get("enabled"))) : match);
                 batch = batch == null ? lookup : cb.unionAll(batch, lookup);
             }
-            for (Integer index : entityManager.createQuery(java.util.Objects.requireNonNull(batch)).getResultList()) {
-                disabled.add(keys.get(index));
+            for (Object[] result : entityManager.createQuery(java.util.Objects.requireNonNull(batch)).getResultList()) {
+                matches.put(keys.get((Integer) result[0]), (Integer) result[1]);
             }
         }
-        return disabled;
+        return matches;
     }
 
     @Override

@@ -27,6 +27,10 @@ class OscarJobUtilsUnitTest {
     @Test
     void shouldDiscoverInheritedJobs_whenClassesAreUninitialized() {
         var type = new OscarJobType();
+        assertThat(OscarJobUtils.isJobTypeCurrentlyValid(null)).isFalse();
+        assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isFalse();
+        type.setClassName(OscarJobUtils.class.getName());
+        assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isFalse();
         type.setClassName(InheritedJob.class.getName());
         assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isTrue();
         assertThat(initialized).isFalse();
@@ -36,6 +40,25 @@ class OscarJobUtilsUnitTest {
         assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isFalse();
         type.setClassName(OscarJobUtils.class.getName() + "Missing");
         assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isFalse();
+    }
+
+    @Test
+    void shouldSkipOnlyOverlappingInvocations_whenAJobIsRescheduledDuringExecution() {
+        var runs = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable replacement = OscarJobUtils.scheduledInvocation(51027, runs::incrementAndGet);
+        Runnable unrelated = OscarJobUtils.scheduledInvocation(51028, runs::incrementAndGet);
+        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            Runnable original = OscarJobUtils.scheduledInvocation(51027, () -> {
+                java.util.concurrent.CompletableFuture.runAsync(replacement, worker).join();
+                assertThat(runs.get()).isZero();
+                java.util.concurrent.CompletableFuture.runAsync(unrelated, worker).join();
+                assertThat(runs.get()).isOne();
+                throw new IllegalStateException("Failed job");
+            });
+            assertThatThrownBy(original::run).isInstanceOf(IllegalStateException.class).hasMessage("Failed job");
+            replacement.run();
+            assertThat(runs.get()).isEqualTo(2);
+        }
     }
 
     @Test

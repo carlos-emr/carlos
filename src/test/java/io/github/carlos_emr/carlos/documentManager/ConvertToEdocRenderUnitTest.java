@@ -91,7 +91,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         registerMock(HtmlPdfRenderService.class, service);
         registerMock(NioFileManager.class, files);
         registerMock(ServletContext.class, servletContext);
-        when(service.render(any())).thenReturn(new HtmlPdfRenderResult("%PDF-1.4 FAKE".getBytes(), Set.of()));
+        when(service.renderConversion(any())).thenReturn(new HtmlPdfRenderResult("%PDF-1.4 FAKE".getBytes(), Set.of()));
         when(files.saveTempFile(anyString(), any(ByteArrayOutputStream.class))).thenReturn(directory.resolve("saved.pdf"));
     }
 
@@ -121,7 +121,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
 
     private HtmlPdfRenderRequest requestSentToService() throws Exception {
         ArgumentCaptor<HtmlPdfRenderRequest> request = ArgumentCaptor.forClass(HtmlPdfRenderRequest.class);
-        verify(service, times(1)).render(request.capture());
+        verify(service, times(1)).renderConversion(request.capture());
         return request.getValue();
     }
 
@@ -211,7 +211,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         ConvertToEdoc.saveAsTempPDF(eform);
 
         ArgumentCaptor<HtmlPdfRenderRequest> requests = ArgumentCaptor.forClass(HtmlPdfRenderRequest.class);
-        verify(service, times(3)).render(requests.capture());
+        verify(service, times(3)).renderConversion(requests.capture());
         assertThat(requests.getAllValues()).extracting(HtmlPdfRenderRequest::source).containsExactly(HtmlPdfRenderSource.FORM,
                 HtmlPdfRenderSource.EMAIL, HtmlPdfRenderSource.HRM);
     }
@@ -236,7 +236,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return null and retain diagnostics without filename or HTML content")
     void shouldReturnNullAndLogNoHtml_whenRenderFails() throws Exception {
         ConvertToEdoc.setWebappRoot(directory.toString());
-        when(service.render(any())).thenThrow(new PDFGenerationException("FAKE-secret body text from the engine"));
+        when(service.renderConversion(any())).thenThrow(new PDFGenerationException("FAKE-secret body text from the engine"));
 
         try (LogCapture capture = LogCapture.forLogger(ConvertToEdoc.class)) {
             Path saved = ConvertToEdoc.saveAsTempPDF(form(page("<p>FAKE-secret body text</p>"), directory.toString(), "FAKE-name\n[forged]"));
@@ -247,14 +247,14 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
             assertThat(capture.messages()).noneMatch(message -> message.contains("FAKE-secret") || message.contains("FAKE-name") || message.contains("[forged]"));
         }
         verify(files, never()).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
-        verify(service, times(1)).render(any());
+        verify(service, times(1)).renderConversion(any());
     }
 
     @Test
     @DisplayName("should return null and log only the class of the cause when the service fails unexpectedly")
     void shouldReturnNullAndLogNoMessage_whenServiceFailsUnexpectedly() throws Exception {
         ConvertToEdoc.setWebappRoot(directory.toString());
-        when(service.render(any())).thenThrow(new IllegalStateException("FAKE-secret body text from the engine"));
+        when(service.renderConversion(any())).thenThrow(new IllegalStateException("FAKE-secret body text from the engine"));
 
         try (LogCapture capture = LogCapture.forLogger(ConvertToEdoc.class)) {
             assertThat(ConvertToEdoc.saveAsTempPDF(form(page("<p>FAKE-secret body text</p>"), directory.toString(), "FAKE-name"))).isNull();
@@ -264,7 +264,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
             assertThat(capture.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
         }
         verify(files, never()).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
-        verify(service, times(1)).render(any());
+        verify(service, times(1)).renderConversion(any());
     }
 
     @Test
@@ -276,7 +276,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         assertThat(ConvertToEdoc.saveAsTempPDF(form("", directory.toString(), "FAKE-name"))).isNull();
         assertThat(ConvertToEdoc.saveAsTempPDF(form(null, directory.toString(), "FAKE-name"))).isNull();
 
-        verify(service, never()).render(any());
+        verify(service, never()).renderConversion(any());
     }
 
     @Test
@@ -293,7 +293,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         }
 
         verify(files, times(1)).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
-        verify(service, times(1)).render(any());
+        verify(service, times(1)).renderConversion(any());
     }
 
     @Test
@@ -333,7 +333,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
 
         java.util.concurrent.CountDownLatch bothInRender = new java.util.concurrent.CountDownLatch(2);
         java.util.Map<Path, HtmlPdfRenderRequest> seenByBase = new java.util.concurrent.ConcurrentHashMap<>();
-        when(service.render(any())).thenAnswer(invocation -> {
+        when(service.renderConversion(any())).thenAnswer(invocation -> {
             HtmlPdfRenderRequest req = invocation.getArgument(0);
             seenByBase.put(req.baseDirectory(), req);
             bothInRender.countDown();
