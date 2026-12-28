@@ -42,6 +42,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.hibernate.query.NativeQuery;
+import org.hibernate.type.StandardBasicTypes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
@@ -202,9 +204,9 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             boolean onePatientOnly = !linkedPatient.isEmpty();
 
             StringBuilder sql = new StringBuilder(
-                    "SELECT plr.lab_no, MAX(plr.status), ctl.module_id, "
+                    "SELECT plr.lab_no, MAX(plr.status) AS routing_status, ctl.module_id, "
                             + "d.last_name, d.first_name, d.hin, d.sex, "
-                            + "MAX(").append(activeDateCol).append("), "
+                            + "MAX(").append(activeDateCol).append(") AS active_date, "
                     + "doc.document_no, doc.status, doc.abnormal, doc.observationdate, "
                     + "doc.contentdatetime, doc.updatedatetime, doc.doctype, doc.docdesc "
                     + "FROM providerLabRouting plr "
@@ -268,7 +270,15 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                     .append(activeDateCol)
                     .append(") DESC, plr.lab_no DESC");
 
-            Query query = entityManager.createNativeQuery(sql.toString());
+            // Read the signed abnormal column with JDBC getBoolean, as Document does.
+            // CARLOS's compatibility driver and H2 differ for values below -1.
+            Query query = entityManager.createNativeQuery(sql.toString()).unwrap(NativeQuery.class)
+                    .addScalar("lab_no").addScalar("routing_status").addScalar("module_id")
+                    .addScalar("last_name").addScalar("first_name").addScalar("hin").addScalar("sex")
+                    .addScalar("active_date").addScalar("document_no").addScalar("status")
+                    .addScalar("abnormal", StandardBasicTypes.BOOLEAN)
+                    .addScalar("observationdate").addScalar("contentdatetime").addScalar("updatedatetime")
+                    .addScalar("doctype").addScalar("docdesc");
             params.forEach(query::setParameter);
             if (isPaged) {
                 int safePage = page == null ? 0 : Math.max(0, page);
@@ -321,7 +331,7 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             String hin = NativeQueryValues.asString(row[5]);
             String sex = NativeQueryValues.asString(row[6]);
 
-            boolean abnormal = asBoolean(row[10]);
+            boolean abnormal = Boolean.TRUE.equals((Boolean) row[10]);
             Date observationDate = asDate(row[11]);
             Date contentDateTime = asDate(row[12]);
             Date updateDateTime = asDate(row[13]);
@@ -406,20 +416,6 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
         if (chosenDate != null) {
             item.setDateObj(chosenDate);
         }
-    }
-
-    private static boolean asBoolean(Object raw) {
-        if (raw == null) {
-            return false;
-        }
-        if (raw instanceof Boolean bool) {
-            return bool.booleanValue();
-        }
-        if (raw instanceof Number number) {
-            return number.intValue() != 0;
-        }
-        String text = raw.toString().trim();
-        return "1".equals(text) || Boolean.parseBoolean(text);
     }
 
     private static Date asDate(Object raw) {
