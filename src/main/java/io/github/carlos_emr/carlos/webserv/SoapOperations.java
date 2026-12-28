@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.managers.AppointmentUpdatePages;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.utility.xml.CharacterXmlAdapter;
 import io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
@@ -130,6 +131,14 @@ final class SoapOperations {
             result = operation.method().invoke(bean, arguments);
             checkResponseCharacters(result);
         } catch (InvocationTargetException failure) {
+            // Precision can be refused during date lookup or conversion of a single row.
+            if (failure.getCause() instanceof PreventionDatePrecisionException invalid) {
+                String reason = invalid.getMessage();
+                if ("Unsupported prevention partial-date format requires review".equals(reason)
+                        || "Prevention history contains a partial or unknown date; use a precision-aware representation".equals(reason)) {
+                    throw SoapServiceFaults.server(reason);
+                }
+            }
             // Only these feed refusals have fixed, caller-visible messages.
             if (failure.getCause() instanceof AppointmentUpdatePages.InvalidFeedLimitException
                     || failure.getCause() instanceof AppointmentUpdatePages.FeedTimestampOverflowException) {

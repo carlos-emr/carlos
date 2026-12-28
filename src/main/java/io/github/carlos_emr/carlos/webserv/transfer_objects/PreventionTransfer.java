@@ -39,8 +39,6 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
-import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
-import io.github.carlos_emr.carlos.webserv.SoapServiceFaults;
 
 /** Date-only SOAP carrier. Conversion requires proven full-date precision for every record. */
 public final class PreventionTransfer {
@@ -178,14 +176,7 @@ public final class PreventionTransfer {
     public static PreventionTransfer toTransfer(Prevention prevention, List<PreventionExt> preventionExts,
             PreventionDateDTO date) {
         if (prevention == null) return (null);
-        if (prevention.isCdsImported()) {
-            try {
-                date.requireExact();
-            } catch (PreventionDatePrecisionException incomplete) {
-                // requireExact supplies a fixed instruction for clients that only accept full dates.
-                throw SoapServiceFaults.server(incomplete.getMessage());
-            }
-        }
+        if (prevention.isCdsImported()) date.requireExact();
 
         PreventionTransfer preventionTransfer = new PreventionTransfer();
 

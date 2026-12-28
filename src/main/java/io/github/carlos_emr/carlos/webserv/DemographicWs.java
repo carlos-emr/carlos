@@ -34,6 +34,8 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
@@ -89,6 +91,11 @@ public class DemographicWs extends AbstractWs {
     public DemographicTransfer[] searchDemographicsByAttributes(String hin, String firstName, String lastName, Gender gender, Calendar dateOfBirth, String city, String province, String phone, String email, String alias, int startIndex, int itemsToReturn) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         checkSearchPage(startIndex, itemsToReturn);
+        // An empty page never queries the DAO. Otherwise at least one criterion must be supplied.
+        if (itemsToReturn > 0 && Stream.of(hin, firstName, lastName, gender, dateOfBirth, city, province, phone, email, alias)
+                .allMatch(Objects::isNull)) {
+            throw SoapServiceFaults.server("at least one parameter must be present");
+        }
         List<Demographic> demographics = demographicManager.searchDemographicsByAttributes(getLoggedInInfo(), hin, firstName, lastName, gender, dateOfBirth, city, province, phone, email, alias, startIndex, itemsToReturn);
         return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
     }

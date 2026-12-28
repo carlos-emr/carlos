@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.webserv;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
@@ -21,6 +22,7 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.xml.soap.MessageFactory;
@@ -286,6 +288,19 @@ class SoapEndpointUnitTest {
     }
 
     @Test
+    void shouldRequireSearchCriteria_onlyForNonemptyDemographicPages() throws Exception {
+        var service = new DemographicWs();
+        grant(service, "_demographic", "r");
+        var manager = mock(DemographicManager.class);
+        ReflectionTestUtils.setField(service, "demographicManager", manager);
+        String search = "<ws:searchDemographicsByAttributes><arg10>0</arg10><arg11>%d</arg11>"
+                + "</ws:searchDemographicsByAttributes>";
+        assertFault(DemographicWs.class, service, search.formatted(10), "Server", "at least one parameter must be present");
+        verifyNoInteractions(manager);
+        assertThat(invoke(DemographicWs.class, service, search.formatted(0)).getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void shouldKeepTheReasonsForRefusedDemographicQueries() throws Exception {
         var service = new DemographicWs();
         grant(service, "_demographic", "r");
@@ -305,6 +320,33 @@ class SoapEndpointUnitTest {
                     <lastUpdate>2026-01-02T00:00:00Z</lastUpdate>
                 </ws:getConsentedDemographicIdsAfter>
                 """, "Server", "Consent discovery returned a row without a patient ID");
+    }
+
+    @Test
+    void shouldReportAnUnsupportedStoredDateFormat_forSingleAndBulkPreventionReads() throws Exception {
+        var dates = mock(PartialDateDao.class);
+        when(dates.getFormat(PartialDate.PREVENTION, 41, PartialDate.PREVENTION_PREVENTIONDATE)).thenReturn("unknown");
+        var preventions = mock(PreventionManager.class);
+        var service = new PreventionWs(preventions, new PreventionDateService(dates), mock(CdsLegacyProjectionService.class));
+        var policy = grant(service, "_prevention", "r");
+        when(policy.hasPrivilegeOrThrow(caller, "_prevention", "r", "123")).thenReturn(true);
+        when(policy.hasPrivilege(caller, "_prevention", "r", "123")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
+        var record = new Prevention();
+        ReflectionTestUtils.setField(record, "id", 41);
+        record.setDemographicId(123);
+        when(preventions.getPrevention(caller, 41)).thenReturn(record);
+        when(preventions.getByDemographicIdUpdatedAfterDate(eq(caller), eq(123), any())).thenReturn(List.of(record));
+        String reason = "Unsupported prevention partial-date format requires review";
+        assertFault(PreventionWs.class, service, "<ws:getPrevention><arg0>41</arg0></ws:getPrevention>", "Server", reason);
+        assertFault(PreventionWs.class, service, """
+                <ws:getPreventionsByDemographicIdAfter>
+                    <lastUpdate>2026-01-02T00:00:00Z</lastUpdate><demographicId>123</demographicId>
+                </ws:getPreventionsByDemographicIdAfter>
+                """, "Server", reason);
+        when(preventions.getPrevention(caller, 42)).thenThrow(new PreventionDatePrecisionException("private diagnostic"));
+        assertFault(PreventionWs.class, service, "<ws:getPrevention><arg0>42</arg0></ws:getPrevention>",
+                "Server", "SOAP service failed");
     }
 
     @Test
