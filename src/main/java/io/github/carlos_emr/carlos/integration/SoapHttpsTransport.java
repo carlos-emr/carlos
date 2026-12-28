@@ -38,7 +38,14 @@ public class SoapHttpsTransport {
         this.cache = cache;
     }
 
-    /** Validate before caching a port, as well as for directly constructed exchanges. */
+    /**
+     * Checks the URI scheme before a port is cached or an exchange is constructed.
+     *
+     * @param endpoint non-null {@link URI} of the SOAP service
+     * @return the original {@link URI} with its spelling preserved
+     * @throws IllegalArgumentException if the scheme is absent or differs from HTTPS ignoring case
+     * @throws NullPointerException if the endpoint is null
+     */
     public static URI requireHttps(URI endpoint) {
         if (!AsciiStrings.equalsIgnoreCase("https", endpoint.getScheme())) {
             throw new IllegalArgumentException("Expected a bounded HTTPS service");
@@ -55,15 +62,42 @@ public class SoapHttpsTransport {
         return (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
     }
 
+    /** Writes the SOAP request body once to the transport's HTTPS connection. */
     @FunctionalInterface
     public interface Body {
+        /**
+         * Serializes the complete request, including any MIME parts.
+         *
+         * @param output {@link OutputStream} that the transport closes after this call
+         * @throws IOException if the body cannot be written
+         * @throws SOAPException if the SOAP message cannot be serialized
+         */
         void writeTo(OutputStream output) throws IOException, SOAPException;
     }
 
+    /**
+     * Settings and body for one SOAP 1.1 POST to the transport's HTTPS endpoint.
+     *
+     * @param tls {@link SSLSocketFactory} configured for the service
+     * @param connectTimeout {@code int} connection timeout in milliseconds, zero for no timeout
+     * @param readTimeout {@code int} read timeout in milliseconds, zero for no timeout
+     * @param contentType {@code String} HTTP media type including any MIME boundary
+     * @param soapAction {@code String} SOAP action without quotes, which may be empty
+     * @param body {@link Body} that writes the request in the declared format
+     */
     public record Request(SSLSocketFactory tls, int connectTimeout, int readTimeout,
                           String contentType, String soapAction, Body body) { }
 
-    /** Stream once, without redirects or automatic retries. The caller owns the bounded replay. */
+    /**
+     * Streams one POST over HTTPS without redirects or automatic retries. Caches the
+     * HTTP 200 or 500 response before disconnecting so the caller can parse SOAP faults.
+     *
+     * @param request {@link Request} with TLS settings, timeouts, headers and body
+     * @return bounded replay {@link InputStream} that the caller must close to release any spill file
+     * @throws IllegalArgumentException if a timeout is negative or the TLS socket factory is null
+     * @throws WebServiceException if the exchange fails, the response is missing or exceeds the
+     *         configured limit, or the HTTP status or content encoding is unsupported
+     */
     public InputStream post(Request request) {
         try {
             var connection = openHttpsConnection(endpoint.toURL());

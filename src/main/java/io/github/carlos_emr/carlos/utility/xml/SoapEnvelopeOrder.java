@@ -12,6 +12,16 @@ import org.w3c.dom.Node;
 public final class SoapEnvelopeOrder {
     private SoapEnvelopeOrder() { }
 
+    /**
+     * Checks for an optional SOAP 1.1 Header followed by exactly one Body, then only
+     * namespace-qualified extensions outside the SOAP 1.1 namespace. Non-whitespace text
+     * directly inside the envelope, Header or Body is invalid. The caller must check
+     * the envelope element's own QName separately.
+     *
+     * @param envelope non-null DOM {@link Element} whose children to inspect
+     * @return {@code boolean} indicating whether the children follow these rules
+     * @throws NullPointerException if the envelope is null
+     */
     public static boolean isValid(Element envelope) {
         boolean seenHeader = false;
         boolean seenBody = false;

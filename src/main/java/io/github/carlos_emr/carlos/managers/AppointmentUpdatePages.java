@@ -109,7 +109,14 @@ public final class AppointmentUpdatePages {
         return timestampOnly(after, Integer.MAX_VALUE, limit, fetch, filter, updated, identity, true);
     }
 
-    /** Filtered SOAP feeds that query the DAO directly have the same page bounds as timestamp feeds. */
+    /**
+     * Enforces the same page bounds for direct DAO queries and timestamp-based SOAP feeds.
+     *
+     * @param limit {@code int} page size from zero through
+     *              {@value io.github.carlos_emr.carlos.commn.dao.AbstractDao#MAX_LIST_RETURN_SIZE}
+     *              inclusive. Zero requests an empty page.
+     * @throws InvalidFeedLimitException if the limit is negative or exceeds the maximum
+     */
     public static void checkSoapFeedLimit(int limit) {
         if (limit < 0 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
             throw new InvalidFeedLimitException(limit);

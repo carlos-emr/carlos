@@ -23,6 +23,14 @@ final class HcvPort extends EbsSoapClient<Faultexception> implements HCValidatio
         super(config, crypto, tls, Faultexception::new);
     }
 
+    /**
+     * Submits a batch of health cards to Ontario's validation service.
+     *
+     * @param requests {@link Requests} containing the cards to validate
+     * @param locale {@code String} specifying the requested response language
+     * @return {@link HcvResults} containing the validation results for the batch
+     * @throws Faultexception if the validation service returns a declared EBS fault
+     */
     @Override public HcvResults validate(Requests requests, String locale) throws Faultexception {
         var request = HCV.createValidate();
         request.setRequests(requests);
