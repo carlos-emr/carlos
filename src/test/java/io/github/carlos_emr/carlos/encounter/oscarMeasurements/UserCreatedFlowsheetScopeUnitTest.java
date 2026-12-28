@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 
 import java.nio.file.Files;
@@ -347,6 +348,48 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
             var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
             assertThat(recovered.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file", "clinic", "upload"})
+    void shouldKeepTheWholeRegistryAndRetry_whenAnImportQueryTimesOut(String source) {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+            var upload = new Flowsheet();
+            upload.setName("upload");
+            upload.setEnabled(true);
+            upload.setContent("<flowsheet name='upload'><item measurement_type='BP'/></flowsheet>");
+            when(settings.findAll()).thenReturn(List.of(upload));
+            configuration.loadFlowsheets();
+            var original = configuration.getFlowSheet("upload");
+
+            importMeasurementTypes.close();
+            var failed = new java.util.concurrent.atomic.AtomicBoolean();
+            String name = switch (source) {
+                case "file" -> "builtin";
+                case "clinic" -> "stored";
+                default -> "upload";
+            };
+            importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                    doAnswer(call -> {
+                        XmlElement root = call.getArgument(0);
+                        if (name.equals(root.getAttributeValue("name")) && !failed.getAndSet(true)) {
+                            throw new org.springframework.dao.QueryTimeoutException("FAKE import lookup timeout");
+                        }
+                        return null;
+                    }).when(importer).importMeasurements(any(XmlElement.class)));
+
+            assertThatThrownBy(configuration::reloadFlowsheets)
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+            assertThat(configuration.getFlowSheet("upload")).isSameAs(original);
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowSheet("upload")).isNotNull().isNotSameAs(original);
+            assertThat(recovered.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
+            assertThat(recovered.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
         } finally {
             MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
         }

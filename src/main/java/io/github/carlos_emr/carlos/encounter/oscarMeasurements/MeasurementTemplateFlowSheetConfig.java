@@ -64,7 +64,10 @@ import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
+import jakarta.persistence.PersistenceException;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
@@ -655,6 +658,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 MeasurementFlowSheet sheet = parseFlowsheet(stream);
                 registerDefinition(built, sheet, settings.get(sheet.getName()));
                 built.flowsheetFiles.put(sheet.getName(), file);
+            } catch (DataAccessException | PersistenceException | TransactionException failure) {
+                throw failure;
             } catch (Exception e) {
                 log.error("Unable to load a flowsheet file", e);
             }
@@ -676,6 +681,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     built.register(name, sheet);
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
+            } catch (DataAccessException | PersistenceException | TransactionException failure) {
+                throw failure;
             } catch (Exception e) {
                 log.error("Unable to load the custom flowsheet record {}", row.getId(), e);
             }
@@ -1068,6 +1075,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             parseVisibilityAndColours(root, d);
 
+        } catch (DataAccessException | PersistenceException | TransactionException failure) {
+            // A failed import says nothing about the XML. Let the registry retain
+            // its previous snapshot and retry the complete load.
+            throw failure;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         }

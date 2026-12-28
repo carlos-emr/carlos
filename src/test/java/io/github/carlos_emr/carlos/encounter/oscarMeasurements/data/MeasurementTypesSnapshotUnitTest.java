@@ -122,6 +122,32 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
+    void shouldResolveANewTypeDuringAnOutage_withoutReplacingTheLastCompleteCatalog() {
+        MeasurementTypes registry = initial();
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        var added = type(202, "NEW");
+        when(types.findAll()).thenReturn(List.of(type(101, "OLD"), added));
+        when(types.findByType("NEW")).thenReturn(List.of(added));
+        ValidationsDao validations = mock(ValidationsDao.class);
+        when(validations.findAll()).thenThrow(new IllegalStateException("FAKE bulk query unavailable"))
+                .thenReturn(List.of());
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class)).thenReturn(types);
+            spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(validations);
+            var handler = new EctMeasurementTypeBeanHandler();
+            registry.reInit();
+            assertThat(handler.getMeasurementType("NEW")).isNotNull();
+            assertThat(registry.getById("202")).isNull();
+            assertThat(handler.getMeasurementType("OLD")).isSameAs(registry.getById("101"));
+            registry.reInit();
+            assertThat(handler.getMeasurementType("NEW")).isSameAs(registry.getById("202"));
+            assertThat(handler.getMeasurementType("MISSING")).isNull();
+            verify(types).findByType("NEW");
+            verify(types, never()).findByType("MISSING");
+        }
+    }
+
+    @Test
     void shouldRetryFirstLoad_whenValidationLookupRecovers() {
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         when(types.findAll()).thenReturn(List.of(type(101, "WT")));

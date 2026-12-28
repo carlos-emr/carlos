@@ -58,18 +58,25 @@ public class EctMeasurementTypeBeanHandler {
     public EctMeasurementTypesBean getMeasurementType(String mType) {
         log.debug(" calling get MeasurementType");
         try {
-            return MeasurementTypes.getInstance().getByType(mType);
+            MeasurementTypes types = MeasurementTypes.getInstance();
+            // Check staleness first so a concurrent recovery cannot turn a miss
+            // from the old catalog into a definitive "unknown type" result.
+            boolean stale = types.isStale();
+            EctMeasurementTypesBean cached = types.getByType(mType);
+            if (cached != null || !stale) {
+                return cached;
+            }
         } catch (RuntimeException unavailable) {
             // A failed bulk read need not hide a measurement or the rest of its sheet.
             // Look up just this type and its rule without publishing a partial catalog.
             log.warn("Measurement catalog unavailable, reading stored type and rule ({})",
                     unavailable.getClass().getSimpleName());
-            return SpringUtils.getBean(MeasurementTypeDao.class).findByType(mType).stream()
-                    .filter(row -> row.getType().equals(mType))
-                    .max(Comparator.comparing(MeasurementType::getId))
-                    .map(this::withValidation)
-                    .orElse(null);
         }
+        return SpringUtils.getBean(MeasurementTypeDao.class).findByType(mType).stream()
+                .filter(row -> row.getType().equals(mType))
+                .max(Comparator.comparing(MeasurementType::getId))
+                .map(this::withValidation)
+                .orElse(null);
     }
 
     private EctMeasurementTypesBean withValidation(MeasurementType row) {

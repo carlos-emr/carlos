@@ -57,7 +57,7 @@ public class MeasurementTypes {
     private static final MeasurementTypes INSTANCE = new MeasurementTypes();
 
     private record Catalog(Map<String, EctMeasurementTypesBean> byId,
-                           Map<String, EctMeasurementTypesBean> byType) { }
+                           Map<String, EctMeasurementTypesBean> byType, boolean stale) { }
 
     // Readers see one complete catalog while a reload builds its replacement.
     private final AtomicReference<Catalog> catalog = new AtomicReference<>();
@@ -73,6 +73,11 @@ public class MeasurementTypes {
 
     public EctMeasurementTypesBean getByType(String type) {
         return currentCatalog().byType().get(type);
+    }
+
+    /** A missed lookup may be a newly saved type if the last refresh failed. */
+    public boolean isStale() {
+        return currentCatalog().stale();
     }
 
     public EctMeasurementTypesBean getById(String type) {
@@ -112,6 +117,10 @@ public class MeasurementTypes {
             try {
                 catalog.set(loadCatalog());
             } catch (Exception e) {
+                Catalog previous = catalog.get();
+                if (previous != null) {
+                    catalog.set(new Catalog(previous.byId(), previous.byType(), true));
+                }
                 log.warn("Unable to refresh measurement types ({})", e.getClass().getSimpleName());
             }
         }
@@ -141,6 +150,6 @@ public class MeasurementTypes {
             byId.put(t.getId().toString(), ret);
             byType.put(t.getType(), ret);
         }
-        return new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType));
+        return new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType), false);
     }
 }
