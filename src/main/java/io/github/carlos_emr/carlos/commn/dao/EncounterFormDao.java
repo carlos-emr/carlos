@@ -54,6 +54,8 @@ public interface EncounterFormDao extends AbstractDao<EncounterForm> {
      * @param table         String registered physical encounter form table name
      * @param demographicNo String patient demographic number
      * @return HistoryRow latest edited row or {@code null} when the patient has none
+     * @throws UnknownEncounterFormTableException if the table is invalid or unregistered
+     * @throws IllegalArgumentException if the table is the legacy XML {@code form} table
      */
     HistoryRow findShortcutLatestPatientHistory(String table, String demographicNo);
 

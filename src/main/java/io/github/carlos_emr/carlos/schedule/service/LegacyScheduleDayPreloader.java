@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -206,7 +207,7 @@ public class LegacyScheduleDayPreloader {
         Map<Integer, DemographicCust> demographicCusts = loadDemographicCusts(loggedInInfo, readablePatients, hasUnassignedDisplayed);
         Map<Integer, List<Tickler>> ticklersByDemo = loadTicklers(
                 loggedInInfo, readablePatients, hasUnassignedDisplayed, maxDisplayedDate);
-        Map<Integer, String> preventionWarnings = preventionWarningDisabled
+        Map<Integer, Optional<String>> preventionWarnings = preventionWarningDisabled
                 ? Map.of()
                 : loadPreventionWarnings(demographics);
         Map<String, String> doctorColors = loadDoctorColors
@@ -410,11 +411,11 @@ public class LegacyScheduleDayPreloader {
         return byDemo;
     }
 
-    private Map<Integer, String> loadPreventionWarnings(Map<Integer, Demographic> demographics) {
+    private Map<Integer, Optional<String>> loadPreventionWarnings(Map<Integer, Demographic> demographics) {
         if (demographics.isEmpty()) {
             return Map.of();
         }
-        Map<Integer, String> warnings = new HashMap<>(demographics.size());
+        Map<Integer, Optional<String>> warnings = HashMap.newHashMap(demographics.size());
         for (Map.Entry<Integer, Demographic> entry : demographics.entrySet()) {
             Demographic demo = entry.getValue();
             if (demo == null) {
@@ -422,10 +423,10 @@ public class LegacyScheduleDayPreloader {
             }
             try {
                 String warning = preventionManager.getWarnings(demo);
-                warnings.put(entry.getKey(), warning != null ? warning : "");
+                warnings.put(entry.getKey(), Optional.ofNullable(warning));
             } catch (RuntimeException e) {
                 LOGGER.error("Error computing prevention warnings during schedule preload {}", LogSafe.exceptionTrace(e));
-                warnings.put(entry.getKey(), "");
+                warnings.put(entry.getKey(), Optional.empty());
             }
         }
         return warnings;
@@ -507,7 +508,7 @@ public class LegacyScheduleDayPreloader {
      * @param demographics         Map&lt;Integer, Demographic&gt; authorized displayed demographics
      * @param demographicCusts     Map&lt;Integer, DemographicCust&gt; alerts and notes by demographic number
      * @param ticklersByDemo       Map&lt;Integer, List&lt;Tickler&gt;&gt; active ticklers up to max displayed date
-     * @param preventionWarnings   Map&lt;Integer, String&gt; raw prevention warning text by demographic number
+     * @param preventionWarnings   evaluated patients only. An empty string means none due, an empty Optional means unavailable
      * @param doctorColors         Map&lt;String, String&gt; MRP colour value by provider number
      */
     public record PreloadedSchedule(Map<ColumnKey, ScheduleDate> scheduleDates,
@@ -516,7 +517,7 @@ public class LegacyScheduleDayPreloader {
                                     Map<Integer, Demographic> demographics,
                                     Map<Integer, DemographicCust> demographicCusts,
                                     Map<Integer, List<Tickler>> ticklersByDemo,
-                                    Map<Integer, String> preventionWarnings,
+                                    Map<Integer, Optional<String>> preventionWarnings,
                                     Map<String, String> doctorColors) {
 
         /**
@@ -599,7 +600,15 @@ public class LegacyScheduleDayPreloader {
          * @return String raw warning text, never {@code null}
          */
         public String preventionWarning(int demographicNo) {
-            return demographicNo > 0 ? preventionWarnings.getOrDefault(demographicNo, "") : "";
+            return preventionWarnings.getOrDefault(demographicNo, Optional.empty()).orElse("");
+        }
+
+        /**
+         * @param demographicNo patient number
+         * @return true only when the enabled warning evaluation failed for this patient
+         */
+        public boolean preventionWarningUnavailable(int demographicNo) {
+            return Optional.empty().equals(preventionWarnings.get(demographicNo));
         }
 
         /**

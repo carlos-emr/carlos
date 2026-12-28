@@ -2320,7 +2320,11 @@
                                                         <!-- doctor code block 2 -->
                                                         <c:if test="${not isPreventionWarningDisabled}">
                                                             <%
-                                                                if (!preventionWarning.isEmpty()) {
+                                                                if (preloadedSchedule.preventionWarningUnavailable(demographic_no)) {
+                                                            %>
+                                                            <strong class="prevention-warning-unavailable"><fmt:message key="schedule.workspace.warning.preventions"/></strong>
+                                                            <%
+                                                                } else if (!preventionWarning.isEmpty()) {
                                                             %>
                                                             <img src="${pageContext.servletContext.contextPath}/images/stop_sign.png"
                                                                  width="14px" height="14px"

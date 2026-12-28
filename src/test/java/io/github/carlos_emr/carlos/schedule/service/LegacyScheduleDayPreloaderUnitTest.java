@@ -170,6 +170,10 @@ class LegacyScheduleDayPreloaderUnitTest {
         // Bad Drools rule for patient 43 caught cleanly without failing patient 42
         assertThat(result.preventionWarning(42)).isEqualTo("[Flu=Due]");
         assertThat(result.preventionWarning(43)).isEmpty();
+        assertThat(result.preventionWarningUnavailable(43)).isTrue();
+        assertThat(result.preventionWarningUnavailable(42)).isFalse();
+        assertThat(result.preventionWarningUnavailable(99)).isFalse();
+        assertThat(result.preventionWarningUnavailable(0)).isFalse();
         // Oldest UserProperty wins for doctor colour
         assertThat(result.doctorColor("100")).isEqualTo("#112233");
     }

@@ -27,6 +27,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockConstruction;
@@ -61,18 +62,19 @@ class InboxManagerImplUnitTest {
     void shouldReturnValidDocumentsAndAnOmissionCount_whenARoutedDocumentIsUnavailable(String providerNo, boolean defaultQueue) {
         var query = new InboxManagerQuery();
         query.setView(InboxManager.DOCUMENTS);
+        query.setPageSize(3);
         when(user.getLoggedInProviderNo()).thenReturn(providerNo);
         when(roles.getUserRoles(providerNo)).thenReturn(List.of());
 
         var link = new QueueDocumentLink();
         link.setDocId(52);
         link.setQueueId(defaultQueue ? Queue.DEFAULT_QUEUE_ID : 6);
-        when(queues.findQueueLinksByDocumentIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(link));
+        when(queues.findQueueLinksByDocumentIds(Set.of(52))).thenReturn(List.of(link));
         when(documents.isSentToProvider("52", providerNo)).thenReturn(true);
         try (var spring = mockStatic(SpringUtils.class);
              var labs = mockConstruction(CommonLabResultData.class);
              var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
-                    reader.populateHRMdocumentsResultsData(user, providerNo, "N", null, null, true, 0, 20))
+                    reader.populateHRMdocumentsResultsData(user, providerNo, "N", null, null, true, 0, 3))
                     .thenReturn(List.of()))) {
             spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
             spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
@@ -82,13 +84,24 @@ class InboxManagerImplUnitTest {
             document.setLabPatientId("13");
             document.patientName = "Synthetic patient";
             document.labType = "DOC";
-            when(inbox.readDocumentResults(providerNo, null, null, null, null, "N", true, 0, 20,
+            when(inbox.readDocumentResults(providerNo, null, null, null, null, "N", true, 0, 3,
                     false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(document, document), 1));
+            // A repeated row on the next raw page must not trigger another queue lookup.
+            var other = new LabResultData();
+            other.setSegmentID("53");
+            other.labType = LabResultData.DOCUMENT;
+            when(inbox.readDocumentResults(providerNo, null, null, null, null, "N", true, 1, 3,
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(document, other), 0));
+            when(queues.findQueueLinksByDocumentIds(Set.of(53))).thenReturn(List.of());
+            when(documents.isSentToProvider("53", providerNo)).thenReturn(false);
 
             var response = manager.getInboxResults(user, query);
 
             assertThat(response.getLabdocs()).containsExactly(document);
             assertThat(response.getOmittedDocumentRows()).isEqualTo(1);
+            org.mockito.Mockito.verify(queues).findQueueLinksByDocumentIds(Set.of(52));
+            org.mockito.Mockito.verify(queues).findQueueLinksByDocumentIds(Set.of(53));
+            org.mockito.Mockito.verifyNoMoreInteractions(queues);
         }
     }
 
@@ -98,7 +111,7 @@ class InboxManagerImplUnitTest {
         query.setView(InboxManager.ALL);
         when(user.getLoggedInProviderNo()).thenReturn("74");
         when(roles.getUserRoles("74")).thenReturn(List.of());
-        when(queues.findQueueLinksByDocumentIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of());
+        when(queues.findQueueLinksByDocumentIds(Set.of(42))).thenReturn(List.of());
         when(documents.isSentToProvider("42", "74")).thenReturn(true);
 
         try (var spring = mockStatic(SpringUtils.class)) {
@@ -248,7 +261,7 @@ class InboxManagerImplUnitTest {
         var linkDefaultUnassigned = new QueueDocumentLink();
         linkDefaultUnassigned.setDocId(65);
         linkDefaultUnassigned.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
-        when(queues.findQueueLinksByDocumentIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(
+        when(queues.findQueueLinksByDocumentIds(Set.of(60, 61, 62, 63, 64, 65, 66, 67))).thenReturn(List.of(
                 linkAllowed, linkDenied, linkValidProviderAllowed, linkUnassignedDenied,
                 linkDirectProviderInDeniedQueue, linkDefaultUnassigned));
         when(documents.isSentToProvider(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("74")))

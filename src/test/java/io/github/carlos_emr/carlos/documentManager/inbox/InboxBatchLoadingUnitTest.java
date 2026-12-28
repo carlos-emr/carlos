@@ -154,7 +154,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnEmptyUnreadMarkerForFailingContentType_withoutAffectingOtherTypes() {
+    void shouldIsolateUnreadMarkerFailures_whenOneContentBatchFails() {
         OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
         SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
 
@@ -163,12 +163,22 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         when(logDao.findReadContentIds(eq("999998"), eq("document"), anyCollection()))
                 .thenReturn(Set.of());
 
+        when(logDao.hasRead("999998", "lab", "101")).thenThrow(new RuntimeException("row unavailable"));
+        when(logDao.hasRead("999998", "lab", "102")).thenReturn(false);
+
         LabResultData hl7 = new LabResultData(LabResultData.HL7TEXT);
         hl7.labType = LabResultData.HL7TEXT;
         hl7.setSegmentID("101");
         hl7.isMatchedToPatient = Boolean.TRUE;
         hl7.setAckCount(0);
         hl7.setMultipleAckCount(-1);
+
+        LabResultData otherLab = new LabResultData(LabResultData.HL7TEXT);
+        otherLab.labType = LabResultData.HL7TEXT;
+        otherLab.setSegmentID("102");
+        otherLab.isMatchedToPatient = Boolean.TRUE;
+        otherLab.setAckCount(0);
+        otherLab.setMultipleAckCount(-1);
 
         LabResultData doc = new LabResultData(LabResultData.DOCUMENT);
         doc.labType = LabResultData.DOCUMENT;
@@ -179,10 +189,12 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
 
         InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
         InboxPageViewModel vm = assembler.buildPageViewModel(
-                new MockHttpServletRequest(), List.of(hl7, doc), 0, 20, "999998", "999998", "N", false, false);
+                new MockHttpServletRequest(), List.of(hl7, otherLab, doc), 0, 20, "999998", "999998", "N", false, false);
 
         assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
         assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
+        assertThat(vm.rows().get(2).unreadMarker()).isEqualTo("*");
+        verify(logDao, never()).hasRead("999998", "document", "201");
     }
 
     @Test

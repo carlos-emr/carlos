@@ -52,7 +52,7 @@ class LabServiceDateCacheUnitTest {
     }
 
     @Test
-    void shouldCacheMissingServiceDateAndReloadAfterClear_whenLoaderReturnsNull() {
+    void shouldRetryOnNextRender_whenPreviousServiceDateLookupReturnedNull() {
         LabServiceDateCache cache = new LabServiceDateCache();
         AtomicInteger loads = new AtomicInteger();
 
@@ -63,14 +63,15 @@ class LabServiceDateCacheUnitTest {
         assertThat(cache.getOrLoad("202", () -> {
             loads.incrementAndGet();
             return new Date(1_700_000_000_000L);
-        })).isNull();
-        assertThat(loads.get()).isEqualTo(1);
+        })).isEqualTo(new Date(1_700_000_000_000L));
+        assertThat(loads.get()).isEqualTo(2);
+        assertThat(cache.getOrLoad("202", () -> null)).isEqualTo(new Date(1_700_000_000_000L));
 
         cache.clear();
         assertThat(cache.getOrLoad("202", () -> {
             loads.incrementAndGet();
             return new Date(1_700_000_000_000L);
         })).isEqualTo(new Date(1_700_000_000_000L));
-        assertThat(loads.get()).isEqualTo(2);
+        assertThat(loads.get()).isEqualTo(3);
     }
 }

@@ -249,7 +249,14 @@ public class InboxViewModelAssembler {
                 if (data == null) {
                     continue;
                 }
-                rows.add(toRowViewModel(data, providerNo, readIdsByType));
+                Set<String> readIds = readIdsByType.get(contentTypeOf(data));
+                if (readIds == null) {
+                    // Retry only the failed type, preserving the original per-row error isolation.
+                    rows.add(toRowViewModel(data, providerNo, logDao));
+                } else {
+                    String id = coalesce(data.getSegmentID());
+                    rows.add(toRowViewModelWithUnread(data, id, id.isEmpty() || readIds.contains(id) ? "" : "*"));
+                }
             }
         }
 
@@ -280,13 +287,6 @@ public class InboxViewModelAssembler {
     InboxPageRowViewModel toRowViewModel(LabResultData data, String providerNo, OscarLogDao logDao) {
         String segmentId = coalesce(data.getSegmentID());
         String unreadMarker = resolveUnreadMarker(data, providerNo, segmentId, logDao);
-        return toRowViewModelWithUnread(data, segmentId, unreadMarker);
-    }
-
-    private InboxPageRowViewModel toRowViewModel(
-            LabResultData data, String providerNo, Map<String, Set<String>> readIdsByType) {
-        String segmentId = coalesce(data.getSegmentID());
-        String unreadMarker = resolveUnreadMarkerFromBatch(data, providerNo, segmentId, readIdsByType);
         return toRowViewModelWithUnread(data, segmentId, unreadMarker);
     }
 
@@ -345,7 +345,7 @@ public class InboxViewModelAssembler {
     private Map<String, Set<String>> preloadReadContentIds(
             List<LabResultData> labdocs, String providerNo, OscarLogDao logDao) {
         if (labdocs == null || labdocs.isEmpty() || logDao == null || providerNo == null || providerNo.isBlank()) {
-            return null;
+            return Map.of();
         }
         Map<String, Set<String>> idsByType = new LinkedHashMap<>();
         for (LabResultData data : labdocs) {
@@ -366,9 +366,11 @@ public class InboxViewModelAssembler {
         for (Map.Entry<String, Set<String>> entry : idsByType.entrySet()) {
             try {
                 Set<String> readIds = logDao.findReadContentIds(providerNo, entry.getKey(), entry.getValue());
-                readByType.put(entry.getKey(), readIds != null ? readIds : Set.of());
+                if (readIds != null) {
+                    readByType.put(entry.getKey(), readIds);
+                }
             } catch (RuntimeException ignored) {
-                // Omit key so resolveUnreadMarkerFromBatch returns "" matching single-row error handling.
+                // Leave this type absent so its rows use the single-item lookup.
             }
         }
         return readByType;
@@ -498,21 +500,6 @@ public class InboxViewModelAssembler {
     private static String contentTypeOf(LabResultData data) {
         if (data.isHRM()) return "hrm";
         return data.isDocument() ? "document" : "lab";
-    }
-
-    private String resolveUnreadMarkerFromBatch(
-            LabResultData data,
-            String providerNo,
-            String segmentId,
-            Map<String, Set<String>> readIdsByType) {
-        if (readIdsByType == null || providerNo == null || providerNo.isBlank() || segmentId.isEmpty()) {
-            return "";
-        }
-        Set<String> readIds = readIdsByType.get(contentTypeOf(data));
-        if (readIds == null) {
-            return "";
-        }
-        return readIds.contains(segmentId) ? "" : "*";
     }
 
     private String resolveUnreadMarker(

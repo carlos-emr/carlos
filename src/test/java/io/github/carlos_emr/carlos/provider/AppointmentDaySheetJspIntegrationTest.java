@@ -349,7 +349,27 @@ class AppointmentDaySheetJspIntegrationTest {
         Document page = open("viewall", "0");
 
         assertThat(tooltipOf(page, 15)).contains("Oddbirth, Fay<br>").doesNotContain("flu vaccine");
+        assertThat(cellOf(page, 15).select(".prevention-warning-unavailable").text())
+                .isEqualTo("Prevention warnings could not be loaded.");
+        assertThat(cellOf(page, 13).select(".prevention-warning-unavailable")).isEmpty();
         assertThat(tooltipOf(page, 13)).containsPattern("Openchart, Fay - 4\\d ").contains("FAKE flu vaccine due");
+    }
+
+    @Test
+    void shouldReplaceUnavailableIndicatorWithWarnings_whenTheNextEvaluationSucceeds() throws Exception {
+        Demographic patient = patient(504, "Oddbirth");
+        patient.setYearOfBirth("19x1");
+        visit(15, 504, patient, "t", "09:00", "09:29");
+
+        Document failed = open("viewall", "0");
+        assertThat(cellOf(failed, 15).select(".prevention-warning-unavailable")).hasSize(1);
+        assertThat(cellOf(failed, 15).select("img[src$=stop_sign.png]")).isEmpty();
+
+        patient.setYearOfBirth("1980");
+        Document recovered = open("viewall", "0");
+        assertThat(cellOf(recovered, 15).select(".prevention-warning-unavailable")).isEmpty();
+        assertThat(cellOf(recovered, 15).select("img[src$=stop_sign.png]")).hasSize(1);
+        assertThat(tooltipOf(recovered, 15)).contains("FAKE flu vaccine due");
     }
 
     @ParameterizedTest(name = "{0}")
