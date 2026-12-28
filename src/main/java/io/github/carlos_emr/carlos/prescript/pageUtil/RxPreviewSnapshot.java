@@ -17,6 +17,7 @@ import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -25,6 +26,25 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public record RxPreviewSnapshot(RxSessionBean bean, String scriptId, String comment) {
     public static final String REQUEST_ATTRIBUTE = RxPreviewSnapshot.class.getName();
+
+    /** Identifies the displayed rows independently of later in-place signature and note saves. */
+    public String printReview() {
+        StringBuilder rows = new StringBuilder(scriptId).append('/').append(bean.getDemographicNo())
+                .append('/').append(bean.getProviderNo());
+        for (var line : bean.getStash()) {
+            rows.append('/').append(line.getDrugId()).append('@').append(line.getSourceRowVersion());
+        }
+        return RxSourceVersionValidator.commentDigest(rows.toString());
+    }
+
+    /** Only an unchanged, printable prescription may be sent to the browser print dialog. */
+    public boolean matchesPrintReview(String review, String signature, String notes) {
+        var lines = bean.getStash();
+        return lines.length > 0 && java.util.Arrays.stream(lines).noneMatch(RxPrescriptionData.Prescription::isVoidedOrSuperseded)
+                && printReview().equals(review)
+                && Objects.toString(lines[0].getDigitalSignatureId(), "unsigned").equals(signature)
+                && RxSourceVersionValidator.commentDigest(comment).equals(notes);
+    }
 
     /**
      * Loads exactly the saved prescription requested for an already authorised patient.

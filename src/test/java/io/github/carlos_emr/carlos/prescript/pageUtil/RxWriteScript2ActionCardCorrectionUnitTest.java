@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -275,6 +276,68 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.hasCarriedDirections()).isTrue();
         assertThat(fresh.hasCarriedDirections()).isFalse();
         assertThat(request.getAttribute("rxCarriedDirections")).isNull();
+    }
+
+    @Test
+    void shouldRejectSaveWhenAnotherWindowEditsTheCardDuringCarlosRxRendering() throws Exception {
+        request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
+                .thenReturn(true);
+        card.useIssuedText("SYNTHETIC DRUG\nTake one daily\nQty:30", "Take one daily");
+        card.retainStructuredDirections();
+        card.advanceCalculationSequence();
+        assertThat(action.iterateStash()).isEqualTo("newRx");
+        var rendered = (RxPrescriptionData.Prescription) ((List<?>) request.getAttribute("listRxDrugs")).getFirst();
+
+        // The JSP reads the directions first, then the hidden acknowledgement later in the page.
+        String directions = rendered.editableDirections();
+        synchronized (bean) {
+            card.setSpecial("Take two daily");
+            card.setTakeMin(2);
+            card.setTakeMax(2);
+            card.advanceCalculationSequence();
+        }
+        assertThat(directions).isEqualTo("Take one daily");
+        assertThat(rendered.getTakeMin()).isEqualTo(1f);
+        assertThat(rendered.getCalculationSequence()).isEqualTo(1);
+        assertThat(rendered.hasCarriedDirections()).isTrue();
+        request.setParameter("drugName_1", rendered.getBrandName());
+        request.setParameter("instructions_1", directions);
+        request.setParameter("draftRevision_1", rendered.getDraftRevision());
+        request.setParameter("calculationAck_1", Integer.toString(rendered.getCalculationSequence()));
+        action = spy(action);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
+        verify(action, never()).persistStash(any(), any());
+        assertThat(card.editableDirections()).isEqualTo("Take two daily");
+    }
+
+    @Test
+    void shouldCopyEachCarlosRxRenewalUnderTheWorkspaceLockBeforeRendering() {
+        request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        var renewal = spy(card.copyForCalculation());
+        renewal.setRandomId(2);
+        renewal.setDrugReferenceId(42);
+        bean.getStashList().add(renewal);
+        doAnswer(call -> {
+            assertThat(Thread.holdsLock(bean)).isTrue();
+            return call.callRealMethod();
+        }).when(renewal).copyForCalculation();
+        String revision = renewal.getDraftRevision();
+
+        RxWriteScript2Action.setRenderedCards(request, bean, List.of(renewal));
+        renewal.advanceDraftRevision();
+        var cards = (List<?>) request.getAttribute("listRxDrugs");
+        assertThat(cards).hasSize(1);
+        var rendered = (RxPrescriptionData.Prescription) cards.getFirst();
+        assertThat(rendered.getRandomId()).isEqualTo(2L);
+        assertThat(rendered.getDrugReferenceId()).isEqualTo(42);
+        assertThat(rendered.getDraftRevision()).isEqualTo(revision);
+        assertThat(rendered.getDraftRevision()).isNotEqualTo(renewal.getDraftRevision());
+        rendered.setSpecial("View-only change");
+        assertThat(renewal.getSpecial()).isEqualTo("1 tab PO OD");
     }
 
     @Test

@@ -37,6 +37,7 @@ function workspace(patient = '11', script = '24', delayed = false, withPad = fal
         controls.signatureChoices = control();
     }
     const form = {
+        dataset: {printReview: 'reviewed-lines'},
         getAttribute: name => name === 'data-script-id' ? script : null,
         elements: { demographic_no: { value: patient } },
         querySelector: () => null
@@ -49,7 +50,8 @@ function workspace(patient = '11', script = '24', delayed = false, withPad = fal
     controls.preview.contentDocument = { getElementById: id => preview[id], getElementsByName: () => [] };
     const state = {
         document: { getElementById: id => controls[id], querySelectorAll: () => [] },
-        window: { confirm: () => false }, frames: { preview: { document: controls.preview.contentDocument } },
+        AbortSignal, window: { confirm: () => false, fetch: async () => ({status: 204}) },
+        frames: { preview: { document: controls.preview.contentDocument } },
         signaturePreviewReady: false, notesSaving: false, notesConflict: false, printPending: false,
         confirmedNotesText: undefined, savedAdditionalNotesHash: '', getCsrfToken: () => '',
         RxPatientContext: { withPatient: url => url }, onPrint2: () => calls.push(['halfLetter']),
@@ -1014,5 +1016,31 @@ test('a voided order in a refreshed preview stops both print paths and fax', () 
         assert.equal(controls.rxPreviewLoading.hidden, true);
         state.printHalfLetter('rePrint', '24');
         assert.equal(calls.length, 0);
+    }
+});
+
+test('Print checks the current order before opening the dialog or writing to the encounter', async () => {
+    for (const append of [true, false]) {
+        for (const status of [409, 200, 'offline']) {
+            const {controls, calls, state} = workspace();
+            controls.addToNote.checked = append;
+            controls.preview.src = '/carlosrx/ViewPreview2?scriptId=24&demographicNo=11';
+            let posted;
+            state.window.fetch = async (url, options) => {
+                posted = {url, ...options};
+                if (status === 'offline') throw new Error('network unavailable');
+                return {status};
+            };
+            await controls.printButton.click();
+            assert.equal(posted.url, controls.preview.src);
+            assert.equal(posted.cache, 'no-store');
+            assert.equal(posted.headers['X-Carlos-Rx-Print-Review'], 'reviewed-lines');
+            assert.equal(posted.headers['X-Carlos-Rx-Signature'], '8');
+            assert.deepEqual(calls, []);
+            assert.equal(controls.addToNote.checked, append);
+            assert.equal(controls.faxPreviewChanged.hidden, false);
+            assert.equal(controls.printButton.disabled, true);
+            assert.equal(controls.faxButton.disabled, true);
+        }
     }
 });

@@ -851,7 +851,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(tod);
             rx.setWrittenDate(tod);
 
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            setRenderedCards(request, bean, listRxDrugs);
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
         }
@@ -981,7 +981,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(tod);
             rx.setWrittenDate(tod);
 
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            setRenderedCards(request, bean, listRxDrugs);
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
         }
@@ -1047,10 +1047,26 @@ public final class RxWriteScript2Action extends ActionSupport {
             customRx.advanceCalculationSequence();
             customRx.copyDraftFieldsTo(normalRx);
             bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), normalRx);
-            request.setAttribute("listRxDrugs", List.of(normalRx));
+            setRenderedCards(request, bean, List.of(normalRx));
             return "newRx";
         }
         return reportInvalidDraft();
+    }
+
+    /**
+     * The JSP runs after the action releases the workspace lock. Capture the displayed values,
+     * draft revision and calculation sequence together so another window's edit cannot give
+     * an older set of directions a current acknowledgement. Renewal batches also enter here.
+     */
+    @SuppressWarnings("java:S2445") // Same workspace monitor used by calculation and save.
+    static void setRenderedCards(HttpServletRequest request, RxSessionBean bean,
+                                 List<RxPrescriptionData.Prescription> cards) {
+        if (CarlosRxFilter.isWorkspace(request)) {
+            synchronized (bean) {
+                cards = cards.stream().map(RxPrescriptionData.Prescription::copyForCalculation).toList();
+            }
+        }
+        request.setAttribute("listRxDrugs", cards);
     }
 
     /**
@@ -1284,7 +1300,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setWrittenDate(tod);
 			rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx)); // check and set if rx was discontinued before.
             // Last, so that a failure above leaves no card in the draft that the page does not show.
-            request.setAttribute("listRxDrugs", stageNewCard(request, loggedInInfo, bean, rx));
+            setRenderedCards(request, bean, stageNewCard(request, loggedInInfo, bean, rx));
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
             // Fail loud: prescribe.jsp renders this notice in the staging pane rather
@@ -1509,14 +1525,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (bean == null) {
             return null;
         }
-        List<RxPrescriptionData.Prescription> listP = Arrays.asList(bean.getStash());
-        if (listP.size() == 0) {
-            return null;
-        } else {
-            request.setAttribute("listRxDrugs", listP);
-            return "newRx";
+        synchronized (bean) {
+            var cards = Arrays.asList(bean.getStash());
+            if (cards.isEmpty()) return null;
+            setRenderedCards(request, bean, cards);
         }
-
+        return "newRx";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

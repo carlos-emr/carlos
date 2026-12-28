@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.prescript.gate;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -130,6 +132,41 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"unchanged", "unsigned", "voided", "row updated",
+            "signature changed", "notes changed", "line removed", "no lines"})
+    void shouldCheckTheSavedPrescriptionBeforeBrowserPrint(String scenario) throws Exception {
+        request.addParameter("scriptId", "7");
+        var bean = new RxSessionBean();
+        bean.setDemographicNo(DEMOGRAPHIC_NO);
+        bean.setProviderNo("doctor");
+        var first = new RxPrescriptionData.Prescription(4, "doctor", DEMOGRAPHIC_NO);
+        first.setSourceRowVersion(2L);
+        if (!"unsigned".equals(scenario)) first.setDigitalSignatureId(8);
+        var second = mock(RxPrescriptionData.Prescription.class);
+        when(second.getDrugId()).thenReturn(9);
+        bean.getStashList().add(first);
+        bean.getStashList().add(second);
+        var reviewed = new RxPreviewSnapshot(bean, "7", "notes");
+        request.addHeader("X-Carlos-Rx-Print-Review", reviewed.printReview());
+        request.addHeader("X-Carlos-Rx-Signature", "unsigned".equals(scenario) ? "unsigned" : "8");
+        request.addHeader("X-Carlos-Rx-Comment-Hash", RxSourceVersionValidator.commentDigest("notes"));
+        if ("voided".equals(scenario)) when(second.isVoidedOrSuperseded()).thenReturn(true);
+        if ("row updated".equals(scenario)) first.setSourceRowVersion(3L);
+        if ("signature changed".equals(scenario)) first.setDigitalSignatureId(11);
+        if ("line removed".equals(scenario)) bean.getStashList().remove(second);
+        if ("no lines".equals(scenario)) bean.getStashList().clear();
+        var current = new RxPreviewSnapshot(bean, "7", "notes changed".equals(scenario) ? "edited" : "notes");
+        try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
+            snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(current);
+            assertThat(new ViewPreview22Action().execute()).isEqualTo(ActionSupport.NONE);
+            boolean allowed = "unchanged".equals(scenario) || "unsigned".equals(scenario);
+            assertThat(response.getStatus()).isEqualTo(allowed ? 204 : 409);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentAsByteArray()).isEmpty();
+        }
     }
 
     @Test

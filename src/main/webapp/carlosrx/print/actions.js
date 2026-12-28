@@ -186,6 +186,31 @@
         }
     }
 
+    // A loaded iframe (including its cached QR) can outlive a correction in another
+    // window. Confirm the displayed rows, signature and notes before either side effect.
+    async function currentForPrint(doc) {
+        const form = doc?.getElementById('preview2Form');
+        if (!matchesFaxPreview(form) || !form.dataset.printReview) return false;
+        const signature = () => doc.getElementById('signature')?.dataset.signatureId || 'unsigned';
+        const reviewedSignature = signature();
+        const reviewedNotes = savedAdditionalNotesHash;
+        try {
+            const response = await window.fetch(frame.src, {
+                cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30000),
+                headers: {
+                    'X-Carlos-Rx-Print-Review': form.dataset.printReview,
+                    'X-Carlos-Rx-Signature': reviewedSignature,
+                    'X-Carlos-Rx-Comment-Hash': reviewedNotes
+                }
+            });
+            return response.status === 204 && frame.contentDocument === doc
+                && doc.getElementById('preview2Form') === form && matchesFaxPreview(form)
+                && signature() === reviewedSignature && savedAdditionalNotesHash === reviewedNotes;
+        } catch {
+            return false;
+        }
+    }
+
     byId('printButton').addEventListener('click', async () => {
         if (printPending || faxSubmissionPending || faxPreviewReloading) return;
         const editor = byId('additionalNotes');
@@ -219,6 +244,13 @@
                 if (notice) notice.hidden = true;
                 return;
             }
+            if (!await currentForPrint(doc)) {
+                hasPreview = false;
+                frame.hidden = true;
+                byId('faxPreviewChanged').hidden = false;
+                return;
+            }
+            if (!notesAreConfirmed() || !signaturePreviewReady || signatureUnconfirmed() || !hasPreview) return;
             if (append) {
                 // Cancelling the print dialog cannot undo an encounter write. Only a
                 // definite refusal leaves this choice selected for the next attempt.
@@ -231,7 +263,7 @@
         } finally {
             for (const el of pad) el.inert = false;
             for (const el of settings) el.disabled = false;
-            if (editor) editor.readOnly = wasReadOnly;
+            if (editor) editor.readOnly = wasReadOnly || !hasPreview;
             printPending = false;
             updateSignatureAssociationControls();
         }

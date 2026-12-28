@@ -1656,7 +1656,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } %>
                 </fieldset>
                 <% } %>
-                <p id="voidedOrderNotice" role="alert" class="warning-note" <%= hasVoidedOrder ? "" : "hidden" %>><fmt:message key="carlosrx.print.voidedOrder"/></p>
+                <p id="voidedOrderNotice" role="alert" class="warning-note" <% if (!hasVoidedOrder) { %>hidden<% } %>><fmt:message key="carlosrx.print.voidedOrder"/></p>
                 <button type="button" id="printButton" class="primary" disabled>
                     <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
                     <% } else { %><fmt:message key="ViewScript.msgPrint"/><% } %>
