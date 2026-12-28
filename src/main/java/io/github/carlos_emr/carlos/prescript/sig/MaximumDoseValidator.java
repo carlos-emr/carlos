@@ -109,7 +109,7 @@ final class MaximumDoseValidator {
             } else {
                 end = courseDays;
             }
-        } else if (step.doseCount() > 0 && hasNoSchedule(step)) {
+        } else if (step.doseCount() > 0 && (hasNoSchedule(step) || maximum.days() == 0)) {
             end = ExactAmount.ZERO;
         } else if (isOnlyOnceDoses(step)) {
             end = ExactAmount.ONE;
@@ -363,7 +363,9 @@ final class MaximumDoseValidator {
                                 IntegerSpanWindow window, IntegerSweepState sweep) {
         SigReading.TimedDose dose = span.step().doses().get(doseIndex);
         Schedule schedule = dose.schedule();
-        if (dose.dose() == null || (schedule == null ? window.doseCount() <= 0 : schedule.isEveryFewMinutes())) {
+        // A minute interval alone has no reliable duration. A finite count (including
+        // one derived from an explicit number of hours) still has to respect the limit.
+        if (dose.dose() == null || window.doseCount() <= 0 && (schedule == null || schedule.isEveryFewMinutes())) {
             return;
         }
         sweep.hasAny = true;
@@ -595,7 +597,7 @@ final class MaximumDoseValidator {
         if (schedule == null) {
             return span.step().doseCount() > 0 ? ExactAmount.of(span.step().doseCount()) : null;
         }
-        if (schedule.isEveryFewMinutes()) {
+        if (schedule.isEveryFewMinutes() && span.step().doseCount() <= 0) {
             return null;
         }
         if (schedule.isOnce()) {
@@ -605,7 +607,7 @@ final class MaximumDoseValidator {
             return span.step().doseCount() > 0 ? ExactAmount.of(span.step().doseCount()) : ExactAmount.ZERO;
         }
         ExactAmount times;
-        if (schedule.isHourly() || schedule.days() == 1) {
+        if (schedule.isHourly() || schedule.isEveryFewMinutes() || schedule.days() == 1) {
             times = schedule.mostInWindow(overlapEnd.minus(overlapStart), 0, stepFirst);
         } else {
             int localFrom = overlapStart.minus(span.start()).ceilingUnits();
@@ -1082,9 +1084,23 @@ final class MaximumDoseValidator {
         if (unit == DoseUnit.UNSTATED && strength) {
             return units == null ? null : units.max().times(places);
         }
+        if (dose.unit().isCounted() && units != null && product.quantityUnit(dose).equals("g")) {
+            // A bare limit could refer either to the written count or to the weight beside it.
+            if (unit == DoseUnit.UNSTATED) {
+                return null;
+            }
+            if (unit == DoseUnit.GRAM) {
+                return unit.inBaseUnits(units.max()).times(places);
+            }
+        }
         if (unit.isStrength()) {
             ExactAmount drug = product.drugIn(dose, units, unit, ingredient);
             return drug == null ? null : drug.times(places);
+        }
+        // A pump or scoop may be dispensed by weight. A limit in pumps or scoops
+        // still counts the written administrations in that unit, not the resolved grams.
+        if (unit == dose.unit() && unit.isCounted() && units != null) {
+            return dose.max().times(places);
         }
         boolean sameUnit = unit == dose.unit() || unit == DoseUnit.UNSTATED || dose.unit() == DoseUnit.UNSTATED;
         boolean counted = strength && product.isCountedIn(dose, unit);

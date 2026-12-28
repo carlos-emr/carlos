@@ -147,6 +147,8 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Directions | Quantity | Working |
 | --- | ---: | --- |
 | Take 1 tab BID prn x 7 days | 14 | the schedule is complete |
+| Take 1 tab q6h PRN x 7 days max 10 tablets per course | 10 | “per course” covers one complete course with a known length in whole days |
+| Take 1 tab q6h PRN x 7 days max 10 tablets | none | the maximum has no stated period |
 | Take 1 tab prn, max 3 per day, x 10 days | 30 | the most in 10 days |
 | Take 1 tab prn, max BID, x 10 days | 20 | twice a day at most |
 | Take 1 tab after each loose stool, max 6 per day, x 3 days | 18 | the most in 3 days |

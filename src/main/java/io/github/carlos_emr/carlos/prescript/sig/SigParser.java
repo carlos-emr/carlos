@@ -116,8 +116,8 @@ public final class SigParser {
     }
 
     /**
-     * Whether structured fields omit later steps or calendar restrictions needed to
-     * distinguish active prescriptions, such as a Monday and a Thursday dose.
+     * Whether structured fields omit later steps, conditional changes or calendar restrictions
+     * needed to distinguish active prescriptions.
      *
      * @param written String directions without the product heading and dispensing footer
      * @return boolean whether the chart must compare the written regimen
@@ -126,16 +126,43 @@ public final class SigParser {
         return needsWrittenRegimen(written, true);
     }
 
-    private static boolean needsWrittenRegimen(String written, boolean includeCalendar) {
+    private static boolean needsWrittenRegimen(String written, boolean forChart) {
         SigText text = SigText.of(written);
         if (text.tooLong() || text.text().isBlank()) {
             return text.tooLong();
         }
         ProductContext product = ProductContext.EMPTY;
         SigTokens tokens = tokenize(text.text(), product, ProductStrength.of(product));
-        SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of(product)));
+        var phrases = SigPhraseParser.parse(tokens, ProductForm.of(product));
+        SigReading reading = SigStepComposer.compose(phrases);
         return reading.steps().size() > 1
-                || includeCalendar && reading.steps().stream().anyMatch(SigReading.Step::calendarDependent);
+                || forChart && (reading.steps().stream().anyMatch(SigReading.Step::calendarDependent)
+                        || phrases.stream().anyMatch(SigParser::changesRegimen)
+                        || hasUnreadStep(reading, tokens));
+    }
+
+    // A conditional increase can leave just the opening dose. Days off can also be folded into
+    // a single schedule, while historical rows still record only the opening frequency.
+    private static boolean changesRegimen(SigPhrase phrase) {
+        if (phrase instanceof SigPhrase.Doubtful doubt) {
+            return doubt.why().reason() == NoQuantityReason.MAY_CHANGE
+                    || doubt.why().reason() == NoQuantityReason.DAYS_OFF;
+        }
+        return phrase instanceof SigPhrase.DaysOff || phrase instanceof SigPhrase.Again;
+    }
+
+    // A historical row may still have a frequency when a later instruction cannot be read.
+    // The lexer normalizes "followed by" to "then" and "d/c" to "discontinue".
+    private static boolean hasUnreadStep(SigReading reading, SigTokens tokens) {
+        if (reading.doubts().stream().noneMatch(doubt -> doubt.why().reason() == NoQuantityReason.UNREAD_TEXT)) {
+            return false;
+        }
+        for (int i = 0; i < tokens.size(); i++) {
+            if (tokens.is(i, "then") && !tokens.is(i + 1, "stop", "discontinue", "dc")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Shared tokenization pipeline used by {@link #parse}, {@link #lengthCoveredBy}, and {@link SigDispense}. */

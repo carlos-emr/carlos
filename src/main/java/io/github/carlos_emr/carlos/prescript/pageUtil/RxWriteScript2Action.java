@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugComponent;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
@@ -858,9 +859,15 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (!RxUtil.applyMitteDuration(rx)) {
             rx.setDuration(RxUtil.findDuration(rx));
         }
-        if (none && "0".equals(rx.getQuantity())) {                          // the earlier prescription had no quantity
+        if (none && "0".equals(rx.getQuantity())) {
+            boolean fromDefault = rx.isQuantitySuggested();
             rx.leaveQuantityBlank();
-            rx.claimQuantity();
+            if (fromDefault) {
+                // A zero preference starts the card blank. Later directions can still supply the count.
+                rx.restoreQuantityOriginAndDefault(StagedSig.QuantityOrigin.CLEARED, null);
+            } else {
+                rx.claimQuantity();
+            }
         }
         return rx;
     }

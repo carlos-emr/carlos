@@ -523,6 +523,41 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(new RxInformation().getCurrentMedication("1001")).contains("half a tab daily", "half a tab twice daily");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "then increase to 2 tabs daily if tolerated | then increase to 3 tabs daily if tolerated",
+            "followed by increasing to 2 tabs daily if tolerated | followed by increasing to 3 tabs daily if tolerated",
+            "then reduce to 1/2 tablets if tolerated | then reduce to 1/4 tablets if tolerated",
+            "then 2 if tolerated | then 3 if tolerated",
+            "then repeat in 7 days | then repeat in 14 days",
+            "then stop for 7 days, repeat cycle 4 times | then stop for 14 days, repeat cycle 4 times",
+            "then 7 days off x 3 cycles | then 14 days off x 3 cycles"
+    })
+    void shouldKeepDifferentDoseChanges_whenOnlyTheInitialScheduleIsRecorded(String firstChange, String otherChange) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        String start = "Synthetic X\n1 tab daily x 7 days ";
+        first.setSpecial(start + firstChange + "\nQty:30 Repeats:0");
+        other.setSpecial(start + otherChange + "\nQty:30 Repeats:0");
+        renewal.setQuantity("60");
+        renewal.setSpecial(start + firstChange + "\nQty:60 Repeats:0");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"then stop", "then discontinue.", "then d/c", "then DC", "then review in 2 weeks"})
+    void shouldMergeRenewals_whenTheFinalClauseAddsNoFurtherDose(String ending) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        first.setSpecial("Synthetic X\n1 tab daily x 7 days " + ending);
+        renewal.setSpecial("Synthetic X\n1 tab daily x 7 days");
+
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
     @Test
     void countedFormAbbreviationIsADoseUnitEvenForACatalogueDrug() {
         Drug tablet = drug(1, "Synthetic tablet");

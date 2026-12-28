@@ -560,6 +560,103 @@ class SigParserUnitTest {
         assertThat(tablets(text).suggestedQuantity()).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Take 1 tab SL q5min x 3 doses max 2 tabs/day",
+        "Take 1 tablet every 60 minutes x 4 doses max 3 tablets daily",
+        "Take 1 tablet every 30 minutes x 2 hours max 3 tablets daily",
+        "Take 1 tablet every 15 minutes x 4 doses max 3 tablets total",
+        "Take 1 tablet every 30 minutes PRN x 4 doses max 3 tablets daily dispense 4 tablets"
+    })
+    void shouldCheckFiniteMinuteSchedulesAgainstTheMaximum(String text) {
+        ParsedSig answer = tablets(text);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isIn(NoQuantityReason.OVER_MAXIMUM, NoQuantityReason.MAXIMUM_UNCLEAR);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab SL q5min x 3 doses max 3 tabs/day                         | 3",
+        "Take 1 tablet every 60 minutes x 4 doses max 4 tablets daily         | 4",
+        "Take 1 tablet every 30 minutes x 2 hours max 4 tablets daily         | 4",
+        "Take 1 tablet every 15 minutes x 4 doses max 4 tablets total         | 4"
+    })
+    void shouldKeepTheCount_whenMinuteDosesExactlyMeetTheMaximum(String text, int expected) {
+        assertThat(tablets(text).suggestedQuantity()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Inject 1 ampoule (4 mg) IV q6h PRN x 3 days max 8 mg/day       | SOLUTION | 4 mg/2 mL | 6   | ''",
+        "Inject 1 ampoule (4 mg) IV q6h PRN x 3 days max 2 ampoules/day | SOLUTION | 4 mg/2 mL | 6   | ''",
+        "Inject 2 mL IV q6h PRN x 3 days max 8 mg/day                   | SOLUTION | 4 mg/2 mL | 12  | mL",
+        "Apply 1 pump (0.5 g) twice daily PRN x 7 days max 1 pump/day   | GEL      | ''        | 3.5 | g",
+        "Apply 1 pump (0.5 g) twice daily PRN x 7 days max 0.5 g/day    | GEL      | ''        | 3.5 | g",
+        "Apply 2 pumps (1 g) twice daily PRN x 7 days max 1 g/day       | GEL      | ''        | 7   | g",
+        "Apply 1 pump (2 g) twice daily PRN x 7 days max 1 pump/day     | GEL      | ''        | 14  | g"
+    })
+    void shouldCompareTheCapInItsWrittenUnitAndDispenseInProductUnits(String text, String form, String strength,
+                                                                      String quantity, String unit) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "");
+        ParsedSig answer = SigParser.parse(text, product);
+
+        assertThat(answer.suggestedQuantityText()).isEqualTo(quantity);
+        assertThat(answer.quantityUnit()).isEqualTo(unit);
+        assertThat(answer.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldWithholdWhenABareMaximumCouldReferToPumpsOrGrams() {
+        ParsedSig answer = SigParser.parse("Apply 1 pump (0.5 g) twice daily PRN x 7 days max 1 per day",
+                ProductContext.ofForm("GEL"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 tablet q6h PRN x 7 days max 10 tablets per course                            | 10",
+        "2 tablets q6h PRN x 7 days max 11 tablets per course                           | 10",
+        "1 tablet q6h PRN x 7 days max 10 tablets per course, max 1 tablet per day      | 7",
+        "1 tablet q6h PRN x 7 days max 1 tablet per day, max 10 tablets per course      | 7"
+    })
+    void shouldCapAnExplicitCourseLimitInWholeDoses(String text, int expected) {
+        ParsedSig answer = tablets(text);
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+        assertThat(answer.atMost()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "1 tablet q6h PRN x 7 days max 10 tablets",
+        "1 tablet q6h x 7 days max 10 tablets per course",
+        "1 tablet q6h PRN x 7 days max 1 tablet per course x 2 cycles"
+    })
+    void shouldNotInferACourseWindowOrReduceARequiredDose(String text) {
+        assertThat(tablets(text).suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldRejectExcessPumps_evenWhenTheEquivalentWeightIsSmaller() {
+        ParsedSig answer = SigParser.parse("Apply 1 pump (0.5 g) twice daily x 7 days max 1 pump per day",
+                ProductContext.ofForm("GEL"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Instill 1 drop in right eye PRN x 7 days max 3 mg per day     | OPHTHALMIC SOLUTION | 1 mg/mL",
+        "Inject 1 ampoule IV q6h PRN x 3 days max 8 mg/day              | SOLUTION            | 4 mg/mL"
+    })
+    void shouldNotAssumeOneMillilitrePerCount(String text, String form, String strength) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "");
+        assertThat(SigParser.parse(text, product).suggestedQuantityText()).isEmpty();
+    }
+
     @Test
     void shouldWithholdQuantity_whenAMaximumInUnitsCannotBeComparedToMass() {
         ProductContext tablet = new ProductContext("TABLET", "25 mcg", "", "", false, "");

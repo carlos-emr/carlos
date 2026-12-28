@@ -499,13 +499,23 @@ final class CourseCalculator {
         return complete ? sum : null;
     }
 
+    /** Only a single, bounded course can use its duration as the period of an explicit course limit. */
+    private SigPhrase.Maximum limitForStep(SigPhrase.Maximum written, SigReading.Step step) {
+        if (written.perCourse() && reading.asNeeded() && reading.steps().size() == 1 && reading.cycles() <= 1
+                && !reading.again() && step.course() != null && step.course().days().wholeValue() > 0) {
+            return new SigPhrase.Maximum(written.amount(), written.unit(), step.course().days().wholeValue());
+        }
+        return written;
+    }
+
     private ExactAmount applyStepMaxima(SigReading.Step step, List<UnitCount> units, DayOfWeek first,
                                         UnitCount firstUnit, ExactAmount sum) {
         boolean complete = sum != null;
         ExactAmount capped = complete ? sum : ExactAmount.ZERO;
         List<SigPhrase.Maximum> periodic = new ArrayList<>();
         boolean anyPeriodicOver = false;
-        for (SigPhrase.Maximum maximum : reading.maxima()) {
+        for (SigPhrase.Maximum written : reading.maxima()) {
+            SigPhrase.Maximum maximum = limitForStep(written, step);
             SigDoubt excess = maximums.check(step, units, maximum, first);
             if (excess == SigDoubt.OVER_MAXIMUM && complete && reading.asNeeded() && maximum.days() > 0) {
                 anyPeriodicOver = true;

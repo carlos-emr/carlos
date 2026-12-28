@@ -766,7 +766,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     ExactAmount mostInWindow(ExactAmount length, int from, DayOfWeek first) {
         boolean mistake = days <= 0 || length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST);
-        return isHourly() || days == 1 || mistake ? atARate(length)
+        return isHourly() || isEveryFewMinutes() || days == 1 || mistake ? atARate(length)
                 : ExactAmount.of(timetable().between(from, from + length.ceilingUnits(), first).most());
     }
 
@@ -779,7 +779,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Timetable.Prefix precomputed prefix table, or {@code null}
      */
     Timetable.Prefix prefix(int horizon, DayOfWeek first) {
-        if (isHourly() || days <= 1 || horizon < 0 || horizon > Timetable.LONGEST.wholeValue()
+        if (isHourly() || isEveryFewMinutes() || days <= 1 || horizon < 0 || horizon > Timetable.LONGEST.wholeValue()
                 || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
             return null;
         }
@@ -794,7 +794,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     /** Every 8 hours for 36 hours is 5 doses. A part of a day of a daily rate stays exact, as on the card. */
     private ExactAmount atARate(ExactAmount length) {
         ExactAmount taken = length.times(times).dividedBy(ExactAmount.of(days));
-        return isHourly() ? ExactAmount.of(taken.ceilingUnits()) : taken;
+        return isHourly() || isEveryFewMinutes() ? ExactAmount.of(taken.ceilingUnits()) : taken;
     }
 
     /**

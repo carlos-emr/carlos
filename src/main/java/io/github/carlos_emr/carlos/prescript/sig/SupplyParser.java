@@ -110,6 +110,9 @@ final class SupplyParser {
             daily |= tokens.is(k, "daily");
         }
         int days = period != null ? period.days() : daily ? 1 : 0;
+        if (days == 0 && tokens.is(next, "per") && tokens.is(next + 1, "course")) {
+            return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, 0, true), next + 2);
+        }
         return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, days), period == null ? next : period.next());
     }
 

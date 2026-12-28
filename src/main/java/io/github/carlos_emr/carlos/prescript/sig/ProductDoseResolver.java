@@ -698,7 +698,14 @@ final class ProductDoseResolver {
                     || !strength.isComparableWith(limitUnit) || ingredientsIn(limitUnit) != 1) {
                 return null;
             }
-            return strength.parts(limitUnit).getFirst().holding(limit.amount(), limitUnit);
+            ExactAmount held = strength.parts(limitUnit).getFirst().holding(limit.amount(), limitUnit);
+            if (strength.volume() != null && dispenseUnit.isEmpty()) {
+                // A concentration gives mL, not drops or containers. Only a whole vial
+                // with an established volume can turn that into a count (as in drugInCountedProduct).
+                return dose.unit() == DoseUnit.VIAL && !strength.volume().sameValue(ExactAmount.ONE)
+                        ? held.dividedBy(strength.volume()) : null;
+            }
+            return held;
         }
         if (limitUnit == DoseUnit.MILLILITRE) {
             return dispenseUnit.equals("mL") ? limit.amount() : null;
