@@ -327,6 +327,12 @@ final class RepeatedDoseResolver {
                 || !isSameSchedule(before.schedule, dose.schedule)) {
             return false;
         }
+        // "15 mg BID and on Fridays 15 mg": the weekday may introduce the second dose.
+        // Only parentheses clearly mark an unscheduled amount here as a restatement.
+        if (dose.schedule == null && !before.schedule.weekdays().isEmpty() && dose.link != Link.BRACKET) {
+            doubts.accept(SigDoubt.SCHEDULES_DIFFER);
+            return false;
+        }
         if (before.dose.unit().isStrength() != dose.dose.unit().isStrength()) {
             return joinsStrength(before, dose.dose, isOneWithoutUnit(dose) ? Link.BRACKET : dose.link);
         }

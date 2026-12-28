@@ -89,11 +89,9 @@ final class SigLexer {
     /** After one of these, {@code hr} is an hour; anywhere else it is the heart rate. */
     private static final Set<String> BEFORE_AN_HOUR = Set.of("every", "q", "per", "/", "a", "an", "each", "half", "-");
 
-    /** Single capital letters, and pairs, that stand for days when two or more follow each other. */
-    private static final Map<String, String> DAY_LETTERS = Map.ofEntries(Map.entry("M", "mon"), Map.entry("T", "tue"),
-            Map.entry("Tu", "tue"), Map.entry("TU", "tue"), Map.entry("W", "wed"), Map.entry("Th", "thu"),
-            Map.entry("TH", "thu"), Map.entry("R", "thu"), Map.entry("F", "fri"), Map.entry("Sa", "sat"),
-            Map.entry("SA", "sat"), Map.entry("Su", "sun"), Map.entry("SU", "sun"));
+    /** Short day names in a list. An S alone could mean either weekend day. */
+    private static final Map<String, String> DAY_LETTERS = Map.of("m", "mon", "t", "tue", "tu", "tue",
+            "w", "wed", "th", "thu", "r", "thu", "f", "fri", "sa", "sat", "su", "sun");
 
     private static final Map<String, Integer> ROMAN = Map.of("i", 1, "ii", 2, "iii", 3);
     /** Words that make a Roman numeral before them a dose: {@code i BID}, {@code ii po q6h}. */
@@ -433,7 +431,7 @@ final class SigLexer {
             return tokens.joined(i, i + 2, SigToken.Kind.WORD, word, null);
         }
         // After a number the letter is weeks, as in "2 w/5 d", and between day letters it is Wednesday.
-        boolean day = tokens.is(i - 1, "/") || DAY_LETTERS.containsKey(tokens.at(i + 2).text());
+        boolean day = tokens.is(i - 1, "/") || dayLetter(tokens, i + 2) != null || tokens.is(i + 2, "s");
         boolean apart = tokens.isNumber(i + 2) && !tokens.at(i + 2).attached();    // "w/ 3 refills"
         return tokens.is(i, "w") && !tokens.isNumber(i - 1) && !day && (tokens.at(i + 2).isWord() || apart)
                 ? tokens.joined(i, i + 1, SigToken.Kind.WORD, "with", null) : null;
@@ -629,26 +627,20 @@ final class SigLexer {
         while (i < tokens.size()) {
             List<Integer> letters = new ArrayList<>();
             int next = i;
-            boolean named = false;
-            boolean lower = false;
-            boolean introduced = tokens.is(i - 1, "on", "every", "each");
-            while (dayLetter(tokens, next, introduced || !letters.isEmpty()) != null) {
-                if (!DAY_LETTERS.containsKey(tokens.at(next).text())) {
-                    lower = true;
-                }
+            boolean afterDay = tokens.is(i - 1, ",", "/", "&", "and")
+                    && SigVocabulary.WEEKDAYS.containsKey(tokens.at(i - 2).word());
+            while (dayLetter(tokens, next) != null && !ambiguousShorthand(tokens, next, letters.isEmpty())) {
                 letters.add(next);
                 next = tokens.is(next + 1, ",", "/", "-", "&", "and", "to") ? next + 2 : next + 1;
-                named = SigVocabulary.WEEKDAYS.containsKey(tokens.at(next).word());       // "M W Fri", "M to Friday"
             }
-            // "M-F" and "M-Th" are ranges; other pairs with a dash, such as "T-Th", can mean two days or three.
-            boolean unsure = letters.size() == 2 && !named && tokens.is(letters.getFirst() + 1, "-")
-                    && !(tokens.at(letters.getFirst()).text().equals("M")
-                            && !tokens.at(letters.getLast()).text().equals("W"));
-            boolean allowedLower = !lower || named || introduced && letters.size() > 1;
-            if ((letters.size() > 1 || !letters.isEmpty() && named) && !unsure && allowedLower) {
+            boolean named = afterDay || SigVocabulary.WEEKDAYS.containsKey(tokens.at(next).word());
+            boolean list = named || letters.size() >= 2;
+            // "M-F" and "M-Th" are ranges. "M-W" and "T-Th" may mean two days or three.
+            boolean unsure = letters.size() == 2 && !named && tokens.is(i + 1, "-")
+                    && (!tokens.is(i, "m") || tokens.is(i + 2, "m", "w"));
+            if (list && !unsure) {
                 for (int at : letters) {
-                    read.set(at, tokens.joined(at, at, SigToken.Kind.WORD,
-                            dayLetter(tokens, at, true), null).token());
+                    read.set(at, tokens.joined(at, at, SigToken.Kind.WORD, dayLetter(tokens, at), null).token());
                 }
             }
             i = letters.isEmpty() ? i + 1 : letters.getLast() + 1;
@@ -656,28 +648,47 @@ final class SigLexer {
         return tokens.with(read);
     }
 
-    private static String dayLetter(SigTokens tokens, int at, boolean allowLower) {
+    /** "w/f", "w/m" and "r/f" can mean with food, with meals or refill even after a list of days. */
+    private static boolean ambiguousShorthand(SigTokens tokens, int i, boolean first) {
+        return tokens.is(i, "w", "r") && !tokens.is(i - 1, "/", "on", "every", "each")
+                && (tokens.is(i + 1, "/") || first && dayLetter(tokens, i + 1) != null);
+    }
+
+    /** End of an unresolved day qualifier, or the same position if none is present. */
+    static int afterUnresolvedDay(SigTokens tokens, int i) {
+        // Compact lists can qualify a daily rate. TTS can also be part of a patch name.
+        if (tokens.is(i, "qmwf", "tuthsa", "tuthsat") || tokens.is(i, "tts")
+                && (tokens.is(i - 1, "on", "only") || tokens.is(i + 1, "only"))) {
+            return i + 1;
+        }
+        if (dayLetter(tokens, i) == null && !tokens.is(i, "s")) {
+            return i;
+        }
+        if (tokens.is(i + 1, "-", "/", "and", ",") && (dayLetter(tokens, i + 2) != null || tokens.is(i + 2, "s"))) {
+            return i + 3;
+        }
+        if (dayLetter(tokens, i + 1) != null) {
+            return i + 2;
+        }
+        boolean inList = tokens.is(i - 1, ",", "and") && SigVocabulary.WEEKDAYS.containsKey(tokens.at(i - 2).word());
+        return inList || tokens.is(i - 1, "on", "each", "every", "only") || tokens.is(i + 1, "only") ? i + 1 : i;
+    }
+
+    private static String dayLetter(SigTokens tokens, int at) {
         SigToken token = tokens.at(at);
-        if (token.attached() && tokens.isNumber(at - 1)) {
-            return null;                                                           // "1W, R EYE", "1M, R EYE"
+        String day = DAY_LETTERS.get(token.word());
+        if (day == null) {
+            return null;
         }
-        if (token.is("r", "l") && tokens.is(at + 1, "eye", "eyes", "ear", "ears", "nostril", "nostrils",
+        // Preserve the tablet or duration unit before a list, e.g. "1 t Mon, Wed", "x 1 w, Fridays".
+        if (tokens.isNumber(at - 1) && (token.attached() || token.is("t")
+                || token.is("m", "w") && tokens.is(at - 2, "for", "x"))) {
+            return null;
+        }
+        if (token.is("r") && tokens.is(at + 1, "eye", "eyes", "ear", "ears", "nostril", "nostrils",
                 "nare", "nares")) {
-            return null;                                                           // "R EYE", "L EAR"
+            return null;                                                           // "1W, R EYE", "1M, R EAR"
         }
-        String day = DAY_LETTERS.get(token.text());
-        if (day != null || !allowLower || !token.isWord()) {
-            return day;
-        }
-        return switch (token.word()) {
-            case "m" -> "mon";
-            case "t", "tu" -> "tue";
-            case "w" -> "wed";
-            case "th", "r" -> "thu";
-            case "f" -> "fri";
-            case "sa" -> "sat";
-            case "su" -> "sun";
-            default -> null;
-        };
+        return day;
     }
 }

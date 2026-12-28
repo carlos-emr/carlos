@@ -422,6 +422,9 @@ final class NoteRules {
         int rest = tokens.skip(i, "do", "don't", "dont", "never", "no", "not", "take", "give", "use", "apply", "it",
                 "this", "dose", "doses");
         int at = tokens.skip(rest, "avoid", "taking", "to", "be", "taken", "administer");
+        if (tokens.is(at, "on") && SigLexer.afterUnresolvedDay(tokens, at + 1) > at + 1) {
+            scan.doubt(SigDoubt.ALTERNATIVE_SCHEDULE, at + 1);                      // "not on W"
+        }
         PhraseMatch<Schedule> denied = excludedRate(scan, i, at);
         if (denied != null) {
             Schedule rate = denied.phrase();

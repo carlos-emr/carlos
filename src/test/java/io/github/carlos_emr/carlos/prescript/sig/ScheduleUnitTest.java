@@ -116,6 +116,124 @@ class ScheduleUnitTest {
 
     @ParameterizedTest(name = "{0} -> {1} tablets")
     @CsvSource(delimiter = '|', value = {
+        "m-f give 2 tablets once daily for 14 days                     | 20",
+        "M-f give 2 tablets once daily for 14 days                     | 20",
+        "m/W/f give 2 tablets once daily for 14 days                   | 12",
+        "m,w,f give 2 tablets once daily for 14 days                   | 12",
+        "m w f give 2 tablets once daily for 14 days                   | 12",
+        "m to f give 2 tablets once daily for 14 days                  | 20",
+        "m-w-f give 2 tablets once daily for 14 days                   | 12",
+        "T/th give 2 tablets once daily for 14 days                    | 8",
+        "t th give 2 tablets once daily for 14 days                    | 8",
+        "sa su give 2 tablets once daily for 14 days                   | 8",
+        "Sa/su give 2 tablets once daily for 14 days                   | 8",
+        "Give 2 tablets once daily for 14 days. m-f only               | 20",
+        "Give 2 tablets once daily for 14 days. m-th only              | 16",
+        "Give 2 tablets once daily for 14 days. m/w/f only             | 12",
+        "Give 2 tablets once daily on w/f for 14 days                  | 8",
+        "Give 2 tablets once daily on wed and f for 14 days            | 8",
+        "Give 2 tablets once daily on tu, wed, th, sat, sun for 14 days | 20",
+        "Give 2 tablets once daily on Wednesday, f for 14 days         | 8"
+    })
+    void shouldRespectWeekdayLists_beforeAndAfterTheDose(String text, int count) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(count);
+        assertThat(answer.calendarDependent()).isTrue();
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "Give 1 tablet daily for 14 days. TuThSa only                   | TWO_READINGS",
+        "Give 1 tablet daily for 14 days. TTS only                      | TWO_READINGS",
+        "Give 1 tablet daily for 14 days. QMWF                          | TWO_READINGS",
+        "Take 1 T, Th, Sa for 2 weeks                                   | TWO_READINGS",
+        "m-w give 2 tablets once daily for 14 days                      | TWO_READINGS",
+        "T-Th give 2 tablets once daily for 14 days                     | TWO_READINGS",
+        "w/f give 2 tablets once daily for 14 days                      | TWO_READINGS",
+        "Give 2 tablets once daily w/m for 14 days                      | TWO_READINGS",
+        "Give 2 tablets once daily on f for 14 days                     | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. S only                  | UNREAD_TEXT",
+        "Give 2 tablets once daily for 14 days. m-s only                | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. Only F                  | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. F and S only            | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. m,w,f,s                 | UNREAD_TEXT",
+        "Give 2 tablets once daily for 14 days, not on w                | TWO_READINGS",
+        "Give 1 tablet on T/Th w/f for 14 days                          | TWO_READINGS",
+        "Give 1 tablet on T/Th w/m for 14 days                          | TWO_READINGS",
+        "Give 1 tablet Mon, w/f for 14 days                             | TWO_READINGS",
+        "Give 1 tablet T/Th/Sa w/f for 14 days                         | TWO_READINGS",
+        "Take 1 T/Th for 14 days                                        | UNREAD_TEXT",
+        "Take 1 T/Th/Sa for 2 weeks                                     | TWO_READINGS",
+        "Take 1 T/R/Sa for 2 weeks                                      | TWO_READINGS",
+        "Take 1 t/th/sat for 2 weeks                                    | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. r/f                     | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. w f                     | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. w/s                     | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. s/m only                | UNREAD_TEXT",
+        "Give 2 tablets once daily for 14 days. W/F only                | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. t-th only               | TWO_READINGS",
+        "Give 2 tablets once daily on M-W for 14 days                   | TWO_READINGS",
+        "Give 2 tablets once daily for 14 days. S/S only                | UNREAD_TEXT",
+        "Give 15 mg twice daily and on Fridays 15 mg for 14 days        | TWO_READINGS",
+        "Give 15 mg twice daily, on Fridays give 15 mg for 14 days      | TWO_READINGS",
+        "Give 15 mg twice daily and on Fridays, give 15 mg for 14 days  | TWO_READINGS",
+        "Give 15 mg twice daily. On Fridays 15 mg for 14 days           | TWO_READINGS",
+        "Give 15 mg twice daily on Fridays 15 mg for 14 days            | TWO_READINGS",
+        "Give 15 mg twice daily on Fridays, 15 mg for 14 days           | TWO_READINGS",
+        "Give 1 tablet twice daily and on Fridays 15 mg for 14 days     | TWO_READINGS"
+    })
+    void shouldWithholdTheFrequency_whenTheWeekdayOrItsDoseIsUnclear(String text, NoQuantityReason reason) {
+        ProductContext tablets = new ProductContext("TABLET", "15 mg", "", "", false, "");
+        ParsedSig answer = SigParser.parse(text, tablets);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(reason);
+        assertThat(answer.frequencyCode()).isEmpty();
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1} tablets")
+    @CsvSource(delimiter = '|', value = {
+        "Give 15 mg twice daily on Fridays for 2 weeks                      | 4",
+        "Give 15 mg twice daily on Fridays (15 mg) for 2 weeks              | 4",
+        "Give 15 mg twice daily on Tuesdays, 15 mg on Fridays for 2 weeks  | 6",
+        "Give 1 t Monday, Wednesday, Friday for 2 weeks                     | 6",
+        "Give 1 t, Monday, Wednesday, Friday for 2 weeks                    | 6",
+        "Give 1 t, M/W/F for 2 weeks                                       | 6",
+        "Take 2 t/w for 2 weeks                                            | 4",
+        "Take 2 t/Wed for 2 weeks                                          | 4",
+        "Take 1 tablet T/Th for 14 days                                     | 4",
+        "Give 1 tablet daily for 14 days. Avoid exposure to sun            | 14",
+        "Give 1 tablet daily for 14 days. Avoid sun exposure                | 14",
+        "Give 1 tablet daily for 1 w, Monday only                           | 1",
+        "Give 1 tablet daily w/ food for 2 weeks                            | 14",
+        "Give 15 mg M-F twice daily and 15 mg on Saturdays for 2 weeks      | 22",
+        "Give 15 mg twice daily for 2 weeks. Monitor for S/S of infection   | 28"
+    })
+    void shouldKeepExplicitSchedules_andStrengthRestatements(String text, int count) {
+        ProductContext tablets = new ProductContext("TABLET", "15 mg", "", "", false, "");
+        ParsedSig answer = SigParser.parse(text, tablets);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(count);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"Sat/Sun", "sa/su", "Saturday and Sunday", "Sat or Sun", "Sat to Sun", "Sat through Sun",
+            "Sat thru Sun"})
+    void shouldWithholdWhenAWeekendIsExcluded_inASeparateSentence(String days) {
+        ParsedSig answer = SigParser.parse("Give 1 tablet daily for 14 days. Do not take on " + days,
+                ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.UNREAD_TEXT);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1} tablets")
+    @CsvSource(delimiter = '|', value = {
         "every other Monday                                             | 4  | Q2Week",
         "every other Monday and every other Wednesday                   | 8  | 2 days weekly alternate weeks",
         "every second Tuesday and every 2nd Thursday                    | 8  | 2 days weekly alternate weeks",

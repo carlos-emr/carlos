@@ -135,6 +135,13 @@ class SigLexerUnitTest {
         "table spoon            | tablespoon",
         "bed time               | bedtime",
         "M/W/F                  | mon / wed / fri",
+        "M W Fri                | mon wed fri",
+        "2 t/w                  | 2 t / w",
+        "1 m/w/f                | 1 mon / wed / fri",
+        "1 t Mon, Wed           | 1 t mon , wed",
+        "1W, R EYE              | 1 w , r eye",
+        "for 1 m, R ear         | for 1 m , r ear",
+        "on T/R                 | on tue / thu",
         "M-F                    | mon - fri"
     })
     void shouldReadOneWord_forEverySpellingOfAnAbbreviation(String written, String expected) {

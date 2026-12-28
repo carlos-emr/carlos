@@ -172,6 +172,11 @@ final class ScheduleRules {
 
     /** {@code BID}, {@code every 6 hours}, {@code at bedtime}, {@code Mon, Wed, Fri}. */
     static int schedule(SigPhraseScan scan, int i) {
+        int after = SigLexer.afterUnresolvedDay(scan.tokens, i);
+        if (after > i) {
+            scan.doubt(scan.tokens.is(i, "s") ? SigDoubt.UNREAD_SCHEDULING_WORD : SigDoubt.ALTERNATIVE_SCHEDULE, i);
+            return after;
+        }
         if (scan.tokens.is(i, "sleep")) {
             return sleep(scan, i);
         }
@@ -192,6 +197,13 @@ final class ScheduleRules {
         boolean rate = scan.product.is(ProductForm.Trait.PATCH) && scan.tokens.is(i, "/", "per")
                 && scan.tokens.isNumber(i + 1);
         PhraseMatch<Schedule> schedule = rate ? null : scan.schedules.schedule(i);
+        // In "1 T/Th/Sa" the T read as tablet might be Tuesday. Do not count only Thursday and Saturday.
+        if (schedule != null && schedule.phrase().weekdays().size() > 1 && scan.tokens.is(i - 2, "t")
+                && scan.tokens.isNumber(i - 3) && (scan.tokens.is(i - 1, "/")
+                || scan.tokens.is(i - 1, ",") && scan.tokens.is(i, "thu"))) {
+            scan.doubt(SigDoubt.ALTERNATIVE_SCHEDULE, i - 2);
+            return schedule.next();
+        }
         if (schedule != null && schedule.phrase().doubt() == SigDoubt.BIWEEKLY
                 && isBiweeklyExplained(scan, schedule.next())) {
             return schedule.next();

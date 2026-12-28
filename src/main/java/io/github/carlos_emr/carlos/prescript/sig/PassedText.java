@@ -372,6 +372,7 @@ final class PassedText {
                                 "in", "after", "on", "for")
                                 || tokens.isNumber(i + 1) && tokens.is(i + 2, "times", "time"));
                 if (note.names.contains(tokens.at(i).word()) && !treatmentRepeat
+                        && (!tokens.is(i, "sun") || isAvoidSun(i))
                         && (note != Note.LESS || hasWord(from, to, CONDITIONS))) {
                     return note;
                 }
@@ -429,7 +430,10 @@ final class PassedText {
     }
 
     private boolean isAvoidSun(int i) {
-        return tokens.is(i, "sun") && !tokens.is(i - 1, "on", ",", "&", "and", "/", "-");
+        // "Avoid exposure to sun" is advice. In "do not take on Sat to Sun", Sun names a day.
+        boolean range = tokens.is(i - 1, "or", "to", "through", "thru")
+                && SigVocabulary.WEEKDAYS.containsKey(tokens.at(i - 2).word());
+        return tokens.is(i, "sun") && !range && !tokens.is(i - 1, "on", ",", "&", "and", "/", "-");
     }
 
     private boolean isMeasuredAmount(int i) {
