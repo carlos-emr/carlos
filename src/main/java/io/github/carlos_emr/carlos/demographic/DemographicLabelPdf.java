@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.HashMap;
 import jakarta.servlet.http.HttpServletResponse;
-import net.sf.jasperreports.engine.JRDataset;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
@@ -40,15 +39,6 @@ final class DemographicLabelPdf {
             }
             if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
                 report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
-            }
-            JRDataset[] datasets = report.getDatasets();
-            if (datasets != null) {
-                for (JRDataset dataset : datasets) {
-                    if (dataset != null && dataset.getPropertiesMap() != null
-                            && dataset.getPropertiesMap().getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
-                        dataset.getPropertiesMap().setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
-                    }
-                }
             }
             JasperPrint print;
             failureContext = "opening label database connection";

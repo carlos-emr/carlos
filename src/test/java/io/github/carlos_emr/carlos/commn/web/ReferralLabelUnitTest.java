@@ -258,7 +258,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
             byte[] second = action.renderLabel(template, "2");
             assertThat(second).isNotEmpty();
-            verify(template, org.mockito.Mockito.times(1)).setProperty(timeoutKey, "30");
+            verify(template).setProperty(timeoutKey, "30");
         }
     }
 

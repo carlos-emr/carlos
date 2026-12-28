@@ -5,7 +5,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
-import net.sf.jasperreports.engine.JRDataset;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
@@ -23,17 +22,9 @@ final class ConfiguredJasperTemplateRenderer {
 
     private ConfiguredJasperTemplateRenderer() { }
     static JasperPrint fill(JasperReport report, Map<String, Object> parameters) throws JRException, SQLException {
+        // Jasper inherits report properties at fill time unless a subdataset has its own timeout.
         if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
             report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
-        }
-        JRDataset[] datasets = report.getDatasets();
-        if (datasets != null) {
-            for (JRDataset dataset : datasets) {
-                if (dataset != null && dataset.getPropertiesMap() != null
-                        && dataset.getPropertiesMap().getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
-                    dataset.getPropertiesMap().setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
-                }
-            }
         }
         Map<String, Object> mutableParameters = parameters == null ? new HashMap<>() : new HashMap<>(parameters);
         try (Connection connection = LegacyJdbcQuery.getConnection()) {

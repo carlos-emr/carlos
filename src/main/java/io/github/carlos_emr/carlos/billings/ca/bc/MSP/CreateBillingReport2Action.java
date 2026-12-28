@@ -53,7 +53,6 @@ import io.github.carlos_emr.OscarDocumentCreator;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile.BillSearch;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.PayRefSummary;
-import net.sf.jasperreports.engine.JRDataset;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
@@ -100,15 +99,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         }
         if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
             report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
-        }
-        JRDataset[] datasets = report.getDatasets();
-        if (datasets != null) {
-            for (JRDataset dataset : datasets) {
-                if (dataset != null && dataset.getPropertiesMap() != null
-                        && dataset.getPropertiesMap().getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
-                    dataset.getPropertiesMap().setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
-                }
-            }
         }
         return report;
     }
@@ -275,7 +265,7 @@ public class CreateBillingReport2Action extends ActionSupport {
                     if (OscarDocumentCreator.PDF.equals(docFmt)) {
                         JasperExportManager.exportReportToPdfStream(print, outputStream);
                     }
-                } catch (SQLException | JRException e) {
+                } catch (SQLException | JRException _) {
                     throw new IllegalStateException("Remittance summary could not be generated");
                 }
 
