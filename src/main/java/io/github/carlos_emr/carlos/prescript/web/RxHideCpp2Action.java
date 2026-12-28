@@ -31,17 +31,17 @@
 package io.github.carlos_emr.carlos.prescript.web;
 
 import java.io.IOException;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.carlosrx.RxProfileUpdate;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -108,21 +108,16 @@ public class RxHideCpp2Action extends ActionSupport {
         // The drug id comes from the request, so authorise the patient who owns it, not only _rx.
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "u");
 
-        // The checkbox posts only a drug id. Inspect the authorised owner's draft without
-        // opening one or changing it. Merging the flag would invalidate an edited renewal.
-        RxSessionBean draft = RxSessionBeanResolver.find(request.getSession(false), drug.getDemographicId());
-        synchronized (draft != null ? draft : this) {
-            if (draft != null) {
-                for (var card : draft.getStash()) {
-                    if (card.getSourceRowVersion() != null && card.sourceDrugId() == drug.getId()) {
-                        response.setHeader("X-Carlos-Rx-Review", "staged-renewal");
-                        response.sendError(HttpServletResponse.SC_CONFLICT);
-                        return NONE;
-                    }
-                }
-            }
-            drug.setHideFromCpp(Boolean.parseBoolean(request.getParameter("value")));
-            drugDao.merge(drug);
+        // Only the drug ID is posted. Use its authorized owner to check both drafts.
+        boolean updated = RxProfileUpdate.applyUnlessStaged(request.getSession(false), drug.getDemographicId(),
+                Set.of(drug.getId()), () -> {
+                    drug.setHideFromCpp(Boolean.parseBoolean(request.getParameter("value")));
+                    drugDao.merge(drug);
+                });
+        if (!updated) {
+            response.setHeader("X-Carlos-Rx-Review", "staged-renewal");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
         try {
             response.setContentType("text/plain");

@@ -31,19 +31,19 @@ package io.github.carlos_emr.carlos.prescript.web;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.carlosrx.RxProfileUpdate;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -114,43 +114,25 @@ public class RxReorder2Action extends ActionSupport {
         List<Drug> drugs = caseManagementManager.getPrescriptions(demographicNo, true);
         DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
-        Drug myDrug = null;
-        Drug swapDrug = null;
-
-        for (Drug drug : drugs) {
-            if (drug.getId().intValue() == drugId) {
-                myDrug = drug;
-            }
-            if (drug.getId().intValue() == swapDrugId) {
-                swapDrug = drug;
-            }
-        }
-
+        Drug myDrug = drugs.stream().filter(d -> d.getId() == drugId).findFirst().orElse(null);
+        Drug swapDrug = drugs.stream().filter(d -> d.getId() == swapDrugId).findFirst().orElse(null);
         if (!RxPatientData.canSwapPositions(patient, myDrug, swapDrug)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        // Both merges advance row_version. Do not invalidate an edited renewal merely
-        // to change display order. Update-only callers need not have a prescribing draft.
-        RxSessionBean draft = RxSessionBeanResolver.resolveForWrite(request);
-        synchronized (draft != null ? draft : this) {
-            if (draft != null) {
-                for (var card : draft.getStash()) {
-                    int source = card.sourceDrugId();
-                    if (card.getSourceRowVersion() != null && (source == drugId || source == swapDrugId)) {
-                        response.setHeader("X-Carlos-Rx-Review", "staged-renewal");
-                        response.sendError(HttpServletResponse.SC_CONFLICT);
-                        return NONE;
-                    }
-                }
-            }
-            int myPosition = myDrug.getPosition();
-            myDrug.setPosition(swapDrug.getPosition());
-            swapDrug.setPosition(myPosition);
-            drugDao.merge(myDrug);
-            drugDao.merge(swapDrug);
+        boolean updated = RxProfileUpdate.applyUnlessStaged(request.getSession(false), patient,
+                Set.of(drugId, swapDrugId), () -> {
+                    int myPosition = myDrug.getPosition();
+                    myDrug.setPosition(swapDrug.getPosition());
+                    swapDrug.setPosition(myPosition);
+                    drugDao.merge(myDrug);
+                    drugDao.merge(swapDrug);
+                });
+        if (!updated) {
+            response.setHeader("X-Carlos-Rx-Review", "staged-renewal");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
-
         try {
             response.setContentType("text/plain");
             response.setCharacterEncoding("UTF-8");

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.carlosrx;
 
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -39,6 +40,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.util.WebUtils;
 
 import java.util.Collections;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
@@ -87,6 +89,32 @@ class CarlosRxFilterUnitTest extends CarlosUnitTestBase {
         assertThat(RxReprintWorkspace.find(session, 42)).isSameAs(oldPrint);
         assertThat(CarlosRxFilter.route(legacy, "old", "new")).isEqualTo("old");
         assertThat(CarlosRxFilter.route(modern, "old", "new")).isEqualTo("new");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldProtectEditedRenewals_whenChangingDisplayInOtherWorkspace(boolean stageInModern) throws Exception {
+        var legacy = request("/rx/choosePatient", 42);
+        var modern = enabledRequest("/carlosrx/prescribe", 42);
+        var source = RxSessionBeanResolver.activate(stageInModern ? modern : legacy, 42, "123");
+        var card = new RxPrescriptionData.Prescription(0, "123", 42);
+        card.setDrugReferenceId(77);
+        card.setSourceRowVersion(3L);
+        source.getStashList().add(card);
+        var other = stageInModern ? legacy : modern;
+        var updates = new java.util.ArrayList<String>();
+        assertThat(RxProfileUpdate.applyUnlessStaged(other.getSession(), 42, Set.of(77),
+                () -> updates.add("hide"))).isFalse();
+        assertThat(RxSessionBeanResolver.resolve(other)).isNull();
+        var otherDraft = RxSessionBeanResolver.activate(other, 42, "123");
+        otherDraft.getStashList().add(new RxPrescriptionData.Prescription(0, "123", 42));
+        assertThat(RxProfileUpdate.applyUnlessStaged(other.getSession(), 42, Set.of(78, 77),
+                () -> updates.add("swap"))).isFalse();
+        assertThat(RxProfileUpdate.applyUnlessStaged(other.getSession(), 42, Set.of(78),
+                () -> updates.add("unrelated"))).isTrue();
+        assertThat(updates).containsExactly("unrelated");
+        assertThat(source.getStashItem(0)).isSameAs(card);
+        assertThat(otherDraft.getStashSize()).isOne();
     }
 
     @Test

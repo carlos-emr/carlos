@@ -164,7 +164,16 @@
 
     if (heading != null) {
 %>
-<h4 style="margin-bottom:1px;margin-top:3px;"><carlos:encode value='<%= heading %>' context="html"/></h4>
+<%-- The loader's section identifiers also distinguish the tables. Localize only the visible label. --%>
+<h4 style="margin-bottom:1px;margin-top:3px;">
+    <c:choose>
+        <c:when test="${param.heading eq 'Long Term Meds'}"><fmt:message key="carlosrx.profile.longTerm"/></c:when>
+        <c:when test="${param.heading eq 'Acute'}"><fmt:message key="carlosrx.profile.acute"/></c:when>
+        <c:when test="${param.heading eq 'Inactive'}"><fmt:message key="carlosrx.profile.inactive"/></c:when>
+        <c:when test="${param.heading eq 'External'}"><fmt:message key="carlosrx.profile.external"/></c:when>
+        <c:otherwise><carlos:encode value='<%= heading %>' context="html"/></c:otherwise>
+    </c:choose>
+</h4>
 <%}%>
 <fmt:message key="SearchDrug.msgHideCPPSaveFailed" var="msg_hideCppSaveFailed"/>
 <fmt:message key="carlosrx.hideCppStaged" var="msg_hideCppStaged"/>
