@@ -684,8 +684,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldOnlyEncodeNotesThatMatchTheCarlosRxPrintPreview(boolean changed) throws Exception {
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void shouldOnlyPrintNotesThatMatchTheCarlosRxPreview(boolean changed, boolean qrEnabled) throws Exception {
         stubStoredSignature();
         Prescription reviewed = prescriptionDao.find(SCRIPT_ID);
         reviewed.setComments("First line\nSecond line");
@@ -694,14 +694,15 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
         request.setParameter("additNotes", changed ? "Old version" : "First line\r\nSecond line");
         var response = new MockHttpServletResponse();
-        serviceWithQrCode(request, response, qrCodes -> {
+        serviceWithQrCode(request, response, qrEnabled, tinyPng(), qrCodes -> {
             if (changed) {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
                 assertThat(response.getContentType()).startsWith("text/plain");
                 qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(any()), never());
             } else {
                 assertThat(response.getContentType()).isEqualTo("application/pdf");
-                qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(reviewed));
+                qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(reviewed),
+                        org.mockito.Mockito.times(qrEnabled ? 1 : 0));
             }
         });
     }

@@ -659,7 +659,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     loggedInInfo.getLoggedInProviderNo());
             // The browser posts the displayed notes with form line endings. A second window
             // may have saved a different version since this preview was opened.
-            if (printQr && !isFax && "/carlosrx/createcustomedpdf".equals(render.request.getServletPath())
+            // A stale signed copy is unsafe even when no QR was requested.
+            if (!isFax && "/carlosrx/createcustomedpdf".equals(render.request.getServletPath())
                     && !normalizedNotes(render.prescription.getComments())
                             .equals(normalizedNotes(render.request.getParameter("additNotes")))) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
