@@ -3570,47 +3570,71 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             pool.setMaxTotal(1);
             pool.setMinIdle(1);
             var lease = pool.getConnection();
+            // Hikari may replenish minimumIdle as soon as this entry leaves the pool.
+            var aborted = latestAborted.get();
+            var physical = latestPhysical.get();
+            var closeBlocked = latestCloseBlocked.get();
             // Even when HikariCP's async closeConnectionExecutor runs close() concurrently,
             // invalidateConnection() must abort the physical connection synchronously BEFORE eviction.
             pool.invalidateConnection(lease);
-            assertThat(latestAborted.get()).isTrue();
-            verify(latestPhysical.get(), org.mockito.Mockito.atLeastOnce()).abort(any());
-            assertThat(latestCloseBlocked.get().await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(aborted).isTrue();
+            verify(physical, org.mockito.Mockito.atLeastOnce()).abort(any());
+            assertThat(closeBlocked.await(5, TimeUnit.SECONDS)).isTrue();
             releaseClose.countDown();
         } finally {
             releaseClose.countDown();
         }
     }
 
-    @Test
-    void shouldNotHangPoolShutdown_whenAbortThrowsErrorDuringEviction() throws Exception {
-        var abortError = new AssertionError("synthetic fatal abort error");
-        var throwOnAbort = new AtomicBoolean(true);
-        try (var pool = new CarlosDataSource() {
-            @Override
-            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
-                var factory = super.createConnectionFactory();
-                return () -> {
-                    var real = factory.createConnection();
-                    var wrapped = mock(Connection.class, delegatesTo(real));
-                    doAnswer(call -> {
-                        if (throwOnAbort.get()) {
-                            throw abortError;
-                        }
-                        real.close();
-                        return null;
-                    }).when(wrapped).abort(any());
-                    return wrapped;
-                };
-            }
-        }) {
-            pool.setUrl("jdbc:h2:mem:abort_error_evict_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-            pool.setMaxTotal(1);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFreePoolSlotAndPropagateDriverError_whenPhysicalAbortAlwaysFails(boolean abortLease) throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver)) {
             var lease = pool.getConnection();
-            assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(abortError);
-            assertThat(CarlosDataSource.isConnectionQuarantined(lease)).isTrue();
-            throwOnAbort.set(false);
-            // Pool close (drainPool) must reclaim the quarantined lease without hanging.
+            var original = driver.get();
+            var abortError = new AbstractMethodError("synthetic driver abort error");
+            doThrow(abortError).when(original).abort(any());
+
+            if (abortLease) {
+                assertThatThrownBy(() -> lease.abort(Runnable::run)).isSameAs(abortError);
+            } else {
+                assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(abortError);
+            }
+            assertThat(lease.isClosed()).isTrue();
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(pool.getNumActive()).isZero();
+            try (var replacement = pool.getConnection()) {
+                assertThat(driver.get()).isNotSameAs(original);
+                assertThat(replacement.isValid(1)).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldRetryQuarantinedEviction_whenPhysicalAbortAndPoolEvictionBothFail() throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver)) {
+            var lease = pool.getConnection();
+            var abortError = new AssertionError("synthetic fatal abort error");
+            doThrow(abortError).when(driver.get()).abort(any());
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            var evictionFailure = new IllegalStateException("eviction failed");
+            doThrow(evictionFailure).when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            try {
+                assertThatThrownBy(() -> pool.invalidateConnection(lease))
+                        .isSameAs(evictionFailure).hasSuppressedException(abortError);
+                assertThat(CarlosDataSource.isConnectionQuarantined(lease)).isTrue();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+            } finally {
+                ref.set(realHikari);
+            }
+            assertThatThrownBy(lease::close).isSameAs(abortError);
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(pool.getNumActive()).isZero();
         }
     }
 

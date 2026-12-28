@@ -59,6 +59,8 @@ import java.util.logging.Logger;
 // JDBC requires legacy temporal types and Calendar overloads. GregorianCalendar's cutover and
 // year validation also preserve Connector/J behavior that ISO java.time chronology would change.
 public final class MariaDbCompatibilityDriver implements Driver {
+    private static final String CONNECT_TIMEOUT = "connectTimeout";
+    private static final String SOCKET_TIMEOUT = "socketTimeout";
     private static final String FALSE_OPTION = "false";
     private static final String TRUE_OPTION = "true";
     private static final String GET_OBJECT = "getObject";
@@ -85,11 +87,11 @@ public final class MariaDbCompatibilityDriver implements Driver {
         var settings = connectionSettings(url, info);
         Properties properties = settings.properties();
         if (maxWaitMillis > 0) {
-            capTimeout(properties, "connectTimeout", maxWaitMillis);
-            capTimeout(properties, "socketTimeout", maxWaitMillis);
+            capTimeout(properties, CONNECT_TIMEOUT, maxWaitMillis);
+            capTimeout(properties, SOCKET_TIMEOUT, maxWaitMillis);
         } else {
-            timeout(properties, "connectTimeout");
-            timeout(properties, "socketTimeout");
+            timeout(properties, CONNECT_TIMEOUT);
+            timeout(properties, SOCKET_TIMEOUT);
         }
         return open(settings);
     }
@@ -102,11 +104,11 @@ public final class MariaDbCompatibilityDriver implements Driver {
         if (!acceptsURL(url)) return null;
         var settings = connectionSettings(url, info);
         Properties properties = settings.properties();
-        int login = timeout(properties, "connectTimeout");
-        int socket = timeout(properties, "socketTimeout");
+        int login = timeout(properties, CONNECT_TIMEOUT);
+        int socket = timeout(properties, SOCKET_TIMEOUT);
         // Connector/J uses socketTimeout for the greeting only if connectTimeout is zero.
         if (login == 0) login = socket;
-        properties.setProperty("connectTimeout", Integer.toString(boundedTimeout(login, loginMillis)));
+        properties.setProperty(CONNECT_TIMEOUT, Integer.toString(boundedTimeout(login, loginMillis)));
         // Until the last streaming packet arrives, Connector/J may think no transaction is active
         // and skip rollback. Restoring auto-commit would then commit pending INSERT ... RETURNING rows.
         properties.setProperty("forceTransactionEnd", TRUE_OPTION);
@@ -116,7 +118,7 @@ public final class MariaDbCompatibilityDriver implements Driver {
     private static MariaDbJdbcCompatibility.Settings connectionSettings(String url, Properties info)
             throws SQLException {
         var settings = MariaDbJdbcCompatibility.settings(url, info == null ? new Properties() : info);
-        settings.properties().putIfAbsent("connectTimeout", "0");
+        settings.properties().putIfAbsent(CONNECT_TIMEOUT, "0");
         return settings;
     }
 
@@ -139,7 +141,7 @@ public final class MariaDbCompatibilityDriver implements Driver {
         int value;
         try {
             value = Integer.parseInt(properties.getProperty(key, "0"));
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             throw new SQLException("Invalid JDBC transport timeout", "08001");
         }
         if (value < 0) {

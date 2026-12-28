@@ -47,6 +47,7 @@ public final class MariaDbJdbcCompatibility {
     private static final String TRUST_SERVER_CERTIFICATE = "trustServerCertificate";
     private static final String DISABLE_SSL_HOSTNAME_VERIFICATION = "disableSslHostnameVerification";
     private static final String LEGACY_MYSQL_SCHEME = "carlosLegacyMysqlScheme";
+    private static final String LEGACY_PREFERRED_TLS = "carlosLegacyPreferredTls";
     private static final String HOST_SSL_MODE = "carlosHostSslMode";
     private static final String REQUIRE_SSL = "requireSSL";
     private static final String VERIFY_SERVER_CERTIFICATE = "verifyServerCertificate";
@@ -218,12 +219,12 @@ public final class MariaDbJdbcCompatibility {
         // Connector/J does not follow MariaDB's server redirection extension.
         properties.putIfAbsent("permitRedirect", FALSE);
         resolveTlsMode(properties);
-        properties.remove("carlosLegacyPreferredTls");
+        properties.remove(LEGACY_PREFERRED_TLS);
         if (SSL_PREFERRED.equals(properties.getProperty(SSL_MODE))) {
             // MariaDB ALLOW verifies TLS identities. MySQL PREFERRED negotiates
             // TLS without identity verification, and allows servers without TLS.
             properties.setProperty(SSL_MODE, SSL_ALLOW);
-            properties.setProperty("carlosLegacyPreferredTls", "true");
+            properties.setProperty(LEGACY_PREFERRED_TLS, "true");
         }
         properties.putIfAbsent("tlsSocketType", "carlos-preferred");
         properties.remove(USE_SSL);
@@ -485,7 +486,7 @@ public final class MariaDbJdbcCompatibility {
     private static void rejectReservedOption(String name) throws SQLException {
         if (asciiEquals(name, LEGACY_MYSQL_SCHEME)
                 || asciiEquals(name, HOST_SSL_MODE)
-                || asciiEquals(name, "carlosLegacyPreferredTls")) throw invalid();
+                || asciiEquals(name, LEGACY_PREFERRED_TLS)) throw invalid();
     }
 
     private static String normalizedBoolean(Properties properties, String key, String value) throws SQLException {

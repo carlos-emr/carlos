@@ -206,9 +206,11 @@ class RaImportPaymentDateLocksUnitTest {
         when(statement.executeQuery()).thenThrow(new java.sql.SQLException("lost lock reply", "08S01"));
 
         var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
-        assertThatThrownBy(() -> locks.acquire(Set.of("20261115")))
+        var first = Set.of("20261115");
+        var second = Set.of("20261116");
+        assertThatThrownBy(() -> locks.acquire(first))
                 .isInstanceOf(RaImportLockException.class);
-        assertThatThrownBy(() -> locks.acquire(Set.of("20261116")))
+        assertThatThrownBy(() -> locks.acquire(second))
                 .isInstanceOf(RaImportLockException.class)
                 .hasMessageContaining("already uncertain");
         assertThatThrownBy(() -> locks.beforeCommit(false))
@@ -234,10 +236,12 @@ class RaImportPaymentDateLocksUnitTest {
         when(rows.wasNull()).thenReturn(false);
 
         var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
-        assertThatThrownBy(() -> locks.acquire(Set.of("20261115")))
+        var first = Set.of("20261115");
+        var second = Set.of("20261116");
+        assertThatThrownBy(() -> locks.acquire(first))
                 .isInstanceOf(RaImportLockException.class)
                 .hasMessageContaining("did not confirm");
-        assertThatThrownBy(() -> locks.acquire(Set.of("20261116")))
+        assertThatThrownBy(() -> locks.acquire(second))
                 .isInstanceOf(RaImportLockException.class)
                 .hasMessageContaining("already uncertain");
         assertThatThrownBy(() -> locks.beforeCommit(false))

@@ -131,7 +131,7 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRunCleanup_whenReportAbortCompletesWithError() throws Exception {
         var connection = mock(Connection.class);
-        org.mockito.Mockito.doThrow(new AssertionError("synthetic abort error"))
+        doThrow(new AssertionError("synthetic abort error"))
                 .when(connection).abort(any());
         var cleanupRan = new CountDownLatch(1);
         try (var deadline = new ReportQueryDeadline(connection, System.nanoTime() + TimeUnit.SECONDS.toNanos(30))) {

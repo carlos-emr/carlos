@@ -348,14 +348,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         || name.equals("setAutoCommit") && Boolean.TRUE.equals(args[0])) {
                     boolean restore = implicit && !closing && !name.equals("setAutoCommit");
                     reset();
-                    if (restore) {
-                        try {
-                            raw.setAutoCommit(true);
-                        } catch (SQLException | RuntimeException | Error restoreFailure) {
-                            discardSession(restoreFailure, false);
-                            throw restoreFailure;
-                        }
-                    }
+                    if (restore) restoreAutoCommit();
                 }
                 return result;
             } catch (Throwable failure) {
@@ -721,19 +714,23 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         while (!pending.isEmpty()) {
             Throwable current = pending.remove();
             if (!seen.add(current)) continue;
-            if (current instanceof java.sql.SQLTransactionRollbackException) return true;
             if (current instanceof SQLException sql) {
-                String state = sql.getSQLState();
-                int code = sql.getErrorCode();
-                if (code == 1205 || code == 1213 || (state != null && state.startsWith("40"))) {
-                    return true;
-                }
+                if (canRollBackTransaction(sql)) return true;
                 if (sql.getNextException() != null) pending.add(sql.getNextException());
             }
             if (current.getCause() != null) pending.add(current.getCause());
             Collections.addAll(pending, current.getSuppressed());
         }
         return false;
+    }
+
+    private static boolean canRollBackTransaction(SQLException sql) {
+        String state = sql.getSQLState();
+        // A lock timeout rolls back the entire transaction with innodb_rollback_on_timeout.
+        return sql instanceof java.sql.SQLTransactionRollbackException
+                || sql.getErrorCode() == 1205
+                || sql.getErrorCode() == 1213
+                || (state != null && state.startsWith("40"));
     }
 
     private void discardSession(Throwable failure, boolean closing) {
@@ -817,12 +814,16 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             }
             restoreImportSession(true);
             reset();
-            try {
-                raw.setAutoCommit(true);
-            } catch (SQLException | RuntimeException | Error failure) {
-                discardSession(failure, false);
-                throw failure;
-            }
+            restoreAutoCommit();
+        }
+    }
+
+    private void restoreAutoCommit() throws SQLException {
+        try {
+            raw.setAutoCommit(true);
+        } catch (SQLException | RuntimeException | Error failure) {
+            discardSession(failure, false);
+            throw failure;
         }
     }
 

@@ -1043,14 +1043,18 @@ class CdsJdbcAdmissionGuardUnitTest {
         when(raw.createStatement()).thenReturn(clinicalStmt);
         var batchWithDeadlock = new java.sql.BatchUpdateException("batch failed", "HY000", 0, new int[0]);
         batchWithDeadlock.setNextException(new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205));
+        var initialRows = mock(java.sql.ResultSet.class);
+        var afterDeadlock = mock(java.sql.ResultSet.class);
+        var afterTimeout = mock(java.sql.ResultSet.class);
+        var afterCommitFailure = mock(java.sql.ResultSet.class);
         when(clinicalStmt.executeQuery("SELECT * FROM demographic"))
-                .thenReturn(mock(java.sql.ResultSet.class))
+                .thenReturn(initialRows)
                 .thenThrow(new java.sql.SQLTransactionRollbackException("Deadlock found", "40001", 1213))
-                .thenReturn(mock(java.sql.ResultSet.class))
+                .thenReturn(afterDeadlock)
                 .thenThrow(batchWithDeadlock)
-                .thenReturn(mock(java.sql.ResultSet.class))
-                .thenReturn(mock(java.sql.ResultSet.class));
-        when(raw.prepareStatement(org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> {
+                .thenReturn(afterTimeout)
+                .thenReturn(afterCommitFailure);
+        when(raw.prepareStatement(anyString())).thenAnswer(call -> {
             String sql = call.getArgument(0);
             var ps = mock(java.sql.PreparedStatement.class);
             var rs = mock(java.sql.ResultSet.class);
@@ -1066,7 +1070,7 @@ class CdsJdbcAdmissionGuardUnitTest {
             }
             return ps;
         });
-        org.mockito.Mockito.doThrow(new java.sql.SQLException("commit failed", "40001")).when(raw).commit();
+        doThrow(new java.sql.SQLException("commit failed", "40001")).when(raw).commit();
 
         var state = new CdsJdbcAdmissionState("FAKE-deadlock-lock");
         java.sql.Connection guarded = CdsJdbcAdmissionGuard.wrap(raw, state);
@@ -1101,14 +1105,13 @@ class CdsJdbcAdmissionGuardUnitTest {
     void shouldDiscardSession_whenExplicitCommitDuringImplicitTransactionFailsAutoCommitRestore() throws Exception {
         var raw = mock(java.sql.Connection.class);
         when(raw.getAutoCommit()).thenReturn(true);
-        org.mockito.Mockito.doNothing().when(raw).setAutoCommit(false);
-        org.mockito.Mockito.doThrow(new java.sql.SQLException("restore failed", "08S01"))
+        doThrow(new java.sql.SQLException("restore failed", "08S01"))
                 .when(raw).setAutoCommit(true);
         var clinicalStmt = mock(java.sql.Statement.class);
         when(raw.createStatement()).thenReturn(clinicalStmt);
-        when(clinicalStmt.executeQuery("SELECT * FROM demographic"))
-                .thenReturn(mock(java.sql.ResultSet.class));
-        when(raw.prepareStatement(org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> {
+        var implicitRows = mock(java.sql.ResultSet.class);
+        when(clinicalStmt.executeQuery("SELECT * FROM demographic")).thenReturn(implicitRows);
+        when(raw.prepareStatement(anyString())).thenAnswer(call -> {
             String sql = call.getArgument(0);
             var ps = mock(java.sql.PreparedStatement.class);
             var rs = mock(java.sql.ResultSet.class);
@@ -1128,14 +1131,13 @@ class CdsJdbcAdmissionGuardUnitTest {
         java.sql.Connection guarded = CdsJdbcAdmissionGuard.wrap(raw, state);
         guarded.createStatement().executeQuery("SELECT * FROM demographic");
 
-        // Explicit commit() while implicit ResultSet is open attempts raw.setAutoCommit(true);
-        // failure must discard/abort the session without rolling back or returning via close().
+        // A committed transaction cannot be rolled back, and the session is unsafe for reuse.
         assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
-        var order = org.mockito.Mockito.inOrder(raw);
+        var order = inOrder(raw);
         order.verify(raw).commit();
         order.verify(raw).setAutoCommit(true);
-        order.verify(raw).abort(org.mockito.ArgumentMatchers.any());
-        org.mockito.Mockito.verify(raw, org.mockito.Mockito.never()).rollback();
-        org.mockito.Mockito.verify(raw, org.mockito.Mockito.never()).close();
+        order.verify(raw).abort(any());
+        verify(raw, never()).rollback();
+        verify(raw, never()).close();
     }
 }

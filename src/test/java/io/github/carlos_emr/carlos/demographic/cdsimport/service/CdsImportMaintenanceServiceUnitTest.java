@@ -148,7 +148,7 @@ class CdsImportMaintenanceServiceUnitTest {
                                 when(statement.executeUpdate()).thenReturn(1);
                             } else if (sql.contains("wait_timeout")) {
                                 when(statement.executeQuery()).thenAnswer(read -> rows(31_536_000L));
-                            } else if (sql.contains("GET_LOCK")) {
+                            } else if (sql.contains("GET_LOCK") || sql.contains("RELEASE_LOCK")) {
                                 when(statement.executeQuery()).thenAnswer(read -> rows(1L));
                             } else if (sql.contains("CONNECTION_ID")) {
                                 when(statement.executeQuery()).thenAnswer(read -> rows(42L));
@@ -166,6 +166,42 @@ class CdsImportMaintenanceServiceUnitTest {
         when(rows.next()).thenReturn(true, false);
         when(rows.getLong(1)).thenReturn(value);
         return rows;
+    }
+
+    @Test
+    void shouldRollbackReleaseAndClose_whenOwnerFailsAndCleanupAlsoFails() throws Exception {
+        var failure = new AssertionError("failed owner read");
+        var closeFailure = new java.sql.SQLException("failed close");
+        var connection = ownerConnection(new java.util.ArrayList<>(), call -> rows(42L));
+        var owner = service(connection).acquire();
+        doThrow(failure).when(connection).prepareStatement(contains("FOR UPDATE"));
+        // A driver can report the original failure again during rollback.
+        doThrow(failure).when(connection).rollback();
+        doThrow(closeFailure).when(connection).close();
+
+        assertThatThrownBy(owner::close)
+                .isSameAs(failure)
+                .hasSuppressedException(closeFailure);
+        var order = inOrder(connection);
+        order.verify(connection).rollback();
+        order.verify(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
+        order.verify(connection).close();
+        assertThat(owner.releaseVerified()).isFalse();
+    }
+
+    @Test
+    void shouldStillClose_whenAdvisoryReleaseThrowsError() throws Exception {
+        var connection = ownerConnection(new java.util.ArrayList<>(), call -> rows(42L));
+        var owner = service(connection).acquire();
+        var failure = new AssertionError("failed release");
+        doThrow(failure).when(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
+        var gateFailure = new java.sql.SQLException("failed gate");
+        doThrow(gateFailure).when(connection).prepareStatement(contains("FOR UPDATE"));
+
+        assertThatThrownBy(owner::close)
+                .isSameAs(failure)
+                .hasSuppressedException(gateFailure);
+        verify(connection).close();
     }
 
     @Test

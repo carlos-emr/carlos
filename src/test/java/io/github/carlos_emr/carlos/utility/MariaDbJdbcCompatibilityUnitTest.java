@@ -432,18 +432,30 @@ class MariaDbJdbcCompatibilityUnitTest {
                 .hasMessage("Invalid JDBC transport timeout")
                 .hasNoCause();
 
-        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", new Properties(), 0))
+        var defaults = new Properties();
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", defaults, 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> driver.connect("jdbc:mariadb://localhost/carlos", new Properties(), -1))
+        assertThatThrownBy(() -> driver.connect("jdbc:mariadb://localhost/carlos", defaults, -1))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
 
+    @ParameterizedTest
+    @CsvSource({
+            "connectTimeout=2000&socketTimeout=-500,1000",
+            "socketTimeout=invalid-url-value,1000",
+            "socketTimeout=5000,invalid-property-value"
+    })
+    void shouldOmitRawOptionValues_whenNativeTimeoutParsingFails(String query, String connectTimeout) {
+        var options = new Properties();
+        options.setProperty("connectTimeout", connectTimeout);
         var nativeFactory = new CarlosDriverConnectionFactory(
-                new org.mariadb.jdbc.Driver(),
-                "jdbc:mariadb://127.0.0.1:1/carlos?connectTimeout=2000&socketTimeout=-500",
-                new Properties());
+                new org.mariadb.jdbc.Driver(), "jdbc:mariadb://127.0.0.1:1/carlos?" + query, options);
         assertThatThrownBy(() -> nativeFactory.createConnection(5000))
                 .isInstanceOf(SQLException.class)
-                .hasMessageContaining("socketTimeout");
+                .hasMessage("Invalid native MariaDB URL or transport timeout")
+                .hasNoCause()
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
     }
 
     @Test

@@ -69,7 +69,13 @@ public record CarlosDriverConnectionFactory(
         if (connectLimitMillis > 0 && driver instanceof org.mariadb.jdbc.NonRegisteringDriver) {
             // Native Connector/J applies URL options over Properties and mutates its input.
             // Read its effective greeting timeout without changing later query socket timeouts.
-            var config = org.mariadb.jdbc.Configuration.parse(url, copyProperties(options));
+            org.mariadb.jdbc.Configuration config;
+            try {
+                config = org.mariadb.jdbc.Configuration.parse(url, copyProperties(options));
+            } catch (SQLException | IllegalArgumentException _) {
+                // Connector/J repeats rejected option values in both the message and cause.
+                throw new SQLException("Invalid native MariaDB URL or transport timeout", "08001");
+            }
             if (config == null || config.connectTimeout() < 0 || config.socketTimeout() < 0) {
                 throw new SQLException("Invalid native MariaDB URL or transport timeout", "08001");
             }
