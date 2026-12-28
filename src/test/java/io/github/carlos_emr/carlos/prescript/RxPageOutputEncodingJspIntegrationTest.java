@@ -347,17 +347,18 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     @Test
     void shouldWarnWhenTheInteractionCheckFailsWithOneStagedDrug() throws Exception {
-        Document unavailable = renderInteractions(null);
+        Document unavailable = renderInteractions(new RxSessionBean.InteractionCheck(List.of(), true));
         assertThat(unavailable.select("[role=alert]").text())
-                .isEqualTo("Drug interactions could not be checked. Please try again.");
+                .isEqualTo("Not all drug interactions could be checked. Review the medications.");
 
-        Document empty = renderInteractions(new RxDrugData.Interaction[0]);
+        Document empty = renderInteractions(new RxSessionBean.InteractionCheck(List.of(), false));
         assertThat(empty.select("[role=alert]")).isEmpty();
         assertThat(empty.body().text()).isEmpty();
     }
 
-    @Test
-    void shouldShowDrugRefTextsAsText_inTheInteractionList() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldShowDrugRefTextsAsText_evenWhenTheInteractionCheckIsIncomplete(boolean incomplete) throws Exception {
         RxDrugData.Interaction interaction = mock(RxDrugData.Interaction.class);
         interaction.affectingdrug = "FAKE one " + SCRIPT;
         interaction.affecteddrug = "FAKE two " + SCRIPT;
@@ -366,15 +367,17 @@ class RxPageOutputEncodingJspIntegrationTest {
         interaction.significance = "3";
         interaction.evidence = "G";
 
-        assertShownAsText(renderInteractions(new RxDrugData.Interaction[]{interaction}),
+        Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), incomplete));
+        assertThat(page.select("[role=alert]")).hasSize(incomplete ? 1 : 0);
+        assertShownAsText(page,
                 "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
     }
 
-    private static Document renderInteractions(RxDrugData.Interaction[] interactions) throws Exception {
+    private static Document renderInteractions(RxSessionBean.InteractionCheck check) throws Exception {
         RxSessionBean bean = new RxSessionBean() {
             @Override
-            public RxDrugData.Interaction[] getInteractions() {
-                return interactions;
+            public InteractionCheck checkInteractions() {
+                return check;
             }
         };
         bean.getStashList().add(new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT));

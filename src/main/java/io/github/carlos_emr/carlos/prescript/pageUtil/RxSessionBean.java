@@ -568,43 +568,54 @@ public class RxSessionBean implements java.io.Serializable {
         return regionalIdentifierCodes;
     }
 
-    /**
-     * Checks the combined list of current and staged medicines. An empty array means
-     * there was no pair to check or no interaction was found. A null result means
-     * the check could not be completed and the display must show a warning.
-     */
+    /** A partial check can still identify interactions among the medicines with ATC codes. */
+    public record InteractionCheck(List<RxDrugData.Interaction> warnings, boolean incomplete) {
+        public InteractionCheck {
+            warnings = List.copyOf(warnings);
+        }
+    }
+
+    /** Legacy callers receive null when an incomplete check has no confirmed warnings. */
     public RxDrugData.Interaction[] getInteractions() {
+        InteractionCheck check = checkInteractions();
+        return check.incomplete() && check.warnings().isEmpty()
+                ? null : check.warnings().toArray(RxDrugData.Interaction[]::new);
+    }
+
+    /** Check active and staged medicines together, keeping uncoded medicines in the pair count. */
+    public InteractionCheck checkInteractions() {
         try {
-            Vector atcCodes = new RxPrescriptionData().getCurrentATCCodesByPatient(getDemographicNo());
-            int medications = atcCodes.size();
-            for (RxPrescriptionData.Prescription rx : getStash()) {
-                if (rx.isCustomNote()) {
-                    continue;
+            var current = new RxPrescriptionData().getActivePrescriptionsByPatient(getDemographicNo());
+            Set<String> atcCodes = new LinkedHashSet<>();
+            int medications = 0;
+            boolean missingCode = false;
+            for (var prescriptions : List.of(current, getStash())) {
+                for (var rx : prescriptions) {
+                    if (rx.isCustomNote()) {
+                        continue;
+                    }
+                    medications++;
+                    String code = rx.getAtcCode();
+                    if (code == null || code.isBlank()) {
+                        missingCode = true;
+                    } else {
+                        atcCodes.add(code.trim());
+                    }
                 }
-                medications++;
-                if (rx.isValidAtcCode()) {
-                    atcCodes.add(rx.getAtcCode());
-                }
-            }
-            if (medications < 2) {
-                return new RxDrugData.Interaction[0];
             }
             if (atcCodes.size() < 2) {
-                // A pair exists but a missing ATC code prevents the comparison.
-                return null;
+                return new InteractionCheck(List.of(), medications > 1 && missingCode);
             }
 
-            RxDrugData.Interaction[] result = RxInteractionData.getInstance().getInteractions(atcCodes);
+            RxDrugData.Interaction[] result = RxInteractionData.getInstance().getInteractions(new Vector<>(atcCodes));
             if (result == null) {
-                return null;
+                return new InteractionCheck(List.of(), true);
             }
-            // The lookup can return a cached array shared by concurrent requests.
-            RxDrugData.Interaction[] sorted = result.clone();
-            Arrays.sort(sorted);
-            return sorted;
+            // Sort without changing the shared cache entry.
+            return new InteractionCheck(Arrays.stream(result).sorted().toList(), missingCode);
         } catch (Exception failure) {
             logger.warn("Drug interaction check failed ({})", failure.getClass().getSimpleName());
-            return null;
+            return new InteractionCheck(List.of(), true);
         }
     }
 

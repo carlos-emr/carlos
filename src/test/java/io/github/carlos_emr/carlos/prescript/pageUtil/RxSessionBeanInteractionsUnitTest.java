@@ -20,28 +20,40 @@ import java.util.List;
 import java.util.Vector;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
 
 @Tag("unit")
 @Tag("prescript")
 class RxSessionBeanInteractionsUnitTest {
     private static final int PATIENT = 41;
 
-    private static RxSessionBean withOneStagedDrug() {
+    private static RxPrescriptionData.Prescription drug(String code) {
+        var rx = new RxPrescriptionData.Prescription(0, "990001", PATIENT);
+        rx.setAtcCode(code);
+        return rx;
+    }
+
+    private static MockedConstruction<RxPrescriptionData> active(RxPrescriptionData.Prescription... current) {
+        return mockConstruction(RxPrescriptionData.class, (data, context) ->
+                when(data.getActivePrescriptionsByPatient(PATIENT)).thenReturn(current));
+    }
+
+    private static RxSessionBean withStagedDrug(String code) {
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(PATIENT);
-        var staged = new RxPrescriptionData.Prescription(0, "990001", PATIENT);
-        staged.setAtcCode("J01MA02");
-        bean.getStashList().add(staged);
+        bean.getStashList().add(drug(code));
         return bean;
     }
 
     @Test
     void shouldReturnAnEmptyArrayWithoutALookup_whenThereIsNoPair() {
-        RxSessionBean bean = withOneStagedDrug();
+        RxSessionBean bean = withStagedDrug(null);
+        var note = drug(null);
+        note.setCustomNote(true);
         RxInteractionData lookup = mock(RxInteractionData.class);
-        try (var _ = mockConstruction(RxPrescriptionData.class, (data, context) ->
-                when(data.getCurrentATCCodesByPatient(PATIENT)).thenReturn(new Vector<String>()));
-             var interactions = mockStatic(RxInteractionData.class)) {
+        try (var _ = active(note); var interactions = mockStatic(RxInteractionData.class)) {
             interactions.when(RxInteractionData::getInstance).thenReturn(lookup);
 
             assertThat(bean.getInteractions()).isEmpty();
@@ -49,14 +61,24 @@ class RxSessionBeanInteractionsUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReportAnUncheckedPair_whenEitherDrugHasNoAtcCode(boolean currentMissing) {
+        RxSessionBean bean = withStagedDrug(currentMissing ? "J01MA02" : null);
+        try (var _ = active(drug(currentMissing ? " " : "R03DA04"));
+             var interactions = mockStatic(RxInteractionData.class)) {
+            assertThat(bean.checkInteractions().incomplete()).isTrue();
+            assertThat(bean.getInteractions()).isNull();
+            interactions.verifyNoInteractions();
+        }
+    }
+
     @Test
     void shouldReportAnUncheckedPair_whenAStagedDrugHasNoAtcCode() {
-        RxSessionBean bean = withOneStagedDrug();
-        var custom = new RxPrescriptionData.Prescription(0, "990001", PATIENT);
+        RxSessionBean bean = withStagedDrug("J01MA02");
+        var custom = drug(null);
         bean.getStashList().add(custom);
-        try (var _ = mockConstruction(RxPrescriptionData.class, (data, context) ->
-                when(data.getCurrentATCCodesByPatient(PATIENT)).thenReturn(new Vector<String>()));
-             var interactions = mockStatic(RxInteractionData.class)) {
+        try (var _ = active(); var interactions = mockStatic(RxInteractionData.class)) {
             assertThat(bean.getInteractions()).isNull();
             custom.setCustomNote(true);
             assertThat(bean.getInteractions()).isEmpty();
@@ -65,14 +87,32 @@ class RxSessionBeanInteractionsUnitTest {
     }
 
     @Test
+    void shouldKeepKnownWarningsAndFlagIncompleteChecks_whenAnotherMedicationHasNoCode() {
+        RxSessionBean bean = withStagedDrug("J01MA02");
+        RxInteractionData lookup = mock(RxInteractionData.class);
+        var pair = new Vector<>(List.of("R03DA04", "J01MA02"));
+        var match = mock(RxDrugData.Interaction.class);
+        when(lookup.getInteractions(pair)).thenReturn(new RxDrugData.Interaction[]{match})
+                .thenReturn(new RxDrugData.Interaction[0]);
+        try (var _ = active(drug("R03DA04"), drug("R03DA04"), drug(null));
+             var interactions = mockStatic(RxInteractionData.class)) {
+            interactions.when(RxInteractionData::getInstance).thenReturn(lookup);
+
+            var partial = bean.checkInteractions();
+            assertThat(partial.incomplete()).isTrue();
+            assertThat(partial.warnings()).containsExactly(match);
+            assertThat(bean.getInteractions()).isNull();
+            verify(lookup, times(2)).getInteractions(pair);
+        }
+    }
+
+    @Test
     void shouldDistinguishAnOutageFromNoMatches_whenCheckingAStagedDrugAgainstACurrentDrug() {
-        RxSessionBean bean = withOneStagedDrug();
+        RxSessionBean bean = withStagedDrug("J01MA02");
         RxInteractionData lookup = mock(RxInteractionData.class);
         var pair = new Vector<>(List.of("R03DA04", "J01MA02"));
         when(lookup.getInteractions(pair)).thenReturn(null).thenReturn(new RxDrugData.Interaction[0]);
-        try (var _ = mockConstruction(RxPrescriptionData.class, (data, context) ->
-                when(data.getCurrentATCCodesByPatient(PATIENT)).thenReturn(new Vector<>(List.of("R03DA04"))));
-             var interactions = mockStatic(RxInteractionData.class)) {
+        try (var _ = active(drug("R03DA04")); var interactions = mockStatic(RxInteractionData.class)) {
             interactions.when(RxInteractionData::getInstance).thenReturn(lookup);
 
             assertThat(bean.getInteractions()).isNull();

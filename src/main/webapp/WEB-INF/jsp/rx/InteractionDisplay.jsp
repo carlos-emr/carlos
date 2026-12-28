@@ -58,19 +58,18 @@
         return;
     }
 
-    RxDrugData.Interaction[] interactions = bean.getInteractions();
-    if (interactions != null && interactions.length > 0) {
-        for (int i = 0; i < interactions.length; i++) { %>
-<div
-        style="background-color:<%=sigColor(interactions[i].significance)%>;margin-right:100px;margin-left:20px;margin-top:10px;padding-left:10px;padding-top:10px;padding-bottom:5px;border-bottom: 2px solid gray;border-right: 2px solid #999;border-top: 1px solid #CCC;border-left: 1px solid #CCC;width:300px;">
-    <%= SafeEncode.forHtmlContent(interactions[i].affectingdrug) %> <%=effect(interactions[i].effect)%> <%= SafeEncode.forHtmlContent(interactions[i].affecteddrug) %>
-    &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <%=significance(interactions[i].significance)%>
-    &nbsp;&nbsp;&nbsp;EVIDENCE = <%=evidence(interactions[i].evidence)%><br/>
-    <%= SafeEncode.forHtmlContent(interactions[i].comment) %>
-</div>
-<% }
-} else if (interactions == null) { %>
+    RxSessionBean.InteractionCheck check = bean.checkInteractions();
+    if (check.incomplete()) { %>
 <div role="alert"><fmt:message key="oscarRx.interactions.unavailable"/></div>
+<% }
+    for (RxDrugData.Interaction interaction : check.warnings()) { %>
+<div
+        style="background-color:<%=sigColor(interaction.significance)%>;margin-right:100px;margin-left:20px;margin-top:10px;padding-left:10px;padding-top:10px;padding-bottom:5px;border-bottom: 2px solid gray;border-right: 2px solid #999;border-top: 1px solid #CCC;border-left: 1px solid #CCC;width:300px;">
+    <%= SafeEncode.forHtmlContent(interaction.affectingdrug) %> <%=effect(interaction.effect)%> <%= SafeEncode.forHtmlContent(interaction.affecteddrug) %>
+    &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <%=significance(interaction.significance)%>
+    &nbsp;&nbsp;&nbsp;EVIDENCE = <%=evidence(interaction.evidence)%><br/>
+    <%= SafeEncode.forHtmlContent(interaction.comment) %>
+</div>
 <% } %>
 <%!
 
