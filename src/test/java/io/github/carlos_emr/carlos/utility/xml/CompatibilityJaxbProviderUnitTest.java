@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.annotation.Annotation;
 import java.nio.charset.StandardCharsets;
@@ -92,6 +93,7 @@ class CompatibilityJaxbProviderUnitTest {
 
     @Test
     void shouldLimitApplicationWildcardToXmlReadersAndWriters() {
+        assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, MediaType.TEXT_XML_TYPE)).isTrue();
         var vendorXml = MediaType.valueOf("application/vnd.carlos.rx+XML;charset=UTF-8");
         assertThat(provider.isReadable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
         assertThat(provider.isWriteable(Item.class, Item.class, NO_ANNOTATIONS, vendorXml)).isTrue();
@@ -341,6 +343,19 @@ class CompatibilityJaxbProviderUnitTest {
                 }
             }
         }
+    }
+
+    @Test
+    void shouldWalkCausesSafely_whenParserExceptionsAreDeeplyNested() {
+        Exception limit = new XmlLimitException("XML element count exceeded");
+        Exception syntax = new XMLStreamException("Unexpected character");
+        for (int i = 0; i < 15; i++) {
+            limit = new IOException(limit);
+            syntax = new IOException(syntax);
+        }
+        assertThat(provider.buildXmlFailure(limit, true).getResponse().getStatus()).isEqualTo(413);
+        assertThat(provider.buildXmlFailure(new JAXBException("parse failed", syntax), true))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
