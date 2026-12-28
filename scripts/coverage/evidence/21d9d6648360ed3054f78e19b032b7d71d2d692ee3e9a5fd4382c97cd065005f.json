@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eecb113859478d7d8d7680eddc5169c4c4952621",
+  "comparisonSha256": "52fc170f1cf6818333cc00d79863c1581be7f542cc8eef1faa642eaba53bad7c",
+  "baselineCommit": "f82a8f204c18813b3c81dfbfe370ac254686c891",
+  "baselineSourceTree": "eecb113859478d7d8d7680eddc5169c4c4952621",
+  "baselineReportSha256": "7c471b824cc50fa8e44d86b8b72ba4a300bbd865f921bec1e4f71e98cbed06b1",
+  "baselineLane": "JDK 25 focused report, JDBC and chart note suites, H2 (4,953 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 401,
+      "lines": 76.80798004987531,
+      "instructions": 79.65616045845272,
+      "branches": 76.4367816091954,
+      "sourceBlob": "ff707919402847335c66b82493e3ea88e39dcb2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java": {
+      "executableLines": 362,
+      "lines": 75.13812154696133,
+      "instructions": 77.21302113078241,
+      "branches": 81.08108108108108,
+      "sourceBlob": "7d31ceccf5991a55057344c21921148884ec4ab1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReusableReportConnection.java": {
+      "executableLines": 40,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4077cbff6484360090348c56e807a92484c6a135"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluator.java": {
+      "executableLines": 129,
+      "lines": 82.94573643410853,
+      "instructions": 78.3739837398374,
+      "branches": 68.57142857142857,
+      "sourceBlob": "4c896a17b8cc23ce19a89aeb92f73940b662a1fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java": {
+      "executableLines": 90,
+      "lines": 76.66666666666667,
+      "instructions": 81.7629179331307,
+      "branches": 76.92307692307692,
+      "sourceBlob": "ef55b4c0facc586b062a4764300cbe0b0b010a22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQuery.java": {
+      "executableLines": 157,
+      "lines": 100.0,
+      "instructions": 98.06060606060606,
+      "branches": 92.85714285714286,
+      "sourceBlob": "a1606470561757aabfa0a8306322a16585e02769"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 170,
+      "lines": 92.3529411764706,
+      "instructions": 90.0,
+      "branches": 77.63157894736842,
+      "sourceBlob": "df5bbdf9d929530a36fc0ba47c73557e01d5d8a5"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 88,
+    "executableLines": 90,
     "lines": 86.66666666666667,
-    "instructions": 79.59183673469387,
-    "branches": 69.23,
-    "sourceBlob": "0d06055716b20f847a5447a17bd0d09a1b293ba8"
+    "instructions": 81.7629179331307,
+    "branches": 76.92307692307692,
+    "sourceBlob": "ef55b4c0facc586b062a4764300cbe0b0b010a22"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "21d9d6648360ed3054f78e19b032b7d71d2d692ee3e9a5fd4382c97cd065005f"
 }

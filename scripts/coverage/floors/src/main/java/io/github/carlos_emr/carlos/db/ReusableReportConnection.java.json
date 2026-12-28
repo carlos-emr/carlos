@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/db/ReusableReportConnection.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4077cbff6484360090348c56e807a92484c6a135"
+  },
+  "evidenceSha256": "21d9d6648360ed3054f78e19b032b7d71d2d692ee3e9a5fd4382c97cd065005f"
+}

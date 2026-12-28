@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQuery.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 153,
+    "executableLines": 157,
     "lines": 100.0,
-    "instructions": 97.99498746867168,
-    "branches": 92.65,
-    "sourceBlob": "ce02a301766b58dfa2cc74d978127c9e5bff6a11"
+    "instructions": 98.06060606060606,
+    "branches": 92.85714285714286,
+    "sourceBlob": "a1606470561757aabfa0a8306322a16585e02769"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "21d9d6648360ed3054f78e19b032b7d71d2d692ee3e9a5fd4382c97cd065005f"
 }
