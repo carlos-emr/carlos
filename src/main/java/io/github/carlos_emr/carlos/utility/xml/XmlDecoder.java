@@ -12,6 +12,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 import javax.xml.stream.XMLStreamException;
 
 /**
@@ -98,6 +99,12 @@ final class XmlDecoder {
      * counter without saving or replaying a potentially very long declaration.
      */
     static final class DeclarationReader extends Reader {
+        // Java 25 switches scanners for XML 1.1 and can lose the encoding at START_DOCUMENT.
+        // Retain only the declaration's non-whitespace tokens. Even with version and
+        // standalone, a registered charset name (40 characters, RFC 2978) fits easily.
+        private static final int TOKEN_BUFFER = 256;
+        private static final Pattern ENCODING = Pattern.compile("encoding=['\"]([^'\"]++)['\"]");
+        private StringBuilder tokens = new StringBuilder();
         private final InputStream input;
         private final Charset bootstrap;
         private Reader decoder;
@@ -132,7 +139,8 @@ final class XmlDecoder {
 
         void selectEncoding(String declared) throws XMLStreamException {
             try {
-                Charset encoding = declared == null ? StandardCharsets.UTF_8 : Charset.forName(declared);
+                Charset encoding = declared == null ? declarationCharset() : Charset.forName(declared);
+                tokens = null;
                 if (!"<?xml".equals(new String("<?xml".getBytes(bootstrap), encoding))) {
                     throw new XMLStreamException("Inconsistent XML encoding");
                 }
@@ -142,8 +150,22 @@ final class XmlDecoder {
             }
         }
 
+        // Only consult the captured tokens once StAX has validated the declaration.
+        private Charset declarationCharset() throws XMLStreamException {
+            var match = ENCODING.matcher(tokens);
+            if (match.find()) return Charset.forName(match.group(1));
+            if (tokens.length() == TOKEN_BUFFER) throw new XMLStreamException("Unsupported XML encoding");
+            return StandardCharsets.UTF_8;
+        }
+
         @Override public int read(char[] chars, int offset, int length) throws IOException {
-            return decoder.read(chars, offset, length);
+            int count = decoder.read(chars, offset, length);
+            if (tokens != null) {
+                for (int i = offset; i < offset + count && tokens.length() < TOKEN_BUFFER; i++) {
+                    if (chars[i] > ' ') tokens.append(chars[i]);
+                }
+            }
+            return count;
         }
 
         @Override public void close() throws IOException {

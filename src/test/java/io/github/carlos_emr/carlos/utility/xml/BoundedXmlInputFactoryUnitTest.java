@@ -99,6 +99,30 @@ class BoundedXmlInputFactoryUnitTest {
     }
 
     @Test
+    void shouldHonorTheDeclaredEncoding_whenJavaSwitchesToXml11() throws Exception {
+        String padding = " ".repeat(65_536);
+        for (String declaration : new String[]{"encoding='ISO-8859-1'",
+                padding + "encoding \t=\n\"ISO-8859-1\" standalone='yes'"}) {
+            String xml = "<?xml version='1.1' " + declaration + "?><r>é</r>";
+            var input = split(xml.getBytes(StandardCharsets.ISO_8859_1));
+            try (var reader = BoundedXmlInputFactory.createReader(input, null, document(xml.length()))) {
+                reader.nextTag();
+                assertThat(reader.getElementText()).isEqualTo("é");
+                assertThat(reader.next()).isEqualTo(javax.xml.stream.XMLStreamConstants.END_DOCUMENT);
+            }
+        }
+    }
+
+    @Test
+    void shouldDefaultToUtf8_whenXml11SpecifiesOnlyStandalone() throws Exception {
+        String xml = "<?xml version='1.1' standalone='no'?><r>é</r>";
+        try (var reader = BoundedXmlInputFactory.createReader(split(xml.getBytes(StandardCharsets.UTF_8)), null)) {
+            reader.nextTag();
+            assertThat(reader.getElementText()).isEqualTo("é");
+        }
+    }
+
+    @Test
     void shouldPreferHttpCharset_andOtherwiseUseTheDeclaration() throws Exception {
         var xml = "<?xml version='1.0' encoding='ISO-8859-1'?><r>café</r>";
         for (String charset : new String[]{null, "UTF-8"}) {
@@ -138,6 +162,7 @@ class BoundedXmlInputFactoryUnitTest {
     void shouldReportMalformedInput_andReleaseSourceEvenOnCreationFailure() {
         for (byte[] bytes : new byte[][]{
                 "<?xml version='1.0' encoding='unknown'?><r/>".getBytes(StandardCharsets.UTF_8),
+                ("<?xml version='1.1' encoding='" + "x".repeat(512) + "'?><r/>").getBytes(StandardCharsets.UTF_8),
                 "<?xml version='1.0' encoding='UTF-16'?><r/>".getBytes(StandardCharsets.UTF_8),
                 "<!DOCTYPE r><r/>".getBytes(StandardCharsets.UTF_8),
                 {'<', 'r', '>', (byte) 0xc3, '<', '/', 'r', '>'}}) {
