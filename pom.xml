@@ -552,13 +552,6 @@
                 <artifactId>jakarta.transaction-api</artifactId>
                 <version>2.0.1</version>
             </dependency>
-            <!-- Keep the standalone DOM3 serializer's resolved version pinned;
-                 Glassfish JSTL's Xalan implementation is separately shaded. -->
-            <dependency>
-                <groupId>xalan</groupId>
-                <artifactId>serializer</artifactId>
-                <version>2.7.3</version>
-            </dependency>
             <!-- Match HAPI's managed core for the direct application API dependencies. -->
             <dependency>
                 <groupId>ca.uhn.hapi.fhir</groupId>
@@ -1126,13 +1119,6 @@
             <groupId>org.glassfish.web</groupId>
             <artifactId>jakarta.servlet.jsp.jstl</artifactId>
             <version>3.0.1</version>
-        </dependency>
-        <!-- Standalone DOM3 serializer (org.apache.xml.serializer.dom3.LSSerializerImpl),
-             retained at the baseline version for compatibility. This is separate
-             from Glassfish JSTL's shaded Xalan implementation. -->
-        <dependency>
-            <groupId>xalan</groupId>
-            <artifactId>serializer</artifactId>
         </dependency>
 
         <!-- OpenPDF (LGPL), shared by all PDF producers. Keep upstream's Brotli
@@ -2718,8 +2704,9 @@
                                         <exclude>io.github.carlos-emr.thirdparty:xercesImpl-cds</exclude>
                                         <exclude>xerces:xmlParserAPIs</exclude>
                                         <exclude>xml-apis:xml-apis</exclude>
+                                        <exclude>xalan:serializer</exclude>
                                     </excludes>
-                                    <message>CDS and ordinary DOM/SAX/schema parsing use JDK XML providers. Standalone Xerces and duplicate XML APIs must remain absent. See docs/cds-xml-providers.md (#5464).</message>
+                                    <message>Use JDK XML providers for DOM/SAX/schema parsing and DOM Load and Save. Keep standalone Xerces, the Xalan serializer and duplicate XML APIs out of the dependency graph. See docs/cds-xml-providers.md (#5464, #7635).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

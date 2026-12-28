@@ -2489,14 +2489,6 @@
     "optional" : false,
     "integrity" : "sha512:QApQkuO0a5toOe+E0xhFuINg+YBTy356usoUdy3R5vZWFxvBfey1gO1n+4xDXfNMBJsWfkMYdyWdTjpUaIgNPA=="
   }, {
-    "groupId" : "xalan",
-    "artifactId" : "serializer",
-    "version" : "2.7.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:VID3izwPdi3AJZRFfUUUA4Z4Hxs9UzhFdAT4WKgK4gmI2/xDafGoN/ZohCStX488kQ/6sE/b9wuY46WOH/tzLg=="
-  }, {
     "groupId" : "xml-apis",
     "artifactId" : "xml-apis-ext",
     "version" : "1.3.04",

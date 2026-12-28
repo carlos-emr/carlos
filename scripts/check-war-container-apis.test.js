@@ -269,3 +269,26 @@ test('ECJ and adapters are refused by name or content, even outside the class pa
     }
   }
 }));
+
+test('unrelocated Xalan serializer classes are refused even in renamed jars', () => withTempDir(directory => {
+  for (const exploded of [false, true]) {
+    const artifact = build({ path: path.join(directory, exploded ? 'webapp' : 'carlos.war'), exploded,
+      classes: ['org/apache/xml/serializer/Serializer.class'],
+      jars: { ...JSTL, 'renamed.jar': ['org/apache/xml/serializer/dom3/LSSerializerImpl.class'] },
+      outside: { 'tools.jar': ['META-INF/versions/25/org/apache/xml/serializer/ToXMLStream.class'] } });
+    const result = check(artifact);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /WEB-INF[/\\]classes[/\\]: bundles org\/apache\/xml\/serializer\//);
+    assert.match(result.stderr, /renamed\.jar: bundles org\/apache\/xml\/serializer\//);
+    assert.match(result.stderr, /tools\.jar: bundles org\/apache\/xml\/serializer\//);
+  }
+}));
+
+test('the serializer check allows relocated JSTL classes and non-class resources', () => withTempDir(directory => {
+  const war = build({ path: path.join(directory, 'carlos.war'), jars: { ...JSTL, 'tags.jar': [
+    'org/eclipse/tags/shaded/org/apache/xml/serializer/dom3/LSSerializerImpl.class',
+    'org/apache/xml/serializer/output_xml.properties',
+  ] } });
+  const result = check(war);
+  assert.equal(result.status, 0, result.stderr);
+}));

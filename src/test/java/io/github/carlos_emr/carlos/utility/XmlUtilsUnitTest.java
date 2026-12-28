@@ -235,6 +235,77 @@ class XmlUtilsUnitTest {
     }
 
     @Nested
+    @DisplayName("Java 25 DOM Load and Save serialization")
+    class DomSerialization {
+        private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+        private static final String CONTENT = "<value unit=\"µg\">Café &amp; thé <![CDATA[<5]]></value><!--ok-->";
+        private static final String REPORT =
+                "<report xmlns:x=\"urn:test\"><x:result>" + CONTENT + "</x:result></report>";
+
+        private Document report() throws Exception {
+            DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
+            factory.setNamespaceAware(true);
+            return factory.newDocumentBuilder()
+                    .parse(new ByteArrayInputStream(REPORT.getBytes(StandardCharsets.UTF_8)));
+        }
+
+        private Node result() throws Exception {
+            // DOM LS can add the inherited namespace declaration to the serialized element.
+            return report().getDocumentElement().getFirstChild();
+        }
+
+        @Test
+        void shouldPreserveUtf8Bytes_whenSerializingDocument() throws Exception {
+            String formatted = DECLARATION + """
+                    <report xmlns:x="urn:test">
+                        <x:result>
+                            <value unit="µg">Café &amp; thé <![CDATA[<5]]></value>
+                            <!--ok-->
+                        </x:result>
+                    </report>
+                    """;
+            assertThat(XmlUtils.toBytes(report(), false))
+                    .isEqualTo((DECLARATION + REPORT).getBytes(StandardCharsets.UTF_8));
+            assertThat(XmlUtils.toBytes(report(), true)).isEqualTo(formatted.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldPreserveUtf8BytesAndInheritedNamespace_whenSerializingElement() throws Exception {
+            String compact = DECLARATION + "<x:result xmlns:x=\"urn:test\">" + CONTENT + "</x:result>";
+            String formatted = DECLARATION + """
+                    <x:result xmlns:x="urn:test">
+                        <value unit="µg">Café &amp; thé <![CDATA[<5]]></value>
+                        <!--ok-->
+                    </x:result>
+                    """;
+            assertThat(XmlUtils.toBytes(result(), false)).isEqualTo(compact.getBytes(StandardCharsets.UTF_8));
+            assertThat(XmlUtils.toBytes(result(), true)).isEqualTo(formatted.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldPreserveCompactAndFormattedXml_whenHapiSerializesHl7() {
+            Document message = ca.uhn.hl7v2.util.XMLUtils.emptyDocument("ORU_R01");
+            String namespace = message.getDocumentElement().getNamespaceURI();
+            Element observation = message.createElementNS(namespace, "OBX");
+            Element value = message.createElementNS(namespace, "OBX.5");
+            value.setTextContent("Élevé & <5 µg");
+            observation.appendChild(value);
+            message.getDocumentElement().appendChild(observation);
+
+            assertThat(ca.uhn.hl7v2.util.XMLUtils.serialize(message, false)).isEqualTo(DECLARATION
+                    + "<ORU_R01 xmlns=\"urn:hl7-org:v2xml\">"
+                    + "<OBX><OBX.5>Élevé &amp; &lt;5 µg</OBX.5></OBX></ORU_R01>");
+            assertThat(ca.uhn.hl7v2.util.XMLUtils.serialize(message, true)).isEqualTo(DECLARATION + """
+                    <ORU_R01 xmlns="urn:hl7-org:v2xml">
+                        <OBX>
+                            <OBX.5>Élevé &amp; &lt;5 µg</OBX.5>
+                        </OBX>
+                    </ORU_R01>
+                    """);
+        }
+    }
+
+    @Nested
     @DisplayName("secure schema factory")
     class SecureSchemaFactoryTests {
 

@@ -15,7 +15,7 @@
 #
 # CARLOS EMR Project
 # https://github.com/carlos-emr/carlos
-"""Refuse Tomcat APIs, ECJ and its adapters, AspectJ, Saxon and JAXP transformer providers.
+"""Refuse Tomcat APIs, ECJ and its adapters, AspectJ and competing XML providers.
 
 The ECJ licence restriction (#7430) applies to every jar distributed in the WAR,
 including jars outside WEB-INF/lib. Tomcat supplies its own JSP compiler.
@@ -35,7 +35,7 @@ Usage:
     check-war-container-apis.py [--rules FILE] WAR_OR_EXPLODED_WEBAPP...
 
 Exit status: 0 clean, 1 a container API or competing implementation is
-bundled (including Saxon or a JAXP transformer), or JSTL is missing.
+bundled (including the standalone Xalan serializer), or JSTL is missing.
 2 means the input or the rules file is unusable.
 """
 
@@ -110,21 +110,27 @@ def check_compiler(origin, entries, findings, filename=None):
 
 
 def check_xml_providers(origin, entries, findings):
-    """Refuse bundled Saxon, XML Resolver, or competing JAXP transformer registrations anywhere in the WAR."""
+    """Refuse Saxon, XML Resolver, the standalone Xalan serializer and JAXP transformer registrations."""
     has_saxon = False
     has_xmlresolver = False
+    has_serializer = False
     for entry in entries:
         name = VERSIONED.sub("", entry)
         if name.startswith("net/sf/saxon/"):
             has_saxon = True
         if name.startswith("org/xmlresolver/"):
             has_xmlresolver = True
+        # JSTL's relocated copy belongs to the separate #7607 migration.
+        if name.startswith("org/apache/xml/serializer/") and name.endswith(".class"):
+            has_serializer = True
         if name == "META-INF/services/javax.xml.transform.TransformerFactory":
             findings.append(f"{origin}: {name} overrides the JDK transformer")
     if has_saxon:
         findings.append(f"{origin}: bundles net/sf/saxon/")
     if has_xmlresolver:
         findings.append(f"{origin}: bundles org/xmlresolver/")
+    if has_serializer:
+        findings.append(f"{origin}: bundles org/apache/xml/serializer/ classes (#7635)")
 
 
 def inspect_entries(origin, entries, rules, findings, found_required):
@@ -255,7 +261,7 @@ def main(argv=None):
     if status:
         print("Container APIs belong to Tomcat: give the dependency <scope>provided</scope> "
               "(see docs/container-provided-apis.md). Remove ECJ and its adapters, AspectJ, "
-              "Saxon and JAXP transformer providers.", file=sys.stderr)
+              "Saxon, XML Resolver, the standalone Xalan serializer and JAXP transformer providers.", file=sys.stderr)
     return status
 
 
