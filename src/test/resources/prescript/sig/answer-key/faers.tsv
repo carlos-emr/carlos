@@ -1,0 +1,40 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	source	note
+1 TABLET ONCE				1		1				1		recorded/faers.tsv#L2260	One tablet is taken on a single occasion.
+7.5 ML, ONCE				7.5		7.5				7.5		recorded/faers.tsv#L20323	One administration uses the stated fractional volume.
+68 ml, Once				68		68				68		recorded/faers.tsv#L20182	The amount is measured in millilitres and given once.
+4 capsules, 1x/day for 3 days				12		4	OD	3 D		4*3		recorded/faers.tsv#L15125	Four capsules per day for three days.
+4 capsules, 1x/day, for 3 days				12		4	OD	3 D		4*3		recorded/faers.tsv#L15126	A comma before the course length does not change the count.
+1 CAPSULE DAILY FOR 21 DAYS, THEN 7 DAYS OFF				21		1	OD	21 D		1*21		recorded/faers.tsv#L1479	Only the first 21 days require a capsule.
+TAKE 1 CAPSULE BY MOUTH EVERY DAY FOR 21 DAYS FOLLOWED BY 7 DAYS OFF				21		1	OD	21 D		1*21		recorded/faers.tsv#L25313	This course ends with a rest week. No repeat is stated.
+TAKE 1 CAPSULE BY MOUTH EVERY DAY FOR 21 DAYS THEN 7 DAYS OFF				21		1	OD	21 D		1*21		recorded/faers.tsv#L25315	The seven days off require no additional capsules.
+TAKE 1 CAPSULE BY MOUTH EVERY DAY ON DAYS 1-21 EVERY 28 DAYS				none	NO_LENGTH	1	21 days of 28					recorded/faers.tsv#L25317	The numbered days repeat every 28 days. The number of cycles is missing.
+1 drop, bid (1 drop into both eyes every 12 hours for 6 weeks)				168		1	bid	6 W		1*2*2*6*7		recorded/faers.tsv#L2589	The text in parentheses restates the dose for two eyes at twelve-hour intervals.
+1 drop, bid (Instill 1 drop into each eye twice daily for 6 weeks)				168		1	bid	6 W		1*2*2*6*7		recorded/faers.tsv#L2594	Count each eye twice daily for six weeks. The leading shorthand describes the same dose.
+1 TABLET, EVERY 12 HOURS				none	NO_LENGTH	1	Q12H					recorded/faers.tsv#L2280	Doses are twelve hours apart. No stop date is given.
+1 tablet every other day				none	NO_LENGTH	1	every 2 days					recorded/faers.tsv#L3035	The two-day interval gives no total number of administrations.
+1 PATCH EVERY 4 DAYS				none	NO_LENGTH	1	every 4 days					recorded/faers.tsv#L2142	A patch replacement interval does not set the length of treatment.
+1 tablet morning and evening				none	NO_LENGTH	1	BID					recorded/faers.tsv#L3040	Two times of day are specified without a last day.
+Take ONE tablet TWICE a day				none	NO_LENGTH	1	BID					recorded/faers.tsv#L25486	Written numbers give a dose and daily frequency only.
+TAKE 1 CAPSULE BY MOUTH EVERY OTHER DAY				none	NO_LENGTH	1	every 2 days					recorded/faers.tsv#L25320	No end to the alternate-day schedule is given.
+TAKE 3 CAPSULES BY MOUTH THREE TIMES A DAY				none	NO_LENGTH	3	TID					recorded/faers.tsv#L25347	Nine capsules per day cannot establish a course total.
+TAKE 1 CAPSULE (240 MG) BY MOUTH TWICE A DAY				none	NO_LENGTH	1	BID					recorded/faers.tsv#L25309	The accompanying mass describes one capsule. No course length is stated.
+TAKE 2 CAPSULES (462MG) BY MOUTH TWICE DAILY.				none	NO_LENGTH	2	BID					recorded/faers.tsv#L25345	The dose is two capsules. The mass annotation supplies no endpoint.
+Instill 1 drop into both eyes every 12 hours				none	NO_LENGTH	1	Q12H					recorded/faers.tsv#L24055	The twelve-hour interval and treatment of both eyes give no end date.
+Instill 1 drop into each eye twice daily				none	NO_LENGTH	1	BID					recorded/faers.tsv#L24062	Both eyes are treated twice per day but the duration is missing.
+7.5 ml once a day				none	NO_LENGTH	7.5	OD					recorded/faers.tsv#L20387	Daily volume is known but the number of days is absent.
+400 mg (2 mL), once every 4 weeks				none	NO_LENGTH	2	every 28 days					recorded/faers.tsv#L16171	A known dose volume does not supply a duration for a recurring schedule.
+INJECT 300MG (1 PEN) SUBCUTANEOUSLY EVERY OTHER WEEK STARTING ON DAY 15				none	NO_LENGTH	1	Q2Week					recorded/faers.tsv#L23969	The first injection falls on day 15. The fortnightly schedule has no endpoint.
+2 TABLETS EVERY MORNING AND 1 TABLET IN EVENING, BID				none	NO_LENGTH							recorded/faers.tsv#L9052	The two unequal daily doses have no course length.
+2 tabs in am and 1 tab in pm				none	NO_LENGTH							recorded/faers.tsv#L9438	The morning and evening amounts differ. No treatment length is stated.
+3 TABLETS IN AM, 1 TABLET IN PM				none	NO_LENGTH							recorded/faers.tsv#L12871	The two times of day provide no number of days.
+daily x 21 days				none	NO_DOSE		OD	21 D				recorded/faers.tsv#L27341	Frequency and duration alone cannot establish how much to give.
+Daily for 28 days				none	NO_DOSE		OD	28 D				recorded/faers.tsv#L23172	No dose amount or dispensing count is present.
+FOR 14 DAYS				none	NO_DOSE			14 D				recorded/faers.tsv#L23540	A duration alone cannot specify a quantity.
+LOADING DOSE - WEEK 0				none	NO_DOSE							recorded/faers.tsv#L24096	Week zero identifies the loading phase without specifying the amount.
+LOADING DOSE, WEEK 2				none	NO_DOSE							recorded/faers.tsv#L24105	Week two places the loading dose in the schedule without specifying its amount.
+SECOND LOADING DOSE				none	NO_DOSE							recorded/faers.tsv#L24975	The ordinal labels a loading step without stating a dose amount.
+OVER 2 HOURS ON DAY 1				none	NO_DOSE							recorded/faers.tsv#L24642	An administration lasts two hours on day one. The amount is absent.
+80 UNITS / 1 ML, EVERY 3 DAYS / EVERY 72 HOURS				none	NO_DOSE		every 3 days					recorded/faers.tsv#L21418	The concentration and equivalent intervals supply neither a dose volume nor a course length.
+160 mg, single (loading dose)				none	STRENGTH_UNKNOWN							recorded/faers.tsv#L8035	A single loading mass cannot be converted to a product count without strength.
+Maintenance - 150 mg - SC (Subcutaneous) Every 4 weeks				none	STRENGTH_UNKNOWN		every 28 days					recorded/faers.tsv#L24208	A recurring maintenance dose has neither a known product strength nor an endpoint.
+100 mg, daily from day 1 to day 21 every 28-day cycle				none	STRENGTH_UNKNOWN		21 days of 28					recorded/faers.tsv#L5012	The daily mass has no product strength and no number of cycles.

@@ -948,6 +948,38 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecheckDirections_whenFavoriteFormMakesOdAmbiguous(boolean parsed) throws Exception {
+        var bean = openRxForWrite(1001);
+        var card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
+        card.setRandomId(42L);
+        card.setBrandName("Synthetic medication");
+        card.setDrugForm("SOLUTION");
+        card.setDrugFormList("SOLUTION, OPHTHALMIC SOLUTION");
+        card.setSpecial("1 OD x 7 days");
+        if (parsed) {
+            StagedSigCalculator.applyStagedInstructions(card, card.getSpecial());
+            card.advanceCalculationSequence();
+        }
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(card, request)).isEmpty();
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "42");
+        request.setParameter("favoriteName", "Reviewed medication");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+        request.setParameter("favoriteDrugForm", "OPHTHALMIC SOLUTION");
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenReturn(stored);
+
+        new RxAddFavorite2Action().addFav2();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("policy");
+        assertThat(card.getDrugForm()).isEqualTo("SOLUTION");
+        assertThat(card.getSpecial()).isEqualTo("1 OD x 7 days");
+        verify(favoriteDao, never()).createOrFind(any());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"enteredInError", Drug.ARCHIVED_REASON_LT_ENABLED})
     void shouldRefuseFavoritesFromVoidedOrSupersededOrders(String reason) throws Exception {
         openRxForWrite(1001);
@@ -1132,6 +1164,60 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(409);
             verify(favoriteDao, never()).createOrFind(any());
         }
+    }
+
+    @Test
+    @DisplayName("should refuse favoriting an unparsed card whose directions trigger a clinical clarification")
+    void shouldRefuseUnparsedFavorite_whenDirectionsRequireClarification() throws Exception {
+        var bean = openRxForWrite(1001);
+        var card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
+        card.setRandomId(43L);
+        card.setBrandName("TIMOLOL");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setCatalogRoute("ophthalmic");
+        card.setSpecial("1 drop OD");
+        card.setQuantity("1");
+        card.markFavoriteTemplate();
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "43");
+        request.setParameter("favoriteName", "Ambiguous eye drop");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+
+        assertThat(new RxAddFavorite2Action().addFav2()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("policy");
+        verify(favoriteDao, never()).createOrFind(any());
+    }
+
+    @Test
+    @DisplayName("should allow favoriting an unchanged issued renewal when policy violations were not staged")
+    void shouldAllowUnchangedIssuedRenewal_whenFavoritedWithoutEdits() throws Exception {
+        var bean = openRxForWrite(1001);
+        var card = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
+        card.setRandomId(44L);
+        card.setBrandName("TIMOLOL");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setCatalogRoute("ophthalmic");
+        card.setSpecial("1 drop OD");
+        card.setQuantity("1");
+        card.markIssuedRenewal();
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "44");
+        request.setParameter("favoriteName", "Legacy renewal");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            Favorite favorite = call.getArgument(0);
+            favorite.setId(45);
+            return favorite;
+        });
+
+        assertThat(new RxAddFavorite2Action().addFav2()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(favoriteDao).createOrFind(any(Favorite.class));
     }
 
     @Test

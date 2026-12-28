@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "66c1fedec01520a3c4c2b24908fbac78d5109641",
+  "comparisonSha256": "6b418c8a6256c6b1886995b78bcabeba37232cb8bbd15f4ff8d21df7f870d4b8",
+  "baselineCommit": "5c6cf85d409ef821f1d4577a2170f456af85340f",
+  "baselineSourceTree": "66c1fedec01520a3c4c2b24908fbac78d5109641",
+  "baselineReportSha256": "44fcd4ea9b6e365550be95362a3c7baa87c12469a8ab76dc00f4e712037d8431",
+  "baselineLane": "PR #7327 PRN and legacy dose edit regressions, Java 25 JaCoCo 0.8.16, prescript and downstream medication tests, 7587 passed without skips",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 103,
+      "lines": 99.02912621359224,
+      "instructions": 97.99691833590138,
+      "branches": 91.78082191780823,
+      "sourceBlob": "6bcc0f97388bdba2ba867657ef7b9e3fb877822c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "executableLines": 1026,
+      "lines": 89.37621832358674,
+      "instructions": 90.59096589894662,
+      "branches": 80.43676069153776,
+      "sourceBlob": "1aa5f90a46468ea8f530561989c1f2ad1cb1d0e4"
+    }
+  }
+}

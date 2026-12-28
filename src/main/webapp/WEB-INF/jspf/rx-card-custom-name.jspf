@@ -16,7 +16,10 @@ function saveCustomName(element) {
     const acknowledgement = document.getElementById('calculationAck_' + cardId);
     const observed = Number.isInteger(card._rxObservedSequence) ? card._rxObservedSequence : -1;
     const sequence = Math.max(observed, Number(acknowledgement.value));
-    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
+    const submittedName = element.value;
+    const quantityAtSubmit = document.getElementById('quantity_' + cardId)?.value;
+    const propertyVersions = Object.assign({}, card._rxPropertyVersions);
+    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(submittedName)
         + '&randomId=' + encodeURIComponent(cardId)
         + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
         + '&calculationAck=' + encodeURIComponent(sequence);
@@ -31,19 +34,28 @@ function saveCustomName(element) {
             }
         },
         onSuccess(transport) {
-            let accepted;
+            if (document.getElementById('set_' + cardId) !== card) return;
+            let result;
             try {
-                accepted = JSON.parse(transport.responseText)?.calculationSequence;
+                result = JSON.parse(transport.responseText);
             } catch {
-                accepted = null;
+                result = null;
             }
-            if (!Number.isSafeInteger(accepted) || accepted < sequence) {
+            const accepted = result?.calculationSequence;
+            const medication = element.dataset.customNote !== 'true';
+            if (!Number.isSafeInteger(accepted) || (accepted !== sequence && accepted !== sequence + 1)
+                    || (medication && (!validRxCalculation(result, accepted) || typeof result.quantityNotice !== 'string'
+                        || (result.calQuantity === '') !== (result.clearCalculatedQuantity === true)))) {
                 element.setAttribute('aria-invalid', 'true');
                 reportRefusedRequest(transport);
                 return;
             }
+            if (medication) {
+                applyRxCalculation(card, cardId, result, {propertyVersions, quantityAtSubmit,
+                    instructions: true, refreshPrice: true, rename: true});
+            }
             element.removeAttribute('aria-invalid');
-            element._rxAcceptedName = element.value;
+            element._rxAcceptedName = submittedName;
             card._rxObservedSequence = accepted;
             card._rxSequence = accepted;
             acknowledgement.value = String(accepted);

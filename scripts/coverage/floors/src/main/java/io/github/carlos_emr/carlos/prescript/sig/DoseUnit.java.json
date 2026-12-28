@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseUnit.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 249,
+    "lines": 97.99196787148594,
+    "instructions": 99.52928870292887,
+    "branches": 90.94827586206897,
+    "sourceBlob": "396c4899d80e2632a955b80e9cdc87fd644ccc32"
+  },
+  "evidenceSha256": "fc8e31a554f9e28fc94ce6e81115a14dc3c35c548e11697a5dd39b28a3f42ad5"
+}
