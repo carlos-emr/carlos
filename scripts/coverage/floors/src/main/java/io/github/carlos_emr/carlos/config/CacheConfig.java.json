@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/config/CacheConfig.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 75,
+    "executableLines": 95,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "203403e0c2d15d0ee8dc7555018b0fe312b82746"
+    "sourceBlob": "6f6398357ccb1b53a943bb79fbd93255ffe2934e"
   },
-  "evidenceSha256": "766a21e5018fa1b534c68cfef61a448f90d7918fd0c246899a14f479629457b1"
+  "evidenceSha256": "cfc6f6a97ffadc4dc48313d4b8e6607b0366918004af409bc8c850c78e10380f"
 }
