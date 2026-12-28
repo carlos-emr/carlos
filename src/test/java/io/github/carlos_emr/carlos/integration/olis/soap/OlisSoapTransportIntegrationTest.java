@@ -10,6 +10,7 @@ import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
@@ -17,7 +18,9 @@ import org.w3c.dom.Element;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
+import javax.xml.stream.XMLStreamConstants;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -41,6 +44,12 @@ import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelope
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Verify the bytes sent by the SOAP client, including signatures after serialization. */
 @Tag("integration")
@@ -306,7 +315,7 @@ class OlisSoapTransportIntegrationTest {
                 + "<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\"><s:Body>"
                 + "<a>".repeat(120) + "x" + "</a>".repeat(120)
                 + "</s:Body></s:Envelope>";
-        var replies = new ConcurrentLinkedQueue<>(List.of(dtdReply, deepReply));
+        var replies = new ConcurrentLinkedQueue<>(List.of(dtdReply, deepReply, dtdReply));
         var https = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         https.setHttpsConfigurator(requireClientCertificate(server, authority.certificate()));
         https.createContext("/olis", exchange -> {
@@ -326,6 +335,21 @@ class OlisSoapTransportIntegrationTest {
                 var response = transport.send(QUERY, credentials);
                 assertThat(response.success()).as(scenario).isFalse();
                 assertThat(response.faultCode()).as(scenario).isEqualTo("XML_PARSE_ERROR");
+            }
+            // The JDK normally rejects a DOCTYPE before delivering an event. The OLIS guard
+            // must also stop immediately and close a reader that reports the event instead.
+            var reader = mock(BoundedXmlInputFactory.ReaderHandle.class);
+            when(reader.hasNext()).thenReturn(true, false);
+            when(reader.next()).thenReturn(XMLStreamConstants.DTD);
+            try (var factory = mockStatic(BoundedXmlInputFactory.class)) {
+                factory.when(() -> BoundedXmlInputFactory.createReader(any(InputStream.class), eq("UTF-8")))
+                        .thenReturn(reader);
+                var response = transport.send(QUERY, credentials);
+                assertThat(response.success()).isFalse();
+                assertThat(response.faultCode()).isEqualTo("XML_PARSE_ERROR");
+                verify(reader).hasNext();
+                verify(reader).next();
+                verify(reader).close();
             }
         } finally {
             https.stop(0);
@@ -391,6 +415,7 @@ class OlisSoapTransportIntegrationTest {
             deadPortSocket.close();
 
             var factory = transport.tlsSocketFactory(credentials, "127.0.0.1", new InetAddress[]{loopback}, null);
+            assertThat(factory.getSupportedCipherSuites()).isNotEmpty();
             try (var plain = factory.createSocket()) {
                 assertThat(plain).isInstanceOf(OlisSoapClient.PinnedPlainSocket.class);
                 plain.setSoTimeout(5000);
