@@ -3,7 +3,7 @@
 
 # Prescription quantity calculation
 
-This guide covers the prescription card and full-page editor in CARLOS 2026.08. It is for developers and testers working on directions, quantity suggestions and save validation. The [prescriber's guide](prescribing-quantities.md) describes the controls and example orders.
+This guide covers the prescription card in CARLOS 2026.08. It is for developers and testers working on directions, quantity suggestions and save validation. The [prescriber's guide](prescribing-quantities.md) describes the controls and example orders.
 
 ## From a card edit to a staged prescription
 
@@ -42,7 +42,7 @@ The suggested quantity is a suggestion that the prescriber confirms; it is not a
 
 ## From quantity to length
 
-The quantity is the highest dose, times the number of places, times the number of administrations, added up over the steps with exact rational arithmetic. Counted forms (tablets, capsules, drops, puffs, patches, suppositories) round up once at the end; measured volumes (`mL`) and weights (`g`) keep their exact terminating decimal (Decision 7, `suggestedQuantityText`). The number of places comes from the words, not from the route. For a four-week course at twice weekly, all of these describe 16 drops.
+The quantity is the highest dose, times the number of places, times the number of administrations, added up over the steps with exact rational arithmetic. Inferred quantities of counted forms (tablets, capsules, drops, puffs, patches, suppositories) round up once at the end. An explicit fractional dispense order keeps its exact value when it fits the card’s six decimal places. Otherwise the suggestion stays blank. Measured volumes (`mL`) and weights (`g`) keep their exact terminating decimal (Decision 7, `suggestedQuantityText`). The number of places comes from the words, not from the route. For a four-week course at twice weekly, all of these describe 16 drops.
 
 | Written amount | Stored dose | Multiplier | Arithmetic |
 | --- | ---: | ---: | --- |
@@ -61,14 +61,14 @@ When deciding whether refills cover a fixed course, the card compares the combin
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
 
-A saved weekly rate loses the identity of the treatment days. For a partial week the parser uses the weekday written in the directions as day one. It never infers it from the date the prescription is issued. When that information is needed and missing, the quantity stays open. For a calendar-dependent schedule, the inverse calculation requires an unchanged frequency and dose and an exact number of complete weeks. The full-page editor preserves the written days on redraw and disables conversion from a weekly average.
+A saved weekly rate loses the identity of the treatment days. For a partial week the parser uses the weekday written in the directions as day one. It never infers it from the date the prescription is issued. When that information is needed and missing, the quantity stays open. For a calendar-dependent schedule, the inverse calculation requires an unchanged frequency and dose and an exact number of complete weeks.
 
 ## Reopening and saving
 
-- [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) renders `stagedDirections.suggestionSites()` as `data-dispensing-sites`, `legacyView.administrationUnit()` as `data-administration-unit`, `data-user-selected="false"` on `<select id="legacyDoseUnit">`, and server-seeds initial `sugQtyMin`, `sugQtyMax`, `autoQty`, and `#legacyQuantityNotice` via `LegacySigPreviewService.initialLegacyPreview` so initial page load requires zero XHRs. A site value of 1 or 2 supplies the multiplier; zero withholds a single-schedule suggestion for a taper or unclear directions.
-- `refreshSuggestedQuantity`, `calcQty`, `customQty` and `useQtyMax` delegate to SRI-pinned [rx-legacy-sig.js](../../src/main/webapp/share/javascript/rx-legacy-sig.js), which posts to `RxWriteScript2Action.previewLegacyQuantity` (`LegacySigPreviewService.previewLegacyQuantity` → `RxUtil.previewDispenseAmount` → `SigDispense.dispenseAmount`). Previews run asynchronously by default with keystroke debouncing (180 ms) and monotonic sequence discarding (never calling `xhr.abort()`), reusing the fresh cache on `useQtyMax()` and falling back to a synchronous POST only when `useQtyMax()` or `submitForm()` with `autoQty` checked encounters a stale or pending preview. If an automatic preview fails or the server cannot calculate a quantity, the previous count stays visible but unconfirmed. Save and Print retry the calculation and stop with an accessible alert if it still fails. A successful calculation updates the count and written directions. Entering a quantity manually or accepting a fresh suggestion also resolves the failed preview. The browser uses the exact recorded dose while unchanged, trusts server `data-administration-unit` verbatim for catalog-seeded strength units while preserving explicit user-selected units (`data-user-selected="true"`), invalidates in-flight previews on free-text or invalid-dose edits, and updates `#legacyQuantityNotice` live on valid and unavailable transitions. A package or time unit that differs from the administered unit disables automatic replacement.
-- Editing the free text, appending an instruction or switching between one and both eyes invalidates the suggestion and disables automatic replacement. The editor writes “in each eye”, “in each ear” or “in each nostril” for a dose per place and “total for both eyes” for a shared drop count, so the allocation survives reopening.
-- The legacy form includes the product heading and dispensing footer. `RxUtil.trimSpecial` removes recognized generated text before schedule validation. The server still checks the full text for dispensing conflicts. `updateAndPrint` checks the other prescriptions in the same submission before persistence.
+The active prescribing flow uses [SearchDrug3.jsp](../../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp) and the prescription card. After Save and Print, the retained card keeps the editable directions separately from the issued prescription text. A correction to the quantity or repeats cannot turn an old printed footer into new dosing instructions. A fresh directions edit replaces that retained text.
+
+The retired full-page editor remains in the source for compatibility tests. [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) and [rx-legacy-sig.js](../../src/main/webapp/share/javascript/rx-legacy-sig.js) exercise legacy previews. A request from the old form with `action=updateAndPrint` goes through `RxWriteScript2Action.reconcileRetiredSave` for receipt recovery. That request cannot apply submitted edits.
+
 - `StagedSigNoticeFormatter.saveBlockerMessage` combines `RxUtil.eyeDirectionClarification` (checking each dosing step and recognized drop allocation or course total) and `RxInstructionPolicy.checkInstructions` (clinic forbidden-abbreviation rules). Unchanged renewals from an issued prescription (`CardOrigin.RENEWAL_FROM_ISSUED` at `calculationSequence == 0`) are exempt until edited; newly staged Favorites (`CardOrigin.FAVORITE_TEMPLATE`) are always validated. A failed check returns HTTP 400 with `AMBIGUOUS_RX_DIRECTIONS` and a message. Correct the written directions. A manual quantity does not bypass that check. A stale staged calculation is a separate HTTP 409 case covered in [RX recovery](release-2026.08-recovery.md).
 
 ## Regression checks
@@ -85,4 +85,4 @@ node --test scripts/rx-legacy-editor-form.test.js scripts/rx-card-calculation-or
 
 These synthetic examples check reading and arithmetic. They do not assess the clinical suitability of a dose.
 
-For a manual check with synthetic data, open a prescription with “Instill 1 drop in each eye twice weekly x 4 weeks.” Verify that reopening, applying the suggested maximum and previewing the prescription all retain 16. Repeat with the allocated total from the table. Change the per-eye dose to 2 and expect 32. Change the site and confirm the previous suggestion clears. Finally, try “1 drop OD for 7 days” on a second card. The combined save should stop before either prescription is issued.
+For a manual check with synthetic data, enter “Instill 1 drop in each eye twice weekly x 4 weeks” on the prescription card. Confirm a quantity of 16 drops. Review the preview, then reopen the saved prescription and verify that both the instructions and quantity are preserved.

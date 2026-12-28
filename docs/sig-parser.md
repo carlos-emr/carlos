@@ -485,7 +485,7 @@ If you clear a displayed quantity or type zero, editing the directions preserves
 
 On a tablet, `OD` is once daily, and `OS` is by mouth (Latin *per os*).
 
-The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows how the card and the full-page editor use these numbers.
+The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows how to review these numbers on the prescription card.
 
 ## Part 2. For developers
 
@@ -496,7 +496,7 @@ The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows
 | The parser | `src/main/java/io/github/carlos_emr/carlos/prescript/sig/`, described in its `package-info.java` |
 | The way in for the rest of CARLOS | `prescript/util/RxUtil.java`; a test makes sure that nothing else calls `SigParser`, `SigDispense`, or `DispenseCountParser` |
 | What the card and editor do with an answer | `prescript/data/StagedSig.java`, and `prescript/pageUtil/StagedSigCalculator.java`, `StagedSigNoticeFormatter.java`, `LegacySigPreviewService.java`, and `RxWriteScript2Action.java` |
-| Browser card and full-page editor scripts | `src/main/webapp/share/javascript/rx-sig-card.js` and `rx-legacy-sig.js` |
+| Browser card and retired full-page editor scripts | `src/main/webapp/share/javascript/rx-sig-card.js` and `rx-legacy-sig.js` |
 | The messages on the card | `src/main/resources/oscarResources_*.properties`, keys `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*` |
 | The tests | `src/test/java/io/github/carlos_emr/carlos/prescript/sig/` |
 | The answer key and the recorded answers | `src/test/resources/prescript/sig/`, described in its `README.md` |
@@ -594,7 +594,7 @@ The saved dose, frequency and length for a few directions:
 
 `SigDispense` decodes standalone saved frequency codes directly via `ScheduleParser` and `ScheduleCombiner` and converts between quantity and length through `Timetable`, alongside product/dispensing-unit and legacy preview arithmetic. `DispenseCountParser` finds a count of tablets written for the pharmacy.
 
-The legacy editor checks the stored dose against the parsed directions before substituting a product unit on Redraw. If it cannot confirm the count, select the dose unit explicitly. If an edit interrupts a pending automatic quantity, confirm a fresh preview or enter the quantity before saving. Tabbing past a renewal's unchanged quantity leaves its status intact. Changing the product requires checking the directions again.
+The full-page editor is retired. Its preview logic remains covered by compatibility tests. Prescribers use the prescription card. Tabbing past a renewal’s unchanged quantity leaves its status intact. Changing the product requires checking the directions again.
 
 ### From text to answer
 
@@ -859,7 +859,7 @@ git diff src/test/resources/prescript/sig
 | `SigParserGuideUnitTest` | the examples, messages and class names on this page |
 | `SigLexerUnitTest`, `SigPhraseParserUnitTest`, `SigStepComposerUnitTest`, `SigParserUnitTest`, … | one stage or class at a time |
 | `AlternatingDoseParserUnitTest`, `DoseSumParserUnitTest`, `EventDoseParserUnitTest`, `ExactAmountUnitTest`, `MisspeltWordsUnitTest`, `NumberedWeekParserUnitTest`, `ProductUnitTest`, `RouteResolverUnitTest`, `ScheduleUnitTest`, `SpellingUnitTest` | dedicated unit suites for individual values, products, schedules, and phrase parsers |
-| `RxUtil*UnitTest`, `StagedSig*UnitTest` | what the card and full-page editor get |
+| `RxUtil*UnitTest`, `StagedSig*UnitTest` | current card and legacy preview behavior |
 
 ### Published directions
 

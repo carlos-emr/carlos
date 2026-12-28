@@ -3,7 +3,7 @@
 
 # Checking prescription quantities
 
-For prescribers using the CARLOS prescription card or full-page editor in release 2026.08.
+For prescribers using the CARLOS prescription card in release 2026.08.
 The examples show how CARLOS counts doses. They are fictional and give no treatment recommendations.
 The [SIG parser guide](../sig-parser.md) has many more, explains every message on the card, and lists the abbreviations.
 
@@ -56,13 +56,11 @@ CARLOS cannot convert an amount in IU to a product strength in mg or mcg from th
 
 Every word has to be understood. If one is not, CARLOS suggests no quantity and names it, for example “Quantity not calculated: “9” was not understood.” The same happens when doses may be repeated, when the schedule comes to more than a written maximum, and for “while awake” or part of a day. Enter the intended quantity yourself. Use a decimal point for fractional amounts.
 
-## Reopening a prescription in the full-page editor
+## Reviewing a renewal or correction
 
-- **Quantity** is the amount to dispense. **Calculated** shows the suggestion. Opening the editor preserves the stored quantity and directions.
-- **auto** lets changes to dosing fields update the quantity. The **`<<`** button copies the suggested maximum into Quantity. The editor disables the suggestion if the units differ, for example when the dose is in drops and the quantity is in bottles.
-- **RD** redraws the directions from the selected fields. For named weekdays, the editor preserves the written schedule and disables automatic calculations. Check the dose and dispensing amount manually after changing a custom drug.
-- A taper, a manual change to the directions or a change away from a per-eye route can leave **Calculated** blank and turn off **auto**. Review the existing quantity and enter the intended amount. A blank suggestion does not mean zero.
-- Before **Update, Print and Save**, compare the final directions, quantity, dispensing unit and repeats on every prescription being submitted. If the editor cannot reconcile a change, correct the text to match the fields.
+Check the product, directions, dose, quantity, dispensing unit and repeats on the prescription card. A blank suggestion means CARLOS could not calculate the amount. If the product changes, recheck the dose and the quantity, including any amount you entered manually.
+
+An older full-page form may still be open in a browser tab. CARLOS declines edits submitted from that form. Check the chart for a prescription that was already saved before entering any outstanding changes on the current card.
 
 ## When CARLOS asks for clarification
 
