@@ -406,7 +406,8 @@ class RxPatientLinkJspRegressionUnitTest {
         }
         assertThat(read("rx/SearchDrug3.jsp"))
                 .contains("window.location.href = RxPatientContext.withPatient(ctx + \"/rx/choosePatient\");")
-                .contains("onFailure: reportRefusedSave");
+                .contains("<%@ include file=\"/WEB-INF/jspf/rx-card-save.jspf\" %>");
+        assertThat(read("../jspf/rx-card-save.jspf")).contains("onFailure: reportRefusedSave");
     }
 
     @Test

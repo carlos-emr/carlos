@@ -1,0 +1,116 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+    Submit the staged medications and display the recovery notice on an uncertain response.
+--%>
+    function updateSaveAllDrugsPrintContinue(){
+        if (!validateCardProperties()) return false;
+        if(!validateWrittenDate()) {
+            return false;
+        }
+        if(!validateRxDate()) {
+            return false;
+        }
+
+        <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
+        if(!checkMedTerm()){
+            return false;
+        }
+        <%}%>
+        setPharmacyId();
+        // The search box is not prescription data; submitting it again can trigger
+        // WAF signatures even though the staged drug's name has a prose exclusion.
+        var saveFields = new FormData(document.getElementById('drugForm'));
+        saveFields.delete('searchString');
+        var data=new URLSearchParams(saveFields).toString();
+        var url= ctx + "/${carlos:forJavaScript(rxActionPath)}/WriteScript?parameterValue=updateSaveAllDrugs&rand="+ Math.floor(Math.random()*10001);
+        CarlosAjax.request(url,
+        {method: 'post',postBody:data,synchronous:true,
+          requestHeaders: { 'Accept': 'application/json' },
+            onSuccess:function(transport){
+                const hasDrugs = jQuery("[id^='drugName_']").length > 0;
+                if (hasDrugs) {
+                    openSavedPrescriptionPreview(transport);
+                } else {
+                    alert(jsMsg.pleaseAddDrugFirst);
+                }
+            },
+            // The server refuses (409) a save that does not name an open Rx window's patient, e.g.
+            // after the session's per-patient state was dropped. Say so: failing silently leaves
+            // the prescriber believing the prescription was saved (#3875).
+            onFailure: reportRefusedSave});
+        return false;
+    }
+
+    function updateSaveAllDrugsContinue(){
+        if (!validateCardProperties()) return false;
+        if(!validateWrittenDate()) {
+            return false;
+        }
+        if(!validateRxDate()) {
+            return false;
+        }
+
+        <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
+        if(!checkMedTerm()){
+            return false;
+        }
+        <%}%>
+        setPharmacyId();
+        // The search box is not prescription data; submitting it again can trigger
+        // WAF signatures even though the staged drug's name has a prose exclusion.
+        var saveFields = new FormData(document.getElementById('drugForm'));
+        saveFields.delete('searchString');
+        var data=new URLSearchParams(saveFields).toString() + '&clearSaved=true';
+        var url= ctx + "/${carlos:forJavaScript(rxActionPath)}/WriteScript?parameterValue=updateSaveAllDrugs&rand="+ Math.floor(Math.random()*10001);
+        CarlosAjax.request(url,
+        {method: 'post',postBody:data,synchronous:true,
+            requestHeaders: { 'Accept': 'application/json' },
+            onSuccess:function(transport){
+                // The save removes its persisted cards while holding the workspace lock. A
+                // separate clearStash request could delete a draft staged by another window.
+                var saved;
+                try { saved = JSON.parse(transport.responseText); } catch (error) { saved = null; }
+                if (!saved || !/^[1-9]\d*$/.test(String(saved.scriptId))) {
+                    reportRefusedSave(transport);
+                    return;
+                }
+                rxSaveNeedsReconciliation = false;
+                refreshDrugProfile();
+                clearStashDisplay();
+            },
+            onFailure: reportRefusedSave});
+        return false;
+    }
+
+    /**
+     * Error codes updateSaveAllDrugs sends with a 5xx status only when it refuses a save before
+     * writing anything. Any other 5xx may follow a commit (#5686).
+     */
+    var RX_SAVE_PRE_WRITE_ERRORS = ['RX_DRAFT_VALIDATION_FAILED'];
+    var rxSaveNeedsReconciliation = false;
+    /**
+     * Set once this page shows cards whose rendered versions the server has consumed and will not
+     * give back: an earlier version of them was saved, or their save cannot be settled from here.
+     * Nothing this page sends for those cards can succeed any more.
+     */
+    var rxPageNeedsReopen = false;
+
+    /**
+     * Shows the standing recovery notice: what happened and the way on. An alert alone left the
+     * page where every further Save or Remove was refused, with a manual reload the only way out.
+     *
+     * @param {string} message the translated explanation
+     * @param {(string|number)} [scriptId] a prescription this page saved, offered for printing
+     */
+    function showRxRecoveryNotice(message, scriptId) {
+        if (typeof document === 'undefined') return;
+        var notice = document.getElementById('rxRecoveryNotice');
+        if (!notice) return;
+        document.getElementById('rxRecoveryMessage').textContent = message;
+        var openSaved = document.getElementById('rxRecoveryOpenSaved');
+        var canOpen = /^[1-9]\d*$/.test(String(scriptId));
+        // Offered, never opened unasked: opening for print can sign the prescription.
+        openSaved.onclick = canOpen ? function () { popForm2(scriptId, true); } : null;
+        openSaved.style.display = canOpen ? '' : 'none';
+        notice.style.display = '';
+    }

@@ -8,7 +8,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const web = path.join(__dirname, '../src/main/webapp');
-const read = file => fs.readFileSync(path.join(web, file), 'utf8');
+const read = file => file.endsWith('/SearchDrug.jsp')
+    ? require('./lib/read-rx-card-page')(path.join(web, file))
+    : fs.readFileSync(path.join(web, file), 'utf8');
 const view = read('WEB-INF/jsp/carlosrx/ViewScript2.jsp');
 const actions = read('carlosrx/print/actions.js');
 

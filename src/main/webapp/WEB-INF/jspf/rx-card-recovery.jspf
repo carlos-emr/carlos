@@ -1,0 +1,180 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+    Reconcile saved cards and refused requests. Each workspace owns reopening its patient page.
+--%>
+    /**
+     * Brings the page in line with a save the server confirms it already stored unchanged, as the
+     * lost reply would have. Cards the server still keeps staged (Save And Print keeps them for
+     * correction) take their acknowledged versions, so they can be saved or removed again; any
+     * other spent cards leave the page. Nothing unsaved is lost: the server answers "already saved"
+     * only when this page posted exactly what was stored.
+     *
+     * @param {Object} saved the RX_ALREADY_SAVED answer: scriptId and, optionally, draftRevisions
+     */
+    function acknowledgeSavedCards(saved) {
+        if (typeof document === 'undefined') return;
+        var form = document.getElementById('drugForm');
+        var revisions = saved && saved.draftRevisions ? saved.draftRevisions : {};
+        var keys = Object.keys(revisions).filter(function (key) { return /^[0-9]+$/.test(key); });
+        if (form && keys.length) {
+            keys.forEach(function (key) {
+                var field = form.elements.namedItem('draftRevision_' + key);
+                if (field) field.value = revisions[key];
+                var acknowledgement = document.getElementById('calculationAck_' + key);
+                if (acknowledgement) acknowledgement.value = '0';
+                var card = document.getElementById('set_' + key);
+                if (card) {
+                    card._rxSequence = 0;
+                    card._rxObservedSequence = 0;
+                    if (card.dataset) card.dataset.calculationSequence = '0';
+                }
+            });
+        } else {
+            clearStashDisplay();
+        }
+        showRxRecoveryNotice(jsMsg.alreadySaved, saved ? saved.scriptId : null);
+    }
+
+    /**
+     * Whether a save the server did not confirm may still have committed (#5686). Only a refusal
+     * proves nothing was written, so only a refusal may be reported as NOT saved:
+     * - a 4xx: the action, a filter (login, CSRFGuard, method guard), the WAF or the proxy refused
+     *   the request before the action wrote anything;
+     * - a 5xx naming one of RX_SAVE_PRE_WRITE_ERRORS;
+     * - a 2xx from another page: a login or facility-selection redirect, followed by the XHR,
+     *   means the request never reached the save action.
+     * Everything else may follow a commit, and a retry can then issue a duplicate prescription:
+     * no response at all (status 0: a lost or aborted reply, a timeout, a network failure), any
+     * other 5xx (the action can fail after its transaction commits, and a proxy can time out while
+     * Tomcat completes the save) and a 2xx from the save action without the saved script id.
+     *
+     * @param {Object} transport the CarlosAjax transport of the request, or nothing
+     * @return {boolean} true when the prescriber must check the medication profile before retrying
+     */
+    function isUncertainSaveOutcome(transport) {
+        var status = transport ? Number(transport.status) : 0;
+        if (!(status > 0)) return true;
+        if (status >= 400 && status < 500) return false;
+        if (status >= 500) {
+            var error = transport.responseJSON ? transport.responseJSON.error : null;
+            return RX_SAVE_PRE_WRITE_ERRORS.indexOf(error) === -1;
+        }
+        var landed = String(transport.responseURL || '').split(/[?#]/)[0];
+        return !(status < 300 && landed && !landed.endsWith('/${carlos:forJavaScript(rxActionPath)}/WriteScript'));
+    }
+
+    /**
+     * Tells the prescriber a save was not confirmed. A definite refusal says the prescription was
+     * NOT saved: updateSaveAllDrugs answers 409 when the request does not name the patient of an
+     * open Rx window (per-patient Rx state, #3875). An outcome that may follow a commit says so
+     * instead and reloads the medication profile to check against (#5686).
+     *
+     * @param {Object} transport the CarlosAjax transport of the failed or unconfirmed request
+     */
+    function reportRefusedSave(transport) {
+        if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_DRAFT_REVIEW_REQUIRED') {
+            rxSaveNeedsReconciliation = false;
+            alert('${carlos:forJavaScript(msg_rxDraftReviewRequired)}');
+            reopenRxPage(true);
+        } else if (transport && transport.responseJSON
+                && /^RX_(ALREADY_SAVED|SAVED_EARLIER_VERSION)$/.test(transport.responseJSON.error)) {
+            // The draft these cards were rendered from is saved, so the outcome is known. Whether
+            // this request is that save again or an edit of it is the server's call, from what was
+            // posted: an edit is neither "already saved" (it is not) nor "may be saved".
+            var editedSinceSaved = transport.responseJSON.error === 'RX_SAVED_EARLIER_VERSION';
+            alert(editedSinceSaved ? jsMsg.earlierVersionSaved : jsMsg.alreadySaved);
+            rxSaveNeedsReconciliation = false;
+            if (typeof retireSavedRenewals === 'function') retireSavedRenewals();
+            refreshDrugProfile();
+            if (editedSinceSaved) {
+                // The edited cards stay on screen to read from; they cannot be saved from here.
+                rxPageNeedsReopen = true;
+                showRxRecoveryNotice(jsMsg.earlierVersionSaved);
+            } else {
+                acknowledgeSavedCards(transport.responseJSON);
+            }
+        } else if (rxSaveNeedsReconciliation) {
+            // A later CSRF/login/stale refusal cannot establish the outcome of the earlier attempt.
+            alert(jsMsg.saveUncertain);
+            refreshDrugProfile();
+            // A conflict on top of it means the server no longer accepts these cards from here.
+            if (transport && transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_SOURCE_CHANGED') {
+            alert(jsMsg.sourceChanged);
+            refreshDrugProfile();
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_SAVE_OUTCOME_UNKNOWN') {
+            // The server holds these cards locked under versions this page was never given.
+            rxSaveNeedsReconciliation = true;
+            rxPageNeedsReopen = true;
+            alert(jsMsg.saveUncertain);
+            refreshDrugProfile();
+            showRxRecoveryNotice(jsMsg.reopenToContinue);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INCOMPLETE_RX_SAVE') {
+            alert(jsMsg.saveIncomplete);
+        } else if (transport && transport.status === 409 && transport.responseJSON
+                && transport.responseJSON.error === 'STALE_RX_STASH') {
+            alert(jsMsg.staleDraft);
+        } else if (transport && transport.status === 409) {
+            var dispensing = typeof transport.getResponseHeader === 'function'
+                && transport.getResponseHeader('X-Carlos-Rx-Review') === 'dispensing';
+            alert(dispensing ? jsMsg.dispensingReviewRequired : jsMsg.saveRefused);
+        } else if (transport && transport.responseJSON && /^INVALID_RX_PICKUP_(DATE|TIME)$/.test(transport.responseJSON.error)) {
+            var kind = transport.responseJSON.error === 'INVALID_RX_PICKUP_TIME' ? 'time' : 'date';
+            var badPickup = jQuery('input[name^="' + (kind === 'time' ? 'pickupTime_' : 'pickupDate_') + '"]').filter(function () {
+                return !(kind === 'time' ? RxInputValidation.pickupTime(this.value) : RxInputValidation.pickupDate(this.value)).ok;
+            }).first();
+            alert(RxInputValidation.format(kind === 'time' ? jsMsg.pickupTimeInvalid : jsMsg.pickupDateInvalid,
+                badPickup.length ? badPickup.val() : ''));
+            if (badPickup.length) badPickup.focus();
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DOSE_RANGE') {
+            alert(jsMsg.doseRangeInvalid);
+        } else if (transport?.responseJSON?.error === 'AMBIGUOUS_RX_DIRECTIONS') {
+            alert(transport.responseJSON.message);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DRAFT') {
+            alert(jsMsg.invalidDraft);
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_FAVORITE_END_DATE') {
+            var cardId = transport.responseJSON.cardId;
+            var courseEnd = document.getElementById('favoriteCourseEnd_' + cardId);
+            var endDate = document.getElementById('favoriteEndDate_' + cardId);
+            if (courseEnd) courseEnd.hidden = false;
+            alert(jsMsg.favoriteCourseEndDate);
+            if (endDate) endDate.focus();
+        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DATE') {
+            // The server refused a written/start date that is not a real day (#5003); the cards
+            // stay staged, so point at the field to correct.
+            var badDate = jQuery('input[name^="writtenDate_"], input[name^="rxDate_"]').filter(function () {
+                return !RxInputValidation.fullDateIsReal(this.value);
+            }).first();
+            alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, badDate.length ? badDate.val() : ''));
+            if (badDate.length) badDate.focus();
+        } else if (isUncertainSaveOutcome(transport)) {
+            // The staged cards stay as they are: an unsaved draft must survive, and the server
+            // refuses a replay of cards a committed save consumed. The profile is reloaded after
+            // the alert, which blocks the page, so it shows what the server now holds.
+            var status = transport ? Number(transport.status) : 0;
+            rxSaveNeedsReconciliation = true;
+            alert(jsMsg.saveUncertain + (status > 0 ? ' (HTTP ' + status + ')' : ''));
+            refreshDrugProfile();
+        } else {
+            alert(jsMsg.saveRefused + ' (HTTP ' + (transport ? transport.status : '?') + ')');
+        }
+    }
+
+    /**
+    * Gets the selected preferred pharmacy id and then sets it into the
+    * rxPharmacyId hidden input for submission with each drug in
+    * a prescription.
+    */
+    function setPharmacyId() {
+        var selectedPharmacy = jQuery("#Calcs option:selected").val();
+        var selectedPharmacyId = "";
+        if(selectedPharmacy) {
+            selectedPharmacyId = JSON.parse(selectedPharmacy).id;
+        }
+        jQuery("#rxPharmacyId").val(selectedPharmacyId);
+    }
+
+function checkEnterSendRx(){
+        popupRxSearchWindow();
+        return false;
+}
