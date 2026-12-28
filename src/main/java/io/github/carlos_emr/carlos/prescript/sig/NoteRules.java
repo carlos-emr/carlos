@@ -677,7 +677,7 @@ final class NoteRules {
         }
         boolean stop = tokens.is(i, "stop", "discontinue");
         if (stop) {
-            if (conflictingStop(scan, i)) {
+            if (ChangeRules.isTimedPause(scan, i) || conflictingStop(scan, i)) {
                 scan.doubt(SigDoubt.LENGTHS_DIFFER, i);
             }
             scan.add(new SigPhrase.Stop());

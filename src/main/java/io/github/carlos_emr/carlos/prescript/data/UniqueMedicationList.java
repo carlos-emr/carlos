@@ -240,13 +240,16 @@ public final class UniqueMedicationList {
             if (!drug.isCustomInstructions() && freq != null) {
                 freeText = RxUtil.needsWrittenRegimen(directions) ? directions : null;
             }
+            // A generated product heading can survive footer removal even when no directions
+            // were written. It cannot explain a difference in the structured dosing fields.
+            String backfillEvidence = StringUtils.isBlank(directions) ? null : written;
             return new Entry(
                     values(gcn(drug), text(drug.getBrandName()), text(drug.getCustomName()),
                             strengthText(drug.getGenericName()), text(drug.getAtc()), text(drug.getRegionalIdentifier()),
                             strengthText(drug.getDosage()), text(drug.getUnit()), text(drug.getDrugForm())),
                     // Not unitName: RxWriteScript2Action stores the quantity's unit (and the Mitte marker) there.
                     drug.getTakeMin(), drug.getTakeMax(), freq, text(drug.getRoute()),
-                    text(drug.getMethod()), drug.isPrn(), freeText, written,
+                    text(drug.getMethod()), drug.isPrn(), freeText, backfillEvidence,
                     drug.isPrn() ? directions : null);
         }
 

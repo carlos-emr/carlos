@@ -421,7 +421,8 @@ final class SigAnswerComposer {
             if (reading.cycles() > 0) {
                 return reading.daysOff() > 0 && !total.days().isZero() ? decimal(total.days()) : "0";
             }
-            return reading.steps().size() == 1 ? "0" : decimal(total.days());
+            // A pause between steps is outside the sum of active days unless cycles account for it.
+            return reading.steps().size() == 1 || reading.daysOff() > 0 ? "0" : decimal(total.days());
         }
         return decimal(lengthUnit().equals("D") ? course.days() : course.amount());
     }

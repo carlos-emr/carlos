@@ -991,16 +991,31 @@ final class MaximumDoseValidator {
         if (effectiveLimit == null) {
             return null;
         }
-        boolean counted = product.quantityUnit(one).isEmpty();
-        if (counted && !resolved.isFixed()
-                && (!product.isSplittable() || resolved.min().wholeValue() > 0 && resolved.max().wholeValue() > 0)) {
-            effectiveLimit = ExactAmount.of(effectiveLimit.floorUnits());
+        if (product.quantityUnit(one).isEmpty() && !resolved.isFixed()) {
+            effectiveLimit = attainableLimit(effectiveLimit, resolved);
+            if (effectiveLimit == null) {
+                return null;
+            }
         }
         // whole doses only: "2 tabs, max 5 tabs per day" is 4, "1-2 tabs, max 5 tabs per day" is 5
         ExactAmount minDose = resolved.min().isZero() ? resolved.max() : resolved.min();
         ExactAmount doses = wholeDoses(effectiveLimit, minDose);
         ExactAmount amount = resolved.max().times(doses);
         return new PeriodCap(limit.days(), amount.isAbove(effectiveLimit) ? effectiveLimit : amount, doses);
+    }
+
+    /**
+     * Use the coarsest supported division that expresses both ends of the dose range. For half to one
+     * 5 mg tablet, a 12 mg daily limit allows four halves. The remaining 2 mg cannot carry into tomorrow.
+     */
+    private ExactAmount attainableLimit(ExactAmount limit, UnitCount range) {
+        int maxParts = product.isSplittable() ? 4 : 1;
+        for (int parts = 1; parts <= maxParts; parts *= 2) {
+            if (range.min().times(parts).wholeValue() >= 0 && range.max().times(parts).wholeValue() >= 0) {
+                return ExactAmount.fraction(limit.times(parts).floorUnits(), parts);
+            }
+        }
+        return null;
     }
 
     /**

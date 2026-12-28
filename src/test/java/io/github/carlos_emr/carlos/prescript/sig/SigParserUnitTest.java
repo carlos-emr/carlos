@@ -673,6 +673,21 @@ class SigParserUnitTest {
         assertThat(answer.route()).isEqualTo("OD");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "then hold for 7 days then take 1 tab daily for 21 days",
+        "then hold x 7 days, repeat x 2",
+        "then stop for 7 days then take 1 tab daily for 21 days",
+        "then 7 days off then take 1 tab daily for 21 days"
+    })
+    void shouldWithholdDurationAndQuantity_whenAPauseBetweenStepsIsNotAccountedFor(String pause) {
+        ParsedSig answer = tablets("Take 1 tab daily for 21 days " + pause);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.duration()).isEqualTo("0");
+        assertThat(answer.noQuantityReason()).isIn(NoQuantityReason.LENGTH_UNCLEAR, NoQuantityReason.DAYS_OFF);
+    }
+
     @Test
     void shouldWithholdWhenABareMaximumCouldReferToPumpsOrGrams() {
         ParsedSig answer = SigParser.parse("Apply 1 pump (0.5 g) twice daily PRN x 7 days max 1 per day",
@@ -1389,6 +1404,33 @@ class SigParserUnitTest {
                 .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
         assertThat(SigParser.parse("1 drop OU q4h prn, max 4/day x 5 days",
                 ProductContext.ofForm("OPHTHALMIC SOLUTION")).suggestedQuantity()).isZero();
+    }
+
+    @Test
+    void shouldCapEachDayInHalfTablets_beforeCheckingTheDispenseCount() {
+        ProductContext tablet = new ProductContext("TABLET", "5 mg", "", "", false, "");
+        String text = "Take 1/2 or 1 tablet every 6 hours PRN x 30 days, max 12 mg/day";
+        ParsedSig answer = SigParser.parse(text, tablet);
+        assertThat(answer.suggestedQuantity()).isEqualTo(60);
+        assertThat(answer.atMost()).isTrue();
+        assertThat(SigParser.parse(text + ". Dispense 60 tablets", tablet).saveBlocker()).isNull();
+        assertThat(SigParser.parse(text + ". Dispense 72 tablets", tablet).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @ParameterizedTest(name = "{0} -> {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1/2-1 tab q6h PRN x 30 days max 1 g/day      | TABLET     | 325 mg  | 90",
+        "Take 2.5-5 mg q6h PRN x 30 days max 12 mg/day     | TABLET     | 5 mg    | 60",
+        "Take 0.5-1 tab q6h PRN x 30 days max 12.5 mg/day  | TABLET     | 5 mg    | 75",
+        "Take 1/4 or 1/2 tab q6h PRN x 30 days max 9 mg/day| TABLET     | 5 mg    | 53",
+        "Take 1/3-1 tab q6h PRN x 30 days max 12 mg/day    | TABLET     | 5 mg    | 0",
+        "Take 1/2-1 cap q6h PRN x 30 days max 12 mg/day    | CAPSULE    | 5 mg    | 0",
+        "Take 0.5-1 mL q6h PRN x 30 days max 12 mg/day     | SUSPENSION | 5 mg/mL | 72"})
+    void shouldRespectAvailableDoseIncrements_whenCappingRangedPrnDoses(String text, String form,
+                                                                         String strength, int expected) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "");
+        assertThat(SigParser.parse(text, product).suggestedQuantity()).isEqualTo(expected);
     }
 
     @Test

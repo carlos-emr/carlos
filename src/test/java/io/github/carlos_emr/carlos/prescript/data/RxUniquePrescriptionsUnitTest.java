@@ -531,6 +531,9 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
             "then 2 if tolerated | then 3 if tolerated",
             "then repeat in 7 days | then repeat in 14 days",
             "then stop for 7 days | then stop for 14 days",
+            "then hold for 7 days and repeat | then hold for 14 days and repeat",
+            "then stop if INR > 3 | then stop if INR > 4",
+            "followed by a hold for 7 days | followed by a hold for 14 days",
             "then stop for 7 days, repeat cycle 4 times | then stop for 14 days, repeat cycle 4 times",
             "then 7 days off x 3 cycles | then 14 days off x 3 cycles"
     })
@@ -565,7 +568,20 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"then stop", "then discontinue.", "then d/c", "then DC", "then review in 2 weeks"})
+    @ValueSource(strings = {"then hold if systolic BP below 100", "then check BP and hold if low",
+            "then d/c 3 days before surgery", "then switch to warfarin", "then return to previous dose"})
+    void shouldKeepTheLaterInstruction_whenTheOtherPrescriptionContinuesDaily(String change) {
+        Drug changed = drug(1, "Synthetic X");
+        Drug continuous = drug(2, "Synthetic X");
+        changed.setSpecial("Synthetic X\n1 tab daily x 7 days " + change);
+        continuous.setSpecial("Synthetic X\n1 tab daily");
+
+        assertThat(uniqueIds(changed, continuous)).containsExactly(2, 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"then stop", "then discontinue.", "then d/c", "then DC", "then review in 2 weeks",
+            "then recheck BP in 2 days", "then repeat labs in 7 days", "then return to clinic in 2 weeks"})
     void shouldMergeRenewals_whenTheFinalClauseAddsNoFurtherDose(String ending) {
         Drug first = drug(1, "Synthetic X");
         Drug renewal = drug(2, "Synthetic X");
@@ -1089,5 +1105,29 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         bothZeroMaxB.setTakeMax(0f);
         bothZeroMaxB.setPrn(true);
         assertThat(uniqueIds(bothZeroMaxA, bothZeroMaxB)).containsExactly(10, 9);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Synthetic X", "Synthetic X\n\nQty:30 Repeats:0", "Synthetic X 10\nQty:30 Repeats:0"})
+    void shouldKeepRecordedRegimenWhenOnlyTheGeneratedHeadingMatches(String special) {
+        Drug scheduled = drug(1, "Synthetic X");
+        scheduled.setFreqCode("BID");
+        scheduled.setSpecial(special);
+        Drug incomplete = drug(2, "Synthetic X");
+        incomplete.setTakeMin(0);
+        incomplete.setTakeMax(0);
+        incomplete.setFreqCode(null);
+        incomplete.setSpecial(special);
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(scheduled, incomplete)))
+                .containsExactly(incomplete, scheduled);
+        scheduled.setId(3);
+        assertThat(uniqueIds(scheduled, incomplete)).containsExactly(3, 2);
+
+        // Identical structured regimens still merge without written directions.
+        incomplete.setTakeMin(1);
+        incomplete.setTakeMax(1);
+        incomplete.setFreqCode("BID");
+        assertThat(uniqueIds(scheduled, incomplete)).containsExactly(3);
     }
 }

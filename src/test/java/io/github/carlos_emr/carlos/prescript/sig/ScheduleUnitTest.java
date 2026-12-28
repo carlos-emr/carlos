@@ -581,6 +581,25 @@ class ScheduleUnitTest {
         assertThat(Schedule.rate(1, 1).numbered()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "every 30 days for 31 days  | 2  | every 30 days",
+        "q30d x 31 days             | 2  | every 30 days",
+        "every 30 days for 365 days | 13 | every 30 days",
+        "every 90 days for 91 days  | 2  | every 90 days",
+        "every 30 days for 1 year   | 13 | every 30 days",
+        "monthly for 31 days        | 1  | Q1Month",
+        "monthly for 365 days       | 12 | Q1Month",
+        "every 7 days for 1 year    | 53 | Q1Week",
+        "weekly for 1 year          | 52 | Q1Week"
+    })
+    void shouldDistinguishFixedIntervalsFromCalendarPeriods(String text, int expected, String frequency) {
+        ParsedSig answer = SigParser.parse("Take 1 tablet " + text, ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+    }
+
     @Test
     void shouldUseExactGregorianMonthBounds_forCalendarLengths() {
         assertThat(Course.of(ExactAmount.of(2), 30).days()).isEqualTo(ExactAmount.of(60));

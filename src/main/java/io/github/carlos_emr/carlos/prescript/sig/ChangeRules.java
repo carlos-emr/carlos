@@ -215,13 +215,24 @@ final class ChangeRules {
         if (!scan.tokens.in(i, ConditionParser.HOLD_VERBS)) {
             return NOT_MINE;
         }
-        if (scan.hasStarted() && (scan.conditions.leavesOutPartOfTheDay(i)
+        if (isTimedPause(scan, i)) {
+            scan.doubt(SigDoubt.LENGTHS_DIFFER, i);
+        } else if (scan.hasStarted() && (scan.conditions.leavesOutPartOfTheDay(i)
                 || scan.conditions.leavesOutSpecificDose(i))) {
             scan.doubt(SigDoubt.DOSE_LEFT_OUT, i);
         } else if (scan.cycles.namesEventDays(i)) {
             scan.doubt(SigDoubt.DAYS_OFF, i);
         }
         return scan.note(i);
+    }
+
+    /** A timed pause following treatment cannot be discarded as an ordinary stop or monitoring note. */
+    static boolean isTimedPause(SigPhraseScan scan, int verb) {
+        if (!scan.has(Course.class) || scan.conditions.isDenied(verb) || scan.conditions.isConditionalClause(verb)) {
+            return false;
+        }
+        int at = scan.tokens.skip(verb + 1, "it", "the", "drug", "dose", "medication");
+        return scan.tokens.is(at, "for", "x") && scan.courses.course(at, false) != null;
     }
 
     /** {@code then go to 1 tab daily}, {@code then stay on 1 tab daily}: the dose of the next step. */

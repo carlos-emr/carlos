@@ -99,7 +99,7 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
     }
 
     private ExactAmount lengthFor(Schedule schedule) {
-        if (schedule.calendarDependent()) {
+        if (schedule.calendarDependent() || schedule.usesFixedInterval()) {
             return days;
         }
         if (unitDays == DAYS_A_YEAR && schedule.days() % DAYS_A_MONTH == 0) {

@@ -138,7 +138,7 @@ public final class SigParser {
         return reading.steps().size() > 1
                 || forChart && (reading.steps().stream().anyMatch(SigReading.Step::calendarDependent)
                         || phrases.stream().anyMatch(SigParser::changesRegimen)
-                        || hasUnreadStep(reading, tokens));
+                        || hasFurtherInstruction(tokens));
     }
 
     // A conditional increase can leave just the opening dose. Days off can also be folded into
@@ -155,20 +155,39 @@ public final class SigParser {
         return phrase instanceof SigPhrase.DaysOff || phrase instanceof SigPhrase.Again;
     }
 
-    // A historical row may still have a frequency when a later instruction cannot be read.
+    // Holds and conditional stops can be read as notes without producing a second dosing step.
     // The lexer normalizes "followed by" to "then" and "d/c" to "discontinue".
-    private static boolean hasUnreadStep(SigReading reading, SigTokens tokens) {
-        boolean unread = reading.doubts().stream().anyMatch(doubt -> doubt.why().reason() == NoQuantityReason.UNREAD_TEXT);
+    private static boolean hasFurtherInstruction(SigTokens tokens) {
+        boolean monitoring = false;
         for (int i = 0; i < tokens.size(); i++) {
-            if (!tokens.is(i, "then")) {
-                continue;
-            }
-            // An explicit pause carries information that a terminal "then stop" does not.
-            if (tokens.is(i + 1, "stop", "discontinue", "dc") ? tokens.is(i + 2, "for", "until", "x") : unread) {
+            if (tokens.is(i, "then")) {
+                int next = tokens.skip(i + 1, "\n", ",", ":", "please");
+                if (tokens.is(next, "stop", "discontinue", "dc")
+                        && tokens.isEnd(tokens.skip(next + 1, ".", ",", ";", "!", "\n"))) {
+                    return false;
+                }
+                if (!isMonitoring(tokens, next)) {
+                    return true;
+                }
+                monitoring = true;
+            } else if (monitoring && (tokens.in(i, NoteParser.HOLDS) || tokens.in(i, SigVocabulary.CHANGES)
+                    || tokens.is(i, "discontinue", "dc"))) {
+                // "then check BP and hold if low" still changes the regimen.
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isMonitoring(SigTokens tokens, int at) {
+        if (tokens.is(at, "repeat")) {
+            return tokens.is(at + 1, "lab", "labs", "bloodwork") || tokens.in(at + 1, SigVocabulary.MEASUREMENTS);
+        }
+        if (tokens.is(at, "return") && tokens.is(at + 1, "to")) {
+            return tokens.is(at + 2, "clinic");
+        }
+        return tokens.in(at, NoteParser.CHECKS) || tokens.in(at, SigVocabulary.VISITS)
+                || tokens.in(at, SigVocabulary.MEASUREMENTS) || tokens.is(at, "weigh", "monitoring");
     }
 
     /** Shared tokenization pipeline used by {@link #parse}, {@link #lengthCoveredBy}, and {@link SigDispense}. */

@@ -92,6 +92,8 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     enum Basis {
         /** How many times in a period: {@code BID}, {@code twice weekly}. */
         RATE,
+        /** A fixed number of days which would otherwise share a weekly or monthly rate. */
+        FIXED_DAYS,
         /** Once every so many hours: {@code every 6 hours}. A rate as well. */
         HOURS,
         /** Every so many minutes, before a procedure or during an attack. Only a number of doses says how long. */
@@ -231,7 +233,10 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     static Schedule everyDays(int days) {
         return switch (days) {
-            case 1, WEEK, 2 * WEEK, 30, 90 -> rate(1, days);
+            case 1 -> rate(1, days);
+            case WEEK, 2 * WEEK, MONTH, 3 * MONTH -> new Schedule(
+                    days % MONTH == 0 ? "every " + days + " days" : ScheduleCodes.rateCode(1, days),
+                    Basis.FIXED_DAYS, 1, days, 1, Set.of(), Set.of(), null);
             default -> new Schedule(ScheduleCodes.rateCode(1, days), Basis.DAYS, 1, days, 1, Set.of(), Set.of(), null);
         };
     }
@@ -413,10 +418,10 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     /**
      * Whether the schedule is a plain rate, which a second rate can only repeat or contradict.
      *
-     * @return boolean {@code true} for {@link Basis#RATE} and {@link Basis#HOURS}
+     * @return boolean {@code true} for {@link Basis#RATE}, {@link Basis#FIXED_DAYS} and {@link Basis#HOURS}
      */
     boolean isRate() {
-        return basis == Basis.RATE || isHourly();
+        return basis == Basis.RATE || basis == Basis.FIXED_DAYS || isHourly();
     }
 
     /**
@@ -683,8 +688,13 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return boolean {@code true} when a dose is taken once in that period
      */
     boolean isEveryFewDays() {
-        return (basis == Basis.RATE || basis == Basis.DAYS || basis == Basis.ALTERNATE_WEEKS) && times == 1 && days > 1
-                && moments.isEmpty() && weekdays.isEmpty();
+        return (basis == Basis.RATE || basis == Basis.FIXED_DAYS || basis == Basis.DAYS || basis == Basis.ALTERNATE_WEEKS)
+                && times == 1 && days > 1 && moments.isEmpty() && weekdays.isEmpty();
+    }
+
+    /** Fixed intervals cannot absorb extra days at the end of a calendar month or year. */
+    boolean usesFixedInterval() {
+        return basis == Basis.FIXED_DAYS || isHourly() || basis == Basis.DAYS && isEveryFewDays();
     }
 
     /**
@@ -695,7 +705,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return boolean {@code true} when the course ends before a second dose could be due
      */
     boolean isLongerThan(ExactAmount course) {
-        int shortest = days % MONTH == 0 ? days / MONTH * FOUR_WEEKS : days;
+        int shortest = !usesFixedInterval() && days % MONTH == 0 ? days / MONTH * FOUR_WEEKS : days;
         return isEveryFewDays() && ExactAmount.of(shortest).isAbove(course);
     }
 
