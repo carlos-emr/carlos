@@ -196,6 +196,11 @@ public final class StagedSigCalculator {
         }
         String counted = before.getStagedSig().quantityOrigin() == StagedSig.QuantityOrigin.SUGGESTED
                 ? before.getDispenseQuantityText() : before.getDirectionsCountedQuantity();
+        if (counted.isEmpty() && before.getNoQuantityReason() == null && !before.isQuantitySuggested()) {
+            // A matching typed amount, a blank, or a package has no discrepancy to display.
+            // Recover the fixed count when the prescriber next enters a bare number.
+            counted = carriedCalculatedQuantity(edited);
+        }
         if (RxUtil.isBareQuantity(counted)) {
             edited.setDirectionsCountedQuantity(counted);
         }
@@ -482,7 +487,8 @@ public final class StagedSigCalculator {
         if (carried.isQuantitySuggested() || carried.getSpecial() == null || carried.getSpecial().isBlank()) {
             return null;
         }
-        String trimmed = RxUtil.trimSpecial(carried);
+        String trimmed = carried.issuedCardDirections() == null
+                ? RxUtil.trimSpecial(carried) : carried.issuedCardDirections();
         if (trimmed.isBlank()) {
             return null;
         }

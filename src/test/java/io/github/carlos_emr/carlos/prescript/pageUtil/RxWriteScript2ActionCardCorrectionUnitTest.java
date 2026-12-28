@@ -449,6 +449,34 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(calculate("updateQty", "quantity", "2 boxes").path("quantityNotice").asText()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1 box"})
+    void shouldCompareWithTheFixedCourse_whenReturningToABareQuantity(String interim) throws Exception {
+        card.suggestDefaultQuantity("30");
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet twice daily for 7 days");
+        assertThat(parsed.path("calQuantity").asText()).isEqualTo("14");
+        request.setParameter("quantityTyped", "true");
+        assertThat(calculate("updateQty", "quantity", interim).path("quantityNotice").asText()).isEmpty();
+
+        var edited = calculate("updateQty", "quantity", "7");
+        assertThat(edited.path("quantityNotice").asText()).isEqualTo("Check the quantity: the directions come to 14.");
+        assertThat(card.getQuantity()).isEqualTo("7");
+        assertThat(calculate("updateQty", "quantity", "14").path("quantityNotice").asText()).isEmpty();
+    }
+
+    @Test
+    void shouldCompareLaterEdits_whenTheTypedAmountInitiallyMatchedTheDirections() throws Exception {
+        request.setParameter("quantityTyped", "true");
+        calculate("updateQty", "quantity", "14");
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet twice daily for 7 days");
+        assertThat(parsed.path("quantityNotice").asText()).isEmpty();
+        assertThat(card.isQuantityTyped()).isTrue();
+        assertThat(calculate("updateQty", "quantity", "7").path("quantityNotice").asText()).contains("14");
+
+        calculate("parseInstructions", "instruction", "Take 1 tablet daily");
+        assertThat(calculate("updateQty", "quantity", "5").path("quantityNotice").asText()).isEmpty();
+    }
+
     @Test
     void shouldRetainTheDiscrepancy_whenASecondBlurEchoesAnExplicitBlank() throws Exception {
         request.setParameter("quantityTyped", "true");
