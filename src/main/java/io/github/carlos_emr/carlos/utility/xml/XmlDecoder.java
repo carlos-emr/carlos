@@ -28,42 +28,51 @@ final class XmlDecoder {
         byte[] prefix = input.readNBytes(6);
         input.reset();
         Charset encoding = charset == null ? null : httpCharset(charset);
-        int skip = 0;
         if (prefix.length >= 4) {
             int signature = java.nio.ByteBuffer.wrap(prefix).getInt();
             if (encoding == null) {
-                // ASCII-compatible and EBCDIC declarations (XML 1.0 Appendix F).
-                // Do not confuse an xml-stylesheet processing instruction with a declaration.
-                if (signature == 0x3c3f786d && prefix.length == 6 && prefix[4] == 'l'
-                        && " \t\r\n".indexOf(prefix[5]) >= 0) {
-                    return new DeclarationReader(input, StandardCharsets.US_ASCII);
-                }
+                if (isAsciiDeclaration(prefix, signature)) return new DeclarationReader(input, StandardCharsets.US_ASCII);
                 if (signature == 0x4c6fa794) return new DeclarationReader(input, Charset.forName("CP037"));
                 encoding = detect(signature);
             }
-            if (encoding.equals(StandardCharsets.UTF_32)) {
-                encoding = prefix[0] == 0 ? StandardCharsets.UTF_32BE : StandardCharsets.UTF_32LE;
-            } else if (encoding.equals(StandardCharsets.UTF_16)) {
-                encoding = prefix[0] == 0 || signature >>> 16 == 0xfeff
-                        ? StandardCharsets.UTF_16BE : StandardCharsets.UTF_16LE;
-            }
-            if (encoding.equals(StandardCharsets.UTF_32BE) && signature == 0x0000feff
-                    || encoding.equals(StandardCharsets.UTF_32LE) && signature == 0xfffe0000) {
-                skip = 4;
-            } else if (encoding.equals(StandardCharsets.UTF_16BE) && signature >>> 16 == 0xfeff
-                    || encoding.equals(StandardCharsets.UTF_16LE) && signature >>> 16 == 0xfffe) {
-                skip = 2;
-            } else if (encoding.equals(StandardCharsets.UTF_8) && signature >>> 8 == 0xefbbbf) {
-                skip = 3;
-            }
+            encoding = resolveByteOrder(encoding, signature);
+            input.skipNBytes(bomLength(encoding, signature));
         }
-        input.skipNBytes(skip);
         // The decoder reports malformed sequences instead of silently substituting U+FFFD.
         return new InputStreamReader(input, (encoding == null ? StandardCharsets.UTF_8 : encoding).newDecoder());
     }
 
-    // Legacy SOAP clients can supply these aliases on input. The service checks
-    // the original spelling separately before attempting to encode a response.
+    // An xml-stylesheet processing instruction is not a declaration (XML 1.0 Appendix F).
+    private static boolean isAsciiDeclaration(byte[] prefix, int signature) {
+        return signature == 0x3c3f786d && prefix.length == 6 && prefix[4] == 'l'
+                && " \t\r\n".indexOf(prefix[5]) >= 0;
+    }
+
+    private static Charset resolveByteOrder(Charset encoding, int signature) {
+        if (encoding.equals(StandardCharsets.UTF_32)) {
+            return signature >>> 24 == 0 ? StandardCharsets.UTF_32BE : StandardCharsets.UTF_32LE;
+        }
+        if (encoding.equals(StandardCharsets.UTF_16)) {
+            return signature >>> 24 == 0 || signature >>> 16 == 0xfeff
+                    ? StandardCharsets.UTF_16BE : StandardCharsets.UTF_16LE;
+        }
+        return encoding;
+    }
+
+    private static int bomLength(Charset encoding, int signature) {
+        if (encoding.equals(StandardCharsets.UTF_32BE) && signature == 0x0000feff
+                || encoding.equals(StandardCharsets.UTF_32LE) && signature == 0xfffe0000) {
+            return 4;
+        }
+        if (encoding.equals(StandardCharsets.UTF_16BE) && signature >>> 16 == 0xfeff
+                || encoding.equals(StandardCharsets.UTF_16LE) && signature >>> 16 == 0xfffe) {
+            return 2;
+        }
+        if (encoding.equals(StandardCharsets.UTF_8) && signature >>> 8 == 0xefbbbf) return 3;
+        return 0;
+    }
+
+    // Legacy HTTP input aliases. The SOAP servlet validates its Content-Type separately.
     private static Charset httpCharset(String name) {
         if (AsciiStrings.equalsIgnoreCase(name, "utf_8")) return StandardCharsets.UTF_8;
         if (AsciiStrings.equalsIgnoreCase(name, "ISO-8859_1")) return StandardCharsets.ISO_8859_1;

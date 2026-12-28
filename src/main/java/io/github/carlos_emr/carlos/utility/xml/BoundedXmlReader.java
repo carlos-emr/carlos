@@ -32,7 +32,7 @@ final class BoundedXmlReader extends Reader {
         if (closed) throw new IOException("XML input closed");
         if (length == 0) return 0;
         long remaining = limits.characters() - characters;
-        int count = input.read(buffer, offset, (int) Math.min(length, Math.max(1L, remaining)));
+        int count = input.read(buffer, offset, Math.clamp(remaining, 1, length));
         if (count <= 0) return count;
         characters = Math.addExact(characters, count);
         if (characters > limits.characters()) throw limit("XML document length exceeded");
@@ -79,11 +79,10 @@ final class BoundedXmlReader extends Reader {
             }
         }
 
-        void accept(char c) throws IOException {
+        private void accept(char c) throws IOException {
             switch (state) {
-                case TEXT -> {
-                    if (c == '<') state = State.OPEN;
-                }
+                // The bulk scan skips everything before the next opening bracket.
+                case TEXT -> state = State.OPEN;
                 case OPEN -> {
                     attributes = 0;
                     state = switch (c) {
@@ -93,41 +92,38 @@ final class BoundedXmlReader extends Reader {
                     };
                 }
                 case DECLARATION -> state = c == '-' ? State.COMMENT : State.CDATA;
-                case COMMENT -> {
-                    if (c == '>' && previous == '-' && beforePrevious == '-') state = State.TEXT;
-                }
-                case CDATA -> {
-                    if (c == '>' && previous == ']' && beforePrevious == ']') state = State.TEXT;
-                }
-                case PI -> {
-                    if (c == '>' && previous == '?') state = State.TEXT;
-                }
-                case TAG -> {
-                    if (c == '>') state = State.TEXT;
-                    if (c == '"' || c == '\'') {
-                        attributes = Math.incrementExact(attributes);
-                        if (attributes > limits.attributes()) throw limit("XML attribute count exceeded");
-                        quote = c;
-                        units = 0;
-                        state = State.VALUE;
-                    }
-                }
-                case VALUE -> {
-                    if (c == quote) {
-                        state = State.TAG;
-                    } else if (previous != '\r' || c != '\n' && c != '\u0085') {
-                        if (c == '&') state = State.REFERENCE;
-                        units = Math.incrementExact(units);
-                        if (units > limits.attributeSize()) throw limit("XML attribute length exceeded");
-                    }
-                }
-                case REFERENCE -> {
-                    if (c == ';') state = State.VALUE;
-                }
+                case COMMENT -> state = c == '>' && previous == '-' && beforePrevious == '-' ? State.TEXT : State.COMMENT;
+                case CDATA -> state = c == '>' && previous == ']' && beforePrevious == ']' ? State.TEXT : State.CDATA;
+                case PI -> state = c == '>' && previous == '?' ? State.TEXT : State.PI;
+                case TAG -> acceptTag(c);
+                case VALUE -> acceptValue(c);
+                case REFERENCE -> state = c == ';' ? State.VALUE : State.REFERENCE;
                 default -> throw new IllegalStateException("Unexpected XML attribute scanner state");
             }
             beforePrevious = previous;
             previous = c;
+        }
+
+        private void acceptTag(char c) throws IOException {
+            if (c == '>') {
+                state = State.TEXT;
+            } else if (c == '"' || c == '\'') {
+                attributes = Math.incrementExact(attributes);
+                if (attributes > limits.attributes()) throw limit("XML attribute count exceeded");
+                quote = c;
+                units = 0;
+                state = State.VALUE;
+            }
+        }
+
+        private void acceptValue(char c) throws IOException {
+            if (c == quote) {
+                state = State.TAG;
+            } else if (previous != '\r' || c != '\n' && c != '\u0085') {
+                if (c == '&') state = State.REFERENCE;
+                units = Math.incrementExact(units);
+                if (units > limits.attributeSize()) throw limit("XML attribute length exceeded");
+            }
         }
     }
 }

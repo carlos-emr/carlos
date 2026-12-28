@@ -68,12 +68,7 @@ public final class BoundedXmlInputFactory {
             var reader = create(limits).createXMLStreamReader(source);
             var handle = new BoundedXmlStreamReader(reader, limits, source);
             if (input instanceof XmlDecoder.DeclarationReader declaration) {
-                try {
-                    declaration.selectEncoding(reader.getCharacterEncodingScheme());
-                } catch (XMLStreamException failure) {
-                    closeAfterFailure(handle, failure);
-                    throw failure;
-                }
+                finishDeclaration(declaration, handle);
             }
             return handle;
         } catch (XMLStreamException failure) {
@@ -81,6 +76,16 @@ public final class BoundedXmlInputFactory {
             throw BoundedXmlStreamReader.classify(failure);
         } catch (RuntimeException failure) {
             closeAfterFailure(source, failure);
+            throw failure;
+        }
+    }
+
+    private static void finishDeclaration(XmlDecoder.DeclarationReader declaration, ReaderHandle handle)
+            throws XMLStreamException {
+        try {
+            declaration.selectEncoding(handle.getCharacterEncodingScheme());
+        } catch (XMLStreamException failure) {
+            closeAfterFailure(handle, failure);
             throw failure;
         }
     }
