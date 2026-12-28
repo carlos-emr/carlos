@@ -551,6 +551,33 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                 .containsExactly(renewal, other);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 | 0 | 10 units SC daily if glucose below 10 | 15 units SC daily if glucose above 10",
+            "1 | 1 | 1 tab daily if glucose below 10 | 1 tab daily if glucose above 10",
+            "0 | 1 | 1 tab daily | 2 tabs daily",
+            "1 | 0 | 1 tab daily | 1-2 tabs daily",
+            "3 | 3 | Take 300 mg/day in 3 divided doses x 10 days | Take 300 mg daily x 10 days",
+            "3 | 3 | Take 300 mg/day in 3 divided doses x 10 days | Take 300 mg/day in 2 divided doses x 10 days"
+    })
+    void shouldDistinguishWrittenDoses_whenTheDailyFieldsMatch(
+            float minimum, float maximum, String original, String different) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(first, other, renewal)) {
+            row.setFreqCode("OD");
+            row.setTakeMin(minimum);
+            row.setTakeMax(maximum);
+        }
+        first.setSpecial("Synthetic X\n" + original);
+        other.setSpecial("Synthetic X\n" + different);
+        renewal.setSpecial("Synthetic X\n" + original + "\nQty:30 Repeats:2");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
     @Test
     void shouldDistinguishClockTimes_whenBothSchedulesAreSavedAsDaily() {
         Drug morning = drug(1, "Synthetic X");

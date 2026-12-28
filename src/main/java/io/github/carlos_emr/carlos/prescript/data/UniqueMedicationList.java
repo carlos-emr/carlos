@@ -262,7 +262,9 @@ public final class UniqueMedicationList {
             // The saved frequency can omit specific weekdays as well as later steps of a taper.
             // Compare those directions without letting pharmacy notes or repeats split renewals.
             Object regimen = written;
-            if (!drug.isCustomInstructions() && freq != null) {
+            // A frequency alone cannot distinguish two written doses when either bound is absent.
+            if (!drug.isCustomInstructions() && freq != null
+                    && !isUnspecifiedDose(drug.getTakeMin()) && !isUnspecifiedDose(drug.getTakeMax())) {
                 regimen = RxUtil.chartRegimen(directions);
             }
             // A generated product heading can survive footer removal even when no directions

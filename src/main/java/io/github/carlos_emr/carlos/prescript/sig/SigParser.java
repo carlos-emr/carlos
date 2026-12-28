@@ -215,7 +215,9 @@ public final class SigParser {
             return doubt.why().reason() == NoQuantityReason.MAY_CHANGE
                     || doubt.why().reason() == NoQuantityReason.DAYS_OFF;
         }
-        return phrase instanceof SigPhrase.DaysOff || phrase instanceof SigPhrase.Again
+        // A saved daily total omits the division into doses. Conditions can also qualify that total.
+        return phrase instanceof SigPhrase.Divided || phrase instanceof SigPhrase.OnCondition
+                || phrase instanceof SigPhrase.DaysOff || phrase instanceof SigPhrase.Again
                 || phrase instanceof SigPhrase.AsNeeded asNeeded && asNeeded.besides();
     }
 
