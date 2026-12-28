@@ -13,6 +13,7 @@ import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
 import org.codehaus.stax2.util.StreamWriterDelegate;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,6 +26,7 @@ import javax.xml.stream.XMLStreamException;
 import java.io.ByteArrayInputStream;
 import java.io.StringWriter;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,6 +37,22 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class SoapStreamingUnitTest {
     private static final String NAMESPACE = "http://ws.oscarehr.org/";
+
+    @Test
+    void shouldKeepInlineFileContentsWhenUsingTheLegacyJaxbProvider() throws Exception {
+        var document = new DocumentTransfer();
+        document.setStatus('A');
+        document.setFileContents(new byte[]{1, 2, 3});
+        var context = JAXBContext.newInstance(new Class<?>[]{DocumentTransfer.class},
+                Map.of(JAXBContext.JAXB_CONTEXT_FACTORY, "org.eclipse.persistence.jaxb.JAXBContextFactory"));
+        var marshaller = context.createMarshaller();
+        marshaller.setProperty(Marshaller.JAXB_FRAGMENT, true);
+        var xml = new StringWriter();
+        var writer = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(xml);
+        SoapOperations.writeReturn(writer, marshaller, DocumentTransfer.class, document);
+        writer.flush();
+        assertThat(xml.toString()).contains("<fileContents>AQID</fileContents>");
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 6144, 6145, 65537})
