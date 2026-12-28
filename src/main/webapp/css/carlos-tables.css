@@ -23,6 +23,13 @@
     border: 0;
 }
 
-/* Only these unpaged results tables opt in. Other pages supply their own sort styles. */
-table.carlos-sort-arrows > thead > tr > th.sorted.order1 > .table-sort::after { content: "\00a0\25b2"; }
-table.carlos-sort-arrows > thead > tr > th.sorted.order2 > .table-sort::after { content: "\00a0\25bc"; }
+/* Keep direction out of the link's accessible name. The header announces it via aria-sort. */
+table.carlos-sort-arrows > thead > tr > th.sorted > .table-sort::after {
+    content: "";
+    display: inline-block;
+    margin-inline-start: 0.35em;
+    vertical-align: middle;
+    border-inline: 0.35em solid transparent;
+}
+table.carlos-sort-arrows > thead > tr > th.sorted.order1 > .table-sort::after { border-bottom: 0.5em solid; }
+table.carlos-sort-arrows > thead > tr > th.sorted.order2 > .table-sort::after { border-top: 0.5em solid; }

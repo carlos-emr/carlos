@@ -201,17 +201,20 @@ async function checkUnpagedResults(browser) {
     await page.evaluate(() => window.CarlosTables.initializeAll());
     const results = page.locator('form table');
     const order = () => results.locator('tbody tr:visible').evaluateAll(list => list.map(row => row.dataset.id).join(''));
-    const amount = results.getByRole('button', {name: 'Amount'});
+    const amount = results.getByRole('button', {name: 'Amount', exact: true});
     assert.equal(await order(), 'ABCD');
     assert.equal(await page.locator('[aria-sort], .pagebanner, .pagelinks, th:first-child a').count(), 0);
     await results.locator('[value=B]').check();
     await amount.focus();
-    for (const [key, direction, arrow, expected] of [['Enter', 'ascending', '▲', 'CBAD'], ['Space', 'descending', '▼', 'ADBC']]) {
+    for (const [key, direction, arrow, expected] of [['Enter', 'ascending', 'borderBottomWidth', 'CBAD'], ['Space', 'descending', 'borderTopWidth', 'ADBC']]) {
         await page.keyboard.press(key);
         assert.equal(await order(), expected, 'ties keep server order in both directions');
         assert.equal(await amount.evaluate(link => link === document.activeElement), true);
         assert.equal(await results.locator('th[aria-sort]').getAttribute('aria-sort'), direction);
-        assert.ok((await amount.evaluate(link => getComputedStyle(link, '::after').content)).includes(arrow));
+        assert.ok(await amount.evaluate((link, edge) => {
+            const indicator = getComputedStyle(link, '::after');
+            return indicator.display === 'inline-block' && parseFloat(indicator[edge]) > 0;
+        }, arrow));
     }
     await results.getByRole('button', {name: 'Date'}).click();
     assert.equal(await order(), 'CDBA');

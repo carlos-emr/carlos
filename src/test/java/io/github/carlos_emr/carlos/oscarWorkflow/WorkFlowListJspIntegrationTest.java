@@ -120,7 +120,7 @@ class WorkFlowListJspIntegrationTest {
         assertThat(table.select("tbody td[data-sort-type=date]")).hasSize(6);
         assertThat(table.select("tbody td[data-sort-type=number]")).hasSize(2);
         assertThat(table.select("tbody td:last-child").eachAttr("data-sort-value")).containsExactly("1772323200000", "");
-        assertThat(table.select("tbody td:last-child").text()).isEqualTo("2026-03-01");
+        assertThat(table.select("tbody td:last-child")).extracting(cell -> cell.text()).containsExactly("2026-03-01", "");
         assertThat(render().text()).contains("None in List");
     }
 
