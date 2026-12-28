@@ -163,11 +163,73 @@ async function main() {
         assert.equal(await plain.locator('#codes tbody tr:visible').count(), 3);
         assert.equal(await plain.locator('.table-sort, .pagebanner').count(), 0);
         await noScript.close();
+        await checkUnpagedResults(browser);
         await checkRegistryResults(browser);
         console.log('PASS: displaytag banner, header links, per-page stripes and sorting, list sorting, paging, keyboard control, form isolation, and registry paging/filtering');
     } finally {
         if (browser) await browser.close();
     }
+}
+
+async function checkUnpagedResults(browser) {
+    const webapp = path.join(__dirname, '../src/main/webapp');
+    const rows = [
+        ['A', '10', '1000', 'Zulu'],
+        ['B', '-2.50', '500', 'alpha'],
+        ['C', '', '', 'Beta'],
+        ['D', '10', '-1', 'alpha'],
+    ].map(([id, amount, date, name]) => `<tr data-id="${id}" class="${id === 'B' ? 'red' : ''}">
+        <td><input name="billCheck" type="checkbox" value="${id}"></td>
+        <td data-sort-type="number" data-sort-value="${amount}">${amount ? '$' + amount : 'Unknown'}</td>
+        <td data-sort-type="date" data-sort-value="${date}">${date || '&nbsp;'}</td>
+        <td><a href="#${id}">${name}</a></td></tr>`);
+    const table = body => `<table class="carlos-sort-arrows" data-carlos-table>
+        <thead><tr><th scope="col">Select All</th>
+        <th scope="col"><span data-table-sort>Amount</span></th>
+        <th scope="col"><span data-table-sort>Date</span></th>
+        <th scope="col"><span data-table-sort>Name</span></th></tr></thead>
+        <tbody>${body}</tbody><tfoot><tr><td>Total</td></tr></tfoot></table>`;
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    // Fixed synthetic data only. Like reportResult, none of the tables needs an id.
+    // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection
+    await page.setContent(`<form>${table(rows.join(''))}</form>${table('')}${table(rows[1])}`);
+    await page.addStyleTag({path: path.join(webapp, 'css/carlos-tables.css')});
+    await page.addScriptTag({path: path.join(webapp, 'js/carlos-tables.js')});
+    await page.evaluate(() => window.CarlosTables.initializeAll());
+    const results = page.locator('form table');
+    const order = () => results.locator('tbody tr:visible').evaluateAll(list => list.map(row => row.dataset.id).join(''));
+    const amount = results.getByRole('button', {name: 'Amount'});
+    assert.equal(await order(), 'ABCD');
+    assert.equal(await page.locator('[aria-sort], .pagebanner, .pagelinks, th:first-child a').count(), 0);
+    await results.locator('[value=B]').check();
+    await amount.focus();
+    for (const [key, direction, arrow, expected] of [['Enter', 'ascending', '▲', 'CBAD'], ['Space', 'descending', '▼', 'ADBC']]) {
+        await page.keyboard.press(key);
+        assert.equal(await order(), expected, 'ties keep server order in both directions');
+        assert.equal(await amount.evaluate(link => link === document.activeElement), true);
+        assert.equal(await results.locator('th[aria-sort]').getAttribute('aria-sort'), direction);
+        assert.ok((await amount.evaluate(link => getComputedStyle(link, '::after').content)).includes(arrow));
+    }
+    await results.getByRole('button', {name: 'Date'}).click();
+    assert.equal(await order(), 'CDBA');
+    await results.getByRole('button', {name: 'Name'}).click();
+    assert.equal(await order(), 'BDCA');
+    assert.equal(await results.locator('tr.red a').getAttribute('href'), '#B');
+    assert.equal(await results.locator('tfoot td').textContent(), 'Total');
+    assert.deepEqual(await results.evaluate(t => new FormData(t.closest('form')).getAll('billCheck')), ['B']);
+    for (const count of [0, 1]) {
+        const other = page.locator('table').nth(count + 1);
+        await other.getByRole('button', {name: 'Amount'}).click();
+        assert.equal(await other.locator('tbody tr:visible').count(), count);
+        assert.equal(await other.locator('th[aria-sort]').getAttribute('aria-sort'), 'ascending');
+        assert.equal(await results.locator('th[aria-sort]').textContent(), 'Name');
+        assert.equal(await order(), 'BDCA');
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
 }
 
 async function checkRegistryResults(browser) {

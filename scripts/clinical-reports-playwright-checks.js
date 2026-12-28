@@ -22,6 +22,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const h = require('./lib/playwright-harness');
+const { resultTable } = require('./lib/results-table');
 const ui = require('./lib/playwright-ui');
 const { urlFor } = require('./lib/authz-read-probe');
 const { sessionToken } = require('./lib/mutation-replay');
@@ -193,6 +194,19 @@ async function workflow(s) {
       const tableText = await page.locator('#results_table').innerText();
       h.assert(tableText.includes(marker) && tableText.includes(formulaFirstName),
         'Results table did not include the owned formula-prefixed patient');
+
+      // Sort each heading group before downloading the server's original export.
+      const results = await resultTable(page);
+      const original = await results.locator('tbody tr').evaluateAll(rows => rows.map(row => [row.innerText, row.matches('.red')]));
+      for (const name of ['First Name', 'Demographic #']) {
+        const sort = results.getByRole('button', { name, exact: true });
+        await sort.click();
+        h.assert(await results.locator('th[aria-sort="ascending"]').innerText() === name, `Missing sort on ${name}`);
+        await sort.press('Enter');
+        h.assert(await results.locator('th[aria-sort="descending"]').innerText() === name, `Missing reverse sort on ${name}`);
+      }
+      const sorted = await results.locator('tbody tr').evaluateAll(rows => rows.map(row => [row.innerText, row.matches('.red')]));
+      h.assert(original.length === 1 && JSON.stringify(sorted) === JSON.stringify(original), 'Sorting changed the owned result');
 
       const exportForm = page.locator('form[action$="/report/ViewClinicalExport"]');
       const formMethod = (await exportForm.getAttribute('method') || '').toLowerCase();

@@ -13,6 +13,7 @@
 // Fixtures: the owned FAKE- patient and three marker-named current custom drugs inserted for it with positions 1, 2
 // and 3. Cleanup removes the patient's drugs and asserts none remain. No clinic-wide state is changed.
 const h = require('./lib/playwright-harness');
+const { checkTableAssets } = require('./lib/results-table');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { masterRecordLink } = require('./lib/master-record-link');
 
@@ -28,6 +29,26 @@ async function workflow(s) {
     sql.execute(`DELETE FROM drugs WHERE demographic_no=${patient}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0', 'Owned drugs remain');
   });
+  // The other sortable Rx table gets its rows from Other Medications notes.
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM casemgmt_issue_notes WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
+      DELETE FROM casemgmt_note WHERE demographic_no=${patient};
+      DELETE FROM casemgmt_issue WHERE demographic_no=${patient}`);
+    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM casemgmt_issue WHERE demographic_no=${patient})
+      + (SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient})`) === '0', 'Owned medication notes remain');
+  });
+  const issue = sql.value("SELECT issue_id FROM issue WHERE code='OMeds' LIMIT 1");
+  const program = sql.value("SELECT id FROM program WHERE name='OSCAR' ORDER BY id LIMIT 1");
+  h.assert(issue && program, 'Missing Other Medications issue or OSCAR program');
+  const chartIssue = h.insertId(sql, `INSERT INTO casemgmt_issue (demographic_no,issue_id,program_id,type,update_date)
+    VALUES (${patient},${issue},${program},'doctor',NOW())`, 'Other Medications issue');
+  for (const suffix of ['Y', 'X']) {
+    const note = h.insertId(sql, `INSERT INTO casemgmt_note
+      (update_date,observation_date,demographic_no,provider_no,note,signed,program_no,history,uuid,locked,archived)
+      VALUES (NOW(),NOW(),${patient},${q(provider)},${q(marker + suffix)},1,${program},'',UUID(),0,0)`, 'Other Medications note');
+    sql.execute('INSERT INTO casemgmt_issue_notes (id,note_id) VALUES (?,?)', [chartIssue, note]);
+  }
+
   // low, middle, high: positions 1, 2 and 3.
   const [low, middle, high] = ['A', 'B', 'C'].map((suffix, index) => {
     const name = `${marker}-${suffix}`;
@@ -68,6 +89,22 @@ async function workflow(s) {
     for (const id of ids) offered.push(`${await up(id).count()}${await down(id).count()}`);
     return offered.join(' ');
   }
+  async function checkRxSorting() {
+    const other = rx.locator('#OMedsTabls');
+    const profile = rx.locator('table.list-drugs').filter({ has: rx.locator(`#prescrip_${high}`) });
+    await checkTableAssets(rx, 0);
+    const otherHeader = other.locator('th').nth(1).locator('a.sortheader');
+    const prescription = profile.locator('th').nth(4).locator('a.sortheader');
+    for (const [suffixes, ids] of [[['X', 'Y'], [low, middle, high]], [['Y', 'X'], [high, middle, low]]]) {
+      await otherHeader.click();
+      const notes = await other.locator('td:last-child').evaluateAll(cells => cells.map(cell => cell.textContent.trim()));
+      h.assert(JSON.stringify(notes) === JSON.stringify(suffixes.map(suffix => marker + suffix)), 'Other Medications sort failed');
+      await prescription.click();
+      await expectOrder(ids, 'After sorting prescriptions');
+      h.assert(await arrows([high, middle, low]) === '01 11 10', 'Sorting moved the reorder controls to different drugs');
+    }
+  }
+
   /** Presses an arrow and waits for its swap to be answered. */
   async function press(arrow, what) {
     const [response] = await Promise.all([answered(rx, isPost('/rx/reorderDrug'), `${what} (rx/reorderDrug)`), arrow.click()]);
@@ -80,6 +117,8 @@ async function workflow(s) {
     // Each entry is "up down": the top row offers only Down, the middle both, the bottom only Up.
     h.assert(await arrows([high, middle, low]) === '01 11 10', `The rows offer the arrows ${await arrows([high, middle, low])}`);
   });
+
+  await s.step('Other Medications and prescriptions sort independently', checkRxSorting);
 
   await s.step('Down on the top drug swaps it with the drug below it and leaves the third alone', async () => {
     await press(down(high), 'Down on the top drug');
@@ -94,6 +133,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT position FROM drugs WHERE drugid=${high}`, '3', 'Up did not move the drug back to position 3');
     h.assert(positions() === expected(1, 2, 3), `After Up the positions are ${positions()}`);
     await expectOrder([high, middle, low], 'After Up');
+    await checkRxSorting();
     await rx.reload({ waitUntil: 'domcontentloaded' });
     await rx.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await rx.locator(`#prescrip_${high}`).waitFor({ state: 'visible', timeout: 20000 });

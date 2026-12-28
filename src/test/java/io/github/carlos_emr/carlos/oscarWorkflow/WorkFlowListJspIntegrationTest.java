@@ -64,6 +64,7 @@ class WorkFlowListJspIntegrationTest {
                 .thenThrow(new SecurityException("missing required sec object (_demographic)"));
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(anyInt())).thenReturn("");
+        when(appointments.getNextAppointmentDate(11)).thenReturn("2026-03-01");
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "r", security)
@@ -109,6 +110,18 @@ class WorkFlowListJspIntegrationTest {
 
         assertThat(names(html)).containsExactly("FAKE-11, Test", "FAKE-12, Test");
         assertThat(html.select("#restrictedPatientsOmitted")).isEmpty();
+    }
+
+    @Test
+    void shouldExposeDateAndWeekKeys_withoutChangingAppointmentsOrEmptyLists() throws Exception {
+        Document html = render(11, 12);
+        var table = html.selectFirst("#results_table[data-carlos-table]");
+        assertThat(table.select("thead th[scope=col] span[data-table-sort]")).hasSize(7);
+        assertThat(table.select("tbody td[data-sort-type=date]")).hasSize(6);
+        assertThat(table.select("tbody td[data-sort-type=number]")).hasSize(2);
+        assertThat(table.select("tbody td:last-child").eachAttr("data-sort-value")).containsExactly("1772323200000", "");
+        assertThat(table.select("tbody td:last-child").text()).isEqualTo("2026-03-01");
+        assertThat(render().text()).contains("None in List");
     }
 
     private static Document render(int... patients) throws Exception {

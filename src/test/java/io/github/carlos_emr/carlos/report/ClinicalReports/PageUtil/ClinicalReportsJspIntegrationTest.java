@@ -284,6 +284,34 @@ class ClinicalReportsJspIntegrationTest {
         assertThat(html.select("#restrictedPatientsOmitted")).hasSize(1);
     }
 
+    @Test
+    void shouldKeepFlagsAndExportOrder_whenRenderingSortableResults() throws Exception {
+        var session = new AtomicReference<HttpSession>();
+        String text = "FAKE <b> & \"quoted\"";
+        var rows = new ArrayList<>(List.of(
+                new Hashtable<>(Map.of("_demographic_no", "12", "_report_result", "false", "Reading", "10")),
+                new Hashtable<>(Map.of("_demographic_no", "11", "_report_result", "true", "Reading", text))));
+        Document html = server.render(PAGE, request -> {
+            signIn(request, null);
+            request.setAttribute("showfields", new String[] {"lastName"});
+            request.setAttribute("extraValues", List.of(Map.entry("Reading", "test")));
+            request.setAttribute("list", rows);
+            session.set(request.getSession());
+        }).assertOk().document();
+
+        Element table = html.selectFirst("#results_table[data-carlos-table]");
+        assertThat(table.select("thead th[scope=col] span[data-table-sort]").eachText())
+                .containsExactly("Last Name", "Demographic #", "Report Result", "Reading");
+        assertThat(table.select("tbody tr.red").text()).isEqualTo("FAKE-12 12 false 10");
+        assertThat(table.select("tbody tr.red td:last-child").attr("data-sort-type")).isEqualTo("number");
+        assertThat(table.select("tbody tr:last-child td:last-child").attr("data-sort-value")).isEqualTo(text);
+        assertThat(table.select("tbody b")).isEmpty();
+        String token = html.selectFirst("input[name=exportToken]").val();
+        assertThat(ScopedExportDrafts.getClinicalCsv(session.get(), "999998", token).orElseThrow().lines())
+                .containsExactly("Last Name,Demographic #,Report Result,Reading", "FAKE-12,12,false,10",
+                        "FAKE-11,11,true,\"FAKE <b> & \"\"quoted\"\"\"");
+    }
+
     /** The page as {@code RunClinicalReport} forwards to it, with one result row for each patient. */
     private static Document renderResults(AtomicReference<HttpSession> session, String... patients) throws Exception {
         ArrayList<Hashtable<String, Object>> rows = new ArrayList<>();

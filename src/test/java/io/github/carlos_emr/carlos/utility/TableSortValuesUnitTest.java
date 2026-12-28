@@ -28,4 +28,27 @@ class TableSortValuesUnitTest {
             assertThat(TableSortValues.value(date)).isEqualTo("1700000000000");
         }
     }
+
+    @Test
+    void shouldRecognizeReportNumbers_withoutChangingCodesOrText() {
+        for (String number : new String[]{"2", "10", "-2.50", "+.75", "1e3", "9007199254740993"}) {
+            assertThat(TableSortValues.reportKey(number)).isEqualTo(new TableSortValues.Key("number", number));
+        }
+        for (String text : new String[]{"00123", "02", "2 units", "<b>\"&", "2026-02-29"}) {
+            assertThat(TableSortValues.reportKey(text)).isEqualTo(new TableSortValues.Key("text", text));
+        }
+        for (String missing : new String[]{"", " \u00a0", "Unknown", null}) {
+            assertThat(TableSortValues.reportKey(missing).value()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldUseEpochMilliseconds_whenReportsReturnDatesAsStrings() {
+        for (String date : new String[]{"1970-01-02", "02/01/1970", "02-01-1970", "1970-01-02 00:00:00.0"}) {
+            assertThat(TableSortValues.reportKey(date)).isEqualTo(new TableSortValues.Key("date", "86400000"));
+        }
+        assertThat(TableSortValues.reportKey("1969-12-31T23:59:59.999").value()).isEqualTo("-1");
+        assertThat(TableSortValues.dateValue("2026-02-29")).isEmpty();
+        assertThat(TableSortValues.dateValue(null)).isEmpty();
+    }
 }

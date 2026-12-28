@@ -51,6 +51,7 @@
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -253,6 +254,7 @@
         }
     </style>
 
+    <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
 </head>
 
 <body>
@@ -525,32 +527,30 @@
         <div class="alert alert-warning" role="alert"><fmt:message key="billing.billingCorrection.alert.icbcUnsent"/></div>
         <% } %>
 
-        <table class="table table-striped table-sm sortable" id="resultsTable">
+        <table class="table table-striped table-sm carlos-sort-arrows" data-carlos-table id="resultsTable">
             <thead>
-
-            <th class="no-sort"><div class="form-check form-check-inline">
-                <input class="form-check-input" type="checkbox" id="checkAll" name="checkAll"><label for="checkAll" class="form-check-label">Select All</label></div></th>
-            <th title="INVOICE #">INVOICE #</th>
-            <th title="LINE #">SEQ #</th>
-            <th title="APP. DATE">APP. DATE</th>
-            <th title="TYPE">TYPE</th>
-            <%
-                if (!"true".equals(readonly)) {
-            %>
-            <th title="PATIENT">PATIENT</th>
-            <%}%>
-            <th title="PRACT">PRACT.</th>
-            <th title="Status">STAT</th>
-
-
-            <th title="Fee Code">FEE CODE</th>
-            <th title="QTY">QTY</th>
-            <th title="Amount Billed">AMT</th>
-            <th title="Amount Paid">PAID</th>
-            <th>OWED</th>
-            <th>DX CODE</th>
-            <th>MSGS</th>
-
+            <tr>
+                <th scope="col"><div class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" id="checkAll" name="checkAll"><label for="checkAll" class="form-check-label">Select All</label></div></th>
+                <th scope="col" title="INVOICE #"><span data-table-sort>INVOICE #</span></th>
+                <th scope="col" title="LINE #"><span data-table-sort>SEQ #</span></th>
+                <th scope="col" title="APP. DATE"><span data-table-sort>APP. DATE</span></th>
+                <th scope="col" title="TYPE"><span data-table-sort>TYPE</span></th>
+                <%
+                    if (!"true".equals(readonly)) {
+                %>
+                <th scope="col" title="PATIENT"><span data-table-sort>PATIENT</span></th>
+                <%}%>
+                <th scope="col" title="PRACT"><span data-table-sort>PRACT.</span></th>
+                <th scope="col" title="Status"><span data-table-sort>STAT</span></th>
+                <th scope="col" title="Fee Code"><span data-table-sort>FEE CODE</span></th>
+                <th scope="col" title="QTY"><span data-table-sort>QTY</span></th>
+                <th scope="col" title="Amount Billed"><span data-table-sort>AMT</span></th>
+                <th scope="col" title="Amount Paid"><span data-table-sort>PAID</span></th>
+                <th scope="col"><span data-table-sort>OWED</span></th>
+                <th scope="col"><span data-table-sort>DX CODE</span></th>
+                <th scope="col">MSGS</th>
+            </tr>
             </thead>
             <tbody>
             <%
@@ -612,7 +612,7 @@
                                value="<%=b.getBilling_no() + "_" + b.getBillMasterNo()%>">
                     </div>
                 </td>
-                <td>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(b.billing_no)%>">
                     <%if ("Pri".equals(b.billingtype)) {%>
                     <a href="javascript:popupPage(800,800, '<%=request.getContextPath()%>/billing/CA/BC/billingView?billing_no=<%=b.billing_no%>&receipt=yes')"><%=b.billing_no%>
                     </a>
@@ -626,7 +626,7 @@
                 <td><a href="javascript: function myFunction() {return false; }"
                        onClick="popupPage2(500,1020,'<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS00ByOfficeNo?officeNo=<%=b.billMasterNo%>','RecValues');"><%=b.seqNum%>
                 </a></td>
-                <td><%=b.apptDate%>
+                <td data-sort-type="date" data-sort-value="<%=SafeEncode.forHtmlAttribute(TableSortValues.dateValue(b.apptDate))%>"><%=b.apptDate%>
                 </td>
                 <td><%=b.billingtype%>
                 </td>
@@ -645,13 +645,17 @@
 
                 <td><%=b.code%>
                 </td>
-                <td <%=isBadVal(incorrectVal)%> ><%=b.quantity%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(b.quantity)%>"
+                    <%=isBadVal(incorrectVal)%>><%=b.quantity%>
                 </td>
-                <td <%=isBadVal(incorrectVal)%> ><%=incorrectVal ? "Unknown" : nf.format(valueToAdd)%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(incorrectVal ? "" : valueToAdd.toPlainString())%>"
+                    <%=isBadVal(incorrectVal)%>><%=incorrectVal ? "Unknown" : nf.format(valueToAdd)%>
                 </td>
-                <td <%=isBadVal(paidinCorrectval)%> ><%=paidinCorrectval ? "Unknown" : nf.format(valueToPaidAdd)%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(paidinCorrectval ? "" : valueToPaidAdd.toPlainString())%>"
+                    <%=isBadVal(paidinCorrectval)%>><%=paidinCorrectval ? "Unknown" : nf.format(valueToPaidAdd)%>
                 </td>
-                <td <%=isBadVal(amtOwed == null)%> ><%=amtOwed == null ? "Unknown" : nf.format(amtOwed)%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(amtOwed == null ? "" : amtOwed.toPlainString())%>"
+                    <%=isBadVal(amtOwed == null)%>><%=amtOwed == null ? "Unknown" : nf.format(amtOwed)%>
                 </td>
                 <td><%=s(b.dx1)%>
                 </td>
@@ -679,7 +683,7 @@
             <% }%>
             </tbody>
             <tfoot>
-            <tr class="sortbottom">
+            <tr>
                 <td></td>
                 <td></td>
                 <td></td>
@@ -724,9 +728,6 @@
         flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
         flatpickr("#xml_appointment_date", {dateFormat: "Y-m-d", allowInput: true});
     </script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js"></script>
 </div><!--container-->
 </body>
 </html>

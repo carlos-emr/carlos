@@ -66,6 +66,7 @@
 
 
 
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%
@@ -321,6 +322,7 @@
             <%}%>
         </script>
 
+        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -681,26 +683,25 @@
                 </div>
                 <%      } %>
 
-                <table class="sortable tabular_list results" id="results_table">
+                <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
                     <thead>
                     <tr>
                         <%
                             for (String heading : headings) {
                                 csvp.print(SpreadsheetCsv.sanitizeCell(head(heading)));
                         %>
-                        <th><carlos:encode value='<%= head(heading) %>'/>
-                        </th>
+                        <th scope="col"><span data-table-sort><carlos:encode value='<%= head(heading) %>'/></span></th>
                         <%}%>
 
                         <%
                             for (int i = 0; i < outputfields.length; i++) {
                                 csvp.print(SpreadsheetCsv.sanitizeCell(replaceHeading(outputfields[i], forView, measurementTitles)));
                         %>
-                        <th><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/>
-                        </th>
+                        <th scope="col"><span data-table-sort><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/></span></th>
                         <%}%>
                     </tr>
                     </thead>
+                    <tbody>
                     <%
                         csvp.println();
                         for (Hashtable h : list) {
@@ -723,15 +724,22 @@
 
                         <%
                             for (String outputfield : outputfields) {
-                                csvp.print(SpreadsheetCsv.sanitizeCell("" + display(h.get(outputfield))));
+                                Object result = h.get(outputfield);
+                                Object displayed = display(result);
+                                csvp.print(SpreadsheetCsv.sanitizeCell("" + displayed));
+                                TableSortValues.Key sortKey = TableSortValues.reportKey(
+                                        result instanceof EctMeasurementsDataBean ? ((EctMeasurementsDataBean) result).getDateObserved() : displayed);
                         %>
-                        <td><carlos:encode value='<%= String.valueOf(display(h.get(outputfield))) %>'/>
+                        <td data-sort-type="<carlos:encode value='<%= sortKey.type() %>' context="htmlAttribute"/>"
+                            data-sort-value="<carlos:encode value='<%= sortKey.value() %>' context="htmlAttribute"/>">
+                            <carlos:encode value='<%= String.valueOf(displayed) %>'/>
                         </td>
                         <%}%>
                     </tr>
                     <%
                             csvp.println();
                         }%>
+                    </tbody>
                 </table>
                 <%
                         session.removeAttribute("clinicalReportCSV");
@@ -837,9 +845,6 @@
         <%}%>
 
     </script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js"></script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js"></script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js"></script>
     </body>
 </html>
 <%!

@@ -22,3 +22,7 @@
     white-space: nowrap;
     border: 0;
 }
+
+/* Only these unpaged results tables opt in. Other pages supply their own sort styles. */
+table.carlos-sort-arrows > thead > tr > th.sorted.order1 > .table-sort::after { content: "\00a0\25b2"; }
+table.carlos-sort-arrows > thead > tr > th.sorted.order2 > .table-sort::after { content: "\00a0\25bc"; }
