@@ -25,6 +25,7 @@
  * (billregion=BC); skipped elsewhere.
  */
 const h = require('./lib/playwright-harness');
+const { resultTable } = require('./lib/results-table');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const bc = require('./lib/bc-billing-fixture');
@@ -34,10 +35,37 @@ async function workflow(s) {
   bc.makeBcPatient(s);
   bc.registerOwnedBcBillCleanup(s);
   const bills = {
-    notSubmitted: bc.seedOwnedBcBill(s, { billingtype: 'MSP', status: 'O', amount: '23.00' }),
+    notSubmitted: bc.seedOwnedBcBill(s, { billingtype: 'MSP', status: 'O', amount: '2.00' }),
     settled: bc.seedOwnedBcBill(s, { billingtype: 'MSP', status: 'S', amount: '31.62' }),
     billPatient: bc.seedOwnedBcBill(s, { billingtype: 'Pri', status: 'P', amount: '45.00' }),
   };
+
+  // Exercise both layouts. Use the real form's successful controls without settling any bills.
+  async function checkSorting(page, patientColumn) {
+    const table = await resultTable(page);
+    const header = table.getByRole('button', { name: 'AMT', exact: true });
+    const ids = () => table.evaluate(el => new FormData(el.closest('form')).getAll('billCheck').sort().join(','));
+    const amounts = () => table.locator('tbody tr').evaluateAll(rows => {
+      const index = rows[0].closest('table').querySelector('th[title="Amount Billed"]').cellIndex;
+      return rows.map(row => row.cells[index].dataset.sortValue).join(',');
+    });
+    const footer = await table.locator('tfoot').innerText();
+    h.assert(await table.locator('th[aria-sort], th:first-child a, th:last-child a').count() === 0,
+      'Bill Status pre-sorted the list or made a selection/action column sortable');
+    h.assert(await table.locator('a[href*="setDemographic"]').count() === (patientColumn ? 3 : 0),
+      'The patient links do not match the Bill Status layout');
+    await table.locator('#checkAll').check();
+    h.assert(await ids() === Object.values(bills).map(b => `${b.billingNo}_${b.billingmasterNo}`).sort().join(','),
+      'Select All did not include the three owned bills');
+    await table.locator(`[name=billCheck][value="${bills.settled.billingNo}_${bills.settled.billingmasterNo}"]`).uncheck();
+    const checked = await ids();
+    await header.click();
+    h.assert(await amounts() === '2.00,31.62,45.00' && await ids() === checked, 'Ascending amounts or checked bills changed');
+    await header.press('Space');
+    h.assert(await amounts() === '45.00,31.62,2.00' && await ids() === checked, 'Descending amounts or checked bills changed');
+    h.assert(await table.locator('tfoot').innerText() === footer, 'Sorting changed the count or totals');
+    await table.locator('#checkAll').uncheck();
+  }
 
   // Which owned bills the current list shows, by their Edit links (one per billingmaster line).
   async function listed(page) {
@@ -55,6 +83,7 @@ async function workflow(s) {
     h.assert(await patientBox.getAttribute('readonly') !== null, 'The patient filter of an Invoice List can be changed');
     const shown = await listed(invoices);
     h.assert(shown === 'billPatient,notSubmitted,settled', `The Invoice List listed [${shown}] instead of the three owned bills`);
+    await checkSorting(invoices, false);
     await invoices.close();
   });
 
@@ -89,12 +118,15 @@ async function workflow(s) {
     await report({ status: '%' });
     const shown = await listed(status);
     h.assert(shown === 'billPatient,notSubmitted,settled', `All listed [${shown}] instead of all three owned bills`);
+    await checkSorting(status, true);
   });
 
   await s.step('a service-date window that ends before the bills lists none of them', async () => {
     await report({ status: '%', from: '2000-01-01', to: '2000-12-31' });
     const shown = await listed(status);
     h.assert(shown === '', `A window in 2000 listed [${shown}]`);
+    await status.locator('#resultsTable th[title="Amount Billed"] .table-sort').click();
+    h.assert((await status.locator('#resultsTable tbody').innerText()).trim() === 'No bills', 'Lost the empty result');
   });
 }
 

@@ -92,6 +92,27 @@ class BillStatusJspIntegrationTest {
         assertThat(notSubmitted().select("[role=alert]")).isEmpty();
     }
 
+    @Test
+    void shouldKeepUnknownBalancesOutOfNumericKeys_whenTotalsArePartial() throws Exception {
+        Object[] unknown = row(9554703, "O");
+        unknown[11] = "unreadable";
+        unknown[22] = "10";
+        when(BILLS.findByManyThings(eq("O"), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(),
+                anyBoolean())).thenReturn(List.of(unknown, row(9554704, "O")), List.of());
+
+        Document page = notSubmitted();
+        var table = page.selectFirst("#resultsTable[data-carlos-table]");
+        assertThat(table.select("thead th[scope=col] span[data-table-sort]")).hasSize(13);
+        assertThat(table.select("thead th:first-child span, thead th:last-child span")).isEmpty();
+        assertThat(table.select("tbody td:eq(3)").eachAttr("data-sort-value")).containsOnly("1772323200000");
+        assertThat(table.select("tbody td:eq(9)").eachAttr("data-sort-value")).containsExactly("10", "1");
+        assertThat(table.select("tbody td:eq(10)").eachAttr("data-sort-value")).containsExactly("", "12.50");
+        assertThat(table.select("tbody tr:first-child td:eq(12)").text()).isEqualTo("Unknown");
+        assertThat(table.select("tbody tr:first-child input[disabled]")).hasSize(1);
+        assertThat(table.select("tfoot").text()).contains("Count: 2", "Total (known amounts only):");
+        assertThat(notSubmitted().select("#resultsTable tbody").text()).isEqualTo("No bills");
+    }
+
     private static Document notSubmitted() throws Exception {
         return server.request(PAGE).parameter("billTypes", "O").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
