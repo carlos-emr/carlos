@@ -233,6 +233,29 @@ class ClinicalFormServiceUnitTest {
         assertThat(mmse.getProperty("age")).matches("\\d+\\s+\\w+");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "on"})
+    void shouldPreserveAddressParts_whenProvinceIsStoredAsLegacyText(String province) {
+        // Hibernate hydrates the field directly. The setter would normalize these legacy values.
+        ReflectionTestUtils.setField(patient, "province", province);
+
+        assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH, PATIENT, 0))
+                .containsEntry("c_address", "100 Health Way, Toronto, " + province + " M5V 1A1");
+        assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH_FORM_1, PATIENT, 0))
+                .containsEntry("clientAddress", "100 Health Way Toronto " + province + " M5V 1A1");
+        assertThat(service.load(actor, ClinicalForms.CONSULTANT, PATIENT, 0))
+                .containsEntry("p_address2", "Toronto, " + province + " M5V 1A1");
+    }
+
+    @Test
+    void shouldKeepLegacyConcatResult_whenProvinceIsSqlNull() {
+        patient.setProvince(null);
+
+        assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH, PATIENT, 0)).containsEntry("c_address", "");
+        assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH_FORM_1, PATIENT, 0)).containsEntry("clientAddress", "");
+        assertThat(service.load(actor, ClinicalForms.CONSULTANT, PATIENT, 0)).containsEntry("p_address2", "");
+    }
+
     @Test
     void shouldRefreshCurrentChartOrClinicFields_whenReopeningSupportedForms() {
         FormCounseling counseling = new FormCounseling();
