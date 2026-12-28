@@ -35,6 +35,7 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +45,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
@@ -79,6 +81,21 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
     @Autowired private OscarLogDao logDao;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext private EntityManager entityManager;
+
+    @BeforeAll
+    static void configureMariaDbAuditFixture(@Autowired IsolatedJpaTestDatabase database) {
+        var source = database.dataSource();
+        if (source.getUrl().startsWith("jdbc:h2:")) {
+            return;
+        }
+        // The shared fixture permits truncation. Every audit transaction needs an insert error instead.
+        source.getConnectionProperties().setProperty(
+                "sessionVariables", "sql_mode='STRICT_ALL_TABLES',innodb_strict_mode=0");
+        if ("create-drop".equals(database.jpaProperties().get("hibernate.hbm2ddl.auto"))) {
+            // findForReport forces this Flyway index, which Hibernate does not generate from OscarLog.
+            new JdbcTemplate(source).execute("CREATE INDEX IF NOT EXISTS `datetime` ON log (dateTime, provider_no)");
+        }
+    }
 
     @BeforeEach
     void useTheRealAuditLogger() {
@@ -203,7 +220,7 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
     @DisplayName("should fall back to per-row persistence so valid audit entries survive a malformed row in batch")
     void shouldPreserveValidAuditRows_whenOneRowInBatchFailsConstraint() {
         OscarLog malformed = entry("batch-fallback-bad");
-        // Exceeds both H2's default VARCHAR(255) and MariaDB's VARCHAR(6) column constraint.
+        // Exceeds both Hibernate's default VARCHAR(255) and the migrated table's VARCHAR(10).
         malformed.setProviderNo("X".repeat(300));
 
         readOnly().executeWithoutResult(status -> LogAction.addLogsSynchronous(java.util.List.of(

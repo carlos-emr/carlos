@@ -161,11 +161,12 @@ public class DemographicManagerImpl implements DemographicManager {
 	 */
     @Override
     public Demographic getDemographic(LoggedInInfo loggedInInfo, String demographicNo) {
+        // A patient-specific grant does not imply general demographic read access.
+        checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         Integer demographicId;
         try {
             demographicId = Integer.parseInt(demographicNo);
         } catch (NumberFormatException e) {
-            checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
             return null;
         }
         return getDemographic(loggedInInfo, demographicId);
@@ -327,15 +328,16 @@ public class DemographicManagerImpl implements DemographicManager {
                 }
             }
             results = permitted;
-        }
 
-        // --- log action ---
-        if (results != null && !results.isEmpty()) {
-            List<String> auditData = new ArrayList<>(results.size());
-            for (Demographic item : results) {
-                auditData.add("id=" + item.getId());
+            // A full SOAP export can include the entire roster. Finish all access checks
+            // before auditing, then bound the number of managed audit rows per batch.
+            for (int start = 0; start < permitted.size(); start += DemographicDao.MAX_SEARCH_RESULT_SIZE) {
+                int end = Math.min(permitted.size(), start + DemographicDao.MAX_SEARCH_RESULT_SIZE);
+                List<String> auditData = permitted.subList(start, end).stream()
+                        .map(patient -> "id=" + patient.getId()).toList();
+                LogAction.addLogsSynchronous(loggedInInfo,
+                        "DemographicManager.getActiveDemographicAfter(date)", auditData);
             }
-            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getActiveDemographicAfter(date)", auditData);
         }
 
         return results;

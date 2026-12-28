@@ -59,6 +59,22 @@ class LogActionUnitTest {
     }
 
     @Test
+    void shouldBoundAuditBatchesInResultOrder_whenSearchReturnsMoreThanOneBatch() {
+        var dao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(dao);
+        var data = java.util.stream.IntStream.rangeClosed(1, 501).mapToObj(id -> "id=" + id).toList();
+        LogAction.addLogsSynchronous(mock(LoggedInInfo.class), "Synthetic search", data);
+
+        var ordered = org.mockito.Mockito.inOrder(dao);
+        org.mockito.ArgumentCaptor<List<OscarLog>> batch = org.mockito.ArgumentCaptor.captor();
+        ordered.verify(dao).persistBatch(batch.capture());
+        assertThat(batch.getValue()).extracting(OscarLog::getData).containsExactlyElementsOf(data.subList(0, 500));
+        ordered.verify(dao).persist(argThat((OscarLog entry) -> "id=501".equals(entry.getData())
+                && "Synthetic search".equals(entry.getAction())));
+        ordered.verifyNoMoreInteractions();
+    }
+
+    @Test
     @Tag("create")
     void shouldPersistSynchronously_whenExecutorRejectsAuditTask() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);

@@ -56,6 +56,7 @@ public class LogAction {
     private static volatile OscarLogDao oscarLogDao;
     private static ExecutorService executorService = createExecutorService();
     private static final int EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS = 5;
+    private static final int MAX_AUDIT_BATCH_SIZE = 500;
 
     private static ExecutorService createExecutorService() {
         // Bounded pool at normal priority (was Executors.newCachedThreadPool at Thread.MAX_PRIORITY,
@@ -360,8 +361,9 @@ public class LogAction {
      * Best-effort synchronous batch variant of
      * {@link #addLogSynchronous(LoggedInInfo, String, String)} for page/list audit loops.
      *
-     * <p>Persists all entries in a single DAO batch (or a single {@code REQUIRES_NEW} transaction
-     * when the caller's transaction is read-only). As with {@link #addLogsSynchronous(List)},
+     * <p>Search callers can request arbitrarily large pages. Build and persist entries in
+     * bounded batches, each in a {@code REQUIRES_NEW} transaction for read-only callers.
+     * As with {@link #addLogsSynchronous(List)},
      * audit entries for a write transaction commit or roll back with that transaction.</p>
      *
      * @param loggedInInfo LoggedInInfo the authenticated user
@@ -377,9 +379,13 @@ public class LogAction {
             addLogSynchronous(loggedInInfo, action, dataList.get(0));
             return;
         }
-        java.util.List<OscarLog> entries = new java.util.ArrayList<>(dataList.size());
+        List<OscarLog> entries = new java.util.ArrayList<>(Math.min(dataList.size(), MAX_AUDIT_BATCH_SIZE));
         for (String data : dataList) {
             entries.add(buildSimpleEntry(loggedInInfo, action, data));
+            if (entries.size() == MAX_AUDIT_BATCH_SIZE) {
+                addLogsSynchronous(entries);
+                entries = new java.util.ArrayList<>();
+            }
         }
         addLogsSynchronous(entries);
     }
