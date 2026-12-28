@@ -776,14 +776,6 @@
     "optional" : false,
     "integrity" : "sha512:hlH8FLeeKE/inf9bLK2/Z0hhXs7N55jEJodHL09v0fgO4F7FN5QCHGKhGr7QwBcLsIso0/nNf1YusyC8mHDd7A=="
   }, {
-    "groupId" : "jakarta.transaction",
-    "artifactId" : "jakarta.transaction-api",
-    "version" : "2.0.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:E8GiGvPIAweUFVpitM3HC6HZUfv8CurZ6J8/Up57tEc6BwvUpsWTzhwM+3gTMr1i0hzws043UfmbDeRj9WbsYQ=="
-  }, {
     "groupId" : "jakarta.validation",
     "artifactId" : "jakarta.validation-api",
     "version" : "3.0.2",

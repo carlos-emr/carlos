@@ -123,7 +123,12 @@ class ReleaseWorkflowTest(unittest.TestCase):
             archive.writestr("WEB-INF/classes/buildNumber.properties", f"git-sha-1={commit}\n")
         original = source.read_bytes()
         sbom_name = f"carlos-{tag}-cyclonedx.json"
-        (target / sbom_name).write_text('{"bomFormat":"CycloneDX"}\n')
+        (target / sbom_name).write_text(json.dumps({
+            "bomFormat": "CycloneDX", "specVersion": "1.6",
+            "metadata": {"component": {"bom-ref": "carlos"}},
+            "components": [{"name": "hibernate-core", "bom-ref": "hibernate"}],
+            "dependencies": [{"ref": "carlos", "dependsOn": ["hibernate"]}],
+        }))
         target.chmod(0o555)
         self.addCleanup(target.chmod, 0o755)
         (self.folder / "debian").symlink_to(ROOT / "debian", target_is_directory=True)
@@ -145,6 +150,15 @@ class ReleaseWorkflowTest(unittest.TestCase):
         with zipfile.ZipFile(staged / war_name) as archive:
             self.assertEqual(archive.read(properties).decode().splitlines(),
                              ["build.job=carlos-emr-deb", "build.number=2030.08.0~beta1"])
+        staged_bom = json.loads((staged / sbom_name).read_text())
+        hibernate, subset = staged_bom["components"]
+        self.assertEqual(hibernate["name"], "hibernate-core")
+        self.assertEqual(subset["licenses"], [{"license": {"id": "Apache-2.0"}}])
+        self.assertEqual(subset["bom-ref"], "pkg:generic/apache/tomcat@11.0.29#java/jakarta/transaction")
+        self.assertEqual(staged_bom["dependencies"], [
+            {"ref": "carlos", "dependsOn": ["hibernate", subset["bom-ref"]]},
+            {"ref": subset["bom-ref"], "dependsOn": []},
+        ])
         for name in (war_name, sbom_name):
             checksum = hashlib.sha256((staged / name).read_bytes()).hexdigest()
             self.assertEqual((staged / (name + ".sha256")).read_text(), f"{checksum}  {name}\n")

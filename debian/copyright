@@ -21,6 +21,20 @@ Copyright: 2001-2026 CARLOS Contributors
            2001-2012 Department of Family Medicine, McMaster University
 License: GPL-2+
 
+Files: third-party/tomcat-transaction/*
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+
+Files: third-party/tomcat-transaction/src/*
+       third-party/tomcat-transaction/LICENSE
+       third-party/tomcat-transaction/NOTICE
+Copyright: 1999-2026 The Apache Software Foundation
+License: Apache-2.0
+ On Debian systems, the full text of the Apache License, Version 2.0
+ can be found in /usr/share/common-licenses/Apache-2.0.
+Comment: The installed web application includes the licence and attribution
+ in WEB-INF/classes/META-INF/tomcat-transaction/.
+
 Files: .github/workflows/secret-scan.yml
        .gitleaks.toml
        .gitleaksignore

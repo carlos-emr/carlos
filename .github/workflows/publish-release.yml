@@ -309,7 +309,8 @@ jobs:
             exit 1
           fi
 
-          cp "$sbom" release-assets/
+          # Maven only sees dependencies. Include the application-owned Tomcat sources before hashing.
+          python3 scripts/ci/transaction_sbom.py "$sbom" "release-assets/${sbom##*/}"
           (
             cd release-assets
             sha256sum "carlos-$RELEASE_TAG.war" > "carlos-$RELEASE_TAG.war.sha256"

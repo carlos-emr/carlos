@@ -438,6 +438,7 @@ class ScopeInventoryTest(unittest.TestCase):
                  "scripts/schema-contract.py", "scripts/check-war-container-apis.py",
                  "scripts/test-o19-input-lifecycle.py", "scripts/migration/o19/generate_manifests.py",
                  "scripts/ci/check-release-base-image.sh",
+                 "scripts/ci/transaction_sbom.py", "third-party/tomcat-transaction/src/main/java/jakarta/transaction/Status.java",
                  ".github/workflows/deb-packages.yml", ".github/workflows/publish-release.yml")
         for path in paths:
             with self.subTest(path=path):

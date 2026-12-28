@@ -1,0 +1,28 @@
+{
+  "type": "library",
+  "bom-ref": "pkg:generic/apache/tomcat@11.0.29#java/jakarta/transaction",
+  "purl": "pkg:generic/apache/tomcat@11.0.29#java/jakarta/transaction",
+  "publisher": "Apache Software Foundation",
+  "name": "Apache Tomcat (jakarta.transaction source subset)",
+  "version": "11.0.29",
+  "scope": "required",
+  "description": "15 unmodified Java sources compiled into WEB-INF/classes by CARLOS for local JPA transactions.",
+  "licenses": [{"license": {"id": "Apache-2.0"}}],
+  "copyright": "Copyright 1999-2026 The Apache Software Foundation",
+  "externalReferences": [
+    {
+      "type": "distribution",
+      "url": "https://archive.apache.org/dist/tomcat/tomcat-11/v11.0.29/src/apache-tomcat-11.0.29-src.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b7bfffde6c1d6b7592b5eac121b1316e5c49e875f8fcb312ce2288523cb047dbe388640270f894dca4b34d3783a82228d5efbd53392073b5794d04d1bae6286a"
+        }
+      ]
+    },
+    {
+      "type": "vcs",
+      "url": "https://github.com/apache/tomcat/tree/11.0.29/java/jakarta/transaction"
+    }
+  ]
+}

@@ -79,6 +79,15 @@ new licence in December 2026.
 [`outside-authors-2026-12-24.md`](docs/legal/relicensing/outside-authors-2026-12-24.md)
 records what the project owner confirmed about them, and which files were put back.
 
+## Apache Tomcat transaction types
+
+CARLOS compiles [15 unmodified Java files from Apache Tomcat 11.0.29](third-party/tomcat-transaction/)
+under the [Apache License 2.0](third-party/tomcat-transaction/LICENSE).
+Copyright 1999-2026 The Apache Software Foundation.
+This product includes software developed at The Apache Software Foundation
+(https://www.apache.org/). The WAR and installed web application include the
+licence and attribution under `WEB-INF/classes/META-INF/tomcat-transaction/`.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway

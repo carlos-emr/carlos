@@ -546,12 +546,6 @@
                 <artifactId>jakarta.persistence-api</artifactId>
                 <version>3.2.0</version>
             </dependency>
-            <!-- JTA API (jakarta namespace) - required by Hibernate 7 at runtime -->
-            <dependency>
-                <groupId>jakarta.transaction</groupId>
-                <artifactId>jakarta.transaction-api</artifactId>
-                <version>2.0.1</version>
-            </dependency>
             <!-- Keep the standalone DOM3 serializer's resolved version pinned;
                  Glassfish JSTL's Xalan implementation is separately shaded. -->
             <dependency>
@@ -1068,11 +1062,13 @@
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-core</artifactId>
-        </dependency>
-        <!-- JTA API - required by Hibernate 7 at runtime for transaction management -->
-        <dependency>
-            <groupId>jakarta.transaction</groupId>
-            <artifactId>jakarta.transaction-api</artifactId>
+            <!-- CARLOS supplies the Apache Tomcat source subset under WEB-INF/classes (#7627). -->
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.transaction</groupId>
+                    <artifactId>jakarta.transaction-api</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== PDF & Document Generation ==================== -->
@@ -1966,6 +1962,17 @@
     <build>
         <resources>
             <resource>
+                <directory>third-party/tomcat-transaction</directory>
+                <targetPath>META-INF/tomcat-transaction</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                    <include>SHA256SUMS</include>
+                    <include>component.json</include>
+                </includes>
+            </resource>
+            <resource>
                 <directory>${basedir}/archive/config/MCEDT-WSDL-SNAPSHOT</directory>
                 <targetPath>META-INF/ontario</targetPath>
                 <filtering>false</filtering>
@@ -2499,6 +2506,14 @@
                 <version>3.6.2</version>
                 <executions>
                     <execution>
+                        <id>add-tomcat-transaction-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.basedir}/third-party/tomcat-transaction/src/main/java</source></sources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>add-jdbc-sources</id>
                         <phase>generate-sources</phase>
                         <goals><goal>add-source</goal></goals>
@@ -2554,6 +2569,22 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-duplicate-transaction-apis</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.transaction:jakarta.transaction-api</exclude>
+                                        <exclude>com.manorrock.sardine:sardine-api</exclude>
+                                    </excludes>
+                                    <message>CARLOS compiles the Tomcat transaction types. Remove competing APIs (#7627).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>ban-saxon-and-xmlresolver</id>
                         <goals><goal>enforce</goal></goals>
