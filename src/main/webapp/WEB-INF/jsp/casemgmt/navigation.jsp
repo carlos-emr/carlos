@@ -1,6 +1,6 @@
 <%--
 
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -42,6 +42,7 @@
 
 <%-- Updated by Eugene Petruhin on 11 dec 2008 while fixing #2356548 & #2393547 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@page import="java.nio.charset.StandardCharsets" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <% long loadPage = System.currentTimeMillis(); %>
@@ -296,7 +297,7 @@
 
                     <tr>
                         <td><a href="javascript:void(0)"
-                               onClick="popupPage('<%=bsurl%>/rx/choosePatient?providerNo=<%=bean.providerNo%>&demographicNo=<%=bean.demographicNo%><%= navigationChartContext == null ? "" : "&chartContext=" + SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(navigationChartContext)) %>');return false;">Prescriptions</a>
+                               onClick="popupPage('<%= SafeEncode.forJavaScriptAttribute(bsurl + RxPageResolver.prescribe(loggedInInfo)) %>?providerNo=<%=bean.providerNo%>&demographicNo=<%=bean.demographicNo%><%= navigationChartContext == null ? "" : "&chartContext=" + SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(navigationChartContext)) %>');return false;">Prescriptions</a>
                         </td>
                     </tr>
 

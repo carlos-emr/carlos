@@ -278,6 +278,15 @@ function helperReadFeedsOwnSend(source) {
   return reads.some((read) => sends.some((send) => Math.abs(send - read) <= PAIRING_WINDOW));
 }
 
+// Some standalone views must make the token available synchronously on first paint.
+// Only accept the populated tag pair at the start of the body, with its CSRFGuard binding.
+function hasServerToken(source) {
+  if (!source.includes('<csrf:tokenvalue/>')) return false;
+  const rendered = stripComments(source);
+  return rendered.includes('<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>')
+    && /<body>\s*<input type="hidden" name="<csrf:tokenname\/>" value="<csrf:tokenvalue\/>"\s*\/>/.test(rendered);
+}
+
 /**
  * Classify one page against the rule.
  *
@@ -297,6 +306,9 @@ function auditSource(relativePath, source) {
   }
   if (BOOTSTRAP_INCLUDE.test(source)) {
     return { file: relativePath, satisfied: true, reason: 'includes /WEB-INF/jspf/csrf-token.jspf' };
+  }
+  if (hasServerToken(source)) {
+    return { file: relativePath, satisfied: true, reason: 'renders the token with CSRFGuard tags on the server' };
   }
   if (hasRealPostForm(source)) {
     return { file: relativePath, satisfied: true, reason: 'renders a form with a real action and a non-GET method' };
@@ -502,6 +514,7 @@ function auditWebapp(options = {}) {
     const unsatisfiedHosts = hosts.filter((host) => {
       const hostSource = fs.readFileSync(host, 'utf8');
       return !(BOOTSTRAP_INCLUDE.test(hostSource)
+        || hasServerToken(hostSource)
         || hasRealPostForm(hostSource)
         || INLINE_BOOTSTRAP.every((pattern) => pattern.test(hostSource)));
     });

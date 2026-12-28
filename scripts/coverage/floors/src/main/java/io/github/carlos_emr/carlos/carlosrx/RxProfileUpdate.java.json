@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/carlosrx/RxProfileUpdate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "376db4bdf2e8e0993851f16a92c6c8933e84a7bb"
+  },
+  "evidenceSha256": "91b7dd15dd8b295005b16e9caa3d0f3b3ce58f324ac25f2a638ecb61020f6917"
+}

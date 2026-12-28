@@ -17,10 +17,10 @@ import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingOutput;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -32,6 +32,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 @Tag("unit")
 class DocumentContentEndpointTest extends CarlosRestTestBase {
@@ -80,17 +82,17 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         when(links.findByDocumentNoAndModule(7,"demographic")).thenReturn(List.of(link));
         return row;
     }
-    private Response content() { return request().path("/document/7/content").replaceHeader("Accept", MediaType.APPLICATION_OCTET_STREAM).get(); }
+    private RestTestResponse content() { return request().path("/document/7/content").replaceHeader("Accept", MediaType.APPLICATION_OCTET_STREAM_VALUE).get(); }
     @Test void shouldStreamExactBytes_withSafeDownloadHeaders_withoutMaterializingTheDomainByteArray() throws Exception {
         byte[] expected = new byte[1_048_593]; new java.util.Random(42).nextBytes(expected);
         Document row = file("PRIVATE_patient.pdf",expected);
-        try (Response response = content()) {
+        try (RestTestResponse response = content()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(byte[].class)).isEqualTo(expected);
             assertThat(response.getHeaderString("Content-Disposition")).isEqualTo("attachment");
             assertThat(response.getHeaderString("Cache-Control")).isEqualTo("no-store");
             assertThat(response.getHeaderString("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(response.getMediaType()).isEqualTo(MediaType.APPLICATION_OCTET_STREAM_TYPE);
+            assertThat(response.getMediaType()).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
         }
         verify(row,never()).getDocumentFileContentsAsBytes();
     }
@@ -141,7 +143,7 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         var link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic",sentinel,7));
         when(documents.getCtlDocumentByDocumentId(mockLoggedInInfo,7)).thenReturn(link);
         when(links.findByDocumentNoAndModule(7,"demographic")).thenReturn(List.of(link));
-        try (Response response = content()) {
+        try (RestTestResponse response = content()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(byte[].class)).isEqualTo(bytes);
         }
@@ -157,7 +159,7 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         byte[] bytes = {4,5,6}; file("shared.pdf",bytes); route(43);
         when(security.isAllowedAccessToPatientRecord(mockLoggedInInfo,43)).thenReturn(true);
         when(security.hasPrivilege(mockLoggedInInfo,"_edoc","r","43")).thenReturn(true);
-        try (Response response = content()) {
+        try (RestTestResponse response = content()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(byte[].class)).isEqualTo(bytes);
         }
@@ -174,7 +176,7 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         var queue = new QueueDocumentLink(); queue.setQueueId(9); queue.setStatus("A");
         when(queues.getQueueFromDocument(7)).thenReturn(List.of(queue));
         when(security.hasPrivilege(mockLoggedInInfo,"_queue.9","r",(String)null)).thenReturn(true);
-        try (Response response = content()) {
+        try (RestTestResponse response = content()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(byte[].class)).isEqualTo(bytes);
         }
@@ -194,7 +196,7 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         when(routes.findDocByDemographic(7)).thenReturn(List.of(route));
     }
     private void assertDeniedWithoutFileAccess(Document row) throws java.io.IOException {
-        try (Response response = content()) { assertThat(response.getStatus()).isEqualTo(403); }
+        try (RestTestResponse response = content()) { assertThat(response.getStatus()).isEqualTo(403); }
         verify(row,never()).getDocumentFileFullPath();
         verify(row,never()).getDocumentFileContentsAsBytes();
     }
@@ -204,20 +206,20 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
     }
     @Test void shouldFailExplicitly_forMissingContent_withoutExposingItsPath() throws Exception {
         file("PRIVATE_patient.pdf",null);
-        try (Response response = content()) {
+        try (RestTestResponse response = content()) {
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.readEntity(String.class)).contains("INTERNAL_ERROR").doesNotContain("PRIVATE",directory.toString());
         }
     }
     @Test void shouldRefuseTraversalOutsideTheConfiguredDocumentDirectory() throws Exception {
         Document row = file("placeholder",new byte[]{1}); row.setDocfilename("../PRIVATE_patient.pdf");
-        try (Response response = content()) {
+        try (RestTestResponse response = content()) {
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class)).doesNotContain("PRIVATE",directory.toString());
         }
     }
     @Test void shouldRejectInvalidIds_withoutLookingUpARecord() {
-        assertThat(request().path("/document/0/content").replaceHeader("Accept", MediaType.APPLICATION_OCTET_STREAM).get().getStatus()).isEqualTo(400);
+        assertThat(request().path("/document/0/content").replaceHeader("Accept", MediaType.APPLICATION_OCTET_STREAM_VALUE).get().getStatus()).isEqualTo(400);
         verifyNoInteractions(documents);
     }
     @Test void shouldPropagateAnOutputFailure_andCloseTheFileStream() throws Exception {
@@ -229,14 +231,13 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         };
         injectDependency(service,"documentManager",documents);
         injectDependency(service,"securityInfoManager",security);
-        try (Response response = service.getContent(7)) {
-            var content = (jakarta.ws.rs.core.StreamingOutput) response.getEntity();
-            var expected = new java.io.IOException("controlled destination failure");
-            var output = new java.io.OutputStream() {
-                @Override public void write(int value) throws java.io.IOException { throw expected; }
-            };
-            assertThatThrownBy(() -> content.write(output)).isSameAs(expected);
-        }
+        ResponseEntity<?> response = service.getContent(7);
+        var content = (RestStreamingOutput) response.getBody();
+        var expected = new java.io.IOException("controlled destination failure");
+        var output = new java.io.OutputStream() {
+            @Override public void write(int value) throws java.io.IOException { throw expected; }
+        };
+        assertThatThrownBy(() -> content.write(output)).isSameAs(expected);
         Files.delete(directory.resolve("content.bin"));
     }
 

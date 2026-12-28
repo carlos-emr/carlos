@@ -132,7 +132,7 @@ class FavoriteConverterQuantityUnitTest {
         for (float invalid : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY}) {
             transfer.setStrength(invalid);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
-                    .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                    .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         }
     }
 

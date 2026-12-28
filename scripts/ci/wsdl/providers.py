@@ -11,8 +11,19 @@ from zipfile import ZipFile
 
 
 VERSIONED = re.compile(r"^META-INF/versions/[0-9]+/")
-RETIRED = ("javax/wsdl/", "com/ibm/wsdl/", "org/apache/cxf/", "org/ow2/easywsdl/", "org/glassfish/ha/",
-           "com/ctc/wstx/")
+RETIRED = (
+    "javax/wsdl/",
+    "com/ibm/wsdl/",
+    "org/apache/cxf/",
+    "org/ow2/easywsdl/",
+    "org/glassfish/ha/",
+    "org/glassfish/jersey/",
+    "org/glassfish/hk2/",
+    "jakarta/ws/rs/",
+    "javax/ws/rs/",
+    "com/fasterxml/jackson/jakarta/rs/",
+    "com/ctc/wstx/",
+)
 STAX_SERVICES = {
     f"META-INF/services/javax.xml.stream.XML{kind}Factory": f"com.fasterxml.aalto.stax.{kind}FactoryImpl"
     for kind in ("Input", "Output", "Event")
@@ -20,8 +31,7 @@ STAX_SERVICES = {
 STAX_CLASSES = tuple(name.replace(".", "/") + ".class" for name in STAX_SERVICES.values()) + (
     "org/codehaus/stax2/XMLStreamWriter2.class",)
 WOODSTOX = re.compile(r"woodstox[-.]", re.IGNORECASE)
-EXPECTED = ("org/springframework/web/servlet/DispatcherServlet.class",
-            "org/glassfish/jersey/servlet/ServletContainer.class") + STAX_CLASSES + tuple(STAX_SERVICES)
+EXPECTED = ("org/springframework/web/servlet/DispatcherServlet.class",) + STAX_CLASSES + tuple(STAX_SERVICES)
 METRO = "com/sun/xml/ws/"
 MODEL_PROVIDER = METRO + "spi/ProviderImpl.class"
 PACKAGES = RETIRED + EXPECTED + (METRO, MODEL_PROVIDER)
@@ -79,12 +89,23 @@ def replacement_ready(providers, *, test=False):
 
 
 def check_release(test_classpath, web_inf, lock, target=Path("target")):
-    retired = {"org.apache.cxf", "javax.wsdl", "wsdl4j", "org.ow2.easywsdl", "org.glassfish.ha"}
+    retired = {
+        "org.apache.cxf",
+        "javax.wsdl",
+        "wsdl4j",
+        "org.ow2.easywsdl",
+        "org.glassfish.ha",
+        "jakarta.ws.rs",
+        "javax.ws.rs",
+        "com.fasterxml.jackson.jakarta.rs",
+    }
+    retired_prefixes = ("org.glassfish.jersey", "org.glassfish.hk2")
     for entry in json.loads(lock.read_text())["dependencies"]:
-        woodstox = (entry["groupId"], entry["artifactId"]) == ("com.fasterxml.woodstox", "woodstox-core")
-        if woodstox or entry["groupId"] in retired or (
-                entry["groupId"] == "com.sun.xml.ws" and entry["scope"] != "test"):
-            raise SystemExit(f"Retired service dependency in lock: {entry['groupId']}:{entry['artifactId']}")
+        group = entry["groupId"]
+        woodstox = (group, entry["artifactId"]) == ("com.fasterxml.woodstox", "woodstox-core")
+        if woodstox or group in retired or group.startswith(retired_prefixes) or (
+                group == "com.sun.xml.ws" and entry["scope"] != "test"):
+            raise SystemExit(f"Retired service dependency in lock: {group}:{entry['artifactId']}")
     groups = {
         "test": [target / "classes", target / "test-classes", *classpath(test_classpath)],
         "WAR": web_paths(web_inf),

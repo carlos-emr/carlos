@@ -83,6 +83,7 @@ class ProviderInventoryTest(unittest.TestCase):
         lock = self.root / "dependencies-lock.json"
         for coords in (("wsdl4j", "wsdl4j", "1.6.3"), ("org.glassfish.ha", "ha-api", "3.1.13"),
                        ("com.fasterxml.woodstox", "woodstox-core", "7.2.0"),
+                       ("javax.ws.rs", "javax.ws.rs-api", "2.1.1"), ("jakarta.ws.rs", "jakarta.ws.rs-api", "3.1.0"),
                        ("com.sun.xml.ws", "jaxws-rt", "4.0.5")):
             lock.write_text(json.dumps({"dependencies": [{
                 "groupId": coords[0], "artifactId": coords[1], "version": coords[2], "scope": "compile",

@@ -133,7 +133,7 @@
             java.util.ResourceBundle conflictBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
             recurrenceMessage = conflictBundle.getString("appointment.editConflict.message") + " "
                     + conflictBundle.getString("appointment.editConflict.instructions");
-        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             response.sendError(403);
             return;
         } catch (RuntimeException ex) {

@@ -37,7 +37,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -110,7 +110,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
     void shouldExposeOnlyAvailability_whenCheckingWindow() {
         when(mockScheduleManager.isProviderAvailable("999001", java.time.LocalDate.of(2026, 8, 1),
                 java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 30))).thenReturn(true);
-        try (Response response = request().path("/schedule/2026-08-01/999001/09:00/09:30/checkProvAvali").get()) {
+        try (RestTestResponse response = request().path("/schedule/2026-08-01/999001/09:00/09:30/checkProvAvali").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getHeaderString("Cache-Control")).contains("no-store");
             var body = responseJson(response);
@@ -125,7 +125,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             "2026-08-01/101/09:00/24:00", "2026-08-01/101/9:00/09:30", "2026-08-01/1234567/09:00/09:30",
             "01-08-2026/101/09:00/09:30", "2026-08-01/101/09:00/09:30:00"})
     void shouldRequireAValidDayProviderAndWindow_whenCheckingAvailability(String path) {
-        try (Response response = request().path("/schedule/" + path + "/checkProvAvali").get()) {
+        try (RestTestResponse response = request().path("/schedule/" + path + "/checkProvAvali").get()) {
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockScheduleManager);
         }
@@ -152,7 +152,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         when(mockAppointmentManager.findMonthlyAppointments(mockLoggedInInfo, "101", 2026, 7))
                 .thenReturn(List.of(slot, deniedByChart, visible, deniedByScope));
 
-        try (Response response = request().path("/schedule/fetchMonthly/101/2026/7").get()) {
+        try (RestTestResponse response = request().path("/schedule/fetchMonthly/101/2026/7").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var json = responseJson(response);
             assertThat(json.path("appointments")).hasSize(2);
@@ -186,7 +186,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         denied.setId(2);denied.setDemographicNo(43);denied.setNotes("FAKE-private-notes");
         when(mockScheduleManager.getDayAppointments(any(),anyString(),any(Date.class))).thenReturn(List.of(denied,allowed));
         when(mockDemographicManager.getDemographicFormattedNames(any(),eq(List.of(42)))).thenReturn(java.util.Map.of(42,"FAKE-allowed"));
-        Response response=request().path("/schedule/999001/day/2026-08-12").get();
+        RestTestResponse response=request().path("/schedule/999001/day/2026-08-12").get();
         assertThat(response.getStatus()).isEqualTo(200);
         var json=responseJson(response);assertThat(json).hasSize(1);
         assertThat(json.at("/0/demographicNo").intValue()).isEqualTo(42);
@@ -204,7 +204,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldCheckCreationPatient_beforeConverterReadsClinicalData() {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_appointment","w","43")).thenReturn(false);
-        Response response=request().path("/schedule/add").post(jakarta.ws.rs.client.Entity.json("{\"demographicNo\":43}"));
+        RestTestResponse response=request().path("/schedule/add").post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"demographicNo\":43}"));
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(mockAppointmentManager);
     }
@@ -214,7 +214,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         var allowed=new io.github.carlos_emr.carlos.commn.model.Appointment();allowed.setId(1);allowed.setDemographicNo(42);
         var denied=new io.github.carlos_emr.carlos.commn.model.Appointment();denied.setId(2);denied.setDemographicNo(43);denied.setNotes("FAKE-private");
         when(mockScheduleManager.getAppointmentsForDateRangeAndProvider(any(),any(),any(),eq("999001"))).thenReturn(List.of(denied,allowed));
-        Response response=request().path("/schedule/fetchProviderAppts/999001/2026-08-12/2026-08-13").get();
+        RestTestResponse response=request().path("/schedule/fetchProviderAppts/999001/2026-08-12/2026-08-13").get();
         assertThat(response.getStatus()).isEqualTo(200);
         var json=responseJson(response);assertThat(json.findValuesAsText("demographicNo")).containsExactly("42");
         assertThat(json.toString()).doesNotContain("FAKE-private");
@@ -225,7 +225,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         Object[] denied={2,"999001",null,null,43};
         Object[] allowed={1,"999001",java.sql.Date.valueOf("2026-08-12"),java.sql.Time.valueOf("09:00:00"),42,"FAKE-allowed","clinic","","t","Allowed","Synthetic","5550100","","","","","",""};
         when(mockScheduleManager.listAppointmentsByPeriodProvider(any(),any(),any(),eq("999001"))).thenReturn(List.of(denied,allowed));
-        Response response=request().path("/schedule/fetchDays/2026-08-12/2026-08-13/999001").get();
+        RestTestResponse response=request().path("/schedule/fetchDays/2026-08-12/2026-08-13/999001").get();
         assertThat(response.getStatus()).isEqualTo(200);
         var json=responseJson(response);assertThat(json.findValuesAsText("demographicNo")).containsExactly("42");
     }
@@ -268,7 +268,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
 
         var editRequest = request().path(path);
         if (mode != null) editRequest.header(ScheduleService.APPOINTMENT_WRITE_MODE_HEADER, mode);
-        try (Response response = editRequest.post("{\"id\":42," + versionField
+        try (RestTestResponse response = editRequest.post("{\"id\":42," + versionField
                         + "\"status\":\"new\",\"type\":\"new\",\"urgency\":\"new\","
                         + "\"reason\":\"FAKE-edit\",\"creator\":\"over-posted\"}")) {
             assertThat(response.getStatus()).isEqualTo(200);
@@ -321,7 +321,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
                     any(io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction.class), any()))
                     .thenThrow(new io.github.carlos_emr.carlos.managers.AppointmentUpdateException(reason));
         }
-        try (Response response = request().path(path)
+        try (RestTestResponse response = request().path(path)
                 .post("{\"id\":42,\"editVersion\":\"1000\",\"reason\":\"FAKE-edit\"}")) {
             assertThat(response.getStatus()).isEqualTo(status);
             java.util.Map<?, ?> error = response.readEntity(java.util.Map.class);
@@ -353,7 +353,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
                     .thenReturn(false);
 
-            try (Response response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
+            try (RestTestResponse response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
                 assertThat(response.getStatus()).isEqualTo(403);
             }
             verifyNoInteractions(mockScheduleManager);
@@ -373,7 +373,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             injectDependency(manager, "oscarAppointmentDao", appointmentDao);
             injectDependency(service, "scheduleManager", manager);
 
-            try (Response response = request().path("/schedule/fetchProvidersApptsCount/" + startDate + "/" + endDate).get()) {
+            try (RestTestResponse response = request().path("/schedule/fetchProvidersApptsCount/" + startDate + "/" + endDate).get()) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(response.readEntity(String.class)).isEqualTo("Path parameter has the wrong format");
             }
@@ -386,7 +386,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockScheduleManager.listProviderAppointmentCounts(any(LoggedInInfo.class), eq("2026-11-01"), eq("2026-11-30")))
                     .thenThrow(new IllegalStateException("Internal database details"));
 
-            try (Response response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
+            try (RestTestResponse response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
                 assertThat(response.getStatus()).isEqualTo(500);
                 assertThat(response.readEntity(String.class)).isEqualTo("Internal server error");
             }
@@ -398,7 +398,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockScheduleManager.listProviderAppointmentCounts(any(LoggedInInfo.class), eq("2026-11-01"), eq("2026-11-30")))
                     .thenReturn(Collections.singletonList(new Object[]{"999001", "Test", "Provider", 3L}));
 
-            try (Response response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
+            try (RestTestResponse response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var json = responseJson(response);
                 assertThat(json.at("/ProviderApptsCount")).hasSize(1);
@@ -422,7 +422,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockScheduleManager.getAppointmentStatuses(any(LoggedInInfo.class)))
                 .thenReturn(List.of(status));
 
-            Response response = request().path("/schedule/statuses").get();
+            RestTestResponse response = request().path("/schedule/statuses").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -439,7 +439,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockScheduleManager.getAppointmentStatuses(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/schedule/statuses").get();
+            RestTestResponse response = request().path("/schedule/statuses").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -479,7 +479,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getDemographicFormattedNames(any(LoggedInInfo.class), any()))
                 .thenReturn(java.util.Map.of(42, "O'Neil, Zoë"));
 
-            Response response = request().path("/schedule/999001/day/2026-10-31").get();
+            RestTestResponse response = request().path("/schedule/999001/day/2026-10-31").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var json = responseJson(response);
@@ -518,7 +518,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockScheduleManager.getDayAppointments(any(LoggedInInfo.class), anyString(), any(Date.class)))
                 .thenReturn(List.of(appointment));
 
-            Response response = request().path("/schedule/day/today").get();
+            RestTestResponse response = request().path("/schedule/day/today").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -564,7 +564,7 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
             when(mockBillingONCHeader1Dao.findByDemoNoWithItems(eq(42), anyInt(), anyInt()))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/schedule/42/appointmentHistory").post("{}");
+            RestTestResponse response = request().path("/schedule/42/appointmentHistory").post("{}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

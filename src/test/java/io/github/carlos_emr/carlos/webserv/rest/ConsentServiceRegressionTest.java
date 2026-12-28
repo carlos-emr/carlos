@@ -30,8 +30,7 @@ import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsentTypeTo1;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response.Status;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -39,9 +38,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 /**
- * Regression tests for consent REST service WebApplicationException handling.
+ * Regression tests for consent REST service RestHttpException handling.
  *
  * @since 2026-05-07
  */
@@ -67,7 +67,7 @@ class ConsentServiceRegressionTest {
 
     @BeforeEach
     void setUp() {
-        // Direct calls bypass CXF, so supply the caller the interceptor would normally attach and
+        // Direct calls bypass Spring MVC dispatch, so supply the caller the interceptor would normally attach and
         // grant the catalogue read right these exception-path tests run under (#2798).
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         service = new ConsentService() {
@@ -99,9 +99,9 @@ class ConsentServiceRegressionTest {
         when(patientConsentManager.getConsentTypeByConsentTypeId(8)).thenReturn(null);
 
         assertThatThrownBy(() -> service.getConsentType(8))
-                .isInstanceOf(WebApplicationException.class)
-                .extracting(exception -> ((WebApplicationException) exception).getResponse().getStatus())
-                .isEqualTo(Status.NOT_FOUND.getStatusCode());
+                .isInstanceOf(RestHttpException.class)
+                .extracting(exception -> ((RestHttpException) exception).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND.value());
     }
 
     @Test
@@ -110,9 +110,9 @@ class ConsentServiceRegressionTest {
         when(patientConsentManager.getActiveConsentTypes()).thenThrow(new IllegalStateException("database unavailable"));
 
         assertThatThrownBy(() -> service.getActiveConsentTypes())
-                .isInstanceOf(WebApplicationException.class)
-                .extracting(exception -> ((WebApplicationException) exception).getResponse().getStatus())
-                .isEqualTo(Status.INTERNAL_SERVER_ERROR.getStatusCode());
+                .isInstanceOf(RestHttpException.class)
+                .extracting(exception -> ((RestHttpException) exception).getStatus())
+                .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
     }
 
     private static ConsentType consentType(int id) {

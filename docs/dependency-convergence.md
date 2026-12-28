@@ -28,13 +28,17 @@ the BOM's major.minor version (`2.22`), the scheme Jackson uses since 2.20.
 | `DependencyConvergenceUnitTest` | unit tests | a split Jackson or HttpComponents family in `dependencies-lock.json`, and a jsr310 jar on the test class path from another Jackson release |
 
 The guarded families are those `pom.xml` keeps on one version property or BOM: Jackson
-(except `jackson-annotations`), HttpClient 5, HttpCore 5, CXF, Spring Framework, Spring
+(except `jackson-annotations`), HttpClient 5, HttpCore 5, Spring Framework, Spring
 Security, Log4j 2, Bouncy Castle, HAPI HL7 v2, HAPI FHIR, FHIR core, Drools with KIE, Struts,
 JasperReports, POI and Tomcat.
 
 `dependencyConvergence` is deliberately not used: it also fails every harmless upward mediation
-(SLF4J, the Commons libraries, Guava and others) in the CXF, HAPI and Drools trees, which would
+(SLF4J, the Commons libraries, Guava and others) in the HAPI and Drools trees, which would
 turn each library bump into a list of unrelated pins.
+
+[Spring Web MVC handles SOAP, REST and OAuth requests](soap-wsdl-provider.md).
+The `ban-jersey-hk2-jaxrs` rule rejects Jersey, HK2, the JAX-RS APIs and Jackson's
+Jakarta REST providers in every project scope.
 
 The FHIR utilities and test validation paths exclude Saxon (#7429). Enforcer bans
 both Saxon and its XML resolver in every scope. The WAR check rejects bundled Saxon

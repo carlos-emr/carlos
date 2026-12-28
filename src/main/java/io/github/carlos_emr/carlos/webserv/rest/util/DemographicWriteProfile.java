@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.BadRequestException;
 import java.util.List;
 
 /** Explicit compatibility for old full-record clients that intentionally clear identifiers with null. */
@@ -40,7 +39,7 @@ public enum DemographicWriteProfile {
         return profile;
     }
 
-    private static BadRequestException invalid() {
-        return new BadRequestException("Unsupported demographic write profile");
+    private static RestBadRequestException invalid() {
+        return new RestBadRequestException("Unsupported demographic write profile");
     }
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/GeneralExceptionMapper.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 30,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 30,
-    "sourceBlob": "55490976af1d67a88acb8b47f8bb2e3892c0910a"
+    "sourceBlob": "8262b75aa337f3c27016713b25c529a6a383faf0"
   },
-  "evidenceSha256": "83739a8d20f1997dd67ea761bd281352211f7bc3d2b26ab8d2c05a4a50ab042e"
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
 }

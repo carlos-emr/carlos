@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 84,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 63,
-    "sourceBlob": "d351719e2f1b53aa58fde0c702113648069625b9"
+    "sourceBlob": "6c88e5d1ea08ff1eafd0b32b88b5019bc1505de1"
   },
-  "evidenceSha256": "85b5d473ee3482a03b165f7e8866cc2ee37332a6639132fc1665b84b682d8068"
+  "evidenceSha256": "512152538a6a3419c9df5aa7435bb717fb78cc1baca6cf9c56bccfb13314169d"
 }
