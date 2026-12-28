@@ -29,19 +29,27 @@ import java.io.IOException;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.GenericHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.server.ServletServerHttpResponse;
+import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -68,6 +76,12 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * @since 2026-12-27
  */
 public final class RestHandlerExceptionResolver implements HandlerExceptionResolver {
+
+    /** Ordered handler declaration retained when DispatcherServlet clears its producible types on error. */
+    public static final String MATCHED_MEDIA_TYPES = RestHandlerExceptionResolver.class.getName() + ".mediaTypes";
+
+    // Jersey permits at most five characters, including the optional leading zero and decimal point.
+    private static final Pattern QUALITY = Pattern.compile("0(?:\\.[0-9]{0,3})?|1(?:\\.0{0,3})?|\\.[0-9]{1,4}");
 
     private record RegisteredMapper(Class<? extends Throwable> type, RestExceptionMapper<?> mapper) { }
 
@@ -197,13 +211,15 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             Set<HttpMethod> supported = methodEx.getSupportedHttpMethods();
             if (supported != null && !supported.isEmpty()) {
-                String allow = supported.stream().map(HttpMethod::name).collect(Collectors.joining(", "));
-                response.setHeader(HttpHeaders.ALLOW, allow);
+                // A 405 advertises the declared verbs plus OPTIONS, without implicit HEAD.
+                response.setHeader(HttpHeaders.ALLOW, allowHeader(supported));
             }
             return new ModelAndView();
         }
         if (ex instanceof HttpMediaTypeNotAcceptableException) {
-            response.setStatus(HttpServletResponse.SC_NOT_ACCEPTABLE);
+            // Jersey distinguishes a malformed Accept from a valid but unsupported representation.
+            response.setStatus(parseAcceptedMediaTypes(request).isEmpty()
+                    ? HttpServletResponse.SC_BAD_REQUEST : HttpServletResponse.SC_NOT_ACCEPTABLE);
             return new ModelAndView();
         }
         if (ex instanceof HttpMediaTypeNotSupportedException) {
@@ -219,6 +235,19 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
             return new ModelAndView();
         }
         return null;
+    }
+
+    /**
+     * Builds the published Allow header using the same method-name set as the legacy servlet.
+     * The OPTIONS handler already includes implicit HEAD for GET resources.
+     *
+     * @param supported methods matched for the request path
+     * @return comma-separated allowed methods
+     */
+    public static String allowHeader(Set<HttpMethod> supported) {
+        Set<String> methods = supported.stream().map(HttpMethod::name).collect(Collectors.toCollection(HashSet::new));
+        methods.add(HttpMethod.OPTIONS.name());
+        return String.join(",", methods);
     }
 
     /**
@@ -316,9 +345,12 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
             return new ModelAndView();
         }
         MediaType targetType = contentType != null ? contentType : negotiateMediaType(request, body);
-        if (contentType != null) {
-            response.setContentType(contentType.toString());
+        if (targetType == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return new ModelAndView();
         }
+        // Set the negotiated type before conversion so the String writer does not append a charset.
+        response.setContentType(targetType.toString());
         ServletServerHttpResponse output = new ServletServerHttpResponse(response);
         for (HttpMessageConverter converter : converters) {
             if (converter instanceof GenericHttpMessageConverter generic) {
@@ -341,51 +373,135 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
     private MediaType negotiateMediaType(HttpServletRequest request, Object body) {
         Class<?> bodyClass = body.getClass();
         List<MediaType> accepted = parseAcceptedMediaTypes(request);
-        Set<MediaType> producible = request == null ? null
-                : (Set<MediaType>) request.getAttribute(
-                        org.springframework.web.servlet.HandlerMapping.PRODUCIBLE_MEDIA_TYPES_ATTRIBUTE);
-
-        if (producible != null && !producible.isEmpty()) {
+        if (accepted.isEmpty()) {
+            return null;
+        }
+        List<MediaType> producible = request == null ? null
+                : (List<MediaType>) request.getAttribute(MATCHED_MEDIA_TYPES);
+        if (producible != null) {
             for (MediaType accept : accepted) {
-                for (MediaType candidate : producible) {
-                    if (accept.isCompatibleWith(candidate) && canAnyConverterWrite(bodyClass, candidate)) {
-                        return candidate.isConcrete() ? candidate : fallbackConcreteType(body);
-                    }
+                MediaType matched = compatibleType(bodyClass, accept, producible);
+                if (matched != null) {
+                    return matched.isConcrete() ? matched.removeQualityValue() : fallbackConcreteType(body);
                 }
             }
         }
         for (MediaType accept : accepted) {
             if (accept.isConcrete() && canAnyConverterWrite(bodyClass, accept)) {
-                return accept;
+                return accept.removeQualityValue();
             }
         }
         return fallbackConcreteType(body);
     }
 
-    private static List<MediaType> parseAcceptedMediaTypes(HttpServletRequest request) {
+    private MediaType compatibleType(Class<?> bodyClass, MediaType accept, List<MediaType> producible) {
+        for (MediaType candidate : producible) {
+            if (accept.isCompatibleWith(candidate) && canAnyConverterWrite(bodyClass, candidate)) {
+                return accept.isConcrete() && candidate.getParameters().isEmpty() ? accept : candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Orders accepted types by client preference and specificity, preserving declaration order on ties.
+     *
+     * @param request current request, or null for early refusals
+     * @return a wildcard when absent, or an empty list for malformed input
+     */
+    public static List<MediaType> parseAcceptedMediaTypes(HttpServletRequest request) {
         if (request == null) {
             return List.of(MediaType.ALL);
         }
+        boolean options = HttpMethod.OPTIONS.matches(request.getMethod());
         java.util.Enumeration<String> headerValues = request.getHeaders(HttpHeaders.ACCEPT);
         List<MediaType> parsed = new ArrayList<>();
-        if (headerValues != null) {
-            while (headerValues.hasMoreElements()) {
-                String value = headerValues.nextElement();
-                if (value != null && !value.isBlank()) {
-                    try {
-                        parsed.addAll(MediaType.parseMediaTypes(value));
-                    } catch (org.springframework.http.InvalidMediaTypeException ignored) {
-                        // Ignore malformed Accept tokens and continue negotiating.
+        try {
+            while (headerValues != null && headerValues.hasMoreElements()) {
+                for (String token : MimeTypeUtils.tokenize(headerValues.nextElement())) {
+                    if (!token.isBlank()) {
+                        parsed.add(parseAcceptRange(token, options));
                     }
                 }
             }
+        } catch (InvalidMediaTypeException malformed) {
+            return List.of();
         }
         if (parsed.isEmpty()) {
             return List.of(MediaType.ALL);
         }
-        org.springframework.util.MimeTypeUtils.sortBySpecificity(parsed);
-        parsed.sort(java.util.Comparator.comparingDouble(MediaType::getQualityValue).reversed());
+        // Jersey ranks ranges by thousandths, including four-digit fractions such as .1234.
+        parsed.sort(Comparator.comparingInt((MediaType type) -> (int) (type.getQualityValue() * 1000)).reversed()
+                .thenComparing(MediaType::isWildcardType)
+                .thenComparing(MediaType::isWildcardSubtype));
         return parsed;
+    }
+
+    private static MediaType parseAcceptRange(String token, boolean options) {
+        // Jersey treats a bare media type as a wildcard subtype, e.g. "text" means "text/*".
+        int params = token.indexOf(';');
+        int end = params < 0 ? token.length() : params;
+        if (params >= 0) {
+            validateParameters(token, params);
+        }
+        if (token.indexOf('/', 0, end) < 0) {
+            token = token.substring(0, end).stripTrailing() + "/*" + token.substring(end);
+        }
+        MediaType range = MediaType.parseMediaType(token);
+        if (params >= 0) {
+            range = new MediaType(range, normalizedParameters(range, options));
+        }
+        return range.getSubtype().startsWith("*+") ? new LiteralSubtype(range) : range;
+    }
+
+    private static void validateParameters(String token, int start) {
+        // Spring ignores valueless parameters and trims around '='. Jersey rejects both.
+        // Reuse the quote-aware tokenizer so a semicolon inside a quoted value stays part of that value.
+        for (String parameter : MimeTypeUtils.tokenize(token.substring(start + 1).replace(';', ','))) {
+            if (parameter.isBlank()) {
+                continue;
+            }
+            int separator = parameter.indexOf('=');
+            if (separator <= 0 || separator == parameter.length() - 1
+                    || Character.isWhitespace(parameter.charAt(separator - 1))
+                    || Character.isWhitespace(parameter.charAt(separator + 1))) {
+                throw new InvalidMediaTypeException(token, "Expected name=value");
+            }
+        }
+    }
+
+    private static Map<String, String> normalizedParameters(MediaType range, boolean options) {
+        Map<String, String> parameters = new TreeMap<>();
+        range.getParameters().forEach((name, value) -> parameters.put(name.toLowerCase(Locale.ROOT), value));
+        String quality = parameters.get("q");
+        if (quality != null) {
+            if (quality.length() >= 2 && quality.startsWith("\"") && quality.endsWith("\"")) {
+                quality = quality.substring(1, quality.length() - 1);
+            }
+            if (!QUALITY.matcher(quality).matches()) {
+                throw new InvalidMediaTypeException(range.toString(), "Invalid quality factor");
+            }
+            // Generic OPTIONS returns the original quality token. Spring re-sorts by q when writing bodies.
+            if (!options && quality.length() == 5 && quality.startsWith(".")) {
+                quality = quality.substring(0, 4);
+            }
+            parameters.put("q", quality);
+        }
+        return parameters;
+    }
+
+    /** JAX-RS treats only a complete star as a wildcard, so *+json cannot select application/json. */
+    private static final class LiteralSubtype extends MediaType {
+        private static final long serialVersionUID = 1L;
+
+        private LiteralSubtype(MediaType range) {
+            super(range);
+        }
+
+        @Override
+        public boolean isWildcardSubtype() {
+            return false;
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

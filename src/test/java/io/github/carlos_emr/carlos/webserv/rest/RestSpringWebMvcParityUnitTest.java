@@ -49,6 +49,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -69,6 +70,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag("rest")
 class RestSpringWebMvcParityUnitTest {
 
+    private final ParityResource resource = new ParityResource();
     private RestServlet servlet;
 
     @BeforeEach
@@ -76,7 +78,7 @@ class RestSpringWebMvcParityUnitTest {
         var jsonConverter = new MappingJackson2HttpMessageConverter(ProductionRestObjectMappers.sessionSurface().copy());
         var jaxbConverter = new CompatibilityJaxbProvider();
         var app = new RestApplication(
-                List.of(new ParityResource()),
+                List.of(resource),
                 List.of(jaxbConverter, jsonConverter, new SessionFormMapReader(), new GeneralExceptionMapper()),
                 List.of());
         servlet = new RestServlet(app);
@@ -103,7 +105,12 @@ class RestSpringWebMvcParityUnitTest {
         MockHttpServletResponse res = dispatch("DELETE", "/parity/ping", null, null, null, null);
         assertThat(res.getStatus()).isEqualTo(405);
         assertThat(res.getErrorMessage()).isNull();
-        assertThat(res.getHeader(HttpHeaders.ALLOW)).contains("GET");
+        assertThat(res.getHeader(HttpHeaders.ALLOW)).isEqualTo("GET,OPTIONS");
+        assertThat(res.getContentAsString()).isEmpty();
+
+        MockHttpServletResponse postOnly = dispatch("GET", "/parity/echo", null, null, null, null);
+        assertThat(postOnly.getStatus()).isEqualTo(405);
+        assertThat(postOnly.getHeader(HttpHeaders.ALLOW)).isEqualTo("POST,OPTIONS");
     }
 
     @Test
@@ -125,11 +132,90 @@ class RestSpringWebMvcParityUnitTest {
     void shouldHandleOptionsWith200OnMatchedPath_and404OnUnmatchedPath() throws Exception {
         MockHttpServletResponse matched = dispatch("OPTIONS", "/parity/ping", null, null, null, null);
         assertThat(matched.getStatus()).isEqualTo(200);
-        assertThat(matched.getHeader(HttpHeaders.ALLOW)).contains("GET");
+        assertThat(matched.getHeader(HttpHeaders.ALLOW)).isEqualTo("HEAD,GET,OPTIONS");
+        assertThat(matched.getContentType()).isEqualTo(MediaType.TEXT_PLAIN_VALUE);
+        assertThat(matched.getContentAsString()).isEqualTo("HEAD, GET, OPTIONS");
+        assertThat(matched.getContentLength()).isEqualTo(matched.getContentAsByteArray().length);
+
+        MockHttpServletResponse postOnly = dispatch("OPTIONS", "/parity/echo", null, "*/*", null, null);
+        assertThat(postOnly.getHeader(HttpHeaders.ALLOW)).isEqualTo("POST,OPTIONS");
+        assertThat(postOnly.getContentAsString()).isEqualTo("POST, OPTIONS");
 
         MockHttpServletResponse unmatched = dispatch("OPTIONS", "/parity/missing", null, null, null, null);
         assertThat(unmatched.getStatus()).isEqualTo(404);
         assertThat(unmatched.getErrorMessage()).isNull();
+        assertThat(unmatched.getHeader(HttpHeaders.ALLOW)).isNull();
+    }
+
+    @Test
+    void shouldRejectMalformedAcceptOnlyAfterMatchingPathAndMethod_whenQualityIsInvalid() throws Exception {
+        String malformed = "application/json;q=oops";
+        for (String method : List.of("GET", "OPTIONS")) {
+            MockHttpServletResponse res = dispatch(method, "/parity/ping", null, malformed, null, null);
+            assertThat(res.getStatus()).isEqualTo(400);
+            assertThat(res.getContentAsByteArray()).isEmpty();
+            assertThat(res.getHeader(HttpHeaders.ALLOW)).isNull();
+        }
+        assertThat(dispatch("GET", "/parity/missing", null, malformed, null, null).getStatus()).isEqualTo(404);
+        assertThat(dispatch("DELETE", "/parity/ping", null, malformed, null, null).getStatus()).isEqualTo(405);
+        assertThat(dispatch("GET", "/parity/ping.json", null, malformed, null, null).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void shouldRejectMalformedOrIncompatibleAccept_beforeInvokingDelete() throws Exception {
+        String path = "/parity/delete/42";
+        for (String quality : List.of("0.1234", "1.0000", "+1", "1e-3", "01", ".12345", " .5")) {
+            String accept = "application/json;q=" + quality;
+            MockHttpServletResponse res = dispatch("DELETE", path, null, accept, MediaType.APPLICATION_JSON_VALUE, null);
+            assertThat(res.getStatus()).as(accept).isEqualTo(400);
+            assertThat(res.getContentAsByteArray()).isEmpty();
+        }
+        assertThat(dispatch("DELETE", path, null, "application/json;q", null, null).getStatus()).isEqualTo(400);
+        assertThat(dispatch("DELETE", path, null, "application/*+json", null, null).getStatus()).isEqualTo(406);
+        assertThat(dispatch("DELETE", path, null, "application/json;q=+1", MediaType.TEXT_PLAIN_VALUE, null)
+                .getStatus()).isEqualTo(415);
+        assertThat(dispatch("DELETE", "/parity/untyped", null, "application/json;q=01", null, null)
+                .getStatus()).isEqualTo(400);
+        assertThat(resource.deleteCalls).isZero();
+    }
+
+    @Test
+    void shouldUseSameAcceptedTypesForDispatchAndResponse_whenDeleting() throws Exception {
+        List<String> accepted = List.of("application", "application;q=0.5", "application/json;q=.5",
+                "application/json;q=0", "application/json;q=0.666", "application/json;q=.1234",
+                "application/*+xml, application/json;q=0.5");
+        for (String accept : accepted) {
+            MockHttpServletResponse res = dispatch("DELETE", "/parity/delete/42", null, accept,
+                    MediaType.APPLICATION_JSON_VALUE, null);
+            assertThat(res.getStatus()).as(accept).isEqualTo(200);
+            assertThat(res.getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+            assertThat(res.getContentAsString()).contains("\"value\":\"42\"");
+        }
+        assertThat(resource.deleteCalls).isEqualTo(accepted.size());
+    }
+
+    @Test
+    void shouldPreservePreferredQualityTokenOnlyForGenericOptions() throws Exception {
+        MockHttpServletResponse options = dispatch("OPTIONS", "/parity/ping", null,
+                "application/json;version=2;Q=\".1234\", application/xml;q=.1239", null, null);
+        assertThat(options.getStatus()).isEqualTo(200);
+        assertThat(options.getContentType()).isEqualTo("application/json;q=.1234;version=2");
+        assertThat(options.getContentAsByteArray()).isEmpty();
+        assertThat(dispatch("OPTIONS", "/parity/ping", null, "application/json;q=0.1234", null, null)
+                .getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void shouldReturnEmptyOptionsResponse_whenClientPrefersJson() throws Exception {
+        for (String path : List.of("/parity/ping", "/parity/ping.json")) {
+            String accept = path.endsWith(".json") ? "text/plain" : "application/json, text/plain, */*";
+            MockHttpServletResponse res = dispatch("OPTIONS", path, null, accept, null, null);
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(res.getHeader(HttpHeaders.ALLOW)).isEqualTo("HEAD,GET,OPTIONS");
+            assertThat(res.getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+            assertThat(res.getContentAsByteArray()).isEmpty();
+            assertThat(res.getHeader(HttpHeaders.CONTENT_LENGTH)).isEqualTo("0");
+        }
     }
 
     @Test
@@ -201,6 +287,18 @@ class RestSpringWebMvcParityUnitTest {
         assertThat(bare.getStatus()).isEqualTo(200);
         assertThat(slashed.getStatus()).isEqualTo(200);
         assertThat(slashed.getContentAsString()).isEqualTo(bare.getContentAsString());
+    }
+
+    @Test
+    void shouldKeepXmlStringContentTypeAndUtf8Bytes() throws Exception {
+        var response = dispatch("GET", "/parity/rawXml", null, "*/*", null, null);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo(MediaType.APPLICATION_XML_VALUE);
+        assertThat(response.getContentAsByteArray()).isEqualTo("<note>café</note>".getBytes(StandardCharsets.UTF_8));
+
+        var version = dispatch("GET", "/parity/rawXml", null, "application/xml;v=2", null, null);
+        assertThat(version.getContentType()).isEqualTo("application/xml;v=2");
+        assertThat(version.getContentAsByteArray()).isEqualTo(response.getContentAsByteArray());
     }
 
     @Test
@@ -298,6 +396,33 @@ class RestSpringWebMvcParityUnitTest {
         assertThat(asJson.getContentAsString()).contains("\"value\":\"bad-input\"");
     }
 
+    @Test
+    void shouldUseDeclaredTypesForUntypedErrors_whenAcceptIsAbsentOrWildcard() throws Exception {
+        for (String accept : new String[] {null, "*/*", "application/*"}) {
+            MockHttpServletResponse json = dispatch("GET", "/parity/jsonError", null, accept, null, null);
+            assertThat(json.getStatus()).isEqualTo(404);
+            assertThat(json.getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+            assertThat(json.getContentAsString()).isEqualTo("missing");
+
+            MockHttpServletResponse xml = dispatch("GET", "/parity/xmlFirstError", null, accept, null, null);
+            assertThat(xml.getStatus()).isEqualTo(400);
+            assertThat(xml.getContentType()).isEqualTo(MediaType.APPLICATION_XML_VALUE);
+            assertThat(xml.getContentAsString()).isEqualTo("bad-input");
+        }
+    }
+
+    @Test
+    void shouldUseBestCompatibleTypeWithoutQualityParameter_whenErrorAcceptIsWeighted() throws Exception {
+        MockHttpServletResponse json = dispatch("GET", "/parity/xmlFirstError", null,
+                "text/plain, application/xml;q=0.2, application/json;q=0.9", null, null);
+        assertThat(json.getStatus()).isEqualTo(400);
+        assertThat(json.getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+
+        MockHttpServletResponse xml = dispatch("GET", "/parity/xmlFirstError", null,
+                "application/json;q=0.1, application/xml;q=0.8", null, null);
+        assertThat(xml.getContentType()).isEqualTo(MediaType.APPLICATION_XML_VALUE);
+    }
+
     private MockHttpServletResponse dispatch(String method, String pathInfo, String rawQuery,
                                              String accept, String contentType, byte[] body) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest(method, "/ws/rs" + pathInfo);
@@ -344,6 +469,18 @@ class RestSpringWebMvcParityUnitTest {
 
     @RequestMapping(value = "/parity", consumes = MediaType.APPLICATION_JSON_VALUE)
     public static class ParityResource {
+        private int deleteCalls;
+
+        @DeleteMapping(value = "/delete/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+        public SampleItem delete(@PathVariable("id") int id) {
+            deleteCalls++;
+            return new SampleItem(Integer.toString(id));
+        }
+
+        @DeleteMapping("/untyped")
+        public void deleteWithoutDeclaredType() {
+            deleteCalls++;
+        }
 
         @GetMapping(value = "/ping", produces = MediaType.APPLICATION_JSON_VALUE)
         public SampleItem ping() {
@@ -414,6 +551,11 @@ class RestSpringWebMvcParityUnitTest {
             return new SampleItem("ok");
         }
 
+        @GetMapping(value = "/rawXml", produces = MediaType.APPLICATION_XML_VALUE)
+        public String rawXml() {
+            return "<note>café</note>";
+        }
+
         @GetMapping(value = "/rawJson", produces = MediaType.APPLICATION_JSON_VALUE)
         public String rawJson() {
             return "{\"ok\":true}";
@@ -442,6 +584,17 @@ class RestSpringWebMvcParityUnitTest {
         @GetMapping(value = "/safeError", produces = MediaType.TEXT_PLAIN_VALUE)
         public String safeError() {
             throw RestHttpException.text(HttpStatus.BAD_REQUEST.value(), "Missing clinic code");
+        }
+
+        @GetMapping(value = "/jsonError", produces = MediaType.APPLICATION_JSON_VALUE)
+        public String jsonError() {
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.NOT_FOUND).body("missing"));
+        }
+
+        @GetMapping(value = "/xmlFirstError",
+                produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
+        public String xmlFirstError() {
+            throw new RestHttpException(ResponseEntity.badRequest().body("bad-input"));
         }
 
         @GetMapping(value = "/negotiatedError",
