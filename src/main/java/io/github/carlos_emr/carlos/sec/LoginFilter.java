@@ -720,8 +720,13 @@ public class LoginFilter implements Filter {
         }
         String context = contextPath == null ? "" : contextPath;
         String uri = normalizeUri(requestURI);
+        if (!context.isEmpty() && !uri.startsWith(context)) {
+            return false;
+        }
+        int contextLen = context.length();
+        int relLen = uri.length() - contextLen;
         for (String asset : SIGN_IN_FRAME_ASSETS) {
-            if (uri.equals(context + asset)) {
+            if (relLen == asset.length() && uri.regionMatches(contextLen, asset, 0, relLen)) {
                 return true;
             }
         }
@@ -735,10 +740,15 @@ public class LoginFilter implements Filter {
         if (isContextRootRequest(requestURI, contextPath)) {
             requestURI = contextPath + "/index";
         }
+        if (!contextPath.isEmpty() && !requestURI.startsWith(contextPath)) {
+            return false;
+        }
+        int contextLen = contextPath.length();
+        int relLen = requestURI.length() - contextLen;
         for (String exemptUrl : exemptUrls) {
-            String fullExempt = contextPath + exemptUrl;
-            if (requestURI.equals(fullExempt)
-                    || (exemptUrl.endsWith("/") && requestURI.startsWith(fullExempt))) {
+            // Only an entry ending in "/" exempts the paths below it (#7604).
+            if (requestURI.regionMatches(contextLen, exemptUrl, 0, exemptUrl.length())
+                    && (relLen == exemptUrl.length() || exemptUrl.endsWith("/"))) {
                 return true;
             }
         }
@@ -764,6 +774,12 @@ public class LoginFilter implements Filter {
      */
     static String normalizeUri(String uri) {
         if (uri == null || uri.isEmpty()) {
+            return uri;
+        }
+        if (uri.charAt(0) == '/'
+                && uri.indexOf(';') < 0
+                && uri.indexOf("//") < 0
+                && uri.indexOf("/.") < 0) {
             return uri;
         }
 

@@ -49,7 +49,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,7 +81,7 @@ class UpdateFlowsheetJspIntegrationTest {
 
     private final FlowSheetCustomizationDao stored = mock(FlowSheetCustomizationDao.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private Object previousConfiguration;
+    private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private JspRenderServer server;
 
     @BeforeEach
@@ -111,16 +110,14 @@ class UpdateFlowsheetJspIntegrationTest {
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .start();
-        previousConfiguration = ReflectionTestUtils.getField(
-                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig");
+        previousConfiguration = MeasurementTemplateFlowSheetConfig.INSTANCE.get();
     }
 
     @AfterEach
     void stopClinic() throws Exception {
         ActionContext.clear();
         if (server != null) {
-            ReflectionTestUtils.setField(MeasurementTemplateFlowSheetConfig.class,
-                    "measurementTemplateFlowSheetConfig", previousConfiguration);
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
             server.close();
         }
     }
@@ -269,8 +266,7 @@ class UpdateFlowsheetJspIntegrationTest {
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
         configuration.setFlowSheets(List.of(flowsheet.toFile()));
-        ReflectionTestUtils.setField(
-                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig", configuration);
+        MeasurementTemplateFlowSheetConfig.INSTANCE.set(configuration);
         // Loaded here and not by the first page: compiled rules are kept for the whole JVM, and rules compiled
         // during a request keep the class loader of a server that is closed when a later test runs them.
         MeasurementTemplateFlowSheetConfig.getInstance();

@@ -61,9 +61,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
 
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean" %>
@@ -166,7 +164,7 @@
     }
 
     // Which rows apply to this patient is only known once the rules have run.
-    ArrayList<String> measurements = new ArrayList<String>(mFlowsheet.getDisplayedMeasurementList(mi));
+    List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
     ArrayList recList = mi.getList();
 
 
@@ -326,19 +324,13 @@ div.headPrevention p {
         }
 
 
-        //get selected elements
-        var selectedItems = [];
-        let elements = document.getElementsByName("selected_item");
-
-        for (var i = 0, len = elements.length; i < len; i++) {
-            if(elements[i].checked) {
-                selectedItems.push(elements[i].value);
-            }
-        }
+        // Submit stable measurement codes, even when the catalog label is temporarily unavailable.
         var selectedItemsStr = "";
-
-        if(selectedItems.length>0) {
-        	selectedItemsStr = "&selectedItems=" + encodeURIComponent(selectedItems.join(','));
+        var elements = document.getElementsByName("selected_item");
+        for (var i = 0; i < elements.length; i++) {
+            if (elements[i].checked) {
+                selectedItemsStr += "&selectedMeasurement=" + encodeURIComponent(elements[i].value);
+            }
         }
 
         var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<carlos:encode value='<%= safeDemoNoUri %>' context="javaScript"/>&template=<carlos:encode value='<%= safeTempUri %>' context="javaScript"/>';
@@ -726,9 +718,14 @@ div.recommendations ul{
 	String[] addAllLink = new String[measurements.size()];
 	int mCount=0;
 
-    EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
+    String[] selected = request.getParameterValues("selectedMeasurement");
+    List<String> selectedCodes = selected == null ? null : Arrays.asList(selected);
+    // Older links use a comma-separated list of catalog labels.
+    String legacy = request.getParameter("selectedItems");
+    List<String> selectedLabels = legacy == null ? null : Arrays.asList(legacy.split(","));
     long startTimeToLoopAndPrint = System.currentTimeMillis();
-    for (String measure:measurements){
+    for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
+        String measure = displayed.id();
         Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);
         FlowSheetItem item =  mFlowsheet.getFlowSheetItem(measure);
 
@@ -739,17 +736,8 @@ div.recommendations ul{
 
 
         if (h2.get("measurement_type") != null ){
-            Hashtable h = new Hashtable();
-            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measure);//mFlowsheet.getMeasurementInfo(measure);
-
-            if(mtypeBean!=null) {
-                h.put("name",mtypeBean.getTypeDisplayName());
-                h.put("desc",mtypeBean.getTypeDesc());
-
-
-
-            }
-            String prevName = (String) h.get("name");
+            String prevName = displayed.displayName();
+            String rowHeading = displayed.rowHeading(item);
             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
             String extraColour = "";
             if(mi.hasRecommendation(measure)){
@@ -762,13 +750,9 @@ div.recommendations ul{
                 hidden= "display:none;";
             }
 
-            if(request.getParameter("selectedItems") !=null) {
-            	String selectedItems = request.getParameter("selectedItems");
-            	List<String> selectedItemsArray = Arrays.asList(selectedItems.split(","));
-            	if(!selectedItemsArray.contains(prevName)) {
-            		 hidden= "display:none;";
-            	}
-
+            if (selectedCodes != null ? !selectedCodes.contains(measure)
+                    : selectedLabels != null && !selectedLabels.contains(prevName)) {
+                hidden = "display:none;";
             }
 
             //measurement_type="EDGI"
@@ -780,7 +764,7 @@ div.recommendations ul{
 <div class="preventionSection" id="<%=measure%>"  style="overflow: auto;<%=hidden%>" >
     <div class="headPrevention">
 
-        <p class="noborder" <%=extraColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String) h2.get("display_name")) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>"   >
+        <p class="noborder" <%=extraColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(rowHeading) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>"   >
         <%
             String safeMeasureUri = SafeEncode.forUriComponent(io.github.carlos_emr.carlos.util.StringUtils.noNull(measure));
             String safeGraphMeasurementUrl = SafeEncode.forJavaScriptAttribute(
@@ -790,7 +774,7 @@ div.recommendations ul{
                             + "&demographic_no=" + safeDemoNoUri + "&template=" + safeTempUri);
         %>
         <input type="checkbox" name="selected_item"                
-value="<%= h.get("name")%>"/>
+value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
             <%if(h2.get("graphable") != null && ((String) h2.get("graphable")).equals("yes")){%>
             <%if (alist != null && alist.size() > 1) { %>
                <img class="DoNotPrint" src="img/chart.gif" alt="Plot"  onclick="window.open('<%= safeGraphMeasurementUrl %>');"/>
@@ -800,9 +784,9 @@ value="<%= h.get("name")%>"/>
            <%}%>
 
 		   <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
-            <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs( ((String) h.get("name")).hashCode() ) %>')">
+            <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs(prevName.hashCode()) %>')">
            </security:oscarSec>
-                <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
+                <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= rowHeading %>' context="html"/></span>
 
            <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
             </a>

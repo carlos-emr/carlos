@@ -9,7 +9,7 @@ const vm = require('node:vm');
 // Tab/Enter. The same signs are ordinary clinical text ("LDL <2.0", "eGFR >30"), and a choice
 // rewrites the note without an undo step, so it may act on a real choice list only.
 
-const page = fs.readFileSync('src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.js.jsp', 'utf8');
+const page = fs.readFileSync('src/main/webapp/js/newEncounterLayout.js', 'utf8');
 const start = page.indexOf('var smartTmplVM = {');
 const end = page.indexOf('* Template Shortcut Feature', start);
 assert.ok(start >= 0 && end > start, 'the smart template block is in the page script');

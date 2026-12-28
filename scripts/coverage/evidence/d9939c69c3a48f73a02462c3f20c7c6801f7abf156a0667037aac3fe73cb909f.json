@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b06c6f57a02d1864bf732bb1dd7dcee77ddfc36b",
+  "comparisonSha256": "6e1a4ce9ed0452703c5ce9944cecdb2e7215408ae76b5221647e5f259d1eb343",
+  "baselineCommit": "a10d24347d4ea0c06ca8cf64b05381c7cace1936",
+  "baselineSourceTree": "b06c6f57a02d1864bf732bb1dd7dcee77ddfc36b",
+  "baselineReportSha256": "edf3a14238d14f7ad1c9ffb1d9d30eeb788eddf700de2c9fc75934e773a9609e",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 1016,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateDrugref2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 44,
+      "sourceBlob": "44e15ce1f60a78bb4f23ba6ddcaf1ae974eaa599"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerSubmissionParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 14,
+      "sourceBlob": "44235c57f82393a6a33bcaa0c2429aa26331b943"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "555be86a526f9e3f79d325c2ec32a33815df0fc0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 94.70588235294117,
+      "instructions": 95.65789473684211,
+      "branches": 88.11881188118812,
+      "executableLines": 170,
+      "sourceBlob": "99224dfec3b351d40d8a56319aaf5ef4b4f8f6f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 13,
+      "sourceBlob": "a48770a526e9b52bc7b2bd9a2fae4066c79a31dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/MeasurementTypes.java": {
+      "lines": 100.0,
+      "instructions": 99.67532467532467,
+      "branches": 89.47368421052632,
+      "executableLines": 62,
+      "sourceBlob": "d1a99da4265e69a57a8b834f318dcd059d5f7643"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 97.02970297029702,
+      "instructions": 97.59498082955734,
+      "branches": 85.75268817204301,
+      "executableLines": 606,
+      "sourceBlob": "3b6993c4005adac70fb9f4619b12ec17db2c885c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementFlowSheet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 82,
+      "sourceBlob": "389993752ff55bd73ede852508cd854570390512"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementTypeBeanHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "executableLines": 34,
+      "sourceBlob": "505063cc1edcfd7caa01ddc4a879955e5cff41a0"
+    }
+  }
+}

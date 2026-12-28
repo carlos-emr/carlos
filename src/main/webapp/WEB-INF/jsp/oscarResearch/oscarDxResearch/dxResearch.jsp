@@ -119,10 +119,6 @@
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.title"/></title>
 
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <script type="text/javascript"
-                src="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script type="text/javascript"
-                src="${pageContext.servletContext.contextPath}/library/oscar-modal-dialog.js"></script>
         <link rel="stylesheet" type="text/css" href="${pageContext.servletContext.contextPath}/oscarResearch/oscarDxResearch/dxResearch.css">
 
         <script type="text/javascript">
@@ -193,7 +189,7 @@
             function processKey(e) {
                 if (e == null) {
                     e = window.event;
-                } else if (e.keyCode == 13) {
+                } else if (e.keyCode == 13 && e.target.tagName !== 'BUTTON') {
                     ResearchScriptAttach();
                 }
             }

@@ -80,10 +80,12 @@ public class SimpleXmlRpcClient {
             + "or set " + ALLOW_INSECURE_HTTP_PROPERTY + "=true only for a trusted internal service.";
     private static final AtomicBoolean HTTP_REFUSAL_REPORTED = new AtomicBoolean();
 
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
+
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .proxy(ProxySelector.getDefault())
             .followRedirects(HttpClient.Redirect.NEVER)
-            .connectTimeout(Duration.ofSeconds(30))
+            .connectTimeout(DEFAULT_TIMEOUT)
             .build();
 
     /**
@@ -106,7 +108,7 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public SimpleXmlRpcClient(String serverUrl) {
-        this(serverUrl, Duration.ofSeconds(30));
+        this(serverUrl, DEFAULT_TIMEOUT);
     }
 
     SimpleXmlRpcClient(String serverUrl, Duration timeout) {
@@ -115,7 +117,7 @@ public class SimpleXmlRpcClient {
     }
 
     /**
-     * Executes an XML-RPC method call.
+     * Executes an XML-RPC method call using this client's timeout (30 seconds by default).
      *
      * @param methodName String the remote method name
      * @param params     Vector of parameters to pass (String, Integer, Boolean, Double, Date, byte[], Vector, Hashtable)
@@ -125,21 +127,42 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public Object execute(String methodName, Vector params) throws Exception {
+        return execute(methodName, params, timeout);
+    }
+
+    /**
+     * Executes an XML-RPC method call with an explicit per-request timeout.
+     *
+     * @param methodName String the remote method name
+     * @param params     Vector of parameters to pass (String, Integer, Boolean, Double, Date, byte[], Vector, Hashtable)
+     * @param timeout    Duration per-request timeout; falls back to this client's timeout when null or non-positive
+     * @return Object the deserialized response value, or null if the server returns an empty params section
+     * @throws XmlRpcFaultException if the server returns an XML-RPC fault
+     * @throws Exception            if a network or parsing error occurs
+     * @since 2026-12-25
+     */
+    public Object execute(String methodName, Vector params, Duration timeout) throws Exception {
+        Duration effectiveTimeout = (timeout != null && !timeout.isNegative() && !timeout.isZero())
+                ? timeout
+                : this.timeout;
         URI endpoint = validateEndpointUri(URI.create(serverUrl));
         String requestXml = buildRequest(methodName, params);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(endpoint)
                 .header("Content-Type", "text/xml")
-                .timeout(timeout)
+                .timeout(effectiveTimeout)
                 .POST(HttpRequest.BodyPublishers.ofString(requestXml))
                 .build();
 
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
         // Limit bytes before decoding with the server's charset. The request timeout alone
         // does not cover a stalled response body once the headers have arrived.
         var pending = HTTP_CLIENT.sendAsync(request,
                 HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), MAX_RESPONSE_BYTES));
-        HttpResponse<String> response = awaitResponse(pending);
+        HttpResponse<String> response = awaitResponse(pending, effectiveTimeout);
         if (response.statusCode() != 200) {
             throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
                     + " for '" + methodName + "'");
@@ -147,7 +170,7 @@ public class SimpleXmlRpcClient {
         return parseResponse(response.body());
     }
 
-    HttpResponse<String> awaitResponse(CompletableFuture<HttpResponse<String>> pending)
+    static HttpResponse<String> awaitResponse(CompletableFuture<HttpResponse<String>> pending, Duration timeout)
             throws IOException, InterruptedException {
         try {
             return pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);

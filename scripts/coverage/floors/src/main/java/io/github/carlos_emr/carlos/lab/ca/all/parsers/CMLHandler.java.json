@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 287,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9cb58e3ea724418f4288b7771af84d2d9326bd63"
+    "executableLines": 83,
+    "sourceBlob": "5514a4d1ed36f5eae482fae3cfa884744e028636"
   },
-  "evidenceSha256": "31ef485586562996b1d55d2d5f5a34e3a8ea79d4ac62fe5f39ab5bd5f162e1fa"
+  "evidenceSha256": "5e363a09d8e1f405706645f30ebc8a3857adf2cc643291a6a9e742625f34805b"
 }

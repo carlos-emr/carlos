@@ -561,17 +561,27 @@ path = [
   "test/resources/htmlpdf/scripts/all-scripts.html",
   "test/resources/jdbc/compatibility-server-cert.pem",
   "test/resources/olis/conformance/fhir-chemistry-final.json",
+  "test/resources/olis/conformance/fhir-comment-method-order.json",
   "test/resources/olis/conformance/fhir-consent-block-320.json",
   "test/resources/olis/conformance/fhir-consent-block-920.json",
   "test/resources/olis/conformance/fhir-microbiology-tree.json",
   "test/resources/olis/conformance/fhir-paginated-page1.json",
   "test/resources/olis/conformance/fhir-paginated-page2.json",
+  "test/resources/olis/conformance/fhir-request-block-two-requests.json",
+  "test/resources/olis/conformance/fhir-two-organisms.json",
   "test/resources/olis/conformance/fhir-version-chain-cancelled.json",
   "test/resources/olis/conformance/hl7-consent-block-320.hl7",
   "test/resources/olis/conformance/hl7-consent-block-920.hl7",
+  "test/resources/olis/conformance/hl7-earlier-copy-consent-block.hl7",
   "test/resources/olis/conformance/hl7-oru-r01-amended.hl7",
   "test/resources/olis/conformance/hl7-oru-r01-cancelled.hl7",
+  "test/resources/olis/conformance/hl7-published-comment-method-order.hl7",
+  "test/resources/olis/conformance/hl7-published-patient-mark.hl7",
+  "test/resources/olis/conformance/hl7-published-request-mark.hl7",
+  "test/resources/olis/conformance/hl7-published-two-organisms.hl7",
   "test/resources/olis/conformance/hl7-rsp-k11-dsc.hl7",
+  "test/resources/olis/conformance/hl7-stored-copy-blocked.hl7",
+  "test/resources/olis/conformance/hl7-stored-copy-override.hl7",
   "test/resources/olis/conformance/negative-soap-fault.xml",
   "test/resources/olis/conformance/negative-xxe-soap.xml",
   "test/resources/olis/conformance/oscar19-historical-olis.hl7",
@@ -631,6 +641,7 @@ path = [
   "test/resources/pdf/unicode-clinical-print.pdf",
   "test/resources/pdf/unicode-lab-print.pdf",
   "test/resources/policy/jsp-raw-scriptlet-baseline.txt",
+  "test/resources/rest/published-routes-golden.txt",
   "test/resources/surefire-unmatched-baseline.txt",
   "test/resources/xml/jaxb-character-array-baseline.xml",
   "test/resources/xml/jaxb-fax-response.xml",
@@ -856,9 +867,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # ---------------------------------------------------------------------------
 # Third-party vendored web libraries, fonts, and vendor provenance notes.
-# Deliberately excludes main/webapp/library/oscar-modal-dialog.js (pre-fork
-# OSCAR/OpenO application wrapper without a verified header yet) and
-# main/webapp/library/eforms/pdf/ (handled separately).
+# main/webapp/library/eforms/pdf/ is handled separately.
 # ---------------------------------------------------------------------------
 
 # CARLOS 2026 provenance note for vendored Chart.js; quotes MIT and GPL-3.0-or-later in prose.

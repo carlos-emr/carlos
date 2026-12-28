@@ -79,39 +79,13 @@ public class CarlosPropertiesCheck extends TagSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public int doStartTag() throws JspException {
 
-        boolean conditionMet = false;
-
         String prop = getProperty();
-        String val = getValue();
-
-        boolean rev = false;
-        if (getReverse() != null && getReverse().equalsIgnoreCase("true")) {
-            rev = true;
-        }
-
-        try {
-            String oscarVal = CarlosProperties.getInstance().getProperty(prop);
-            if (oscarVal.equals(val)) {
-                conditionMet = true;
-            }
-
-            if (rev) {
-                conditionMet = !conditionMet;
-            }
-        } catch (Exception invalidProp) {
-            if (defaultVal != null && defaultVal.equalsIgnoreCase("true")) {
-                conditionMet = true;
-            }
-            if (rev) {
-                conditionMet = true;
-            }
-        }
-
-        if (conditionMet)
-            return (EVAL_BODY_INCLUDE);
-        else
-            return (SKIP_BODY);
-
+        boolean reversed = Boolean.parseBoolean(getReverse());
+        String configured = prop == null || prop.isBlank() ? null : CarlosProperties.getInstance().getProperty(prop);
+        boolean matches = configured == null
+                ? reversed || Boolean.parseBoolean(defaultVal)
+                : configured.equals(getValue()) != reversed;
+        return matches ? EVAL_BODY_INCLUDE : SKIP_BODY;
     }
 
     public int doEndTag() throws JspException {

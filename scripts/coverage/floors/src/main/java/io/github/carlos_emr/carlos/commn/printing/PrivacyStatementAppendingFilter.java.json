@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/printing/PrivacyStatementAppendingFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 343,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1dc7fc427edaad8deca7891448d8dd95408b885b"
+    "executableLines": 272,
+    "sourceBlob": "40279bb557b552fe7de52baa5af9c30335821e86"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "97e7027011190ee78fcb96f7c49d123529658634613a9dbcf7f223cf6eeef00c"
 }

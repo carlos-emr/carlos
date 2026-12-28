@@ -62,6 +62,7 @@ class HealthTrackerSubmissionParserUnitTest {
     void setUp() {
         flowSheet = mock(MeasurementFlowSheet.class);
         measurementTypes = mock(EctMeasurementTypeBeanHandler.class);
+        when(measurementTypes.getEntryType(anyString())).thenCallRealMethod();
         parser = new HealthTrackerSubmissionParser(measurementTypes);
     }
 
@@ -130,6 +131,18 @@ class HealthTrackerSubmissionParserUnitTest {
         assertThat(parser.parse(flowSheet, params::get, "2026-09-20"))
                 .extracting(HealthTrackerEntry::measurementType, HealthTrackerEntry::value)
                 .containsExactly(tuple("WT", "82.5"), tuple("CEDW", "Yes"));
+    }
+
+    @Test
+    void shouldLabelNotesAndValidationWithTheVisibleCode_whenAnItemHasNoDisplayName() {
+        var params = Map.of("WT", "72", "WT_note", "addtonote");
+        for (String label : new String[] {null, "  "}) {
+            givenMeasurement("WT", label, "kg");
+            var entries = parser.parse(flowSheet, params::get, "2026-09-20");
+            assertThat(entries).extracting(HealthTrackerEntry::displayName).containsExactly("WT");
+            assertThat(new HealthTrackerNoteComposer().compose(entries, new java.util.Date(0)))
+                    .contains("WT: 72 kg");
+        }
     }
 
     @Test

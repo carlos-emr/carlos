@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.commn.jobs;
 
+import java.time.Instant;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -41,6 +44,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.ReflectionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.Trigger;
+import org.springframework.scheduling.TriggerContext;
 import org.springframework.scheduling.support.CronTrigger;
 
 public class OscarJobUtils {
@@ -81,6 +86,45 @@ public class OscarJobUtils {
     private static Class<?> jobClass(String name) throws ClassNotFoundException {
         if (!name.startsWith(ALLOWED_JOB_PACKAGE_PREFIX)) throw new SecurityException("Unsupported job package");
         return Class.forName(name, false, OscarRunnable.class.getClassLoader()); // nosemgrep: unsafe-reflection -- package checked above
+    }
+
+    private static final Set<Integer> RUNNING_JOBS = ConcurrentHashMap.newKeySet();
+
+    /**
+     * A replacement cron can fire while its cancelled predecessor is still executing.
+     * Keep one pending tick on the scheduler until that job finishes. Spring owns the
+     * timer and cancellation, so waiting for the predecessor never occupies a worker.
+     */
+    static final class ScheduledInvocation implements Runnable, Trigger {
+        private final int jobId;
+        private final Runnable invocation;
+        private final Trigger schedule;
+        private volatile boolean deferred;
+
+        ScheduledInvocation(int jobId, Runnable job, Trigger schedule) {
+            this.jobId = jobId;
+            this.invocation = withDatabaseCleanup(job);
+            this.schedule = schedule;
+        }
+
+        @Override
+        public Instant nextExecution(TriggerContext context) {
+            return deferred ? context.getClock().instant().plusSeconds(1) : schedule.nextExecution(context);
+        }
+
+        @Override
+        public void run() {
+            if (!RUNNING_JOBS.add(jobId)) {
+                deferred = true;
+                return;
+            }
+            deferred = false;
+            try {
+                invocation.run();
+            } finally {
+                RUNNING_JOBS.remove(jobId);
+            }
+        }
     }
 
     static Runnable withDatabaseCleanup(Runnable job) {
@@ -191,7 +235,8 @@ public class OscarJobUtils {
         oscarRunnableInstance.setConfig(job.getConfig());
 
         TaskScheduler taskScheduler = SpringUtils.getBean(TaskScheduler.class);
-        return (ScheduledFuture<Object>) taskScheduler.schedule(withDatabaseCleanup(oscarRunnableInstance), trigger);
+        ScheduledInvocation invocation = new ScheduledInvocation(job.getId(), oscarRunnableInstance, trigger);
+        return (ScheduledFuture<Object>) taskScheduler.schedule(invocation, invocation);
     }
 
 }
