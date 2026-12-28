@@ -346,7 +346,7 @@
         "scripts/native-form-browser/native-form-browser-checks.js"
       ],
       "source": "scripts/native-form-browser/native-form-browser-checks.js",
-      "sourceSha256": "90596cca9939ec601639f02884814a9d3ccefe85c172c817522cf66fb9997ca9",
+      "sourceSha256": "3fa592bef9b32b12ba32a8bc7dfb34aa4c8501a7072ee81f032addecae2668d7",
       "timeoutSeconds": 600,
       "minimumAssertions": 500,
       "requiredCases": [

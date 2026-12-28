@@ -4634,10 +4634,19 @@ describe('drafts and timed saves', () => {
             assert.deepEqual(request.set, {guide: 'FAKE new'});
             assert.deepEqual(request.rows, {});
             assert.deepEqual(backend.bodies('nativeDraft'), []);
-            await offer(page).getByRole('button', {name: 'Discard them'}).click();
+            const discard = offer(page).getByRole('button', {name: 'Discard them'});
+            backend.next('nativeDraft', lost);
+            await discard.click();
+            const unconfirmed = notice(page, 'did not confirm that the unsaved answers are discarded');
+            await unconfirmed.waitFor();
+            assert.equal([...backend.forms.values()].at(-1).drafts.size, 0);
+            await warning.filter({hasText: 'Your current answers are unchanged.'}).waitFor();
+            assert.equal(await field(page, 'guide').inputValue(), 'FAKE new');
+            await discard.click();
             await offer(page).waitFor({state: 'detached'});
+            assert.equal(await unconfirmed.count(), 0);
             assert.equal(await warning.count(), 0);
-            assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard']);
+            assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard', 'discard']);
         });
 
         it('leaves the form untouched when a draft row mixes known and unknown answers', async () => {
