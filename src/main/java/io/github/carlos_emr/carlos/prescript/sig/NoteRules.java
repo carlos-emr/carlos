@@ -205,7 +205,7 @@ final class NoteRules {
         if (site == null || !site.phrase().isDropOrSpraySite() || site.phrase().side() == Site.Side.UNSTATED) {
             return NOT_MINE;
         }
-        if (scan.isInName() && site.phrase().organ() == Site.Organ.EYE) {
+        if (scan.isInName()) {
             site = togetherBeforeDose(scan, site);
         }
         if (!local && !eyeDoseAfterName(scan, site)) {
@@ -222,10 +222,10 @@ final class NoteRules {
             return first;
         }
         PhraseMatch<Site> second = scan.sites.site(link + 1);
-        if (second == null) {
+        if (second == null || first.phrase().organ() != Site.Organ.EYE && second.phrase().organ() != Site.Organ.EYE) {
             return first;
         }
-        boolean unresolved = scan.tokens.is(link, "or") || second.phrase().organ() != Site.Organ.EYE;
+        boolean unresolved = scan.tokens.is(link, "or") || first.phrase().organ() != second.phrase().organ();
         Site combined = unresolved ? first.phrase().or(second.phrase()) : first.phrase().and(second.phrase());
         return new PhraseMatch<>(combined, second.next());
     }
@@ -555,6 +555,13 @@ final class NoteRules {
         if (step > 0 && scan.doses.dose(step) != null) {
             scan.enter(Mode.CONTINUING);                                          // "x 4 weeks, if tolerated 2 tabs HS"
             return step;
+        }
+        // "Every other day for a week only if in pain" leaves the treatment days uncertain.
+        Schedule prior = scan.last(Schedule.class);
+        if (prior != null && prior.basis() == Schedule.Basis.DAYS && scan.tokens.is(i, "if", "when")
+                && !scan.tokens.in(i - 1, NoteParser.HOLDS) && !scan.notes.isFollowUpCondition(i)
+                && (scan.tokens.is(i - 1, "only") || isComplaint(scan.tokens, i + 1))) {
+            scan.doubt(SigDoubt.CONDITIONAL_DOSE, i);
         }
         // "If fever lasts ... call the clinic" conditions the follow-up, not the dose.
         if (scan.tokens.is(i, "if", "when") && scan.isAwaitingSchedule()

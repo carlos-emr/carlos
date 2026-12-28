@@ -59,7 +59,8 @@ final class FrenchWords {
             "commencez", "d\u00e9buter", "debuter", "deux", "trois", "quatre", "cinq", "huit", "neuf", "douze",
             "quinze", "vingt", "trente", "sauf", "seulement", "jamais", "interdit", "interdite", "interdiction",
             "\u00e9viter", "eviter", "\u00e9vitez", "evitez", "suspendre", "suspendez", "supprimer", "supprimez",
-            "proscrire", "proscrit", "proscrite", "contre",
+            "proscrire", "proscrit", "proscrite", "contre", "interrompre", "interrompez", "interrompu", "interrompue",
+            "arr\u00eat\u00e9", "arr\u00eat\u00e9e", "arrete", "arretee",
             "contre-indiqu\u00e9", "contre-indiqu\u00e9e", "contre-indique", "contre-indiquee",
             "maintenant", "aujourd'hui", "yeux", "oeil", "\u0153il", "repas", "apr\u00e8s", "avec", "lundi", "mardi",
             "mercredi", "jeudi", "vendredi", "samedi", "dimanche");

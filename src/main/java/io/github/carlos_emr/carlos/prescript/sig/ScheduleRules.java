@@ -210,7 +210,7 @@ final class ScheduleRules {
         }
         // A leading condition does not say whether to start the pattern or to skip some treatment days.
         if (schedule != null && schedule.phrase().basis() == Schedule.Basis.DAYS
-                && scan.has(SigPhrase.OnCondition.class)) {
+                && (scan.has(SigPhrase.OnCondition.class) || hasFrenchCondition(scan.tokens, i))) {
             scan.doubt(SigDoubt.CONDITIONAL_DOSE, i);
         }
         if (schedule != null && isRateOfUnreadNumber(scan, i)) {
@@ -236,6 +236,22 @@ final class ScheduleRules {
             scan.checkRateRange(i, schedule);
         }
         return scan.dosing(schedule == null ? dosesADay(scan, i) : schedule);
+    }
+
+    /**
+     * A leading "en cas de douleur" may be in the product name note. Translation leaves "in cas of pain".
+     * An explicit "en cas de besoin" was already folded into PRN and still gives an upper bound.
+     */
+    private static boolean hasFrenchCondition(SigTokens tokens, int i) {
+        if (!tokens.isFrench()) {
+            return false;
+        }
+        for (int at = tokens.clauseStart(i); at < i; at++) {
+            if (tokens.is(at, "in") && tokens.is(at + 1, "cas")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

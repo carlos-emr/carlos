@@ -325,6 +325,8 @@ class SigParserUnitTest {
         "Tobramycin contraindicated for use in both eyes 1 drop BID x 7 days",
         "Tobramycin contra-indicated in both eyes 1 drop BID x 7 days",
         "Tobramycin right eye and right ear 1 drop BID x 7 days",
+        "Tobramycin right ear and both eyes 1 drop BID x 7 days",
+        "Tobramycin right ear or left eye 1 drop BID x 7 days",
         "Tobramycin hold in both eyes 1 drop BID x 7 days",
         "Tobramycin once daily in both eyes 1 drop BID x 7 days",
         "Tobramycin right eye or both eyes 1 drop BID x 7 days",

@@ -92,6 +92,14 @@ class ScheduleUnitTest {
         "jamais prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
         "interdit de prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
         "cordarone proscrit 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone interrompre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone arrêté 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone en cas de douleur prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "1 comprimé 1 jour sur 2 pendant 7 jours seulement si douleur",
+        "1 comprimé 1 jour sur 2 pendant 7 jours si douleur",
+        "1 tablet every other day for 7 days only if in pain",
+        "1 tablet every other day for 7 days when in pain",
+        "en cas d'angoisse prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
         "prise proscrite de 1 comprimé 1 jour sur 2 pendant 7 jours",
         "administration interdite de 1 comprimé 1 jour sur 2 pendant 7 jours",
         "non recommandé de prendre 1 comprimé 1 jour sur 2 pendant 7 jours"
@@ -118,14 +126,30 @@ class ScheduleUnitTest {
         assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.STEP_INCOMPLETE);
     }
 
-    @Test
-    void shouldKeepAnAsNeededLimit_whenTheProductNamePrecedesTheAlternateDayDose() {
-        String text = "cordarone si besoin prendre 1 comprimé 1 jour sur 2 pendant 7 jours";
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "cordarone si besoin prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone en cas de besoin prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone 1 comprimé 1 jour sur 2 pendant 7 jours si besoin"
+    })
+    void shouldKeepAnAsNeededLimit_whenTheProductNamePrecedesTheAlternateDayDose(String text) {
         ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
 
         assertThat(answer.suggestedQuantity()).isEqualTo(4);
         assertThat(answer.prn()).isTrue();
         assertThat(answer.atMost()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 tablet every other day for 7 days, if fever persists call the clinic",
+        "1 tablet every other day for 7 days if uncertain call the clinic",
+        "1 tablet every other day for 7 days stop if rash"
+    })
+    void shouldRetainAnAlternateDayCourse_whenAConditionDoesNotGovernTheDose(String text) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(4);
     }
 
     @Test
