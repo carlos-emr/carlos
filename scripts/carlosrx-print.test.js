@@ -792,6 +792,14 @@ test('closing a reprint or reopening prescribing respects unsaved parent drafts'
     state.startNewPrescription();
     assert.equal(closed, 1);
     assert.equal(parent.window.location.href, '/carlosrx/prescribe');
+
+    // The page may be the result of POST chooseDrug. Review must never replay that form.
+    consent = false;
+    parent.location = {reload() { assert.fail('must not resubmit chooseDrug'); }};
+    parent.window.location.href = '/carlosrx/chooseDrug';
+    parent.RxPatientContext.withPatient = url => url + '?demographicNo=17';
+    parent.reopenRxPage(true);
+    assert.equal(parent.window.location.href, '/carlosrx/prescribe?demographicNo=17');
 });
 
 test('retrying Print only repeats an encounter append after a definite refusal', async () => {

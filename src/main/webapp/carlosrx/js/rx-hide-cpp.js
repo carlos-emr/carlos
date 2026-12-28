@@ -23,6 +23,7 @@ var RxHideCpp = (function () {
      * @param {string|number} options.prescriptId the drug id
      * @param {string} options.csrfToken the page's CSRF token
      * @param {string} options.failureMessage shown when the change was not stored
+     * @param {string} options.stagedMessage shown when the change would invalidate a renewal
      * @param {Function} options.fetch window.fetch
      * @param {Function} options.alert window.alert
      * @param {Function} [options.reload] reloads stored flags and row versions after the write settles
@@ -31,6 +32,7 @@ var RxHideCpp = (function () {
     function save(options) {
         var checkbox = options.checkbox;
         var requested = checkbox.checked;
+        var failureMessage = options.failureMessage;
         pending.add(options.prescriptId);
         checkbox.disabled = true;
         var body = 'method=update&prescriptId=' + encodeURIComponent(options.prescriptId)
@@ -49,6 +51,9 @@ var RxHideCpp = (function () {
             });
         }).then(function (response) {
             // A redirect (expired session, login page) or an error page is not a stored change.
+            if (response?.status === 409 && response.headers?.get('X-Carlos-Rx-Review') === 'staged-renewal') {
+                failureMessage = options.stagedMessage || failureMessage;
+            }
             if (!response?.ok || response.redirected) throw new Error('refused');
             return response.text();
         }).then(function (text) {
@@ -67,7 +72,7 @@ var RxHideCpp = (function () {
             pending.delete(options.prescriptId);
             checkbox.checked = !requested;
             checkbox.disabled = false;
-            options.alert(options.failureMessage);
+            options.alert(failureMessage);
             if (typeof options.reload === 'function') options.reload();
             return false;
         });

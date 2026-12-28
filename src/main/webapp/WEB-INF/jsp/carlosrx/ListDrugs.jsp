@@ -167,6 +167,7 @@
 <h4 style="margin-bottom:1px;margin-top:3px;"><carlos:encode value='<%= heading %>' context="html"/></h4>
 <%}%>
 <fmt:message key="SearchDrug.msgHideCPPSaveFailed" var="msg_hideCppSaveFailed"/>
+<fmt:message key="carlosrx.hideCppStaged" var="msg_hideCppStaged"/>
 <div><source:cdsSourceFields demographicNo="${pageScope.RxSessionBean.demographicNo}" category="MedicationsAndTreatments"/></div>
 <div class="drugProfileText" style="">
     <table class="list-drugs sortable" id="Drug_table<carlos:encode value='<%= heading %>' context="htmlAttribute"/>">
@@ -388,6 +389,7 @@
                             prescriptId: '${profileDrugId}',
                             csrfToken: csrfEl ? csrfEl.value : '',
                             failureMessage: '${carlos:forJavaScript(msg_hideCppSaveFailed)}',
+                            stagedMessage: '${carlos:forJavaScript(msg_hideCppStaged)}',
                             // The page's own fetch with the token it read above, so the CSRF
                             // bootstrap audit still sees this page as an AJAX sender.
                             fetch: function (url, init) { return fetch(url, init); },

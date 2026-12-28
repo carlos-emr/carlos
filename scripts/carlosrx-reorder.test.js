@@ -219,6 +219,22 @@ test('Hide from CPP reloads the Long Term row version even without a concurrent 
     }
 });
 
+test('Hide from CPP restores the checkbox and explains a staged renewal conflict', async () => {
+    const cpp = require('../src/main/webapp/carlosrx/js/rx-hide-cpp.js');
+    const checkbox = {checked: true};
+    const events = [];
+    const saved = await cpp.save({
+        checkbox, prescriptId: '12', failureMessage: 'failed', stagedMessage: 'save renewal first',
+        fetch: async () => ({ok: false, status: 409, headers: new Map([['X-Carlos-Rx-Review', 'staged-renewal']])}),
+        alert: message => events.push(message), reload: () => events.push('refresh')
+    });
+    assert.equal(saved, false);
+    assert.deepEqual(checkbox, {checked: false, disabled: false});
+    assert.equal(cpp.isPending('12'), false);
+    assert.deepEqual(events, ['save renewal first', 'refresh']);
+    assert.match(list, /stagedMessage: .*msg_hideCppStaged/);
+});
+
 test('profile dates retain the known year or month without exposing an unknown storage anchor', () => {
     assert.match(list, /partialDateDao.getFormat\(PartialDate.DRUGS, prescriptIdInt, PartialDate.DRUGS_STARTDATE\)/);
     assert.match(list, /partialDateDao.getDatePartial\(prescriptDrug.getRxDate\(\), precision\)/);

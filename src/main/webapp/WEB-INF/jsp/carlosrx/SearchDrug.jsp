@@ -2391,11 +2391,8 @@ function removePrescribingDrug(cardId, drugId) {
 
     /** Reopens prescribing for this patient: the server drops saved cards and renders current drafts. */
     function reopenRxPage(reviewRequired) {
-        if (reviewRequired === true) {
-            location.reload();
-            return;
-        }
-        if (!confirmLeavingDraft()) return;
+        // This page can be the result of a chooseDrug POST. Reloading it would stage that drug again.
+        if (reviewRequired !== true && !confirmLeavingDraft()) return;
         window.location.href = RxPatientContext.withPatient(ctx + "/carlosrx/prescribe");
     }
 

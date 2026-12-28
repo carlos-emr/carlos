@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.prescript.web;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -179,6 +183,37 @@ class RxHideCpp2ActionUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verify(mockDrugDao, never()).merge(any(Drug.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"77, false, 409", "77, true, 409", "78, false, 200"})
+    void shouldProtectStagedRenewals_whenChangingCppVisibility(int sourceId, boolean hidden, int status) throws Exception {
+        // The checkbox only posts the drug id. Look up the draft using the authorised owner.
+        drug.setHideFromCpp(hidden);
+        request.setParameter("value", String.valueOf(!hidden));
+        RxSessionBean draft = new RxSessionBean();
+        draft.setDemographicNo(DEMOGRAPHIC_NO);
+        var renewal = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        renewal.setDrugReferenceId(sourceId);
+        renewal.setSourceRowVersion(3L);
+        renewal.setSpecial("Edited directions");
+        draft.getStashList().add(renewal);
+        RxSessionBeanResolver.register(request.getSession(), draft);
+
+        assertThat(new RxHideCpp2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(draft.getStashItem(0)).isSameAs(renewal);
+        assertThat(renewal.getSpecial()).isEqualTo("Edited directions");
+        assertThat(renewal.getSourceRowVersion()).isEqualTo(3L);
+        if (status == 409) {
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("staged-renewal");
+            assertThat(drug.getHideFromCpp()).isEqualTo(hidden);
+            verify(mockDrugDao, never()).merge(any(Drug.class));
+        } else {
+            assertThat(drug.getHideFromCpp()).isEqualTo(!hidden);
+            verify(mockDrugDao).merge(drug);
+        }
     }
 
     @ParameterizedTest(name = "value={0}")
