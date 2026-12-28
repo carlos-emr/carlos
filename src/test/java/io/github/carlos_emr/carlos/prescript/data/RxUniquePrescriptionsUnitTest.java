@@ -568,6 +568,50 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 |    | 1 drop in the right eye and 2 drops in the left eye"
+                    + " | 2 drops in the right eye and 1 drop in the left eye",
+            "2 | OU | 2 drops in each eye | 2 drops total for both eyes",
+            "1 |    | 1 drop in the left ear | 1 drop in the right ear",
+            "1 |    | 1 spray in each nostril | 1 spray in the left nostril"
+    })
+    void shouldKeepDistinctSiteAllocations_whenTheSavedDoseAndRouteMatch(
+            float amount, String route, String firstDose, String otherDose) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(first, other, renewal)) {
+            row.setMethod("Instill");
+            row.setTakeMin(amount);
+            row.setTakeMax(amount);
+            row.setRoute(route);
+            row.setFreqCode("BID");
+            row.setQuantity(row == renewal ? "60" : "30");
+            row.setSpecial("Synthetic X\nInstill " + (row == other ? otherDose : firstDose)
+                    + " BID for 7 days\nQty:" + row.getQuantity() + " Repeats:0");
+        }
+
+        assertThat(uniqueIds(first, other, renewal)).containsExactly(3, 2);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @Test
+    void shouldMergeEquivalentEyeDoses_whenTheRouteRecordsBothEyes() {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            row.setMethod("Instill");
+            row.setRoute("OU");
+            row.setFreqCode("BID");
+        }
+        first.setSpecial("Synthetic X\nInstill 1 drop in each eye BID for 7 days");
+        renewal.setSpecial("Synthetic X\nInstill 1 drop OU twice daily for 14 days");
+
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"then hold if systolic BP below 100", "then check BP and hold if low",
             "then INR. Do not take if INR > 3", "then INR, continue every other day",
             "then INR and continue only if INR < 3", "then INR, no further doses until reviewed",

@@ -116,8 +116,8 @@ public final class SigParser {
     }
 
     /**
-     * Whether structured fields omit later steps, conditional changes or calendar restrictions
-     * needed to distinguish active prescriptions.
+     * Whether structured fields omit later steps, dose allocations, conditional changes or
+     * calendar restrictions needed to distinguish active prescriptions.
      *
      * @param written String directions without the product heading and dispensing footer
      * @return boolean whether the chart must compare the written regimen
@@ -136,9 +136,20 @@ public final class SigParser {
         var phrases = SigPhraseParser.parse(tokens, ProductForm.of(product));
         SigReading reading = SigStepComposer.compose(phrases);
         return reading.steps().size() > 1
-                || forChart && (reading.steps().stream().anyMatch(SigReading.Step::calendarDependent)
+                || forChart && (reading.steps().stream().anyMatch(SigParser::needsWrittenStep)
                         || phrases.stream().anyMatch(SigParser::changesRegimen)
                         || hasFurtherInstruction(tokens));
+    }
+
+    // The chart records an eye route and one amount. It cannot distinguish unequal doses by eye,
+    // a shared total from the same amount per eye, or the treated side for other organs.
+    private static boolean needsWrittenStep(SigReading.Step step) {
+        if (step.calendarDependent()) {
+            return true;
+        }
+        boolean oneAmount = step.hasOneAmount();
+        return step.doses().stream().anyMatch(dose -> dose.site() != null
+                && (dose.site().organ() != Site.Organ.EYE || dose.wholeDose() || !oneAmount));
     }
 
     // A conditional increase can leave just the opening dose. Days off can also be folded into
