@@ -4383,7 +4383,8 @@
     "Reviewed the #7584 revisions to RxPrescriptionData, UniqueMedicationList, RxWriteScript2Action, RxUtil and RxSummary. Imported currentness still takes precedence over native date inference. Display fallbacks use the recorded CDS dose text and preserve unit distinctions. Chart summaries do not supply signed fax content. The REST compatibility guard runs before the active filter. Renewal defaults apply to the new course only. Source, supply, timing and substitution mappings are unchanged.",
     "Reviewed UniqueMedicationList for #7562 after the #7584 release merge. The set lookup preserves the five explicit stop states and the existing case and whitespace normalization. Imported CDS currentness still takes precedence over native course dates. RxUniquePrescriptionsUnitTest covers these paths.",
     "Reviewed the #7584 follow-up. MedicationActivity still uses explicit CDS currentness for imports and applies native status and date rules only to local courses. MedicationDisplay preserves written directions and the recorded CDS dose when building chart text. UniqueMedicationList keeps the existing regimen and import grouping rules. Storage and export are unchanged.",
-    "Reviewed #7596 after #7597. The shared activity and display rules apply to imported rows. For each identifiable product and regimen, current imports keep the newest dispensing details when only the quantity line differs. Distinct directions and unidentified products stay separate. The CDS medication mapping is unchanged."
+    "Reviewed #7596 after #7597. The shared activity and display rules apply to imported rows. For each identifiable product and regimen, current imports keep the newest dispensing details when only the quantity line differs. Distinct directions and unidentified products stay separate. The CDS medication mapping is unchanged.",
+    "Reviewed DemographicService, RxWebService, FavoriteConverterImpl and RxSummary for the Spring WebMVC REST migration (#7605). Only JAX-RS annotations, WebApplicationException/BadRequestException, Response and StreamingOutput were replaced with Spring WebMVC mapping annotations, RestHttpException/RestBadRequestException, ResponseEntity and RestStreamingOutput. CDS category authorization, requireRestSupported, source-only disclosure, native/source dispositions, dispensing unit checks, renewal dates, includeMedicationDetails/includeRowVersion query defaults and all medication and demographic mappings remain unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4529,10 +4530,10 @@
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "b40545bc54d01abe41e08a19e2f4e1c1f996d2aab59f7c8d99d502a0dcd0b857",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java": "38ce6abd1c274e3ada6b14acc174c2fd07c668dfc996192e953dc412820485d1",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "9f2e23f1fb5cdba02c4e6d27ece855abebf6b54e900a489ef53438bf5ff1d1b1",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "bf3469df1c4a437fe84d73827086208659ac1099310ef6ff7b0cb88b9ab2fabd",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "c2bb0a5789800950ece496326b7852a0f58c3a3c9727dfdab6ef468af1a20683",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "56d38992f0de4044bbb511ad7fc7e93af6cfbf5000ff385edaa56d1c8561a9bb",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "7fd8c088b863712ea7249f941cc3e83d463d886fe6aef3b8a60d7b8bc9581c8c",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "01f8cbc0205aa3d7a36ceff59139d12909ab85db00f34119949945e3e32cf1c6",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "01ef87e95288ba2ad88a2e1a15c640e12971cebb1d2a357dea0bbbf57ec4e1ba",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "5d876591b321b288fb473c270aa59f9c4f4ca17c1e474fb09a2c9954dbf8ebe3",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": "ae74e0ddce310929eaa03ce1920a7f9b8b9bbdb37c1a8ab041203bfcba704655",
     "src/main/webapp/WEB-INF/jsp/demographic/cdsSourceFields.jsp": "74933d26237fef0ab126164251d0ba0b8d90d7265f8d80e33f85a8b419345e11"
   },

@@ -280,6 +280,10 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
             super(context);
         }
 
+        // RestServlet delegates all requests (including OPTIONS) into this internal DispatcherServlet,
+        // and the outer ResponseSanitizationFilter handles ServletException/IOException consistently
+        // across all HTTP methods (matching MetroSoapServlet).
+        @SuppressWarnings("java:S1989")
         @Override
         protected void doOptions(HttpServletRequest request, HttpServletResponse response)
                 throws ServletException, java.io.IOException {

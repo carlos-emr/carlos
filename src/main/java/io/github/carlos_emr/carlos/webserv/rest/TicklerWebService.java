@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.TicklerTextSuggestCon
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.TicklerResponse;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerAddRequestTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerTextSuggestTo1;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
@@ -436,13 +437,14 @@ public class TicklerWebService extends AbstractServiceImpl {
             produces = MediaType.APPLICATION_JSON_VALUE,
             consumes = MediaType.APPLICATION_JSON_VALUE)
     @org.springframework.transaction.annotation.Transactional
-    public RestResponse<String> addTickler(@RequestBody(required = false) Tickler tickler) {
+    public RestResponse<String> addTickler(@RequestBody(required = false) TicklerAddRequestTo1 request) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "w", null)) {
             throw new RuntimeException("Access Denied");
         }
 
-        if (tickler == null) throw new RestBadRequestException("Tickler is required");
+        if (request == null) throw new RestBadRequestException("Tickler is required");
+        Tickler tickler = request.toTickler();
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 getLoggedInInfo(), securityInfoManager, "_tickler", "w", tickler.getDemographicNo());
         tickler.setUpdateDate(new Date());

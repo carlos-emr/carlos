@@ -219,4 +219,50 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/content/0/id").intValue()).isEqualTo(1);
         }
     }
+
+    /** Tests for POST /tickler/add endpoint. */
+    @Nested
+    @DisplayName("POST /tickler/add")
+    class AddTickler {
+
+        @Test
+        @DisplayName("should create tickler with expected defaults and ignore server-controlled fields")
+        void shouldCreateTickler_withExpectedDefaultsAndIgnoredServerFields() {
+            when(mockTicklerManager.addTickler(eq(mockLoggedInInfo), any(Tickler.class))).thenReturn(true);
+
+            String json = "{\"id\":999,\"creator\":\"spoofed\",\"demographicNo\":123,"
+                    + "\"message\":\"Check lab results\",\"taskAssignedTo\":\"999998\","
+                    + "\"serviceDate\":\"2027-02-04\",\"priority\":\"High\",\"categoryId\":7}";
+
+            RestTestResponse response = request().path("/tickler/add").post(RestTestEntity.json(json));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var wireJson = responseJson(response);
+            assertThat(wireJson.at("/status").textValue()).isEqualTo("SUCCESS");
+
+            var captor = org.mockito.ArgumentCaptor.forClass(Tickler.class);
+            org.mockito.Mockito.verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), captor.capture());
+            Tickler saved = captor.getValue();
+            assertThat(saved.getId()).isNull();
+            assertThat(saved.getDemographicNo()).isEqualTo(123);
+            assertThat(saved.getMessage()).isEqualTo("Check lab results");
+            assertThat(saved.getTaskAssignedTo()).isEqualTo("999998");
+            assertThat(saved.getStatus()).isEqualTo(Tickler.STATUS.A);
+            assertThat(saved.getPriority()).isEqualTo(Tickler.PRIORITY.High);
+            assertThat(saved.getCategoryId()).isEqualTo(7);
+            assertThat(saved.getCreator()).isEqualTo(mockLoggedInInfo.getLoggedInProviderNo());
+        }
+
+        @Test
+        @DisplayName("should reject JPA association fields in JSON payload")
+        void shouldRejectJpaAssociationFields_whenProvidedInJsonPayload() {
+            String json = "{\"demographicNo\":123,\"message\":\"Test\",\"taskAssignedTo\":\"999998\","
+                    + "\"updates\":[{\"status\":\"C\"}]}";
+
+            RestTestResponse response = request().path("/tickler/add").post(RestTestEntity.json(json));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            org.mockito.Mockito.verifyNoInteractions(mockTicklerManager);
+        }
+    }
 }

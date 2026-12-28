@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.managers.OscarLogManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
@@ -237,7 +238,7 @@ public class ConsentService extends AbstractServiceImpl {
             }
             patientConsentManager.addConsentType(getLoggedInInfo(), ct);
 
-            logger.info("Successfully added consent type: {}", consentType.getName());
+            logger.info("Successfully added consent type: {}", LogSafe.sanitize(consentType.getName())); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
             return RestResponse.successResponse("Consent type added successfully.");
 
         } catch (RestHttpException e) {
@@ -249,7 +250,7 @@ public class ConsentService extends AbstractServiceImpl {
             throw new RestForbiddenException();
         } catch (Exception e) {
             // log full stack trace internally
-            logger.error("Error adding consent type {}", consentType, e);
+            logger.error("Error adding consent type: {}", consentType != null ? LogSafe.sanitize(consentType.getName()) : null, e); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
             // return a generic message to the client
             return RestResponse.errorResponse(
                 "An error occurred while processing your request.");
