@@ -163,13 +163,15 @@ class SoapInboundHardeningIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"UTF-16", "UTF-16LE", "UTF-16BE"})
+    @ValueSource(strings = {"UTF-16", "UTF-16LE", "UTF-16BE", "UTF_16LE", "UTF_16BE",
+            "UnicodeLittleUnmarked", "UnicodeBigUnmarked"})
     void shouldPreserveByteOrderWhenReadingLegacyUtf16Requests(String charset) throws Exception {
         // The generic UTF-16 encoder writes its own BOM. Legacy senders also include one
         // when the HTTP header explicitly names the byte order.
-        String mark = "UTF-16".equals(charset) ? "" : "\uFEFF";
-        String xml = mark + "<?xml version=\"1.0\" encoding=\"" + charset + "\"?>" + soapEnvelope("legacy");
-        var response = post("text/xml; charset=" + charset, null, xml.getBytes(Charset.forName(charset)));
+        Charset encoding = Charset.forName(charset);
+        String mark = StandardCharsets.UTF_16.equals(encoding) ? "" : "\uFEFF";
+        String xml = mark + "<?xml version=\"1.0\" encoding=\"" + encoding.name() + "\"?>" + soapEnvelope("legacy");
+        var response = post("text/xml; charset=" + charset, null, xml.getBytes(encoding));
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("<return>alive</return>");
     }

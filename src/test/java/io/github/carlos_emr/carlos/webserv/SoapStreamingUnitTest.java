@@ -7,16 +7,24 @@ package io.github.carlos_emr.carlos.webserv;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
+import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.Marshaller;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
+import org.codehaus.stax2.util.StreamWriterDelegate;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import javax.xml.namespace.QName;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
 import java.io.ByteArrayInputStream;
+import java.io.StringWriter;
+import java.util.Base64;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +35,33 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class SoapStreamingUnitTest {
     private static final String NAMESPACE = "http://ws.oscarehr.org/";
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 6144, 6145, 65537})
+    void shouldWriteLargeDocumentsInBoundedBase64Chunks(int size) throws Exception {
+        var file = new byte[size];
+        new java.util.Random(42).nextBytes(file);
+        var document = new DocumentTransfer();
+        document.setStatus('A');
+        document.setFileContents(file);
+        var xml = new StringWriter();
+        var writer = new StreamWriterDelegate(XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(xml)) {
+            @Override public void writeCharacters(String text) throws XMLStreamException {
+                assertThat(text.length()).isLessThanOrEqualTo(8192);
+                super.writeCharacters(text);
+            }
+
+            @Override public void writeCharacters(char[] chars, int start, int length) throws XMLStreamException {
+                assertThat(length).isLessThanOrEqualTo(8192);
+                super.writeCharacters(chars, start, length);
+            }
+        };
+        var marshaller = JAXBContext.newInstance(DocumentTransfer.class).createMarshaller();
+        marshaller.setProperty(Marshaller.JAXB_FRAGMENT, true);
+        SoapOperations.writeReturn(writer, marshaller, DocumentTransfer.class, document);
+        writer.flush();
+        assertThat(xml.toString()).contains("<fileContents>" + Base64.getEncoder().encodeToString(file) + "</fileContents>");
+    }
 
     @ParameterizedTest
     @EnumSource(XmlWireProfile.class)

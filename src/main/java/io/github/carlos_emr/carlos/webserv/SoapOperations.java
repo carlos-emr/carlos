@@ -23,6 +23,7 @@ import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.Unmarshaller;
 import jakarta.xml.soap.SOAPConstants;
 import org.glassfish.jaxb.runtime.api.JAXBRIContext;
+import org.glassfish.jaxb.runtime.v2.runtime.MarshallerImpl;
 import org.springframework.util.ClassUtils;
 import org.w3c.dom.Element;
 
@@ -194,9 +195,14 @@ final class SoapOperations {
         writer.flush();
     }
 
-    private static <T> void writeReturn(XMLStreamWriter writer, Marshaller marshaller, Class<T> type, Object value)
+    static <T> void writeReturn(XMLStreamWriter writer, Marshaller marshaller, Class<T> type, Object value)
             throws JAXBException {
-        marshaller.marshal(new JAXBElement<>(RETURN, type, type.cast(value)), writer);
+        var element = new JAXBElement<>(RETURN, type, type.cast(value));
+        if (value instanceof DocumentTransfer && marshaller instanceof MarshallerImpl glassfish) {
+            glassfish.marshal(element, new SoapDocumentOutput(writer));
+        } else {
+            marshaller.marshal(element, writer);
+        }
     }
 
     // Check character fields before committing HTTP 200. Documents and prescription

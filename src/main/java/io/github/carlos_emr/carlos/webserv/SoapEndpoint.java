@@ -28,6 +28,8 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 /** Spring MVC handler for one published SOAP 1.1 contract and its WSDL. */
@@ -72,9 +74,10 @@ final class SoapEndpoint implements HttpRequestHandler {
             // SAAJ fails to recognize XML declarations after a redundant byte-order mark.
             // Preflight and byte limits saw the original bytes. Generic UTF-16 needs its BOM.
             var mark = ByteOrderMark.UTF_8;
-            String charset = request.getCharacterEncoding();
-            if (AsciiStrings.equalsIgnoreCase(charset, "UTF-16LE")) mark = ByteOrderMark.UTF_16LE;
-            if (AsciiStrings.equalsIgnoreCase(charset, "UTF-16BE")) mark = ByteOrderMark.UTF_16BE;
+            String encoding = request.getCharacterEncoding();
+            Charset charset = encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding, null);
+            if (StandardCharsets.UTF_16LE.equals(charset)) mark = ByteOrderMark.UTF_16LE;
+            if (StandardCharsets.UTF_16BE.equals(charset)) mark = ByteOrderMark.UTF_16BE;
             try (var body = BOMInputStream.builder().setInputStream(request.getInputStream())
                     .setByteOrderMarks(mark).get()) {
                 var message = MessageFactory.newInstance().createMessage(headers, body);

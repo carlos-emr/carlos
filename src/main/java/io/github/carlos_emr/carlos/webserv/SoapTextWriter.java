@@ -9,6 +9,7 @@ import org.codehaus.stax2.util.StreamWriterDelegate;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import java.io.OutputStream;
+import java.nio.CharBuffer;
 import java.util.regex.Pattern;
 
 /** Stream SOAP text without losing carriage returns or emitting malformed XML 1.0. */
@@ -36,6 +37,10 @@ final class SoapTextWriter extends StreamWriterDelegate {
     }
 
     @Override public void writeCharacters(char[] text, int offset, int length) throws XMLStreamException {
-        writeCharacters(new String(text, offset, length));
+        if (SPECIAL.matcher(CharBuffer.wrap(text, offset, length)).find()) {
+            writeCharacters(new String(text, offset, length));
+        } else {
+            super.writeCharacters(text, offset, length);
+        }
     }
 }
