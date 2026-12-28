@@ -129,6 +129,15 @@ one row of a custom prevention selection, so check compatibility before rollback
   Rourke visits. Ontario's Forms menu shows Rourke 2017 by default, and without
   the package that entry explains that the form is not installed. Saved visits
   stay in the database, and open and print once the package is installed.
+- **Pictures and printed pages of forms.** The pictures and the printed pages of
+  all other forms now come with their packages too, from
+  [carlos-forms](https://github.com/carlos-emr/carlos-forms). Install the package
+  of each form that your clinic prints: laboratory requisitions, BC antenatal and
+  newborn records, growth charts, mental health forms, medication history
+  (BPMH), invoices and the others. Without the package the form still opens and
+  saves, but Print answers that the printed page is not installed. A clinic that
+  keeps its own PDF in the folder of `pdfFORMDIR` still prints on it. The BC
+  Antenatal Record 2020 and the medication history print only from the package.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 

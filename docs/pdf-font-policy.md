@@ -112,11 +112,9 @@ life of the JVM, so a test must not extract a directory of its own (`TestFonts.s
 
 | Test | What it pins |
 | --- | --- |
-| `JasperTemplateFontPolicyUnitTest` | Compiles all 30 shipped templates through the default context: every text element resolves to an embedded bundled face, and every fixed-height box fits one line of it |
+| `JasperTemplateFontPolicyUnitTest` | Compiles all 23 shipped templates through the default context: every text element resolves to an embedded bundled face, and every fixed-height box fits one line of it |
 | `JasperReportTemplatesIntegrationTest` | Every packaged template compiles, now including the `.xml` ones |
 | `JasperBundledFontRenderingUnitTest` | Unnamed and logical-font text in 16/17pt boxes fills and exports intact; an unknown face fails |
-| `ClinicalFormJasperRenderingUnitTest` | BCAR 2020 prints synthetic identifiers in their boxes, embedded |
-| `BCAR2020PrintTextUnitTest` | The longest text of every BCAR 2020 field on pages 1 to 3 prints in full in its box, and again on an added page when it had to shrink below 5 points |
 | `PatientEndYearStatementIntegrationTest` | Existing end-to-end report check |
 | `*Unicode*Test`, `LabPDFCreatorObrCommentUnitTest`, `FrmCustomedPDFServletUnitTest#shouldPrintCjkRecordText_inEveryRxSection` | Each OpenPDF printer below prints synthetic CJK and accented Latin record text with only embedded fonts |
 | `PdfFontsUnitTest` | The fallback and the `phrase`/`paragraph`/`showTextAligned` helpers |

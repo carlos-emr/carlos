@@ -31,14 +31,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openpdf.text.DocumentException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
 
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -63,6 +68,9 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 @Tag("security")
 class FrmPDFServletUnitTest extends CarlosUnitTestBase {
+
+    @RegisterExtension
+    final EmptyFormPages pages = new EmptyFormPages("ownForm");
 
     private SecurityInfoManager securityInfoManager;
 
@@ -152,6 +160,68 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    /** The printed page travels with the package of the form, so a print without it explains that and gives no PDF. */
+    @ParameterizedTest
+    @ValueSource(strings = {"bcar1", "labReqForm2010", ""})
+    void shouldExplainThatThePrintedPageIsMissing_whenTheClinicHasNone(String template) throws Exception {
+        MockHttpServletRequest request = readable(authenticatedRequest("123"));
+        request.setParameter("__template", template);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FrmPDFServlet servlet = new FrmPDFServlet();
+        servlet.init(new MockServletConfig());
+
+        servlet.doPost(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.formPrintedPageMissing");
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        logActionMock.verifyNoInteractions();
+    }
+
+    /** Several pages in one print: one page without its paper refuses the whole print. */
+    @Test
+    void shouldPrintNothing_whenOnePageOfSeveralIsMissing() throws Exception {
+        MockHttpServletRequest request = readable(authenticatedRequest("123"));
+        request.setParameter("multiple", "2");
+        request.setParameter("__template", "ownForm");
+        request.setParameter("__template1", "bcar2");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FrmPDFServlet servlet = new FrmPDFServlet();
+        servlet.init(new MockServletConfig());
+
+        servlet.doPost(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        logActionMock.verifyNoInteractions();
+    }
+
+    /** A clinic can still print a form of its own on the page that it keeps in its form folder. */
+    @Test
+    void shouldPrintOnThePageOfTheClinic_whenItKeepsOne() throws Exception {
+        MockHttpServletRequest request = readable(authenticatedRequest("123"));
+        request.setParameter("__template", "ownForm");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FrmPDFServlet servlet = new FrmPDFServlet();
+        servlet.init(new MockServletConfig());
+
+        servlet.doPost(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getContentAsString()).startsWith("%PDF");
+    }
+
+    private MockHttpServletRequest readable(MockHttpServletRequest request) {
+        var actor = (LoggedInInfo) request.getSession().getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+        actor.setLoggedInProvider(new Provider());
+        when(securityInfoManager.hasPrivilege(
+                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
+        return request;
     }
 
     @Test

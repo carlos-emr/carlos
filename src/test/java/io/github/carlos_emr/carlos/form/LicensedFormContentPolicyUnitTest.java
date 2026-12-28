@@ -28,8 +28,9 @@ import org.junit.jupiter.api.Test;
  * Keeps form content that belongs to a form package out of CARLOS.
  *
  * <p>The Rourke Baby Record is licensed work. Its pages, charts, notes and print backgrounds come only
- * with the packages of the {@code carlos-forms-rourke} repository. A merge from an older branch can bring
- * a deleted file back without a conflict, so the removed files are listed by checksum.</p>
+ * with the packages of the {@code carlos-forms-rourke} repository. The pictures and the printed pages of the
+ * other forms travel with their packages too. A merge from an older branch can bring a deleted file back
+ * without a conflict, so the removed files are listed by checksum.</p>
  */
 @Tag("unit")
 @Tag("forms")
@@ -55,7 +56,7 @@ class LicensedFormContentPolicyUnitTest {
             if (original != null) returned.add(file + " is " + original);
         }
 
-        assertThat(moved).as("digests of moved files").hasSizeGreaterThan(80);
+        assertThat(moved).as("digests of moved files").hasSizeGreaterThan(170);
         assertThat(returned).as("files that belong to a form package; delete them here").isEmpty();
     }
 
@@ -65,6 +66,16 @@ class LicensedFormContentPolicyUnitTest {
         assertThat(files(FORM_FOLDERS))
                 .isNotEmpty()
                 .noneMatch(file -> file.toString().toLowerCase(Locale.ROOT).contains("rourke"));
+    }
+
+    /** A form that needs a picture or a printed page brings it in its package. {@code release/} is not installed with CARLOS. */
+    @Test
+    @DisplayName("should hold no picture or printed page of any form")
+    void shouldHoldNoPictureOrPrintedPage_inFormFolders() throws IOException {
+        assertThat(files(FORM_FOLDERS)).filteredOn(file -> !file.startsWith("release"))
+                .isNotEmpty()
+                .noneMatch(file -> file.toString().toLowerCase(Locale.ROOT)
+                        .matches(".*\\.(pdf|jrxml|png|gif|jpe?g|bmp|svg|webp|tiff?|ico)"));
     }
 
     private static Map<String, String> movedFiles() throws IOException {

@@ -25,6 +25,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -46,13 +47,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Print of the original newborn page, which clinics without the installed form still use. */
 @Tag("form")
 class FrmPDFServletNewbornUnitTest {
-    private static final String DEFERRED_LABEL = "DEFERRED";
     private static final String DEFERRED_TEST = "ar2_9Test1a";
 
     private static final int NO = 197;
     private static final int YES = 214;
 
     private record Mark(int x, int y) { }
+
+    @RegisterExtension
+    final EmptyFormPages pages = new EmptyFormPages("bcNewBorn2008pg1", "bcnewborn2");
 
     /** The rows of section 7 of the 2008 page, from the top, with the height of their line on the paper. */
     private static final List<String> STILLBIRTH_ROWS = List.of("Macerated", "IUGR", "RetroplacentalClot", "EvidenceofAnemia",
@@ -61,11 +64,10 @@ class FrmPDFServletNewbornUnitTest {
 
     @ParameterizedTest
     @ValueSource(ints = {2, 3})
-    void legacyPageImportKeepsTheDeferredLabelAndPrintsOnlySelectedMarks(int page) throws Exception {
+    void shouldPrintTheDeferredMark_onlyWhenItIsSelected(int page) throws Exception {
         String config = "bcnb2PrintCfgPg" + (page - 1);
-        // The legacy servlet imports the original scan into a slightly taller Letter page.
-        assertDeferredMark(print("bcnewborn2", config, Set.of()), 45, false);
-        assertDeferredMark(print("bcnewborn2", config, Set.of(DEFERRED_TEST)), 45, true);
+        assertDeferredMark(print("bcnewborn2", config, Set.of()), 43, false);
+        assertDeferredMark(print("bcnewborn2", config, Set.of(DEFERRED_TEST)), 43, true);
     }
 
     /**
@@ -136,9 +138,8 @@ class FrmPDFServletNewbornUnitTest {
     private static void assertDeferredMark(byte[] bytes, int baseline, boolean checked) throws IOException {
         var marks = new ArrayList<Mark>();
         try (var pdf = Loader.loadPDF(bytes)) {
-            // The template labels the box even when it is empty. A second caption is not a mark.
             assertTrue(pdf.getPage(0).getAnnotations().isEmpty());
-            String content = new PDFTextStripper() {
+            new PDFTextStripper() {
                 @Override
                 protected void processTextPosition(TextPosition glyph) {
                     int x = Math.round(glyph.getXDirAdj());
@@ -149,8 +150,6 @@ class FrmPDFServletNewbornUnitTest {
                     super.processTextPosition(glyph);
                 }
             }.getText(pdf);
-            assertTrue(content.contains(DEFERRED_LABEL));
-            assertEquals(content.indexOf(DEFERRED_LABEL), content.lastIndexOf(DEFERRED_LABEL));
         }
         assertEquals(checked ? List.of(new Mark(109, baseline)) : List.of(), marks);
     }

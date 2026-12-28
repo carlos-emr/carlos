@@ -441,6 +441,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 
 **Medical Forms Integration**:
 - **Rourke Baby Record**: Editions 2000 to 2020, only as packages of the `carlos-forms-rourke` repository. The record is licensed work: never add its pages, charts, notes or wording here
+- **Pictures and printed pages**: They travel with the package of the form (`carlos-forms`, `carlos-forms-rourke`). Never add one here. Without the package, Print says that the page is not installed (see `docs/README-form-resources.md`)
 - **BCAR Forms**: British Columbia Antenatal Record for pregnancy care
 - **Mental Health Assessments**: Standardized clinical assessment forms
 - **Laboratory Requisitions**: Province-specific lab ordering forms

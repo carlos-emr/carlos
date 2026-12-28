@@ -10,8 +10,8 @@
  *   4. BPMH form renders PRN in structured directions, rejects whitespace-only patient-reported
  *      medication names with HTTP 400 while preserving entered note, use, instruction, and Remove
  *      button, preserves editable `form.note` textarea and Remove buttons across HTTP 409 review
- *      conflict, saves `otc_reviewed=1` and reported rows cleanly, prints with `Cache-Control:
- *      no-store`, and rejects negative `formId` with HTTP 400.
+ *      conflict, saves `otc_reviewed=1` and reported rows cleanly, and says on Print that the printed
+ *      page is not installed (it comes with the form's package).
  *   5. REST POST `/ws/rs/rx/favorites` with explicit `medicationDetails: { components: null }`
  *      creates a distinct favorite. Staging and issuing the zero-reference brand keeps its name in the saved prescription.
  *
@@ -25,6 +25,7 @@ const {
   openRx, stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows,
 } = require('./rx-stash-patient-isolation-playwright-checks');
 const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
+const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 const { createUnbookedThrowaway } = require('./lib/gap-provider-fixture');
 const { stageExisting } = require('./lib/rx-ui-workflow');
 
@@ -234,8 +235,8 @@ async function workflow(s) {
   });
   await rx.close();
 
-  // Step 4: BPMH PRN fallback, whitespace-only 400 validation, 409 editable note/Remove, save + print Cache-Control, negative formId 400
-  await s.step('BPMH preserves PRN, validates whitespace-only reported row, keeps editable note on 409, saves OTC flag and sets no-store on Print', async () => {
+  // Step 4: BPMH PRN fallback, whitespace-only 400 validation, 409 editable note/Remove, save, print refusal
+  await s.step('BPMH preserves PRN, validates whitespace-only reported row, keeps editable note on 409, saves OTC flag and explains the missing printed page', async () => {
     sql.execute(`INSERT INTO allergies (demographic_no,entry_date,DESCRIPTION,TYPECODE,reaction,archived,start_date,age_of_onset,
         severity_of_reaction,onset_of_reaction,life_stage,position,lastUpdateDate,providerNo,nonDrug)
       VALUES (${patient},CURDATE(),${q(`FAKE ${tag} latex`)},0,'hives',0,NULL,0,'2','1','A',0,NOW(),${q(provider)},0)`);
@@ -367,26 +368,7 @@ async function workflow(s) {
 
     await bpmh.reload();
     await verifyHistoricalRows(bpmh);
-    // Capture CSRF token before Print navigates the tab to the inline PDF viewer
-    const csrf = await bpmh.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-
-    // Print saved form and assert Cache-Control: no-store
-    const pdf = await captureBpmhPrint(bpmh, { patient, saved: savedId });
-    h.assert(pdf.status === 200 && /^application\/pdf(?:\s*;|$)/i.test(pdf.headers['content-type'] || ''),
-      `BPMH print answered HTTP ${pdf.status} ${pdf.headers['content-type']}`);
-    h.assert((pdf.headers['cache-control'] || '').toLowerCase().includes('no-store'),
-      `BPMH print response missing Cache-Control: no-store (${pdf.headers['cache-control']})`);
-
-    // Negative formId print probe must return HTTP 400
-    const negResp = await context.request.post(h.appUrl(config.baseUrl, '/formBPMH'), {
-      headers: { 'CSRF-TOKEN': csrf },
-      form: { 'CSRF-TOKEN': csrf, method: 'print', 'form.demographicNo': String(patient), 'form.formId': '-1' },
-      maxRedirects: 0,
-      failOnStatusCode: false,
-    });
-    const negStatus = negResp.status();
-    await negResp.dispose();
-    h.assert(negStatus === 400, `Negative formId print answered HTTP ${negStatus}, expected 400`);
+    assertPageNotInstalled(await captureBpmhPrint(bpmh, { patient, saved: savedId }));
     await bpmh.close();
   });
 

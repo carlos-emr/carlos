@@ -17,7 +17,7 @@
 // Left as they are, because they print no typed text:
 //   - a bare expression inside a tag on a checkbox or radio input: FrmRecordHelp loads a boolean column
 //     as the fixed attribute text checked='checked' (or ""), which the box needs unencoded;
-//   - a number or a picture that a function of the page makes of the value (PAGE_FUNCTIONS below);
+//   - a number or a tick that a function of the page makes of the value (PAGE_FUNCTIONS below);
 //   - a ternary whose branches are string literals (selected="", print-URL fragments): a constant;
 //   - the same state printed by <carlos:encode> bare in the tag of a checkbox or radio input;
 //   - expressions inside a JSP custom tag's attribute (<carlos:encode value='<%= ... %>'/>), which the
@@ -273,15 +273,15 @@ function encoderOf(expr) {
 
 /**
  * Functions of the growth charts and of the women's annual print that take saved values and give no typed text back:
- * a number, or one of two pictures of the page itself. An encoder would show the picture's tag as text.
+ * a number, or one of two characters of the page itself. An encoder would show their entity as text.
  * Each counts only in a page that declares it exactly like this.
  */
 const PAGE_FUNCTIONS = [
   { call: /^age\(props\.getProperty\("birthDate"\),\s*props\.getProperty\("\w+"\)\)$/, declared: /<%!\s*double age\(String dob, String today\) \{/, reason: 'number' },
   {
-    call: /^checkMarks\(request\.getContextPath\(\), props\.getProperty\("\w+", ""\)\)$/,
-    declared: /String checkMarks\(String contextPath, String val\) \{\s*String ret = "<img src='" \+ contextPath \+ "\/form\/graphics\/notChecked\.gif'>";\s*if \(val\.equalsIgnoreCase\("checked='checked'"\)\) \{\s*ret = "<img src='" \+ contextPath \+ "\/form\/graphics\/checkmark\.gif'>";\s*\}\s*return ret;\s*\}/,
-    reason: 'picture',
+    call: /^checkMarks\(props\.getProperty\("\w+", ""\)\)$/,
+    declared: /String checkMarks\(String val\) \{\s*return val\.equalsIgnoreCase\("checked='checked'"\) \? "&#9745;" : "&#9744;";\s*\}/,
+    reason: 'tick',
   },
 ];
 

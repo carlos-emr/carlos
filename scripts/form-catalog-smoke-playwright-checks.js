@@ -49,7 +49,7 @@ const claims = require('./lib/form-claims');
 const { settleProblems } = require('./lib/form-problems');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { pdfText } = require('./form-print-pdf-playwright-checks');
+const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
 
 const NAME = 'form-catalog-smoke';
 const CONCERNS = ['open', 'keys', 'save', 'redisplay', 'reopen', 'restore', 'print'];
@@ -72,23 +72,24 @@ const typed = (name, value) => ({ name, value });
  *          claims.ASSERTION_ONLY instead: no browser problem is its own, so once its defect is fixed a stray one cannot
  *          keep the pin "known". scripts/form-claims.test.js requires every PINNED pair to declare one or the other.
  * print    window: the button calls window.print (stubbed and counted, so the browser's own print dialog is never
- *          opened); pdf: a POST or GET answers a PDF (read in transit), where 'same' replaces the form's window and
- *          'popup' opens another; carries: the typed text must be in what is printed
+ *          opened); package: the printed page travels with the form's package, which this check does not install, so
+ *          CARLOS has to say that, where 'same' replaces the form's window and 'popup' opens another; carries: the
+ *          typed text must be in what is printed
  */
 const FORMS = [
   { key: 'growth036', code: 'G36', title: 'Growth 0-36m', view: 'formGrowth0_36', table: 'formGrowth0_36',
     prose: { name: 'comment_1', limit: 25 }, fields: [typed('length_1', '50.5'), typed('weight_1', '3.4')],
-    print: { kind: 'pdf', button: 'Print Growth', where: 'popup' } },
+    print: { kind: 'package', button: 'Print Growth', where: 'popup' } },
   { key: 'growthchart', code: 'GRC', title: 'Growth Chart', view: 'formGrowthChart', table: 'formGrowthChart',
     prose: { name: 'comment_1', limit: 25 }, fields: [typed('stature_1', '103.5'), typed('weight_1', '16.5')],
-    print: { kind: 'pdf', button: 'Print Growth', where: 'popup' } },
+    print: { kind: 'package', button: 'Print Growth', where: 'popup' } },
   { key: 'letterhead', code: 'LTR', title: 'Letterhead', view: 'formConsultant', table: 'formConsult',
     prose: { name: 'comments' }, fields: [typed('t_name', 'FAKE Referral Doc')],
     print: { kind: 'window', button: 'Print', confirm: false, carries: true },
     known: { restore: claims.ASSERTION_ONLY } },
   { key: 'labreq', code: 'LRQ', title: 'Lab Req', view: 'formlabreq', table: 'formLabReq',
     prose: { name: 'aci' }, fields: [check('b_glucose')],
-    print: { kind: 'pdf', button: 'Print Pdf', where: 'same', carries: true } },
+    print: { kind: 'package', button: 'Print Pdf', where: 'same' } },
   { key: 'adfv2', code: 'ADF', title: 'ADFv2', view: 'formadfv2', table: 'formAdfV2',
     prose: { name: 'actProblem' }, fields: [typed('sendFacility', 'FAKE Facility'), check('capTreatDecY')],
     print: { kind: 'window', button: 'Print' }, known: { redisplay: claims.ASSERTION_ONLY } },
@@ -132,7 +133,7 @@ const FORMS = [
       await page.locator('a[title="Core questions"]').click();
     } },
   { key: 'positionhazard', code: 'POS', title: 'Position Hazard', view: 'formPositionHazard', table: 'formPositionHazard',
-    prose: { name: 'staffName' }, fields: [check('NewHire')], print: { kind: 'pdf', button: 'Print Pdf', where: 'popup' },
+    prose: { name: 'staffName' }, fields: [check('NewHire')], print: { kind: 'package', button: 'Print Pdf', where: 'popup' },
     provider: false, bare: true, known: { bare: claims.ASSERTION_ONLY } },
   { key: 'riskassessment', code: 'RISK', title: 'Risk Assessment', view: 'formselfadministered', table: 'formSelfAdministered',
     prose: null, fields: [check('healthEx'), check('stayInHospNo')], print: { kind: 'window', button: 'Print' } },
@@ -148,28 +149,28 @@ const FORMS = [
   { key: 'treatmentpref', code: 'TPRF', title: 'Treatment Preference', view: 'formtreatmentpref', table: 'formTreatmentPref',
     prose: null, fields: [check('treatmentGr')], print: { kind: 'window', button: 'Print' } },
   { key: 'healthpassport', code: 'HPP', title: 'Health Passport', view: 'formbchp', table: 'formBCHP',
-    prose: { name: 'pg1_allergies' }, fields: [check('pg1_diabetes')], print: { kind: 'pdf', button: 'Print', where: 'popup' },
+    prose: { name: 'pg1_allergies' }, fields: [check('pg1_diabetes')], print: { kind: 'package', button: 'Print', where: 'popup' },
     bare: true },
   // British Columbia forms, asserted only by the form-catalog-smoke-bc* entries, which run on a BC install. BC-AR and
   // BC-AR 2007 open on page 1 of three, BC-NewBorn on page 1 of three; the BC seed shows five of these in the Forms menu
   // already, but each still gets its own marker-named registration like every other row.
   { key: 'bcar', code: 'BCAR', title: 'BC-AR', view: 'formbcar', table: 'formBCAR',
     prose: { name: 'pg1_curMedic' }, fields: [check('pg1_bleeding'), typed('c_hospital', 'FAKE General Hospital')],
-    print: { kind: 'pdf', button: 'Print', where: 'popup' } },
+    print: { kind: 'package', button: 'Print', where: 'popup' } },
   { key: 'bcar2007', code: 'BA07', title: 'BC-AR 2007', view: 'formbcar2007', table: 'formBCAR2007',
     prose: { name: 'pg1_curMedic' }, fields: [check('pg1_IVFpregnancy'), typed('c_hospital', 'FAKE General Hospital')],
-    print: { kind: 'pdf', button: 'Print', where: 'popup' }, bare: true },
+    print: { kind: 'package', button: 'Print', where: 'popup' }, bare: true },
   { key: 'bclabourbirth', code: 'BCLB', title: 'BC Labour and Birth Summary', view: 'formbcbirthsummo', table: 'formBCBirthSumMo',
-    prose: { name: 'birMDPres' }, fields: [check('twinA'), typed('gestWks', '39')], print: { kind: 'pdf', button: 'Print', where: 'popup' } },
+    prose: { name: 'birMDPres' }, fields: [check('twinA'), typed('gestWks', '39')], print: { kind: 'package', button: 'Print', where: 'popup' } },
   { key: 'bcbirthsum2008', code: 'BB08', title: 'BC Birth Summary 2008', view: 'formbcbirthsummo2008', table: 'formBCBirthSumMo2008',
-    prose: { name: 'birMDPres' }, fields: [check('twinA'), typed('gestWks', '39')], print: { kind: 'pdf', button: 'Print', where: 'popup' } },
+    prose: { name: 'birMDPres' }, fields: [check('twinA'), typed('gestWks', '39')], print: { kind: 'package', button: 'Print', where: 'popup' } },
   { key: 'bcinr', code: 'BINR', title: 'BC-INR', view: 'formbcinr', table: 'formBCINR',
     prose: null, fields: [check('targetINR2'), typed('c_phone3', '250-555-0199')], print: { kind: 'window', button: 'Print' } },
   { key: 'bcchecklist', code: 'BCCL', title: 'Chart Checklist', view: 'formbcclientchartchecklist', table: 'formBCClientChartChecklist',
     prose: null, fields: [typed('c3rd2a0', 'FAKE checklist note')], print: { kind: 'window', button: 'Print' } },
   { key: 'bcnewborn', code: 'BCNB', title: 'BC-NewBorn', view: 'formbcnewborn', table: 'formBCNewBorn',
     prose: { name: 'pg1_ResComment' }, fields: [check('pg1_delRomPassY'), typed('c_hospitalNo', 'FAKE-12345')],
-    print: { kind: 'pdf', button: 'Print', where: 'popup' } },
+    print: { kind: 'package', button: 'Print', where: 'popup' } },
 ].map(form => ({ ...form,
   concerns: [...(form.bare ? ['bare'] : []), ...(form.table ? CONCERNS : ['open', 'keys', 'print'])] }));
 
@@ -371,8 +372,8 @@ async function workflow(s, { select = validatePin() } = {}) {
   }
 
   /**
-   * Press the form's Print and judge what comes back. A PDF is read in transit (a browser handed a PDF shows its
-   * viewer, whose DOM says nothing), so the answering route is wrapped and the bytes are kept.
+   * Press the form's Print and judge what comes back. An answer of the application is read in transit, so the
+   * answering route is wrapped and the answer is kept.
    */
   async function pressPrint(entry, page) {
     const { form } = entry;
@@ -408,8 +409,8 @@ async function workflow(s, { select = validatePin() } = {}) {
     const keep = async route => {
       const response = await route.fetch();
       const body = await response.body();
-      seen.push({ status: response.status(), type: response.headers()['content-type'] || '', body });
-      await route.fulfill({ response, body });
+      seen.push({ status: response.status(), headers: response.headers(), body });
+      await passOn(route, response, body);
     };
     const answers = url => /\/form\/(createpdf|formname)$/.test(url.pathname);
     await s.context.route(answers, keep);
@@ -422,11 +423,8 @@ async function workflow(s, { select = validatePin() } = {}) {
       stop();
       await s.context.unroute(answers, keep);
     }
-    h.assert(seen.length, `${spec.button} requested no PDF from the application within 20 s`);
-    const [pdf] = seen;
-    h.assert(pdf.status === 200 && /application\/pdf/.test(pdf.type), `${spec.button} answered ${pdf.status} ${pdf.type || 'with no content type'}, not a PDF`);
-    h.assert(pdf.body.subarray(0, 4).toString() === '%PDF', `${spec.button} answered something other than a PDF document`);
-    if (spec.carries) h.assert(pdfText(pdf.body).includes(marker), 'the PDF does not carry the typed text');
+    h.assert(seen.length, `${spec.button} asked the application for no print within 20 s`);
+    assertPageNotInstalled(seen[0], spec.button);
   }
 
   // ---- Phase 0: the bare concern, before the fixture is completed ----

@@ -28,25 +28,21 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Claim;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
-import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -74,7 +70,6 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
 
     /** The page of the refusal shows the text of this key. */
     private static final String REFUSAL_KEY = "formSubmissionMessageKey";
-    private static final String BPMH_PDF_TEMPLATE = "/WEB-INF/classes/oscar/form/prop/bpmh_template_marked.pdf";
     private BpmhForm2Handler bpmhFormHandler;
 
     public String execute() {
@@ -116,8 +111,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
 
         String method = request.getParameter("method");
-        // Save and print both store the form (print saves a new one, formId 0, before streaming it), so they
-        // come only as the form's POST, as the page sends them. Opening a form stays open to GET.
+        // Save and print come only as the form's POST, as the page sends them. Opening a form stays open to GET.
         boolean reload = "review".equals(method);
         if ((reload || "save".equals(method) || "print".equals(method)) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -128,48 +122,37 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             }
             return NONE;
         }
-        if (reload || "save".equals(method) || "print".equals(method)) {
-            return handleSubmission(loggedInInfo, requestedPatient, method, reload);
+        if ("print".equals(method)) {
+            // The paper of this form travels with its package, which prints it and then answers this address itself.
+            LegacyFormRefusal.withoutPrintedPage(request, response);
+            return NONE;
+        }
+        if (reload || "save".equals(method)) {
+            return handleSubmission(loggedInInfo, requestedPatient, reload);
         }
         return fetch(loggedInInfo);
     }
 
-    private String handleSubmission(LoggedInInfo loggedInInfo, int requestedPatient, String method, boolean reload)
-            throws IOException {
+    private String handleSubmission(LoggedInInfo loggedInInfo, int requestedPatient, boolean reload) throws IOException {
+        // Saved histories are immutable: only a new one, which has the number 0, can be submitted.
         if (form == null || org.apache.commons.lang3.math.NumberUtils.toInt(form.getDemographicNo(), -1) != requestedPatient
-                || "print".equals(method) && org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1) < 0) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if ("0".equals(form.getFormId()) && !readSubmittedRowText()) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        int source = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1);
-        if (source < 0) {
+                || !"0".equals(form.getFormId()) || !readSubmittedRowText()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         if (reload) {
-            if (!"0".equals(form.getFormId())) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
             requirePatientRead(loggedInInfo, requestedPatient);
             request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, requestedPatient)));
             return redisplayDraft(loggedInInfo, requestedPatient, true);
         }
-        return saveOrPrint(loggedInInfo, requestedPatient, method);
+        return save(loggedInInfo, requestedPatient);
     }
 
-    private String saveOrPrint(LoggedInInfo loggedInInfo, int requestedPatient, String method) throws IOException {
+    private String save(LoggedInInfo loggedInInfo, int requestedPatient) throws IOException {
         String[] stage = {"prepare"};
         try {
-            return submitReviewedForm(loggedInInfo, "print".equals(method), stage);
-        } catch (MissingHistory missing) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return submitReviewedForm(loggedInInfo, stage);
         } catch (ReviewChanged changed) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             request.setAttribute("bpmhReviewChanged", true);
@@ -195,19 +178,19 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         } catch (StaleFormRevisionException conflicting) {
             throw conflicting;
         } catch (IOException | RuntimeException error) {
-            return submissionFailure(loggedInInfo, requestedPatient, method, stage[0], error);
+            return submissionFailure(loggedInInfo, requestedPatient, stage[0], error);
         }
     }
 
-    private String submissionFailure(LoggedInInfo loggedInInfo, int requestedPatient, String method, String stage,
+    private String submissionFailure(LoggedInInfo loggedInInfo, int requestedPatient, String stage,
                                      Exception error) {
         if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
             return redisplayDraft(loggedInInfo, requestedPatient, false);
         }
         Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
                 ? wrapped.getCause() : error;
-        logger.error("BPMH {} failed at stage {} ({})",
-                "save".equals(method) ? "save" : "print", stage, io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(cause));
+        logger.error("BPMH save failed at stage {} ({})", stage,
+                io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(cause));
         try {
             if (!response.isCommitted()) response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         } catch (IOException failure) {
@@ -411,21 +394,15 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     }
 
     public String save(LoggedInInfo loggedInInfo) throws IOException {
-        return submitReviewedForm(loggedInInfo, false, new String[]{"prepare"});
+        return submitReviewedForm(loggedInInfo, new String[]{"prepare"});
     }
 
-    public String print(LoggedInInfo loggedInInfo) throws IOException {
-        return submitReviewedForm(loggedInInfo, true, new String[]{"prepare"});
-    }
-
-    private String submitReviewedForm(LoggedInInfo loggedInInfo, boolean printing, String[] stage) throws IOException {
+    private String submitReviewedForm(LoggedInInfo loggedInInfo, String[] stage) throws IOException {
         int patient = Integer.parseInt(form.getDemographicNo());
-        int formId = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1);
-        if (formId < 0 || !Integer.toString(formId).equals(form.getFormId()) || !printing && formId != 0) {
+        if (!"0".equals(form.getFormId())) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (formId > 0) return submitSnapshot(loggedInInfo, patient, formId, true, null, stage);
         requirePatientRead(loggedInInfo, patient);
         requireFormWrite(loggedInInfo, patient);
         String token = request.getParameter(FormSubmissionGuard.PARAMETER);
@@ -440,8 +417,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                         FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, patient)));
                 return redisplayDraft(loggedInInfo, patient, true);
             }
-            int savedId = Integer.parseInt(receipt[0]);
-            return printing ? submitSnapshot(loggedInInfo, patient, savedId, true, null, stage) : redirectToHistory(patient, savedId);
+            return redirectToHistory(patient, Integer.parseInt(receipt[0]));
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
             return FormSubmissionGuard.refuse(request, response, attempt.verdict());
@@ -449,33 +425,25 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         try (Claim claim = attempt.claim()) {
             // A chart conflict or a blank reported name re-renders this same reviewable draft.
             request.setAttribute("bpmhSubmissionToken", token);
-            return submitSnapshot(loggedInInfo, patient, 0, printing, claim, stage);
+            return submitSnapshot(loggedInInfo, patient, claim, stage);
         }
     }
 
     /** Read again after rollback so a failed read cannot publish a partial chart or erase the draft. */
     private String redisplayDraft(LoggedInInfo info, int patient, boolean requestedReload) {
-        int id = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), 0);
         if (!requestedReload) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            request.setAttribute(id == 0 ? "bpmhReviewChanged" : "bpmhHistoryBusy", true);
+            request.setAttribute("bpmhReviewChanged", true);
         }
         try {
-            var refreshed = inReviewTransaction(() -> prepareForm(info, patient, id));
+            var refreshed = inReviewTransaction(() -> prepareForm(info, patient));
             request.setAttribute("bpmh", refreshed.getBpmhFormBean());
         } catch (ReviewChanged | InvalidReportedMedication reviewed) {
             if (requestedReload && reviewed instanceof ReviewChanged) request.setAttribute("bpmhReviewChanged", true);
             request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
-        } catch (MissingHistory missing) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
         } catch (RuntimeException unavailable) {
             if (!io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(unavailable)) throw unavailable;
             if (requestedReload) response.setStatus(HttpServletResponse.SC_CONFLICT);
-            if (id != 0) {
-                request.setAttribute("bpmhHistoryUnavailable", true);
-                return SUCCESS;
-            }
             var draft = editableFields(form);
             draft.setReviewToken(form.getReviewToken());
             draft.setFormId("0");
@@ -491,49 +459,22 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
     }
 
-    private String submitSnapshot(LoggedInInfo loggedInInfo, int patient, int formId, boolean printing, Claim claim,
-                                  String[] stage) throws IOException {
-        String submittedDigest = claim == null ? null : submittedContentDigest();
-        BpmhForm2Handler captured = printing
-                ? inReviewTransaction(() -> prepareForm(loggedInInfo, patient, formId)) : null;
-        var printHistory = captured != null && formId == 0 ? captured.prepareHistory() : null;
-        PdfResult pdf = captured == null ? null : renderReviewedForm(captured.getBpmhFormBean(), stage);
+    private String submitSnapshot(LoggedInInfo loggedInInfo, int patient, Claim claim, String[] stage) throws IOException {
+        String submittedDigest = submittedContentDigest();
         int historyId = inReviewTransaction(() -> {
             stage[0] = "prepare";
-            if (formId > 0) {
-                // Saved histories are immutable. Recheck ownership and authorization before delivering their bytes.
-                bpmhFormHandler.setFormHistory(formId);
-                if (!historyBelongsTo(patient)) throw new MissingHistory();
-                requirePatientRead(loggedInInfo, patient);
-                return formId;
-            }
-            // Re-read the chart under the write transaction. On print, persist exactly what was rendered.
-            BpmhForm2Handler current = prepareForm(loggedInInfo, patient, 0);
+            BpmhForm2Handler current = prepareForm(loggedInInfo, patient);
             requireFormWrite(loggedInInfo, patient);
-            var writer = captured == null ? current : captured;
-            var snapshot = captured == null ? current.prepareHistory() : printHistory;
+            var snapshot = current.prepareHistory();
             stage[0] = "save";
             claim.storageStarted();
-            Integer savedId = writer.savePreparedHistory(snapshot);
+            Integer savedId = current.savePreparedHistory(snapshot);
             if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
             return savedId;
         });
-        if (claim != null) claim.saved(historyId + "/" + submittedDigest);
-        if (pdf == null) {
-            stage[0] = "redirect";
-            return redirectToHistory(patient, historyId);
-        }
-        stage[0] = "write";
-        response.reset();
-        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        response.setHeader("Pragma", "no-cache");
-        response.setContentType("application/pdf");
-        response.setContentLength(pdf.content().length);
-        response.setHeader("Content-Disposition", "inline; filename=" + pdf.filename());
-        try (var output = response.getOutputStream()) {
-            output.write(pdf.content());
-        }
-        return NONE;
+        claim.saved(historyId + "/" + submittedDigest);
+        stage[0] = "redirect";
+        return redirectToHistory(patient, historyId);
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "The target is a local application path with two integer identifiers")
@@ -543,35 +484,25 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         return NONE;
     }
 
-    private BpmhForm2Handler prepareForm(LoggedInInfo loggedInInfo, int demographicNo, int formId) {
-        if (formId < 0) {
-            throw new IllegalArgumentException("BPMH formId must not be negative");
-        }
+    private BpmhForm2Handler prepareForm(LoggedInInfo loggedInInfo, int demographicNo) {
         bpmhFormHandler = newHandler(editableFields(form));
-        if (formId > 0) {
-            bpmhFormHandler.setFormHistory(formId);
-            if (!historyBelongsTo(demographicNo)) throw new MissingHistory();
-        } else {
-            bpmhFormHandler.setDemographicNo(demographicNo);
-        }
+        bpmhFormHandler.setDemographicNo(demographicNo);
         requirePatientRead(loggedInInfo, demographicNo);
         bpmhFormHandler.populateFormBean();
-        if (formId == 0) {
-            var reviewed = bpmhFormHandler.getBpmhFormBean();
-            reviewed.setProvider(loggedInInfo.getLoggedInProvider());
-            reviewed.setFormId("0");
-            if (form.getReviewToken() == null || !Objects.equals(form.getReviewToken(), reviewed.getReviewToken())
-                    || !reviewed.getRemovedReviewRows().isEmpty()
-                    || reviewed.getDrugs() != null && reviewed.getDrugs().stream().anyMatch(BpmhDrug::isReviewChanged)) {
-                throw new ReviewChanged();
-            }
-            if (hasBlankReportedMedication(reviewed)) {
-                throw new InvalidReportedMedication();
-            }
-            Date now = new Date();
-            reviewed.setFormDate(now);
-            reviewed.setEditDate(now);
+        var reviewed = bpmhFormHandler.getBpmhFormBean();
+        reviewed.setProvider(loggedInInfo.getLoggedInProvider());
+        reviewed.setFormId("0");
+        if (form.getReviewToken() == null || !Objects.equals(form.getReviewToken(), reviewed.getReviewToken())
+                || !reviewed.getRemovedReviewRows().isEmpty()
+                || reviewed.getDrugs() != null && reviewed.getDrugs().stream().anyMatch(BpmhDrug::isReviewChanged)) {
+            throw new ReviewChanged();
         }
+        if (hasBlankReportedMedication(reviewed)) {
+            throw new InvalidReportedMedication();
+        }
+        Date now = new Date();
+        reviewed.setFormDate(now);
+        reviewed.setEditDate(now);
         return bpmhFormHandler;
     }
 
@@ -593,67 +524,14 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         return transaction.execute(status -> action.get());
     }
 
-    private static final class PdfResult {
-        private final String filename;
-        private final byte[] content;
-
-        private PdfResult(String filename, byte[] content) {
-            this.filename = filename;
-            this.content = content;
-        }
-
-        String filename() {
-            return filename;
-        }
-
-        byte[] content() {
-            return content;
-        }
-    }
-
     private boolean historyBelongsTo(int patient) {
         var saved = bpmhFormHandler.getFormHistory();
         return saved != null && Objects.equals(saved.getDemographicNo(), patient);
     }
 
-    private static class MissingHistory extends RuntimeException {}
     private static class ReviewChanged extends RuntimeException {}
 
     private static class InvalidReportedMedication extends RuntimeException {}
-
-    // FindSecBugs PATH_TRAVERSAL_IN: Paths come from the configured DOCUMENT_DIR and the shipped PDF template. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
-            justification = "Paths come from the configured directory and the shipped PDF template")
-    private PdfResult renderReviewedForm(BpmhForm2Bean reviewed, String[] stage) throws IOException {
-        stage[0] = "render";
-        PDFController controller = new PDFController(ServletActionContext.getServletContext().getRealPath(BPMH_PDF_TEMPLATE));
-        controller.setContinueInstructions(true);
-        controller.setOutputPath(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
-        Throwable primaryFailure = null;
-        try {
-            controller.writeDataToPDF(reviewed, new String[]{"1"}, "history");
-            if (controller.getFileName() == null) throw new IOException("BPMH PDF was not generated");
-            stage[0] = "read";
-            var path = PathValidationUtils.resolveTrustedPath(new File(controller.getOutputPath())).toPath();
-            byte[] pdf = Files.readAllBytes(path);
-            if (pdf.length == 0) throw new IOException("BPMH PDF is empty");
-            return new PdfResult(controller.getFileName(), pdf);
-        } catch (IOException | RuntimeException error) {
-            primaryFailure = error;
-            throw error;
-        } finally {
-            if (controller.getFileName() != null) {
-                try {
-                    Files.deleteIfExists(PathValidationUtils.resolveTrustedPath(new File(controller.getOutputPath())).toPath());
-                } catch (IOException | RuntimeException cleanupError) {
-                    if (primaryFailure != null) {
-                        primaryFailure.addSuppressed(cleanupError);
-                    }
-                    logger.warn("BPMH temporary PDF cleanup failed ({})", cleanupError.getClass().getSimpleName());
-                }
-            }
-        }
-    }
 
     private BpmhForm2Bean form;
 

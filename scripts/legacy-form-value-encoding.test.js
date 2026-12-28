@@ -75,15 +75,15 @@ test('no original form page prints a saved value without the encoder of its plac
   assert.deepEqual(open, []);
 });
 
-test('a picture or a number that a function of the page makes of a value stays as it is', () => {
+test('a tick or a number that a function of the page makes of a value stays as it is', () => {
   const print = read('formannualfemaleprint.jsp');
   const kept = src => lib.classify(src).kept.map(o => o.reason);
-  assert.equal(kept(print).filter(reason => reason === 'picture').length, 64);
-  // An encoder would show the tag of the picture as text on paper.
+  assert.equal(kept(print).filter(reason => reason === 'tick').length, 64);
+  // An encoder would show the entity of the tick as text on paper.
   assert.doesNotMatch(print, /SafeEncode\.for\w+\(\s*checkMarks/);
-  const changed = print.replace("graphics/notChecked.gif'>\"", "graphics/notChecked.gif'>\" + val");
+  const changed = print.replace('"&#9744;"', '"&#9744;" + val');
   assert.notEqual(changed, print);
-  assert.equal(lib.classify(changed).encode.length, 64, 'a function that gives the value back is not a picture');
+  assert.equal(lib.classify(changed).encode.length, 64, 'a function that gives the value back is not a tick');
 });
 
 test('a value that is encoded only in part is reported', () => {

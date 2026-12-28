@@ -19,7 +19,8 @@
  *   4. A page 1 value is saved on the way to page 2, and page 2 shows the same, now saved, form.
  *   5. A page 2 value saves; reopening the form from the chart shows both pages' values.
  *   6. Pages 3, 4, 5 and Attachments open from the page links and keep the same form.
- *   7. Print of pages 1 and 2 is a PDF with each value on its own page, and the print is logged.
+ *   7. Print of pages 1 and 2 says that the printed pages are not installed (they come with the form's package), and
+ *      neither a print log nor a version of the form is stored.
  *   8. Save and Exit stores the change and closes the form window.
  *   9. Select Forms removes both forms again and preserves the original visible form order.
  *
@@ -27,8 +28,7 @@
  * referral number with SxmlMisc and develop with DemographicXml, and the check runs against both.
  *
  * Rows: formBCAR2020 / formBCAR2020Data / formBCAR2020Text and formBCAR2012 rows belong to the owned FAKE
- * patient and are removed with it. Its PrintResourceLog rows are checked absent before the scenario,
- * then removed by resource name, owned patient id and signed-in provider in cleanup.
+ * patient and are removed with it.
  *
  *   npm run test:form-bc-antenatal-record-playwright
  */
@@ -36,8 +36,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { scratchDir, saveDownload, requirePoppler, squash } = require('./lib/export-content-helpers');
-const { pageText } = require('./lib/pdf-graph');
+const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
 const { formsAfterSelection } = require('./billing-bc-wcb-links-playwright-checks');
 const { encounterForms, formListAsSeen } = require('./lib/encounter-form-list');
 
@@ -92,7 +91,6 @@ async function openPageLink(page, pageNo) {
 }
 
 async function workflow(s) {
-  requirePoppler('pdftotext');
   const before = encounterForms(s.sql);
   const row = name => before.find(r => r[0] === name);
   if (!row(BCAR2020) || !row(BCAR2012)) {
@@ -106,15 +104,6 @@ async function workflow(s) {
     phone='', phone2='' WHERE demographic_no=${s.patient} AND last_name=${h.sqlString(s.marker)}; SELECT ROW_COUNT()`);
   h.assert(blanked === '1', `The owned patient's contact fields were not blanked (${blanked} rows)`);
   const added = [];
-  const ownedPrintLogs = `resourceName='BCAR2020' AND resourceId=${h.sqlString(s.patient)}
-    AND providerNo=${h.sqlString(s.provider)}`;
-  h.assert(s.sql.value(`SELECT COUNT(*) FROM PrintResourceLog WHERE ${ownedPrintLogs}`) === '0',
-    'The new owned patient already has BCAR2020 print logs');
-  s.cleanup(() => {
-    s.sql.execute(`DELETE FROM PrintResourceLog WHERE ${ownedPrintLogs}`);
-    h.assert(s.sql.value(`SELECT COUNT(*) FROM PrintResourceLog WHERE ${ownedPrintLogs}`) === '0',
-      'Owned BCAR2020 print logs were not removed');
-  });
   s.cleanup(() => {
     // A run that failed before step 9 still owes the clinic its form list: put the recorded display order back.
     for (const [name, value, , hidden] of before) {
@@ -277,26 +266,44 @@ async function workflow(s) {
     await openPageLink(form, '1');
   });
 
-  await s.step('print of pages 1 and 2 is a PDF with each value on its own page', async () => {
+  await s.step('print of pages 1 and 2 says that the printed pages are not installed and stores nothing', async () => {
     const formId = latest2020();
-    const logged = () => s.sql.value(`SELECT COUNT(*) FROM PrintResourceLog
-      WHERE resourceName='BCAR2020' AND resourceId=${h.sqlString(s.patient)} AND providerNo=${h.sqlString(s.provider)}`);
-    const logsBefore = Number(logged());
     await form.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = form.locator('.ui-dialog').filter({ has: form.locator('#print-dialog') });
     await dialog.waitFor({ state: 'visible', timeout: 20000 });
     await form.locator('#print_pr1').check();
     await form.locator('#print_pr2').check();
-    const pdf = await saveDownload(form, scratchDir(),
-      () => dialog.getByRole('button', { name: 'Print', exact: true }).click(), { route: /\/form\/BCAR2020$/ });
-    h.assert(pdf.bytes.subarray(0, 5).toString('latin1') === '%PDF-', 'Print did not return a PDF');
-    const first = squash(pageText(pdf.bytes, 1));
-    const second = squash(pageText(pdf.bytes, 2));
-    h.assert(first.includes(squash(pageOne)) && !first.includes(squash(pageTwo)), 'PDF page 1 should carry the page 1 value only');
-    h.assert(second.includes(squash(pageTwo)) && !second.includes(squash(pageOne)), 'PDF page 2 should carry the page 2 value only');
-    h.assert(first.includes(s.marker) && second.includes(s.marker), 'Each printed page should name the patient');
-    h.assert(Number(logged()) === logsBefore + 1, 'The print was not logged');
+    const reopen = form.url();
+    const answers = [];
+    const keep = async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const response = await route.fetch({ maxRedirects: 0 });
+      const body = await response.body();
+      answers.push({ status: response.status(), headers: response.headers(), body });
+      return passOn(route, response, body);
+    };
+    const address = url => url.pathname.endsWith('/form/BCAR2020');
+    await s.context.route(address, keep);
+    const opened = [];
+    const onPage = page => opened.push(page);
+    s.context.on('page', onPage);
+    try {
+      await dialog.getByRole('button', { name: 'Print', exact: true }).click();
+      const deadline = Date.now() + 60000;
+      while (!answers.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+    } finally {
+      s.context.off('page', onPage);
+      await s.context.unroute(address, keep);
+    }
+    h.assert(answers.length === 1, `Print sent ${answers.length} requests to form/BCAR2020 within 60 s, not one`);
+    assertPageNotInstalled(answers[0]);
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM PrintResourceLog
+      WHERE resourceName='BCAR2020' AND resourceId=${h.sqlString(s.patient)}`) === '0', 'A print without a page was logged');
     h.assert(latest2020() === formId, 'Printing stored a new version of the form');
+    for (const page of opened) await page.close().catch(() => {});
+    // The explanation took the place of the form in its own window. The clinician opens the form again.
+    if (!opened.length) await form.goto(reopen, { waitUntil: 'load' });
+    h.assert(await form.locator('#formId').inputValue() === formId, 'The form did not open again after the print');
   });
 
   await s.step('Save and Exit stores the change and closes the form window', async () => {

@@ -14731,10 +14731,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
-      "reason": "PDF tests render the actual BPMH template and inspect its text, overflow pages, Unicode fields and failure privacy.",
+      "reason": "The printed page of BPMH moved to its carlos-forms package and this file was removed. The page must not return, and Print must say that the page is not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerLogPrivacyUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28294,10 +28294,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java": {
-      "reason": "Jasper layout tests reject truncated clinical values and enforce embedded Unicode fonts. BC-AR report tests cover the selected pages.",
+      "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28504,10 +28504,10 @@
       ]
     },
     "src/main/resources/oscar/form/prop/bcnewborn2.pdf": {
-      "reason": "Use the printed checkbox outline and caption in the original BC Newborn background in both PDF renderers.",
+      "reason": "The printed page moved to its carlos-forms package and this file was removed. It must not return, and Print must say that it is not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -29076,10 +29076,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java": {
-      "reason": "Renders BC-AR 2020 selected pages and attachment continuation sheets with embedded Unicode fonts and text-fit protection.",
+      "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
       ],
       "checks": [
         "java-all"

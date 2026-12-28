@@ -94,12 +94,8 @@ Files: .github/workflows/secret-scan.yml
        src/main/java/io/github/carlos_emr/carlos/form/StaleFormRevisionException.java
        src/main/java/io/github/carlos_emr/carlos/form/engine/*
        src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms/*
-       src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java
-       src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java
-       src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
        src/main/resources/native-forms/*
-       src/main/resources/oscar/form/added-text.jrxml
        src/main/webapp/WEB-INF/jsp/form/engine/*
        src/main/webapp/css/native-form/*
        src/main/webapp/js/native-form/*
@@ -119,7 +115,6 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevisionUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/NativeGraphAssetUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeQuestionnaireJspRegressionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/OriginalFormPagesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/OriginalFormTableUnitTest.java
@@ -131,9 +126,6 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java

@@ -14,6 +14,7 @@ import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -69,6 +70,11 @@ class FrmPDFServletWholeAnswersUnitTest {
             return generatePDFDocumentBytes(request, getServletContext(), new ByteArrayOutputStream(), part).toByteArray();
         }
     }
+
+    @RegisterExtension
+    final EmptyFormPages pages = new EmptyFormPages("CounselingNoteForm", "bcNewBorn2008pg1", "bcNewBorn2008pg2", "bcnewborn2", "bcar1",
+            "bcar1_2007", "bcar1_2012", "bcar2", "bcar2_2007", "bcar2_2012", "bcbirthsummary", "bcbirthsummary2008", "labReqForm2010",
+            "PositionHazardForm").with("mentalHealthForm1", 3);
 
     private final Printer printer = new Printer();
     private final MockHttpServletRequest request = new MockHttpServletRequest();

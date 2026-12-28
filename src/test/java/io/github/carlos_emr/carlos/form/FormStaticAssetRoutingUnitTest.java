@@ -43,9 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>An extension missing from that alternation is not a 404 from the container: Struts claims
  * the request, finds no action of that name and answers 404 itself, even though the file is
- * packaged and deployed. {@code formmmse.jsp} references {@code MMSEpentagons.bmp} and
- * {@code bmp} was absent, so that image had never loaded — a failure indistinguishable from the
- * broken relative paths #3727 is about, and one that only shows up against a running server.
+ * packaged and deployed. {@code bmp} was absent once, so the only bmp of the forms had never
+ * loaded — a failure indistinguishable from the broken relative paths #3727 is about, and one that
+ * only shows up against a running server. The pictures of the forms now travel with their packages;
+ * the rule is about the extensions, so the names here are examples.
  */
 @DisplayName("Form static asset routing Tests")
 @Tag("unit")
@@ -65,14 +66,14 @@ class FormStaticAssetRoutingUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "/form/graphics/MMSEpentagons.bmp",
-            "/carlos/form/graphics/MMSEpentagons.bmp",
-            "/form/graphics/checkmark.gif",
-            "/form/graphics/caregiver/scale.png",
-            "/form/graphics/functionVisualAid/some.jpg",
+            "/form/pictures/example.bmp",
+            "/carlos/form/pictures/example.bmp",
+            "/form/pictures/example.gif",
+            "/form/pictures/nested/example.png",
+            "/form/pictures/nested/example.jpg",
             // bmp and jpeg are the two extensions this change adds; without a case each,
             // dropping one back out of the alternation would leave the suite green.
-            "/form/graphics/functionVisualAid/some.jpeg",
+            "/form/pictures/nested/example.jpeg",
             "/form/print.css",
             "/form/formScripts.js",
     })

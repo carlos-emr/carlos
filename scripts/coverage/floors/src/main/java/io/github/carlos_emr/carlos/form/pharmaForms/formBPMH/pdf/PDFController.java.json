@@ -1,31 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 98.01980198019803,
-    "instructions": 99.32829554995801,
-    "branches": 100.0,
-    "missedLines": [
-      452,
-      453,
-      700,
-      701
-    ],
-    "missedBranchLines": [
-      305,
-      314,
-      321,
-      345,
-      353,
-      359,
-      378,
-      695,
-      697,
-      704
-    ],
-    "executableLines": 202,
-    "sourceBlob": "b4edef1ba84db4891d475b8cf891b58cd50fa818"
-  },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java"
 }

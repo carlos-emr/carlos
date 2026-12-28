@@ -61,6 +61,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
 import io.github.carlos_emr.carlos.form.LabCoverage;
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.ShownTicks;
 import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
 import io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphic;
@@ -295,6 +296,8 @@ public class FrmPDFServlet extends HttpServlet {
             } catch (java.io.IOException | IllegalStateException unavailable) {
                 log.warn("Unable to send 422 for a refused requisition: {}", LogSafe.exceptionTrace(unavailable));
             }
+        } catch (MissingBackground _) {
+            LegacyFormRefusal.withoutPrintedPage(req, res);
         } catch (DocumentException dex) {
             log.error("Document error generating form PDF: {}", LogSafe.exceptionTrace(dex));
             if (!res.isCommitted()) {
@@ -371,8 +374,7 @@ public class FrmPDFServlet extends HttpServlet {
             String templateParam = req.getParameter("__template" + suffix);
             String template = "";
             if (templateParam != null && !templateParam.isBlank()) {
-                // __template is user-controlled and gets concatenated into a filesystem path read by
-                // PdfReader (pdfFORMDIR and the /oscar/form/prop fallback). Validate the raw component
+                // __template is user-controlled and names a file in the pdfFORMDIR folder. Validate the raw component
                 // (before the ".pdf" suffix) so "../" or an absolute path cannot escape the configured
                 // template directory; only then append the extension.
                 template = PathValidationUtils.validatePathComponent(templateParam.trim(), "__template") + ".pdf";
@@ -563,6 +565,7 @@ public class FrmPDFServlet extends HttpServlet {
 
             // Check the final print projection after all stored, posted and forwarded fields are merged.
             LabCoverage.preparePrint(formClass, props);
+            reader = background(template);
             document.addTitle(title);
             document.addSubject("");
             document.addKeywords("pdf");
@@ -581,19 +584,8 @@ public class FrmPDFServlet extends HttpServlet {
             document.setPageSize(pageSize);
             document.open();
 
-            // create a reader for a certain document
-            //String propFilename = "../../OscarDocument/" + getProjectName() + "/form/" + template;
-            String propFilename = CarlosProperties.getInstance().getProperty("pdfFORMDIR", "") + "/" + template;
             float height;
             int n;
-            try {
-                reader = new PdfReader(propFilename);
-                log.info("Found form template");
-            } catch (Exception dex) {
-                log.debug("Resolving bundled form template");
-                reader = new PdfReader("/oscar/form/prop/" + template);
-                log.debug("Found template at /oscar/form/prop/{}", LogSafe.sanitize(template));
-            }
 
             // retrieve the total number of pages
             n = reader.getNumberOfPages();
@@ -959,6 +951,26 @@ public class FrmPDFServlet extends HttpServlet {
         }
 
         return baosPDF;
+    }
+
+    /** No page to print the answers on. */
+    private static final class MissingBackground extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * The empty page of a form, on which the answers are printed. CARLOS ships none: the page travels with the form's
+     * package, which prints without this servlet. What is left here is the page of a form that a clinic keeps itself, in
+     * the folder of {@code pdfFORMDIR}.
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
+    private static PdfReader background(String template) throws java.io.IOException {
+        String folder = CarlosProperties.getInstance().getProperty("pdfFORMDIR", "");
+        if (template.isEmpty() || folder.isBlank()) throw new MissingBackground();
+        File page = PathValidationUtils.validatePath(template, new File(folder));
+        if (!page.isFile()) throw new MissingBackground();
+        return new PdfReader(page.getPath());
     }
 
     /**
