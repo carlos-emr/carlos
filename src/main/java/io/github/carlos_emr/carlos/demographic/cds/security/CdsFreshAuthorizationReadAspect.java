@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cds.security;
 
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.config.ServiceBoundaryAdvisor;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
@@ -69,10 +70,16 @@ public class CdsFreshAuthorizationReadAspect extends ServiceBoundaryAdvisor
     }
 
     @Override
+    public Object invoke(MethodInvocation operation) throws Throwable {
+        try (var _ = DaoCacheSupport.bypassAuthorizationCaches()) {
+            return freshViewRead(operation);
+        }
+    }
+
     // Cleanup only throws without a primary failure; otherwise its error is suppressed on that
     // failure.
     @SuppressWarnings("java:S1143")
-    public Object invoke(MethodInvocation operation) throws Throwable {
+    private Object freshViewRead(MethodInvocation operation) throws Throwable {
         // A lazy proxy would be a different resource key from the view's factory.
         EntityManagerFactory factory = factories.getObject();
         if (TransactionSynchronizationManager.isActualTransactionActive()

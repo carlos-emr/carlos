@@ -4612,6 +4612,9 @@ describe('drafts and timed saves', () => {
             assert.equal(await use.isVisible(), true);
             assert.equal(await field(page, 'guide').isVisible(), true);
             assert.equal(await field(page, 'guide').inputValue(), '');
+            assert.deepEqual(await visible(page), ['walk']);
+            assert.equal(await field(page, 'distance').inputValue(), '');
+            await offer(page).getByRole('button', {name: 'Discard them'}).waitFor();
             await fill(page, {guide: 'FAKE new'});
             await button(page, 'Save').click();
             await saved(page);

@@ -40,6 +40,18 @@ function isStashRestore(response) {
   return isRxActionPost(response, '/rx/WriteScript', 'iterateStash', 'parameterValue');
 }
 
+// Save pauses for review if a new warning arrives after the click. Let the
+// prescriber see the staged card's allergy and interaction results first.
+async function saveAfterChecks(page) {
+  await page.waitForFunction(() => {
+    const interaction = document.getElementById('interactingDrugErrorMsg');
+    const allergies = Array.from(document.querySelectorAll('#rxText [data-rx-allergy]'));
+    const settled = node => node?.dataset.checkStatus && !['idle', 'pending'].includes(node.dataset.checkStatus);
+    return settled(interaction) && allergies.length > 0 && allergies.every(settled);
+  }, null, { timeout: TIMEOUT });
+  await saveOnly(page);
+}
+
 function consumeSingleExpectedFailure(recorder, status, pathSuffix, responseStart, consoleStart) {
   const responses = recorder.badResponses.slice(responseStart);
   const consoles = recorder.consoleIssues.slice(consoleStart);
@@ -143,7 +155,7 @@ async function workflow(s) {
     h.assert(pharmacyUpdate.status() === 200 && posted.get('specialInstruction') === pharmacyNote
       && posted.get('draftRevision') && posted.has('calculationAck'), 'The staged pharmacy note was not accepted intact');
     h.assert(await pharmacyInput.getAttribute('name') === null, 'The full-form save would repeat the staged pharmacy note');
-    await saveOnly(rx);
+    await saveAfterChecks(rx);
     await rx.locator(`#set_${key}`).waitFor({ state: 'detached', timeout: TIMEOUT });
     await expectValue(sql, `SELECT special_instruction FROM drugs
       WHERE demographic_no=${patient} AND customName=${q(`${marker}-decimal`)}`, pharmacyNote,
@@ -166,7 +178,7 @@ async function workflow(s) {
     };
     rx.on('request', watchEdit);
     try {
-      await saveOnly(rx);
+      await saveAfterChecks(rx);
       await rx.locator(`#set_${renewal}`).waitFor({state: 'detached', timeout: TIMEOUT});
     } finally {
       rx.off('request', watchEdit);
@@ -455,7 +467,7 @@ async function workflow(s) {
     }, [...existing]);
     h.assert(card.name === basePayload.brandName && !card.savesCustom, 'Zero-GCN favorite lost its brand name or selected the custom-name handler');
     await reviewUncheckedCurrent(editor, `FAKE ${tag} ibuprofen`);
-    await saveOnly(editor);
+    await saveAfterChecks(editor);
     await expectValue(sql, 'SELECT COUNT(*) FROM drugs WHERE demographic_no=' + patient
       + ' AND GCN_SEQNO=0 AND BN=' + q(basePayload.brandName) + ' AND (customName IS NULL OR customName=' + q('') + ')',
       '1', 'Issued zero-GCN prescription did not retain the brand name from the favorite');

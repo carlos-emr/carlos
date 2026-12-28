@@ -4403,6 +4403,7 @@
     "PR #7327 with #7584 retains imported CDS currentness and the recorded dose and strength rules. The chart compares later dosing steps using the SIG parser after removing dispensing details. Renewal grouping and the localized editor recovery link do not change CDS medication field mappings or storage.",
     "PR #7327 with #7597 delegates currentness to MedicationActivity and chart text to MedicationDisplay. The SIG comparison still distinguishes taper steps and merges compatible renewals. The CDS medication fields, stored values and import rules are unchanged.",
     "Reviewed #7596 after #7597. The shared activity and display rules apply to imported rows. For each identifiable product and regimen, current imports keep the newest dispensing details when only the quantity line differs. Distinct directions and unidentified products stay separate. The CDS medication mapping is unchanged.",
+    "PR #7585 adds Demographic.provinceAsStored() for clinical form address prefills. This method is outside the JavaBean properties. The mapped field, getProvince(), setProvince() and the address handling in CdsDemographicPersister are unchanged. No CDS field or choice disposition changes.",
     "PR #7327 with #7596 keeps the newest quantity on otherwise identical imported directions, compares written taper steps separately and uses the prescriber’s own default when staging a new card. The CDS medication fields and storage remain unchanged."
   ],
   "reviewedImplementationSha256": {
@@ -4419,7 +4420,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "cac21975a43685f3fa9d274e0e2d49b0d7a85ee5ff5135f536823135acf70a5f",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "51123e5be431fab519fa94155eca789b144a8afede686f601d9f6941cb68f445",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": "cacd93980ec88e7935b23dcd774790b7bd494d5a16a1d9be46c96f3cad1d5e22",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "7d12fe430b5901b48de9ec679a66f8b461c6712ec3b92cfd6bf82bfca24ccad4",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "8fa50e0f5b3478327839d864ab440c14604f71f3cad2dd00b89b40f6227fdc68",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "22d65a8d05b4c42538b662c17a9a3051f7f50578792e2ffee1488fea3ac6ff03",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "5fb6af2a97bf88c310c8c6ba8aec0e080ff1291fc599b6c6108fed81ffc58efe",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "cb33bc966f9ed026f1c2e1a81c9b2abfef2f48b9da449906eb2dbe33a16372ab",

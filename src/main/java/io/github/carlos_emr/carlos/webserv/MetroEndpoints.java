@@ -11,8 +11,8 @@ import com.sun.xml.ws.api.server.Invoker;
 import com.sun.xml.ws.api.server.SDDocumentSource;
 import com.sun.xml.ws.api.server.WSEndpoint;
 import com.sun.xml.ws.api.server.WSWebServiceContext;
-import com.sun.xml.ws.transport.http.servlet.ServletAdapter;
-import com.sun.xml.ws.transport.http.servlet.ServletAdapterList;
+import com.sun.xml.ws.transport.http.HttpAdapter;
+import com.sun.xml.ws.transport.http.HttpAdapterList;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.CharacterXmlAdapter;
 import io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException;
@@ -20,15 +20,18 @@ import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.io.ClassPathResource;
+import org.xml.sax.SAXException;
 
+import javax.xml.parsers.ParserConfigurationException;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.List;
@@ -77,18 +80,25 @@ public final class MetroEndpoints implements AutoCloseable {
 
     Set<String> operations() { return Set.copyOf(operations); }
 
-    List<ServletAdapter> publish(ServletContext context) throws ServletException {
-        var adapters = new ServletAdapterList(context);
+    private static final class AdapterList extends HttpAdapterList<HttpAdapter> {
+        @Override protected HttpAdapter createHttpAdapter(String name, String urlPattern, WSEndpoint<?> endpoint) {
+            return new HttpAdapter(endpoint, this, urlPattern) { };
+        }
+    }
+
+    Map<String, HttpAdapter> publish() throws ServletException {
+        var adapters = new AdapterList();
         // Each list resolves WSDL port addresses independently. Both paths share one endpoint.
-        var trailingSlash = new ServletAdapterList(context);
+        var trailingSlash = new AdapterList();
+        var mappings = new HashMap<String, HttpAdapter>();
         for (var entry : SERVICES.entrySet()) {
             String bean = entry.getKey();
             String service = serviceName(entry.getValue());
             String address = "/ws/" + service;
             try {
                 var endpoint = publish(bean, entry.getValue());
-                adapters.createAdapter(bean, address, endpoint);
-                trailingSlash.createAdapter(bean, address + "/", endpoint);
+                mappings.put(address, adapters.createAdapter(bean, address, endpoint));
+                mappings.put(address + "/", trailingSlash.createAdapter(bean, address + "/", endpoint));
                 for (var method : endpoint.getSEIModel().getJavaMethods()) {
                     if (!operations.add(service + "." + method.getOperationName())) {
                         throw new ServletException("Duplicate SOAP operation on " + address);
@@ -98,12 +108,11 @@ public final class MetroEndpoints implements AutoCloseable {
                 throw new ServletException("Could not publish SOAP endpoint " + address, failure);
             }
         }
-        var mappings = new ArrayList<ServletAdapter>(adapters);
-        mappings.addAll(trailingSlash);
-        return mappings;
+        return Map.copyOf(mappings);
     }
 
-    private WSEndpoint<?> publish(String bean, Class<?> type) throws Exception {
+    private WSEndpoint<?> publish(String bean, Class<?> type)
+            throws IOException, ParserConfigurationException, SAXException {
         var resource = new ClassPathResource("wsdl/published/" + serviceName(type) + ".wsdl");
         var parser = XmlUtils.createSecureDocumentBuilderFactory();
         parser.setNamespaceAware(true);
@@ -147,20 +156,28 @@ public final class MetroEndpoints implements AutoCloseable {
         var adapter = new CharacterXmlAdapter();
         try {
             if (result instanceof ScheduleTemplateCodeTransfer[] codes) {
-                for (var code : codes) {
-                    if (code != null) adapter.marshal(code.getCode());
-                }
+                checkScheduleCodes(codes, adapter);
             } else if (result instanceof DayWorkScheduleTransfer day) {
                 checkScheduleSlots(day, adapter);
             } else if (result instanceof DocumentTransfer document) {
                 adapter.marshal(document.getStatus());
             } else if (result instanceof DocumentTransfer[] documents) {
-                for (var document : documents) {
-                    if (document != null) adapter.marshal(document.getStatus());
-                }
+                checkDocuments(documents, adapter);
             }
         } catch (XmlCompatibilityValueException invalid) {
             throw SoapServiceFaults.server(invalid.getMessage());
+        }
+    }
+
+    private static void checkScheduleCodes(ScheduleTemplateCodeTransfer[] codes, CharacterXmlAdapter adapter) {
+        for (var code : codes) {
+            if (code != null) adapter.marshal(code.getCode());
+        }
+    }
+
+    private static void checkDocuments(DocumentTransfer[] documents, CharacterXmlAdapter adapter) {
+        for (var document : documents) {
+            if (document != null) adapter.marshal(document.getStatus());
         }
     }
 

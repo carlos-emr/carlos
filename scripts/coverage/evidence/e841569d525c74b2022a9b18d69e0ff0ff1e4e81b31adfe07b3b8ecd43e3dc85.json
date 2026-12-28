@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e96e7fb835b4dffe6997cea08c88d93126e2b419",
+  "comparisonSha256": "f8ed0d64e537f8425296cf5ac945b9a942aa9018d2cf2570907f26e4b2dac6f1",
+  "baselineCommit": "99fce723a9e932687f3595a08250298675d9b5cd",
+  "baselineSourceTree": "e96e7fb835b4dffe6997cea08c88d93126e2b419",
+  "baselineReportSha256": "589ece318c3c3af434318a48190e9b292bd3e9d03eaf8d80ee3d51012a625178",
+  "baselineLane": "Authorization cache modes, request isolation, transaction service, property locking and related DAO regression tests. Focused JDK 25.0.3, JaCoCo 0.8.16 run, 12 Surefire reports, 157 tests in XML, 0 skipped, no failures or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PropertyDaoImpl.java": {
+      "executableLines": 134,
+      "lines": 51.492537313432834,
+      "instructions": 44.70404984423676,
+      "branches": 33.333333333333336,
+      "sourceBlob": "7f7b2eb5d9a7fd730a1662d6e35acfeece18931c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/CacheConfig.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "04794e72804a8843a872a061c2d37ce532138e82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/DaoCacheSupport.java": {
+      "executableLines": 82,
+      "lines": 81.70731707317073,
+      "instructions": 86.5546218487395,
+      "branches": 69.11764705882354,
+      "sourceBlob": "8ff8396a590a88c9bf7b8af056731132846b8be2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/TransactionAwareCacheService.java": {
+      "executableLines": 223,
+      "lines": 82.0627802690583,
+      "instructions": 83.09352517985612,
+      "branches": 67.70833333333333,
+      "sourceBlob": "08e0f524d426566a769fedf1433733d0c941b10f"
+    }
+  }
+}

@@ -52,12 +52,13 @@ class ProviderInventoryTest(unittest.TestCase):
         cp = self.root / "test.cp"
         cp.write_text(str(self.api))
         lock = self.root / "dependencies-lock.json"
-        lock.write_text(json.dumps({"dependencies": [{
-            "groupId": "wsdl4j", "artifactId": "wsdl4j", "version": "1.6.3", "scope": "test",
-        }]}))
-        with redirect_stdout(StringIO()):
-            with self.assertRaisesRegex(SystemExit, "Retired service dependency"):
+        for coords in (("wsdl4j", "wsdl4j", "1.6.3"), ("org.glassfish.ha", "ha-api", "3.1.13")):
+            lock.write_text(json.dumps({"dependencies": [{
+                "groupId": coords[0], "artifactId": coords[1], "version": coords[2], "scope": "compile",
+            }]}))
+            with redirect_stdout(StringIO()), self.assertRaisesRegex(SystemExit, "Retired service dependency"):
                 check_release(cp, web, lock, self.root / "target")
+        with redirect_stdout(StringIO()):
             lock.write_text('{"dependencies":[]}')
             check_release(cp, web, lock, self.root / "target")
             duplicate = self.root / "target/test-classes/javax/wsdl/Part.class"
@@ -66,7 +67,11 @@ class ProviderInventoryTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Unexpected service providers"):
                 check_release(cp, web, lock, self.root / "target")
             duplicate.unlink()
-            self.jar("WEB-INF/lib/extra.jar", "com/ibm/wsdl/DefinitionImpl.class")
+            extra = self.jar("WEB-INF/lib/extra.jar", "com/ibm/wsdl/DefinitionImpl.class")
+            with self.assertRaisesRegex(SystemExit, "Unexpected service providers"):
+                check_release(cp, web, lock, self.root / "target")
+            extra.unlink()
+            self.jar("WEB-INF/lib/ha.jar", "org/glassfish/ha/store/api/BackingStoreException.class")
             with self.assertRaisesRegex(SystemExit, "Unexpected service providers"):
                 check_release(cp, web, lock, self.root / "target")
 
