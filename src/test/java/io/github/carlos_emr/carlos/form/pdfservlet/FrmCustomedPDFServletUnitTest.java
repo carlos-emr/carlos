@@ -3253,13 +3253,13 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("rxPageSize", fax ? "PageSize.A6" : "PageSize.HALFLETTER");
         request.setPreferredLocales(List.of(java.util.Locale.ENGLISH));
         stubStoredSignature();
-        reviewRows(request);
         stubRecordDemographic();
         stubPrescriberClinic();
         stubActiveFaxConfig();
         Prescription record = prescriptionDao.find(SCRIPT_ID);
         record.setDatePrinted(originalDate.isEmpty() ? null : java.sql.Date.valueOf(originalDate));
         record.setDatesReprinted("2026-02-03 10:00:00;111111");
+        reviewRows(request);
         startReprint(request, DEMOGRAPHIC_NO);
         request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
         request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
@@ -3332,13 +3332,34 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         verifyFaxWasNotQueued();
     }
 
+    @Test
+    void shouldRefuseHalfLetter_whenAnotherWindowHasReprintedTheSameScript() throws Exception {
+        stubStoredSignature();
+        var request = createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
+        request.setParameter("rxReprint", "true");
+        request.setParameter("origPrintDate", "");
+        request.setParameter("numPrints", "2");
+        var record = prescriptionDao.find(SCRIPT_ID);
+        record.setDatesReprinted("2026-02-03 10:00:00;111111");
+        startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID);
+        reviewRows(request);
+
+        record.setDatesReprinted("2026-02-03 10:00:00;111111,2026-02-03 11:00:00;111111");
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+            qrCodes.verifyNoInteractions();
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"another script", "date", "date added", "date removed", "date omitted", "count", "first print"})
     void shouldRequireFreshCarlosRxReview_whenTheReprintFooterChanges(String change) throws Exception {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         stubStoredSignature();
-        reviewRows(request);
         stubRecordDemographic();
         Prescription record = prescriptionDao.find(SCRIPT_ID);
         Date printed = "date added".equals(change) || "date omitted".equals(change)
@@ -3346,6 +3367,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String reviewedDate = java.util.Objects.toString(printed, "");
         record.setDatePrinted(printed);
         record.setDatesReprinted("2026-02-03");
+        reviewRows(request);
         startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID);
         request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
         request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));

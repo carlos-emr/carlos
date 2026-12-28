@@ -136,7 +136,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"unchanged", "unsigned", "voided", "row updated",
-            "signature changed", "notes changed", "line removed", "no lines"})
+            "signature changed", "notes changed", "line removed", "no lines", "reprinted", "original date changed"})
     void shouldCheckTheSavedPrescriptionBeforeBrowserPrint(String scenario) throws Exception {
         request.addParameter("scriptId", "7");
         var bean = new RxSessionBean();
@@ -155,6 +155,8 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
         request.addHeader("X-Carlos-Rx-Comment-Hash", RxSourceVersionValidator.commentDigest("notes"));
         if ("voided".equals(scenario)) when(second.isVoidedOrSuperseded()).thenReturn(true);
         if ("row updated".equals(scenario)) first.setSourceRowVersion(3L);
+        if ("reprinted".equals(scenario)) first.setNumPrints(first.getNumPrints() + 1);
+        if ("original date changed".equals(scenario)) first.setPrintDate(java.sql.Date.valueOf("2026-02-14"));
         if ("signature changed".equals(scenario)) first.setDigitalSignatureId(11);
         if ("line removed".equals(scenario)) bean.getStashList().remove(second);
         if ("no lines".equals(scenario)) bean.getStashList().clear();
