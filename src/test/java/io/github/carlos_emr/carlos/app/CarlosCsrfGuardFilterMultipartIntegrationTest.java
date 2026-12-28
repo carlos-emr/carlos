@@ -236,11 +236,29 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(downstreamBody.get()).isEqualTo(content);
     }
 
-    @Test
-    @DisplayName("should pass an unauthenticated multipart POST to CSRF-exempt /logout unwrapped without reading its body")
-    void shouldPassMultipartPost_forUnauthenticatedLogoutUnwrapped() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"POST", "PUT", "DELETE", "PATCH"})
+    @DisplayName("should refuse an unauthenticated mutating multipart request to CSRF-exempt /logout before reading its body")
+    void shouldRefuseMultipartMutatingRequest_forUnauthenticatedLogout(String method) throws Exception {
         RecordingRequest request = multipartPost("/logout", "multipart/form-data; boundary=" + BOUNDARY,
                 body(BOUNDARY, "method", "sessionTimeout"));
+        request.setMethod(method);
+
+        Outcome outcome = run(request);
+
+        assertThat(outcome.reached()).isFalse();
+        assertThat(outcome.status()).isEqualTo(403);
+        assertThat(request.bodyRead())
+                .as("an unauthenticated mutating multipart request on /logout must never have its body read")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("should pass an authenticated multipart POST to CSRF-exempt /logout unwrapped without reading its body")
+    void shouldPassMultipartPost_forAuthenticatedLogoutUnwrapped() throws Exception {
+        RecordingRequest request = multipartPost("/logout", "multipart/form-data; boundary=" + BOUNDARY,
+                body(BOUNDARY, "method", "sessionTimeout"));
+        request.setSession(authenticatedSession("999998"));
         AtomicReference<ServletRequest> downstreamRequest = new AtomicReference<>();
 
         Outcome outcome = run(request, req -> {
@@ -250,7 +268,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
 
         assertThat(outcome.reached()).isTrue();
         assertThat(downstreamRequest.get())
-                .as("CSRF-exempt /logout must receive the original request without MultiRead wrapping")
+                .as("CSRF-exempt /logout for an authenticated session must receive the original request unwrapped")
                 .isSameAs(request)
                 .isNotInstanceOf(MultiReadHttpServletRequest.class);
         assertThat(request.bodyRead())

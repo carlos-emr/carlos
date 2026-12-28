@@ -28,6 +28,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
@@ -183,7 +184,10 @@ public class ManageInboxhub2Action extends ActionSupport {
             return "unauthorized";
         }
 
-        fetchLabData(request);
+        var items = fetchLabData(request);
+        InboxViewModelAssembler.preloadListFlags(items);
+        String providerNo = java.util.Objects.toString(request.getSession().getAttribute("user"), null);
+        request.setAttribute("unreadMarkers", InboxViewModelAssembler.unreadMarkers(items, providerNo));
         return "displayList";
     }
 
@@ -241,8 +245,9 @@ public class ManageInboxhub2Action extends ActionSupport {
      * </ul>
      *
      * @param request HttpServletRequest the servlet request containing query parameters and session data
+     * @return the filtered results stored on the request, in display order
      */
-    private void fetchLabData(HttpServletRequest request) {
+    private ArrayList<LabResultData> fetchLabData(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String page = request.getParameter("page");
@@ -289,6 +294,7 @@ public class ManageInboxhub2Action extends ActionSupport {
                 || Boolean.TRUE.equals(request.getAttribute("inboxPageFiltered"))
                 || Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete")));
         request.setAttribute("searchProviderNo", query.getSearchProviderNo());
+        return labDocs;
     }
 
     /**

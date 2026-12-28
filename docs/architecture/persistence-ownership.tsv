@@ -67,7 +67,7 @@ caisi_role		0		-
 casemgmt_cpp	CaseManagementCPP	1		-
 casemgmt_issue	CaseManagementIssue	14		-
 casemgmt_issue_notes		7		-
-casemgmt_note	CaseManagementNote	42	commn/dao/GroupNoteDaoImpl#lockNoteForGroupUpdate	sql:update:casemgmt/dao/CaseManagementNoteDAOImpl#replaceUnassignedReporterRole
+casemgmt_note	CaseManagementNote	43	commn/dao/GroupNoteDaoImpl#lockNoteForGroupUpdate	sql:update:casemgmt/dao/CaseManagementNoteDAOImpl#replaceUnassignedReporterRole
 casemgmt_note_ext	CaseManagementNoteExt	6		-
 casemgmt_note_link	CaseManagementNoteLink	5		-
 casemgmt_note_lock	CasemgmtNoteLock	6		bulk:delete:commn/dao/CasemgmtNoteLockDaoImpl#removeAllForSession bulk:delete:commn/dao/CasemgmtNoteLockDaoImpl#removeForSession bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#claimIdle bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#moveToSession bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#moveToSession bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#pointAtRevision bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#renewForSession
@@ -178,7 +178,7 @@ dhirsubmissionlog	DHIRSubmissionLog	3		-
 diagnosticcode	DiagnosticCode	11		-
 digitalsignature	DigitalSignature	1		-
 diseases	Diseases	2		-
-document	Document	32		bulk:update:commn/dao/DocumentDaoImpl#updatePageCount
+document	Document	33		bulk:update:commn/dao/DocumentDaoImpl#updatePageCount
 document_review	DocumentReview	1		-
 document_storage	DocumentStorage	0		-
 documentdescriptiontemplate	DocumentDescriptionTemplate	1		-
@@ -226,7 +226,7 @@ faxclientlog	FaxClientLog	4		-
 faxes	FaxJob	7		-
 fhir_smart_audit_log	SmartAuditLog	1		-
 fhir_smart_authorization	SmartAuthorization	7		bulk:delete:integration/smart/dao/SmartAuthorizationDao#deleteExpiredBefore bulk:delete:integration/smart/dao/SmartAuthorizationDao#deleteExpiredBeforeBatch bulk:update:integration/smart/dao/SmartAuthorizationDao#activateConsumedCodeAtomically bulk:update:integration/smart/dao/SmartAuthorizationDao#consumeCodeAtomically bulk:update:integration/smart/dao/SmartAuthorizationDao#consumeRefreshAtomically bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeAll bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeAllOneIdBacked bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeByClientId bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeByDemographicNo bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeByGrantId bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeByOneIdBrowserGrantId bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeByProviderNos bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeByRefreshFamilyId bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeBySecurityNo bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeNonOfflineByGrantIds bulk:update:integration/smart/dao/SmartAuthorizationDao#revokeOneIdBackedByProviderNo
-fhir_smart_client	SmartClient	2		bulk:update:integration/smart/dao/SmartClientDao#setEnabled
+fhir_smart_client	SmartClient	3		bulk:update:integration/smart/dao/SmartClientDao#setEnabled
 fhir_smart_config	SmartPlatformConfig	0		-
 fhir_smart_jti_replay	SmartJtiReplay	1		bulk:delete:integration/smart/dao/SmartJtiReplayDao#deleteExpiredBefore bulk:delete:integration/smart/dao/SmartJtiReplayDao#deleteExpiredBeforeBatch sql:insert:integration/smart/dao/SmartJtiReplayDao#recordIfFresh
 fhir_smart_launch_context	SmartLaunchContext	2		bulk:delete:integration/smart/dao/SmartLaunchContextDao#deleteExpiredBefore bulk:delete:integration/smart/dao/SmartLaunchContextDao#deleteExpiredBeforeBatch bulk:update:integration/smart/dao/SmartLaunchContextDao#consumeAtomically bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateAll bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateAllOneIdBacked bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByClientId bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByDemographicNo bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByOneIdBrowserGrantId bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByProviderNos bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateBySecurityNo bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByTokenHashes bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateOneIdBackedByProviderNo
@@ -324,8 +324,8 @@ hl7_obx	Hl7Obx	4		-
 hl7_orc	Hl7Orc	2		-
 hl7_pid	Hl7Pid	13		-
 hl7handlermshmapping		0		-
-hl7textinfo	Hl7TextInfo	22		bulk:update:commn/dao/Hl7TextInfoDaoImpl#createUpdateLabelByLabNumber bulk:update:commn/dao/Hl7TextInfoDaoImpl#updateResultStatusByLabId
-hl7textmessage	Hl7TextMessage	12		-
+hl7textinfo	Hl7TextInfo	24		bulk:update:commn/dao/Hl7TextInfoDaoImpl#createUpdateLabelByLabNumber bulk:update:commn/dao/Hl7TextInfoDaoImpl#updateResultStatusByLabId
+hl7textmessage	Hl7TextMessage	15		-
 hl7textmessageinfo	Hl7TextMessageInfo	0		-
 hl7textmessageinfo2	Hl7TextMessageInfo2	0		-
 hnrdatavalidation	HnrDataValidation	0		-
@@ -334,12 +334,12 @@ hrm_poll_item	HrmPollItem	7		-
 hrm_poll_lock	HrmPollLock	0		bulk:update:integration/hrm/dao/HrmPollLockDao#releaseLease bulk:update:integration/hrm/dao/HrmPollLockDao#renewLease
 hrm_poll_run	HrmPollRun	5		-
 hrm_sftp_config	HrmSftpConfig	0		-
-hrmcategory	HRMCategory	3		-
-hrmdocument	HRMDocument	15	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
+hrmcategory	HRMCategory	4		-
+hrmdocument	HRMDocument	16	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
 hrmdocumentcomment	HRMDocumentComment	1		-
 hrmdocumentsubclass	HRMDocumentSubClass	2		bulk:update:hospitalReportManager/dao/HrmReportSubClassAssignmentRepository#deactivateAllForDocument
-hrmdocumenttodemographic	HRMDocumentToDemographic	7		bulk:delete:hospitalReportManager/dao/HRMDocumentToDemographicDao#deleteByHrmDocumentId
-hrmdocumenttoprovider	HRMDocumentToProvider	6		bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteAutomaticRouting bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByHrmDocumentIdAndProviderNo bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByRoutingId
+hrmdocumenttodemographic	HRMDocumentToDemographic	8		bulk:delete:hospitalReportManager/dao/HRMDocumentToDemographicDao#deleteByHrmDocumentId
+hrmdocumenttoprovider	HRMDocumentToProvider	7		bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteAutomaticRouting bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByHrmDocumentIdAndProviderNo bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByRoutingId
 hrmproviderconfidentialitystatement		0		-
 hrmsubclass	HrmFacilitySubClassRule	3		-
 hsfo2_patient		0		-
@@ -407,7 +407,7 @@ measurementtypedeleted	MeasurementTypeDeleted	0		-
 messagelisttbl	MessageList	4		-
 messagetbl	MessageTbl	4		-
 messengermembershiplock		0		sql:insert:commn/dao/GroupMembersDaoImpl#lockMembershipChanges
-mobile_authorization		7	mobile/MobileDao#clean mobile/MobileDao#flow	sql:delete:mobile/MobileDao#clean sql:delete:mobile/MobileDao#remove sql:delete:mobile/MobileDao#revokeFamily sql:insert:mobile/MobileDao#begin sql:update:mobile/MobileDao#approve sql:update:mobile/MobileDao#exchange sql:update:mobile/MobileDao#rotateRefresh
+mobile_authorization		8	mobile/MobileDao#clean mobile/MobileDao#flow	sql:delete:mobile/MobileDao#clean sql:delete:mobile/MobileDao#remove sql:delete:mobile/MobileDao#revokeFamily sql:delete:mobile/MobileDao#trimPending sql:delete:mobile/MobileDao#trimPending sql:insert:mobile/MobileDao#begin sql:update:mobile/MobileDao#approve sql:update:mobile/MobileDao#exchange sql:update:mobile/MobileDao#rotateRefresh
 mobile_client		6	mobile/MobileDao#lockClient	sql:insert:mobile/MobileDao#register sql:update:mobile/MobileDao#disable sql:update:mobile/MobileDao#finishInvalidation
 mobile_device		4	mobile/MobileDao#assignment mobile/MobileDao#clean mobile/MobileDao#drainClientDevices mobile/MobileDao#lockDevice	sql:delete:mobile/MobileDao#clean sql:delete:mobile/MobileDao#drainClientDevices sql:delete:mobile/MobileDao#withdraw sql:delete:mobile/MobileDao#withdrawLogin sql:delete:mobile/MobileDao#withdrawProvider sql:insert:mobile/MobileDao#enrol sql:update:mobile/MobileDao#exchange
 mobile_proof		1	mobile/MobileDao#clean	sql:delete:mobile/MobileDao#clean sql:insert:mobile/MobileDao#reserve
@@ -439,7 +439,7 @@ oneid_account_link	OneIdAccountLink	4		bulk:delete:integration/oneid/dao/OneIdAc
 oneid_account_link_history	OneIdAccountLinkHistory	2		-
 oneid_auth_attempt	OneIdAuthAttempt	3		bulk:delete:integration/oneid/dao/OneIdAuthAttemptDaoImpl#deleteExpiredBefore bulk:update:integration/oneid/dao/OneIdAuthAttemptDaoImpl#claimAtomically
 oneid_browser_grant	OneIdBrowserGrant	5		bulk:delete:integration/oneid/dao/OneIdBrowserGrantDaoImpl#deleteExpiredBefore bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#advanceIdleExpiryIfActive bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#clearAccessTokensByDeployment bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#clearGatewayAccessTokenOn401 bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#moveActiveGrantToAccountGeneration bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#promotePendingFacilityIfValid bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokeActiveBySecurityNo bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokeAllNonRevokedByDeployment bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokeAllNonRevokedByDeploymentAndFlowMode bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokeByDeploymentAndSecurityNo bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokeByDeploymentProviderAndUao bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokeOthersByDeploymentAndSecurityNo bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#revokePendingFacilityGrant bulk:update:integration/oneid/dao/OneIdBrowserGrantDaoImpl#transitionStatusConditionally
-oneid_consumed_token_jti	OneIdConsumedTokenJti	0		bulk:delete:integration/oneid/dao/OneIdConsumedTokenJtiDaoImpl#deleteExpiredBefore sql:insert:integration/oneid/dao/OneIdConsumedTokenJtiDaoImpl#tryRecordConsumed
+oneid_consumed_token_jti	OneIdConsumedTokenJti	0		bulk:delete:integration/oneid/dao/OneIdConsumedTokenJtiDaoImpl#deleteExpiredBefore sql:insert:integration/oneid/dao/OneIdConsumedTokenJtiDaoImpl#insertReceipt
 oneid_gateway_transaction_log	OneIdGatewayTransactionLog	2		-
 oneid_notification_outbox	OneIdNotificationOutbox	4		bulk:update:integration/oneid/dao/OneIdNotificationOutboxDaoImpl#claimForDelivery
 oneid_profile_config	OneIdProfileConfig	1		-
@@ -455,15 +455,15 @@ oscarjobtype	OscarJobType	0		-
 oscarkeys	OscarKey	0		-
 other_id	OtherId	2		-
 pagemonitor	PageMonitor	4		-
-partial_date	PartialDate	4		-
-patientlabrouting	PatientLabRouting	23		-
+partial_date	PartialDate	5		-
+patientlabrouting	PatientLabRouting	24		-
 pharmacyinfo	PharmacyInfo	7		sql:update:commn/dao/PharmacyInfoDaoImpl#deletePharmacy
 phone_number_original		5	phone/review/PhoneReviewDao#markSeen	sql:delete:phone/conversion/PhoneNumberConversion#removeReplacedOriginals sql:insert:phone/archive/PhoneOriginalWriter#insert sql:insert:phone/archive/PhoneOriginalWriter#insertRun sql:update:phone/archive/PhoneOriginalWriter#finishRun
 pmm_log		0		-
 prescribe	Prescribe	0		-
 prescription	Prescription	8	managers/RxSourceVersionValidator#updateCommentLocked	bulk:update:commn/dao/PrescriptionDaoImpl#updatePrescriptionsByScriptNo sql:update:managers/RxSourceVersionValidator#updateCommentLocked
 preventionreport	PreventionReport	1		-
-preventions	Prevention	18		sql:update:form/engine/operation/StoredPreventionDao#retire
+preventions	Prevention	19		sql:update:form/engine/operation/StoredPreventionDao#retire
 preventionsext	PreventionExt	5		-
 preventionslotnrs	PreventionsLotNrs	4		-
 printresourcelog	PrintResourceLog	1		-
@@ -489,7 +489,7 @@ provider_facility		1		-
 providerarchive	ProviderArchive	0		-
 providerbillcenter	ProviderBillCenter	0		-
 providerext	ProviderExt	0		-
-providerlabrouting	ProviderInboxItem ProviderLabRoutingModel	26		bulk:update:commn/dao/ProviderLabRoutingJpaDao#transitionNewRoutingRows
+providerlabrouting	ProviderInboxItem ProviderLabRoutingModel	28		bulk:update:commn/dao/ProviderLabRoutingJpaDao#transitionNewRoutingRows
 providerlabroutingfavorites	ProviderLabRoutingFavorite	1		-
 providerlabroutinglock		0		sql:insert:commn/dao/ProviderLabRoutingJpaDao#lockRoutingReport sql:insert:commn/dao/UserPropertyDAOImpl#replaceMcedtPassword
 providerpreference	ProviderPreference	0		-
@@ -531,9 +531,9 @@ rschedule	RSchedule	6		sql:update:commn/dao/SiteDaoImpl#save
 rx_favorite_group		2	managers/RxFavoriteGroupService#ownedGroup	sql:delete:managers/RxFavoriteGroupService#delete sql:insert:managers/RxFavoriteGroupService#create sql:update:managers/RxFavoriteGroupService#move sql:update:managers/RxFavoriteGroupService#rename
 rx_favorite_group_member		2		sql:delete:managers/RxFavoriteGroupService#assign sql:insert:managers/RxFavoriteGroupService#assign
 rx_submission_receipt		1	managers/RxSubmissionReceiptService#start	sql:insert:managers/RxSubmissionReceiptService#recordContent sql:insert:managers/RxSubmissionReceiptService#start sql:update:managers/RxSubmissionReceiptService#failed sql:update:managers/RxSubmissionReceiptService#record sql:update:managers/RxSubmissionReceiptService#recordContent sql:update:managers/RxSubmissionReceiptService#start
-scheduledate	ScheduleDate	10		sql:update:commn/dao/SiteDaoImpl#save
+scheduledate	ScheduleDate	11		sql:update:commn/dao/SiteDaoImpl#save
 scheduleholiday	ScheduleHoliday	2		-
-scheduletemplate	ScheduleTemplate	6		-
+scheduletemplate	ScheduleTemplate	7		-
 scheduletemplatecode	ScheduleTemplateCode	4		-
 scratch_pad	ScratchPad	2		-
 secobjectname	SecObjectName Secobjectname	3		-

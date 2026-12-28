@@ -1455,6 +1455,10 @@ public class CommonLabResultData {
     public static ArrayList<LabResultData> latestVisibleVersions(List<LabResultData> labs) {
         java.util.Map<String, LabResultData> visible = new java.util.LinkedHashMap<>();
         for (LabResultData lab : labs) visible.putIfAbsent(lab.labType + ":" + lab.getSegmentID(), lab);
+        var hl7Ids = visible.values().stream().filter(lab -> LabResultData.HL7TEXT.equals(lab.labType))
+                .map(lab -> Integer.valueOf(lab.getSegmentID())).collect(java.util.stream.Collectors.toSet());
+        var histories = hl7Ids.size() < 2 ? Hl7textResultsData.ListingVersions.EMPTY
+                : Hl7textResultsData.preloadListingVersions(hl7Ids);
         java.util.Set<String> seen = new java.util.HashSet<>();
         ArrayList<LabResultData> latest = new ArrayList<>();
         for (LabResultData lab : labs) {
@@ -1464,7 +1468,7 @@ public class CommonLabResultData {
             if ("CML".equals(lab.labType)) chain = new MDSResultsData().getMatchingCMLLabs(lab.getSegmentID());
             else if ("HL7".equals(lab.labType)) {
                 try {
-                    chain = Hl7textResultsData.getMatchingLabs(lab.getSegmentID());
+                    chain = histories.history(lab.getSegmentID());
                 } catch (Hl7textResultsData.IncompleteCmlVersionChainException unavailable) {
                     // Keep every visible report instead of losing the entire patient list.
                     // Opening a report explains the missing chain; writes still use the

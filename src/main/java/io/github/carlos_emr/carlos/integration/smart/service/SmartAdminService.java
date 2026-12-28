@@ -27,7 +27,6 @@ import java.util.stream.Stream;
 import java.util.function.Supplier;
 import java.util.Optional;
 import java.time.Duration;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -90,6 +89,7 @@ public class SmartAdminService {
     private final Clock clock;
     private SmartGrantRevocationCollaborator revocationCollaborator;
     private SmartJwtAssertionVerifier jwtAssertionVerifier;
+    private SmartAuthorizationService authorizationService;
     private PlatformTransactionManager transactionManager;
 
     public SmartAdminService(
@@ -121,6 +121,12 @@ public class SmartAdminService {
     @Autowired(required = false)
     public void setJwtAssertionVerifier(SmartJwtAssertionVerifier jwtAssertionVerifier) {
         this.jwtAssertionVerifier = jwtAssertionVerifier;
+    }
+
+    /** Injects optional {@link SmartAuthorizationService} to evict cached CORS origins after config or client updates. */
+    @Autowired(required = false)
+    public void setAuthorizationService(SmartAuthorizationService authorizationService) {
+        this.authorizationService = authorizationService;
     }
 
     /** Injects optional {@link PlatformTransactionManager} for retrying transient InnoDB conflicts in admin revocations. */
@@ -181,6 +187,8 @@ public class SmartAdminService {
                 revocationCollaborator.revokeAll("SMART_ISSUER_CHANGED");
             }
         }
+
+        invalidateCorsOriginsAfterCommit();
 
         if (wasEnabled != enabled) {
             recordAdminSuccess(actor, enabled ? "SMART_PLATFORM_ENABLED" : "SMART_PLATFORM_DISABLED", null);
@@ -304,13 +312,19 @@ public class SmartAdminService {
         String normalizedJwksJson = isPrivateKeyJwt ? trimToNull(jwksJson) : null;
 
         Instant now = clock.instant();
-        SmartClient client = findClientForUpdate(clientId).orElseGet(SmartClient::new);
-        if (client.getId() == null && isRegisteredInOtherLetters(clientId)) {
+        Optional<SmartClient> registered = clientDao.findByClientIdCaseInsensitive(
+                clientId, LockModeType.PESSIMISTIC_WRITE);
+        boolean isNew = registered.isEmpty();
+        SmartClient client = registered.orElseGet(SmartClient::new);
+        if (!isNew && !clientId.equals(client.getClientId())) {
             throw new SmartClientEntryException("clientId", "smart.admin.error.clientIdCase");
+        }
+        if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod) && rawClientSecret != null
+                && !SmartAuthorizationService.fitsBasicHeader(clientId, rawClientSecret)) {
+            throw new SmartClientEntryException("clientSecret", "smart.admin.error.clientSecretTooLong");
         }
         String secretHash = resolveClientSecretHash(
                 authMethod, rawClientSecret, jwksUri, jwksJson, client.getClientSecretHash());
-        boolean isNew = client.getId() == null;
         boolean effectiveEnabled = enabled != null ? enabled : (isNew || client.isEnabled());
         boolean securityConfigChanged = !isNew && (client.isEnabled() != effectiveEnabled
                 || !Objects.equals(client.getAuthMethod(), authMethod)
@@ -344,6 +358,7 @@ public class SmartAdminService {
             recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_CLIENT_GRANTS_REVOKED", clientId);
         }
         invalidateClientJwksAfterCommit(clientId);
+        invalidateCorsOriginsAfterCommit();
         recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_CLIENT_REGISTER", clientId);
         return client;
     }
@@ -363,25 +378,22 @@ public class SmartAdminService {
         if (trimmed == null) {
             throw new SmartProtocolException(400, "invalid_request", "client_id is required");
         }
-        SmartClient client = findClientForUpdate(trimmed)
+        SmartClient client = clientDao.findByClientIdCaseInsensitive(trimmed, LockModeType.PESSIMISTIC_WRITE)
                 .orElseThrow(() -> new SmartProtocolException(404, "not_found", "Unknown SMART client"));
+        String canonicalClientId = client.getClientId();
         client.setEnabled(enabled);
         client.setLastUpdateUser(admin.getLoggedInProviderNo());
         client.setLastUpdateDate(clock.instant());
         clientDao.merge(client);
         if (!enabled && revocationCollaborator != null) {
-            revocationCollaborator.revokeByClientId(trimmed, "CLIENT_DISABLED");
+            revocationCollaborator.revokeByClientId(canonicalClientId, "CLIENT_DISABLED");
         }
-        invalidateClientJwksAfterCommit(trimmed);
+        invalidateClientJwksAfterCommit(canonicalClientId);
+        invalidateCorsOriginsAfterCommit();
         recordAdminSuccess(
                 admin.getLoggedInProviderNo(),
                 enabled ? "SMART_CLIENT_ENABLED" : "SMART_CLIENT_DISABLED",
-                trimmed);
-    }
-
-    private java.util.Optional<SmartClient> findClientForUpdate(String clientId) {
-        java.util.Optional<SmartClient> locked = clientDao.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_WRITE);
-        return locked.isPresent() ? locked : clientDao.findByClientId(clientId);
+                canonicalClientId);
     }
 
     private List<String> validateAndNormalizeClientMetadata(
@@ -462,7 +474,7 @@ public class SmartAdminService {
             if (keys.stream().noneMatch(SmartJwtAssertionVerifier::supportsClientAssertion)) {
                 throw new SmartProtocolException(
                         400, "invalid_request", "Inline JWKS must include a public key for verifying "
-                                + "ES384 (P-384) or RS384 (>= 2048-bit) signatures");
+                                + "ES384 (P-384) or RS384 (2048 to 8192 bits) signatures");
             }
         }
     }
@@ -537,6 +549,22 @@ public class SmartAdminService {
             return;
         }
         jwtAssertionVerifier.invalidateClientJwks(clientId);
+    }
+
+    private void invalidateCorsOriginsAfterCommit() {
+        if (authorizationService == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    authorizationService.invalidateCorsOriginCache();
+                }
+            });
+            return;
+        }
+        authorizationService.invalidateCorsOriginCache();
     }
 
     /**
@@ -629,13 +657,6 @@ public class SmartAdminService {
     }
 
     private record TrustedKey(SmartSigningKey key, Instant replacedAt) {
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "Client ids hold ASCII letters, digits, dots, hyphens and underscores only")
-    private boolean isRegisteredInOtherLetters(String clientId) {
-        return clientDao.findAllOrdered().stream()
-                .anyMatch(registered -> clientId.equalsIgnoreCase(registered.getClientId()));
     }
 
     private static boolean holdsSecretKey(String pasted) {

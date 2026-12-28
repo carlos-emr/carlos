@@ -107,10 +107,12 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
             }
         });
         previousProperties.clear();
+        WsUtils.setClockForTest(java.time.Clock.systemUTC());
         clearLocks();
     }
 
     private static void clearLocks() {
+        WsUtils.clearSoapRefusalLocks();
         LoginList lockList = LoginList.getLoginListInstance();
         lockList.remove(WAN_IP);
         lockList.remove(OTHER_WAN_IP);
@@ -215,5 +217,44 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         }
         verify(passwords, never()).validatePassword(PASSWORD, account);
         verify(passwords, never()).matchesPassword(any(), any());
+    }
+
+    @Test
+    void shouldLockOutSoapWithoutLockingWebLogin_whenResetPendingAccountRetriesValidPassword() {
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        account.setForcePasswordReset(Boolean.TRUE);
+        java.time.Instant t0 = java.time.Instant.parse("2026-12-27T12:00:00Z");
+        WsUtils.setClockForTest(java.time.Clock.fixed(t0, java.time.ZoneOffset.UTC));
+
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        }
+        // Attempt N+1 must fail fast without invoking password verification, while web login stays open.
+        assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, times(MAX_FAILED_TIMES)).matchesPassword(PASSWORD, account.getPassword());
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isFalse();
+
+        // After login_max_duration elapses, the isolated window resets.
+        WsUtils.setClockForTest(java.time.Clock.fixed(t0.plus(java.time.Duration.ofMinutes(10)), java.time.ZoneOffset.UTC));
+        assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, times(MAX_FAILED_TIMES + 1)).matchesPassword(PASSWORD, account.getPassword());
+    }
+
+    @Test
+    void shouldScopeIsolatedSoapRefusalLockoutPerUser_withFallbackPropertyDefaults() {
+        CarlosProperties.getInstance().setProperty("login_lock", "true");
+        CarlosProperties.getInstance().remove("login_max_failed_times");
+        CarlosProperties.getInstance().setProperty("login_max_duration", "not-a-number");
+        account.setForcePasswordReset(Boolean.TRUE);
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        }
+        assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, times(3)).matchesPassword(PASSWORD, account.getPassword());
+
+        // Another IP is not blocked by WAN_IP's isolated SOAP refusal lockout.
+        assertThat(soap(OTHER_WAN_IP, PASSWORD)).isFalse();
+        verify(passwords, times(4)).matchesPassword(PASSWORD, account.getPassword());
     }
 }

@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -125,7 +127,19 @@ public class InboxService extends AbstractServiceImpl {
             query.setPage(page == 0 ? 0 : page + 1);
             InboxManagerResponse response = inboxManager.getInboxResults(loggedInInfo, query);
             var advancing = EnumSet.noneOf(Source.class);
-            for (LabResultData result : response.getLabdocs().stream().sorted().toList()) {
+            var results = response.getLabdocs().stream().sorted().toList();
+            var displayed = new LinkedHashMap<Integer, Integer>();
+            if (counts.getOrDefault(Source.DOCUMENT, 0) < maximum) {
+                for (var result : results) {
+                    if (!result.isDocument()) continue;
+                    Integer id = HRMReportAccess.number(result.getSegmentID());
+                    if (id != null && !displayed.containsKey(id) && !seen.contains(LabResultData.DOCUMENT + ":" + id)) {
+                        displayed.put(id, HRMReportAccess.number(result.getLabPatientId()));
+                    }
+                }
+            }
+            Set<Integer> documents = displayed.isEmpty() ? Set.of() : access.readableDisplayedDocuments(loggedInInfo, displayed);
+            for (LabResultData result : results) {
                 String type = result.isDocument() ? LabResultData.DOCUMENT : result.getLabType();
                 Source source = result.isDocument() ? Source.DOCUMENT
                         : LabResultData.HRM.equals(type) ? Source.HRM : Source.LAB;
@@ -134,7 +148,8 @@ public class InboxService extends AbstractServiceImpl {
                 if (!seen.add(type + ":" + id)) continue;
                 advancing.add(source);
                 Integer patient = HRMReportAccess.number(result.getLabPatientId());
-                if (access.canRead(loggedInInfo, id, type, patient)) {
+                if (source == Source.DOCUMENT ? id != null && documents.contains(id)
+                        : access.canRead(loggedInInfo, id, type, patient)) {
                     candidates.add(new Candidate(result, id, patient));
                     counts.merge(source, 1, Integer::sum);
                 }

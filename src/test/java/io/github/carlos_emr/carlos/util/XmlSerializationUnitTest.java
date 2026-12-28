@@ -37,7 +37,7 @@ class XmlSerializationUnitTest {
             UtilXML.addNode(root, "outcome", outcome);
             String text = switch (outcome) {
                 case VALUE -> TEXT;
-                case "a\0b\013c\fd" -> "ab\013c\fd";
+                case "a\0b\013c\fd" -> "ab&#xb;c&#xc;d";
                 default -> outcome;
             };
             String start = XML + "<labUploadResult><outcome>" + text + "</outcome>";

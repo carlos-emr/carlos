@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAuthAttemptDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -59,6 +58,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -157,6 +157,8 @@ public class OneIdLogoutService {
     private final SecurityManager securityManager;
     private final CdsImportMaintenanceService cdsMaintenanceService;
     private final OneIdAuthAttemptDao authAttemptDao;
+    private OneIdRateLimiter rateLimiter;
+    private PlatformTransactionManager transactionManager;
     private final Clock clock;
 
     /** Node-local fallback cache used only when no shared {@code authAttemptDao} is injected or during store failover. */
@@ -185,7 +187,7 @@ public class OneIdLogoutService {
             Clock clock) {
         this(profileLoader, browserGrantDao, cleanupQueueDao, tokenCleanupService, accountLinkService,
                 tokenValidator, keystoreAccess, denyLatch, auditService, securityDao, securityManager,
-                cdsMaintenanceService, null, clock);
+                cdsMaintenanceService, null, null, null, clock);
     }
 
     /**
@@ -207,6 +209,32 @@ public class OneIdLogoutService {
             CdsImportMaintenanceService cdsMaintenanceService,
             OneIdAuthAttemptDao authAttemptDao,
             Clock clock) {
+        this(profileLoader, browserGrantDao, cleanupQueueDao, tokenCleanupService, accountLinkService,
+                tokenValidator, keystoreAccess, denyLatch, auditService, securityDao, securityManager,
+                cdsMaintenanceService, authAttemptDao, null, null, clock);
+    }
+
+    /**
+     * Constructs the ONE ID logout, disconnect, unlink, and back-channel logout service with
+     * rate limiting and programmatic transaction demarcation for back-channel logout.
+     */
+    public OneIdLogoutService(
+            OneIdProfileRuntimeLoader profileLoader,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdTokenCleanupService tokenCleanupService,
+            OneIdAccountLinkService accountLinkService,
+            OneIdTokenValidator tokenValidator,
+            OneIdKeystoreAccess keystoreAccess,
+            OneIdFederatedDenyLatch denyLatch,
+            OneIdSecurityAuditService auditService,
+            SecurityDao securityDao,
+            SecurityManager securityManager,
+            CdsImportMaintenanceService cdsMaintenanceService,
+            OneIdAuthAttemptDao authAttemptDao,
+            OneIdRateLimiter rateLimiter,
+            org.springframework.transaction.PlatformTransactionManager transactionManager,
+            Clock clock) {
         this.profileLoader = Objects.requireNonNull(profileLoader, "profileLoader");
         this.browserGrantDao = Objects.requireNonNull(browserGrantDao, "browserGrantDao");
         this.cleanupQueueDao = Objects.requireNonNull(cleanupQueueDao, "cleanupQueueDao");
@@ -220,6 +248,8 @@ public class OneIdLogoutService {
         this.securityManager = Objects.requireNonNull(securityManager, "securityManager");
         this.cdsMaintenanceService = cdsMaintenanceService;
         this.authAttemptDao = authAttemptDao;
+        this.rateLimiter = rateLimiter != null ? rateLimiter : new OneIdRateLimiter();
+        this.transactionManager = transactionManager;
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
@@ -241,9 +271,6 @@ public class OneIdLogoutService {
             smart.revokeByOneIdBrowserGrantId(grantId, reason);
         }
     }
-
-    private OneIdRateLimiter rateLimiter;
-    private PlatformTransactionManager transactionManager;
 
     @Autowired(required = false)
     public void setRateLimiter(OneIdRateLimiter rateLimiter) {
@@ -641,7 +668,8 @@ public class OneIdLogoutService {
             }
 
             try {
-                SSLContext overrideSsl = loadOptionalOidcMtls(profile, secrets);
+                SSLContext overrideSsl = loadOptionalOidcMtls(
+                        config.getDeploymentIdAsString(), config.getProfileGeneration(), profile, () -> secrets);
                 OneIdRevocationClient.RevocationOutcome revOutcome = tokenCleanupService.revokeGrantTokensNow(
                         grant.getId(),
                         alias -> loadSigningPrivateKey(profile, secrets, alias),
@@ -780,6 +808,10 @@ public class OneIdLogoutService {
         if (cdsMaintenanceService != null && cdsMaintenanceService.isClinicalAccessBlocked()) {
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "maintenance_active");
         }
+        String ipRateKey = OneIdRateLimiter.hashRateLimitIp(remoteIp);
+        if (!rateLimiter.tryAcquirePerMinute("bcl", ipRateKey, OneIdRateLimiter.BACKCHANNEL_LOGOUT_PER_IP_PER_MINUTE)) {
+            return new BackchannelLogoutOutcome(429, "rate_limited");
+        }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
         if (loadedOpt.isEmpty() || !loadedOpt.get().profile().isInboundBackchannelLogoutEnabled()) {
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_NOT_FOUND, "backchannel_logout_disabled");
@@ -793,12 +825,16 @@ public class OneIdLogoutService {
         String deploymentId = config.getDeploymentIdAsString();
 
         try {
-            // Validate logout_token (including any outbound JWKS fetch) outside any database transaction.
-            OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
-            Map<String, RSAPrivateKey> decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
-            SSLContext overrideSsl = loadOptionalOidcMtls(profile, secrets);
+            // Reject malformed, downgraded, or wrong-typ tokens before decrypting secrets or loading keystores.
+            OneIdTokenValidator.preValidateLogoutTokenStructure(profile, rawLogoutToken);
 
-            OneIdVerifiedLogoutToken verified = tokenValidator.validateLogoutToken(
+            Map<String, RSAPrivateKey> decryptionKeys = loadOptionalDecryptionKeys(
+                    deploymentId, config.getProfileGeneration(), profile, () -> profileLoader.decryptSecrets(config));
+            SSLContext overrideSsl = loadOptionalOidcMtls(
+                    deploymentId, config.getProfileGeneration(), profile, () -> profileLoader.decryptSecrets(config));
+
+            // Verify the notice, including any remote JWKS fetch, before taking database locks.
+            OneIdVerifiedLogoutToken verified = tokenValidator.verifyLogoutTokenClaims(
                     profile, config.getProfileGeneration(), rawLogoutToken, decryptionKeys, overrideSsl);
 
             Instant now = clock.instant();
@@ -806,7 +842,8 @@ public class OneIdLogoutService {
                     && !new String(verified.brokerSidExact(), StandardCharsets.UTF_8).isBlank();
             boolean hasSub = verified.subjectExact() != null && verified.subjectExact().length > 0
                     && !new String(verified.subjectExact(), StandardCharsets.UTF_8).isBlank();
-            int revokedCount = runInReadCommittedTransactionIfAvailable(() -> {
+            runInReadCommittedTransactionIfAvailable(() -> {
+                tokenValidator.consumeLogoutToken(profile, verified);
                 int revoked = 0;
                 // OIDC Back-Channel Logout 1.0 §2.6: when sid is present, revoke only that broker session;
                 // only when sid is absent revoke all sessions matching (iss, sub).
@@ -819,33 +856,36 @@ public class OneIdLogoutService {
                             config.getDeploymentId(), verified.issuerExact(), verified.subjectExact());
                     revoked += revokeMatchingGrants(bySub, now);
                 }
+                auditService.recordInTransaction(
+                        deploymentId,
+                        "ONEID_BACKCHANNEL_LOGOUT",
+                        "SUCCESS",
+                        "REVOKED_" + revoked,
+                        null,
+                        null,
+                        null,
+                        remoteIp,
+                        null,
+                        "backchannel logout revoked grants=" + revoked);
                 return revoked;
             });
-
-            auditService.record(
-                    deploymentId,
-                    "ONEID_BACKCHANNEL_LOGOUT",
-                    "SUCCESS",
-                    "REVOKED_" + revokedCount,
-                    null,
-                    null,
-                    null,
-                    remoteIp,
-                    null,
-                    "backchannel logout revoked grants=" + revokedCount);
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_OK, null);
         } catch (OneIdTokenValidationException invalid) {
-            auditService.record(
-                    deploymentId,
-                    "ONEID_BACKCHANNEL_LOGOUT_REJECTED",
-                    "DENIED",
-                    invalid.getReason().name(),
-                    null,
-                    null,
-                    null,
-                    remoteIp,
-                    null,
-                    "rejected invalid logout_token");
+            if (rateLimiter.tryAcquireAuditLogSlot("bcl_rejected", ipRateKey + ":" + invalid.getReason().name())) {
+                // The audit service opens its own transaction. Holding a second connection here
+                // can block the rejection response when the pool has only one connection left.
+                auditService.record(
+                        deploymentId,
+                        "ONEID_BACKCHANNEL_LOGOUT_REJECTED",
+                        "DENIED",
+                        invalid.getReason().name(),
+                        null,
+                        null,
+                        null,
+                        remoteIp,
+                        null,
+                        "rejected invalid logout_token");
+            }
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_BAD_REQUEST, "invalid_logout_token");
         }
     }
@@ -923,20 +963,34 @@ public class OneIdLogoutService {
     }
 
     private int revokeMatchingGrants(List<OneIdBrowserGrant> grants, Instant now) {
-        int count = 0;
-        for (OneIdBrowserGrant grant : grants) {
-            if (!PrimarySessionCompletionService.GRANT_STATUS_REVOKED.equals(grant.getStatus())) {
-                grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
-                grant.setEncryptedAccessToken(null);
-                grant.setUpdatedAt(now);
-                browserGrantDao.merge(grant);
-                cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
-                revokeSmartByOneIdGrantId(grant.getId(), "ONEID_BACKCHANNEL_LOGOUT");
-                denyLatch.denyGrantHandle(grant.getGrantHandleSha256(), false);
-                count++;
-            }
+        List<OneIdBrowserGrant> active = grants.stream()
+                .filter(grant -> !PrimarySessionCompletionService.GRANT_STATUS_REVOKED.equals(grant.getStatus()))
+                .toList();
+        // The broker has already signed out these grants. Deny them locally even if the
+        // database work fails, and let the existing cleanup worker reconcile a rollback.
+        List<String> handles = active.stream().map(OneIdBrowserGrant::getGrantHandleSha256).toList();
+        handles.forEach(handle -> denyLatch.denyGrantHandle(handle, false));
+        if (!handles.isEmpty() && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        handles.forEach(denyLatch::markGrantReconciled);
+                    } else {
+                        handles.forEach(handle -> denyLatch.denyGrantHandle(handle, true));
+                    }
+                }
+            });
         }
-        return count;
+        for (OneIdBrowserGrant grant : active) {
+            grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            grant.setEncryptedAccessToken(null);
+            grant.setUpdatedAt(now);
+            browserGrantDao.merge(grant);
+            cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+            revokeSmartByOneIdGrantId(grant.getId(), "ONEID_BACKCHANNEL_LOGOUT");
+        }
+        return active.size();
     }
 
     /**
@@ -982,7 +1036,8 @@ public class OneIdLogoutService {
             OneIdProfileConfig config = loadedOpt.get().config();
             OneIdRegistrationProfile profile = loadedOpt.get().profile();
             OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
-            SSLContext ssl = loadOptionalOidcMtls(profile, secrets);
+            SSLContext ssl = loadOptionalOidcMtls(
+                    config.getDeploymentIdAsString(), config.getProfileGeneration(), profile, () -> secrets);
             tokenCleanupService.revokeGrantTokensNow(
                     grantId,
                     alias -> loadSigningPrivateKey(profile, secrets, alias),
@@ -998,31 +1053,32 @@ public class OneIdLogoutService {
             OneIdRegistrationProfile profile, OneIdProfileRuntimeLoader.ProfileSecrets secrets, String alias) {
         String effectiveAlias = (alias != null && !alias.isBlank()) ? alias : profile.getActiveSigningKeyAlias();
         char[] ksPass = toChars(secrets.signingKeystorePassword());
-        char[] keyPass = secrets.signingKeyPassword() != null ? toChars(secrets.signingKeyPassword()) : ksPass;
-        return keystoreAccess.loadValidatedRsaKey(
-                profile.getSigningKeystorePath(), ksPass, keyPass, effectiveAlias).privateKey();
+        char[] keyPass = secrets.signingKeyPassword() != null
+                ? toChars(secrets.signingKeyPassword())
+                : java.util.Arrays.copyOf(ksPass, ksPass.length);
+        try {
+            return keystoreAccess.loadValidatedRsaKey(
+                    profile.getSigningKeystorePath(), ksPass, keyPass, effectiveAlias).privateKey();
+        } finally {
+            java.util.Arrays.fill(ksPass, '\0');
+            java.util.Arrays.fill(keyPass, '\0');
+        }
     }
 
     private Map<String, RSAPrivateKey> loadOptionalDecryptionKeys(
-            OneIdRegistrationProfile profile, OneIdProfileRuntimeLoader.ProfileSecrets secrets) {
-        if (profile.getJweMode() != OneIdJweMode.REQUIRED) {
-            return Map.of();
-        }
-        char[] ksPass = toChars(secrets.decryptionKeystorePassword());
-        char[] keyPass = secrets.decryptionKeyPassword() != null ? toChars(secrets.decryptionKeyPassword()) : ksPass;
-        return keystoreAccess.loadDecryptionKeys(profile, ksPass, keyPass);
+            String deploymentId,
+            long profileGeneration,
+            OneIdRegistrationProfile profile,
+            java.util.function.Supplier<OneIdProfileRuntimeLoader.ProfileSecrets> secretsSupplier) {
+        return keystoreAccess.loadCachedDecryptionKeys(deploymentId, profileGeneration, profile, secretsSupplier);
     }
 
     private SSLContext loadOptionalOidcMtls(
-            OneIdRegistrationProfile profile, OneIdProfileRuntimeLoader.ProfileSecrets secrets) {
-        if (!profile.isOidcMtlsEnabled()) {
-            return null;
-        }
-        return keystoreAccess.buildMtlsSslContext(
-                profile.getOidcMtlsKeystorePath(),
-                toChars(secrets.oidcMtlsKeystorePassword()),
-                profile.getOidcMtlsKeyAlias(),
-                null);
+            String deploymentId,
+            long profileGeneration,
+            OneIdRegistrationProfile profile,
+            java.util.function.Supplier<OneIdProfileRuntimeLoader.ProfileSecrets> secretsSupplier) {
+        return keystoreAccess.loadCachedOidcMtls(deploymentId, profileGeneration, profile, secretsSupplier);
     }
 
     private static Integer extractSecurityNo(HttpServletRequest request) {

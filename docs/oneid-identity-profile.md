@@ -2,6 +2,14 @@
 
 > **Jurisdiction & Default State**: Ontario (`billregion=ON`) only. All three independent runtime switches (`directLoginEnabled`, `stepUpEnabled`, `gatewayEnabled`) ship disabled (`false`) by default, and outside Ontario billing regions all ONE ID user controls remain hidden and endpoints return controlled `404` (`Cache-Control: no-store`) with zero database queries or outbound sockets.
 
+**Upgrading to the stateless login form.** After the update, reload any login
+tabs left open from the previous version. A fresh page issues a launch token
+valid for 15 minutes. Submitting an expired token from the same origin returns
+the user to the login page to start again. A pre-upgrade form with only its
+old CSRF token also gets this retry if the session has ended and the browser
+reports a same-origin submission. Other submissions without a launch token
+return HTTP 403.
+
 ---
 
 ## 1. Server-Owned Trust Roots & Origin Trust Boundary
@@ -102,7 +110,7 @@ Must be confirmed against the clinic's Ontario Health onboarding packet and clea
 - `activeSigningKeyAlias`: Deployed private signing key alias registered via `/oneId/jwks` or static JWK upload
 - Optional confirmations when enabled: `activeDecryptionKeyAlias` (when `jweMode=REQUIRED`), `oidcMtlsKeyAlias` (when `oidcMtlsEnabled=true`), `authTimeTrusted` (defaults `false` under OIDC v1.6.0 until broker semantics are confirmed), `permittedAcrValues` / `permittedAmrValues`, and `inboundBackchannelLogoutEnabled` (defaults `false`; see the next paragraph first). The settings page has these last four under **Connection limits and trusted sign-ins**. While both lists are empty, a trusted sign-in time counts only when an account is linked for the first time (section 8) and never replaces the CARLOS password at sign-in
 
-**Logout notices from ONE ID (back-channel logout).** Leave `inboundBackchannelLogoutEnabled` off until Ontario Health has confirmed that ONE ID sends these notices to the clinic's client, and with which `typ` in the header of the logout token. CARLOS accepts only a token whose header says `typ` is `logout+jwt` (or `application/logout+jwt`). OpenID Connect Back-Channel Logout 1.0 recommends that type (section 2.4) but does not require it, and says that services commonly send tokens without it (section 4.1); Ontario Health's ONE ID specification v1.6 does not mention the notices at all. If ONE ID sends tokens without a type, or with `JWT`, CARLOS refuses every one: ONE ID gets a 400, the ONE ID audit shows `ONEID_BACKCHANNEL_LOGOUT_REJECTED` with `TOKEN_TYPE_CONFUSION`, and a user who signs out at ONE ID stays signed in to CARLOS until the time limits in section 5 end the session. The check in `OneIdTokenValidator.validateLogoutToken` has to be changed before the notices are switched on in that case.
+**Logout notices from ONE ID (back-channel logout).** Leave `inboundBackchannelLogoutEnabled` off until Ontario Health has confirmed that ONE ID sends these notices to the clinic's client, and with which `typ` in the header of the logout token. CARLOS accepts only a token whose header says `typ` is `logout+jwt` (or `application/logout+jwt`). OpenID Connect Back-Channel Logout 1.0 recommends that type (section 2.4) but does not require it, and says that services commonly send tokens without it (section 4.1); Ontario Health's ONE ID specification v1.6 does not mention the notices at all. If ONE ID sends tokens without a type, or with `JWT`, CARLOS refuses every one: ONE ID gets a 400, the ONE ID audit shows `ONEID_BACKCHANNEL_LOGOUT_REJECTED` with `TOKEN_TYPE_CONFUSION`, and a user who signs out at ONE ID stays signed in to CARLOS until the time limits in section 5 end the session. Confirm compatibility with both `OneIdTokenValidator.preValidateLogoutTokenStructure` and `verifyLogoutTokenClaims` before enabling notices. CARLOS records receipt of each verified notice in the same transaction as the local revocations and the success audit. If that transaction rolls back, the broker can retry the same notice.
 
 **Validate Draft** and activation open every keystore the profile uses, as a sign-in does, and name the one that cannot be used: a wrong path, alias or passphrase, or an expired certificate. The Gateway mTLS keystore is opened when the Gateway fields are validated, at activation while the Gateway is on, and when it is switched on.
 
@@ -176,6 +184,8 @@ All of this is on the ONE ID settings page (`admin/oneId/settings`, needs `_admi
 1. Add the new key to the signing key file on the server, beside the former one and under an alias of its own (section 1).
 2. Enter the new alias as **Active Signing Key Alias** and the former one under **Earlier signing keys that stay published**, one alias per line and at most four. Save, validate and activate the draft. Activation ends the ONE ID connections that are open.
 3. Once sign-ins work with the new key, empty that field, save, validate and activate again, and delete the former key from the file.
+
+After activation, check that every CARLOS node publishes the new key. The node handling the change refreshes its local key set after commit. Other nodes may cache the previous set for up to 20 seconds. The public response also allows downstream caches to retain a key set for five minutes. Confirm ONE ID has refreshed its copy before retiring the former key.
 
 If Ontario Health holds a copy of the public key instead of reading `/oneId/jwks`, send them the new one and wait for their confirmation before step 2.
 

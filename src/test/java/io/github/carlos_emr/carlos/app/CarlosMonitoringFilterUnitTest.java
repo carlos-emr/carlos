@@ -167,6 +167,90 @@ class CarlosMonitoringFilterUnitTest {
         assertThat(nonHttpChainInvoked[0]).isTrue();
     }
 
+    @Test
+    @DisplayName("should bypass JavaMelody for ONE ID, FHIR, OAuth2, Mobile, and discovery routes")
+    void shouldBypassMonitoring_forSensitiveProtocolRoutes() throws Exception {
+        CarlosMonitoringFilter filter = new CarlosMonitoringFilter();
+        for (String path : new String[]{
+                "/oneId/callback",
+                "/fhir/r4",
+                "/fhir/r4/Patient",
+                "/oauth2/token",
+                "/mobile/v1/me",
+                "/.well-known/oauth-authorization-server"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos" + path);
+            req.setContextPath("/carlos");
+            req.setServletPath(path);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            boolean[] chainInvoked = {false};
+
+            filter.doFilter(req, res, (r, s) -> chainInvoked[0] = true);
+
+            assertThat(chainInvoked[0]).as("path %s should bypass JavaMelody", path).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse loopback /monitoring carrying client forwarding headers while preserving X-Forwarded-Proto and non-proxied access")
+    void shouldRefuseLoopbackMonitoring_whenClientForwardingHeadersPresent() throws Exception {
+        CarlosMonitoringFilter filter = new CarlosMonitoringFilter();
+        org.springframework.mock.web.MockFilterConfig disabledConfig = new org.springframework.mock.web.MockFilterConfig();
+        disabledConfig.addInitParameter("disabled", "true");
+        filter.init(disabledConfig);
+
+        // Each client-IP forwarding header on loopback /monitoring must be refused with 403.
+        for (String header : new String[]{"X-Forwarded-For", "X-Real-IP", "Forwarded"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/monitoring");
+            req.setContextPath("/carlos");
+            req.setServletPath("/monitoring");
+            req.setRemoteAddr("127.0.0.1");
+            req.addHeader(header, "203.0.113.5");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            boolean[] chainInvoked = {false};
+
+            filter.doFilter(req, res, (r, s) -> chainInvoked[0] = true);
+
+            assertThat(chainInvoked[0]).as("header %s must block loopback /monitoring", header).isFalse();
+            assertThat(res.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        }
+
+        // Blank forwarding headers and X-Forwarded-Proto alone on loopback /monitoring must pass to super.doFilter.
+        MockHttpServletRequest protoOnly = new MockHttpServletRequest("GET", "/carlos/monitoring");
+        protoOnly.setContextPath("/carlos");
+        protoOnly.setServletPath("/monitoring");
+        protoOnly.setRemoteAddr("::1");
+        protoOnly.addHeader("X-Forwarded-Proto", "https");
+        protoOnly.addHeader("X-Forwarded-For", "   ");
+        MockHttpServletResponse protoResp = new MockHttpServletResponse();
+        boolean[] protoChain = {false};
+        filter.doFilter(protoOnly, protoResp, (r, s) -> protoChain[0] = true);
+        assertThat(protoChain[0]).isTrue();
+
+        // Non-loopback, null, and malformed remoteAddr on /monitoring pass through to JavaMelody's own allowlist.
+        for (String addr : new String[]{"192.0.2.10", null, "not-an-ip"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/monitoring");
+            req.setContextPath("/carlos");
+            req.setServletPath("/monitoring");
+            req.setRemoteAddr(addr);
+            req.addHeader("X-Forwarded-For", "203.0.113.5");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            boolean[] chainInvoked = {false};
+            filter.doFilter(req, res, (r, s) -> chainInvoked[0] = true);
+            assertThat(chainInvoked[0]).isTrue();
+        }
+
+        // Non-/monitoring route on loopback with forwarding headers passes through normally.
+        MockHttpServletRequest nonMon = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        nonMon.setContextPath("/carlos");
+        nonMon.setServletPath("/provider/providercontrol");
+        nonMon.setRemoteAddr("127.0.0.1");
+        nonMon.addHeader("X-Forwarded-For", "203.0.113.5");
+        MockHttpServletResponse nonMonResp = new MockHttpServletResponse();
+        boolean[] nonMonChain = {false};
+        filter.doFilter(nonMon, nonMonResp, (r, s) -> nonMonChain[0] = true);
+        assertThat(nonMonChain[0]).isTrue();
+    }
+
     static final class NoFactory {
     }
 

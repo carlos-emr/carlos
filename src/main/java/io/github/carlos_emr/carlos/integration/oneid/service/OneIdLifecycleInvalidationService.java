@@ -40,10 +40,13 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -275,6 +278,8 @@ public class OneIdLifecycleInvalidationService {
             cfg.setProfileGeneration(cfg.getProfileGeneration() + 1L);
             cfg.setUpdatedAt(now);
             profileConfigDao.merge(cfg);
+            // A login page loaded before commit could otherwise cache the old switch again.
+            runAfterCommit(OneIdLoginPageBootstrap::invalidateCache);
         }
 
         int clearedTokens = browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
@@ -435,18 +440,7 @@ public class OneIdLifecycleInvalidationService {
         }
         // Scope local deny latch to invalidatedGeneration and defer until commit when inside a tx
         // so a rolled-back transaction never poisons the in-memory deny latch.
-        final long latchGen = invalidatedGeneration;
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            denyLatch.denySecurityNoUpToGeneration(securityNo, latchGen, false);
-                        }
-                    });
-        } else {
-            denyLatch.denySecurityNoUpToGeneration(securityNo, latchGen, false);
-        }
+        runAfterCommit(() -> denyLatch.denySecurityNoUpToGeneration(securityNo, invalidatedGeneration, false));
 
         // Some callers know only the provider number of the person who acted, so the detail keeps it.
         String actor = actorProviderNo == null || actorProviderNo.isBlank()
@@ -467,6 +461,19 @@ public class OneIdLifecycleInvalidationService {
             logger.warn("Lifecycle audit write failed after ONE ID invalidation: {}",
                     auditErr.getClass().getSimpleName());
         }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**
