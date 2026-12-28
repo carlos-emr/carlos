@@ -435,7 +435,13 @@ final class PlaceRules {
     /** {@code left eye and one drop right}, or the same dose in {@code the left eye and the right}. */
     static int otherSide(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "left", "right", "l", "r", "lt", "rt")) {
+            return NOT_MINE;
+        }
         int link = tokens.is(i - 1, "the") ? i - 2 : i - 1;
+        if (tokens.is(link, "in", "into", "to")) {
+            link--;
+        }
         Site first = null;
         if (scan.last() instanceof Dose && tokens.is(i, "left", "right")) {
             first = scan.last(Site.class);
@@ -447,7 +453,8 @@ final class PlaceRules {
         Site.Side side = tokens.is(i, "left", "l", "lt") ? Site.Side.LEFT : Site.Side.RIGHT;
         Site other = first == null ? null : new Site(first.organ(), 1, side);
         boolean ends = scan.tokens.isEnd(i + 1) || scan.tokens.endsSentence(i + 1) || scan.tokens.is(i + 1, ",", ")")
-                || scan.schedules.schedule(i + 1) != null || scan.courses.course(i + 1, false) != null;
+                || scan.schedules.schedule(i + 1) != null || scan.courses.course(i + 1, false) != null
+                || first != null && !scan.has(Dose.class) && scan.doses.dose(i + 1) != null;
         return other != null && ends && first.isOtherSideOf(other) ? scan.dosing(other, i + 1) : NOT_MINE;
     }
 

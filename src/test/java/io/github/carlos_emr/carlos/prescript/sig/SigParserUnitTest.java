@@ -294,8 +294,60 @@ class SigParserUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "1 drop OD QAM and OS QHS x 7 days",
+        "1 drop OD QAM, OS QAM and QHS x 7 days",
+        "1 drop in the right eye in the morning and in the left eye in the evening for 7 days",
+        "Instiller 1 goutte dans l'œil droit le matin et dans l'œil gauche le soir pendant 7 jours",
+        "1 drop in left eye every day and right eye every other day for 2 weeks"
+    })
+    void shouldAskForSeparateEyeDoses_whenOneAmountHasDifferentSchedulesBySide(String directions) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.suggestionSites()).isZero();
+        assertThat(answer.route()).isEmpty();
+        assertThat(answer.frequencyCode()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "1 drop OS and OD x 7 days",
+        "1 drop OS/OD x 7 days",
+        "1 drop OS or OD x 7 days",
+        "Instiller 1 goutte dans l’œil gauche et OD x 7 jours"
+    })
+    void shouldAskAboutOd_whenItEndsAnEyeListWithoutASchedule(String directions) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.OD);
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.route()).isEmpty();
+        assertThat(answer.frequencyCode()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 drop OS OD x 7 days                                          | OS | OD  | 7",
+        "1 drop OS and OD BID x 7 days                                  | OU | BID | 28",
+        "1 drop OD BID and OS BID x 7 days                              | OU | BID | 28",
+        "Instiller 1 goutte dans l’œil gauche et OD BID x 7 jours       | OU | BID | 28",
+        "1 drop OD QAM and 1 drop OS QHS x 7 days                       | OU | ''  | 14"
+    })
+    void shouldKeepExplicitEyeSchedules_whenTheSitesAreClear(String directions, String route, String frequency,
+            int quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.saveBlocker()).isNull();
+        assertThat(answer.route()).isEqualTo(route);
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
         "1 drop BID x 7 days in the left eye or the right",
-        "1 goutte BID x 7 jours dans l'œil droit ou le gauche"
+        "1 goutte BID x 7 jours dans l'œil droit ou le gauche",
+        "dans l'œil gauche ou droit 1 goutte matin et soir pendant 1 semaine",
+        "instiller dans l'œil droit ou dans gauche 1 goutte matin et soir pendant 1 semaine"
     })
     void shouldWithholdQuantity_whenTheOtherEyeIsAnAlternative(String directions) {
         ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));

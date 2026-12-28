@@ -74,10 +74,35 @@ final class CourseStepFinalizer {
             state.current().site = known.or(stated);
             return;
         }
+        // "1 drop OD QAM and OS QHS" gives each eye its own time.
+        if (known != null && known.isDropOrSpraySite() && known.isOtherSideOf(stated)
+                && hasDifferentSchedule(state.current().schedule)) {
+            state.doubt(SigDoubt.SITES_DIFFER);
+            state.doubt(SigDoubt.TIMES_UNCLEAR);
+            state.current().site = known.or(stated);
+            return;
+        }
         if (known != null && link == Link.NONE && !known.equals(stated) && known.organ() == stated.organ()) {
             state.doubt(SigDoubt.SITES_DIFFER);
         }
         state.current().site = known == null ? stated : known.and(stated);
+    }
+
+    /** Check every time on the second side, including the extra bedtime dose in "OD QAM, OS QAM and QHS". */
+    private boolean hasDifferentSchedule(Schedule first) {
+        if (first == null) {
+            return false;
+        }
+        for (SigPhrase phrase : cursor.following()) {
+            if (phrase instanceof Dose || phrase instanceof SigPhrase.DayHeader
+                    || phrase instanceof SigPhrase.Joint joint && joint.link() == Link.THEN) {
+                break;
+            }
+            if (phrase instanceof Schedule later && !first.equals(later)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

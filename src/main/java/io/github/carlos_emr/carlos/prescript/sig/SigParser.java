@@ -158,36 +158,38 @@ public final class SigParser {
     // Holds and conditional stops can be read as notes without producing a second dosing step.
     // The lexer normalizes "followed by" to "then" and "d/c" to "discontinue".
     private static boolean hasFurtherInstruction(SigTokens tokens) {
-        boolean monitoring = false;
         for (int i = 0; i < tokens.size(); i++) {
             if (tokens.is(i, "then")) {
                 int next = tokens.skip(i + 1, "\n", ",", ":", "please");
-                if (tokens.is(next, "stop", "discontinue", "dc")
-                        && tokens.isEnd(tokens.skip(next + 1, ".", ",", ";", "!", "\n"))) {
-                    return false;
-                }
-                if (!isMonitoring(tokens, next)) {
-                    return true;
-                }
-                monitoring = true;
-            } else if (monitoring && (tokens.in(i, NoteParser.HOLDS) || tokens.in(i, SigVocabulary.CHANGES)
-                    || tokens.is(i, "discontinue", "dc"))) {
-                // "then check BP and hold if low" still changes the regimen.
-                return true;
+                int end = tokens.is(next, "stop", "discontinue", "dc") ? next + 1 : afterMonitoring(tokens, next);
+                return end == next || !tokens.isEnd(tokens.skip(end, ".", ",", ";", "!", "\n"));
             }
         }
         return false;
     }
 
-    private static boolean isMonitoring(SigTokens tokens, int at) {
-        if (tokens.is(at, "repeat")) {
-            return tokens.is(at + 1, "lab", "labs", "bloodwork") || tokens.in(at + 1, SigVocabulary.MEASUREMENTS);
+    // Ignore a check or visit only when it accounts for the entire remaining instruction.
+    // "then INR in 3 days" is monitoring, but "then INR, continue every other day" changes dosing.
+    private static int afterMonitoring(SigTokens tokens, int at) {
+        int next = at + 1;
+        if (tokens.is(at, "return") && tokens.is(next, "to") && tokens.is(next + 1, "clinic")) {
+            next += 2;
+        } else if (tokens.is(at, "repeat") || tokens.in(at, NoteParser.CHECKS)) {
+            if (tokens.is(next, "lab", "labs", "bloodwork") || tokens.in(next, SigVocabulary.MEASUREMENTS)) {
+                next++;
+            } else if (tokens.is(at, "repeat")) {
+                return at;
+            }
+        } else if (!tokens.in(at, SigVocabulary.VISITS) && !tokens.in(at, SigVocabulary.MEASUREMENTS)
+                && !tokens.is(at, "weigh", "monitoring")) {
+            return at;
         }
-        if (tokens.is(at, "return") && tokens.is(at + 1, "to")) {
-            return tokens.is(at + 2, "clinic");
+        if (tokens.is(next, "in", "after") && tokens.isNumber(next + 1)
+                && (SigVocabulary.DAYS_IN.containsKey(tokens.at(next + 2).word())
+                        || tokens.in(next + 2, SigVocabulary.HOUR_WORDS))) {
+            next += 3;
         }
-        return tokens.in(at, NoteParser.CHECKS) || tokens.in(at, SigVocabulary.VISITS)
-                || tokens.in(at, SigVocabulary.MEASUREMENTS) || tokens.is(at, "weigh", "monitoring");
+        return next;
     }
 
     /** Shared tokenization pipeline used by {@link #parse}, {@link #lengthCoveredBy}, and {@link SigDispense}. */

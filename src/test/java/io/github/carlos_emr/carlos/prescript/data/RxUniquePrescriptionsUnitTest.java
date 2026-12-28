@@ -569,6 +569,9 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"then hold if systolic BP below 100", "then check BP and hold if low",
+            "then INR. Do not take if INR > 3", "then INR, continue every other day",
+            "then INR and continue only if INR < 3", "then INR, no further doses until reviewed",
+            "then repeat labs in 7 days and resume if normal", "then return to clinic in 2 weeks, take as directed",
             "then d/c 3 days before surgery", "then switch to warfarin", "then return to previous dose"})
     void shouldKeepTheLaterInstruction_whenTheOtherPrescriptionContinuesDaily(String change) {
         Drug changed = drug(1, "Synthetic X");
@@ -577,11 +580,14 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         continuous.setSpecial("Synthetic X\n1 tab daily");
 
         assertThat(uniqueIds(changed, continuous)).containsExactly(2, 1);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(changed, continuous)))
+                .containsExactly(continuous, changed);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"then stop", "then discontinue.", "then d/c", "then DC", "then review in 2 weeks",
-            "then recheck BP in 2 days", "then repeat labs in 7 days", "then return to clinic in 2 weeks"})
+            "then recheck BP in 2 days", "then repeat labs in 7 days", "then return to clinic in 2 weeks",
+            "then INR in 3 days.", "then repeat INR after 24 hours"})
     void shouldMergeRenewals_whenTheFinalClauseAddsNoFurtherDose(String ending) {
         Drug first = drug(1, "Synthetic X");
         Drug renewal = drug(2, "Synthetic X");

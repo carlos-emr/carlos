@@ -490,6 +490,10 @@ final class SiteParser {
         if (scheduled) {
             return otherEye && clues.onlyDaily() ? Od.EITHER : Od.RIGHT_EYE;       // "OS OD once daily"
         }
+        // "OS and OD" may list two eyes with no frequency. Only unjoined "OS OD" settles once daily.
+        if (otherEye && tokens.is(i - 1, "and", "or", "&", "+", "/", ",")) {
+            return Od.EITHER;
+        }
         return otherEye || clues.byMouth() ? Od.ONCE_DAILY : Od.EITHER;
     }
 
