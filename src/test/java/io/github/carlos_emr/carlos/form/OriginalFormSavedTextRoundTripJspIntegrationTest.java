@@ -260,19 +260,19 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         return answers;
     }
 
-    private static int save(BcFormTables database, String table, FrmRecord record, Map<String, String> boxes,
+    private static int save(BcFormTables database, String table, FrmRecord formRecord, Map<String, String> boxes,
             EntityManager manager, int sourceId) throws Exception {
         if (manager != null) {
             Properties values = answers(boxes);
             values.setProperty("formId", Integer.toString(sourceId));
             manager.getTransaction().begin();
-            int id = record.saveFormRecord(actor(), values);
+            int id = formRecord.saveFormRecord(actor(), values);
             manager.getTransaction().commit();
             manager.clear(); // Reopen from the stored row, independently of Hibernate's first-level cache.
             return id;
         }
         // The remaining JDBC records insert ID 0. MariaDB allocates an ID but H2 keeps the 0.
-        record.saveFormRecord(answers(boxes));
+        formRecord.saveFormRecord(answers(boxes));
         int number = database.jdbc.queryForObject("SELECT MAX(ID) FROM " + table, Integer.class) + 1;
         assertThat(database.jdbc.update("UPDATE " + table + " SET ID = ? WHERE ID = 0", number)).isEqualTo(1);
         return number;
