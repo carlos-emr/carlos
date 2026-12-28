@@ -11,24 +11,34 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import org.apache.commons.io.input.BoundedInputStream;
 import javax.xml.stream.XMLStreamException;
 
-/** XML byte-order detection before the decoded-character counter. */
+/**
+ * XML byte-order detection before the decoded-character counter.
+ *
+ * @since 2026-12-28
+ */
 final class XmlDecoder {
     private XmlDecoder() { }
 
     static Reader open(InputStream source, String charset) throws IOException {
         var input = new BufferedInputStream(source);
-        input.mark(4);
-        byte[] prefix = input.readNBytes(4);
+        input.mark(6);
+        byte[] prefix = input.readNBytes(6);
         input.reset();
         Charset encoding = charset == null ? null : httpCharset(charset);
         int skip = 0;
-        if (prefix.length == 4) {
+        if (prefix.length >= 4) {
             int signature = java.nio.ByteBuffer.wrap(prefix).getInt();
             if (encoding == null) {
-                encoding = detect(input, signature);
+                // ASCII-compatible and EBCDIC declarations (XML 1.0 Appendix F).
+                // Do not confuse an xml-stylesheet processing instruction with a declaration.
+                if (signature == 0x3c3f786d && prefix.length == 6 && prefix[4] == 'l'
+                        && " \t\r\n".indexOf(prefix[5]) >= 0) {
+                    return new DeclarationReader(input, StandardCharsets.US_ASCII);
+                }
+                if (signature == 0x4c6fa794) return new DeclarationReader(input, Charset.forName("CP037"));
+                encoding = detect(signature);
             }
             if (encoding.equals(StandardCharsets.UTF_32)) {
                 encoding = prefix[0] == 0 ? StandardCharsets.UTF_32BE : StandardCharsets.UTF_32LE;
@@ -59,7 +69,7 @@ final class XmlDecoder {
         return Charset.forName(name);
     }
 
-    private static Charset detect(BufferedInputStream input, int signature) throws IOException {
+    private static Charset detect(int signature) {
         if (signature == 0x0000feff || signature == 0xfffe0000
                 || signature >>> 8 == 0 || (signature & 0xffffff) == 0) {
             return StandardCharsets.UTF_32;
@@ -68,25 +78,66 @@ final class XmlDecoder {
                 || signature >>> 24 == 0 || (signature & 0xff0000) == 0) {
             return StandardCharsets.UTF_16;
         }
-        // ASCII-compatible or EBCDIC XML declaration (XML 1.0 Appendix F). Let
-        // the platform parse the declaration, then replay the bytes exactly once.
-        if (signature != 0x3c3f786d && signature != 0x4c6fa794) return StandardCharsets.UTF_8;
-        int probeLimit = XmlLimits.DEFAULT.attributeSize();
-        input.mark(probeLimit);
-        var probe = BoundedInputStream.builder().setInputStream(input).setMaxCount(probeLimit)
-                .setPropagateClose(false).get();
-        try {
-            var reader = BoundedXmlInputFactory.create(XmlLimits.DEFAULT).createXMLStreamReader(probe);
+        return StandardCharsets.UTF_8;
+    }
+
+    /**
+     * Java 25 consumes the XML declaration before returning START_DOCUMENT.
+     * Give it only those bytes in the bootstrap encoding. Then decode the rest
+     * with the encoding it parsed. Both parts pass through the same document
+     * counter without saving or replaying a potentially very long declaration.
+     */
+    static final class DeclarationReader extends Reader {
+        private final InputStream input;
+        private final Charset bootstrap;
+        private Reader decoder;
+
+        DeclarationReader(InputStream input, Charset bootstrap) {
+            this.input = input;
+            this.bootstrap = bootstrap;
+            int terminator = ">".getBytes(bootstrap)[0] & 0xff;
+            decoder = new InputStreamReader(new InputStream() {
+                private boolean finished;
+
+                // InputStream's default bulk read swallows I/O failures after the first byte.
+                @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+                    java.util.Objects.checkFromIndexSize(offset, length, bytes.length);
+                    int count = 0;
+                    while (count < length) {
+                        int value = read();
+                        if (value == -1) return count == 0 ? -1 : count;
+                        bytes[offset + count++] = (byte) value;
+                    }
+                    return count;
+                }
+
+                @Override public int read() throws IOException {
+                    if (finished) return -1;
+                    int value = input.read();
+                    finished = value == terminator;
+                    return value;
+                }
+            }, bootstrap.newDecoder());
+        }
+
+        void selectEncoding(String declared) throws XMLStreamException {
             try {
-                String declared = reader.getCharacterEncodingScheme();
-                return declared == null ? StandardCharsets.UTF_8 : Charset.forName(declared);
-            } finally {
-                reader.close();
+                Charset encoding = declared == null ? StandardCharsets.UTF_8 : Charset.forName(declared);
+                if (!"<?xml".equals(new String("<?xml".getBytes(bootstrap), encoding))) {
+                    throw new XMLStreamException("Inconsistent XML encoding");
+                }
+                decoder = new InputStreamReader(input, encoding.newDecoder());
+            } catch (IllegalArgumentException failure) {
+                throw new XMLStreamException("Unsupported XML encoding", failure);
             }
-        } catch (XMLStreamException failure) {
-            throw new IOException("Invalid XML declaration", failure);
-        } finally {
-            input.reset();
+        }
+
+        @Override public int read(char[] chars, int offset, int length) throws IOException {
+            return decoder.read(chars, offset, length);
+        }
+
+        @Override public void close() throws IOException {
+            input.close();
         }
     }
 }

@@ -14,6 +14,8 @@ import javax.xml.stream.util.StreamReaderDelegate;
 /**
  * Checks each StAX event once, before returning it to the caller. Only the open
  * elements need child counters. Text lengths are in decoded UTF-16 code units.
+ *
+ * @since 2026-12-28
  */
 final class BoundedXmlStreamReader extends StreamReaderDelegate implements BoundedXmlInputFactory.ReaderHandle {
     // JDK StAX exposes no separate diagnostic code. Match only the initial code

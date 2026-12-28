@@ -11,6 +11,8 @@ import java.util.Objects;
 /**
  * Counts the decoded document before StAX can normalize line ends or discard markup.
  * Reader's single-character and skip implementations both use our bulk read.
+ *
+ * @since 2026-12-28
  */
 final class BoundedXmlReader extends Reader {
     private final Reader input;

@@ -74,6 +74,28 @@ class BoundedXmlInputFactoryUnitTest {
         };
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1.0", "1.1"})
+    void shouldChargeLongDeclarationsOnlyToTheDocumentBudget_withOrWithoutHttpCharset(String version)
+            throws Exception {
+        String xml = "<?xml version='" + version + "' " + " ".repeat(65_536) + "encoding='UTF-8'?>"
+                + "<r>é</r>";
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+        for (String charset : new String[]{null, "UTF-8"}) {
+            try (var reader = BoundedXmlInputFactory.createReader(new ByteArrayInputStream(bytes), charset,
+                    document(xml.length()))) {
+                reader.nextTag();
+                assertThat(reader.getElementText()).isEqualTo("é");
+            }
+            assertThatThrownBy(() -> {
+                try (var reader = BoundedXmlInputFactory.createReader(new ByteArrayInputStream(bytes), charset,
+                        document(1024))) {
+                    reader.nextTag();
+                }
+            }).isInstanceOf(XmlLimitException.class);
+        }
+    }
+
     @Test
     void shouldPreferHttpCharset_andOtherwiseUseTheDeclaration() throws Exception {
         var xml = "<?xml version='1.0' encoding='ISO-8859-1'?><r>café</r>";
@@ -90,6 +112,7 @@ class BoundedXmlInputFactoryUnitTest {
     void shouldReportMalformedInput_andReleaseSourceEvenOnCreationFailure() {
         for (byte[] bytes : new byte[][]{
                 "<?xml version='1.0' encoding='unknown'?><r/>".getBytes(StandardCharsets.UTF_8),
+                "<?xml version='1.0' encoding='UTF-16'?><r/>".getBytes(StandardCharsets.UTF_8),
                 "<!DOCTYPE r><r/>".getBytes(StandardCharsets.UTF_8),
                 {'<', 'r', '>', (byte) 0xc3, '<', '/', 'r', '>'}}) {
             var input = new ByteArrayInputStream(bytes) {

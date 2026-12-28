@@ -65,6 +65,7 @@ public final class CompatibilityJaxbProvider implements MessageBodyReader<Object
 
     private final XmlLimits limits;
 
+    /** Uses {@link XmlLimits#DEFAULT} for all inbound REST XML documents. */
     public CompatibilityJaxbProvider() {
         this(XmlLimits.DEFAULT);
     }

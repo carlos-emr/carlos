@@ -22,7 +22,15 @@ public final class BoundedXmlInputFactory {
         @Override void close() throws XMLStreamException;
     }
 
-    /** The HTTP charset takes precedence over XML auto-detection. */
+    /**
+     * Opens a bounded reader, taking ownership of the source even if initialization fails.
+     * Close the returned handle to release both parser and input.
+     *
+     * @param input InputStream containing one XML entity
+     * @param charset String HTTP charset override, or null for XML encoding detection
+     * @return ReaderHandle positioned at the start of the document
+     * @throws XMLStreamException if the source cannot be decoded or parsed
+     */
     public static ReaderHandle createReader(InputStream input, String charset) throws XMLStreamException {
         return createReader(input, charset, XmlLimits.DEFAULT);
     }
@@ -38,7 +46,14 @@ public final class BoundedXmlInputFactory {
         return createReader(decoded, limits);
     }
 
-    /** Applies the same policy to already decoded input. */
+    /**
+     * Applies the same policy to already decoded input. Initialization failure closes
+     * the source. On success the caller must close the handle to release the source.
+     *
+     * @param input Reader containing one decoded XML entity
+     * @return ReaderHandle positioned at the start of the document
+     * @throws XMLStreamException if the document cannot be opened
+     */
     public static ReaderHandle createReader(Reader input) throws XMLStreamException {
         return createReader(input, XmlLimits.DEFAULT);
     }
@@ -47,7 +62,17 @@ public final class BoundedXmlInputFactory {
         var source = new BoundedXmlReader(input, limits);
         try {
             var reader = create(limits).createXMLStreamReader(source);
-            return new BoundedXmlStreamReader(reader, limits, source);
+            var handle = new BoundedXmlStreamReader(reader, limits, source);
+            if (input instanceof XmlDecoder.DeclarationReader declaration) {
+                try {
+                    declaration.selectEncoding(reader.getCharacterEncodingScheme());
+                } catch (XMLStreamException failure) {
+                    try (handle) {
+                        throw failure;
+                    }
+                }
+            }
+            return handle;
         } catch (XMLStreamException failure) {
             closeAfterFailure(source, failure);
             throw BoundedXmlStreamReader.classify(failure);
@@ -65,7 +90,7 @@ public final class BoundedXmlInputFactory {
         }
     }
 
-    static XMLInputFactory create(XmlLimits limits) {
+    private static XMLInputFactory create(XmlLimits limits) {
         var factory = XMLInputFactory.newDefaultFactory();
         require(factory, "jdk.xml.dtd.support", "deny");
         require(factory, XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
