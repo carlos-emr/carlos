@@ -26,11 +26,29 @@ import java.time.Duration;
 import java.util.List;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
+import io.github.carlos_emr.carlos.commn.model.Admission;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
+import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
+import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
+import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.commn.model.ProviderSite;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.model.security.SecProvider;
+import io.github.carlos_emr.carlos.model.security.Secrole;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.event.spi.AbstractCollectionEvent;
+import org.hibernate.event.spi.DeleteContext;
+import org.hibernate.event.spi.DeleteEvent;
+import org.hibernate.event.spi.DeleteEventListener;
 import org.hibernate.event.spi.EventType;
-import org.hibernate.event.spi.PostUpdateEventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -42,7 +60,9 @@ import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.ConfigurableTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Application-level cache configuration using Spring Cache abstraction backed by Caffeine.
@@ -84,6 +104,13 @@ public class CacheConfig {
     public static final String APPOINTMENT_TYPES = "appointmentTypes";
     public static final String SCHEDULE_TEMPLATE_CODES = "scheduleTemplateCodes";
     public static final String FACILITIES = "facilities";
+    public static final String CLINIC_LOCATIONS = "clinicLocations";
+    public static final String BILLING_PAYMENT_TYPES = "billingPaymentTypes";
+    public static final String CONSULTATION_SERVICE_NAMES = "consultationServiceNames";
+    public static final String SITES = "sites";
+    public static final String PROVIDER_SITES = "providerSites";
+    public static final String PROGRAMS = "programs";
+    public static final String PROGRAM_PROVIDERS = "programProviders";
     public static final String SEC_USER_ROLES = "secUserRoles";
     public static final String SEC_OBJ_PRIVILEGES = "secObjPrivileges";
     public static final String SEC_ROLES = "secRoles";
@@ -146,6 +173,20 @@ public class CacheConfig {
      *       <td>{@code 'all'}, {@code 'templateCodes'}, {@code 'codeChar:...'}</td></tr>
      *   <tr><td>{@code facilities}</td><td>3</td><td>15 min</td>
      *       <td>{@code 'active:true|false|null'}</td></tr>
+     *   <tr><td>{@code clinicLocations}</td><td>100</td><td>30 min</td>
+     *       <td>Detached {@code ClinicLocation} copies and visit-location names</td></tr>
+     *   <tr><td>{@code billingPaymentTypes}</td><td>50</td><td>30 min</td>
+     *       <td>Detached {@code BillingPaymentType} copies and name/id lookups</td></tr>
+     *   <tr><td>{@code consultationServiceNames}</td><td>10</td><td>30 min</td>
+     *       <td>Immutable active service (id, desc) pairs materialized as fresh {@code Object[]}</td></tr>
+     *   <tr><td>{@code sites}</td><td>200</td><td>0 or 30 sec</td>
+     *       <td>Detached {@code Site} copies and site/group lookup lists; excludes appointment queries</td></tr>
+     *   <tr><td>{@code providerSites}</td><td>500</td><td>0 or 30 sec</td>
+     *       <td>Detached {@code ProviderSite} and {@code Provider} copies by provider/site</td></tr>
+     *   <tr><td>{@code programs}</td><td>500</td><td>15 min</td>
+     *       <td>Detached {@code Program} copies; read-write paths bypass cache</td></tr>
+     *   <tr><td>{@code programProviders}</td><td>1000</td><td>0 or 30 sec</td>
+     *       <td>Detached {@code ProgramProvider} snapshots and domain membership booleans</td></tr>
      *   <tr><td>{@code secUserRoles}</td><td>1000</td><td>0 or 30 sec</td>
      *       <td>Per-provider active role assignments; evicted on role/provider writes and bypassed during CDS fresh-auth checks</td></tr>
      *   <tr><td>{@code secObjPrivileges}</td><td>2000</td><td>0 or 30 sec</td>
@@ -193,6 +234,13 @@ public class CacheConfig {
                 buildCache(APPOINTMENT_TYPES, 20, Duration.ofMinutes(30)),
                 buildCache(SCHEDULE_TEMPLATE_CODES, 50, Duration.ofMinutes(30)),
                 buildCache(FACILITIES, 3, Duration.ofMinutes(15)),
+                buildCache(CLINIC_LOCATIONS, 100, Duration.ofMinutes(30)),
+                buildCache(BILLING_PAYMENT_TYPES, 50, Duration.ofMinutes(30)),
+                buildCache(CONSULTATION_SERVICE_NAMES, 10, Duration.ofMinutes(30)),
+                buildCache(SITES, 200, authorizationTtl),
+                buildCache(PROVIDER_SITES, 500, authorizationTtl),
+                buildCache(PROGRAMS, 500, Duration.ofMinutes(15)),
+                buildCache(PROGRAM_PROVIDERS, 1000, authorizationTtl),
                 buildCache(SEC_USER_ROLES, 1000, authorizationTtl),
                 buildCache(SEC_OBJ_PRIVILEGES, 2000, authorizationTtl),
                 buildCache(SEC_ROLES, 100, authorizationTtl),
@@ -224,25 +272,88 @@ public class CacheConfig {
     }
 
     /**
-     * Hibernate can flush a managed provider without an explicit DAO write.
+     * Hibernate can flush a managed reference entity without an explicit DAO write.
      * Use the transaction-aware caches so rollback preserves the previous snapshots.
      */
     @Bean
-    SmartInitializingSingleton providerCacheInvalidation(
+    SmartInitializingSingleton referenceCacheInvalidation(
             @Qualifier("entityManagerFactory") ObjectProvider<EntityManagerFactory> factories) {
         return () -> factories.ifAvailable(factory -> {
             CacheManager manager = cacheManager();
-            PostUpdateEventListener listener = event -> {
-                if (event.getEntity() instanceof Provider) {
-                    manager.getCache(PROVIDER_NAMES).clear();
-                    manager.getCache(ACTIVE_PROVIDERS).clear();
-                    manager.getCache(ACTIVE_PROVIDER_SUMMARIES).clear();
-                    manager.getCache(PROVIDERS).clear();
-                    manager.getCache(SEC_USER_ROLES).clear();
-                }
-            };
-            factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry()
-                    .appendListeners(EventType.POST_UPDATE, listener);
+            var registry = factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry();
+            registry.appendListeners(EventType.POST_INSERT, event -> invalidateReference(manager, event.getSession(), event.getEntity()));
+            registry.appendListeners(EventType.POST_UPDATE, event -> invalidateReference(manager, event.getSession(), event.getEntity()));
+            registry.appendListeners(EventType.DELETE, new ReferenceDeletionListener(manager));
+            registry.appendListeners(EventType.POST_COLLECTION_UPDATE, event -> invalidateMembership(manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_REMOVE, event -> invalidateMembership(manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_RECREATE, event -> invalidateMembership(manager, event));
+        });
+    }
+
+    // A custom POST_DELETE listener forces Hibernate to load even unrelated proxies before
+    // removal. Observe both direct and cascaded deletes after Hibernate's default handler
+    // instead. Only inspect the type, and still defer eviction until a successful commit.
+    private record ReferenceDeletionListener(CacheManager manager) implements DeleteEventListener {
+        @Override
+        public void onDelete(DeleteEvent event) {
+            invalidateReference(manager, event.getSession(), event.getObject());
+        }
+
+        @Override
+        public void onDelete(DeleteEvent event, DeleteContext context) {
+            onDelete(event);
+        }
+    }
+
+    private static void invalidateReference(CacheManager manager, SharedSessionContractImplementor writer, Object entity) {
+        if (entity instanceof Provider || entity instanceof ProviderData || entity instanceof SecProvider) {
+            invalidateOnCommit(manager, writer, PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
+                    PROVIDERS, SEC_USER_ROLES, SITES, PROVIDER_SITES, PROGRAM_PROVIDERS);
+        } else if (entity instanceof Site || entity instanceof ProviderSite) {
+            invalidateOnCommit(manager, writer, SITES, PROVIDER_SITES);
+        } else if (entity instanceof MyGroup) {
+            invalidateOnCommit(manager, writer, MY_GROUPS, SITES);
+        } else if (entity instanceof Program || entity instanceof Admission) {
+            // Program.numOfMembers is a formula over current admissions.
+            invalidateOnCommit(manager, writer, PROGRAMS, PROGRAM_PROVIDERS);
+        } else if (entity instanceof ProgramProvider || entity instanceof ProgramTeam) {
+            invalidateOnCommit(manager, writer, PROGRAM_PROVIDERS);
+        } else if (entity instanceof SecRole || entity instanceof Secrole) {
+            invalidateOnCommit(manager, writer, SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
+        } else if (entity instanceof BillingPaymentType) {
+            invalidateOnCommit(manager, writer, BILLING_PAYMENT_TYPES);
+        } else if (entity instanceof ClinicLocation) {
+            invalidateOnCommit(manager, writer, CLINIC_LOCATIONS);
+        } else if (entity instanceof ConsultationServices) {
+            invalidateOnCommit(manager, writer, CONSULTATION_SERVICE_NAMES);
+        }
+    }
+
+    // Hibernate can write a join table without updating the unversioned owner row.
+    private static void invalidateMembership(CacheManager manager, AbstractCollectionEvent event) {
+        Object owner = event.getAffectedOwnerOrNull();
+        if (owner instanceof Site) {
+            invalidateOnCommit(manager, event.getSession(), SITES, PROVIDER_SITES);
+        } else if (owner instanceof ProgramProvider) {
+            invalidateOnCommit(manager, event.getSession(), PROGRAM_PROVIDERS);
+        }
+    }
+
+    private static void invalidateOnCommit(CacheManager manager, SharedSessionContractImplementor writer, String... cacheNames) {
+        // A legacy batch can own a separate EntityManager inside a Spring transaction.
+        // Only coalesce clears with the outer transaction if it owns this write.
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.getResource(writer.getFactory()) instanceof EntityManagerHolder holder
+                && holder.getEntityManager().unwrap(org.hibernate.Session.class) == writer) {
+            DaoCacheSupport.clearCaches(manager, cacheNames);
+            return;
+        }
+        // Independently committed batches own a Hibernate transaction per chunk.
+        // A reader can refill the cache between those commits.
+        writer.getTransactionCompletionCallbacks().registerCallback((committed, session) -> {
+            if (committed) {
+                DaoCacheSupport.evictAll(manager, cacheNames);
+            }
         });
     }
 

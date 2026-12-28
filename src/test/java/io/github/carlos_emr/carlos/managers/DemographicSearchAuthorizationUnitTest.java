@@ -50,8 +50,9 @@ class DemographicSearchAuthorizationUnitTest extends CarlosUnitTestBase {
         when(dao.searchDemographicByNameString(eq("Synthetic"), anyInt(), anyInt()))
                 .thenAnswer(call -> page(rows, call.getArgument(1), call.getArgument(2)));
         assertThat(manager.searchDemographicByName(actor, "Synthetic", 1, 2)).extracting(Demographic::getId).containsExactly(6, 7);
-        for (int id : List.of(6, 7)) logActionMock.verify(() -> LogAction.addLogSynchronous(actor,
-                "DemographicManager.searchDemographicByName result", "demographicId=" + id));
+        logActionMock.verify(() -> LogAction.addLogsSynchronous(actor,
+                "DemographicManager.searchDemographicByName result",
+                List.of("demographicId=6", "demographicId=7")));
         logActionMock.verifyNoMoreInteractions();
     }
     @Test void shouldContinuePastEntirelyBlockedNamePages_withoutAnEmptyExportTerminator() {

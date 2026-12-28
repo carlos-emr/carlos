@@ -107,6 +107,27 @@ public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingMod
     List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status);
 
     /**
+     * Counts routing rows matching {@code providerNo} and {@code status} without hydrating entities.
+     *
+     * @param providerNo String provider number
+     * @param status String routing status code
+     * @return long number of matching routing rows
+     * @since 2026-12-25
+     */
+    long countByProviderNoAndStatus(String providerNo, String status);
+
+    /**
+     * Checks whether at least one routing row matches {@code providerNo} and {@code status}
+     * without hydrating entities or scanning beyond the first match.
+     *
+     * @param providerNo String provider number
+     * @param status String routing status code
+     * @return boolean {@code true} if any matching routing row exists
+     * @since 2026-12-25
+     */
+    boolean existsByProviderNoAndStatus(String providerNo, String status);
+
+    /**
      * Returns all routing rows matching {@code labNo}, {@code labType}, and {@code status}.
      *
      * @param labNo Integer lab or document identifier

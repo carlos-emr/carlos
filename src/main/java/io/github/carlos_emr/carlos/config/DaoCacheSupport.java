@@ -20,6 +20,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.cache.support.NoOpCacheManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Shared helpers for copy-on-read DAO caching backed by {@link CacheConfig}.
@@ -51,7 +52,9 @@ public final class DaoCacheSupport {
     private static final Set<String> REQUEST_CACHES = Set.of(
             CacheConfig.PROPERTIES, CacheConfig.PROVIDER_PREFERENCES, CacheConfig.SYSTEM_PREFERENCES,
             CacheConfig.ENCOUNTER_FORMS, CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES,
-            CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS, CacheConfig.MY_GROUPS);
+            CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS, CacheConfig.MY_GROUPS,
+            CacheConfig.CLINIC_LOCATIONS, CacheConfig.BILLING_PAYMENT_TYPES, CacheConfig.CONSULTATION_SERVICE_NAMES,
+            CacheConfig.SITES, CacheConfig.PROVIDER_SITES, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
     private static final ThreadLocal<Map<Cache, RequestStore>> REQUEST_STORES = new ThreadLocal<>();
 
     private record RequestStore(long generation, Cache cache) {
@@ -87,6 +90,22 @@ public final class DaoCacheSupport {
             stores.put(target, store);
         }
         return store.cache();
+    }
+
+    /** Writable transactions need managed entities and must see their own edits. */
+    public static boolean isCacheableReadContext() {
+        return !TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+    }
+
+    /** Defer normal invalidations until commit. Independent transactions use evictAll instead. */
+    public static void clearCaches(CacheManager manager, String... names) {
+        for (String name : names) {
+            Cache cache = resolveCache(manager, name);
+            if (cache != null) {
+                cache.clear();
+            }
+        }
     }
 
     private DaoCacheSupport() {
@@ -203,6 +222,16 @@ public final class DaoCacheSupport {
             return txCache.captureGeneration();
         }
         return 0L;
+    }
+
+    /**
+     * Samples the live store before or after assembling a result from several keys.
+     * Keep using {@link #captureGeneration(Cache)} for database fills, whose validity
+     * depends on when the transaction began.
+     */
+    public static long snapshotGeneration(Cache cache) {
+        return cache instanceof TransactionAwareCacheService.ReadYourWritesTransactionAwareCache txCache
+                ? txCache.snapshotGeneration() : 0L;
     }
 
     /**
