@@ -22,6 +22,10 @@ What the card then does with its quantity depends on the directions and on who c
 
 A notice never blocks saving. A blank quantity is stored as no quantity and the prescription is printed without a “Qty:” line. The reason is a [NoQuantityReason](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoQuantityReason.java), and its wording is in the language files under `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*`. A custom note, blank instructions and a quantity with a dispensing unit such as `1 bottle` get no notice, and such a quantity is never changed.
 
+An automatic quantity update on load or blur keeps any warning about a mismatch. For a new prescription an absent previous amount or zero default leaves room for the next calculated count. A prescriber who deliberately clears the field keeps it blank.
+
+The save check also compares the proposed quantity with an explicit written order. For example, on a tablet card with a single fill, “Take 1 tablet daily for 60 days. Dispense 60” cannot be issued with a quantity of 30. The same course without a written dispense count gives a review notice for 30. Inferring a missing unit requires a recognized tablet or capsule form and a complete course that confirms the written count. A fractional dose label such as “Qty: 1/2 tablet” can describe one dose. An explicit dispensing verb such as “Dispense 1/2 tablet” identifies a pharmacy order.
+
 The `parseInstructions` / `updateQty` JSON response returns the staged calculation fields (`calculationSequence`, `method`, `takeMin`, `takeMax`, `duration`, `frequency`, `route`, `durationUnit`, `prn`, `calQuantity`, `unitName`, `priceQuantity`, `policyViolations`, `quantityNotice`, plus `clearCalculatedQuantity` when a calculated count is emptied). `calQuantity` is the number to show (`"0"` tells the page to keep its current number; `clearCalculatedQuantity: true` with `calQuantity: ""` clears it). The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. [rx-sig-card.js](../../src/main/webapp/share/javascript/rx-sig-card.js) guards updates by `calculationSequence`. See also [dispensing units and staged edits](release-2026.08-recovery.md).
 
 ### When the product changes
@@ -48,6 +52,8 @@ The quantity is the highest dose, times the number of places, times the number o
 | 2 drops (split between both eyes) | 2 | 1 | 2 × 1 × 28 × 2/7 |
 
 When the prescriber edits the quantity, the calculation runs backwards through `SigParser.lengthCoveredBy` and `SigDispense` (bridged by `RxUtil.wholeDurationUnits` and `RxUtil.findDuration`), using the same number of places and rounding down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `SigDispense` decodes standalone saved frequency codes directly through `ScheduleParser` and `ScheduleCombiner`.
+
+When deciding whether refills cover a fixed course, the card compares the combined supply with the whole weekday pattern. For example, one tablet on Mondays and Thursdays over 13 weeks uses 26 tablets. Two fills of 13 cover the same course even though each fill ends partway through a week.
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
 
