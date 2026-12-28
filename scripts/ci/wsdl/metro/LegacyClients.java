@@ -21,7 +21,6 @@ final class LegacyClients {
         if (location == null || location.isBlank()) throw new IllegalStateException("Missing -Dmetro.clients");
         Path work = Path.of(location).toRealPath();
         String cp = work.resolve("classes") + File.pathSeparator + Files.readString(work.resolve("runtime.cp")).strip();
-        var executable = Path.of(System.getProperty("java.home"), "bin", "java").toRealPath();
         var fixtures = new Properties();
         try (var in = LegacyClients.class.getResourceAsStream("/wsdl/requests.properties")) {
             fixtures.load(in);
@@ -31,8 +30,11 @@ final class LegacyClients {
         if (expected.size() != 78) throw new IllegalStateException("Incomplete client fixtures");
         // A fresh JVM per pass rules out reusing client metadata cached during the first run.
         for (String mode : List.of("frozen", "live")) {
-            var launcher = new ProcessBuilder(List.of(executable.toString(), "-Xmx512m", "ClientProbe", authority, mode));
+            // Use the same java on PATH as run.sh. Only the numeric port and replay mode vary.
+            var launcher = new ProcessBuilder("java", "-Xmx512m", "ClientProbe");
             launcher.environment().put("CLASSPATH", cp);
+            launcher.environment().put("METRO_CLIENT_PORT", Integer.toString(port));
+            launcher.environment().put("METRO_CLIENT_MODE", mode);
             var child = launcher.inheritIO().start();
             try {
                 if (!child.waitFor(3, TimeUnit.MINUTES) || child.exitValue() != 0) {
