@@ -948,6 +948,37 @@ class SigParserUnitTest {
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
     }
 
+    @ParameterizedTest(name = "{0} with {1}")
+    @CsvSource(delimiter = '|', value = {
+        "1 vial (1000/500 mg)    | 1000 mg/10 mL",
+        "1 vial (1000 mg/500 mg) | 1000 mg/10 mL",
+        "1 vial (1 g/500 mg)     | 1000 mg/10 mL",
+        "1 vial (1000/500 mg)    | 1000 mg/250 mg/10 mL",
+        "1 vial (1000/1000 mg)   | 1000 mg/500 mg/10 mL",
+        "10 mL (1000/500 mg)     | 1000 mg/10 mL"})
+    void shouldWithholdQuantity_whenAnInjectionNamesAnAbsentIngredient(String dose, String strength) {
+        ProductContext product = new ProductContext("SOLUTION FOR INJECTION", strength, "", "", false, "");
+        ParsedSig answer = SigParser.parse("Inject " + dose + " IV q6h x 7 days", product);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+    }
+
+    @ParameterizedTest(name = "{0} with {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 vial (1000/500 mg)  | 1 g/500 mg/10 mL       | 28",
+        "1 vial (1000/500 mg)  | 500 mg/1000 mg/10 mL   | 28",
+        "1 vial (1 g/500 mg)   | 500 mg/1000 mg/10 mL   | 28",
+        "1 vial (500 mg/1 g)   | 1000 mg/500 mg/10 mL   | 28",
+        "1 vial (1000/1000 mg) | 1000 mg/1000 mg/10 mL  | 28",
+        "10 mL (1000/500 mg)   | 500 mg/1000 mg/10 mL   | 280"})
+    void shouldCountBothIngredients_inEitherOrderAndEquivalentMassUnits(String dose, String strength, int quantity) {
+        ProductContext product = new ProductContext("SOLUTION FOR INJECTION", strength, "", "", false, "");
+
+        assertThat(SigParser.parse("Inject " + dose + " IV q6h x 7 days", product).suggestedQuantity())
+                .isEqualTo(quantity);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "Inject 1 ampoule daily x 2 days then 300 mg daily x 3 days",

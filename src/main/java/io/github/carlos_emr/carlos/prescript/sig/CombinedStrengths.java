@@ -74,8 +74,8 @@ final class CombinedStrengths {
         List<SigToken> read = new ArrayList<>(tokens.size());
         int i = 0;
         while (i < tokens.size()) {
-            Group group = group(i);
-            if (group == null || !namesTheProduct(group, i)) {
+            Group group = strengthAt(i);
+            if (group == null) {
                 read.add(tokens.at(i));
                 i++;
                 continue;
@@ -89,6 +89,39 @@ final class CombinedStrengths {
             i = group.next();
         }
         return tokens.with(read);
+    }
+
+    private Group strengthAt(int i) {
+        Group pair = explicitContainerPair(i);
+        if (pair != null) {
+            return pair;
+        }
+        Group candidate = group(i);
+        return candidate != null && namesTheProduct(candidate, i) ? candidate : null;
+    }
+
+    /** Keep both amounts in {@code 1 vial (1 g/500 mg)} even when the selected product lists only one. */
+    private Group explicitContainerPair(int i) {
+        if (!tokens.is(i - 1, "(") || !tokens.is(i + 2, "/") || !tokens.is(i + 5, ")")
+                || !isPlainNumber(i) || !isPlainNumber(i + 3)) {
+            return null;
+        }
+        DoseUnit.Written container = DoseUnit.of(tokens.at(i - 2).word());
+        if (container == null || container.unit() != DoseUnit.VIAL && container.unit() != DoseUnit.MILLILITRE) {
+            return null;
+        }
+        DoseUnit.Written first = DoseUnit.of(tokens.at(i + 1).word());
+        DoseUnit.Written second = DoseUnit.of(tokens.at(i + 4).word());
+        if (first == null || second == null || !first.unit().isMass() || !second.unit().isMass()) {
+            return null;
+        }
+        // The smaller mass unit keeps both numbers decimal in the slash-separated token.
+        boolean useSecond = first.unit().inBaseUnits(ExactAmount.ONE)
+                .isAbove(second.unit().inBaseUnits(ExactAmount.ONE));
+        DoseUnit unit = useSecond ? second.unit() : first.unit();
+        List<ExactAmount> amounts = List.of(first.unit().inUnitOf(tokens.at(i).value(), unit),
+                second.unit().inUnitOf(tokens.at(i + 3).value(), unit));
+        return new Group(amounts, tokens.at(useSecond ? i + 4 : i + 1), true, true, i + 5);
     }
 
     /** The numbers at a position with their units, or {@code null} when they are no group or are read as one anyway. */

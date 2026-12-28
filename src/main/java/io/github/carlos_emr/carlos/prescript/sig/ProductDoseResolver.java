@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Works out how many units of the product one dose is: {@code 500 mg} of a 250 mg tablet is two
@@ -638,23 +639,27 @@ final class ProductDoseResolver {
     }
 
     private boolean isAtMost(Dose.Strength beside, ExactAmount units) {
-        List<ProductStrength> parts = strength.parts(beside.unit());
-        if (parts.isEmpty()) {
-            return false;
-        }
-        boolean firstFits = parts.stream()
-                .anyMatch(part -> !units.isAbove(part.holding(beside.amount(), beside.unit())));
-        if (!firstFits || beside.second() == null) {
-            return firstFits;
-        }
-        return parts.stream().anyMatch(part -> !units.isAbove(part.holding(beside.second(), beside.unit())));
+        return matchesIngredients(beside, held -> !units.isAbove(held));
     }
 
-    /** Both amounts have to fit a combination product: {@code 50/500 mg} is no tablet with 50 mg and 1000 mg. */
     private boolean isHeldBy(Dose.Strength written, ExactAmount units) {
-        boolean one = written.second() == null || strength.ingredients().size() < 2;
-        return strength.isHeldBy(written.amount(), written.unit(), units)
-                && (one || strength.isHeldBy(written.second(), written.unit(), units));
+        return matchesIngredients(written, units::sameValue);
+    }
+
+    /** Each written amount must match a distinct ingredient, even when both amounts are equal. */
+    private boolean matchesIngredients(Dose.Strength written, Predicate<ExactAmount> fits) {
+        boolean foundFirst = false;
+        boolean foundSecond = false;
+        for (ProductStrength part : strength.parts(written.unit())) {
+            boolean first = fits.test(part.holding(written.amount(), written.unit()));
+            boolean second = written.second() != null && fits.test(part.holding(written.second(), written.unit()));
+            if (first && (written.second() == null || foundSecond) || second && foundFirst) {
+                return true;
+            }
+            foundFirst |= first;
+            foundSecond |= second;
+        }
+        return false;
     }
 
     /**
