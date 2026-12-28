@@ -186,6 +186,11 @@ public final class StagedSigCalculator {
     private static void applySubmittedQuantity(Prescription rx, String normalizedQuantity,
                                                String displayedQuantity, boolean carriedDispensing) {
         if (normalizedQuantity.isBlank() && !(carriedDispensing && displayedQuantity.isEmpty())) {
+            // The page echoes a blank after an unsuccessful calculation. A real edit has already
+            // claimed ownership on input or is clearing a previously visible amount.
+            if (rx.isQuantityBlank() && rx.isQuantitySuggested()) {
+                return;
+            }
             // An emptied field is the prescriber's choice of no quantity: nothing is printed and nothing comes back.
             rx.leaveQuantityBlank();
             rx.claimQuantity();
@@ -361,7 +366,8 @@ public final class StagedSigCalculator {
 
     private static void settleSuggestedQuantity(Prescription before, Prescription calculated,
                                                 String carriedCount, boolean carriedHasValue) {
-        if (!carriedHasValue) {
+        // A typed zero and a deliberate clear are both owned by the prescriber.
+        if (!carriedHasValue && !before.isQuantityTyped()) {
             return;
         }
         if (Objects.equals(before.getQuantity(), calculated.getQuantity())) {

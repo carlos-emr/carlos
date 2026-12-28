@@ -18015,7 +18015,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned synthetic patient and custom prescription; cleanup after browser closes; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Issues #3876 and #7223, PR #7327. Check the response, displayed dose, quantity, saved row and reprint for custom drugs. Cover strength changes with calculated and typed counts, incompatible IU and mass, explicit volumes, dose fractions, tapers and dated instructions. Check eligible weekdays in a partial week and the save blocker when the eye schedule lacks a start."
+      "notes": "Issues #3876 and #7223, PR #7327. Check the response, displayed dose, quantity, saved row and reprint for custom drugs. Cover strength changes with calculated and typed counts, incompatible IU and mass, explicit volumes, dose fractions, tapers and dated instructions. Check eligible weekdays in a partial week, manual quantities when the starting day is missing and the save blocker for ambiguous eye directions."
     },
     {
       "name": "rx-medication-preservation",

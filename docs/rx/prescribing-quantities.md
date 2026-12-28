@@ -33,7 +33,7 @@ If the two eyes need different doses, name each eye with its dose: “1 drop in 
 
 For a fixed number of treatment days each week, write the daily frequency, days per week and number of full weeks. “Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks” uses 80 drops over 20 treatment days. The course lasts four weeks.
 
-For a partial week, name the treatment days and the starting weekday. “1 drop OU BID on Mondays and Tuesdays for 10 days starting Monday” uses 16 drops on days 1, 2, 8 and 9. Without a start, the count can change. “5 days per week for 10 days” also leaves the last three days unclear. Clarify an uncertain eye schedule before saving, even if you typed a quantity. Every-other-day intervals and explicit cycles keep their own timing.
+For a partial week, name the treatment days and the starting weekday. “1 drop OU BID on Mondays and Tuesdays for 10 days starting Monday” uses 16 drops on days 1, 2, 8 and 9. Without a start, the count can change. “5 days per week for 10 days” also leaves the last three days unclear. If the calendar alone prevents a count, CARLOS leaves the quantity open and you can enter it manually. An ambiguous direction such as “1 drop OD for 7 days” still requires clarification before saving, even if you enter a quantity. Every-other-day intervals and explicit cycles keep their own timing.
 
 ## Changing the product
 

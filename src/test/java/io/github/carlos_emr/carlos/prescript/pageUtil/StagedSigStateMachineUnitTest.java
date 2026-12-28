@@ -32,6 +32,8 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.List;
@@ -120,6 +122,33 @@ class StagedSigStateMachineUnitTest {
         assertThat(card.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.TYPED);
         editDirections(card, "Take 1 tab PO BID");
         assertThat(card.getDispenseQuantityText()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'',", "0,0"})
+    void shouldPreserveExplicitZeroOrClear_whenNewDirectionsProvideACount(String entered, String recorded) {
+        Prescription card = newTabletCard("METFORMIN", "500 mg", "30");
+        editQuantity(card, entered);
+
+        editDirections(card, "Take 1 tab PO BID x 10 days");
+
+        assertThat(card.isQuantityTyped()).isTrue();
+        assertThat(card.getDispenseQuantityText()).isEqualTo(entered);
+        assertThat(card.getRecordedQuantity()).isEqualTo(recorded);
+        assertThat(card.getDirectionsCountedQuantity()).isEqualTo("20");
+    }
+
+    @Test
+    void shouldResumeSuggestions_whenPageOnlyAcknowledgesAnAutomaticallyClearedQuantity() {
+        Prescription card = newTabletCard("METFORMIN", "500 mg", "30");
+        editDirections(card, "Use as discussed");
+        editQuantity(card, "");
+
+        assertThat(card.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.CLEARED);
+        editDirections(card, "Take 1 tab PO BID x 10 days");
+
+        assertThat(card.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.SUGGESTED);
+        assertThat(card.getDispenseQuantityText()).isEqualTo("20");
     }
 
     @Test
