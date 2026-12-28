@@ -482,6 +482,60 @@ class LoginCheckLoginLockExpiryUnitTest {
         assertThat(LoginCheckLogin.ipFound("2001:db8::1")).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"fd12:3456:789a:1:", "FD12:3456:789A:0001:"})
+    @DisplayName("should match legacy IPv6 prefixes by whole groups across equivalent spellings")
+    void shouldMatchWholeIpv6Groups_whenLocalPrefixEndsInOneColon(String prefix) {
+        CarlosProperties.getInstance().setProperty("login_local_ip", "10.255, " + prefix + " ");
+
+        assertThat(LoginCheckLogin.ipFound("fd12:3456:789a:1::42")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("FD12:3456:789A:0001:0:0:0:42")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("fd12:3456:789a:10::42")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("fd12:3456:789b:1::42")).isFalse();
+        assertThat(LoginCheckLogin.ipFound(LAN_IP)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should accept one through seven IPv6 prefix groups and keep the last group significant")
+    void shouldMatchIpv6PrefixLengthBoundaries() {
+        CarlosProperties.getInstance().setProperty("login_local_ip", "fd12:, 2001:db8:0:0:0:0:1:");
+
+        assertThat(LoginCheckLogin.ipFound("fd12:ffff::1")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("fd13::1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("2001:db8::1:ffff")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("2001:db8::2:ffff")).isFalse();
+
+        CarlosProperties.getInstance().setProperty("login_local_ip", "0:0:0:0:0:ffff:");
+        assertThat(LoginCheckLogin.ipFound("::1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("192.0.2.1")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should treat an IPv6 address ending in a double colon as exact unless CIDR is specified")
+    void shouldDistinguishCompressedIpv6AddressesFromNetworks() {
+        CarlosProperties.getInstance().setProperty("login_local_ip", "2001:db8::, ::");
+
+        assertThat(LoginCheckLogin.ipFound("2001:0db8:0:0:0:0:0:0")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("2001:db8::1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("::1")).isFalse();
+
+        CarlosProperties.getInstance().setProperty("login_local_ip", "2001:db8::/32");
+        assertThat(LoginCheckLogin.ipFound("2001:db8::1")).isTrue();
+        assertThat(LoginCheckLogin.ipFound("2001:db9::1")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {":", "2001:db8", "2001::db8:", "2001:db8:::", "2001:00db8:",
+            "2001:db8:xyz:", "2001:db8:0:0:0:0:0:1:", "2001:db8:/32"})
+    @DisplayName("should ignore malformed or ambiguous IPv6 prefix entries")
+    void shouldIgnoreInvalidIpv6Prefixes(String entry) {
+        CarlosProperties.getInstance().setProperty("login_local_ip", entry);
+
+        assertThat(LoginCheckLogin.ipFound("2001:db8::1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound("2001:0:db8::1")).isFalse();
+        assertThat(LoginCheckLogin.ipFound(WAN_IP)).isFalse();
+    }
+
     @Test
     @DisplayName("should normalize IPv6 addresses to /64 across lockout tracking and unlock")
     void shouldCollapseIpv6AddressesToSlash64_acrossLockoutAndUnlock() {

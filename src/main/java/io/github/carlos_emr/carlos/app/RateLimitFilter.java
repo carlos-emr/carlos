@@ -413,7 +413,14 @@ public final class RateLimitFilter implements Filter {
         }
         if (!response.isCommitted()) {
             response.setHeader("Retry-After", String.valueOf(counter.retryAfterSeconds()));
-            if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path) || "/oauth2/authorize".equals(path)
+            if ("/oneId/backchannelLogout".equals(path)) {
+                // The broker expects the same reply whether the filter or the logout service throttles it.
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                response.setStatus(429);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"error\":\"rate_limited\"}");
+            } else if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path) || "/oauth2/authorize".equals(path)
                     || "/.well-known/oauth-authorization-server".equals(path)
                     || path.startsWith("/fhir/r4/smart/")
                     || "/fhir/r4/.well-known/smart-configuration".equals(path)

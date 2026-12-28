@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -18,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -365,6 +367,35 @@ class PublishedSoapWireIntegrationTest {
         servlet.init(new MockServletConfig());
         try (var ignored = mockStatic(LogAction.class)) {
             assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldStopTimingReceiptOnlyWhenTheSoapPrefixReachedEof() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var clock = new AtomicLong();
+        var guard = new SoapRequestGuardInInterceptor(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES, clock::get);
+        String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"), "fixture-only");
+        byte[] expected = xml.getBytes(StandardCharsets.UTF_8);
+        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator(), guard, (request, response) -> {
+            assertThat(request.getInputStream().readAllBytes()).isEqualTo(expected);
+            response.setStatus(204);
+        });
+        servlet.init(new MockServletConfig());
+        try (var audit = mockStatic(LogAction.class)) {
+            audit.when(() -> LogAction.addLogSynchronous(any(OscarLog.class))).thenAnswer(call -> {
+                clock.addAndGet(SoapRequestGuardInInterceptor.DEFAULT_RECEIVE_TIMEOUT.toNanos());
+                return null;
+            });
+            assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
+
+            // A full prefix still requires a timed read to distinguish EOF from more bytes.
+            String full = xml + " ".repeat(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES - expected.length);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", full).getStatus()).isEqualTo(408);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", full + " ").getStatus()).isEqualTo(408);
         } finally {
             servlet.destroy();
         }

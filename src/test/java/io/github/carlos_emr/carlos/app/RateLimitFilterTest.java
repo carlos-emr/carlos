@@ -882,6 +882,26 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnTheBrokerJsonError_whenTheLogoutTierIsExhausted() throws Exception {
+        initFilterFromShippedProperties();
+        var req = new org.springframework.mock.web.MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        req.setContextPath("/carlos");
+        req.setServletPath("/oneId/backchannelLogout");
+        req.setRemoteAddr("10.0.0.1");
+        var reply = new org.springframework.mock.web.MockHttpServletResponse();
+        for (int i = 0; i < 61; i++) {
+            filter.doFilter(req, reply, chain);
+        }
+        verify(chain, times(60)).doFilter(req, reply);
+        assertThat(reply.getStatus()).isEqualTo(429);
+        assertThat(reply.getContentType()).isEqualTo("application/json;charset=UTF-8");
+        assertThat(reply.getContentAsString()).isEqualTo("{\"error\":\"rate_limited\"}");
+        assertThat(reply.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(reply.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(Integer.parseInt(reply.getHeader("Retry-After"))).isBetween(1, 60);
+    }
+
+    @Test
     void shouldCountChallengeViewsAndProofsSeparately_whenStaffShareAnAddress() throws Exception {
         initFilterFromShippedProperties();
         HttpServletRequest login = requestForPath("/carlos/oneId/login");

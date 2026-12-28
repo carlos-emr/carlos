@@ -190,6 +190,7 @@ public final class MetroSoapServlet extends HttpServlet {
         HttpServletResponse response = input.response();
         ParsedContentType contentType = parseAndValidateContentType(request, response);
         byte[] prefix = new byte[0];
+        InputStream remaining = bounded;
         if (authentication != null && MetroEndpoints.requiresAuthentication(serviceName)) {
             prefix = bounded.readNBytes(MAX_PREAUTH_HEADER_BYTES);
             SOAPMessage headerOnly = extractHeaderOnlyMessage(prefix, contentType.charset());
@@ -202,8 +203,13 @@ public final class MetroSoapServlet extends HttpServlet {
                 securityFault(response, failureStatus);
                 return;
             }
+            // A short readNBytes already reached EOF. Don't charge authentication time
+            // to the receive deadline by probing the completed request again.
+            if (prefix.length < MAX_PREAUTH_HEADER_BYTES) {
+                remaining = InputStream.nullInputStream();
+            }
         }
-        try (var fullStream = new SequenceInputStream(new ByteArrayInputStream(prefix), bounded);
+        try (var fullStream = new SequenceInputStream(new ByteArrayInputStream(prefix), remaining);
              var body = SoapRequestBody.capture(fullStream, spillDirectory)) {
             try (var preflight = body.open()) {
                 checkEnvelope(preflight, contentType.charset());

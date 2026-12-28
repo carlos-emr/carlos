@@ -43,6 +43,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -134,6 +135,8 @@ public final class LoginCheckLogin {
     private static final String PROP_LOGIN_LOCK = "login_lock";
     private static final String PROP_MAX_FAILED_TIMES = "login_max_failed_times";
     private static final String PROP_MAX_DURATION = "login_max_duration";
+    private static final Pattern IPV6_GROUP_PREFIX = Pattern.compile("(?:[0-9a-fA-F]{1,4}:){1,7}");
+    static int maxLockListEntries = LoginList.MAX_ENTRIES;
 
     LoginCheckLoginBean lb = null;
 
@@ -182,24 +185,19 @@ public final class LoginCheckLogin {
     }
 
     /**
-     * Checks if an IP address matches any configured local network prefix.
+     * Checks if an IP address matches a local address or network in {@code login_local_ip}.
      *
-     * <p>Local network IPs are exempt from brute force protection. The login_local_ip
-     * property contains a comma-separated list of IP prefixes (e.g., "192.168,10.0,172.16").
-     *
-     * <p>Example configuration:
-     * <pre>login_local_ip=192.168,10.0,172.16</pre>
-     * This would match: 192.168.1.100, 10.0.0.50, 172.16.254.1
+     * <p>The comma-separated list accepts exact addresses, CIDR networks, whole IPv4 octet
+     * prefixes and whole IPv6 groups ending in a single colon. For example, {@code fd12:3456:}
+     * matches {@code fd12:3456::/32}, while {@code fd12:3456::} is an exact address.</p>
      *
      * <p>Entries are trimmed and blank entries are skipped. An empty prefix would match every
      * address, so a stray comma ({@code ",192.168"}) used to exempt every client from lockout
      * and from the remote PIN.</p>
      *
      * @param IPToCheck String the IP address to check
-     * @return boolean true if IP starts with any configured local prefix, false otherwise
+     * @return boolean true if the address matches a configured entry
      */
-    static int maxLockListEntries = LoginList.MAX_ENTRIES;
-
     static boolean ipFound(String IPToCheck) {
         if (IPToCheck == null) {
             return false;
@@ -268,6 +266,13 @@ public final class LoginCheckLogin {
             }
             return prefixBits >= 0 && prefixBits <= candidate.length * 8
                     && matchesPrefix(candidate, net, prefixBits);
+        }
+        if (candidate.length == 16 && IPV6_GROUP_PREFIX.matcher(entry).matches()) {
+            // Complete the final colon to "::" to zero-fill the remaining groups.
+            byte[] network = InetAddress.ofLiteral(entry + ":").getAddress();
+            // The JDK normalizes an IPv4-mapped literal to four bytes.
+            return network.length == candidate.length
+                    && matchesPrefix(candidate, network, StringUtils.countMatches(entry, ':') * 16);
         }
         byte[] exact = parseStrictIpBytes(entry);
         if (exact != null) {
