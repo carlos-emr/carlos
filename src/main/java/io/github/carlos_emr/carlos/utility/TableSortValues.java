@@ -1,13 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility;
 
+import com.google.common.base.Ascii;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
-import java.util.regex.Pattern;
 
 /**
  * Sort keys for the JSTL tables that replaced displaytag (#5472), exposed to JSPs as the
@@ -23,8 +23,6 @@ import java.util.regex.Pattern;
  * @since 2026-11-02
  */
 public final class TableSortValues {
-    private static final Pattern REPORT_NUMBER = Pattern.compile(
-            "[-+]?(?:(?:0|[1-9]\\d*)(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?");
     private static final DateTimeFormatter DAY_FIRST = DateTimeFormatter.ofPattern("dd/MM/uuuu")
             .withResolverStyle(ResolverStyle.STRICT);
 
@@ -68,10 +66,42 @@ public final class TableSortValues {
             return new Key(type(value), value(value));
         }
         String key = text.replace('\u00a0', ' ').strip();
-        if (key.isEmpty() || "Unknown".equalsIgnoreCase(key)) return new Key("text", "");
-        if (REPORT_NUMBER.matcher(key).matches()) return new Key("number", key);
+        if (key.isEmpty() || Ascii.equalsIgnoreCase("Unknown", key)) return new Key("text", "");
+        if (isReportNumber(key)) return new Key("number", key);
         String date = dateValue(key);
         return date.isEmpty() ? new Key("text", text) : new Key("date", date);
+    }
+
+    /** Scan the decimal syntax accepted by carlos-tables.js once, without converting or rounding the key. */
+    private static boolean isReportNumber(String key) {
+        int start = skipSign(key, 0);
+        int end = skipDigits(key, start);
+        int digits = end - start;
+        if (digits > 1 && key.charAt(start) == '0') return false; // Zero-padded identifier.
+        if (key.startsWith(".", end)) {
+            int fraction = end + 1;
+            end = skipDigits(key, fraction);
+            digits += end - fraction;
+        }
+        if (digits == 0) return false;
+        if (key.startsWith("e", end) || key.startsWith("E", end)) {
+            int exponent = skipSign(key, end + 1);
+            end = skipDigits(key, exponent);
+            if (end == exponent) return false;
+        }
+        return end == key.length();
+    }
+
+    private static int skipSign(String key, int start) {
+        return key.startsWith("+", start) || key.startsWith("-", start) ? start + 1 : start;
+    }
+
+    private static int skipDigits(String key, int start) {
+        for (int i = start; i < key.length(); i++) {
+            char digit = key.charAt(i);
+            if (digit < '0' || digit > '9') return i;
+        }
+        return key.length();
     }
 
     /**

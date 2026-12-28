@@ -31,13 +31,14 @@ class TableSortValuesUnitTest {
 
     @Test
     void shouldRecognizeReportNumbers_withoutChangingCodesOrText() {
-        for (String number : new String[]{"2", "10", "-2.50", "+.75", "1e3", "9007199254740993"}) {
+        for (String number : new String[]{"0", "2", "10", "-2.50", "+.75", "0.1", "2.", "1e3", "2.5E-2", "1e+3", "9007199254740993"}) {
             assertThat(TableSortValues.reportKey(number)).isEqualTo(new TableSortValues.Key("number", number));
         }
-        for (String text : new String[]{"00123", "02", "2 units", "<b>\"&"}) {
+        for (String text : new String[]{"00123", "02", "-02", "2 units", "<b>\"&", ".", "+", "1e", "2e+", "e2",
+                "1.2.3", "12E3x", "0x20", "UN\u212aNOWN", "\u0661\u0662"}) {
             assertThat(TableSortValues.reportKey(text)).isEqualTo(new TableSortValues.Key("text", text));
         }
-        for (String missing : new String[]{"", " \u00a0", "Unknown", null}) {
+        for (String missing : new String[]{"", " \u00a0", "Unknown", " unKNOWN ", null}) {
             assertThat(TableSortValues.reportKey(missing).value()).isEmpty();
         }
     }
