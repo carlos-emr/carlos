@@ -94,9 +94,8 @@ class MobileOAuthEndpoint {
                 ? new MobileSettings.Config(config.clientId(), config.issuer(), config.redirect(), false)
                 : config;
         try {
-            long started = Instant.now().getEpochSecond();
             String target = MobileBrowser.stage(req,
-                    () -> grants.start(admission, parameters, req.getRemoteAddr()), started);
+                    () -> grants.startForBrowser(admission, parameters, req.getRemoteAddr()));
             res.setStatus(303);
             res.setHeader("Location", ContainerRequestPath.localPath(req, target));
         } catch (MobileBrowser.SessionRotated rotated) {

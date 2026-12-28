@@ -316,12 +316,14 @@ public class MobileDao {
         return Set.copyOf(evicted);
     }
 
-    void begin(String id, String key, String state, String challenge, String scopes, long now) {
+    long begin(String id, String key, String state, String challenge, String scopes, long now) {
+        long expiresAt = now + MobileGrantsService.PENDING_TTL_SECONDS;
         db.update("""
                 INSERT INTO mobile_authorization
                     (flow_id, jkt, state_value, challenge, scopes, issued_at, expires_at, lastUpdateUser)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, key, state, challenge, scopes, now, now + 300, MobileSettings.DEFAULT_CLIENT);
+                """, id, key, state, challenge, scopes, now, expiresAt, MobileSettings.DEFAULT_CLIENT);
+        return expiresAt;
     }
 
     /** Locks parent device then authorization row (parent-to-child order prevents cascade deadlocks). */

@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class MobileBrowserUnitTest extends CarlosUnitTestBase {
     private static String stage(MockHttpServletRequest request, String id, long started) {
-        return MobileBrowser.stage(request, () -> new MobileGrantsService.Started(id, Set.of()), started);
+        return MobileBrowser.stage(request, () -> new MobileGrantsService.Started(id, started + 300, Set.of()));
     }
 
     @Test
@@ -85,15 +85,13 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         var replacement = new MockHttpSession();
         when(request.getSession(false)).thenReturn(original, replacement);
         assertThrows(MobileBrowser.SessionRotated.class, () -> MobileBrowser.stage(request,
-                () -> { throw new AssertionError("The session changed while waiting for the lock"); },
-                Instant.now().getEpochSecond()));
+                () -> { throw new AssertionError("The session changed while waiting for the lock"); }));
         assertThat(MobileBrowser.pending(replacement)).isEmpty();
 
         original.invalidate();
         when(request.getSession(false)).thenReturn(original);
         assertThrows(MobileBrowser.SessionRotated.class, () -> MobileBrowser.stage(request,
-                () -> { throw new AssertionError("The session expired before mutex lookup"); },
-                Instant.now().getEpochSecond()));
+                () -> { throw new AssertionError("The session expired before mutex lookup"); }));
         verify(request, never()).getSession(true);
     }
 

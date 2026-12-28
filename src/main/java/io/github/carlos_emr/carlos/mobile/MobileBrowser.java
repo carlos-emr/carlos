@@ -61,14 +61,14 @@ public final class MobileBrowser {
     static final class SessionRotated extends RuntimeException {}
 
     /** Keep the order of database evictions and browser updates identical across tabs. */
-    static String stage(HttpServletRequest request, Supplier<MobileGrantsService.Started> start, long started) {
+    static String stage(HttpServletRequest request, Supplier<MobileGrantsService.Started> start) {
         HttpSession session = request.getSession(false);
         if (session == null) {
             // A failed authorization must not create a session. A new session has no other tabs yet.
             var attempt = start.get();
             session = request.getSession(true);
-            session.setMaxInactiveInterval(300);
-            return attach(session, attempt, started);
+            session.setMaxInactiveInterval(MobileGrantsService.PENDING_TTL_SECONDS);
+            return attach(session, attempt);
         }
         Object mutex;
         try {
@@ -80,11 +80,11 @@ public final class MobileBrowser {
             if (request.getSession(false) != session) throw new SessionRotated();
             // Start takes the device lock and releases it at commit. Consent also releases
             // that lock before calling consume(), so it never waits on us with the lock held.
-            return attach(session, start.get(), started);
+            return attach(session, start.get());
         }
     }
 
-    private static String attach(HttpSession session, MobileGrantsService.Started attempt, long started) {
+    private static String attach(HttpSession session, MobileGrantsService.Started attempt) {
         String id = attempt.id();
         try {
             var ids = new ArrayList<>(pending(session));
@@ -92,7 +92,7 @@ public final class MobileBrowser {
             // Drop any evicted handle before applying the browser-wide FIFO limit.
             ids.removeIf(existing -> attempt.evictedIds().contains(existing.id()));
             if (ids.size() >= MobileGrantsService.MAX_PENDING_ATTEMPTS) ids.removeFirst();
-            ids.add(new Attempt(id, started + 300));
+            ids.add(new Attempt(id, attempt.expiresAt()));
             restore(session, ids);
             if (!(session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) instanceof Security login)
                     || login.getId() == null || !login.getId().equals(session.getAttribute(VERIFIED_LOGIN))) {

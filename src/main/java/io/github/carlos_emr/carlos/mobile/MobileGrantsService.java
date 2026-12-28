@@ -25,6 +25,7 @@ import java.util.Set;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class MobileGrantsService {
     static final int MAX_PENDING_ATTEMPTS = 8;
+    static final int PENDING_TTL_SECONDS = 300;
     static final long ACCESS_TTL_SECONDS = 900L;       // 15 minutes
     static final long REFRESH_IDLE_SECONDS = 7200L;    // 2 hours idle
     static final long SESSION_CEILING_SECONDS = 43200L; // 12 hours absolute shift ceiling
@@ -45,7 +46,7 @@ public class MobileGrantsService {
     }
 
     /** Evicted handles are used only to reconcile the initiating browser after the transaction commits. */
-    record Started(String id, Set<String> evictedIds) {
+    record Started(String id, long expiresAt, Set<String> evictedIds) {
         Started {
             evictedIds = Set.copyOf(evictedIds);
         }
@@ -99,7 +100,12 @@ public class MobileGrantsService {
      * Starts one short-lived authorization for an enrolled key. Pass unique parameters from a
      * validated HTTPS request. Keep the returned handle in the initiating staff browser session.
      */
-    public Started start(MobileSettings.Config config, Map<String, String> params, String ip) {
+    public String start(MobileSettings.Config config, Map<String, String> params, String ip) {
+        return startForBrowser(config, params, ip).id();
+    }
+
+    /** Return the deadline established under the device lock and the handles evicted at commit. */
+    public Started startForBrowser(MobileSettings.Config config, Map<String, String> params, String ip) {
         metrics.recordAuth();
         checkClient(config, params);
         if (requireMatchingActiveClient(config) == null) throw new MobileError(400, "invalid_client");
@@ -127,8 +133,8 @@ public class MobileGrantsService {
         if (allowed.isEmpty()) throw new MobileError(400, "access_denied");
         String id = MobileProof.random();
         var evicted = dao.trimPending(key, now, MAX_PENDING_ATTEMPTS);
-        dao.begin(id, key, params.get("state"), challenge, String.join(" ", allowed), now);
-        return new Started(id, evicted);
+        long expiresAt = dao.begin(id, key, params.get("state"), challenge, String.join(" ", allowed), now);
+        return new Started(id, expiresAt, evicted);
     }
 
     /**
