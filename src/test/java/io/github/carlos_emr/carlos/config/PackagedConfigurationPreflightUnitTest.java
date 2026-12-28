@@ -74,16 +74,18 @@ class PackagedConfigurationPreflightUnitTest {
         Files.writeString(target, "AbandonOldChart=true\n", StandardCharsets.ISO_8859_1);
 
         // Permitted relative symlink (including '..') resolves cleanly when every entry is trusted.
+        Path realTarget = target.toRealPath();
         Path sub = trustedDir.resolve("nested");
         Files.createDirectories(sub);
         Path relativeLink = sub.resolve("link.properties");
         Files.createSymbolicLink(relativeLink, Path.of("..", "carlos.properties"));
         PackagedConfigurationPreflight.EntryVerifier allowAll = Files::isSymbolicLink;
-        PackagedConfigurationPreflight.requireRootControlled(relativeLink, target.toRealPath(), allowAll);
+        PackagedConfigurationPreflight.requireRootControlled(relativeLink, realTarget, allowAll);
 
         // Mismatched final real path after traversal is rejected.
+        Path mismatchedResolved = dir.resolve("other").toAbsolutePath();
         assertThatThrownBy(() -> PackagedConfigurationPreflight.requireRootControlled(
-                relativeLink, dir.resolve("other").toAbsolutePath(), allowAll))
+                relativeLink, mismatchedResolved, allowAll))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("changed during verification");
 
@@ -92,7 +94,7 @@ class PackagedConfigurationPreflightUnitTest {
         Files.createDirectories(untrustedDir);
         Path hop1 = trustedDir.resolve("hop1.properties");
         Path hop2 = untrustedDir.resolve("hop2.properties");
-        Files.createSymbolicLink(hop2, target.toRealPath());
+        Files.createSymbolicLink(hop2, realTarget);
         Files.createSymbolicLink(hop1, hop2);
         PackagedConfigurationPreflight.EntryVerifier rejectUntrusted = path -> {
             if (path.equals(untrustedDir) || path.equals(hop2)) {
@@ -101,7 +103,7 @@ class PackagedConfigurationPreflightUnitTest {
             return Files.isSymbolicLink(path);
         };
         assertThatThrownBy(() -> PackagedConfigurationPreflight.requireRootControlled(
-                hop1, target.toRealPath(), rejectUntrusted))
+                hop1, realTarget, rejectUntrusted))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("not root-controlled")
                 .hasMessageContaining("untrusted");
@@ -112,7 +114,7 @@ class PackagedConfigurationPreflightUnitTest {
         Files.createSymbolicLink(loopA, loopB);
         Files.createSymbolicLink(loopB, loopA);
         assertThatThrownBy(() -> PackagedConfigurationPreflight.requireRootControlled(
-                loopA, target.toRealPath(), allowAll))
+                loopA, realTarget, allowAll))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("Too many symbolic links");
 
@@ -120,7 +122,7 @@ class PackagedConfigurationPreflightUnitTest {
         Method requireRootControlled = PackagedConfigurationPreflight.class
                 .getDeclaredMethod("requireRootControlled", Path.class, Path.class);
         requireRootControlled.setAccessible(true);
-        assertThatThrownBy(() -> invoke(requireRootControlled, target, target.toRealPath()))
+        assertThatThrownBy(() -> invoke(requireRootControlled, target, realTarget))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("not root-controlled");
 

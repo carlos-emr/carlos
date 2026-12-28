@@ -269,33 +269,22 @@ public final class PackagedConfigurationPreflight {
         int hops = 0;
         while (!remaining.isEmpty()) {
             String component = remaining.removeFirst();
-            if (component.isEmpty() || ".".equals(component)) {
-                continue;
-            }
             if ("..".equals(component)) {
                 Path parent = current.getParent();
                 if (parent != null) {
                     current = parent;
                 }
-                continue;
-            }
-            Path next = current.resolve(component);
-            boolean symlink = verifier.verify(next);
-            if (symlink) {
-                if (++hops > MAX_SYMLINK_HOPS) {
-                    throw new IOException("Too many symbolic links in packaged configuration path: "
-                            + safe(configured.toString()));
+            } else if (!component.isEmpty() && !".".equals(component)) {
+                Path next = current.resolve(component);
+                if (verifier.verify(next)) {
+                    if (++hops > MAX_SYMLINK_HOPS) {
+                        throw new IOException("Too many symbolic links in packaged configuration path: "
+                                + safe(configured.toString()));
+                    }
+                    current = expandSymlink(current, next, remaining, verifier);
+                } else {
+                    current = next;
                 }
-                Path target = Files.readSymbolicLink(next);
-                if (target.isAbsolute()) {
-                    current = target.getRoot();
-                    verifier.verify(current);
-                }
-                for (int i = target.getNameCount() - 1; i >= 0; i--) {
-                    remaining.addFirst(target.getName(i).toString());
-                }
-            } else {
-                current = next;
             }
         }
         if (!current.equals(resolved)) {
@@ -304,13 +293,30 @@ public final class PackagedConfigurationPreflight {
         }
     }
 
+    private static Path expandSymlink(
+            Path current,
+            Path link,
+            java.util.Deque<String> remaining,
+            EntryVerifier verifier) throws IOException {
+        Path target = Files.readSymbolicLink(link);
+        Path base = current;
+        if (target.isAbsolute()) {
+            base = target.getRoot();
+            verifier.verify(base);
+        }
+        for (int i = target.getNameCount() - 1; i >= 0; i--) {
+            remaining.addFirst(target.getName(i).toString());
+        }
+        return base;
+    }
+
     private static boolean verifyRootEntry(Path path) throws IOException {
         java.util.Map<String, Object> attrs = Files.readAttributes(
                 path, "unix:uid,mode,isSymbolicLink", LinkOption.NOFOLLOW_LINKS);
         int uid = ((Number) attrs.get("uid")).intValue();
         int mode = ((Number) attrs.get("mode")).intValue();
         boolean symlink = Boolean.TRUE.equals(attrs.get("isSymbolicLink"));
-        if (uid != 0 || (!symlink && (mode & 0022) != 0)) {
+        if (uid != 0 || (!symlink && (mode & 0_022) != 0)) {
             throw new IOException("Packaged configuration path is not root-controlled: " + safe(path.toString()));
         }
         return symlink;

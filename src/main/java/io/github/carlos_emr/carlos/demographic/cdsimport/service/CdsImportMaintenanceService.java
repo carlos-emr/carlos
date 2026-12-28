@@ -379,6 +379,7 @@ public class CdsImportMaintenanceService {
                     lease); // Stop admitting new units while previously admitted transactions
                             // drain.
             SQLException failure = null;
+            Throwable fatal = null;
             try {
                 if (scalar(connection, "SELECT IS_USED_LOCK(?)", state.lockName())
                         != lease.connectionId()) {
@@ -474,7 +475,6 @@ public class CdsImportMaintenanceService {
                 }
             } finally {
                 state.release(lease);
-                Throwable fatal = null;
                 try {
                     requireAdvisoryRelease(connection, state.lockName());
                 } catch (SQLException cleanup) {
@@ -497,14 +497,14 @@ public class CdsImportMaintenanceService {
                         if (failure != null && failure != cleanup) fatal.addSuppressed(failure);
                     }
                 }
-                if (fatal instanceof Error error) {
-                    releaseVerified = false;
-                    throw error;
-                }
-                if (fatal instanceof RuntimeException runtime) {
-                    releaseVerified = false;
-                    throw runtime;
-                }
+            }
+            if (fatal instanceof Error error) {
+                releaseVerified = false;
+                throw error;
+            }
+            if (fatal instanceof RuntimeException runtime) {
+                releaseVerified = false;
+                throw runtime;
             }
             if (failure != null) {
                 releaseVerified =
