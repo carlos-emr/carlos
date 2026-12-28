@@ -324,19 +324,13 @@ div.headPrevention p {
         }
 
 
-        //get selected elements
-        var selectedItems = [];
-        let elements = document.getElementsByName("selected_item");
-
-        for (var i = 0, len = elements.length; i < len; i++) {
-            if(elements[i].checked) {
-                selectedItems.push(elements[i].value);
-            }
-        }
+        // Submit stable measurement codes, even when the catalog label is temporarily unavailable.
         var selectedItemsStr = "";
-
-        if(selectedItems.length>0) {
-        	selectedItemsStr = "&selectedItems=" + encodeURIComponent(selectedItems.join(','));
+        var elements = document.getElementsByName("selected_item");
+        for (var i = 0; i < elements.length; i++) {
+            if (elements[i].checked) {
+                selectedItemsStr += "&selectedMeasurement=" + encodeURIComponent(elements[i].value);
+            }
         }
 
         var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<carlos:encode value='<%= safeDemoNoUri %>' context="javaScript"/>&template=<carlos:encode value='<%= safeTempUri %>' context="javaScript"/>';
@@ -724,6 +718,11 @@ div.recommendations ul{
 	String[] addAllLink = new String[measurements.size()];
 	int mCount=0;
 
+    String[] selected = request.getParameterValues("selectedMeasurement");
+    List<String> selectedCodes = selected == null ? null : Arrays.asList(selected);
+    // Older links use a comma-separated list of catalog labels.
+    String legacy = request.getParameter("selectedItems");
+    List<String> selectedLabels = legacy == null ? null : Arrays.asList(legacy.split(","));
     long startTimeToLoopAndPrint = System.currentTimeMillis();
     for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
         String measure = displayed.id();
@@ -751,13 +750,9 @@ div.recommendations ul{
                 hidden= "display:none;";
             }
 
-            if(request.getParameter("selectedItems") !=null) {
-            	String selectedItems = request.getParameter("selectedItems");
-            	List<String> selectedItemsArray = Arrays.asList(selectedItems.split(","));
-            	if(!selectedItemsArray.contains(prevName)) {
-            		 hidden= "display:none;";
-            	}
-
+            if (selectedCodes != null ? !selectedCodes.contains(measure)
+                    : selectedLabels != null && !selectedLabels.contains(prevName)) {
+                hidden = "display:none;";
             }
 
             //measurement_type="EDGI"
@@ -779,7 +774,7 @@ div.recommendations ul{
                             + "&demographic_no=" + safeDemoNoUri + "&template=" + safeTempUri);
         %>
         <input type="checkbox" name="selected_item"                
-value="<%= SafeEncode.forHtmlAttribute(prevName) %>"/>
+value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
             <%if(h2.get("graphable") != null && ((String) h2.get("graphable")).equals("yes")){%>
             <%if (alist != null && alist.size() > 1) { %>
                <img class="DoNotPrint" src="img/chart.gif" alt="Plot"  onclick="window.open('<%= safeGraphMeasurementUrl %>');"/>

@@ -539,6 +539,20 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
     }
 
+    @Test
+    void shouldReplaceAnUnscopedPlaceholder_whenAnUploadCannotRefresh() {
+        var placeholder = add("U2", null, null, null);
+        configuration.loadFlowsheets();
+        when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        String xml = "<flowsheet name='U2' program_triggers='31'><item measurement_type='WT'/></flowsheet>";
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        configuration.evictDeletedCustomFlowsheet(placeholder.getId());
+        assertThat(configuration.getFlowSheet("U2", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).isEmpty();
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("U2");
+    }
+
     private void failOnceFor(String source) {
         String name = switch (source) {
             case "file" -> "builtin";

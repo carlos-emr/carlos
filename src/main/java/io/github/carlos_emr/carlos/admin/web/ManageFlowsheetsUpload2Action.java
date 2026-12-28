@@ -123,11 +123,13 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
 
     /** Both upload entry points report validation and committed refresh outcomes consistently. */
     public static void saveUpload(String contents, HttpSession session) {
-        switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(contents)) {
-            case INVALID -> session.setAttribute(FLASH_ERROR_ATTRIBUTE, INVALID_FLOWSHEET_MESSAGE);
-            case REFRESH_PENDING -> session.setAttribute(FLASH_ERROR_ATTRIBUTE,
-                    "The flowsheet was saved. The system will retry loading it automatically. Do not upload it again.");
-            case SAVED -> { /* The redirect displays the updated registry. */ }
+        String message = switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(contents)) {
+            case INVALID -> INVALID_FLOWSHEET_MESSAGE;
+            case REFRESH_PENDING -> "The flowsheet was saved. The system will retry loading it automatically. Do not upload it again.";
+            case SAVED -> null;
+        };
+        if (message != null) {
+            session.setAttribute(FLASH_ERROR_ATTRIBUTE, message);
         }
     }
 

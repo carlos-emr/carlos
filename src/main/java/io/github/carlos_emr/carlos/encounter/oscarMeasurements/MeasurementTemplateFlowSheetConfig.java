@@ -148,6 +148,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     private static final String RULESET = "ruleset";
     private static final String DS_RULES = "ds_rules";
 
+    /** Only an explicit clinic override has higher priority than an uploaded definition. */
+    private record CustomDefinition(Integer id, boolean clinicOverride) { }
+
     /** Build a separate registry before publishing it to readers. */
     private static final class FlowsheetSnapshot {
         final ArrayList<String> dxTriggers = new ArrayList<>();
@@ -159,7 +162,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         final Hashtable<String, MeasurementFlowSheet> flowsheets = new Hashtable<>();
         final HashMap<String, Flowsheet> flowsheetSettings = new HashMap<>();
         final Hashtable<String, File> flowsheetFiles = new Hashtable<>();
-        final Map<String, Integer> customDefinitionIds = new HashMap<>();
+        final Map<String, CustomDefinition> customDefinitions = new HashMap<>();
 
         FlowsheetSnapshot() {
         }
@@ -175,7 +178,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
         void unregister(String name) {
             if (flowsheets.remove(name) != null) {
-                customDefinitionIds.remove(name);
+                customDefinitions.remove(name);
                 flowsheetDisplayNames.remove(name);
                 flowsheetFiles.remove(name);
                 universalFlowSheets.remove(name);
@@ -203,7 +206,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             flowsheets.putAll(source.flowsheets);
             flowsheetSettings.putAll(source.flowsheetSettings);
             flowsheetFiles.putAll(source.flowsheetFiles);
-            customDefinitionIds.putAll(source.customDefinitionIds);
+            customDefinitions.putAll(source.customDefinitions);
         }
     }
 
@@ -540,7 +543,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // failure must not let a subsequent toggle reactivate a superseded sheet.
                 // Retain any clinic override and the existing setting, including a disabled one.
                 FlowsheetSnapshot previous = currentSnapshot();
-                if (previous.flowsheets.containsKey(name) && !previous.customDefinitionIds.containsKey(name)) {
+                CustomDefinition custom = previous.customDefinitions.get(name);
+                if (previous.flowsheets.containsKey(name) && (custom == null || !custom.clinicOverride())) {
                     FlowsheetSnapshot updated = new FlowsheetSnapshot(previous);
                     sheet.markUploadedDefinition();
                     registerDefinition(updated, sheet, previous.flowsheetSettings.getOrDefault(name, upload));
@@ -556,8 +560,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     public void evictDeletedCustomFlowsheet(int id) {
         synchronized (loadLock) {
             FlowsheetSnapshot current = currentSnapshot();
-            for (var entry : current.customDefinitionIds.entrySet()) {
-                if (Integer.valueOf(id).equals(entry.getValue())) {
+            for (var entry : current.customDefinitions.entrySet()) {
+                if (Integer.valueOf(id).equals(entry.getValue().id())) {
                     FlowsheetSnapshot updated = new FlowsheetSnapshot(current);
                     updated.unregister(entry.getKey());
                     snapshotRef.set(updated);
@@ -791,7 +795,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 if (!isForOnePatientOrProvider(row)) {
                     MeasurementFlowSheet sheet = customFlowsheet(row, DefinitionUse.REGISTRY);
                     built.register(name, sheet);
-                    built.customDefinitionIds.put(name, row.getId());
+                    built.customDefinitions.put(name, new CustomDefinition(row.getId(),
+                            FlowSheetUserCreated.SCOPE_CLINIC.equals(row.getScope())));
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
             } catch (Exception e) {

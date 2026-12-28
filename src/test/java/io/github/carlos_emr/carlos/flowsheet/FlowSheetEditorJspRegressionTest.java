@@ -81,7 +81,7 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
-    void shouldEscapeMeasurementHeadings_andKeepCatalogLabelsForSelectionAndPopups() throws IOException {
+    void shouldEscapeHeadingsAndFilterByStableCodes_whileSupportingOlderLabelLinks() throws IOException {
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
             assertThat(Files.readString(page)).as(page.toString())
                     .containsSubsequence("String rowHeading = displayed.rowHeading(item);",
@@ -89,8 +89,10 @@ class FlowSheetEditorJspRegressionTest {
         }
         assertThat(Files.readString(CHART_FLOWSHEET_PAGE))
                 .contains("SafeEncode.forHtmlAttribute(rowHeading)")
-                .containsSubsequence("String prevName = displayed.displayName();", "selectedItemsArray.contains(prevName)",
-                        "SafeEncode.forHtmlAttribute(prevName)", "prevName.hashCode()");
+                .containsSubsequence("&selectedMeasurement=", "encodeURIComponent(elements[i].value)",
+                        "getParameterValues(\"selectedMeasurement\")", "getParameter(\"selectedItems\")",
+                        "selectedCodes.contains(measure)", "selectedLabels.contains(prevName)",
+                        "SafeEncode.forHtmlAttribute(measure)", "prevName.hashCode()");
     }
 
     @Test
