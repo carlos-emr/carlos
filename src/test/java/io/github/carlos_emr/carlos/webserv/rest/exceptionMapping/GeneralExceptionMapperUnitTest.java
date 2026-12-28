@@ -36,6 +36,8 @@ import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -51,6 +53,14 @@ import org.springframework.http.ResponseEntity;
 class GeneralExceptionMapperUnitTest {
 
     private final GeneralExceptionMapper mapper = new GeneralExceptionMapper();
+
+    @Test
+    void shouldPreserveSafeErrorBodies_whenNoParserDiagnosticIsPresent() {
+        for (Object entity : java.util.List.of("Invalid XML document", ErrorResponse.of("VALIDATION_ERROR", "Invalid XML"))) {
+            ResponseEntity<?> safe = ResponseEntity.badRequest().body(entity);
+            assertThat(mapper.toResponse(new RestBadRequestException(safe))).isSameAs(safe);
+        }
+    }
 
     @Test
     @DisplayName("should return HTTP 500")
@@ -123,6 +133,21 @@ class GeneralExceptionMapperUnitTest {
         // Non-error RestHttpException status passes through unchanged
         ResponseEntity<?> redirect = ResponseEntity.status(302).body("JAXBException");
         assertThat(mapper.toResponse(new RestHttpException(redirect))).isSameAs(redirect);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "com.fasterxml.aalto.WFCException", "ParseError at [row,col]:[1,5]",
+            "JAXP00010002", "JAXP00010005", "JAXP00010006", "JAXP00010008"
+    })
+    @DisplayName("should redact raw Aalto and JDK XML diagnostics in client errors")
+    void shouldRedactStaxDiagnostics_whenClientErrorContainsParserMessage(String diagnostic) {
+        var raw = new RestBadRequestException(ResponseEntity.badRequest().body(diagnostic + ": secret"));
+        ResponseEntity<?> sanitized = mapper.toResponse(raw);
+        assertThat(sanitized.getStatusCode().value()).isEqualTo(400);
+        ErrorResponse body = (ErrorResponse) sanitized.getBody();
+        assertThat(body.getCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(body.getMessage()).doesNotContain(diagnostic, "secret");
     }
 
     @Test

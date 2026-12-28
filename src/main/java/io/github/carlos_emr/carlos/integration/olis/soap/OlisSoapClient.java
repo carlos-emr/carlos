@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
-import com.ctc.wstx.stax.WstxInputFactory;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.SoapHttpsTransport;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -74,7 +73,6 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
 import org.apache.logging.log4j.Logger;
 import org.xml.sax.InputSource;
 
@@ -669,8 +667,6 @@ public final class OlisSoapClient implements OlisSoapTransport {
         }
     }
 
-    private static final WstxInputFactory XML_GUARD = BoundedXmlInputFactory.create();
-
     private static final class ExchangeRecorder extends SoapHttpsTransport {
         /** After the handshake, a lost answer can mean the override has already reached OLIS. */
         private volatile boolean secured;
@@ -713,16 +709,11 @@ public final class OlisSoapClient implements OlisSoapTransport {
                     // The DOM reader still needs the same response bytes.
                 }
             };
-            try {
-                XMLStreamReader reader = BoundedXmlInputFactory.reader(XML_GUARD, nonClosing, charset);
-                try {
-                    while (reader.hasNext()) {
-                        if (reader.next() == XMLStreamConstants.DTD) {
-                            throw new XMLStreamException("DTD disabled");
-                        }
+            try (var reader = BoundedXmlInputFactory.createReader(nonClosing, charset)) {
+                while (reader.hasNext()) {
+                    if (reader.next() == XMLStreamConstants.DTD) {
+                        throw new XMLStreamException("DTD disabled");
                     }
-                } finally {
-                    reader.close();
                 }
             } catch (XMLStreamException ex) {
                 throw new OlisTransportException("SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR",
