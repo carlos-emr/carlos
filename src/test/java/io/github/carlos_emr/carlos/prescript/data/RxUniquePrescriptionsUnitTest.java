@@ -360,8 +360,13 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
                 "Compound", MedicationTimeline.Reason.SUPERSEDED));
 
+        assertThat(MedicationTimeline.isVoidedOrder(original)).isFalse();
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isFalse();
         replacement.setArchivedReason("enteredInError");
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isTrue();
         assertThat(MedicationTimeline.load(1001, null).products()).isEmpty();
+        replacement.setArchivedReason(Drug.DELETED);
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isTrue();
     }
 
     @Test

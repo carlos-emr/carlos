@@ -1220,6 +1220,28 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRefuseTheLongTermBatch_whenAnOrderWasCorrectedAfterListing() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("demoNo", "1");
+        var listed = renewalSource(6);
+        listed.setLongTerm(true);
+        var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(manager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(listed));
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, manager);
+        var corrected = renewalSource(6);
+        corrected.setArchived(true);
+        corrected.setArchivedReason("enteredInError");
+        var drugs = mock(DrugDao.class);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(6))).thenReturn(java.util.List.of(corrected));
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+
+        assertThat(action.repcbAllLongTerm()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
+    }
+
+    @Test
     void shouldAllowRenewalOfExpiredAndDiscontinuedCourses() throws Exception {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugIds", "5,6");
