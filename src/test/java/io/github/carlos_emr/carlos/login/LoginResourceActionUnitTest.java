@@ -82,11 +82,43 @@ class LoginResourceActionUnitTest {
     @DisplayName("should return 204 when logo file does not exist")
     void shouldReturn204_whenLogoFileDoesNotExist() throws Exception {
         when(request.getPathInfo()).thenReturn("/clinicLogo.png");
+        when(servletContext.getMimeType("clinicLogo.png")).thenReturn("image/png");
 
         servlet.doGet(request, response);
 
         verify(response).setStatus(HttpServletResponse.SC_NO_CONTENT);
         verify(response, never()).sendError(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("should return 404 before checking existence when requested filename is not a raster image type")
+    void shouldReturn404_whenMissingFileHasNonRasterMimeType() throws Exception {
+        when(request.getPathInfo()).thenReturn("/missing.svg");
+        when(servletContext.getMimeType("missing.svg")).thenReturn("image/svg+xml");
+
+        servlet.doGet(request, response);
+
+        verify(response).sendError(HttpServletResponse.SC_NOT_FOUND);
+        verify(response, never()).setStatus(HttpServletResponse.SC_NO_CONTENT);
+
+        HttpServletResponse unknownResp = mock(HttpServletResponse.class);
+        when(request.getPathInfo()).thenReturn("/missing.unknownext");
+        when(servletContext.getMimeType("missing.unknownext")).thenReturn(null);
+        servlet.doGet(request, unknownResp);
+        verify(unknownResp).sendError(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("should return 404 when resolved raster path is a directory")
+    void shouldReturn404_whenResolvedPathIsDirectory() throws Exception {
+        Files.createDirectory(tempDir.resolve("subdir.png"));
+        when(request.getPathInfo()).thenReturn("/subdir.png");
+        when(servletContext.getMimeType("subdir.png")).thenReturn("image/png");
+
+        servlet.doGet(request, response);
+
+        verify(response).sendError(HttpServletResponse.SC_NOT_FOUND);
+        verify(response, never()).getOutputStream();
     }
 
     @Test

@@ -92,7 +92,7 @@ class DrugConverterUnitTest {
         drug.setDispenseIntervalNumber("x".repeat(101));
         assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
         var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
-        assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         for (String owner : java.util.List.of("A001B2", "001234", "123456")) {
             var candidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
             candidate.setProviderNo(owner);

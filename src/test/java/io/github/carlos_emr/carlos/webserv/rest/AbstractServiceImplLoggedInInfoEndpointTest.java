@@ -27,18 +27,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.Locale;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Pins which principal {@link AbstractServiceImpl#getLoggedInInfo()} hands to the REST data
@@ -63,10 +62,9 @@ class AbstractServiceImplLoggedInInfoEndpointTest extends CarlosRestTestBase {
     private static final String LOGGED_IN_INFO_KEY = new LoggedInInfo().LOGGED_IN_INFO_KEY;
 
     /** Minimal data service that reports the provider it was handed. */
-    @Path("/whoami")
+    @RequestMapping("/whoami")
     public static class WhoAmIService extends AbstractServiceImpl {
-        @GET
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
         public Map<String, String> whoAmI() {
             return Map.of("providerNo", getLoggedInInfo().getLoggedInProviderNo());
         }

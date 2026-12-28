@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0247e58197559bf2e0b4f8f7269b2811e00fd8fd",
+  "comparisonSha256": "34a4914c28b4e27f5c9ea8da70324ff183b37b0a0f1085db308c98ee147dec0c",
+  "baselineCommit": "d0eac8fa17254d7f219bf30e14305fd8df09f7a1",
+  "baselineSourceTree": "0247e58197559bf2e0b4f8f7269b2811e00fd8fd",
+  "baselineReportSha256": "2088142f8a6963ff9821396126fb6c6b033a9ef85d9d92aaa345cc4a558e183a",
+  "baselineLane": "PR #7327 treatment-day PRN caps, JaCoCo 0.8.16, serial Surefire (prescript.sig, RxUtil, StagedSig, RxWriteScript2ActionCardCorrection), 4,756 tests passed",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/MaximumDoseValidator.java": {
+      "executableLines": 588,
+      "lines": 97.10884353741497,
+      "instructions": 96.34040081324426,
+      "branches": 85.84905660377359,
+      "sourceBlob": "a8ae29a85e5a255285743339b1036013bb959c51"
+    }
+  }
+}

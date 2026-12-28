@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6fcbbda2b79af017b716ee3ceb72c8464161a702",
+  "comparisonSha256": "c38efe8f6028740df0b62d9ef5270ef67abc310676d3f596858a7a0edaf8e7f4",
+  "baselineCommit": "f575c29de2e48e948de691afceef05eca8a27fa6",
+  "baselineSourceTree": "6fcbbda2b79af017b716ee3ceb72c8464161a702",
+  "baselineReportSha256": "d89539b56b4ce64366ea1a8254e1180241abd467b7cff15f1a1c38977f1b642a",
+  "baselineLane": "Focused REST, OAuth, SMART, lab and release regressions on Java 25 with H2 (4874 passed, 0 failures, 0 errors, 11 MariaDB-only entries skipped). The two MariaDB-only suites passed separately on MariaDB 11.8.8.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 354,
+      "lines": 98.87005649717514,
+      "instructions": 97.79454439930355,
+      "branches": 90.78014184397163,
+      "sourceBlob": "25af34c1cc23fbcca599920e1af752d14d70cbc4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 272,
+      "lines": 79.04411764705883,
+      "instructions": 88.83528600964851,
+      "branches": 84.61538461538461,
+      "sourceBlob": "a130d1727fd05666a1dd6998706be409987be1be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "executableLines": 179,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6f9df3e72a7a27252baf9a8c1dae2c099fd5c362"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestApplication.java": {
+      "executableLines": 250,
+      "lines": 100.0,
+      "instructions": 99.90950226244344,
+      "branches": 96.21212121212122,
+      "sourceBlob": "66ee97605ae819bc8d150751ac8fbb418cccbb75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestScalarArgumentResolver.java": {
+      "executableLines": 54,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5e4f3e286a39d093afe0bb082c2aa76e173eafe2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestHandlerExceptionResolver.java": {
+      "executableLines": 248,
+      "lines": 93.14516129032258,
+      "instructions": 92.19858156028369,
+      "branches": 83.17757009345794,
+      "sourceBlob": "3a9248793481d5d14e0a2d56a859e7c1f2b99c47"
+    }
+  }
+}

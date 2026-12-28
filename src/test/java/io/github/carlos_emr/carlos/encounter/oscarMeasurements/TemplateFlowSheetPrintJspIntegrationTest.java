@@ -259,8 +259,9 @@ class TemplateFlowSheetPrintJspIntegrationTest {
 
     @Test
     void shouldKeepADoseWithAnUncertainDate_whenLastOnlyIsChosen() throws Exception {
-        when(partialDates.getFormat(PartialDate.PREVENTION, 11, PartialDate.PREVENTION_PREVENTIONDATE))
-                .thenReturn(PartialDate.YEARONLY);
+        when(partialDates.findFormatsByTableFieldAndIds(
+                PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, List.of(11, 12, 13)))
+                .thenReturn(Map.of(11, PartialDate.YEARONLY));
 
         assertThat(doses(selection("lastOnly"))).containsExactly("2025-10-05", "2023");
     }

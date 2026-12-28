@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/Connection.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 52,
-    "lines": 1.92,
-    "instructions": 1.19,
+    "executableLines": 17,
+    "lines": 5.882352941176471,
+    "instructions": 3.488372093023256,
     "branches": 0.0,
-    "sourceBlob": "a959d880ba43335677bc406bc31153f65f6665d5"
+    "sourceBlob": "f15f3f0ef169a83eea8988964d48c036a2914042"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

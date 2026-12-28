@@ -37,7 +37,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.JDBCConnectionException;
@@ -125,7 +125,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         when(mockDemographicManager.getActiveDemographicCount(any(LoggedInInfo.class))).thenReturn(1L);
         when(mockDemographicManager.getActiveDemographics(any(LoggedInInfo.class), eq(0), eq(10)))
                 .thenReturn(List.of(demo));
-        try (Response response = request().path("/demographics").query("offset", 0).query("limit", 10)
+        try (RestTestResponse response = request().path("/demographics").query("offset", 0).query("limit", 10)
                 .replaceHeader("Accept", "application/xml").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getMediaType().toString()).startsWith("application/xml");
@@ -192,7 +192,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(createTestDemographic(42, "FAKE", "Patient"));
         when(mockDemographicManager.getDemographicExt(any(), eq(42), eq(DemographicExt.DemographicProperty.demo_cell)))
                 .thenReturn(new DemographicExt("999998", 42, "demo_cell", "+14165550100;ext=123"));
-        try (Response response = request().path("/demographics/summary/42").get()) {
+        try (RestTestResponse response = request().path("/demographics/summary/42").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).path("cellPhone").asText()).isEqualTo("416-555-0100 ext. 123");
         }
@@ -224,7 +224,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         void shouldRejectPatientNumber_beforeCreatingPatient(int number, String accept) {
             var data = payload("POST");
             data.setDemographicNo(number);
-            try (Response response = request().path("/demographics").replaceHeader("Accept", accept)
+            try (RestTestResponse response = request().path("/demographics").replaceHeader("Accept", accept)
                     .invoke("POST", data)) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(response.readEntity(String.class)).contains("demographicNo", "PUT")
@@ -237,7 +237,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         void shouldAllowUnassignedPatient_whenRetiredAdmissionIsZero() {
             var data = payload("POST");
             data.setAdmissionProgramId(0);
-            try (Response response = request().path("/demographics").invoke("POST", data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("POST", data)) {
                 assertThat(response.getStatus()).isEqualTo(200);
             }
             verify(mockDemographicManager).createDemographic(any(), any(), eq(0));
@@ -256,7 +256,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 var data = createTestObjectMapper().readValue(body, DemographicTo1.class);
                 assertThat(data.getDemographicNo()).isNull();
                 assertThat(data.getAdmissionProgramId()).isNull();
-                try (Response response = request().path("/demographics").invoke("POST", body)) {
+                try (RestTestResponse response = request().path("/demographics").invoke("POST", body)) {
                     assertThat(response.getStatus()).isEqualTo(200);
                 }
                 creates++;
@@ -269,7 +269,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         void shouldRejectRetiredAdmission_beforeCreatingPatient() {
             var dto = payload("POST");
             dto.setAdmissionProgramId(10034);
-            try (Response response = request().path("/demographics").invoke("POST", dto)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("POST", dto)) {
                 assertThat(response.getStatus()).isEqualTo(410);
             }
             verifyNoInteractions(mockDemographicManager, mockWaitingListDao);
@@ -289,7 +289,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 for (var extra : patient.getExtras()) extra.setId(id++);
                 return null;
             }).when(mockDemographicManager).createDemographic(any(), any(), eq(null));
-            try (Response response = request().path("/demographics").invoke("POST", dto)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("POST", dto)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var json = responseJson(response);
                 assertThat(json.path("cellPhone").asText()).isEqualTo("416-555-0102");
@@ -329,7 +329,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setNotes("FAKE-NOTES");
             data.setWaitingListID(7);
 
-            try (Response response = request().path("/demographics")
+            try (RestTestResponse response = request().path("/demographics")
                     .replaceHeader("Accept", accept).invoke(method, data)) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(response.getMediaType().toString()).startsWith("text/plain");
@@ -348,7 +348,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setPronoun(exact);
             data.setGender(exact);
 
-            try (Response response = request().path("/demographics").invoke(method, data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke(method, data)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var json = responseJson(response);
                 assertThat(json.get("pronoun").textValue()).isEqualTo(exact);
@@ -386,7 +386,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 doThrow(wrapped).when(mockDemographicManager).updateDemographic(any(), any());
             }
 
-            try (Response response = request().path("/demographics").invoke(method, data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke(method, data)) {
                 assertThat(response.getStatus()).isEqualTo(status);
                 String body = response.readEntity(String.class);
                 assertThat(body).doesNotContain(privateValue);
@@ -418,7 +418,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             }
             data.setWaitingListID(7);
 
-            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(response.readEntity(String.class))
                         .isEqualTo(label + " exceeds maximum length of " + limit + " characters.");
@@ -447,7 +447,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setWaitingListID(7);
             data.setWaitingListNote(exact);
 
-            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
                 assertThat(response.getStatus()).isEqualTo(200);
             }
             ArgumentCaptor<io.github.carlos_emr.carlos.commn.model.DemographicCust> cust =
@@ -471,7 +471,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             var data = payload("PUT");
             data.setWaitingListID(7);
             data.setWaitingListNote("FAKE note");
-            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(response.readEntity(String.class)).contains("WAITING_LIST_ENTRY_NOT_FOUND")
                         .doesNotContain("FAKE note");
@@ -483,7 +483,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturnConflict_whenPatientExtensionNoLongerExists() {
             doThrow(new io.github.carlos_emr.carlos.managers.DemographicExtensionNotFoundException())
                     .when(mockDemographicManager).updateDemographic(any(), any());
-            try (Response response = request().path("/demographics").invoke("PUT", payload("PUT"))) {
+            try (RestTestResponse response = request().path("/demographics").invoke("PUT", payload("PUT"))) {
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(response.readEntity(String.class)).contains("DEMOGRAPHIC_EXTENSION_NOT_FOUND")
                         .doesNotContain("FAKE");
@@ -504,7 +504,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                     : new IllegalStateException(privateValue);
             when(mockWaitingListDao.findByWaitingListIdForUpdate(7)).thenThrow(failure);
 
-            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
                 assertThat(response.getStatus()).isEqualTo(lockConflict ? 409 : 500);
                 if (lockConflict) {
                     assertThat(response.readEntity(String.class)).contains("WAITING_LIST_CHANGED", "reload before retrying")
@@ -524,7 +524,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setWaitingListID(noList);
             data.setWaitingListNote("A".repeat(256));
 
-            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
                 assertThat(response.getStatus()).isEqualTo(200);
             }
             verify(mockDemographicManager).updateDemographic(any(LoggedInInfo.class), any(Demographic.class));
@@ -542,7 +542,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         data.setDobYear("1980"); data.setDobMonth("06"); data.setDobDay("15");
         data.setPhone("416-555-0100*");
 
-        try (Response response = request().path("/demographics").invoke("PUT", data)) {
+        try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
         var saved = ArgumentCaptor.forClass(Demographic.class);
@@ -569,7 +569,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         }
         var client = request().path("/demographics");
         if (!profile.equals("default")) client.header("X-Carlos-Demographic-Write-Profile", profile);
-        try (Response response = client.invoke("PUT", data)) {
+        try (RestTestResponse response = client.invoke("PUT", data)) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getHeaderString("X-Carlos-Demographic-Write-Profile"))
                     .isEqualTo(profile.equals("default") ? "preserve-hidden-identifiers" : profile);
@@ -592,7 +592,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(true);
         var data = new DemographicTo1(); data.setDemographicNo(42);
         data.setDobYear("1980"); data.setDobMonth("06"); data.setDobDay("15");
-        try (Response response = request().path("/demographics")
+        try (RestTestResponse response = request().path("/demographics")
                 .header("X-Carlos-Demographic-Write-Profile", profile).invoke("PUT", data)) {
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.readEntity(String.class)).doesNotContain("unknown-private-value");
@@ -610,7 +610,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         var data = new DemographicTo1(); data.setDemographicNo(42);
         data.setDobYear("1980"); data.setDobMonth("06"); data.setDobDay("15");
         data.setNurse("41"); data.setWaitingListID(7);
-        try (Response response = request().path("/demographics").invoke("PUT", data)) {
+        try (RestTestResponse response = request().path("/demographics").invoke("PUT", data)) {
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.readEntity(String.class)).contains("reload before retrying")
                     .doesNotContain("FAKE-PRIVATE-SQL-VALUE", "SQLException", "DUPLICATE_DEMOGRAPHIC_EXTENSION_KEY");
@@ -629,7 +629,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn403_whenInvalidListPaginationIsRequestedWithoutReadPrivilege(int offset, int limit) {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any()))
                     .thenReturn(false);
-            try (Response response = request().path("/demographics")
+            try (RestTestResponse response = request().path("/demographics")
                     .query("offset", offset).query("limit", limit).get()) {
                 assertThat(response.getStatus()).isEqualTo(403);
                 verifyNoInteractions(mockDemographicManager);
@@ -640,7 +640,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         @CsvSource({"0,501", "0,2147483647", "0,-1", "-1,10"})
         @DisplayName("should return 400 before reading demographics for invalid pagination")
         void shouldReturn400_whenListPaginationIsInvalid(int offset, int limit) {
-            try (Response response = request().path("/demographics")
+            try (RestTestResponse response = request().path("/demographics")
                     .query("offset", offset).query("limit", limit).get()) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 verifyNoInteractions(mockDemographicManager);
@@ -654,7 +654,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getActiveDemographicCount(any())).thenReturn(0L);
             when(mockDemographicManager.getActiveDemographics(any(), eq(offset), eq(limit)))
                     .thenReturn(Collections.emptyList());
-            try (Response response = request().path("/demographics")
+            try (RestTestResponse response = request().path("/demographics")
                     .query("offset", offset).query("limit", limit).get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 verify(mockDemographicManager).getActiveDemographics(any(), eq(offset), eq(limit));
@@ -667,7 +667,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getActiveDemographicCount(any())).thenReturn(0L);
             when(mockDemographicManager.getActiveDemographics(any(), eq(0), eq(0)))
                     .thenReturn(Collections.emptyList());
-            try (Response response = request().path("/demographics").get()) {
+            try (RestTestResponse response = request().path("/demographics").get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 verify(mockDemographicManager).getActiveDemographics(any(), eq(0), eq(0));
             }
@@ -683,7 +683,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getActiveDemographics(any(LoggedInInfo.class), eq(0), eq(10)))
                 .thenReturn(List.of(demo));
 
-            try (Response response = request().path("/demographics").query("offset", 0).query("limit", 10).get()) {
+            try (RestTestResponse response = request().path("/demographics").query("offset", 0).query("limit", 10).get()) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var wireJson = responseJson(response);
                 // Existing list clients read the HIN from this response; it is part of the published contract.
@@ -701,7 +701,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getActiveDemographics(any(LoggedInInfo.class), eq(0), eq(10)))
                 .thenReturn(List.of(demo));
 
-            Response response = request().path("/demographics")
+            RestTestResponse response = request().path("/demographics")
                 .query("offset", 0)
                 .query("limit", 10)
                 .get();
@@ -759,7 +759,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getActiveDemographics(any(LoggedInInfo.class), eq(0), eq(0)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/demographics").get();
+            RestTestResponse response = request().path("/demographics").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -780,7 +780,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             if (imported) {
                 when(mockProjectionRecords.hasSourceFields(eq(42), any())).thenReturn(true);
             }
-            Response response = request().path("/demographics/42").query("includes[]", include).get();
+            RestTestResponse response = request().path("/demographics/42").query("includes[]", include).get();
             assertThat(response.getStatus()).isEqualTo(403);
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/code").textValue()).isEqualTo("SECURITY_ERROR");
@@ -830,7 +830,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.getRosterStatusList())
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/demographics/42").get();
+            RestTestResponse response = request().path("/demographics/42").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -913,7 +913,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                     any(LoggedInInfo.class), eq(42), any(Date.class)))
                 .thenReturn(new ArrayList<>(List.of(weight)));
 
-            Response response = request().path("/demographics/42")
+            RestTestResponse response = request().path("/demographics/42")
                 .query("includes[]", "allergies").query("includes[]", "measurements").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -947,7 +947,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.searchPatients(any(LoggedInInfo.class), any(), eq(0), eq(10)))
                 .thenReturn(results);
 
-            Response response = request().path("/demographics/quickSearch")
+            RestTestResponse response = request().path("/demographics/quickSearch")
                 .query("query", "Smith")
                 .get();
 
@@ -965,7 +965,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.searchPatientsCount(any(LoggedInInfo.class), any()))
                 .thenReturn(0);
 
-            Response response = request().path("/demographics/quickSearch")
+            RestTestResponse response = request().path("/demographics/quickSearch")
                 .query("query", "NonExistentName")
                 .get();
 
@@ -988,7 +988,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                     "{\"type\":\"DOB\",\"term\":\"1980\",\"params\":[]}",
                     "{\"type\":\"DOB\",\"term\":\"1980\",\"params\":{\"sorting[Unknown]\":\"asc\"}}",
                     "{\"type\":\"DOB\",\"term\":\"1980\",\"params\":{\"sorting[DOB]\":\"sideways\"}}")) {
-                try (Response response = request().path("/demographics/search").post(body)) {
+                try (RestTestResponse response = request().path("/demographics/search").post(body)) {
                     assertThat(response.getStatus()).as("malformed request options").isEqualTo(400);
                 }
             }
@@ -1000,7 +1000,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             for (String[] query : List.of(new String[]{"startIndex", "-1"}, new String[]{"startIndex", "abc"},
                     new String[]{"startIndex", "2147483648"}, new String[]{"itemsToReturn", "-1"},
                     new String[]{"itemsToReturn", "0"}, new String[]{"itemsToReturn", "501"}, new String[]{"itemsToReturn", "abc"})) {
-                try (Response response = request().path("/demographics/search").query(query[0], query[1])
+                try (RestTestResponse response = request().path("/demographics/search").query(query[0], query[1])
                         .post("{\"type\":\"DOB\",\"term\":\"1980\"}")) {
                     assertThat(response.getStatus()).as("invalid pagination").isEqualTo(400);
                 }
@@ -1010,7 +1010,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
         @Test
         void shouldPreserveScalarCompatibility_whenKeywordIsNumericAndBooleanIsText() {
-            try (Response response = request().path("/demographics/search")
+            try (RestTestResponse response = request().path("/demographics/search")
                     .post("{\"type\":\"DOB\",\"term\":1980,\"active\":\"TRUE\",\"params\":{\"sorting[DOB]\":\"desc\"}}")) {
                 assertThat(response.getStatus()).isEqualTo(200);
             }
@@ -1023,7 +1023,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         void shouldDefaultPaginationAndNameMode_whenOptionsAreAbsent() {
             when(mockDemographicManager.searchPatientsCount(any(), any())).thenReturn(1);
             when(mockDemographicManager.searchPatients(any(), any(), eq(0), eq(10))).thenReturn(List.of());
-            try (Response response = request().path("/demographics/search").post("{\"term\":\"Synthetic\"}")) {
+            try (RestTestResponse response = request().path("/demographics/search").post("{\"term\":\"Synthetic\"}")) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(responseJson(response).at("/total").intValue()).isEqualTo(1);
             }

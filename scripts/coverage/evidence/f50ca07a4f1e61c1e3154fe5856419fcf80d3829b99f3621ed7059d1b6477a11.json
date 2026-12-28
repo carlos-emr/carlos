@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "61114c19e6843d737b615b0d26e43f4289401b32",
+  "comparisonSha256": "6d0fa58d5f3c54f3a826296cd04af3ba0a3c900d98174de707ff7aa5697554b3",
+  "baselineCommit": "0f9651f024b49de0ae66fb25287018ebf18ab716",
+  "baselineSourceTree": "61114c19e6843d737b615b0d26e43f4289401b32",
+  "baselineReportSha256": "a67594e610107c65fc633e3e8cd13f4b6c2a03a473a3f1e7623f279145aa975f",
+  "baselineLane": "JDK 25 JaCoCo prescribing suite and CdsExportMedicationMapper*Test, EctDisplayRx*Test, MedicationBlockLoader*Test, CdsSpecificationCrosswalkUnitTest (9,851 passed, none skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 375,
+      "lines": 98.93333333333334,
+      "instructions": 98.6344537815126,
+      "branches": 95.04132231404958,
+      "sourceBlob": "52767c4811dba9bcbca5d8d0dfeaea655a489545"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PassedText.java": {
+      "executableLines": 291,
+      "lines": 96.56357388316151,
+      "instructions": 98.93014474512272,
+      "branches": 93.92523364485982,
+      "sourceBlob": "e041ce645915ee0fd45aa8f6d42dc934518e4685"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RepeatedDoseResolver.java": {
+      "executableLines": 277,
+      "lines": 97.83393501805054,
+      "instructions": 96.29032258064517,
+      "branches": 88.98756660746004,
+      "sourceBlob": "b7e7a9c1237ba7774962e91eab108e2ef6cb56d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 281,
+      "lines": 97.15302491103203,
+      "instructions": 94.39355075119092,
+      "branches": 84.8993288590604,
+      "sourceBlob": "af8e8bc81337606bf9976c700803c2089894573c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigLexer.java": {
+      "executableLines": 382,
+      "lines": 98.42931937172774,
+      "instructions": 97.11961301671064,
+      "branches": 92.40506329113924,
+      "sourceBlob": "dfff67b5f662e8a149afac7c7ee1e55d198f90a0"
+    }
+  }
+}

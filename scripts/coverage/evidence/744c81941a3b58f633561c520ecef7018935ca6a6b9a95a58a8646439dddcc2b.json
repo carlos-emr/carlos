@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "897394c364df66d1ef78cc960722bdee857e44a9",
+  "comparisonSha256": "21224c4ce076006e90aa9cad5b7c8b82071836e678f38bd25c4e8bbd5cdf1878",
+  "baselineCommit": "2a21671c9bbe7feaa698c27d86c19a5c07bc4de7",
+  "baselineSourceTree": "897394c364df66d1ef78cc960722bdee857e44a9",
+  "baselineReportSha256": "c5f8a72a643be056089806ee8321736520aea3a8c965f2d3023b6eabbc96e6c0",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, PR 7579 merged with #7545, focused H2 partial date and drug DAO, medication history, schedule, JSP, and Rx filter tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PartialDateDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ebfc4352c260f759ec15220404c1d5e64c7069f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PartialDateDaoImpl.java": {
+      "executableLines": 88,
+      "lines": 26.136363636363637,
+      "instructions": 23.908523908523907,
+      "branches": 20.3125,
+      "sourceBlob": "8633a3be8c46c01aae222bb6ec98ef31b6523105"
+    }
+  }
+}

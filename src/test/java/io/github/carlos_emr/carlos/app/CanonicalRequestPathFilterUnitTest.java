@@ -83,6 +83,7 @@ class CanonicalRequestPathFilterUnitTest {
             "/login;JSESSIONID=abc/x",
             "/login\u0007",
             "/login%zz",
+            "/login%2z",
             "/login%2",
             "/login%7f"
     })
@@ -169,6 +170,7 @@ class CanonicalRequestPathFilterUnitTest {
     @ValueSource(strings = {
             "/carlos2/tickler/addTickler",
             "//carlos/tickler/addTickler",
+            "/carlos//login",
             "/%63arlos/tickler/addTickler",
             "/carlos;x=1/tickler/addTickler",
             "/carlos;jsessionid=ABC/tickler/addTickler",

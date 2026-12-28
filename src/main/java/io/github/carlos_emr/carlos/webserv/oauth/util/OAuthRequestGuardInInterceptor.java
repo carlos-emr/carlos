@@ -153,7 +153,15 @@ public final class OAuthRequestGuardInInterceptor implements RestRequestFilter {
             byte[] bodyBytes,
             int maxFormParameters) {
         Map<String, List<String>> combined = new LinkedHashMap<>();
-        Map<String, String[]> existing = request.getParameterMap();
+        Map<String, String[]> existing;
+        try {
+            existing = request.getParameterMap();
+        } catch (RuntimeException failure) {
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) != null) {
+                throw new OAuth1Exception(400, "invalid_request");
+            }
+            throw failure;
+        }
         if (existing != null) {
             for (Map.Entry<String, String[]> entry : existing.entrySet()) {
                 if (entry.getKey() != null && entry.getValue() != null) {

@@ -10,9 +10,19 @@ from zipfile import ZipFile
 
 
 VERSIONED = re.compile(r"^META-INF/versions/[0-9]+/")
-RETIRED = ("javax/wsdl/", "com/ibm/wsdl/", "org/apache/cxf/", "org/ow2/easywsdl/", "org/glassfish/ha/")
-EXPECTED = ("org/springframework/web/servlet/DispatcherServlet.class",
-            "org/glassfish/jersey/servlet/ServletContainer.class")
+RETIRED = (
+    "javax/wsdl/",
+    "com/ibm/wsdl/",
+    "org/apache/cxf/",
+    "org/ow2/easywsdl/",
+    "org/glassfish/ha/",
+    "org/glassfish/jersey/",
+    "org/glassfish/hk2/",
+    "jakarta/ws/rs/",
+    "javax/ws/rs/",
+    "com/fasterxml/jackson/jakarta/rs/",
+)
+EXPECTED = ("org/springframework/web/servlet/DispatcherServlet.class",)
 METRO = "com/sun/xml/ws/"
 MODEL_PROVIDER = METRO + "spi/ProviderImpl.class"
 PACKAGES = RETIRED + EXPECTED + (METRO, MODEL_PROVIDER)
@@ -52,11 +62,22 @@ def replacement_ready(providers, *, test=False):
 
 
 def check_release(test_classpath, web_inf, lock, target=Path("target")):
-    retired = {"org.apache.cxf", "javax.wsdl", "wsdl4j", "org.ow2.easywsdl", "org.glassfish.ha"}
+    retired = {
+        "org.apache.cxf",
+        "javax.wsdl",
+        "wsdl4j",
+        "org.ow2.easywsdl",
+        "org.glassfish.ha",
+        "jakarta.ws.rs",
+        "javax.ws.rs",
+        "com.fasterxml.jackson.jakarta.rs",
+    }
+    retired_prefixes = ("org.glassfish.jersey", "org.glassfish.hk2")
     for entry in json.loads(lock.read_text())["dependencies"]:
-        if entry["groupId"] in retired or (
-                entry["groupId"] == "com.sun.xml.ws" and entry["scope"] != "test"):
-            raise SystemExit(f"Retired service dependency in lock: {entry['groupId']}:{entry['artifactId']}")
+        group = entry["groupId"]
+        if group in retired or group.startswith(retired_prefixes) or (
+                group == "com.sun.xml.ws" and entry["scope"] != "test"):
+            raise SystemExit(f"Retired service dependency in lock: {group}:{entry['artifactId']}")
     groups = {
         "test": [target / "classes", target / "test-classes", *classpath(test_classpath)],
         "WAR": [web_inf / "classes", *sorted((web_inf / "lib").glob("*.jar"))],

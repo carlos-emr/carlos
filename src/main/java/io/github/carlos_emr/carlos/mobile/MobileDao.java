@@ -298,12 +298,32 @@ public class MobileDao {
         return lockDevice(MobileSettings.DEFAULT_CLIENT, key);
     }
 
-    void begin(String id, String key, String state, String challenge, String scopes, long now) {
+    /** Reserve one slot for a new attempt and return the still-live handles evicted from this device. */
+    Set<String> trimPending(String key, long now, int maxPending) {
+        db.update("""
+                DELETE FROM mobile_authorization
+                WHERE jkt = ? AND consent_at IS NULL AND code_hash IS NULL AND token_hash IS NULL AND expires_at <= ?
+                """, key, now);
+        List<String> open = db.queryForList("""
+                SELECT flow_id FROM mobile_authorization
+                WHERE jkt = ? AND consent_at IS NULL AND code_hash IS NULL AND token_hash IS NULL
+                ORDER BY issued_at ASC, flow_id ASC
+                """, String.class, key);
+        var evicted = open.subList(0, Math.max(0, open.size() - (maxPending - 1)));
+        for (String id : evicted) {
+            db.update("DELETE FROM mobile_authorization WHERE flow_id = ?", id);
+        }
+        return Set.copyOf(evicted);
+    }
+
+    long begin(String id, String key, String state, String challenge, String scopes, long now) {
+        long expiresAt = now + MobileGrantsService.PENDING_TTL_SECONDS;
         db.update("""
                 INSERT INTO mobile_authorization
                     (flow_id, jkt, state_value, challenge, scopes, issued_at, expires_at, lastUpdateUser)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, key, state, challenge, scopes, now, now + 300, MobileSettings.DEFAULT_CLIENT);
+                """, id, key, state, challenge, scopes, now, expiresAt, MobileSettings.DEFAULT_CLIENT);
+        return expiresAt;
     }
 
     /** Locks parent device then authorization row (parent-to-child order prevents cascade deadlocks). */
@@ -321,10 +341,10 @@ public class MobileDao {
         return flow(MobileSettings.DEFAULT_CLIENT, id);
     }
 
-    Flow code(String clientId, String hash) {
-        // Locate via secondary index without locking, then lock parent device -> primary authorization row.
-        String id = one("SELECT flow_id FROM mobile_authorization WHERE code_hash=?",
-                (r, i) -> r.getString(1), hash);
+    Flow code(String clientId, String hash, String key) {
+        // Locate via secondary index scoped to the caller's device key, then lock parent device -> primary authorization row.
+        String id = one("SELECT flow_id FROM mobile_authorization WHERE code_hash=? AND jkt=?",
+                (r, i) -> r.getString(1), hash, key);
         Flow current = id == null ? null : flow(clientId, id);
         return current != null && MobileProof.matches(hash, current.codeHash()) ? current : null;
     }
@@ -346,15 +366,15 @@ public class MobileDao {
         return current != null && MobileProof.matches(refreshHash, current.refreshHash()) ? current : null;
     }
 
-    /** Checks whether a presented refresh token matches an already-rotated prior refresh token without locking. */
-    Flow peekReplayedRefresh(String clientId, String refreshHash) {
-        return one(JOIN + " d.client_id=? AND a.prior_refresh_hash=?", FLOW, clientId, refreshHash);
+    /** Checks whether a presented refresh token matches an already-rotated prior refresh token bound to {@code key} without locking. */
+    Flow peekReplayedRefresh(String clientId, String refreshHash, String key) {
+        return one(JOIN + " d.client_id=? AND a.prior_refresh_hash=? AND a.jkt=?", FLOW, clientId, refreshHash, key);
     }
 
-    /** Checks whether a presented refresh token matches an already-rotated prior refresh token (replay). */
-    Flow findReplayedRefresh(String clientId, String refreshHash) {
-        String id = one("SELECT flow_id FROM mobile_authorization WHERE prior_refresh_hash=?",
-                (r, i) -> r.getString(1), refreshHash);
+    /** Checks whether a presented refresh token matches an already-rotated prior refresh token bound to {@code key} (replay). */
+    Flow findReplayedRefresh(String clientId, String refreshHash, String key) {
+        String id = one("SELECT flow_id FROM mobile_authorization WHERE prior_refresh_hash=? AND jkt=?",
+                (r, i) -> r.getString(1), refreshHash, key);
         return id == null ? null : flow(clientId, id);
     }
 

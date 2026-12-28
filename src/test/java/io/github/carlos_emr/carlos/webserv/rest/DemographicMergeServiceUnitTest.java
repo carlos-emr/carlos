@@ -184,9 +184,9 @@ class DemographicMergeServiceUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.managers.DemographicMergeConflictException())
                 .when(mockDemographicManager).unmergeDemographics(any(), eq(1), anyList());
         assertThatThrownBy(() -> service.unmergeDemographic(1, 2))
-                .isInstanceOf(jakarta.ws.rs.ClientErrorException.class)
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestConflictException.class)
                 .satisfies(error -> org.assertj.core.api.Assertions.assertThat(
-                        ((jakarta.ws.rs.ClientErrorException) error).getResponse().getStatus()).isEqualTo(409));
+                        ((io.github.carlos_emr.carlos.webserv.rest.util.RestConflictException) error).getStatus()).isEqualTo(409));
     }
 
 }

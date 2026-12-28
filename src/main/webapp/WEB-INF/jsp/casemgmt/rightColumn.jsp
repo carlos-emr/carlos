@@ -61,7 +61,7 @@
                 data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
             </c:when>
             <c:otherwise>
-                <img style="cursor: pointer;" src="${pageContext.request.contextPath}/${ClientImage.imageMissingPlaceholderUrl}"
+                <img style="cursor: pointer;" src="${pageContext.request.contextPath}${ClientImage.imageMissingPlaceholderUrl}"
                     alt="No_Id_Photo" height="100" title="Click to upload a new photo."
                     data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
             </c:otherwise>

@@ -247,6 +247,84 @@ async function recordAllergy(page, marker, cancellation) {
   });
 }
 
+// Hold the AJAX replies so that an allergy added in another window after staging
+// is first seen during Save. Exercise the actual card renderer and Save wiring.
+async function checkCarlosRxAllergySave(context) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const web = path.join(__dirname, '../src/main/webapp');
+  const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
+  const probe = jsp.slice(jsp.indexOf('function checkAllergy('), jsp.indexOf('function checkIfInactive('));
+  const wiring = jsp.slice(jsp.indexOf('const rxSaveForm ='), jsp.indexOf('// Nothing staged:'));
+  const page = await context.newPage();
+  try {
+    await page.setContent(`<form id="drugForm"><output id="rxSaveStatus"></output>
+      <table id="alleg_tbl_7" data-rx-allergy="7" data-atc="J01CA04" data-din="01234567"><tr><td><div id="alleg_7"></div></td></tr></table>
+      <table id="alleg_tbl_8" data-rx-allergy="8" data-atc="A01AB01" data-din="07654321"><tr><td><div id="alleg_8"></div></td></tr></table></form>`);
+    for (const file of ['allergy-alerts.js', 'rx-save-checks.js']) {
+      await page.addScriptTag({ path: path.join(web, 'share/javascript', file) });
+    }
+    await page.addScriptTag({ content: `const ctx = '/clinic'; ${probe.replace('<%=demoNo%>', '42')} ${wiring}` });
+    const result = await page.evaluate(async () => {
+      const requests = [];
+      window.CarlosAjax = { request(url, options) { requests.push(options); } };
+      const match = { DESCRIPTION: 'PENICILLINS', reaction: 'rash', severity: 'Moderate' };
+      const answer = (request, results) => request.onSuccess({
+        responseText: JSON.stringify({ results, unchecked: [], checkComplete: true })
+      });
+      let saves = 0;
+      const save = () => afterRxChecks(() => saves++);
+      checkAllergy(7, 'J01CA04', '01234567');
+      checkAllergy(8, 'A01AB01', '07654321');
+      answer(requests[0], []);
+      save();
+      if (requests.length !== 4) throw Error('Save must supersede both staging probes');
+      const payload = new URLSearchParams(requests[2].postBody);
+      answer(requests[2], [match]);
+      answer(requests[1], []);
+      await Promise.resolve();
+      if (document.getElementById('rxSaveStatus').dataset.state !== 'waiting') throw Error('Stale probe released Save');
+      answer(requests[3], []);
+      await Promise.resolve();
+      const stopped = saves === 0 && document.getElementById('rxSaveStatus').dataset.state === 'review';
+      save();
+      answer(requests[4], [match]);
+      answer(requests[5], []);
+      await Promise.resolve();
+      // A delayed callback from the first check must not clear the new alert.
+      answer(requests[0], []);
+      const warning = document.getElementById('alleg_7').textContent;
+      save();
+      window.dispatchEvent(new Event('blur'));
+      save();
+      if (requests.length !== 10) throw Error('Returning to Rx must refresh both pending allergy checks');
+      answer(requests[6], []);
+      answer(requests[7], []);
+      await Promise.resolve();
+      if (saves !== 1) throw Error('Results from before switching windows must not resume Save');
+      answer(requests[8], []);
+      answer(requests[9], [match]);
+      await Promise.resolve();
+      if (saves !== 1 || !document.getElementById('alleg_8').textContent.includes('PENICILLINS')) {
+        throw Error('A new warning in the other window must stop Save');
+      }
+      return { stopped, saves, warning,
+        binding: ['demographicNo', 'id', 'atcCode', 'din'].map(key => payload.get(key)).join('/') };
+    });
+    assert(result.binding === '42/7/J01CA04/01234567', 'Allergy recheck lost the patient or drug');
+    assert(result.stopped && result.warning.includes('PENICILLINS'), 'New allergy must stop Save and remain visible');
+    assert(result.saves === 1, 'An unchanged allergy warning must allow the next Save exactly once');
+    // Providers with read access alone load the same page script without a prescribing form.
+    await page.evaluate(() => document.getElementById('drugForm').remove());
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addScriptTag({ content: `(() => { ${wiring} })()` });
+    assert(!errors.length, 'Read-only allergy setup failed: ' + errors.join(', '));
+  } finally {
+    await page.close();
+  }
+}
+
 const legacyHarness = require('./lib/legacy-check');
 legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
   await (async () => {
@@ -290,6 +368,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     });
     context.setDefaultTimeout(30000);
     cancellation.throwIfCancelled();
+    await checkCarlosRxAllergySave(context);
     const landing = await login(context, config, recorder);
     await landing.close();
     cancellation.throwIfCancelled();

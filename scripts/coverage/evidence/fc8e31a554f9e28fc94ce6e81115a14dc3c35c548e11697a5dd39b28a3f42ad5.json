@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "96f2ae83788a189a61c8304b9cbe380a8b58c9a7",
+  "comparisonSha256": "0076388d59e8b13e3e818d41b73a757bbcabd6ba48e7837ed122bb0f388c4362",
+  "baselineCommit": "9cd342d5b2b173fad6736c2ceecf4f029870760a",
+  "baselineSourceTree": "96f2ae83788a189a61c8304b9cbe380a8b58c9a7",
+  "baselineReportSha256": "c9fbaf5ea2f5921f183a2d3a2e3561a34c4513bb59e55965883e0630bf732b98",
+  "baselineLane": "JDK 25 focused prescribing, SIG, JSP and integration tests after license header updates (8502 passed, zero skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "273b6385994496c16a3be7c9f952cdbc9e63cae6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java": {
+      "executableLines": 197,
+      "lines": 99.49238578680203,
+      "instructions": 98.8110964332893,
+      "branches": 92.27272727272727,
+      "sourceBlob": "5cb027538729b5edad162743b25a45e89d2a13ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseUnit.java": {
+      "executableLines": 249,
+      "lines": 97.99196787148594,
+      "instructions": 99.52928870292887,
+      "branches": 90.94827586206897,
+      "sourceBlob": "396c4899d80e2632a955b80e9cdc87fd644ccc32"
+    }
+  }
+}

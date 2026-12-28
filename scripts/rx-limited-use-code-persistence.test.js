@@ -42,7 +42,10 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     if (/^javascript:/i.test(href)) new vm.Script(href.slice('javascript:'.length));
     const selected = {value: '1 tab daily '}, control = {value: 'control directions'};
     const elements = {instructions_selected: selected, instructions_control: control};
+    const edits = [];
     const context = vm.createContext({
+      updateProperty(id) { assert.equal(id, 'instructions_selected'); edits.push(elements[id].value); },
+      parseIntr() { assert.fail('An LU code must not recalculate the prescribed dose or quantity'); },
       frm: {special: selected, control},
       document: {getElementById(id) {
         assert.ok(Object.hasOwn(elements, id), 'LU selection must target an existing medication');
@@ -50,7 +53,8 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
       }},
     });
     const functionPage = page === 'LimitedUseCode.jsp' ? 'SearchDrug3.jsp' : page;
-    const functionSource = fs.readFileSync(path.join(rxDirectory, functionPage), 'utf8')
+    const readPage = page === 'LimitedUseCode.jsp' ? require('./lib/read-rx-card-page') : fs.readFileSync;
+    const functionSource = readPage(path.join(rxDirectory, functionPage), 'utf8')
       .match(/function addLuCode\([^]*?\n\s*\}/)[0];
     if (page === 'WriteScript.jsp') {
       context.frm._rxManuallyEditedSpecial = selected.value;
@@ -69,6 +73,16 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     assert.equal(control.value, 'control directions');
     if (page === 'WriteScript.jsp') {
       assert.equal(context.frm._rxManuallyEditedSpecial, selected.value);
+    } else {
+      assert.equal(edits.length, 3);
+      assert.equal(edits.at(-1), selected.value);
+      const optIn = require('./lib/read-rx-card-page')(path.join(rxDirectory, '../carlosrx/SearchDrug.jsp'), 'utf8');
+      const append = optIn.match(/function addLuCode\([^]*?\n\s*\}/)[0];
+      vm.runInContext(append, context);
+      context.addLuCode('instructions_selected', '321');
+      assert.equal(edits.length, 4);
+      assert.equal(edits.at(-1), selected.value);
+      assert.ok(selected.value.endsWith(' LU Code: 321'));
     }
   });
 }

@@ -23,10 +23,11 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,9 +86,10 @@ public class CdsLegacyProjectionService {
         catch (CdsLegacyProjectionException unsupported) { throw restConflict(unsupported); }
     }
 
-    private static WebApplicationException restConflict(CdsLegacyProjectionException unsupported) {
-        return new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                .type(MediaType.TEXT_PLAIN_TYPE).entity(unsupported.getMessage())
-                .header("Cache-Control", "no-store").build());
+    private static RestHttpException restConflict(CdsLegacyProjectionException unsupported) {
+        return new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.TEXT_PLAIN)
+                .header("Cache-Control", "no-store")
+                .body(unsupported.getMessage()));
     }
 }

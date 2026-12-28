@@ -214,8 +214,8 @@ test('a 409 stale-amendment refusal keeps the entries and sends the clinician to
 
     assert.equal(await dialog.save(page.form, page.submitButton), 'failed');
     assert.deepEqual(page.assigned, [], 'a stale amendment must not leave the patient\'s page');
-    assert.match(page.statusRegion.textContent, /^Allergy NOT saved: this allergy was changed or inactivated in another window/);
-    assert.match(page.statusRegion.textContent, /Your entries are still in this form\./);
+    assert.match(page.statusRegion.textContent, /^Allergy not saved\. Copy your entries from this form/);
+    assert.doesNotMatch(page.statusRegion.textContent, /changed or inactivated|second version/);
     assert.match(page.statusRegion.textContent, /review the patient\u2019s current allergies/);
     assert.equal(page.submitButton.disabled, false);
     // Only /rx/addAllergy2's own 409 is the stale refusal; one after the redirect stays unconfirmed.
@@ -259,7 +259,9 @@ test('a start date must exist on the calendar, as a year, a year and month, or a
 test('the form warns about an impossible start date but not about an age it already held', () => {
     const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
     const start = source.indexOf('function checkStartDate()');
-    const script = source.slice(start, source.indexOf('function doSubmit()', start));
+    const end = source.indexOf('<%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf"', start);
+    assert.ok(start >= 0 && end > start);
+    const script = source.slice(start, end);
     const alerts = [];
     const field = (value, defaultValue) => ({ value, defaultValue, focus() {} });
     const form = { startDate: field('', ''), ageOfOnset: field('', '') };
@@ -362,6 +364,7 @@ test('a failed dialogue request names the step and what it means for the chart, 
         ['/carlos/rx/addReaction2', 403, /^The allergy details form could not be opened: the server refused the request \(HTTP 403\); your session may have ended\. Nothing was saved\.$/],
         ['/carlos/rx/addReaction2?ID=0&name=%3Cscript%3E', 200, /^The allergy details form could not be opened: the server answered with an unexpected page/],
         ['/carlos/rx/deleteAllergy2', 0, /^The allergy could not be inactivated: the server could not be reached\. Reload this page to check/],
+        ['/carlos/rx/searchAllergy2', 503, /Try a more specific search term or try again later/],
         ['/carlos/rx/searchAllergy2', 500, /^The allergy search did not complete: the server answered HTTP 500\. Nothing was saved\.$/],
         ['/carlos/rx/unknown', 502, /^The allergy request did not complete: the server answered HTTP 502\. Reload this page/],
     ];
@@ -402,6 +405,7 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
         selector,
         removeClass() { calls.removedLoader++; return this; },
         addClass(name) { calls.highlighted.push({ selector, name }); return this; },
+        empty() { calls.emptied = selector; return this; },
         replaceWith(found) { calls.replaced.push({ selector, found }); return this; },
         bindActionEvents() {},
     });
@@ -424,7 +428,6 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
     vm.runInNewContext(loadAllergyPageScript(), context);
     return { context, calls };
 }
-
 test('the allergy page reports a refused dialogue request instead of spinning silently (#3355)', () => {
     const { context, calls } = allergyPageContext();
 
@@ -492,7 +495,34 @@ test('an answer without the dialogue fragment is reported and never replaces the
     calls.ajax[0].success('<html><body>Please log in</body></html>');
 
     assert.deepEqual(calls.replaced, [], 'replaceWith() with nothing would delete the dialogue container');
+    assert.equal(calls.emptied, undefined, 'the open dialogue must keep its contents');
     assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction2', status: 200 }]);
+});
+
+test('a search response without the results fragment clears stale matches and allows retry', () => {
+    const { context, calls } = allergyPageContext();
+    const url = '/carlos/rx/searchAllergy2';
+    const target = '#searchResultsContainer';
+    const results = '<td data-target="#searchResultsContainer">Match</td>';
+    const loginPage = '<html><body>Please log in</body></html>';
+
+    context.sendSearchRequest(url, 'searchString=First', target);
+    calls.ajax[0].success(results);
+    context.sendSearchRequest(url, 'searchString=Second', target);
+    calls.ajax[1].success(loginPage);
+    assert.equal(calls.emptied, target);
+    assert.equal(calls.replaced.length, 1, 'keep the results container for the next search');
+    assert.deepEqual(calls.reports, [{ url, status: 200 }]);
+
+    calls.emptied = null;
+    context.sendSearchRequest(url, 'searchString=Second', target);
+    context.sendSearchRequest(url, 'searchString=Latest', target);
+    calls.ajax[3].success(results);
+    calls.ajax[2].success(loginPage);
+    assert.equal(calls.emptied, null, 'a late response must not erase newer results');
+    assert.equal(calls.reports.length, 1);
+    assert.equal(calls.replaced.length, 2);
+    assert.equal(calls.cleared, 2);
 });
 
 test('a usable answer is rendered and clears an earlier failure; a failed inactivation does not reload', () => {
@@ -567,4 +597,36 @@ test('the script, allergyDialog.jspf and every locale bundle carry the same mess
             assert.notEqual(bundle[name], english[name], `${locale} ${name} is untranslated`);
         }
     }
+});
+
+test('a failed allergy search clears previous matches and permits a retry', () => {
+    const { context, calls } = allergyPageContext();
+    const url = '/carlos/rx/searchAllergy2';
+    const target = '#searchResultsContainer';
+    context.sendSearchRequest(url, 'searchString=Synthetic', target);
+    calls.ajax[0].error({ status: 503 });
+    assert.deepEqual(calls.reports, [{ url, status: 503 }]);
+    assert.equal(calls.emptied, target);
+    assert.ok(calls.removedLoader > 0);
+
+    context.sendSearchRequest(url, 'searchString=Synthetic', target);
+    calls.ajax[1].success('<td data-target="#searchResultsContainer"></td>');
+    assert.equal(calls.replaced[0].selector, target);
+    assert.equal(calls.cleared, 1);
+
+    // A late error must not erase newer results, nor may a late success replace them.
+    calls.emptied = null;
+    context.sendSearchRequest(url, 'searchString=First', target);
+    context.sendSearchRequest(url, 'searchString=Second', target);
+    context.sendSearchRequest(url, 'searchString=Latest', target);
+    calls.ajax[4].success('<td data-target="#searchResultsContainer">Latest</td>');
+    assert.equal(calls.replaced.length, 2);
+    const removedLoader = calls.removedLoader;
+    calls.ajax[2].error({ status: 504 });
+    calls.ajax[3].success('<td data-target="#searchResultsContainer">Second</td>');
+    assert.equal(calls.emptied, null);
+    assert.equal(calls.replaced.length, 2);
+    assert.deepEqual(calls.reports, [{ url, status: 503 }]);
+    assert.equal(calls.cleared, 2);
+    assert.equal(calls.removedLoader, removedLoader);
 });

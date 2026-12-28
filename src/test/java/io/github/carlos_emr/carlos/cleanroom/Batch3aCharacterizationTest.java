@@ -374,6 +374,38 @@ class Batch3aCharacterizationTest extends CarlosUnitTestBase {
     class LinkAndCategoryDaoContractTests {
 
         @Test
+        void shouldKeepTheEarliestPatientLink_whenDocumentIdsHaveDifferentTextSpellings() {
+            // MariaDB sorts the stored values "012", "12", "2" in this order.
+            // Hibernate maps both spellings of report 12 to the same integer.
+            var later = patientLink(12, 30, 503);
+            var earlier = patientLink(12, 20, 502);
+            var other = patientLink(2, 40, 501);
+            when(mockQuery.getResultList()).thenReturn(List.of(later, earlier, other));
+
+            assertThat(createToDemographicDao().findByHrmDocumentIds(List.of(12, 2)))
+                    .extracting(HRMDocumentToDemographic::getDemographicNo)
+                    .containsExactly(501, 502, 503);
+        }
+
+        private HRMDocumentToDemographic patientLink(int report, int linkId, int patient) {
+            var link = new HRMDocumentToDemographic();
+            link.setHrmDocumentId(report);
+            link.setId(linkId);
+            link.setDemographicNo(patient);
+            return link;
+        }
+
+        @Test
+        void shouldCountEverySignature_whenTextGroupsMapToTheSameDocumentNumber() {
+            // The groups for "012" and "12" both contribute to report 12.
+            when(mockQuery.getResultList()).thenReturn(List.of(
+                    new Object[]{12, 2L}, new Object[]{12, 1L}, new Object[]{2, 4L}));
+
+            assertThat(createToProviderDao().countSignedByHrmDocumentIds(List.of(12, 2)))
+                    .containsEntry(12, 3).containsEntry(2, 4).hasSize(2);
+        }
+
+        @Test
         void shouldReturnDeletedCountWithoutEntityManagerRemove_whenDeletingDemographicLinksByDocumentId() {
             when(mockQuery.executeUpdate()).thenReturn(2);
 

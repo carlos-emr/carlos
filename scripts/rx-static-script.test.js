@@ -14,7 +14,7 @@ const source = jsp.slice(start, jsp.indexOf('</script>', start))
   .replace(/<%=[\s\S]*?%>/g, '/carlos')
   .replace(/\$\{[^}]+\}/g, '/carlos');
 function setup(prompt = 'Synthetic favorite') {
-  const requests = [], alerts = [], location = { href: 'history' };
+  const requests = [], alerts = [], location = { href: 'history', reloads: 0, reload() { this.reloads++; } };
   const context = vm.createContext({
     window: { prompt: () => prompt, location }, location,
     RxPatientContext: require('../src/main/webapp/share/javascript/rx-patient-context.js').create('fixture'),
@@ -29,22 +29,26 @@ test('cancelling the favorite prompt does not send a request', async () => {
   const s = setup(null);
   await s.context.addFavorite2(1, 'Drug');
   assert.equal(s.requests.length, 0);
+  assert.equal(s.location.reloads, 0);
   assert.equal(s.location.href, 'history');
 });
 for (const success of [false, true]) {
   test(`favorite navigation requires a successful protected request (${success})`, async () => {
     const s = setup("Quote ' & value");
+    const original = s.location.href = 'history?atc=B01&bn=Drug&cn=Custom&regionalIdentifier=123';
     const done = s.context.addFavorite2(1, 'Drug');
     await Promise.resolve();
     assert.equal(s.requests.length, 1);
     assert.equal(s.requests[0].method, 'POST');
     assert.equal(s.requests[0].headers['CSRF-TOKEN'], 'csrf-fixture');
     assert.equal(new URLSearchParams(s.requests[0].body).get('favoriteName'), "Quote ' & value");
-    assert.equal(s.location.href, 'history');
+    assert.equal(s.location.href, original);
+    assert.equal(s.location.reloads, 0);
     s.requests[0].resolve({ ok: success, status: success ? 200 : 403, text: async () => '' });
     await done;
     assert.equal(s.alerts.length, success ? 0 : 1);
-    assert.equal(s.location.href === 'history', !success);
+    assert.equal(s.location.href, original);
+    assert.equal(s.location.reloads, success ? 1 : 0);
   });
 }
 for (const outcome of ['success', 'forbidden', 'redirect', 'network']) {

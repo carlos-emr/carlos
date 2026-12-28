@@ -21,12 +21,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -1178,6 +1180,112 @@ class MobilePersistenceIntegrationTest {
                 assertThat(bench.sql().queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isZero();
                 assertThat(bench.dao().deliveries()).anyMatch(event -> kind.equals(event.operation()));
             }
+        });
+    }
+
+    @Test
+    void shouldDropTheSameAttemptInTheBrowser_whenDeviceStartsShareATimestamp() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            String key = MobileProof.random();
+            String otherKey = MobileProof.random();
+            bench.enrol(key, 17);
+            bench.enrol(otherKey, 17);
+            when(bench.identity().allowed(any(), any())).thenAnswer(call -> call.getArgument(1));
+            var grants = new MobileGrantsService(bench.dao(), bench.identity(), bench.admin(), new MobileMetrics());
+            var browser = new MockHttpServletRequest();
+            long now = Instant.now().getEpochSecond();
+
+            // First tab belongs to another device. H is open on the same device in a different browser.
+            String other = "Z".repeat(43);
+            bench.dao().begin(other, otherKey, MobileProof.random(), MobileProof.random(), "profile.read", now - 20);
+            MobileBrowser.stage(browser, () -> new MobileGrantsService.Started(other, now - 20 + 300, Set.of()));
+            for (char letter = 'H'; letter >= 'A'; letter--) {
+                String id = String.valueOf(letter).repeat(43);
+                bench.dao().begin(id, key, MobileProof.random(), MobileProof.random(), "profile.read", now - 10);
+                if (letter != 'H') {
+                    MobileBrowser.stage(browser, () -> new MobileGrantsService.Started(id, now - 10 + 300, Set.of()));
+                }
+            }
+
+            var params = Map.of("client_id", bench.config().clientId(), "redirect_uri", bench.config().redirect(),
+                    "state", MobileProof.random(), "scope", "profile.read", "response_type", "code",
+                    "dpop_jkt", key, "code_challenge", MobileProof.random(), "code_challenge_method", "S256");
+            var started = bench.tx().execute(status -> grants.startForBrowser(bench.config(), params, bench.staff().getIp()));
+            assertThat(started.evictedIds()).containsExactly("A".repeat(43));
+            assertThat(started.toString()).isEqualTo("Started[protected]");
+            MobileBrowser.stage(browser, () -> started);
+
+            var remaining = MobileBrowser.pending(browser.getSession(false));
+            assertThat(remaining).extracting(MobileBrowser.Attempt::id).hasSize(8)
+                    .contains(other, started.id()).doesNotContain("A".repeat(43), "H".repeat(43));
+            bench.tx().executeWithoutResult(status -> {
+                assertThat(bench.dao().flow("A".repeat(43))).isNull();
+                assertThat(bench.dao().flow("H".repeat(43))).isNotNull();
+                for (var attempt : remaining) {
+                    assertThat(grants.pending(attempt.id(), bench.config())).isNotNull();
+                    assertThat(attempt.expiresAt()).isEqualTo(bench.dao().flow(attempt.id()).expiry());
+                }
+            });
+        });
+    }
+
+    @Test
+    void shouldTrimPendingAttemptsAndScopeCodeAndReplayByDeviceKey_whenAuthorizeAndTokenRun() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            String ownerKey = MobileProof.random();
+            String otherKey = MobileProof.random();
+            bench.enrol(ownerKey, 17);
+            bench.enrol(otherKey, 17);
+
+            long now = Instant.now().getEpochSecond();
+            String expiredId = MobileProof.random();
+            bench.tx().executeWithoutResult(status -> {
+                bench.dao().begin(expiredId, ownerKey, MobileProof.random(), MobileProof.random(), "profile.read", now - 400);
+                for (int i = 0; i < 9; i++) {
+                    bench.dao().begin(MobileProof.random(), ownerKey, MobileProof.random(),
+                            MobileProof.random(), "profile.read", now - 10 + i);
+                }
+                bench.dao().trimPending(ownerKey, now, 8);
+                bench.dao().begin(MobileProof.random(), ownerKey, MobileProof.random(),
+                        MobileProof.random(), "profile.read", now + 1);
+            });
+            assertThat(bench.sql().queryForObject(
+                    "SELECT COUNT(*) FROM mobile_authorization WHERE jkt=?", Integer.class, ownerKey))
+                    .isEqualTo(8);
+            assertThat(bench.tx().<MobileDao.Flow>execute(status -> bench.dao().flow(expiredId))).isNull();
+
+            // Code and rotated-refresh replay lookups must be scoped strictly by device jkt.
+            String flowId = MobileProof.random();
+            String codeHash = MobileProof.digest(MobileProof.random());
+            String priorRefreshHash = MobileProof.digest(MobileProof.random());
+            String liveRefreshHash = MobileProof.digest(MobileProof.random());
+            bench.tx().executeWithoutResult(status -> {
+                bench.dao().begin(flowId, ownerKey, MobileProof.random(), MobileProof.random(), "profile.read", now);
+                bench.dao().approve(flowId, "profile.read", codeHash, now, 17);
+            });
+
+            assertThat(bench.tx().<MobileDao.Flow>execute(status -> bench.dao().code(MobileSettings.CLIENT, codeHash, otherKey))).isNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status -> bench.dao().code(MobileSettings.CLIENT, codeHash, ownerKey))).isNotNull();
+
+            bench.tx().executeWithoutResult(status -> {
+                bench.dao().exchange(flowId, MobileProof.random(), MobileProof.digest(MobileProof.random()),
+                        priorRefreshHash, now, now + 300, now + 3600, now + 7200, 17);
+                bench.dao().rotateRefresh(flowId, "profile.read", MobileProof.digest(MobileProof.random()),
+                        liveRefreshHash, priorRefreshHash, now + 1, now + 301, now + 3601, 17);
+            });
+
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().peekReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, otherKey))).isNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().peekReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, ownerKey))).isNotNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().findReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, otherKey))).isNull();
+            assertThat(bench.tx().<MobileDao.Flow>execute(status ->
+                    bench.dao().findReplayedRefresh(MobileSettings.CLIENT, priorRefreshHash, ownerKey))).isNotNull();
         });
     }
 

@@ -6,20 +6,23 @@ import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AllowedAppointmentTypeTransfer;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SearchConfigTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Real Jersey reader/writer dispatch, including no-header requests immediately after a profiled request. */
+/** Real Spring WebMVC reader/writer dispatch, including no-header requests immediately after a profiled request. */
 @Tag("integration")
 @Tag("xml")
 class XmlWireProfileIntegrationTest {
@@ -41,10 +44,9 @@ class XmlWireProfileIntegrationTest {
         public io.github.carlos_emr.carlos.webserv.transfer_objects.DrugTransfer[] drugs;
     }
 
-    @Path("/xml")
-    @Produces("application/xml")
+    @RequestMapping(value = "/xml", produces = "application/xml")
     public static class Resource {
-        @GET
+        @GetMapping
         public Payload get() {
             Payload payload = new Payload();
             payload.appointment = new io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentExtTo();
@@ -71,9 +73,8 @@ class XmlWireProfileIntegrationTest {
             return payload;
         }
 
-        @POST
-        @Consumes("application/xml")
-        public Payload echo(Payload payload) {
+        @PostMapping(consumes = "application/xml")
+        public Payload echo(@RequestBody Payload payload) {
             payload.codePoint = payload.scalar == null || payload.scalar.getCode() == null
                     ? null : (int) payload.scalar.getCode();
             return payload;
@@ -99,7 +100,7 @@ class XmlWireProfileIntegrationTest {
         try {
             client.path("/xml").accept("application/xml");
             if (profile != null) client.header(XmlWireProfile.HEADER, profile);
-            try (Response response = input == null ? client.get() : client.type("application/xml").post(input)) {
+            try (RestTestResponse response = input == null ? client.get() : client.type("application/xml").post(input)) {
                 return new Result(response.getStatus(), response.readEntity(String.class),
                         response.getHeaderString(XmlWireProfile.HEADER), response.getHeaderString("Vary"));
             }

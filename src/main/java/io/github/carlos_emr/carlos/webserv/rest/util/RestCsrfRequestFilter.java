@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -21,38 +22,34 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.container.PreMatching;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
-import jakarta.ws.rs.ext.Provider;
-
-import org.apache.logging.log4j.Logger;
-import org.owasp.csrfguard.CsrfGuard;
-import org.owasp.csrfguard.session.LogicalSession;
-
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.Logger;
+import org.owasp.csrfguard.CsrfGuard;
+import org.owasp.csrfguard.session.LogicalSession;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /**
- * JAX-RS pre-matching request filter enforcing CSRF protection on session-authenticated
+ * Pre-dispatch REST request filter enforcing CSRF protection on session-authenticated
  * state-changing calls to the browser REST surface ({@code /ws/rs/*}).
  *
  * <p>OWASP CSRFGuard exempts {@code /ws/*} so SOAP and OAuth clients work without form tokens.
@@ -83,9 +80,7 @@ import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
  *
  * @since 2026-12-06
  */
-@Provider
-@PreMatching
-public final class RestCsrfRequestFilter implements ContainerRequestFilter {
+public final class RestCsrfRequestFilter implements RestRequestFilter {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
@@ -94,55 +89,49 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
     private static final String HEADER_SEC_FETCH_SITE = "Sec-Fetch-Site";
     private static final String HEADER_CSRF_TOKEN = "CSRF-TOKEN";
 
-    @Context
-    private HttpServletRequest injectedRequest;
-
-    /** Creates the filter for JAX-RS registration. */
+    /** Creates the filter for session REST registration. */
     public RestCsrfRequestFilter() {
     }
 
-    /** Creates the filter with an explicit servlet request for direct unit testing. */
-    RestCsrfRequestFilter(HttpServletRequest request) {
-        this.injectedRequest = request;
-    }
-
     @Override
-    public void filter(ContainerRequestContext requestContext) {
-        String method = requestContext.getMethod();
+    public HttpServletRequest filter(HttpServletRequest httpRequest, HttpServletResponse response) {
+        if (httpRequest == null) {
+            return null;
+        }
+        String method = httpRequest.getMethod();
         if (!isStateChangingMethod(method)) {
-            return;
+            return httpRequest;
         }
 
-        HttpServletRequest httpRequest = resolveServletRequest();
         if (!isSessionAuthenticated(httpRequest)) {
-            return;
+            return httpRequest;
         }
 
-        String rejection = evaluateCsrf(requestContext, httpRequest);
+        String rejection = evaluateCsrf(httpRequest);
         if (rejection == null) {
-            return;
+            return httpRequest;
         }
 
         LOGGER.warn("Rejected session REST {} request by CSRF filter: reason={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 LogSafe.sanitize(method),
                 rejection,
                 LogSafe.sanitize(httpRequest.getRemoteAddr()));
-        requestContext.abortWith(Response.status(Response.Status.FORBIDDEN)
-                .type(MediaType.APPLICATION_JSON)
-                .entity(ErrorResponse.of("CSRF_FORBIDDEN", "Cross-origin or unverified state-changing request rejected."))
-                .build());
+        throw new RestHttpException(ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ErrorResponse.of("CSRF_FORBIDDEN", "Cross-origin or unverified state-changing request rejected.")));
     }
 
     /**
      * Evaluates CSRF rules for a session-authenticated state-changing REST request.
      *
-     * @param requestContext ContainerRequestContext the incoming JAX-RS request context
-     * @param httpRequest    HttpServletRequest the backing servlet request
+     * @param httpRequest HttpServletRequest the incoming servlet request
      * @return String short log-safe rejection reason, or {@code null} if allowed
      */
-    static String evaluateCsrf(ContainerRequestContext requestContext, HttpServletRequest httpRequest) {
+    // FindSecBugs SERVLET_CONTENT_TYPE: reads Content-Type strictly for fail-closed simple-POST CSRF check (non-JSON/XML or unparseable types require X-Requested-With or CSRF-TOKEN).
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE", justification = "Reads Content-Type strictly for fail-closed simple-POST CSRF enforcement; unknown/absent/malformed types require explicit AJAX or CSRF-TOKEN proof")
+    static String evaluateCsrf(HttpServletRequest httpRequest) {
         // 1. Validate Sec-Fetch-Site when present (must be strictly same-origin, rejecting same-site subdomains).
-        List<String> fetchSites = headerValues(requestContext, httpRequest, HEADER_SEC_FETCH_SITE);
+        List<String> fetchSites = headerValues(httpRequest, HEADER_SEC_FETCH_SITE);
         if (fetchSites.size() > 1) {
             return "multiple-sec-fetch-site";
         }
@@ -153,10 +142,10 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
             }
         }
 
-        ExpectedOrigin expectedOrigin = resolveExpectedOrigin(requestContext, httpRequest);
+        ExpectedOrigin expectedOrigin = resolveExpectedOrigin(httpRequest);
 
         // 2. Validate Origin when present (strict HTTP(S) origin without path/query/fragment/userinfo).
-        List<String> origins = headerValues(requestContext, httpRequest, HEADER_ORIGIN);
+        List<String> origins = headerValues(httpRequest, HEADER_ORIGIN);
         if (origins.size() > 1) {
             return "multiple-origin";
         }
@@ -166,7 +155,7 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
             }
         } else {
             // 3. When Origin is absent, validate Referer if present.
-            List<String> referers = headerValues(requestContext, httpRequest, HEADER_REFERER);
+            List<String> referers = headerValues(httpRequest, HEADER_REFERER);
             if (referers.size() > 1) {
                 return "multiple-referer";
             }
@@ -176,7 +165,7 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
         }
 
         // 4. Validate CSRF-TOKEN header when non-blank.
-        String tokenHeader = singleNonBlankHeader(requestContext, httpRequest, tokenHeaderName());
+        String tokenHeader = singleNonBlankHeader(httpRequest, tokenHeaderName());
         boolean hasValidCsrfToken = false;
         if (tokenHeader != null) {
             if (!isValidSessionCsrfToken(httpRequest, tokenHeader)) {
@@ -187,8 +176,8 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
 
         // 5. For POST requests with simple/form-capable/absent Content-Type, require explicit non-form intent
         // (recognized X-Requested-With AJAX marker or validated session CSRF-TOKEN).
-        if (AsciiStrings.equalsIgnoreCase("POST", requestContext.getMethod())
-                && !isNonSimpleApiMediaType(requestContext.getMediaType())) {
+        if (AsciiStrings.equalsIgnoreCase("POST", httpRequest.getMethod())
+                && !isNonSimpleApiMediaType(parseMediaType(httpRequest.getContentType()))) {
             boolean hasAjaxHeader = RequestNegotiation.isAjax(httpRequest);
             if (!hasAjaxHeader && !hasValidCsrfToken) {
                 return "missing-csrf-proof-for-simple-post";
@@ -196,6 +185,17 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
         }
 
         return null;
+    }
+
+    private static MediaType parseMediaType(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return null;
+        }
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (InvalidMediaTypeException e) {
+            return null;
+        }
     }
 
     /**
@@ -249,40 +249,15 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
                 && AsciiStrings.equalsIgnoreCase(suffix, value.substring(value.length() - suffix.length()));
     }
 
-    private HttpServletRequest resolveServletRequest() {
-        if (injectedRequest != null) {
-            return injectedRequest;
-        }
-        return RestRequestContext.current();
-    }
-
     // FindSecBugs SERVLET_HEADER: CSRF defense reads Sec-Fetch-Site, Origin, Referer, and CSRF-TOKEN solely to reject cross-origin/unverified writes or compare against the session CsrfGuard token.
     @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "Reads Sec-Fetch-Site, Origin, Referer, and CSRF-TOKEN strictly for fail-closed CSRF rejection or constant-time CsrfGuard token validation; never grants privileges or echoes unencoded")
-    private static List<String> headerValues(ContainerRequestContext requestContext,
-                                             HttpServletRequest httpRequest,
-                                             String headerName) {
-        if (requestContext.getHeaders() != null) {
-            java.util.ArrayList<String> matched = new java.util.ArrayList<>();
-            for (var entry : requestContext.getHeaders().entrySet()) {
-                if (entry.getKey() != null && AsciiStrings.equalsIgnoreCase(headerName, entry.getKey())
-                        && entry.getValue() != null) {
-                    for (String value : entry.getValue()) {
-                        if (value != null && !value.isBlank()) {
-                            matched.add(value);
-                        }
-                    }
-                }
-            }
-            if (!matched.isEmpty()) {
-                return matched;
-            }
-        }
+    private static List<String> headerValues(HttpServletRequest httpRequest, String headerName) {
         if (httpRequest == null) {
             return List.of();
         }
-        java.util.Enumeration<String> headerEnum = httpRequest.getHeaders(headerName);
+        Enumeration<String> headerEnum = httpRequest.getHeaders(headerName);
         if (headerEnum != null) {
-            java.util.ArrayList<String> matched = new java.util.ArrayList<>();
+            ArrayList<String> matched = new ArrayList<>();
             while (headerEnum.hasMoreElements()) {
                 String value = headerEnum.nextElement();
                 if (value != null && !value.isBlank()) {
@@ -297,10 +272,8 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
         return (raw == null || raw.isBlank()) ? List.of() : List.of(raw);
     }
 
-    private static String singleNonBlankHeader(ContainerRequestContext requestContext,
-                                               HttpServletRequest httpRequest,
-                                               String headerName) {
-        List<String> values = headerValues(requestContext, httpRequest, headerName);
+    private static String singleNonBlankHeader(HttpServletRequest httpRequest, String headerName) {
+        List<String> values = headerValues(httpRequest, headerName);
         if (values.isEmpty()) {
             return null;
         }
@@ -350,20 +323,13 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
 
     // FindSecBugs SERVLET_SERVER_NAME: reads container-resolved scheme/host/port solely as the expected same-origin target that incoming Origin/Referer headers must match.
     @SuppressFBWarnings(value = "SERVLET_SERVER_NAME", justification = "Reads container-resolved server name solely to build the expected same-origin target for Origin/Referer comparison; cross-site browsers cannot forge the Host header")
-    private static ExpectedOrigin resolveExpectedOrigin(ContainerRequestContext requestContext,
-                                                        HttpServletRequest httpRequest) {
+    private static ExpectedOrigin resolveExpectedOrigin(HttpServletRequest httpRequest) {
         if (httpRequest != null
                 && httpRequest.getScheme() != null && !httpRequest.getScheme().isBlank()
                 && httpRequest.getServerName() != null && !httpRequest.getServerName().isBlank()) {
             String scheme = httpRequest.getScheme();
             int port = effectivePort(scheme, httpRequest.getServerPort());
             return new ExpectedOrigin(scheme, httpRequest.getServerName(), port);
-        }
-        UriInfo uriInfo = requestContext.getUriInfo();
-        URI baseUri = uriInfo == null ? null : uriInfo.getBaseUri();
-        if (baseUri != null && baseUri.getScheme() != null && baseUri.getHost() != null) {
-            return new ExpectedOrigin(baseUri.getScheme(), baseUri.getHost(),
-                    effectivePort(baseUri.getScheme(), baseUri.getPort()));
         }
         return null;
     }

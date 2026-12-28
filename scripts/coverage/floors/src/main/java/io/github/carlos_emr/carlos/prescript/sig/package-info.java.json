@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation only; produces no executable Java bytecode.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/prescript/sig/SigArchitectureUnitTest.java"
+    ]
+  },
+  "sourceBlob": "cb041a73c3eb98930ed2811d2094f2da0b22b764",
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

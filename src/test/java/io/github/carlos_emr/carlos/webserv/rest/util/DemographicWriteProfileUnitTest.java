@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import jakarta.ws.rs.BadRequestException;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,7 @@ class DemographicWriteProfileUnitTest {
                 List.of("legacy-null-identifiers", "preserve-hidden-identifiers"),
                 List.of("legacy-null-identifiers,preserve-hidden-identifiers"), java.util.Arrays.asList((String) null))) {
             assertThatThrownBy(() -> DemographicWriteProfile.parse(values))
-                    .isInstanceOf(BadRequestException.class).hasMessageNotContaining("FAKE-PRIVATE-CLIENT");
+                    .isInstanceOf(RestBadRequestException.class).hasMessageNotContaining("FAKE-PRIVATE-CLIENT");
         }
     }
 

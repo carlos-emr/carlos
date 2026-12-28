@@ -45,6 +45,7 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",
     "scripts/ci/check-release-base-image.sh",
+    "scripts/ci/transaction_sbom.py",
     "scripts/ci/installed_o19_manifests.py",
     # Every release Maven build refuses a download whose SHA-512 is not on this list.
     "scripts/maven_trusted_checksums.py",
@@ -58,7 +59,7 @@ RELEASE_BUILD_INPUTS = frozenset({
 
 
 def runtime_path(path):
-    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/"))
+    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/", "third-party/"))
             or path.startswith("debian/") and not path.startswith(("debian/assets/tests/", "debian/tests/"))
             or path in ("pom.xml", "package.json", "package-lock.json")
             or path in RELEASE_BUILD_INPUTS)

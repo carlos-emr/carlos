@@ -101,6 +101,14 @@ class HrmUnreadableReportListUnitTest {
         when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
         when(patients.findByDemographicNo(String.valueOf(PATIENT))).thenReturn(patientLinks);
+        when(patients.findByHrmDocumentIds(any())).thenAnswer(call -> {
+            Collection<Integer> ids = call.getArgument(0);
+            return patientLinks.stream().filter(link -> ids.contains(link.getHrmDocumentId())).toList();
+        });
+        when(documents.findByIds(any())).thenAnswer(call -> {
+            Collection<Integer> ids = call.getArgument(0);
+            return ids.stream().map(id -> documents.find(id.intValue())).toList();
+        });
         when(providers.findForInbox(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any()))
                 .thenReturn(inbox);
     }
@@ -211,6 +219,35 @@ class HrmUnreadableReportListUnitTest {
     }
 
     @Test
+    void shouldWithholdReports_whenBatchLinkLookupIsUnavailable() throws Exception {
+        report(11, "FAKE discharge", PATIENT, true);
+        Mockito.doReturn(null).when(patients).findByHrmDocumentIds(any());
+
+        assertWithheldAndLogged("HRM patient links unavailable");
+        Mockito.verify(documents, Mockito.never()).findByIds(any());
+    }
+
+    @Test
+    void shouldWithholdReportsAndLogTheFailure_whenBatchDocumentLookupIsUnavailable() throws Exception {
+        report(11, "FAKE discharge", PATIENT, true);
+        Mockito.doReturn(null).when(documents).findByIds(any());
+
+        assertWithheldAndLogged("HRM document lookup unavailable");
+    }
+
+    private void assertWithheldAndLogged(String message) {
+        try (LogCapture inboxLog = LogCapture.forLogger(HRMResultsData.class);
+             LogCapture chartLog = LogCapture.forLogger(HRMUtil.class)) {
+            assertThat(inboxRows()).isEmpty();
+            assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                    .isEmpty();
+            assertThat(inboxLog.messages()).contains(message + ", withholding reports");
+            assertThat(chartLog.messages()).contains(message + ", withholding reports");
+        }
+        Mockito.verifyNoInteractions(demographics);
+    }
+
+    @Test
     void shouldLeaveOutReport_whenPatientIsLocked() throws Exception {
         report(11, "FAKE discharge", PATIENT, true);
         report(12, "FAKE other", 4343, true);
@@ -219,6 +256,8 @@ class HrmUnreadableReportListUnitTest {
         assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
                 .isEmpty();
         assertThat(inboxRows()).isEmpty();
+        Mockito.verify(documents, Mockito.never()).findByIds(any());
+        Mockito.verifyNoInteractions(demographics);
     }
 
     @ParameterizedTest
@@ -230,7 +269,7 @@ class HrmUnreadableReportListUnitTest {
         patient.setDemographicNo(PATIENT);
         patient.setLastName("FAKE-Patient");
         patient.setFirstName("FAKE-Alice");
-        when(demographics.getDemographic(user, PATIENT)).thenReturn(patient);
+        when(demographics.getDemographics(user, List.of(PATIENT))).thenReturn(List.of(patient));
 
         try (LogCapture log = LogCapture.forLogger(HRMResultsData.class)) {
             List<LabResultData> rows = new ArrayList<>(inboxRows());

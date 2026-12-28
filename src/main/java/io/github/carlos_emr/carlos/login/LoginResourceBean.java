@@ -28,8 +28,15 @@
  */
 package io.github.carlos_emr.carlos.login;
 
+import com.google.common.base.CharMatcher;
+import com.google.common.net.HostAndPort;
+import com.ibm.icu.text.IDNA;
+
 import java.io.File;
 import java.io.FileInputStream;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
@@ -159,7 +166,7 @@ public class LoginResourceBean {
         }
 
         if (loginProperties.containsKey("clinicLink")) {
-            this.clinicLink = loginProperties.getProperty("clinicLink");
+            this.clinicLink = sanitizeHttpUrl(loginProperties.getProperty("clinicLink"));
         }
 
         if (loginProperties.containsKey("clinicName")) {
@@ -175,7 +182,7 @@ public class LoginResourceBean {
         }
 
         if (loginProperties.containsKey("supportLink")) {
-            this.supportLink = loginProperties.getProperty("supportLink");
+            this.supportLink = sanitizeHttpUrl(loginProperties.getProperty("supportLink"));
         }
 
         if (loginProperties.containsKey("tabName")) {
@@ -184,10 +191,53 @@ public class LoginResourceBean {
 
         // Load eConsult URL (legacy Ontario eConsult integration)
         // NOTE: Ontario eConsult service status is uncertain, verify before use
-        this.econsultURL = oscarProperties.getProperty("backendEconsultUrl");
+        this.econsultURL = sanitizeHttpUrl(oscarProperties.getProperty("backendEconsultUrl"));
 
         // Initialize acceptable use agreement manager
         this.acceptableUseAgreementManager = new AcceptableUseAgreementManager();
+    }
+
+    /**
+     * Validates that a configured link uses an explicit {@code http} or {@code https} URI scheme
+     * with a non-blank host and no control characters, returning {@code null} otherwise.
+     *
+     * @param raw String configured URL candidate
+     * @return String trimmed http(s) URL, or {@code null} if blank or disallowed
+     */
+    static String sanitizeHttpUrl(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            String scheme = uri.getScheme();
+            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+                return null;
+            }
+            return uri.getHost() != null || hasEncodedOrInternationalHost(uri) ? trimmed : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    // URI.getHost() misses Unicode and percent-encoded domains. Split off the port
+    // before decoding, and leave the original URL intact for the browser.
+    private static boolean hasEncodedOrInternationalHost(URI uri) {
+        String authority = uri.getRawAuthority();
+        if (authority == null || (CharMatcher.ascii().matchesAllOf(authority) && !authority.contains("%"))) {
+            return false;
+        }
+        String rawHost = HostAndPort.fromString(authority).getHost();
+        String host = URLDecoder.decode(rawHost.replace("+", "%2B"), StandardCharsets.UTF_8);
+        var info = new IDNA.Info();
+        var idna = IDNA.getUTS46Instance(IDNA.USE_STD3_RULES | IDNA.CHECK_BIDI
+                | IDNA.CHECK_CONTEXTJ | IDNA.NONTRANSITIONAL_TO_ASCII);
+        idna.nameToASCII(host, new StringBuilder(), info);
+        return !info.hasErrors();
     }
 
     /**
