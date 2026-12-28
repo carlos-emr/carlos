@@ -194,6 +194,23 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
             Site s = siteDao.find(siteId1);
             assertThat(s.getProviders()).isNotNull();
             assertThat(s.getProviders()).hasSize(1);
+
+            // Measure a cold provider lookup, including the eager membership collections.
+            entityManager.clear();
+            var statistics = entityManager.getEntityManagerFactory()
+                    .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+            boolean enabled = statistics.isStatisticsEnabled();
+            statistics.setStatisticsEnabled(true);
+            try {
+                long before = statistics.getPrepareStatementCount();
+                var sites = siteDao.getActiveSitesByProviderNo(p.getProviderNo());
+                assertThat(sites).extracting(Site::getId).containsExactlyInAnyOrder(siteId1, siteId2);
+                assertThat(sites).allSatisfy(site -> assertThat(site.getProviders())
+                        .extracting(Provider::getProviderNo).containsExactly(p.getProviderNo()));
+                assertThat(statistics.getPrepareStatementCount() - before).isEqualTo(1);
+            } finally {
+                statistics.setStatisticsEnabled(enabled);
+            }
         }
     }
 }

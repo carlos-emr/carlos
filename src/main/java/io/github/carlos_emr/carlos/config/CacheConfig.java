@@ -29,6 +29,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
+import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
@@ -42,8 +43,10 @@ import io.github.carlos_emr.carlos.model.security.SecProvider;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.event.spi.AbstractCollectionEvent;
+import org.hibernate.event.spi.AbstractDatabaseOperationEvent;
 import org.hibernate.event.spi.EventType;
-import org.hibernate.event.spi.PostUpdateEventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -55,7 +58,9 @@ import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.ConfigurableTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Application-level cache configuration using Spring Cache abstraction backed by Caffeine.
@@ -273,31 +278,66 @@ public class CacheConfig {
             @Qualifier("entityManagerFactory") ObjectProvider<EntityManagerFactory> factories) {
         return () -> factories.ifAvailable(factory -> {
             CacheManager manager = cacheManager();
-            PostUpdateEventListener listener = event -> {
-                Object entity = event.getEntity();
-                if (entity instanceof Provider || entity instanceof ProviderData || entity instanceof SecProvider) {
-                    DaoCacheSupport.clearCaches(manager, PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
-                            PROVIDERS, SEC_USER_ROLES, SITES, PROVIDER_SITES, PROGRAM_PROVIDERS);
-                } else if (entity instanceof Site || entity instanceof ProviderSite) {
-                    DaoCacheSupport.clearCaches(manager, SITES, PROVIDER_SITES);
-                } else if (entity instanceof MyGroup) {
-                    DaoCacheSupport.clearCaches(manager, MY_GROUPS, SITES);
-                } else if (entity instanceof Program) {
-                    DaoCacheSupport.clearCaches(manager, PROGRAMS, PROGRAM_PROVIDERS);
-                } else if (entity instanceof ProgramProvider || entity instanceof ProgramTeam) {
-                    DaoCacheSupport.clearCaches(manager, PROGRAM_PROVIDERS);
-                } else if (entity instanceof SecRole || entity instanceof Secrole) {
-                    DaoCacheSupport.clearCaches(manager, SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
-                } else if (entity instanceof BillingPaymentType) {
-                    DaoCacheSupport.clearCaches(manager, BILLING_PAYMENT_TYPES);
-                } else if (entity instanceof ClinicLocation) {
-                    DaoCacheSupport.clearCaches(manager, CLINIC_LOCATIONS);
-                } else if (entity instanceof ConsultationServices) {
-                    DaoCacheSupport.clearCaches(manager, CONSULTATION_SERVICE_NAMES);
-                }
-            };
-            factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry()
-                    .appendListeners(EventType.POST_UPDATE, listener);
+            var registry = factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry();
+            registry.appendListeners(EventType.POST_INSERT, event -> invalidateReference(manager, event));
+            registry.appendListeners(EventType.POST_UPDATE, event -> invalidateReference(manager, event));
+            registry.appendListeners(EventType.POST_DELETE, event -> invalidateReference(manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_UPDATE, event -> invalidateMembership(manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_REMOVE, event -> invalidateMembership(manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_RECREATE, event -> invalidateMembership(manager, event));
+        });
+    }
+
+    private static void invalidateReference(CacheManager manager, AbstractDatabaseOperationEvent event) {
+        Object entity = event.getEntity();
+        if (entity instanceof Provider || entity instanceof ProviderData || entity instanceof SecProvider) {
+            invalidateOnCommit(manager, event.getSession(), PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
+                    PROVIDERS, SEC_USER_ROLES, SITES, PROVIDER_SITES, PROGRAM_PROVIDERS);
+        } else if (entity instanceof Site || entity instanceof ProviderSite) {
+            invalidateOnCommit(manager, event.getSession(), SITES, PROVIDER_SITES);
+        } else if (entity instanceof MyGroup) {
+            invalidateOnCommit(manager, event.getSession(), MY_GROUPS, SITES);
+        } else if (entity instanceof Program || entity instanceof Admission) {
+            // Program.numOfMembers is a formula over current admissions.
+            invalidateOnCommit(manager, event.getSession(), PROGRAMS, PROGRAM_PROVIDERS);
+        } else if (entity instanceof ProgramProvider || entity instanceof ProgramTeam) {
+            invalidateOnCommit(manager, event.getSession(), PROGRAM_PROVIDERS);
+        } else if (entity instanceof SecRole || entity instanceof Secrole) {
+            invalidateOnCommit(manager, event.getSession(), SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
+        } else if (entity instanceof BillingPaymentType) {
+            invalidateOnCommit(manager, event.getSession(), BILLING_PAYMENT_TYPES);
+        } else if (entity instanceof ClinicLocation) {
+            invalidateOnCommit(manager, event.getSession(), CLINIC_LOCATIONS);
+        } else if (entity instanceof ConsultationServices) {
+            invalidateOnCommit(manager, event.getSession(), CONSULTATION_SERVICE_NAMES);
+        }
+    }
+
+    // Hibernate can write a join table without updating the unversioned owner row.
+    private static void invalidateMembership(CacheManager manager, AbstractCollectionEvent event) {
+        Object owner = event.getAffectedOwnerOrNull();
+        if (owner instanceof Site) {
+            invalidateOnCommit(manager, event.getSession(), SITES, PROVIDER_SITES);
+        } else if (owner instanceof ProgramProvider) {
+            invalidateOnCommit(manager, event.getSession(), PROGRAM_PROVIDERS);
+        }
+    }
+
+    private static void invalidateOnCommit(CacheManager manager, SharedSessionContractImplementor writer, String... cacheNames) {
+        // A legacy batch can own a separate EntityManager inside a Spring transaction.
+        // Only coalesce clears with the outer transaction if it owns this write.
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.getResource(writer.getFactory()) instanceof EntityManagerHolder holder
+                && holder.getEntityManager().unwrap(org.hibernate.Session.class) == writer) {
+            DaoCacheSupport.clearCaches(manager, cacheNames);
+            return;
+        }
+        // Independently committed batches own a Hibernate transaction per chunk.
+        // A reader can refill the cache between those commits.
+        writer.getTransactionCompletionCallbacks().registerCallback((committed, session) -> {
+            if (committed) {
+                DaoCacheSupport.evictAll(manager, cacheNames);
+            }
         });
     }
 

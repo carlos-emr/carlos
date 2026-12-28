@@ -30,10 +30,13 @@ import com.github.benmanes.caffeine.cache.Cache;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -73,6 +76,10 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
     @Autowired private BillingPaymentTypeDao billingPaymentTypeDao;
     @Autowired private ConsultationServiceDao consultationServiceDao;
     @Autowired private SiteDao siteDao;
+    @Autowired private ProviderSiteDao providerSiteDao;
+    @Autowired private AdmissionDao admissionDao;
+    @jakarta.persistence.PersistenceContext(unitName = "entityManagerFactory")
+    private jakarta.persistence.EntityManager entityManager;
     @Autowired private ProgramDao programDao;
     @Autowired private ProgramProviderDAO programProviderDAO;
     @Autowired private CacheManager cacheManager;
@@ -86,7 +93,10 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
     private final List<Integer> consultServiceIds = new ArrayList<>();
     private final List<Integer> billingServiceIds = new ArrayList<>();
     private final List<Integer> siteIds = new ArrayList<>();
+    private final List<String> providerNos = new ArrayList<>();
     private final List<Integer> programIds = new ArrayList<>();
+    private final List<Long> admissionIds = new ArrayList<>();
+    private final List<Integer> demographicIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -118,6 +128,15 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
             }
             for (Integer id : siteIds) {
                 siteDao.remove(id);
+            }
+            for (String providerNo : providerNos) {
+                entityManager.remove(entityManager.getReference(Provider.class, providerNo));
+            }
+            for (Long id : admissionIds) {
+                admissionDao.remove(id);
+            }
+            for (Integer id : demographicIds) {
+                entityManager.remove(entityManager.getReference(Demographic.class, id));
             }
             for (Integer id : programIds) {
                 programDao.removeProgram(id);
@@ -257,6 +276,9 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
         if (cached.getProviders() != null) {
             assertThat(cached.getProviders().getClass().getName()).doesNotContain("hibernate");
         }
+        assertThat(siteDao.findByName("FAKE missing site")).isNull();
+        siteDao.findByName(created.getName()).setShortName("CHANGED");
+        assertThat(siteDao.findByName(created.getName()).getShortName()).isEqualTo("FSW");
 
         // Write evicts SITES cache.
         writeTx.executeWithoutResult(status -> {
@@ -266,6 +288,41 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
         });
         assertThat(cacheSize(CacheConfig.SITES)).isZero();
         assertThat(siteDao.getById(created.getSiteId()).getShortName()).isEqualTo("FSW2");
+        assertThat(siteDao.findByName(created.getName()).getShortName()).isEqualTo("FSW2");
+    }
+
+    @Test
+    void shouldRefreshBothMembershipLookups_whenOnlyTheManagedProviderCollectionChanges() {
+        Integer siteId = writeTx.execute(status -> {
+            Site site = new Site("FAKE Membership", "MEM", "#ffffff", (byte) 1);
+            siteDao.persist(site);
+            Provider provider = new Provider();
+            provider.setProviderNo("W7541");
+            provider.setLastName("Synthetic");
+            provider.setFirstName("Provider");
+            provider.setProviderType("doctor");
+            provider.setSex("M");
+            provider.setSpecialty("");
+            provider.setLastUpdateUser("999998");
+            provider.setLastUpdateDate(new java.util.Date());
+            entityManager.persist(provider);
+            site.setProviders(new java.util.HashSet<>(java.util.Set.of(provider)));
+            return site.getSiteId();
+        });
+        providerNos.add("W7541");
+        siteIds.add(siteId);
+        assertThat(siteDao.getActiveSitesByProviderNo("W7541")).extracting(Site::getSiteId).containsExactly(siteId);
+        assertThat(providerSiteDao.findByProviderNo("W7541")).hasSize(1);
+
+        writeTx.executeWithoutResult(status -> {
+            siteDao.find(siteId).getProviders().clear();
+            status.setRollbackOnly();
+        });
+        assertThat(siteDao.getActiveSitesByProviderNo("W7541")).hasSize(1);
+        writeTx.executeWithoutResult(status -> siteDao.find(siteId).getProviders().clear());
+        assertThat(writeTx.execute(status -> siteDao.find(siteId).getProviders().size()).intValue()).isZero();
+        assertThat(siteDao.getActiveSitesByProviderNo("W7541")).isEmpty();
+        assertThat(providerSiteDao.findByProviderNo("W7541")).isEmpty();
     }
 
     @Test
@@ -299,6 +356,78 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
         assertThat(cacheSize(CacheConfig.PROGRAMS)).isZero();
         assertThat(cacheSize(CacheConfig.PROGRAM_PROVIDERS)).isZero();
         assertThat(programDao.getProgramName(progId)).isEqualTo("FAKE Program W4B Updated");
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void shouldRefreshProgramCapacity_whenAdmissionsChangeAcrossTransactions() {
+        Integer programId = writeTx.execute(status -> {
+            Program program = new Program();
+            program.setName("FAKE Capacity W4B");
+            program.setType(Program.SERVICE_TYPE);
+            program.setProgramStatus(Program.PROGRAM_STATUS_ACTIVE);
+            program.setMaxAllowed(1);
+            programDao.saveProgram(program);
+            programIds.add(program.getId());
+            return program.getId();
+        });
+        assertThat(programDao.getProgram(programId).isFull()).isFalse();
+        assertThat(cacheSize(CacheConfig.PROGRAMS)).isPositive();
+        programProviderDAO.isThisProgramInProgramDomain("999998", programId);
+        assertThat(cacheSize(CacheConfig.PROGRAM_PROVIDERS)).isPositive();
+
+        Long admissionId = writeTx.execute(status -> {
+            Demographic patient = new Demographic();
+            patient.setFirstName("FAKE");
+            patient.setLastName("Capacity");
+            patient.setPrefName("");
+            patient.setSex("F");
+            entityManager.persist(patient);
+            demographicIds.add(patient.getDemographicNo());
+            Admission admission = new Admission();
+            admission.setProgramId(programId);
+            admission.setClientId(patient.getDemographicNo());
+            admission.setProviderNo("999998");
+            admission.setAdmissionDate(new java.util.Date());
+            admission.setAdmissionStatus(Admission.STATUS_CURRENT);
+            admissionDao.saveAdmission(admission);
+            admissionIds.add(admission.getId());
+            return admission.getId();
+        });
+        assertThat(programDao.getProgram(programId).isFull()).isTrue();
+        assertThat(cacheSize(CacheConfig.PROGRAM_PROVIDERS)).isZero();
+
+        writeTx.executeWithoutResult(status -> {
+            admissionDao.find(admissionId).setAdmissionStatus(Admission.STATUS_DISCHARGED);
+            status.setRollbackOnly();
+        });
+        assertThat(cacheSize(CacheConfig.PROGRAMS)).isPositive();
+        assertThat(programDao.getProgram(programId).isFull()).isTrue();
+
+        writeTx.executeWithoutResult(status ->
+                admissionDao.find(admissionId).setAdmissionStatus(Admission.STATUS_DISCHARGED));
+        assertThat(programDao.getProgram(programId).getNumOfMembers()).isZero();
+        writeTx.executeWithoutResult(status ->
+                admissionDao.find(admissionId).setAdmissionStatus(Admission.STATUS_CURRENT));
+        assertThat(programDao.getProgram(programId).isFull()).isTrue();
+        writeTx.executeWithoutResult(status -> admissionDao.remove(admissionId));
+        admissionIds.clear();
+        assertThat(programDao.getProgram(programId).isFull()).isFalse();
+
+        // Legacy batchPersist commits on a separate EntityManager. Rolling back
+        // the enclosing transaction must not discard this cache invalidation.
+        Admission independent = new Admission();
+        independent.setProgramId(programId);
+        independent.setClientId(demographicIds.getFirst());
+        independent.setProviderNo("999998");
+        independent.setAdmissionDate(new java.util.Date());
+        independent.setAdmissionStatus(Admission.STATUS_CURRENT);
+        writeTx.executeWithoutResult(status -> {
+            admissionDao.batchPersist(List.of(independent), 1);
+            admissionIds.add(independent.getId());
+            status.setRollbackOnly();
+        });
+        assertThat(programDao.getProgram(programId).isFull()).isTrue();
     }
 
     @Test
@@ -342,6 +471,8 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
                     assertThat(cacheSize(CacheConfig.CLINIC_LOCATIONS)).isPositive();
                     return location;
                 }
+                assertThat(clinicLocationDao.findByClinicNo(1)).extracting(ClinicLocation::getId)
+                        .contains(location.getId());
                 throw new IllegalStateException("Second batch unavailable");
             }
 

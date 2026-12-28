@@ -199,25 +199,42 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     @Override
     public List<Site> getActiveSitesByProviderNo(String provider_no) {
         Cache cache = cacheForRead();
-        if (cache != null && provider_no != null) {
-            String key = ACTIVE_BY_PROVIDER_PREFIX + provider_no;
-            Cache.ValueWrapper wrapper = cache.get(key);
-            if (wrapper != null && wrapper.get() != null) {
-                return copySiteList((List<Site>) wrapper.get());
-            }
-            long gen = DaoCacheSupport.captureGeneration(cache);
-            List<Site> rs = queryActiveSitesByProviderNo(provider_no);
-            List<Site> snapshot = copySiteList(rs);
-            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
-            return copySiteList(snapshot);
+        if (cache == null || provider_no == null) {
+            return queryActiveSitesByProviderNo(provider_no);
         }
-        return queryActiveSitesByProviderNo(provider_no);
+        // A site-wide billing scan looks up every provider. Keep just one copy
+        // of each eager roster, with ordered site IDs for each provider.
+        String key = ACTIVE_BY_PROVIDER_PREFIX + provider_no;
+        long generation = DaoCacheSupport.captureGeneration(cache);
+        List<Integer> ids = cache.get(key, List.class);
+        if (ids != null) {
+            List<Site> snapshots = new ArrayList<>(ids.size());
+            for (Integer id : ids) {
+                Site site = cache.get(BY_ID_PREFIX + id, Site.class);
+                if (site == null) {
+                    break; // Reload all memberships in one query if any snapshot expired.
+                }
+                snapshots.add(site);
+            }
+            if (snapshots.size() == ids.size() && generation == DaoCacheSupport.captureGeneration(cache)) {
+                return copySiteList(snapshots);
+            }
+        }
+        List<Site> sites = queryActiveSitesByProviderNo(provider_no);
+        for (Site site : sites) {
+            String siteKey = BY_ID_PREFIX + site.getSiteId();
+            if (cache.get(siteKey) == null) {
+                DaoCacheSupport.put(cache, siteKey, Site.copyOf(site), generation);
+            }
+        }
+        DaoCacheSupport.put(cache, key, sites.stream().map(Site::getSiteId).toList(), generation);
+        return copySiteList(sites);
     }
 
     private List<Site> queryActiveSitesByProviderNo(String provider_no) {
         jakarta.persistence.TypedQuery<Site> query = this.entityManager.createQuery(
-                "select distinct s from Site s, ProviderSite ps "
-                        + "where ps.id.siteId = s.siteId and ps.id.providerNo = ?1 and s.status <> 0",
+                "select s from Site s left join fetch s.providers where s.status <> 0 "
+                        + "and exists (select 1 from ProviderSite ps where ps.id.siteId = s.siteId and ps.id.providerNo = ?1)",
                 Site.class);
         query.setParameter(1, provider_no);
 
@@ -510,35 +527,26 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     @Transactional(readOnly = true)
     @Override
     public Site findByName(String name) {
-        Cache cache = cacheForRead();
-        if (cache != null && name != null) {
-            String key = BY_NAME_PREFIX + name;
+        Cache cache = name == null ? null : cacheForRead();
+        String key = BY_NAME_PREFIX + name;
+        if (cache != null) {
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return Site.copyOf((Site) wrapper.get());
             }
-            long gen = DaoCacheSupport.captureGeneration(cache);
-            Query query = entityManager.createQuery("select site from Site site where site.name = ?1");
-            query.setParameter(1, name);
-            try {
-                Site found = (Site) query.getSingleResult();
-                if (found != null) {
-                    Site snapshot = Site.copyOf(found);
-                    DaoCacheSupport.put(cache, key, snapshot, gen);
-                    return Site.copyOf(snapshot);
-                }
-            } catch (Exception e) {
-                return null;
-            }
-            return null;
         }
-        Query query = entityManager.createQuery("select site from Site site where site.name = ?1");
-        query.setParameter(1, name);
-        try {
-            return (Site) query.getSingleResult();
-        } catch (Exception e) {
+
+        // site.name is unique. Only an absent row should trigger callers' clinic fallback.
+        long generation = DaoCacheSupport.captureGeneration(cache);
+        Site found = entityManager.createQuery("select site from Site site where site.name = ?1", Site.class)
+                .setParameter(1, name)
+                .getSingleResultOrNull();
+        if (cache == null || found == null) {
+            return found;
         }
-        return null;
+        Site snapshot = Site.copyOf(found);
+        DaoCacheSupport.put(cache, key, snapshot, generation);
+        return Site.copyOf(snapshot);
     }
 
     private Cache cacheForRead() {
@@ -706,4 +714,3 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         }
     }
 }
- 

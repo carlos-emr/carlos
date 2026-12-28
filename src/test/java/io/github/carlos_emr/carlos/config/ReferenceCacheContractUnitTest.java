@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.config;
 
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDaoImpl;
@@ -35,19 +36,38 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SiteDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecProviderDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecroleDaoImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link TransactionAwareCacheService}, {@link DaoCacheSupport}, and
@@ -68,6 +88,75 @@ class ReferenceCacheContractUnitTest {
         }
         TransactionSynchronizationManager.setActualTransactionActive(false);
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDistinguishMissingSiteFromLookupFailure_withAndWithoutCaching(boolean cached) {
+        var dao = new SiteDaoImpl();
+        if (cached) {
+            dao.setCacheManager(new ConcurrentMapCacheManager(CacheConfig.SITES));
+        }
+        var failure = new PersistenceException("Site lookup unavailable");
+        when(siteQuery(dao).getSingleResultOrNull()).thenReturn(null).thenThrow(failure);
+
+        assertThat(dao.findByName("FAKE North")).isNull();
+        assertThatThrownBy(() -> dao.findByName("FAKE North")).isSameAs(failure);
+    }
+
+    @Test
+    void shouldShareSiteSnapshotsAndRefreshCompleteResults_whenOneSiteExpires() {
+        var dao = new SiteDaoImpl();
+        var manager = new ConcurrentMapCacheManager(CacheConfig.SITES);
+        dao.setCacheManager(manager);
+        var cache = manager.getCache(CacheConfig.SITES);
+        var north = new Site();
+        north.setSiteId(1);
+        north.setName("FAKE North");
+        var south = new Site();
+        south.setSiteId(2);
+        south.setName("FAKE South");
+        var query = siteQuery(dao);
+        when(query.getResultList()).thenReturn(List.of(south, north));
+
+        dao.getActiveSitesByProviderNo("FAKE1").getFirst().setName("Changed by caller");
+        var snapshot = cache.get("byId:1", Site.class);
+        assertThat(snapshot.getName()).isEqualTo("FAKE North");
+        dao.getActiveSitesByProviderNo("FAKE2");
+        assertThat(cache.get("activeByProvider:FAKE1").get()).isEqualTo(List.of(1, 2));
+        assertThat(cache.get("activeByProvider:FAKE2").get()).isEqualTo(List.of(1, 2));
+        assertThat(cache.get("byId:1", Site.class)).isSameAs(snapshot);
+        assertThat(dao.getActiveSitesByProviderNo("FAKE1")).extracting(Site::getName)
+                .containsExactly("FAKE North", "FAKE South");
+        verify(query, times(2)).getResultList();
+
+        cache.evict("byId:2");
+        assertThat(dao.getActiveSitesByProviderNo("FAKE2")).extracting(Site::getSiteId)
+                .containsExactly(1, 2);
+        verify(query, times(3)).getResultList();
+    }
+
+    @Test
+    void shouldPropagateCacheWriteFailure_whenSiteExists() {
+        var dao = new SiteDaoImpl();
+        var manager = mock(CacheManager.class);
+        var cache = mock(Cache.class);
+        when(manager.getCache(CacheConfig.SITES)).thenReturn(cache);
+        dao.setCacheManager(manager);
+        when(siteQuery(dao).getSingleResultOrNull()).thenReturn(new Site());
+        var failure = new IllegalStateException("Site cache unavailable");
+        doThrow(failure).when(cache).put(any(), any());
+
+        assertThatThrownBy(() -> dao.findByName("FAKE North")).isSameAs(failure);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static TypedQuery<Site> siteQuery(SiteDaoImpl dao) {
+        var entityManager = mock(EntityManager.class);
+        ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+        TypedQuery<Site> query = mock(TypedQuery.class, RETURNS_SELF);
+        when(entityManager.createQuery(anyString(), eq(Site.class))).thenReturn(query);
+        return query;
     }
 
     @Test
