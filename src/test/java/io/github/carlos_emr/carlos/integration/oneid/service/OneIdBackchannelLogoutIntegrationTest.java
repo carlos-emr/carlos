@@ -147,13 +147,13 @@ class OneIdBackchannelLogoutIntegrationTest extends CarlosTestBase {
     private void noticeNames(byte[] subject, byte[] sid) {
         entityManager.flush();
         entityManager.clear();
-        when(validator.validateLogoutToken(any(), anyLong(), eq(SYNTHETIC_LOGOUT_JWT), any(), any())).thenReturn(
+        when(validator.verifyLogoutTokenClaims(any(), anyLong(), eq(SYNTHETIC_LOGOUT_JWT), any(), any())).thenReturn(
                 new OneIdVerifiedLogoutToken(ISSUER, subject, sid, "synthetic-jti", NOW, NOW.plusSeconds(300)));
     }
 
     private void assertAuditedCount(int ended) {
-        verify(auditService).record(any(), eq("ONEID_BACKCHANNEL_LOGOUT"), eq("SUCCESS"), eq("REVOKED_" + ended),
-                any(), any(), any(), any(), any(), any());
+        verify(auditService).recordInTransaction(any(), eq("ONEID_BACKCHANNEL_LOGOUT"), eq("SUCCESS"),
+                eq("REVOKED_" + ended), any(), any(), any(), any(), any(), any());
     }
 
     private OneIdBrowserGrant stored(OneIdBrowserGrant grant) {

@@ -418,7 +418,7 @@ class OneIdSecurityHardeningUnitTest {
         // Valid token runs revocation inside short TransactionTemplate
         String validJws = b64Url("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}") + ".e30.c2ln";
         byte[] sid = OneIdExactBytes.toUtf8Bytes("sid-tx-1");
-        when(validator.validateLogoutToken(eq(profile), eq(3L), eq(validJws), any(), any()))
+        when(validator.verifyLogoutTokenClaims(eq(profile), eq(3L), eq(validJws), any(), any()))
                 .thenReturn(new OneIdVerifiedLogoutToken(
                         OneIdExactBytes.toUtf8Bytes(profile.getIssuer()), null, sid, "jti-1", NOW, NOW.plusSeconds(300)));
         when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of());
@@ -772,8 +772,10 @@ class OneIdSecurityHardeningUnitTest {
                 req, new MockHttpServletResponse(), OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN,
                 null, null, OneIdReturnDestination.ONEID_DIRECT_CHALLENGE, null, "198.51.100.30").reasonCode())
                 .isEqualTo("ONEID_UNAVAILABLE");
-        assertThat(flowSvc.handleCallback(req, new MockHttpServletResponse(), "198.51.100.30").reasonCode())
-                .isEqualTo("ONEID_UNAVAILABLE");
+        var unavailable = flowSvc.handleCallback(req, new MockHttpServletResponse(), "198.51.100.30");
+        assertThat(unavailable.reasonCode()).isEqualTo("ONEID_UNAVAILABLE");
+        assertThat(unavailable.supportRef()).isNull();
+        assertThat(unavailable.redirectPath()).doesNotContain("ref=");
         assertThat(flowSvc.handleFormPostContinuation(req, new MockHttpServletResponse(), "a".repeat(64), "198.51.100.30").reasonCode())
                 .isEqualTo("ONEID_UNAVAILABLE");
         verify(loader, never()).loadActiveProfile();
@@ -783,13 +785,38 @@ class OneIdSecurityHardeningUnitTest {
         OneIdProfileConfig cfg = activeConfig();
         OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft(DEPLOY, OneIdEnvironment.PST);
         when(loader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
-        when(auditSvc.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn("ONEID-REF");
+        when(auditSvc.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn("ONEID-0123456789ABCDEF");
 
-        assertThat(flowSvc.handleFormPostContinuation(req, new MockHttpServletResponse(), "bad", "198.51.100.31").reasonCode())
-                .isEqualTo("INVALID_CONTINUATION_TOKEN");
-        assertThat(flowSvc.handleFormPostContinuation(req, new MockHttpServletResponse(), "bad", "198.51.100.31").reasonCode())
-                .isEqualTo("INVALID_CONTINUATION_TOKEN");
+        var recorded = flowSvc.handleFormPostContinuation(req, new MockHttpServletResponse(), "bad", "198.51.100.31");
+        assertThat(recorded.reasonCode()).isEqualTo("INVALID_CONTINUATION_TOKEN");
+        assertThat(recorded.supportRef()).isEqualTo("ONEID-0123456789ABCDEF");
+        assertThat(recorded.redirectPath()).contains("&ref=" + recorded.supportRef());
+        var coalesced = flowSvc.handleFormPostContinuation(req, new MockHttpServletResponse(), "bad", "198.51.100.31");
+        assertThat(coalesced.reasonCode()).isEqualTo("INVALID_CONTINUATION_TOKEN");
+        assertThat(coalesced.supportRef()).isNull();
+        assertThat(coalesced.redirectPath()).doesNotContain("ref=");
         verify(auditSvc, times(1)).record(eq(DEPLOY), eq("ONEID_CALLBACK_REJECTED"), eq("DENIED"),
                 eq("INVALID_CONTINUATION_TOKEN"), any(), any(), any(), eq("198.51.100.31"), any(), anyString());
+
+        // A follow-up launch also reports a reference only for the first recorded refusal.
+        OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
+        when(roots.getDeploymentId()).thenReturn(DEPLOY);
+        when(loader.getTrustRoots()).thenReturn(roots);
+        String ip = "198.51.100.32";
+        String rateKey = OneIdRateLimiter.hashRateLimitIp(ip);
+        for (int i = 0; i < OneIdRateLimiter.LAUNCH_PER_IP_PER_MINUTE; i++) {
+            assertThat(limiter.tryAcquireLaunch(rateKey, null)).isTrue();
+        }
+        var first = flowSvc.launchAuthorization(req, new MockHttpServletResponse(),
+                OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN, null, null,
+                OneIdReturnDestination.ONEID_DIRECT_CHALLENGE, null, ip);
+        var repeated = flowSvc.launchAuthorization(req, new MockHttpServletResponse(),
+                OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN, null, null,
+                OneIdReturnDestination.ONEID_DIRECT_CHALLENGE, null, ip);
+        assertThat(first.reasonCode()).isEqualTo("RATE_LIMITED");
+        assertThat(first.supportRef()).isEqualTo("ONEID-0123456789ABCDEF");
+        assertThat(repeated.reasonCode()).isEqualTo("RATE_LIMITED");
+        assertThat(repeated.supportRef()).isNull();
     }
 }

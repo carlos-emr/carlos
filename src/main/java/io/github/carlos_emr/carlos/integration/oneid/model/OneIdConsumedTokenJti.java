@@ -29,6 +29,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
@@ -40,7 +41,8 @@ import java.time.Instant;
  * @since 2026-12-05
  */
 @Entity
-@Table(name = "oneid_consumed_token_jti")
+@Table(name = "oneid_consumed_token_jti", uniqueConstraints = @UniqueConstraint(
+        name = "uq_oneid_jti", columnNames = {"issuer_exact", "token_use", "jti_exact"}))
 public class OneIdConsumedTokenJti extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;

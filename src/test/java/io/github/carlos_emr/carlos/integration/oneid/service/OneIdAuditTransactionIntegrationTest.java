@@ -22,6 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
@@ -41,6 +47,7 @@ import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkHistoryDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdConsumedTokenJtiDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdNotificationOutboxDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityAuditDao;
@@ -50,13 +57,16 @@ import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdJwksCacheService;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.ConfigActionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -76,12 +86,17 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -90,6 +105,7 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -110,6 +126,7 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
     private static final String DEPLOYMENT = "synthetic-audit-deployment";
     private static final byte[] DEPLOYMENT_BYTES = OneIdExactBytes.toUtf8Bytes(DEPLOYMENT);
     private static final String PROVIDER_NO = "900161";
+    private static final String LOGOUT_JTI = "synthetic-audit-logout-jti";
     private static final String HANDLE = "synthetic-facility-handle";
     private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
@@ -119,6 +136,7 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
     @Autowired private OneIdAccountLinkHistoryDao historyDao;
     @Autowired private OneIdBrowserGrantDao grantDao;
     @Autowired private OneIdTokenCleanupQueueDao cleanupDao;
+    @Autowired private OneIdConsumedTokenJtiDao receiptDao;
     @Autowired private OneIdSecurityAuditDao auditDao;
     @Autowired private OneIdNotificationOutboxDao outboxDao;
     @Autowired private OneIdProfileConfigDao configDao;
@@ -146,6 +164,8 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
                 entityManager.createQuery("DELETE FROM " + entity + " e WHERE e.deploymentId = :deployment")
                         .setParameter("deployment", DEPLOYMENT_BYTES).executeUpdate();
             }
+            entityManager.createQuery("DELETE FROM OneIdConsumedTokenJti e WHERE e.tokenUse = 'LOGOUT' AND e.jtiExact = :jti")
+                    .setParameter("jti", OneIdExactBytes.toUtf8Bytes(LOGOUT_JTI)).executeUpdate();
             entityManager.createQuery("DELETE FROM OneIdSecurityEpoch e WHERE e.securityNo = :securityNo")
                     .setParameter("securityNo", securityNo).executeUpdate();
             entityManager.createQuery("DELETE FROM Security s WHERE s.id = :securityNo")
@@ -250,6 +270,67 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
 
         assertThat(sessions.promotePendingFacilityGrant(HANDLE, PROVIDER_NO, 1, "192.0.2.7")).isTrue();
         assertThat(auditedEvents()).containsExactly("ONEID_FACILITY_SELECTED SUCCESS");
+    }
+
+    @Test
+    @DisplayName("should retry a rolled-back logout and commit its receipt, grant revocation and audit together")
+    void shouldCommitBackchannelLogoutAuditWithRevocation() throws Exception {
+        OneIdBrowserGrant grant = inTransaction(this::persistGrantWaitingForTheFacility);
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        config.setDeploymentId(DEPLOYMENT_BYTES);
+        config.setProfileGeneration(1L);
+        OneIdRegistrationProfile profile = completeDraft();
+        profile.setInboundBackchannelLogoutEnabled(true);
+        OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
+        when(loader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
+        profile.setIssuer(OneIdExactBytes.fromUtf8Bytes(grant.getIssuerExact()));
+
+        // Only the broker key lookup is simulated. Exercise the actual validator and receipt DAO.
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair broker = generator.generateKeyPair();
+        OneIdJwksCacheService jwks = mock(OneIdJwksCacheService.class);
+        when(jwks.resolveSigningKey(any(), eq("k1"), any())).thenReturn(Optional.of((RSAPublicKey) broker.getPublic()));
+        OneIdTokenValidator validator = new OneIdTokenValidator(jwks, receiptDao, clock);
+        SignedJWT jwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("k1").type(new JOSEObjectType("logout+jwt")).build(),
+                new JWTClaimsSet.Builder()
+                        .issuer(profile.getIssuer()).audience(profile.getClientId())
+                        .subject(OneIdExactBytes.fromUtf8Bytes(grant.getSubjectExact()))
+                        .claim("events", Map.of(OneIdTokenValidator.BACKCHANNEL_LOGOUT_EVENT_URI, Map.of()))
+                        .jwtID(LOGOUT_JTI).issueTime(Date.from(NOW)).expirationTime(Date.from(NOW.plusSeconds(300)))
+                        .build());
+        jwt.sign(new RSASSASigner(broker.getPrivate()));
+        String notice = jwt.serialize();
+        OneIdLogoutService logout = new OneIdLogoutService(loader, grantDao, cleanupDao,
+                mock(OneIdTokenCleanupService.class), mock(OneIdAccountLinkService.class), validator,
+                mock(OneIdKeystoreAccess.class), new OneIdFederatedDenyLatch(), auditService, securityDao,
+                mock(SecurityManager.class), null, null, new OneIdRateLimiter(), transactionManager, clock);
+
+        assertThat(takenBack(() -> logout.handleBackchannelLogout(notice, "192.0.2.7")).httpStatus()).isEqualTo(200);
+        assertThat(inTransaction(() -> grantDao.find(grant.getId()).getStatus()))
+                .isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_PENDING_FACILITY);
+        assertThat(auditedEvents()).isEmpty();
+        assertThat(logoutReceiptCount()).isZero();
+
+        assertThat(logout.handleBackchannelLogout(notice, "192.0.2.7").httpStatus()).isEqualTo(200);
+        assertThat(inTransaction(() -> grantDao.find(grant.getId()).getStatus()))
+                .isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+        assertThat(auditedEvents()).containsExactly("ONEID_BACKCHANNEL_LOGOUT SUCCESS");
+        assertThat(logoutReceiptCount()).isOne();
+
+        // A retry after commit is a duplicate and cannot produce another successful logout.
+        assertThat(logout.handleBackchannelLogout(notice, "192.0.2.7").httpStatus()).isEqualTo(400);
+        assertThat(logoutReceiptCount()).isOne();
+        assertThat(auditedEvents()).containsExactly(
+                "ONEID_BACKCHANNEL_LOGOUT SUCCESS", "ONEID_BACKCHANNEL_LOGOUT_REJECTED DENIED");
+    }
+
+    private long logoutReceiptCount() {
+        return inTransaction(() -> entityManager.createQuery(
+                        "SELECT count(e) FROM OneIdConsumedTokenJti e WHERE e.tokenUse = 'LOGOUT' AND e.jtiExact = :jti",
+                        Long.class)
+                .setParameter("jti", OneIdExactBytes.toUtf8Bytes(LOGOUT_JTI)).getSingleResult());
     }
 
     private static void assertSucceeds(ConfigActionOutcome outcome) {

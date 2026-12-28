@@ -338,7 +338,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
         when(loader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
         OneIdTokenValidator noticeValidator = mock(OneIdTokenValidator.class);
-        when(noticeValidator.validateLogoutToken(any(), anyLong(), any(), any(), any())).thenReturn(
+        when(noticeValidator.verifyLogoutTokenClaims(any(), anyLong(), any(), any(), any())).thenReturn(
                 new OneIdVerifiedLogoutToken(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"),
                         OneIdExactBytes.toUtf8Bytes("synthetic-direct-subject"), null, "synthetic-jti",
                         NOW, NOW.plusSeconds(300)));

@@ -832,8 +832,8 @@ public class OneIdLogoutService {
             SSLContext overrideSsl = loadOptionalOidcMtls(
                     deploymentId, config.getProfileGeneration(), profile, () -> profileLoader.decryptSecrets(config));
 
-            // Signature verification, remote JWKS fetch, and REQUIRES_NEW jti insert run outside any DB TX.
-            OneIdVerifiedLogoutToken verified = tokenValidator.validateLogoutToken(
+            // Verify the notice, including any remote JWKS fetch, before taking database locks.
+            OneIdVerifiedLogoutToken verified = tokenValidator.verifyLogoutTokenClaims(
                     profile, config.getProfileGeneration(), rawLogoutToken, decryptionKeys, overrideSsl);
 
             Instant now = clock.instant();
@@ -842,6 +842,7 @@ public class OneIdLogoutService {
             boolean hasSub = verified.subjectExact() != null && verified.subjectExact().length > 0
                     && !new String(verified.subjectExact(), StandardCharsets.UTF_8).isBlank();
             runInReadCommittedTransactionIfAvailable(() -> {
+                tokenValidator.consumeLogoutToken(profile, verified);
                 int revoked = 0;
                 // OIDC Back-Channel Logout 1.0 §2.6: when sid is present, revoke only that broker session;
                 // only when sid is absent revoke all sessions matching (iss, sub).
@@ -854,7 +855,7 @@ public class OneIdLogoutService {
                             config.getDeploymentId(), verified.issuerExact(), verified.subjectExact());
                     revoked += revokeMatchingGrants(bySub, now);
                 }
-                auditService.record(
+                auditService.recordInTransaction(
                         deploymentId,
                         "ONEID_BACKCHANNEL_LOGOUT",
                         "SUCCESS",

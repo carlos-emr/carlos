@@ -63,7 +63,7 @@ than 50 MB before upload handlers execute.
 
 | Section | Requirement | CARLOS Implementation |
 |---------|-------------|-----------------------|
-| **§11.1.4** | Rate limiting on authentication endpoints | `RateLimitFilter` path tiers `/login=30/60`, `/mfa/=30/60`, `/forcepasswordreset=10/60` and `/forcepasswordresetSubmit=10/60`, enforced by default. |
+| **§11.1.4** | Rate limiting on authentication endpoints | `RateLimitFilter` enforces the login, MFA, password reset and ONE ID tiers listed below by default. |
 
 ---
 
@@ -77,9 +77,11 @@ address (with IPv4-mapped IPv6 literals unwrapped to IPv4) and per IPv6 network 
 (`WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH`, default `/64`) so hosts sharing an IPv6 prefix share one
 counter bucket. Behind a reverse proxy on another host, set `WAF_TRUSTED_PROXY_IPS` or
 `WAF_TRUSTED_PROXY_CIDRS` so `XforwardHeaderFilter` restores the client address; otherwise every
-user shares the proxy's counter. A same-host proxy connects from loopback, which is exempt, so
-there the proxy's own limits apply (the Debian nginx site ships `limit_req` zones keyed by IPv4
-`/32` and IPv6 `/64` for these routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
+user shares the proxy's counter. For a same-host proxy, configure Tomcat's `RemoteIpValve`
+or explicitly trust the proxy address. When a request carries a forwarding header,
+CARLOS honours an exact exemption for the resolved client. A loopback or trusted proxy
+address that remains visible as the peer still counts against its own limits.
+To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 
 | Property | Default | Description |
 |----------|---------|-------------|
@@ -98,6 +100,16 @@ there the proxy's own limits apply (the Debian nginx site ships `limit_req` zone
 
 ```
 /login=30/60                     — password guessing (shared by staff behind one NAT)
+/logout=120/60                   — sign-out
+/logoutPage=120/60               — sign-out page
+/oneId/=60/60                    — shared tier for other ONE ID routes
+/oneId/login=30/60               — launches
+/oneId/callback=45/60            — callbacks
+/oneId/callbackContinue=45/60    — continuations
+/oneId/uaoSelect=60/60           — organization picker views and submissions
+/oneId/directChallenge=30/60     — separate allowances for views (GET and HEAD) and proofs (POST)
+/oneId/jwks=60/60                — published keys
+/oneId/backchannelLogout=60/60   — back-channel logout
 /mfa/=30/60                      — MFA code guessing
 /forcepasswordreset=10/60        — forced reset page
 /forcepasswordresetSubmit=10/60  — forced reset submit abuse
@@ -107,7 +119,20 @@ there the proxy's own limits apply (the Debian nginx site ships `limit_req` zone
 /lab/newLabUpload=30/60          — external lab integration
 /ws/rs/soapTokens=30/60          — SOAP token revocation (independent of the global counter)
 /ws/=1200/60                     — REST and SOAP API traffic
+/.well-known/oauth-authorization-server=60/60  — OAuth discovery
+/oauth2/=60/60                   — mobile OAuth endpoints
+/mobile/v1/=1200/60              — mobile resources
+/fhir/r4/.well-known/smart-configuration=60/60 — SMART discovery
+/fhir/r4/smart=60/60             — SMART protocol endpoints
+/fhir/r4=600/60                  — FHIR base and resource requests
+/smart/launch=60/60              — launch handles
+/smart/consent=60/60             — consent decisions
 ```
+
+The ONE ID service also limits callbacks and continuations to 45 combined per address per minute.
+A form POST followed by a continuation consumes two of those permits. Sites overriding
+`WAF_RATE_LIMIT_PATHS` should include the individual ONE ID tiers so a clinic sharing one
+address does not spend the same allowance at every step of a sign-in.
 
 `/ws/rs/soapTokens` has its own counter, and is listed in `WAF_RATE_LIMIT_INDEPENDENT_PATHS`, so
 that an administrator can still revoke a SOAP token while other traffic from the same address has

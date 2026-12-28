@@ -56,6 +56,18 @@ public class OneIdConsumedTokenJtiDaoImpl extends AbstractDaoImpl<OneIdConsumedT
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean tryRecordConsumed(
             byte[] issuerExact, String tokenUse, byte[] jtiExact, Instant consumedAt, Instant expiresAt) {
+        return insertReceipt(issuerExact, tokenUse, jtiExact, consumedAt, expiresAt);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryRecordLogoutInTransaction(
+            byte[] issuerExact, byte[] jtiExact, Instant consumedAt, Instant expiresAt) {
+        return insertReceipt(issuerExact, "LOGOUT", jtiExact, consumedAt, expiresAt);
+    }
+
+    private boolean insertReceipt(
+            byte[] issuerExact, String tokenUse, byte[] jtiExact, Instant consumedAt, Instant expiresAt) {
         if (issuerExact == null || tokenUse == null || jtiExact == null
                 || consumedAt == null || expiresAt == null) {
             throw new IllegalArgumentException("Consumed JTI fields must not be null");

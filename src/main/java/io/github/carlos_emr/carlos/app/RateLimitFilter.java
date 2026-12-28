@@ -96,7 +96,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       nor wait for the global counter (shipped: {@code /ws/rs/soapTokens}; missing: none). An
  *       entry that is not a tier is skipped with a warning.</li>
  *   <li>{@code WAF_RATE_LIMIT_EXEMPT_IPS} — comma-separated IPs exempt from limiting
- *       (missing: loopback addresses; present but empty: no exemptions)</li>
+ *       (missing: loopback addresses; present but empty: no exemptions). Forwarded traffic
+ *       never inherits an exemption from loopback or an unresolved proxy.</li>
  *   <li>{@code WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH} — IPv6 prefix length used to aggregate client
  *       counters (shipped: 64; valid range 1–128, falls back to 64)</li>
  *   <li>{@code WAF_RATE_LIMIT_MAX_COUNTERS} — maximum retained counter entries in the bounded
@@ -290,7 +291,7 @@ public final class RateLimitFilter implements Filter {
      * <ol>
      *   <li>If disabled, pass through immediately.</li>
      *   <li>Extract client IP from {@code request.getRemoteAddr()}.</li>
-     *   <li>If IP is in the exempt list, pass through.</li>
+     *   <li>Apply exact client exemptions after proxy resolution.</li>
      *   <li>Find the most specific path tier. Unless that tier is independent, increment the
      *       global counter first; then, if a tier matched, increment its counter as well
      *       (defense-in-depth — both are checked for every tier that is not independent). If a
@@ -329,7 +330,7 @@ public final class RateLimitFilter implements Filter {
             warnIfForwardedAddressWasNotApplied(clientIp, forwardedClient, exemptIp);
         }
 
-        if (exemptIp && forwardedClient == null) {
+        if (exemptIp && (forwardedClient == null || isResolvedClient(clientIp))) {
             chain.doFilter(request, response);
             return;
         }
@@ -362,6 +363,11 @@ public final class RateLimitFilter implements Filter {
         if (matchedPath != null) {
             RateConfig pathConfig = pathRates.get(matchedPath);
             String counterKey = rateKey + "|" + matchedPath;
+            // Each successful sign-in displays the challenge and then submits proof. Keep the
+            // full proof budget for the shared clinic address without increasing the POST limit.
+            if ("/oneId/directChallenge".equals(matchedPath) && "POST".equalsIgnoreCase(httpRequest.getMethod())) {
+                counterKey += "|POST";
+            }
             FixedWindowCounter pathCounter = counterFor(
                     counterKey, pathConfig.requests, pathConfig.windowSeconds * 1000L);
             if (refused(pathCounter, pathConfig, rateKey, path, httpResponse)) {
@@ -434,6 +440,14 @@ public final class RateLimitFilter implements Filter {
             }
         }
         return true;
+    }
+
+    // Use only the address supplied by the container or XforwardHeaderFilter. A forwarding
+    // header cannot grant an exemption, and a proxy still visible as the peer cannot pass one on.
+    private boolean isResolvedClient(String clientIp) {
+        InetAddress address = parseIpLiteral(cleanIpLiteral(clientIp));
+        return address != null && !address.isLoopbackAddress()
+                && !XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
     }
 
     private static String extractForwardedClient(HttpServletRequest request) {

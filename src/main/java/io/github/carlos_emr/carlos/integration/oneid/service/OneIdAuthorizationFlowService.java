@@ -322,7 +322,7 @@ public class OneIdAuthorizationFlowService {
         }
         String clientIpRateKey = OneIdRateLimiter.hashRateLimitIp(remoteIp);
         if (!rateLimiter.tryAcquireLaunch(clientIpRateKey, intendedSecurityNo)) {
-            String ref = OneIdSecurityAuditService.newSupportRef();
+            String ref = null;
             if (rateLimiter.tryAcquireAuditLogSlot("launch_rate_limit", clientIpRateKey)) {
                 String deployId = profileLoader.getTrustRoots() != null
                         ? profileLoader.getTrustRoots().getDeploymentId() : null;
@@ -1201,14 +1201,14 @@ public class OneIdAuthorizationFlowService {
         Object sessionProvider = session != null ? session.getAttribute("user") : null;
         if (!(sessionSecurity instanceof Security security) || security.getSecurityNo() == null
                 || !(sessionProvider instanceof String providerNo) || providerNo.isBlank()) {
-            return statusRedirectOutcome(request, "SESSION_NOT_READY", supportRef);
+            return statusRedirectOutcome(request, "SESSION_NOT_READY", null);
         }
         LaunchOutcome launch = launchGatewayTokenRequest(
                 request, response, security.getSecurityNo(), providerNo, returnDestination, uaoUpi, remoteIp);
         if (!launch.launched()) {
             // The session keeps the grant that settled the organisation; a later connect names it.
-            return statusRedirectOutcome(request, launch.reasonCode(),
-                    launch.supportRef() != null ? launch.supportRef() : supportRef);
+            // The preceding step-up's success reference cannot identify a failed launch.
+            return statusRedirectOutcome(request, launch.reasonCode(), launch.supportRef());
         }
         return new CallbackOutcome(true, launch.authorizeRedirectUrl(), null, supportRef);
     }
@@ -1502,8 +1502,8 @@ public class OneIdAuthorizationFlowService {
     }
 
     /**
-     * Ends a callback whose keys cannot be loaded. The user gets the reference to the audit row;
-     * the settings page's Validate shows the administrator the same cause.
+     * Ends a callback whose keys cannot be loaded. When an audit row is written the user gets
+     * its reference. The settings page's Validate shows the administrator the same cause.
      */
     private CallbackOutcome keyFailure(
             HttpServletRequest request,
@@ -1534,7 +1534,8 @@ public class OneIdAuthorizationFlowService {
             String reasonCode,
             String remoteIp,
             String detail) {
-        String ref;
+        // An unavailable deployment or a coalesced rejection has no audit row for support to find.
+        String ref = null;
         if (deploymentId != null) {
             boolean coalesce = securityNo == null || "RATE_LIMITED".equals(reasonCode);
             if (!coalesce
@@ -1544,11 +1545,7 @@ public class OneIdAuthorizationFlowService {
                                     + (reasonCode != null ? reasonCode : "UNKNOWN"))) {
                 ref = auditService.record(deploymentId, "ONEID_CALLBACK_REJECTED", "DENIED",
                         reasonCode, securityNo, securityNo, null, remoteIp, null, detail);
-            } else {
-                ref = OneIdSecurityAuditService.newSupportRef();
             }
-        } else {
-            ref = OneIdSecurityAuditService.newSupportRef();
         }
         return statusRedirectOutcome(request, reasonCode, ref);
     }

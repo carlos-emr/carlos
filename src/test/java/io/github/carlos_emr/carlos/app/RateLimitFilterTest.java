@@ -44,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -880,6 +881,37 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldCountChallengeViewsAndProofsSeparately_whenStaffShareAnAddress() throws Exception {
+        initFilterFromShippedProperties();
+        HttpServletRequest login = requestForPath("/carlos/oneId/login");
+        HttpServletRequest callback = requestForPath("/carlos/oneId/callback");
+        HttpServletRequest continuation = requestForPath("/carlos/oneId/callbackContinue");
+        HttpServletRequest picker = requestForPath("/carlos/oneId/uaoSelect");
+        HttpServletRequest view = requestForPath("/carlos/oneId/directChallenge");
+        HttpServletRequest proof = requestForPath("/carlos/oneId/directChallenge");
+        when(view.getMethod()).thenReturn("GET");
+        when(proof.getMethod()).thenReturn("POST");
+        for (int i = 0; i < 30; i++) {
+            filter.doFilter(login, response, chain);
+            filter.doFilter(callback, response, chain);
+            if (i < 15) {
+                filter.doFilter(continuation, response, chain);
+            }
+            filter.doFilter(view, response, chain);
+            filter.doFilter(proof, response, chain);
+            filter.doFilter(picker, response, chain); // Display
+            filter.doFilter(picker, response, chain); // Submit
+        }
+        verify(response, never()).sendError(anyInt(), anyString());
+        filter.doFilter(proof, response, chain);
+        when(view.getMethod()).thenReturn("HEAD");
+        filter.doFilter(view, response, chain);
+        verify(chain, times(30)).doFilter(view, response);
+        verify(chain, times(30)).doFilter(proof, response);
+        verify(response, times(2)).sendError(eq(429), anyString());
+    }
+
     // -------------------------------------------------------------------------
     // IP exemptions
     // -------------------------------------------------------------------------
@@ -887,6 +919,38 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("IP exemptions")
     class IpExemptions {
+
+        @Test
+        void shouldExemptOnlyTheResolvedClient_whenATrustedProxyForwardsRequests() throws Exception {
+            String proxy = "192.0.2.10";
+            String client = "198.51.100.24";
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn(client + "," + proxy + ",invalid");
+            when(mockProperties.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY)).thenReturn(proxy);
+            filter.init(mock(FilterConfig.class));
+
+            var inbound = new org.springframework.mock.web.MockHttpServletRequest("GET", "/carlos/someAction");
+            inbound.setRemoteAddr(proxy);
+            inbound.addHeader("X-Forwarded-For", client);
+            inbound.addHeader("X-Real-IP", client);
+            var resolved = new XforwardHeaderFilter.ModifyRemoteAddress(inbound, Set.of(proxy), Set.of());
+            assertThat(resolved.getRemoteAddr()).isEqualTo(client);
+            filter.doFilter(resolved, response, chain);
+            filter.doFilter(resolved, response, chain);
+            verify(chain, times(2)).doFilter(resolved, response);
+
+            // Neither an unresolved proxy nor an invalid address can pass on its own exemption.
+            for (String peer : Set.of(proxy, "invalid", "192.0.2.20")) {
+                HttpServletRequest unresolved = requestForIp(peer);
+                when(unresolved.getHeader("X-Real-IP")).thenReturn(client);
+                HttpServletResponse reply = mock(HttpServletResponse.class);
+                filter.doFilter(unresolved, reply, chain);
+                filter.doFilter(unresolved, reply, chain);
+                verify(reply).sendError(eq(429), anyString());
+            }
+        }
 
         @Test
         @DisplayName("should exempt configured IPs from rate limiting")

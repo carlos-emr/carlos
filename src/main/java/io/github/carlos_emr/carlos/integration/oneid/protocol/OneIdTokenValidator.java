@@ -360,18 +360,6 @@ public class OneIdTokenValidator {
     }
 
     /**
-     * Validates an inbound OIDC Back-Channel Logout 1.0 {@code logout_token} (JWE or JWS per profile),
-     * enforcing JWE mode policy, mandatory {@code typ=logout+jwt}, forbidden {@code nonce},
-     * mandatory {@code events} backchannel-logout URI, and atomic {@code jti} replay prevention.
-     *
-     * @param profile             OneIdRegistrationProfile active registration profile
-     * @param profileGeneration   long active profile generation
-     * @param rawLogoutToken      String compact JWE or JWS {@code logout_token}
-     * @param decryptionKeysByKid Map&lt;String, RSAPrivateKey&gt; optional decryption keys if JWE
-     * @param overrideSsl         SSLContext optional OIDC mTLS SSL context
-     * @return OneIdVerifiedLogoutToken validated logout token claims
-     */
-    /**
      * Performs inexpensive structural and JOSE header validation of a raw {@code logout_token}
      * before decrypting profile secrets or loading keystores from disk, rejecting malformed,
      * downgraded, or non-logout tokens without PKCS#12 or outbound JWKS work.
@@ -462,7 +450,20 @@ public class OneIdTokenValidator {
         }
     }
 
-    public OneIdVerifiedLogoutToken validateLogoutToken(
+    /**
+     * Validates an inbound OIDC Back-Channel Logout 1.0 {@code logout_token} (JWE or JWS per profile),
+     * enforcing JWE mode policy, mandatory {@code typ=logout+jwt}, forbidden {@code nonce},
+     * and mandatory {@code events} backchannel-logout URI. Call {@link #consumeLogoutToken}
+     * inside the revocation transaction before acting on the verified claims.
+     *
+     * @param profile             OneIdRegistrationProfile active registration profile
+     * @param profileGeneration   long active profile generation
+     * @param rawLogoutToken      String compact JWE or JWS {@code logout_token}
+     * @param decryptionKeysByKid Map&lt;String, RSAPrivateKey&gt; optional decryption keys if JWE
+     * @param overrideSsl         SSLContext optional OIDC mTLS SSL context
+     * @return OneIdVerifiedLogoutToken validated logout token claims
+     */
+    public OneIdVerifiedLogoutToken verifyLogoutTokenClaims(
             OneIdRegistrationProfile profile,
             long profileGeneration,
             String rawLogoutToken,
@@ -532,15 +533,22 @@ public class OneIdTokenValidator {
                     OneIdTokenValidationException.Reason.LOGOUT_TOKEN_INVALID,
                     "logout_token jti exceeds 255 UTF-8 byte limit");
         }
-        boolean recorded = consumedTokenJtiDao.tryRecordConsumed(
-                issuerBytes, "LOGOUT", jtiBytes, now, times.exp().plusSeconds(skew));
-        if (!recorded) {
+        return new OneIdVerifiedLogoutToken(issuerBytes, subjectBytes, sidBytes, jti, times.iat(), times.exp());
+    }
+
+    /**
+     * Claims the verified notice once, in the same transaction as the logout it records.
+     * The receipt lasts through the same clock skew window used to verify the claims.
+     */
+    public void consumeLogoutToken(OneIdRegistrationProfile profile, OneIdVerifiedLogoutToken verified) {
+        long skew = Math.min(profile.getClockSkewSeconds(), OneIdRegistrationProfile.MAX_CLOCK_SKEW_SECONDS);
+        if (!consumedTokenJtiDao.tryRecordLogoutInTransaction(
+                verified.issuerExact(), OneIdExactBytes.toUtf8Bytes(verified.jti()),
+                clock.instant(), verified.expiresAt().plusSeconds(skew))) {
             throw new OneIdTokenValidationException(
                     OneIdTokenValidationException.Reason.LOGOUT_TOKEN_REPLAY_DETECTED,
                     "logout_token jti replay detected");
         }
-
-        return new OneIdVerifiedLogoutToken(issuerBytes, subjectBytes, sidBytes, jti, times.iat(), times.exp());
     }
 
     private String unwrapIdTokenAccordingToJwePolicy(
