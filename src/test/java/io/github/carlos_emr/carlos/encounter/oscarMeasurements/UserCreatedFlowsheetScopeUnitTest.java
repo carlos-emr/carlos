@@ -352,6 +352,24 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheDatabaseNameMatch_whenTheInitialSettingsBatchTimesOut() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            var disabled = switchedOff("BUILTIN");
+            when(settings.findAll()).thenReturn(List.of(disabled));
+            when(settings.findSettingIds(any()))
+                    .thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE settings timeout"));
+            when(settings.findByName("builtin")).thenReturn(disabled);
+
+            var loaded = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(loaded.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+            assertThat(loaded.getFlowsheetSettings().get("builtin")).isSameAs(disabled);
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
     void shouldRetryAfterAnAdminWrite_whenTheSettingsReloadFailsOnce() {
         var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
         try {
@@ -361,6 +379,8 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
             when(settings.findAll()).thenReturn(List.of(before)).thenReturn(List.of(after));
             when(settings.findSettingIds(any())).thenReturn(Map.of())
                     .thenThrow(new IllegalStateException("FAKE settings query unavailable")).thenReturn(Map.of());
+            when(settings.findByName("builtin")).thenReturn(null) // No tracking row until the admin disables it.
+                    .thenThrow(new IllegalStateException("FAKE fallback query unavailable"));
             configuration.loadFlowsheets();
             assertThatThrownBy(() -> configuration.disableFlowsheet("builtin"))
                     .isInstanceOf(IllegalStateException.class);

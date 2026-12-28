@@ -643,7 +643,23 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 }
             }
         }
-        dao.findSettingIds(names).forEach((name, id) -> {
+        Map<String, Integer> ids;
+        try {
+            ids = dao.findSettingIds(names);
+        } catch (RuntimeException failure) {
+            // A failed batch need not take down the registry. Let the database
+            // match names individually so collation and disabled settings still
+            // agree with the admin toggle. If that fails too, abort publication.
+            log.warn("Unable to batch flowsheet settings, reading by name ({})", failure.getClass().getSimpleName());
+            for (String name : names.stream().distinct().toList()) {
+                Flowsheet match = dao.findByName(name);
+                if (match != null) {
+                    built.flowsheetSettings.put(name, match);
+                }
+            }
+            return;
+        }
+        ids.forEach((name, id) -> {
             Flowsheet match = rows.get(id);
             if (match != null) {
                 built.flowsheetSettings.put(name, match);
