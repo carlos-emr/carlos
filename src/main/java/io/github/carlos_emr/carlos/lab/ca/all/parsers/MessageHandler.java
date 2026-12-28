@@ -138,9 +138,13 @@ public interface MessageHandler {
      */
     /** Preserve all populated NTE-3 repetitions in their transmitted order. */
     static String commentText(ca.uhn.hl7v2.model.Primitive[] values) {
+        return decodedCommentText(values).replace("\\.br\\", "<br />");
+    }
+
+    /** Join NTE-3 repetitions whose formatting commands were already resolved on the wire. */
+    static String decodedCommentText(ca.uhn.hl7v2.model.Primitive[] values) {
         return java.util.Arrays.stream(values).map(ca.uhn.hl7v2.model.Primitive::getValue)
                 .filter(text -> text != null && !text.isEmpty())
-                .map(text -> text.replace("\\.br\\", "<br />"))
                 .collect(java.util.stream.Collectors.joining("\n"));
     }
 

@@ -63,9 +63,12 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
+import ca.uhn.hl7v2.model.Type;
+import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -88,9 +91,39 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public void init(String hl7Body) throws HL7Exception {
-        Parser p = new PipeParser();
+        Parser p = new CommentParser();
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll( "\n", "\r\n" ));
+    }
+
+    /**
+     * Recognize NTE-3 formatting before HAPI decodes the backslashes in typed text.
+     * After decoding, a literal {@code \E\.br\E\} is indistinguishable from a break.
+     */
+    private static final class CommentParser extends PipeParser {
+        @Override
+        public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
+            super.parse(field, field instanceof FT && wire != null && wire.contains(".br")
+                    ? renderBreaks(wire, encoding) : wire, encoding);
+        }
+
+        private String renderBreaks(String wire, EncodingCharacters encoding) {
+            char escape = encoding.getEscapeCharacter();
+            StringBuilder result = new StringBuilder();
+            int copied = 0;
+            int start = wire.indexOf(escape);
+            while (start >= 0) {
+                int end = wire.indexOf(escape, start + 1);
+                if (end < 0) break;
+                if (end == start + 4 && wire.startsWith(".br", start + 1)) {
+                    result.append(wire, copied, start)
+                            .append(getParserConfiguration().getEscaping().escape("<br />", encoding));
+                    copied = end + 1;
+                }
+                start = wire.indexOf(escape, end + 1);
+            }
+            return result.append(wire, copied, wire.length()).toString();
+        }
     }
 
     @Override
@@ -340,7 +373,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBRComment(int i, int j){
-        return Hl7Utils.safeHl7String(() -> MessageHandler.commentText(
+        return Hl7Utils.safeHl7String(() -> MessageHandler.decodedCommentText(
                 msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
     }
 
@@ -368,7 +401,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXComment(int i, int j, int k){
-        return Hl7Utils.safeHl7String(() -> MessageHandler.commentText(
+        return Hl7Utils.safeHl7String(() -> MessageHandler.decodedCommentText(
                 msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
     }
 
@@ -761,7 +794,7 @@ public class CMLHandler implements MessageHandler {
     public String getNteForPID() {
         var patient = msg.getRESPONSE().getPATIENT();
         return IntStream.range(0, patient.getNTEReps())
-                .mapToObj(i -> Hl7Utils.safeHl7String(() -> MessageHandler.commentText(patient.getNTE(i).getComment())))
+                .mapToObj(i -> Hl7Utils.safeHl7String(() -> MessageHandler.decodedCommentText(patient.getNTE(i).getComment())))
                 .filter(note -> !note.isEmpty())
                 .collect(Collectors.joining("\n"));
     }

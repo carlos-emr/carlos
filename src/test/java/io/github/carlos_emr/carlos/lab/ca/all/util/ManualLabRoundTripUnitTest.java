@@ -72,6 +72,18 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("CML".equals(type) ? "NOTE: " + note : note);
     }
 
+    @Test
+    void shouldKeepLiteralBreakText_whenCmlAlsoSendsAFormattingCommand() throws Exception {
+        LabTest test = labTest("Potassium", "4.1", "mmol/L", "N", "Typed \\.br\\ text");
+        String message = CMLLabHL7Generator.generate(lab("CML", test))
+                .replace(" text", " text\\.br\\new line~second repetition");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0))
+                .isEqualTo("NOTE: Typed \\.br\\ text<br />new line\nsecond repetition");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"CML", "GDML", "MDS"})
     void shouldKeepNamesCodesAndIdentifiers_withHl7SeparatorCharacters(String type) throws Exception {
