@@ -34,13 +34,31 @@ function tabRefreshes(recorder) {
     .map(entry => ({ id: new URL(entry.url).searchParams.get('id'), status: entry.status }));
 }
 
+async function renderedTabs(page) {
+  return page.evaluate(ids => ids.filter(id => document.getElementById(id)), TAB_IDS);
+}
+
+function assertTabResponses(rendered, responses, role) {
+  for (const { id, status } of responses) {
+    h.assert(rendered.includes(id), `${role} requested a count for hidden tab ${id}`);
+    h.assert(status === 200, `${role} received HTTP ${status} for ${id}`);
+  }
+  for (const id of rendered) {
+    h.assert(responses.some(entry => entry.id === id), `${role} did not refresh ${id}`);
+  }
+}
+
 /** The day view renders counts inline. Exercise the same refresh used when returning to the schedule. */
 async function checkTabRefresh(page, recorder, role) {
   let initialCount = 0;
   if (new URL(page.url()).pathname.endsWith('/schedule/workspace')) {
     // The workspace fetches its own badges. Follow its legacy link before checking the day sheet.
     await page.waitForLoadState('networkidle');
-    initialCount = tabRefreshes(recorder).length;
+    const workspaceTabs = await renderedTabs(page);
+    const initial = tabRefreshes(recorder);
+    if (role === 'doctor') h.assert(workspaceTabs.includes('oscar_new_msg'), 'The workspace did not render Msg');
+    assertTabResponses(workspaceTabs, initial, `${role} workspace`);
+    initialCount = initial.length;
     await Promise.all([
       page.waitForURL(url => url.pathname.endsWith(LANDING_PATH)),
       page.locator('#sw-legacy').click(),
@@ -48,7 +66,7 @@ async function checkTabRefresh(page, recorder, role) {
   }
   await page.waitForLoadState('load');
   h.assert(tabRefreshes(recorder).length === initialCount, `${role} polled tab counts on initial load`);
-  const rendered = await page.evaluate(ids => ids.filter(id => document.getElementById(id)), TAB_IDS);
+  const rendered = await renderedTabs(page);
   for (const id of rendered) {
     h.assert((await page.locator(`#${id}`).textContent()).trim(), `${role} has an empty initial ${id} tab`);
   }
@@ -56,10 +74,7 @@ async function checkTabRefresh(page, recorder, role) {
   await page.waitForFunction(() => window.jQuery.active === 0);
   const refreshed = tabRefreshes(recorder).slice(initialCount);
   h.assert(refreshed.length === rendered.length, `${role} expected one refresh per rendered tab, saw ${JSON.stringify(refreshed)}`);
-  for (const id of rendered) {
-    h.assert(refreshed.some(entry => entry.id === id && entry.status === 200),
-      `${role} did not refresh ${id} successfully`);
-  }
+  assertTabResponses(rendered, refreshed, role);
   return rendered;
 }
 
