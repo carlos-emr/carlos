@@ -16,6 +16,9 @@
  * 6. A shipped SQL numerator ("Has A1C") and a shipped provider denominator ("Active Patients enrolled
  *    to practice") count the patient who meets them. Both quote their placeholder ('${demographic_no}',
  *    '${provider_no}'); bound as the text '?', every SQL clinical report counted 0 (#6942).
+ * 7. Six people who evaluate a report over every active patient at the same moment all get it, with
+ *    the same counts. That is more people than the server has report sessions (db_report_max_active),
+ *    so some of their queries have to wait in line for one (#7625).
  */
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -178,6 +181,46 @@ async function workflow(s) {
           `Has A1C over ${tc.label} counted ${numerator[1]} of ${denominator[1]}, expected 1 of 1`);
         h.assert((await page.locator('#results_table').innerText()).includes(marker),
           `Has A1C over ${tc.label} did not list the owned patient`);
+      }
+    });
+
+    await s.step('six people evaluating a report over every active patient at once all get it (#7625)', async () => {
+      const people = [];
+      try {
+        for (let i = 0; i < 6; i++) {
+          const context = await h.newContext(s.context.browser(), s.config);
+          people.push({ context });
+          const schedule = await h.login(context, s.config, s.recorder);
+          people[i].referer = schedule.url();
+          people[i].token = await sessionToken(schedule, s.config.baseUrl);
+        }
+        const counts = await Promise.all(people.map(async ({ context, referer, token }, i) => {
+          const resp = await context.request.post(urlFor(s.config, '/RunClinicalReport'), {
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Origin: s.config.baseUrl.origin,
+              Referer: referer,
+              'X-Requested-With': 'XMLHttpRequest',
+              'CSRF-TOKEN': token,
+            },
+            data: new URLSearchParams({ numerator: 'omd1', denominator: 'ActPat' }).toString(),
+            timeout: 120000,
+          });
+          try {
+            h.assert(resp.status() === 200, `Person ${i + 1} of 6 got HTTP ${resp.status()} instead of the report`);
+            const html = await resp.text();
+            const numerator = /Numerator:\D*(\d+)/.exec(html);
+            const denominator = /Denominator:\D*(\d+)/.exec(html);
+            h.assert(numerator && denominator, `Person ${i + 1} of 6 got a page without the report's counts`);
+            return `${numerator[1]} of ${denominator[1]}`;
+          } finally {
+            await resp.dispose();
+          }
+        }));
+        h.assert(Number(counts[0].split(' of ')[1]) > 0, 'No active patient to evaluate the report over');
+        h.assert(new Set(counts).size === 1, `The six people got different counts: ${counts.join(', ')}`);
+      } finally {
+        for (const { context } of people) await context.close();
       }
     });
 
