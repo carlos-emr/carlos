@@ -418,6 +418,10 @@ public final class RxDeleteRx2Action extends ActionSupport {
         // request must not inherit the program captured by a different chart window.
         String chartProgram = ChartProgramContext.token(request) == null ? null
                 : ChartProgramContext.resolveForPatient(request, bean.getDemographicNo());
+        if (chartProgram != null) {
+            // A window can outlive the provider's membership in the captured program.
+            new EctProgram(request.getSession()).requireAvailableProgram(providerNo, chartProgram);
+        }
         Date date = new Date();
         String logStatement = "Prescription discontinued";
         boolean discontinued;

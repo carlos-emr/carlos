@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,6 +70,36 @@ class EctProgramUnitTest {
             assertThat(chart.getProgram("provider")).isEqualTo(expected);
             assertThat(EctProgram.programFor(manager, "provider")).isEqualTo(expected);
             assertThat(EctProgram.programFor(manager, "other")).isEqualTo("0");
+        }
+    }
+
+    @Test
+    void shouldCheckTheCapturedProgramWithoutChangingPreferences_whenMembershipChanges() {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        var manager = mock(EctProgramManager.class);
+        var context = mock(org.springframework.web.context.WebApplicationContext.class);
+        when(context.getBean("ectProgramManager")).thenReturn(manager);
+        session.getServletContext().setAttribute(
+                org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        var chart = new EctProgram(session);
+        var config = mock(CarlosProperties.class);
+        when(config.isProgramsEnabled()).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            var first = new LabelValueBean("First", "21");
+            var second = new LabelValueBean("Second", "42");
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(first, second));
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("21");
+            chart.requireAvailableProgram("provider", "42");
+            assertThat(session.getAttribute("case_program_id")).isNull();
+
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(first));
+            assertThatThrownBy(() -> chart.requireAvailableProgram("provider", "42")).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> chart.requireAvailableProgram(null, "21")).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> chart.requireAvailableProgram(" ", "21")).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> chart.requireAvailableProgram("provider", null)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> chart.prescriptionProgram(null)).isInstanceOf(SecurityException.class);
+            assertThat(session.getAttribute("case_program_id")).isNull();
         }
     }
 

@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -649,6 +651,39 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseDiscontinuation_whenTheChartProgramIsNoLongerAvailable() {
+            namePatient();
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+            ChartProgramContext.remember(request, "2");
+            request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+            request.setParameter("drugId", "77");
+            request.setParameter("reason", "allergy");
+            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(drug);
+            var programs = mock(EctProgramManager.class);
+            when(programs.getProgramBeans(PROVIDER_NO, null)).thenReturn(java.util.List.of());
+            var context = mock(org.springframework.web.context.WebApplicationContext.class);
+            when(context.getBean("ectProgramManager")).thenReturn(programs);
+            var config = mock(CarlosProperties.class);
+            when(config.isProgramsEnabled()).thenReturn(true);
+            try (var properties = mockStatic(CarlosProperties.class);
+                 var contexts = mockStatic(org.springframework.web.context.support.WebApplicationContextUtils.class)) {
+                properties.when(CarlosProperties::getInstance).thenReturn(config);
+                contexts.when(() -> org.springframework.web.context.support.WebApplicationContextUtils
+                        .getWebApplicationContext(any())).thenReturn(context);
+                var action = new RxDeleteRx2Action();
+
+                assertThatThrownBy(action::Discontinue).isInstanceOf(SecurityException.class)
+                        .hasMessage("Unavailable program");
+                verify(programs).getProgramBeans(PROVIDER_NO, null);
+                verify(mockDrugDao, never()).archiveIfActive(anyInt(), anyInt(), anyString(), any());
+                logActionMock.verifyNoInteractions();
+            }
+        }
+
+        @Test
         void shouldRejectInvalidChartContext_beforeDiscontinuing() {
             namePatient();
             request.setParameter("drugId", "77");
@@ -710,6 +745,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
                 assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
 
+                if (fromChart) verify(programs.constructed().getFirst()).requireAvailableProgram(PROVIDER_NO, "2");
                 verify(manager).saveNoteSimpleReturnID(note.capture());
                 documents.verify(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.addCaseMgmtNoteLink(link.capture()));
             }
