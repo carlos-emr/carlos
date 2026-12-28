@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigReading.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 45,
+    "executableLines": 49,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 94.28571428571429,
-    "sourceBlob": "6237a02b7319c509bee356a3707f8cf95e5201fe"
+    "branches": 94.44444444444444,
+    "sourceBlob": "eb59ec417ff6673d6906b9c75fceb414fb0486c1"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "2cbdc84a272b177301b1288b3011ba2005675a9b2db8ec3dd20cf8c17f8945c3"
 }

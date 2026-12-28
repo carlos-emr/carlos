@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigStepComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 81,
+    "executableLines": 84,
     "lines": 100.0,
-    "instructions": 99.49874686716792,
-    "branches": 98.30508474576271,
-    "sourceBlob": "3a42b971de52a00a146554ed991e9f8b7a64546e"
+    "instructions": 99.5085995085995,
+    "branches": 98.33333333333333,
+    "sourceBlob": "15fd90391934d940ff1ed408395db279f18dd6ad"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "2cbdc84a272b177301b1288b3011ba2005675a9b2db8ec3dd20cf8c17f8945c3"
 }

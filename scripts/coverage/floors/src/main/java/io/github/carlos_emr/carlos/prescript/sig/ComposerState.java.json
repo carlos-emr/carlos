@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ComposerState.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 183,
-    "lines": 93.98907103825137,
-    "instructions": 92.41126070991432,
-    "branches": 78.70370370370371,
-    "sourceBlob": "505a5ee0a3358b17d023c42f798645f828d2cf30"
+    "executableLines": 201,
+    "lines": 94.5273631840796,
+    "instructions": 93.55509355509355,
+    "branches": 84.02777777777777,
+    "sourceBlob": "b45e80e3bb44bfccc03a48a22a327b5f0738c299"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "2cbdc84a272b177301b1288b3011ba2005675a9b2db8ec3dd20cf8c17f8945c3"
 }
