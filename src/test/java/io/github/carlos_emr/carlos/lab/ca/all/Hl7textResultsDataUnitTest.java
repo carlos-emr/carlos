@@ -295,6 +295,30 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                         .isEqualTo("Prior value 5\n10 days earlier"));
     }
 
+    private static Stream<Arguments> notesNearColumnLimit() {
+        return Stream.of(
+                Arguments.of("A".repeat(243) + ".", "\nPrior: 120"),
+                Arguments.of("A".repeat(244) + ".", "\nPrior: \u2026"),
+                Arguments.of("\uD835\uDFCF".repeat(244) + ".", "\nPrior: \u2026"),
+                Arguments.of("A".repeat(253) + ".", "\u2026"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("notesNearColumnLimit")
+    void shouldAvoidClippingANumber_whenPreservingTheBreakNearTheLimit(String firstLine, String suffix) {
+        MessageHandler report = Factory.getHandler("CML", String.join("\r",
+                "MSH|^~\\&|SYNTHETIC|LAB|CARLOS|TEST|20260401120000||ORU^R01|NOTE-2|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                "OBR|1|TEST1|TEST1|CHEM^Synthetic panel|||20260310080000",
+                "OBX|1|NM|K^Potassium||4.2|mmol/L|3.5-5.0|N|||F|||20260310080000",
+                "NTE|1|L|" + firstLine + "\\.br\\Prior: 120") + "\r");
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo(firstLine + "<br />Prior: 120");
+        assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).singleElement()
+                .satisfies(filed -> assertThat(filed.measurement().getComments())
+                        .isEqualTo(firstLine + suffix));
+    }
+
     @Test
     void shouldFileWholeValue_whenFilteredValueFillsDataField() {
         String longest = "1".repeat(Measurement.DATA_FIELD_MAX_LENGTH);

@@ -557,8 +557,24 @@ public class Hl7textResultsData {
      */
     private static String measurementComment(String joinedComments) {
         String comment = joinedComments.replaceAll("<br\\s?/?>", "\n");
-        return comment.codePointCount(0, comment.length()) <= Measurement.COMMENTS_MAX_LENGTH ? comment
-                : comment.substring(0, comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH));
+        if (comment.codePointCount(0, comment.length()) <= Measurement.COMMENTS_MAX_LENGTH) {
+            return comment;
+        }
+
+        int end = comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH);
+        String prefix = comment.substring(0, end);
+        if (joinedComments.startsWith(prefix)) {
+            return prefix; // No break marker changed the stored prefix.
+        }
+
+        // A preserved break can push the last digit of a value out of the column.
+        // Leave room for an ellipsis and omit the incomplete token in its entirety.
+        end = comment.offsetByCodePoints(end, -1);
+        while (end > 0 && !Character.isWhitespace(comment.codePointAt(end))
+                && !Character.isWhitespace(comment.codePointBefore(end))) {
+            end = comment.offsetByCodePoints(end, -1);
+        }
+        return comment.substring(0, end) + "\u2026";
     }
 
     /**
