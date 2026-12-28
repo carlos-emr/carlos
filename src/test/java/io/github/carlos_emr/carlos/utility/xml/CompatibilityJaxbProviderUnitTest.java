@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -52,6 +53,7 @@ import org.springframework.mock.http.MockHttpOutputMessage;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
@@ -104,6 +106,19 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldReturnSafe400Json_whenSpringSkipsConversionForAnEmptyXmlBody() {
+        var empty = new MockHttpInputMessage(new byte[0]);
+        empty.getHeaders().setContentType(MediaType.APPLICATION_XML);
+        assertThatThrownBy(() -> provider.handleEmptyBody(null, empty, null, Item.class, CompatibilityJaxbProvider.class))
+                .isInstanceOfSatisfying(RestBadRequestException.class, failure -> {
+                    assertThat(failure.getStatus()).isEqualTo(400);
+                    var response = failure.getResponse();
+                    assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+                    assertThat((String) response.getBody()).contains("VALIDATION_ERROR", "Malformed XML request payload.");
+                });
+    }
+
+    @Test
     void shouldDeclineUnboundListElementsButAcceptDeclaredXmlElements() {
         var parameter = List.class.getTypeParameters()[0];
         assertThat(provider.canRead(parameter, List.class, MediaType.APPLICATION_XML)).isFalse();
@@ -124,6 +139,10 @@ class CompatibilityJaxbProviderUnitTest {
 
     @Test
     void shouldLimitApplicationWildcardToXmlReadersAndWriters() {
+        assertThat(provider.getSupportedMediaTypes()).containsExactly(
+                MediaType.APPLICATION_XML, MediaType.TEXT_XML, MediaType.parseMediaType("application/*+xml"));
+        assertThat(provider.canRead(Item.class, null)).isTrue();
+        assertThat(provider.canRead(Item.class, Item.class, MediaType.TEXT_XML)).isTrue();
         var vendorXml = MediaType.parseMediaType("application/vnd.carlos.rx+XML;charset=UTF-8");
         assertThat(provider.canRead(Item.class, Item.class, vendorXml)).isTrue();
         assertThat(provider.canWrite(Item.class, Item.class, vendorXml)).isTrue();
@@ -146,6 +165,52 @@ class CompatibilityJaxbProviderUnitTest {
         var bytes = new ByteArrayOutputStream();
         provider.writeStream(root, type, type, xml, bytes);
         assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("<result>a &amp; b</result>");
+    }
+
+    @Test
+    void shouldUseResolverOrFallBackToLocalBindings_whenReadingXml() throws Exception {
+        var resolver = new DrugXmlContextResolver();
+        provider.setContextResolver(resolver);
+        var shared = resolver.getContext(DrugTo1.class);
+        assertThat(provider.getJAXBContext(DrugTo1.class)).isSameAs(shared);
+        assertThat(provider.getJAXBContext(Item.class)).isNotSameAs(shared);
+    }
+
+    @Test
+    void shouldRejectAndCloseInput_ifTheParserUnexpectedlyReportsADoctype() throws Exception {
+        var xml = org.mockito.Mockito.mock(BoundedXmlInputFactory.ReaderHandle.class);
+        org.mockito.Mockito.when(xml.hasNext()).thenReturn(true);
+        org.mockito.Mockito.when(xml.next()).thenReturn(javax.xml.stream.XMLStreamConstants.DTD);
+        try (var factory = org.mockito.Mockito.mockStatic(BoundedXmlInputFactory.class);
+             var input = InputStream.nullInputStream()) {
+            factory.when(() -> BoundedXmlInputFactory.createReader(input, null, XmlLimits.DEFAULT)).thenReturn(xml);
+            assertThatThrownBy(() -> readList(DRUGS, MediaType.APPLICATION_XML, input))
+                    .isInstanceOf(RestBadRequestException.class);
+            org.mockito.Mockito.verify(xml).close();
+        }
+    }
+
+    @Test
+    void shouldKeepListItemsInOrder_whenSeparatedByXmlWhitespace() {
+        var items = new ParameterizedTypeReference<List<Item>>() { };
+        String xml = "<items><item><value>first</value></item>\n  <item><value>second</value></item></items>";
+        var result = (List<?>) readList(items, MediaType.APPLICATION_XML, xml.getBytes(StandardCharsets.UTF_8));
+        assertThat(result).extracting(Item.class::cast).extracting(item -> item.value)
+                .containsExactly("first", "second");
+    }
+
+    @Test
+    void shouldRejectNilAndStrayText_whenReadingXmlLists() {
+        var items = new ParameterizedTypeReference<List<Item>>() { };
+        String start = "<items xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>";
+        String valid = start + "<item xsi:nil='false'/><!--split--> <item xsi:nil='0'/></items>";
+        assertThat((List<?>) readList(items, MediaType.APPLICATION_XML, valid.getBytes(StandardCharsets.UTF_8)))
+                .hasSize(2);
+        for (String invalid : List.of("<item xsi:nil='true'/>", "<item/>stray", "<item/><![CDATA[stray]]>")) {
+            byte[] input = (start + invalid + "</items>").getBytes(StandardCharsets.UTF_8);
+            assertThatThrownBy(() -> readList(items, MediaType.APPLICATION_XML, input))
+                    .isInstanceOf(RestBadRequestException.class);
+        }
     }
 
     @Test
@@ -233,6 +298,29 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldReturnSafe400_whenDetectedEncodingContradictsTheXmlDeclaration() {
+        String xml = "\ufeff<?xml version='1.0' encoding='UTF-8'?><drugs><drug/></drugs>";
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_16BE);
+        assertThatThrownBy(() -> readList(DRUGS, MediaType.APPLICATION_XML, bytes))
+                .isInstanceOfSatisfying(RestBadRequestException.class, failure -> {
+                    assertThat(failure.getStatus()).isEqualTo(400);
+                    assertThat((String) failure.getResponse().getBody()).contains("Malformed XML request payload.")
+                            .doesNotContain("Inconsistent XML encoding", "UTF-8", "UTF-16", "XMLStreamException");
+                });
+    }
+
+    @Test
+    void shouldReturnSafe400_whenTheDocumentIsXml11() {
+        byte[] bytes = "<?xml version='1.1' encoding='UTF-8'?><drugs><drug/></drugs>".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> readList(DRUGS, MediaType.APPLICATION_XML, bytes))
+                .isInstanceOfSatisfying(RestBadRequestException.class, failure -> {
+                    assertThat(failure.getStatus()).isEqualTo(400);
+                    assertThat((String) failure.getResponse().getBody()).contains("Malformed XML request payload.")
+                            .doesNotContain("Unsupported XML version", "XMLStreamException");
+                });
+    }
+
+    @Test
     void shouldRejectUtf8WhenTheHeaderDeclaresUtf32() {
         var media = MediaType.parseMediaType("application/xml;charset=UTF-32");
         byte[] xml = "<drugs><drug/></drugs>".getBytes(StandardCharsets.UTF_8);
@@ -287,7 +375,7 @@ class CompatibilityJaxbProviderUnitTest {
     @Test
     @DisplayName("should preserve HTTP 413 when JAXBException links ElementDepthLimit")
     void shouldPreserve413_whenReadJaxbWrapsElementDepthLimit() {
-        JAXBException failure = new JAXBException("failed", new XMLStreamException("Maximum Element Depth limit (100) Exceeded"));
+        JAXBException failure = new JAXBException("failed", new XmlLimitException("XML element depth exceeded"));
 
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
                 .isInstanceOf(RestHttpException.class)
@@ -299,27 +387,56 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
-    @DisplayName("should preserve HTTP 413 when XMLStreamException reports any StAX Maximum limit")
-    void shouldPreserve413_whenReadXmlStreamExceedsMaximumLimits() {
-        for (String limitMessage : new String[]{
-                "Maximum Number of Child Elements limit (50000) Exceeded",
-                "Maximum Element Depth limit (15) Exceeded",
-                "Maximum Attribute Size limit (65536) Exceeded",
-                "Maximum Document Characters limit (67108864) Exceeded",
-                "Maximum Text Length limit (67108864) Exceeded"
-        }) {
-            XMLStreamException failure = new XMLStreamException(limitMessage);
-
-            assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
-                    .isInstanceOf(RestHttpException.class)
-                    .satisfies(ex -> {
-                        ResponseEntity<?> response = ((RestHttpException) ex).getResponse();
-                        assertThat(response.getStatusCode().value()).isEqualTo(413);
-                        assertThat((String) response.getBody())
-                                .contains("\"code\":\"PAYLOAD_TOO_LARGE\"");
+    void shouldPreserve413_whenAnyXmlLimitIsExceededDuringBinding() {
+        // Isolate each control. A root, two items and their children exactly fill five elements.
+        var limits = new XmlLimits(3, 2, 5, 2, 4, 4, 128);
+        var bounded = new CompatibilityJaxbProvider(limits);
+        ParameterizedTypeReference<List<Item>> items = new ParameterizedTypeReference<>() { };
+        for (int delta : List.of(-1, 0, 1)) {
+            String value = "x".repeat(4 + delta);
+            String pair = "<item><value/></item>";
+            for (String xml : List.of(
+                    "<items><item>" + "<value>".repeat(1 + delta) + "</value>".repeat(1 + delta) + "</item></items>",
+                    "<items>" + "<item/>".repeat(2 + delta) + "</items>",
+                    "<items>" + pair + "<item>" + "<value/>".repeat(1 + delta) + "</item></items>",
+                    "<items a='1'" + (delta >= 0 ? " b='2'" : "") + (delta > 0 ? " c='3'" : "") + "/>",
+                    "<items><item a='" + value + "'/></items>",
+                    "<items xmlns:p='" + value + "'/>",
+                    "<items><item><value>" + value + "</value></item></items>",
+                    "<items/>" + " ".repeat(120 + delta))) {
+                var input = new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+                java.util.function.Supplier<Object> read = () -> bounded.readStream(
+                        List.class, items.getType(), MediaType.APPLICATION_XML, input);
+                if (delta <= 0) {
+                    assertThat(read.get()).as(xml).isInstanceOf(List.class);
+                } else {
+                    assertThatThrownBy(read::get).as(xml).isInstanceOfSatisfying(RestHttpException.class, failure -> {
+                        assertThat(failure.getStatus()).isEqualTo(413);
+                        assertThat((String) failure.getResponse().getBody()).contains("PAYLOAD_TOO_LARGE")
+                                .doesNotContain("JAXP", "limit (", xml);
                     });
+                }
+            }
         }
+    }
 
+    @Test
+    void shouldWalkCausesSafely_whenParserExceptionsAreDeeplyNested() {
+        Exception limit = new XmlLimitException("XML element count exceeded");
+        Exception syntax = new XMLStreamException("Unexpected character");
+        for (int i = 0; i < 15; i++) {
+            limit = new IOException(limit);
+            syntax = new IOException(syntax);
+        }
+        assertThat(provider.buildXmlFailure(limit, true).getStatus()).isEqualTo(413);
+        assertThat(provider.buildXmlFailure(new JAXBException("parse failed", syntax), true))
+                .isInstanceOf(RestBadRequestException.class);
+    }
+
+    @Test
+    void shouldReturn400_whenParserMessagesAreNotTypedLimits() {
+        assertThat(provider.buildXmlFailure(new XMLStreamException("Maximum Number of words"), true))
+                .isInstanceOf(RestBadRequestException.class);
         // Null message XMLStreamException maps to safe 400
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(new XMLStreamException((String) null), true); })
                 .isInstanceOf(RestBadRequestException.class)

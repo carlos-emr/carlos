@@ -12,7 +12,7 @@
  *      /ws/rs/persona/setDefaultProgramInDomain, /ws/rs/tickler/add) return HTTP 403, while
  *      legitimate same-origin AJAX reads/UI screens work normally.
  *   3. XML/JAXB error redaction (#6801): malformed XML POSTs to /ws/rs return HTTP 400 with
- *      a structured safe JSON error body containing no JAXBException/Woodstox/schema leaks.
+ *      a structured safe JSON error body containing no JAXBException/StAX/schema leaks.
  *   4. Canonical context-path destinations (#6776): unauthenticated page redirects land on
  *      the canonical same-origin /logoutPage path and non-canonical path parameters are refused.
  *   5. Appointment self-post ;jsessionid= enforcement (#6655): GET requests carrying a trailing
@@ -72,7 +72,7 @@ async function workflow(s) {
       const acceptable = status === 401
         || (config.expectFrontDoor && (h.isWafPage(status, body) || (opts.data !== undefined && isFrontDoorBodyRefusal(status, body))));
       h.assert(acceptable, `${label}: expected HTTP 401, got HTTP ${status}`);
-      h.assert(!/JAXBException|Wstx|JsonParseException|Expected elements/i.test(body),
+      h.assert(!/JAXBException|Wstx|com\.fasterxml\.aalto\.|JAXP0001|XMLStreamException|JsonParseException|Expected elements/i.test(body),
         `${label}: response leaked parser diagnostics`);
     }
   });
@@ -124,7 +124,7 @@ async function workflow(s) {
     await authed.dispose();
   });
 
-  await s.step('malformed XML on authenticated /ws/rs returns safe 400 without JAXB/Woodstox leaks (#6801)', async () => {
+  await s.step('malformed XML on authenticated /ws/rs returns safe 400 without JAXB/StAX leaks (#6801)', async () => {
     const origin = new URL(config.baseUrl.toString()).origin;
     for (const [label, xml] of [
       ['unexpected root element', '<unknownRoot6862><x>1</x></unknownRoot6862>'],
@@ -147,7 +147,10 @@ async function workflow(s) {
       await resp.dispose();
       const acceptable = status === 400 || (config.expectFrontDoor && h.isWafPage(status, body));
       h.assert(acceptable, `${label}: expected HTTP 400, got HTTP ${status}`);
-      for (const forbidden of ['JAXBException', 'jakarta.xml.bind.', 'javax.xml.stream.', 'com.ctc.wstx.', 'Expected elements', 'Wstx']) {
+      for (const forbidden of [
+        'JAXBException', 'jakarta.xml.bind.', 'javax.xml.stream.', 'com.ctc.wstx.', 'com.fasterxml.aalto.',
+        'ParseError at [row,col]', 'JAXP0001', 'Expected elements', 'Wstx',
+      ]) {
         h.assert(!body.includes(forbidden), `${label}: response leaked forbidden marker ${forbidden}`);
       }
     }
