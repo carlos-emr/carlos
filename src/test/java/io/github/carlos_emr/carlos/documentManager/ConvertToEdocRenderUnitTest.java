@@ -323,6 +323,28 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should bound preparation and preserve interrupts without leaking conversion slots")
+    void shouldBoundPreparationAndReleaseSlots_whenInterruptedOrSavingFails() throws Exception {
+        var slots = (java.util.concurrent.Semaphore) ReflectionTestUtils.getField(ConvertToEdoc.class, "CONVERSION_SLOTS");
+        assertThat(slots.availablePermits()).isEqualTo(2);
+        var input = form(page("<p>FAKE</p>"), directory.toString(), "FAKE");
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(ConvertToEdoc.saveAsTempPDF(input)).isNull();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verify(service, never()).renderConversion(any());
+        when(files.saveTempFile(anyString(), any(ByteArrayOutputStream.class))).thenAnswer(invocation -> {
+            assertThat(slots.availablePermits()).isOne();
+            throw new IOException("FAKE");
+        });
+        assertThat(ConvertToEdoc.saveAsTempPDF(input)).isNull();
+        assertThat(slots.availablePermits()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("should isolate per-call webapp roots across concurrent renders without global serialization")
     void shouldIsolateWebappRoots_acrossConcurrentRenders() throws Exception {
         Path rootA = Files.createDirectory(directory.resolve("webapp-a"));

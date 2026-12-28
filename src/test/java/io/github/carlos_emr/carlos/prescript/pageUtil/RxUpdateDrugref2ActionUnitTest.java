@@ -565,8 +565,44 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should cache healthy verify payload including null lastUpdate and bypass when fresh=1")
-    void shouldCacheHealthyVerifyPayloadAndBypass_whenFreshRequested() throws Exception {
+    @DisplayName("should refresh a cached verify result exactly at expiry and retry an unavailable probe")
+    void shouldRefreshAtExpiryAndRetryUnavailableProbe() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        RxDrugRef client = mock(RxDrugRef.class);
+        when(client.verify()).thenReturn(Map.of("lastUpdate", "old")).thenReturn(null)
+                .thenReturn(Map.of("lastUpdate", "new"));
+        var now = new java.util.concurrent.atomic.AtomicLong();
+        var probe = new RxUpdateDrugref2Action() {
+            @Override
+            RxDrugRef createDrugRefClient() {
+                return client;
+            }
+
+            @Override
+            long verifyTimeNanos() {
+                return now.get();
+            }
+        };
+        mockRequest.setParameter("method", "verify");
+        probe.execute();
+        now.set(java.util.concurrent.TimeUnit.SECONDS.toNanos(60) - 1);
+        probe.response = new MockHttpServletResponse();
+        probe.execute();
+        verify(client).verify();
+        now.incrementAndGet();
+        probe.response = mockResponse = new MockHttpServletResponse();
+        probe.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":null");
+        probe.response = mockResponse = new MockHttpServletResponse();
+        probe.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":\"new\"");
+        verify(client, times(3)).verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "true", "TRUE"})
+    @DisplayName("should bypass a healthy never-updated cache entry for each supported fresh flag")
+    void shouldCacheHealthyVerifyPayloadAndBypass_whenFreshRequested(String fresh) throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         RxDrugRef mockDrugRef = mock(RxDrugRef.class);
         Map<String, String> neverUpdated = new HashMap<>();
@@ -587,8 +623,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"");
         verify(mockDrugRef).verify();
 
-        // fresh=1 bypasses the cache and probes DrugRef live.
-        mockRequest.setParameter("fresh", "1");
+        mockRequest.setParameter("fresh", fresh);
         mockResponse = new MockHttpServletResponse();
         cachedAction.response = mockResponse;
         cachedAction.execute();

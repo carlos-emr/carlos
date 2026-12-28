@@ -167,8 +167,9 @@ class ConvertToEdocRenderIntegrationTest extends CarlosTestBase {
     /** What {@code saveAsTempPDF} does, but for saving the file: tidy the HTML, then render it. */
     private static HtmlPdfRenderResult renderThroughConvertToEdoc(String html, Path webapp) throws Exception {
         String tidied = ConvertToEdoc.tidyDocument(html, webapp.toString());
-        return SpringUtils.getBean(HtmlPdfRenderService.class)
-                .render(ConvertToEdoc.buildRenderRequest(tidied, HtmlPdfRenderSource.FORM));
+        var request = ConvertToEdoc.buildRenderRequest(tidied, HtmlPdfRenderSource.FORM, webapp.toString());
+        assertThat(request.baseDirectory()).isEqualTo(webapp.toAbsolutePath().normalize());
+        return SpringUtils.getBean(HtmlPdfRenderService.class).renderConversion(request);
     }
 
     /** How many pixels of the page are the {@code #cc0000} red of the test SVG's rectangle. */

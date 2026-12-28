@@ -63,6 +63,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.Semaphore;
 import java.util.stream.Stream;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -121,6 +122,9 @@ public final class ConvertToEdoc {
     public static final String UNAVAILABLE_IMAGE_ATTRIBUTE = "data-carlos-image-unavailable";
     private static final String STYLE_ATTRIBUTE = "style";
     private static final Object REAL_PATH_LOCK = new Object();
+    // Keep at most one other document in preparation or saving while a conversion renders.
+    // Waiting callers must not retain a parsed copy of every large inline image.
+    private static final Semaphore CONVERSION_SLOTS = new Semaphore(2, true);
     private static volatile String realPath;
     private record WebappRoot(String path) { }
     private static final ThreadLocal<WebappRoot> ACTIVE_WEBAPP_ROOT = new ThreadLocal<>();
@@ -221,8 +225,15 @@ public final class ConvertToEdoc {
         // Settle the webapp root first, so translating the paths and rendering use the same one.
         String resolvedRoot = resolveCallWebappRoot(explicitWebappRoot);
         WebappRoot previousRoot = ACTIVE_WEBAPP_ROOT.get();
-        ACTIVE_WEBAPP_ROOT.set(new WebappRoot(resolvedRoot));
+        try {
+            CONVERSION_SLOTS.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.warn("Interrupted while waiting to prepare a PDF");
+            return null;
+        }
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
+            ACTIVE_WEBAPP_ROOT.set(new WebappRoot(resolvedRoot));
             String document = tidyDocumentWithActiveRoot(eformString);
             renderPDF(document, os, source, resolvedRoot);
             // Resolve against the current context; do not retain a bean across context reloads.
@@ -235,6 +246,7 @@ public final class ConvertToEdoc {
             logger.error("HTML could not be converted to PDF: {}", LogSafe.exceptionTrace(e));
         } finally {
             restoreActiveWebappRoot(previousRoot);
+            CONVERSION_SLOTS.release();
         }
 
         return path;

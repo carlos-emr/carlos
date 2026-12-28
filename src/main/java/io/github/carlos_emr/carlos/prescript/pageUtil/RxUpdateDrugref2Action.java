@@ -97,6 +97,11 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         invalidateVerifyCache();
     }
 
+    /** Monotonic clock for the verify cache, overridable for deterministic expiry tests. */
+    long verifyTimeNanos() {
+        return System.nanoTime();
+    }
+
     /**
      * Creates the {@link RxDrugRef} client used by action methods. Package-private so unit tests
      * can stub DrugRef responses without opening network sockets.
@@ -247,7 +252,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         String freshParam = request.getParameter("fresh");
         boolean bypassCache = "1".equals(freshParam) || "true".equals(freshParam) || "TRUE".equals(freshParam);
         VerifyCacheEntry cached = bypassCache ? invalidateVerifyCache() : VERIFY_CACHE.get();
-        if (cached.payload() != null && System.nanoTime() - cached.expiresAtNanos() < 0L) {
+        if (cached.payload() != null && verifyTimeNanos() - cached.expiresAtNanos() < 0L) {
             writeJson(cached.payload());
             return NONE;
         }
@@ -260,18 +265,18 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         fallback.put(LAST_UPDATE, null);
         fallback.put("drugDatabase", null);
         fallback.put("version", null);
-        Map<String, String> result = runOrFallback("verify", () -> createDrugRefClient().verify(), fallback);
+        Map<String, String> result = runOrFallback("verify", () -> createDrugRefClient().verify(), null);
         // Ordinary concurrent misses share the same expected entry. Only the first completion
         // can publish, and a rebuild, status check or fresh probe supersedes all earlier probes.
-        if (result != fallback && result != null && !"updating".equals(result.get(LAST_UPDATE))) {
+        if (result != null && !"updating".equals(result.get(LAST_UPDATE))) {
             // Note: a healthy never-updated DrugRef returns lastUpdate == null with non-null
             // drugDatabase/version; HashMap permits null values while Map.copyOf would reject them.
             Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
-            VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(snapshot, System.nanoTime() + VERIFY_CACHE_TTL_NANOS));
+            VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(snapshot, verifyTimeNanos() + VERIFY_CACHE_TTL_NANOS));
         } else {
             VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(null, 0L));
         }
-        writeJson(result);
+        writeJson(result == null ? fallback : result);
         return NONE;
     }
 

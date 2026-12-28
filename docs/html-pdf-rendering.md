@@ -171,7 +171,8 @@ it out.
 
 | Bound | Value | Why |
 |---|---|---|
-| Render slots | 2, fair | `ConvertToEdoc` queues only the render step so Messenger and native reports retain access to a slot. HTML preparation and file saving can overlap |
+| Render slots | 2, fair | `ConvertToEdoc` uses at most one render slot so Messenger and native reports retain access to a slot |
+| In-flight conversions | 2, fair | `ConvertToEdoc` queues before parsing to bound memory use. HTML preparation and file saving can overlap with rendering |
 | Wait for a slot | 10 s, once per render | After admission from the conversion queue, the same 10 s limit applies if other workflows hold both slots |
 | Image memory | a quarter of the heap, shared equally by the slots (256 MB per slot at the 2 GB default) | How a document's images are reduced depends only on the document and the heap size, never on load, so output is deterministic |
 | Decoded image | 25 megapixels; a header declaring more than 250 is a box; a file used as is up to 32 MB; a file read by the user agent up to 128 MB | Measured; see `ImageDecoding`, `PrintImageService`, `LocalOnlyUserAgent` |
