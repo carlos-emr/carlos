@@ -8,11 +8,10 @@ import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.scheduling.Trigger;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils.ScheduledInvocation;
@@ -50,52 +49,70 @@ class OscarJobUtilsUnitTest {
         assertThat(OscarJobUtils.isJobTypeCurrentlyValid(type)).isFalse();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldDeferOnlyTheSameJobUnlessCancelled_whenRescheduledDuringExecution(boolean cancel) throws Exception {
-        var events = new java.util.concurrent.CopyOnWriteArrayList<String>();
-        var started = new CountDownLatch(1);
+    @Test
+    void shouldKeepWorkersFreeAndRespectCancellation_whenTwoRunningJobsAreRescheduled() throws Exception {
+        var started = new CountDownLatch(2);
         var finish = new CountDownLatch(1);
-        var original = new ScheduledInvocation(51027, () -> {
+        var attempted = new CountDownLatch(2);
+        var replacementRan = new CountDownLatch(1);
+        var events = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        Trigger once = context -> context.lastCompletion() == null ? context.getClock().instant() : null;
+        Runnable original = () -> {
             started.countDown();
             try {
-                assertThat(finish.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(finish.await(15, TimeUnit.SECONDS)).isTrue();
             } catch (InterruptedException e) {
                 throw new AssertionError(e);
             }
-            events.add("original");
-            throw new IllegalStateException("Failed job");
-        });
-        var replacement = new ScheduledInvocation(51027, () -> events.add("replacement"));
-        var unrelated = new ScheduledInvocation(51028, () -> events.add("unrelated"));
-        try (var workers = Executors.newFixedThreadPool(3); var scheduler = Executors.newSingleThreadScheduledExecutor()) {
-            var timer = scheduler.schedule(() -> {}, 1, TimeUnit.HOURS);
-            replacement.timer = timer;
-            try {
-                var running = workers.submit(original);
-                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-                var pending = workers.submit(replacement);
-                workers.submit(unrelated).get(5, TimeUnit.SECONDS);
-                assertThat(events).containsExactly("unrelated");
-                assertThat(pending.isDone()).isFalse();
-                if (cancel) {
-                    timer.cancel(false);
-                    pending.get(5, TimeUnit.SECONDS);
-                    assertThat(running.isDone()).isFalse();
-                }
-                finish.countDown();
-                assertThatThrownBy(() -> running.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);
-                pending.get(5, TimeUnit.SECONDS);
-                if (cancel) {
-                    assertThat(events).containsExactly("unrelated", "original");
-                } else {
-                    assertThat(events).containsExactly("unrelated", "original", "replacement");
-                }
-            } finally {
-                timer.cancel(false);
-                finish.countDown();
-            }
+        };
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(4);
+        scheduler.initialize();
+        try {
+            var first = scheduler.submit(new ScheduledInvocation(51027, original, once));
+            var second = scheduler.submit(new ScheduledInvocation(51028, original, once));
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+            var keep = new ScheduledInvocation(51027, () -> {
+                events.add("replacement");
+                replacementRan.countDown();
+            }, once);
+            var cancel = new ScheduledInvocation(51028, () -> events.add("cancelled"), once);
+            scheduler.schedule(() -> {
+                keep.run();
+                attempted.countDown();
+            }, keep);
+            var cancelledTimer = scheduler.schedule(() -> {
+                cancel.run();
+                attempted.countDown();
+            }, cancel);
+            assertThat(attempted.await(5, TimeUnit.SECONDS)).isTrue();
+            scheduler.submit(new ScheduledInvocation(51029, () -> events.add("unrelated"), once))
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(events).containsExactly("unrelated");
+            assertThat(cancelledTimer.cancel(false)).isTrue();
+
+            finish.countDown();
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+            assertThat(replacementRan.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(events).containsExactly("unrelated", "replacement");
+        } finally {
+            finish.countDown();
+            scheduler.shutdown();
         }
+    }
+
+    @Test
+    void shouldReleaseJobId_whenInvocationThrows() {
+        Trigger once = context -> null;
+        var failed = new ScheduledInvocation(51030, () -> {
+            throw new IllegalStateException("Failed job");
+        }, once);
+        assertThatThrownBy(failed::run).isInstanceOf(IllegalStateException.class);
+        var ran = new java.util.concurrent.atomic.AtomicBoolean();
+        new ScheduledInvocation(51030, () -> ran.set(true), once).run();
+        assertThat(ran).isTrue();
     }
 
     @Test

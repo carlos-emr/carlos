@@ -28,10 +28,10 @@
  */
 package io.github.carlos_emr.carlos.commn.jobs;
 
+import java.time.Instant;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarJobDao;
@@ -44,6 +44,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.ReflectionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.Trigger;
+import org.springframework.scheduling.TriggerContext;
 import org.springframework.scheduling.support.CronTrigger;
 
 public class OscarJobUtils {
@@ -86,49 +88,41 @@ public class OscarJobUtils {
         return Class.forName(name, false, OscarRunnable.class.getClassLoader()); // nosemgrep: unsafe-reflection -- package checked above
     }
 
-    // A replacement cron can fire while its cancelled predecessor is still executing.
-    // Defer that tick as the single worker did, without delaying other job IDs.
-    private static final ConcurrentHashMap<Integer, CountDownLatch> RUNNING_JOBS = new ConcurrentHashMap<>();
+    private static final Set<Integer> RUNNING_JOBS = ConcurrentHashMap.newKeySet();
 
-    static final class ScheduledInvocation implements Runnable {
+    /**
+     * A replacement cron can fire while its cancelled predecessor is still executing.
+     * Keep one pending tick on the scheduler until that job finishes. Spring owns the
+     * timer and cancellation, so waiting for the predecessor never occupies a worker.
+     */
+    static final class ScheduledInvocation implements Runnable, Trigger {
         private final int jobId;
         private final Runnable invocation;
-        volatile ScheduledFuture<?> timer;
+        private final Trigger schedule;
+        private volatile boolean deferred;
 
-        ScheduledInvocation(int jobId, Runnable job) {
+        ScheduledInvocation(int jobId, Runnable job, Trigger schedule) {
             this.jobId = jobId;
             this.invocation = withDatabaseCleanup(job);
+            this.schedule = schedule;
         }
 
-        private boolean cancelled() {
-            // The first tick can start before schedule() returns its future.
-            return timer != null && timer.isCancelled();
+        @Override
+        public Instant nextExecution(TriggerContext context) {
+            return deferred ? context.getClock().instant().plusSeconds(1) : schedule.nextExecution(context);
         }
 
         @Override
         public void run() {
-            CountDownLatch done = new CountDownLatch(1);
-            CountDownLatch previous;
-            while ((previous = RUNNING_JOBS.putIfAbsent(jobId, done)) != null) {
-                try {
-                    // An edit calls cancel(false), so a stale waiter gets no interrupt.
-                    // Release its worker even if the predecessor is still running.
-                    if (!previous.await(1, TimeUnit.SECONDS) && cancelled()) {
-                        return;
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
+            if (!RUNNING_JOBS.add(jobId)) {
+                deferred = true;
+                return;
             }
+            deferred = false;
             try {
-                // A further edit may have cancelled this timer while we were waiting.
-                if (!cancelled()) {
-                    invocation.run();
-                }
+                invocation.run();
             } finally {
-                RUNNING_JOBS.remove(jobId, done);
-                done.countDown();
+                RUNNING_JOBS.remove(jobId);
             }
         }
     }
@@ -241,10 +235,8 @@ public class OscarJobUtils {
         oscarRunnableInstance.setConfig(job.getConfig());
 
         TaskScheduler taskScheduler = SpringUtils.getBean(TaskScheduler.class);
-        ScheduledInvocation invocation = new ScheduledInvocation(job.getId(), oscarRunnableInstance);
-        ScheduledFuture<Object> timer = (ScheduledFuture<Object>) taskScheduler.schedule(invocation, trigger);
-        invocation.timer = timer;
-        return timer;
+        ScheduledInvocation invocation = new ScheduledInvocation(job.getId(), oscarRunnableInstance, trigger);
+        return (ScheduledFuture<Object>) taskScheduler.schedule(invocation, invocation);
     }
 
 }
