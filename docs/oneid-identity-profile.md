@@ -2,6 +2,12 @@
 
 > **Jurisdiction & Default State**: Ontario (`billregion=ON`) only. All three independent runtime switches (`directLoginEnabled`, `stepUpEnabled`, `gatewayEnabled`) ship disabled (`false`) by default, and outside Ontario billing regions all ONE ID user controls remain hidden and endpoints return controlled `404` (`Cache-Control: no-store`) with zero database queries or outbound sockets.
 
+**Upgrading to the stateless login form.** After the update, reload any login
+tabs left open from the previous version. Those forms lack the new launch
+token and submitting them returns HTTP 403. A fresh page issues a token valid
+for 15 minutes. Submitting an expired token from the same origin returns the
+user to the login page to start again.
+
 ---
 
 ## 1. Server-Owned Trust Roots & Origin Trust Boundary

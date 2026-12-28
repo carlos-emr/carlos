@@ -731,9 +731,11 @@ public class OneIdDirectLoginService {
                 return handleFailedProofAttempt(
                         deploymentId, security, grant, preAuthSession, remoteIp, now, reservation, "INVALID_LOCAL_PASSWORD");
             }
+            if (submission.newPassword() != null && PasswordHashHelper.exceedsBcryptLimit(submission.newPassword())) {
+                return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "NEW_PASSWORD_TOO_LONG", null);
+            }
             if (submission.newPassword() == null
                     || !Objects.equals(submission.newPassword(), submission.confirmNewPassword())
-                    || PasswordHashHelper.exceedsBcryptLimit(submission.newPassword())
                     || PasswordPolicy.validate(
                             submission.newPassword(),
                             io.github.carlos_emr.CarlosProperties.getInstance()).messageKey() != null) {

@@ -260,7 +260,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         OneIdDirectLoginService.DirectLoginOutcome refused = submit(proof(CURRENT_PASSWORD, atLimit + "x", mfaCode));
 
         assertThat(refused.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
-        assertThat(refused.reasonCode()).isEqualTo("PASSWORD_POLICY_VIOLATION");
+        assertThat(refused.reasonCode()).isEqualTo("NEW_PASSWORD_TOO_LONG");
         Security unchanged = storedLogin();
         assertThat(unchanged.isForcePasswordReset()).isTrue();
         assertThat(unchanged.getPassword()).isEqualTo(originalHash);
