@@ -392,6 +392,9 @@
                     success: function (data) {
                         if (isSearch && searchId !== latestAllergySearch) return;
                         if (!renderSearchResults(data, target, path)) {
+                            if (isSearch) {
+                                $(target).empty();
+                            }
                             return;
                         }
                         if (path.indexOf("deleteAllergy") >= 0) location.reload();

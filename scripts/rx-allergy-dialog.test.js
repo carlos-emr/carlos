@@ -492,7 +492,34 @@ test('an answer without the dialogue fragment is reported and never replaces the
     calls.ajax[0].success('<html><body>Please log in</body></html>');
 
     assert.deepEqual(calls.replaced, [], 'replaceWith() with nothing would delete the dialogue container');
+    assert.equal(calls.emptied, undefined, 'the open dialogue must keep its contents');
     assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction2', status: 200 }]);
+});
+
+test('a search response without the results fragment clears stale matches and allows retry', () => {
+    const { context, calls } = allergyPageContext();
+    const url = '/carlos/rx/searchAllergy2';
+    const target = '#searchResultsContainer';
+    const results = '<td data-target="#searchResultsContainer">Match</td>';
+    const loginPage = '<html><body>Please log in</body></html>';
+
+    context.sendSearchRequest(url, 'searchString=First', target);
+    calls.ajax[0].success(results);
+    context.sendSearchRequest(url, 'searchString=Second', target);
+    calls.ajax[1].success(loginPage);
+    assert.equal(calls.emptied, target);
+    assert.equal(calls.replaced.length, 1, 'keep the results container for the next search');
+    assert.deepEqual(calls.reports, [{ url, status: 200 }]);
+
+    calls.emptied = null;
+    context.sendSearchRequest(url, 'searchString=Second', target);
+    context.sendSearchRequest(url, 'searchString=Latest', target);
+    calls.ajax[3].success(results);
+    calls.ajax[2].success(loginPage);
+    assert.equal(calls.emptied, null, 'a late response must not erase newer results');
+    assert.equal(calls.reports.length, 1);
+    assert.equal(calls.replaced.length, 2);
+    assert.equal(calls.cleared, 2);
 });
 
 test('a usable answer is rendered and clears an earlier failure; a failed inactivation does not reload', () => {
