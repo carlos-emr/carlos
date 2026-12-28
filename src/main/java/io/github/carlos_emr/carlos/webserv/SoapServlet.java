@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import com.google.common.base.CharMatcher;
 import com.google.common.net.MediaType;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
@@ -292,7 +293,8 @@ public final class SoapServlet extends HttpServlet {
     /** Parse the HTTP charset once, before reading any WS-Security or payload XML. */
     static ParsedContentType parseContentType(String raw) {
         if (raw == null || raw.isBlank()) return null;
-        String normalized = SoapMediaType.normalize(raw);
+        // Removing empty parameter slots can leave HTTP whitespace after the last value.
+        String normalized = CharMatcher.anyOf(" \t").trimTrailingFrom(SoapMediaType.normalize(raw));
         try {
             var mime = MediaType.parse(normalized);
             if (!"text".equals(mime.type()) || !"xml".equals(mime.subtype())) return null;

@@ -164,6 +164,10 @@ class PublishedSoapWireIntegrationTest {
         assertThat(SoapServlet.parseContentType("Text/XML; ;\t; charset=UTF-8;; note=\"a\\\";;b\";").canonical())
                 .isEqualTo("text/xml; charset=UTF-8; note=\"a\\\";;b\"");
         assertThat(SoapServlet.parseContentType("text/xml;;").canonical()).isEqualTo("text/xml");
+        assertThat(SoapServlet.parseContentType("text/xml; charset=UTF-8 ;").canonical())
+                .isEqualTo("text/xml; charset=UTF-8");
+        assertThat(SoapServlet.parseContentType("text/xml; note=\"a; \"\t; ;").canonical())
+                .isEqualTo("text/xml; note=\"a; \"");
     }
 
     @Test
