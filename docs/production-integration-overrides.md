@@ -34,13 +34,18 @@ An existing deployment does not automatically inherit the devcontainer setting.
 
 For SOAP clients, send uncompressed SOAP 1.1 requests as `text/xml`. Use
 `GET ?wsdl` for the service description and POST for operations. Check the
-encoded size of the entire request, including the envelope and any credentials.
-`LoginService` accepts up to 16 KiB, `LabUploadService` up to 64 MiB, and the
-other services up to 256 KiB. For services that require WS-Security, the
+encoded size of the entire body, including the envelope and any credentials.
+The servlet limits are 16 KiB for `LoginService`, 64 MiB for `LabUploadService`
+and 256 KiB for other services. For services that require WS-Security, the
 complete SOAP header must fit in the first 32 KiB. Allow for the XML encoding
 when sizing batches. The receive deadline is five minutes for lab uploads and
-30 seconds for other services. Test representative requests through the
-deployed proxy before switching clients.
+30 seconds for other services.
+
+The packaged Debian proxy can reject a lab upload before it reaches CARLOS.
+nginx caps the request body at 50 MiB and ModSecurity sets a 16 MiB limit
+for non-file bodies, including SOAP XML. Size batches for the lowest applicable
+limit and test representative requests through the deployed proxy before
+switching clients.
 
 For SMART Basic authentication, check the byte length of the value the client
 sends, including the six bytes of `Basic ` and the Base64 text. The limit is

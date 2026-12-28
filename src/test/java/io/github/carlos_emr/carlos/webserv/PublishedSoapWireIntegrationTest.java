@@ -398,8 +398,8 @@ class PublishedSoapWireIntegrationTest {
         var beans = new DefaultListableBeanFactory();
         SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"),
-                "fixture-<!--note--><![CDATA[only]]>").replace(">42</w:Username>", "><!--account-->42</w:Username>");
-        var servlet = new SoapServlet(beans, new FixtureTokenValidator(),
+                "fixture-<!--note-->&#13;<![CDATA[only]]>").replace(">42</w:Username>", "><!--account-->42</w:Username>");
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator("fixture-\ronly"),
                 new SoapRequestGuardInInterceptor(), (request, response) -> {
             assertThat(SoapRequestContext.current().isAuthenticated()).isTrue();
             assertThat(request.getInputStream().readAllBytes()).isEqualTo(xml.getBytes(StandardCharsets.UTF_8));

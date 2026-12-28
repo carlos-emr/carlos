@@ -28,7 +28,6 @@ import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import javax.xml.namespace.QName;
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
@@ -344,7 +343,7 @@ public final class SoapServlet extends HttpServlet {
         XMLStreamReader reader = envelopeReader(new ByteArrayInputStream(prefix), charset);
         boolean dtdEncountered = false;
         try {
-            XMLStreamWriter writer = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(out, "UTF-8");
+            XMLStreamWriter writer = new SoapTextWriter(out, "UTF-8");
             try {
                 String envPrefix = null;
                 boolean foundHeader = false;
