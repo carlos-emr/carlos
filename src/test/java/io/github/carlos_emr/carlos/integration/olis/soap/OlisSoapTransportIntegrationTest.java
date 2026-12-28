@@ -357,6 +357,16 @@ class OlisSoapTransportIntegrationTest {
     }
 
     @Test
+    void shouldFailWithoutConnecting_whenNoAddressesWereValidated() {
+        var attempt = mock(OlisSoapClient.PinnedAttempt.class);
+        var addresses = new InetAddress[0];
+        assertThatExceptionOfType(java.io.IOException.class)
+                .isThrownBy(() -> OlisSoapClient.connectWithFailover(addresses, 10, System::nanoTime, attempt))
+                .withMessage("No validated IP addresses available");
+        org.mockito.Mockito.verifyNoInteractions(attempt);
+    }
+
+    @Test
     void shouldShareOneConnectDeadline_whenMultiplePinnedAddressesFail() {
         var loopback = InetAddress.getLoopbackAddress();
         var addresses = new InetAddress[]{loopback, loopback, loopback, loopback};
