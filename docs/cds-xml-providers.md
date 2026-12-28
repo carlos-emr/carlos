@@ -60,12 +60,19 @@ covering the XML implementation along with the existing runtime compatibility
 checks for prepared imports.
 
 Maven Enforcer rejects `xerces:xercesImpl`, the former CARLOS `xercesImpl-cds`
-artifact, `xerces:xmlParserAPIs` and `xml-apis:xml-apis`, including transitive paths.
+artifact, `xerces:xmlParserAPIs`, `xml-apis:xml-apis` and `xalan:serializer`, including transitive paths.
 Classpath regressions check that standalone Xerces classes are absent and ordinary
 DOM/SAX/schema/datatype/DOM Load-Save discovery uses JDK implementations. StAX
 uses Woodstox. JAXP transformations use the JDK provider and CARLOS serializes
 stored and transmitted DOMs with [DomXml](dom-serialization.md). Keep the supported JDK patched; default provider selection alone does not
 secure arbitrary parser configurations.
+
+On Java 25, both `DOMImplementationRegistry` lookups (`LS` and `LS 3.0`) return
+an implementation whose `createLSSerializer()` creates a serializer in the
+`java.xml` module. `XmlUtils.writeNode` and HAPI HL7 v2 use the public DOM
+Load and Save API without a standalone `xalan:serializer` dependency or a
+provider override. The WAR check rejects classes under `org/apache/xml/serializer/`.
+Check shared Tomcat libraries and site extensions separately when deploying.
 
 Outside CDS, the shared `XmlUtils` DOM/SAX/schema factories already selected the JDK
 implementation explicitly. Code that still uses default discovery (for example a library calling
