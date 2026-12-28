@@ -686,6 +686,7 @@
             }
 
             function addNotes() {
+                if (!hasPreview) return false;
                 // A later blur/button event must not enqueue a write after the fax has frozen
                 // its note. The server renders the stored note, so that write could otherwise
                 // overtake the fax request and disagree with the captured encounter-paste text.
@@ -1328,6 +1329,10 @@
                 // the parent loaded, even when the script and signature ids still match.
                 if (doc.getElementById('voidedOrder')) {
                     hasPreview = false;
+                    const notes = document.getElementById('additionalNotes');
+                    if (notes) notes.readOnly = true;
+                    const warning = document.getElementById('voidedOrderNotice');
+                    if (warning) warning.hidden = false;
                     document.getElementById('rxPreviewLoading').hidden = true;
                     updateSignatureAssociationControls();
                     return;
@@ -1661,7 +1666,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } %>
                 </fieldset>
                 <% } %>
-                <% if (hasVoidedOrder) { %><p role="alert" class="warning-note"><fmt:message key="carlosrx.print.voidedOrder"/></p><% } %>
+                <p id="voidedOrderNotice" role="alert" class="warning-note" <%= hasVoidedOrder ? "" : "hidden" %>><fmt:message key="carlosrx.print.voidedOrder"/></p>
                 <button type="button" id="printButton" class="primary" disabled>
                     <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
                     <% } else { %><fmt:message key="ViewScript.msgPrint"/><% } %>

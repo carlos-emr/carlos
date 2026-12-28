@@ -835,7 +835,16 @@
                             String strRxForPdf = strRx.replace(";", System.getProperty("line.separator"));
                         %>
                         <tr>
+                            <% if (hasVoidedOrder) {
+                                // History has no editor. Keep this text bound to the same saved rows,
+                                // even when the parent still holds an older, editable preview.
+                                String historyComment = previewSnapshot != null ? previewSnapshot.comment()
+                                        : reprintEntry != null ? reprintEntry.comment() : "";
+                            %>
+                            <td colspan="2" style="white-space: pre-wrap"><carlos:encode value='<%= historyComment %>' context="html"/></td>
+                            <% } else { %>
                             <td colspan="2" id="additNotes"></td>
+                            <% } %>
                         </tr>
 
                         <input type="hidden" name="rx"

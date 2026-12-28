@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.function.IntFunction;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -49,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
+import io.github.carlos_emr.carlos.prescript.data.RxMedicationReview;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
 import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
@@ -56,7 +58,6 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 public class StaticScriptBean {
     private static final Logger logger = MiscUtils.getLogger();
-    private static DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
     public static class DrugDisplayData {
         // Display order only: null source timing remains unknown and never becomes import time.
@@ -108,14 +109,15 @@ public class StaticScriptBean {
     }
 
     public static ArrayList<DrugDisplayData> getDrugList(LoggedInInfo loggedInInfo, int demographicId, String regionalIdentifier, String customName, String brandName, String atc) {
-        regionalIdentifier = StringUtils.trimToNull(regionalIdentifier);
-        customName = StringUtils.trimToNull(customName);
-        atc = StringUtils.trimToNull(atc);
-
-        ArrayList<DrugDisplayData> results = new ArrayList<DrugDisplayData>();
-
-        // add local drugs
-        List<Drug> drugs = drugDao.findByDemographicIdSimilarDrugOrderByDate(demographicId, regionalIdentifier, customName, brandName, atc);
+        String identifier = StringUtils.trimToNull(regionalIdentifier);
+        String name = StringUtils.trimToNull(customName);
+        String code = StringUtils.trimToNull(atc);
+        DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+        IntFunction<List<Drug>> lookup = chart ->
+                drugDao.findByDemographicIdSimilarDrugOrderByDate(chart, identifier, name, brandName, code);
+        // Match the profile's chart group and keep each course's owner for the action controls.
+        var drugs = RxMedicationReview.complete(loggedInInfo, demographicId, lookup.apply(demographicId), lookup);
+        ArrayList<DrugDisplayData> results = new ArrayList<>(drugs.size());
         for (Drug drug : drugs) {
             results.add(getDrugDisplayData(drug));
         }
