@@ -255,7 +255,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 patient,
                 patient,
                 EFORM_HTML);
-        // The legacy 1,227-column form (Aria on ON) is read in column groups, and a value
+        // The wide legacy form (Aria on ON) is read in column groups, and a value
         // larger than its group's inline share is read in verified byte ranges.
         sql.update(
                 "insert into formRourke2009(ID,demographic_no,formCreated,formEdited,p4_problems48m)"
@@ -735,7 +735,11 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                         .findFirst()
                         .orElseThrow();
         assertThat(legacy.subClass()).isEqualTo("formRourke2009 revision 1 of 1");
-        assertThat(legacy.rows().getFirst().values()).hasSize(1227);
+        // The pinned Ontario and BC schemas differ. Require every column of the installed form.
+        var legacyColumns = sql.queryForList(
+                "select column_name from information_schema.columns where table_schema=database() and table_name='formRourke2009'",
+                String.class);
+        assertThat(legacy.rows().getFirst().values().keySet()).containsExactlyInAnyOrderElementsOf(legacyColumns);
         assertThat(legacy.rows().getFirst().text("p4_problems48m")).isEqualTo(LONG_TEXT);
         assertThat(byKind.get(Kind.EFORM).getFirst().rows().getFirst().text("form_data"))
                 .isEqualTo(EFORM_HTML);
