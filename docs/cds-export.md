@@ -3129,11 +3129,11 @@ the reference values, so they reach the same answer; an answer that differs betw
 (access revoked mid-export, an infrastructure fault) fails the patient's document like any other
 inventory/emission mismatch. The package ReadMe counts data summaries only.
 
-`CdsExportPrintedPdf` makes the printed PDF reproducible: OpenPDF (directly and inside Jasper)
-writes the current time as creation and modification dates, a time-based file identifier and a
-random six-letter tag on each font subset. The export removes the dates, derives the identifier
-from the table and record id, and renames the subset tags in file order, so an unchanged record
-gives the same bytes. The data summary PDF itself (`HtmlPdfRenderService`) is not normalized.
+`CdsExportPrintedPdf` makes the printed PDF reproducible for the same record and rendering
+inputs. OpenPDF writes the current time as creation and modification dates, a time-based file
+identifier and a random six-letter tag on each font subset. The export removes the dates,
+derives the identifier from the table and record id, and renames the subset tags in file order.
+The data summary PDF itself (`HtmlPdfRenderService`) is not normalized.
 
 Consultation responses, archived consultation request versions, other encounter forms and every
 earlier form revision remain data summaries only.

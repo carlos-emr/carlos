@@ -244,6 +244,8 @@ class CapturedRecordReaderUnitTest {
             assertThatThrownBy(visit::read).as(other.getKey()).isInstanceOf(StorageMismatch.class);
             note.put(other.getKey(), original);
         }
+        note.remove("note_text");
+        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
         visit.children.put(NOTES, List.of());
         visit.root.remove("c_birthDate");
         assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);

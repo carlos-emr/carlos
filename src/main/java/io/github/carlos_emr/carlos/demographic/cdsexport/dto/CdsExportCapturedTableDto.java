@@ -66,9 +66,9 @@ public record CdsExportCapturedTableDto(
     }
 
     /**
-     * The approved reader and guide selection at capture, or a fixed print refusal. No pin is
-     * emitted for an unconfigured legacy visit. A rejected package must never look unconfigured
-     * after a reload. The protected chart fingerprint covers this whole record.
+     * The approved reader and guide selection at capture, or a fixed print refusal. The protected
+     * chart fingerprint includes refusals for visits without an installed package. Installing one
+     * later cannot turn a refused print into a PDF when replaying the capture.
      */
     public record ReportRendering(
             String form, String edition, String digest, String source, String report, String selection, String refusal) {

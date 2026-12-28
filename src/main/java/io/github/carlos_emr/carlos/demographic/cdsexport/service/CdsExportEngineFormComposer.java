@@ -79,7 +79,9 @@ public class CdsExportEngineFormComposer {
     /** Always one outcome: the approved rendering of the visit, or the reason that it has none. */
     ReportRendering resolve(ReportRevision revision) {
         try {
-            return presenter(revision).rendering();
+            Presenter approved = presenter(revision);
+            requireReports();
+            return approved.rendering();
         } catch (PrintRefusal refusal) {
             return ReportRendering.refused(refusal.reason());
         } catch (SecurityException denied) {
@@ -92,6 +94,13 @@ public class CdsExportEngineFormComposer {
 
     private record Presenter(FormPlan plan, ReportRendering rendering) { }
 
+    /** A catalogue can resolve a plan even if this process has no report service. */
+    private CapturedReportService requireReports() throws PrintRefusal {
+        var service = reports.getIfAvailable();
+        if (service == null) throw new PrintRefusal(ENGINE_NOT_RUNNING);
+        return service;
+    }
+
     /** Resolve again on use. A removed or replaced reader must never change the paper chosen at capture. */
     byte[] print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
         ReportRendering pin = revision.rendering();
@@ -101,7 +110,7 @@ public class CdsExportEngineFormComposer {
         var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
                 null, null, pin.report(), pin.selection());
         try {
-            byte[] pdf = reports.getObject().render(reader.get(), presenter.plan(), command, rows);
+            byte[] pdf = requireReports().render(reader.get(), presenter.plan(), command, rows);
             if (pdf == null || pdf.length == 0) throw new PrintRefusal(REPORT_REFUSED);
             return pdf;
         } catch (FormRefusal refused) {

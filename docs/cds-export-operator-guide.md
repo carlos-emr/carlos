@@ -1094,8 +1094,11 @@ package-created `_carlos_demo_seed_complete` marker is ruled local operational.
 The Rourke Baby Record guides are licensed work. The export prints them only with the
 layout, wording and artwork of an approved installed package. CARLOS never substitutes
 pages of its own. Install and approve the Rourke packages before an upgrade if the clinic
-needs the printed guides in its exports. Until then each visit is exported as its data
-summary, whose Notes give `FORM_PACKAGE_NOT_INSTALLED`. No answer is left out.
+needs the printed guides in its exports. Without a package, each eligible revision
+keeps its data summary. For the latest revision, check the summary's Notes.
+A legacy visit with no configured reader gives `FORM_PACKAGE_NOT_INSTALLED`.
+A missing saved release gives `FORM_RELEASE_MISSING`. A process without the form
+engine gives `FORM_ENGINE_NOT_RUNNING`.
 
 Use the same [approved form installation](native-forms/spec/runtime.md#installed-generation)
 for the web server and command line. Check that both processes can read
