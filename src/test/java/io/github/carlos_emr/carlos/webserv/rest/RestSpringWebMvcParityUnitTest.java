@@ -115,9 +115,11 @@ class RestSpringWebMvcParityUnitTest {
 
     @Test
     void shouldReturn406_whenAcceptHeaderIsNotProducible() throws Exception {
-        MockHttpServletResponse res = dispatch("GET", "/parity/rawJson", null, "text/csv", null, null);
-        assertThat(res.getStatus()).isEqualTo(406);
-        assertThat(res.getErrorMessage()).isNull();
+        for (String accept : List.of("text/csv", "text/json", "application/x-json", "application/vnd.carlos.rx+json")) {
+            var response = dispatch("GET", "/parity/rawJson", null, accept, null, null);
+            assertThat(response.getStatus()).as(accept).isEqualTo(406);
+            assertThat(response.getErrorMessage()).isNull();
+        }
     }
 
     @Test

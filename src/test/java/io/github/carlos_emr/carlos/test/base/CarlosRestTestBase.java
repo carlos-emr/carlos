@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestJsonHttpMessageConverter;
 
 import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
@@ -34,7 +35,6 @@ import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import java.util.ArrayList;
 import java.util.UUID;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockServletConfig;
 
 import org.junit.jupiter.api.AfterEach;
@@ -167,7 +167,7 @@ public abstract class CarlosRestTestBase extends CarlosUnitTestBase {
 
     private List<Object> createProviders() {
         List<Object> providers = new ArrayList<>(List.of(
-                new MappingJackson2HttpMessageConverter(createTestObjectMapper()), new CompatibilityJaxbProvider()));
+                new RestJsonHttpMessageConverter(createTestObjectMapper()), new CompatibilityJaxbProvider()));
         providers.addAll(additionalProviders());
         return providers;
     }

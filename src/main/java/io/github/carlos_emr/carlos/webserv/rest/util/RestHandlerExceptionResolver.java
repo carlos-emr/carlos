@@ -476,7 +476,7 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
         range.getParameters().forEach((name, value) -> parameters.put(name.toLowerCase(Locale.ROOT), value));
         // JSON on the wire is UTF-8 (RFC 8259). A legacy Accept charset must not
         // select another encoding or make Jackson reject a response after a write commits.
-        if (!options && MediaType.APPLICATION_JSON.equalsTypeAndSubtype(range)
+        if (!options && RestJsonHttpMessageConverter.isJsonType(range)
                 && !StandardCharsets.UTF_8.equals(range.getCharset())) {
             parameters.remove("charset");
         }

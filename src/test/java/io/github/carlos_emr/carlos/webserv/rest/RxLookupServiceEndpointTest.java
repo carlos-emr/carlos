@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
@@ -43,7 +44,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 
 /**
- * Jersey servlet endpoint tests for {@link RxLookupService}.
+ * Spring MVC servlet endpoint tests for {@link RxLookupService}.
  *
  * @since 2026-03-31
  * @see CarlosRestTestBase
@@ -93,9 +94,16 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
     class Parse {
 
         @ParameterizedTest
-        @ValueSource(strings = {"application/json", "application/vnd.carlos.rx+json"})
-        void shouldPreserveFractionalWeeks_whenParsingJson(String mediaType) {
-            try (RestTestResponse response = request().path("/rxlookup/parse").accept(mediaType)
+        @CsvSource({
+                "application/json, application/json",
+                "text/json, text/json",
+                "application/x-json, application/x-json",
+                "text/javascript, text/javascript",
+                "application/vnd.carlos.rx+json, application/vnd.carlos.rx+json",
+                "application/vnd.carlos.rx+json;charset=ISO-8859-1, application/vnd.carlos.rx+json"
+        })
+        void shouldPreserveFractionalWeeks_whenParsingJson(String accept, String mediaType) {
+            try (RestTestResponse response = request().path("/rxlookup/parse").accept(accept)
                     .query("input", "Take 1 tablet BID for 1.5 weeks").post(null)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.getMediaType().toString()).isEqualTo(mediaType);

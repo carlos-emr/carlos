@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 
@@ -21,8 +22,19 @@ import org.springframework.http.converter.json.MappingJackson2HttpMessageConvert
 @SuppressWarnings("removal") // Both REST object mappers still use Jackson 2.
 public final class RestJsonHttpMessageConverter extends MappingJackson2HttpMessageConverter {
 
+    // Routes without explicit produces (notably /rxlookup/parse) previously used
+    // Jackson's JSON and JavaScript aliases as well as structured JSON subtypes.
+    private static final List<MediaType> JSON_TYPES = MediaType.parseMediaTypes(
+            "application/json, application/*+json, text/json, text/*+json, application/x-json, text/x-json, "
+                    + "application/javascript, text/javascript, application/x-javascript, text/x-javascript");
+
     public RestJsonHttpMessageConverter(ObjectMapper objectMapper) {
         super(objectMapper);
+        setSupportedMediaTypes(JSON_TYPES);
+    }
+
+    static boolean isJsonType(MediaType type) {
+        return JSON_TYPES.stream().anyMatch(candidate -> candidate.includes(type));
     }
 
     // Require one complete JSON document before dispatching a write, as the previous provider did.
