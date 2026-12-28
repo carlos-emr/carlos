@@ -669,7 +669,9 @@
                     notes.textContent = initialComment;
                 }
                 var notesInput = previewDocument.getElementsByName('additNotes')[0];
-                if (notesInput) notesInput.value = initialComment.replace(/\n/g, "\r\n");
+                // Native form submission normalizes line endings. Expanding LF here
+                // would double every existing CRLF on a saved reprint.
+                if (notesInput) notesInput.value = initialComment;
             }
 
             function setDefaultAddr() {
@@ -760,19 +762,7 @@
                 // preview. Updating the preview is best effort; fax submission still awaits
                 // pendingNotesSave and independently validates the preview's record binding.
                 try {
-                    var previewFrame = frames['preview'];
-                    var previewDocument = previewFrame && previewFrame.document;
-                    if (previewDocument) {
-                        var additNotesEl = previewDocument.getElementById('additNotes');
-                        if (additNotesEl) {
-                            additNotesEl.style.whiteSpace = 'pre-wrap';
-                            additNotesEl.textContent = document.getElementById('additionalNotes').value;
-                        }
-                        var additNotesInput = previewDocument.getElementsByName('additNotes')[0];
-                        if (additNotesInput) {
-                            additNotesInput.value = document.getElementById('additionalNotes').value.replace(/\n/g, "\r\n");
-                        }
-                    }
+                    setComment();
                 } catch (previewError) {
                     // Do not turn a preview access failure into a failed or duplicated save.
                 }

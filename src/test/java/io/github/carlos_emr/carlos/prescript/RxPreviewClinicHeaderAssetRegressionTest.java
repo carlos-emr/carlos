@@ -89,6 +89,13 @@ class RxPreviewClinicHeaderAssetRegressionTest {
     }
 
     @Test
+    void shouldLeaveLineEndingsToFormSubmission_whenReprintingSavedNotes() throws IOException {
+        String page = executableJsp(read(PREVIEW2_JSP.getParent().resolveSibling("carlosrx").resolve("ViewScript2.jsp")));
+        assertThat(page).contains("notesInput.value = initialComment;")
+                .doesNotContain("initialComment.replace(", "additNotesInput.value =");
+    }
+
+    @Test
     void shouldPreserveEncodedSatelliteFields_onPrintAndFaxWire() throws IOException {
         String page = executableJsp(read(PREVIEW2_JSP.resolveSibling("ViewScript2.jsp")));
         assertThat(page).contains("scAddress = \"<carlos:encode value='<%= (String)vecAddress.get(i) %>' context=\"uriComponent\"/>");
