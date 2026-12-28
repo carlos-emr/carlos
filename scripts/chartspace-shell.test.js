@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const { FakeDocument, byClass, descendants, make } = require('./chartspace-fake-dom.js');
 
@@ -124,6 +125,92 @@ test('an EMPTY block moves to the hidden panel, enables the toggle and is announ
   assert.match(toggle.textContent, /\(1\)/);
   assert.equal(toggle.getAttribute('data-has-data'), 'false');
   assert.equal($('cs-announcer').textContent, 'Allergies: no records, moved to hidden sections');
+});
+
+test('CARLOS Rx launches from an empty medication box for the patient whose chart is open', async () => {
+  const box = { id: 'medications', load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+    toViewModel: () => ({ state: 'EMPTY', items: [] }), render() {} };
+  const { $, card } = await startShell(null, undefined, {
+    carlosRx: true, contextPath: '/clinic', demographicNo: '47', chartContext: 'chart.123',
+    layout: { version: 2, right: ['medications'] }
+  }, { chartSpace: { blocks: { medications: box } } });
+  assert.equal(card.parentNode, $('cs-right'));
+  const link = byClass(card, 'cs-rx-link')[0];
+  assert.equal(link.getAttribute('href'), '/clinic/carlosrx/prescribe?demographicNo=47&chartContext=chart.123');
+  assert.equal(link.getAttribute('rel'), 'opener');
+  assert.equal(link.getAttribute('target'), '_blank');
+});
+
+test('a provider who leaves CARLOS Rx off can open legacy Rx from either block', async () => {
+  for (const [id, action] of [['medications', 'choosePatient'], ['allergies', 'showAllergy']]) {
+    const box = { id, load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+      toViewModel: () => ({ state: 'EMPTY', items: [] }), render() {} };
+    const { card, $ } = await startShell(null, undefined, {
+      carlosRx: false, chartContext: 'ctx', layout: { version: 2, right: [id] }
+    }, { chartSpace: { blocks: { [id]: box } } });
+    assert.equal(card.parentNode, $('cs-right'));
+    const link = byClass(card, 'cs-rx-link')[0];
+    assert.equal(link.getAttribute('href'), '/carlos/rx/' + action + '?demographicNo=2&chartContext=ctx');
+    assert.equal(link.getAttribute('rel'), 'opener');
+    assert.equal(link.textContent, 'Rx');
+  }
+});
+
+test('both Rx modules paste into the matching ChartSpace editor without advancing its saved note', async () => {
+  for (const route of ['rx', 'carlosrx']) {
+    const { doc, window } = await startShell(OK_JSON, undefined, { carlosRx: route === 'carlosrx', chartContext: 'ctx' });
+    const frame = make(doc, doc.body, 'iframe', { id: 'cs-notes-frame' });
+    const elements = { demographicNo: { value: '2' }, chartContext: { value: 'ctx' } };
+    const calls = [];
+    frame.contentDocument = { forms: { caseManagementEntryForm: { elements } } };
+    frame.contentWindow = { document: frame.contentDocument, pasteToEncounterNote(text, editor, callback, source, requireImmediate) {
+      assert.equal(requireImmediate, true);
+      calls.push(text);
+      return true;
+    } };
+    const jsp = fs.readFileSync(path.join(JS_DIR, '../../WEB-INF/jsp', route, 'ViewScript2.jsp'), 'utf8');
+    const source = jsp.slice(jsp.indexOf('function printPaste2Parent('), jsp.indexOf('function writeToEncounter('))
+      .replace(/<%--[\s\S]*?--%>/g, '')
+      .replace(/<%= SafeEncode.forJavaScript\(viewScriptChartContext\) %>/g, 'ctx')
+      .replace(/<%[\s\S]*?%>/g, '2').replace(/<carlos:encode\b[^>]*\/>/g, 'provider');
+    const state = {
+      document: doc, window: { parent: { opener: window } }, notesConflict: false, hasPreview: true, isReprint: false,
+      faxQueued: false, faxSubmissionPending: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
+      frames: { preview: { document: { getElementById: () => ({}) } } }, matchesFaxPreview: () => true,
+      printIframe: () => calls.push('print'), writeToEncounter: () => calls.push('server append'),
+      alert: () => calls.push('refused')
+    };
+    vm.runInNewContext(source, state);
+    const print = () => state.printPaste2Parent(true, false, true, 'prescription');
+    assert.equal(await print(), true);
+    assert.match(calls.shift(), /prescription/);
+    assert.deepEqual(calls.splice(0), ['print']);
+    elements.chartContext.value = 'different';
+    assert.equal(await print(), false);
+    elements.chartContext.value = 'ctx';
+    elements.demographicNo.value = '3';
+    assert.equal(await print(), false);
+    elements.demographicNo.value = '2';
+    frame.contentWindow.pasteToEncounterNote = () => false;
+    assert.equal(await print(), false);
+    frame.contentDocument = null;
+    assert.equal(await print(), false);
+    assert.deepEqual(calls, ['refused', 'refused', 'refused', 'refused']);
+    assert.equal(state.faxPasteCanRetry, true);
+  }
+});
+
+test('CARLOS Rx offers allergies only on successful patient reads, after personal opt-in', async () => {
+  for (const json of [OK_JSON, { status: 'EMPTY', items: [] }]) {
+    const { card, $ } = await startShell(json, undefined, { carlosRx: true });
+    assert.equal(card.parentNode, $('cs-right'));
+    assert.equal(byClass(card, 'cs-rx-link')[0].getAttribute('href'), '/carlos/carlosrx/allergies?demographicNo=2');
+  }
+  for (const [json, options] of [[OK_JSON, {}], [OK_JSON, { carlosRx: true, template: { sample: 'test' } }],
+    [{ status: 'NO_ACCESS' }, { carlosRx: true }], [{ status: 'ERROR' }, { carlosRx: true }]]) {
+    const { doc } = await startShell(json, undefined, options);
+    assert.equal(byClass(doc.body, 'cs-rx-link').length, 0);
+  }
 });
 
 test('More boxes shows a chip per box inside it: faded when empty, never draggable without editing', async () => {
@@ -650,6 +737,67 @@ test('a legacy popup opened from ChartSpace reloads a box through opener.reloadN
   shell.win.flush();
   await settleAll();
   assert.equal(shell.calls(), 2);
+});
+
+test('returning from either Rx link reloads both allergies and medications', async () => {
+  const win = refreshWindow();
+  const listeners = {};
+  win.props.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  const loads = { allergies: 0, medications: 0 };
+  const blocks = {};
+  for (const id of Object.keys(loads)) {
+    blocks[id] = {
+      id,
+      load() { loads[id]++; return Promise.resolve({ state: 'EMPTY', items: [] }); },
+      toViewModel: answer => answer,
+      render() {}
+    };
+  }
+  const { doc } = await startShell(null, undefined, {
+    carlosRx: true, layout: { version: 2, right: Object.keys(blocks) }
+  }, { ...win.props, chartSpace: { blocks } });
+  const links = byClass(doc.body, 'cs-rx-link');
+  assert.equal(links.length, 2);
+  for (const [index, link] of links.entries()) {
+    doc.dispatch('click', { target: link });
+    listeners.focus.forEach(fn => fn({ type: 'focus' }));
+    win.flush();
+    await settleAll();
+    assert.deepEqual(loads, { allergies: index + 2, medications: index + 2 });
+  }
+  // A prescriber can consult the chart before saving or open Rx via a middle click.
+  // Exercise both modules without relying on an opener or another click on the chart.
+  let expected = 3;
+  for (const directory of ['carlosrx/js', 'share/javascript']) {
+    const events = {};
+    const tab = {
+      addEventListener(name, fn) {
+        assert.equal(events[name], undefined, 'initialize refresh once per tab');
+        events[name] = fn;
+      },
+      BroadcastChannel: class {
+        constructor(name) { this.listener = win.channels[name]; }
+        postMessage(data) { this.listener?.onmessage({ data }); }
+        close() {}
+      }
+    };
+    tab.top = tab;
+    const context = require(path.join(JS_DIR, '../..', directory, 'rx-patient-context.js'));
+    context.create('2').install(tab);
+    context.create('2').install(tab);
+    for (const trigger of ['blur', 'blur', 'pagehide']) {
+      events[trigger]();
+      win.flush();
+      await settleAll();
+      expected++;
+      assert.deepEqual(loads, { allergies: expected, medications: expected });
+    }
+    context.create('3').install(tab);
+    events.blur();
+    win.flush();
+    await settleAll();
+    assert.deepEqual(loads, { allergies: expected, medications: expected }, 'different patient');
+  }
 });
 
 test('a box whose row link opened a new window reloads once when the chart has the focus again', async () => {

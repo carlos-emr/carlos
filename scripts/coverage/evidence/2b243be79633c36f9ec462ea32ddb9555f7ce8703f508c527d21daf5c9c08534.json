@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "220a4a988b60a81f625902ca6d98f9f12f7fb5f5",
+  "comparisonSha256": "9c1281919fecef7492fdf6aaf437cc47120c9133748c76a83a43e0b7d8093f8e",
+  "baselineCommit": "2c45db905c1fb57ab8a4984862fb421d51ac90e9",
+  "baselineSourceTree": "220a4a988b60a81f625902ca6d98f9f12f7fb5f5",
+  "baselineReportSha256": "5fb96d2e3c91b2e44dbeb9048250a4dfac47f78d70fb1cc40fee0b3abda59dac",
+  "baselineLane": "REST servlet JSON decoding, endpoint validation, and production mapper integration on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestJsonHttpMessageConverter.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "073d3b08f49d52fa7f6ac0afa5354545f164e87e"
+    }
+  }
+}

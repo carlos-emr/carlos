@@ -205,7 +205,7 @@ class AppointmentUpdateDaoIntegrationTest {
     void shouldRefuseStoredPatient_beforeArchivalOrMutation() {
         tx(em -> { em.find(Appointment.class,id).setDemographicNo(42); return null; });
         assertThatThrownBy(() -> save(clientA,null,row -> row.setReason("FAKE-denied")))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         assertState("FAKE-original",0);
         assertThat(read().getDemographicNo()).isEqualTo(42);
     }
@@ -217,7 +217,7 @@ class AppointmentUpdateDaoIntegrationTest {
         when(security.isAllowedAccessToPatientRecord(clientA,42)).thenReturn(true);
         assertThatThrownBy(() -> save(clientA,null,row -> {
             row.setReason("FAKE-denied"); row.setDemographicNo(43);
-        })).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        })).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         assertState("FAKE-original",0);
         assertThat(read().getDemographicNo()).isEqualTo(42);
     }

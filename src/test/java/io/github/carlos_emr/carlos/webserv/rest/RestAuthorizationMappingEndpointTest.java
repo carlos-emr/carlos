@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -84,7 +84,7 @@ class RestAuthorizationMappingEndpointTest extends CarlosRestTestBase {
     void shouldAnswer403_whenSummaryGuardThrowsSecurityException() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(false);
 
-        Response response = request().path("/recordUX/123/getAllergies").get();
+        RestTestResponse response = request().path("/recordUX/123/getAllergies").get();
 
         assertThat(response.getStatus()).isEqualTo(403);
     }
@@ -95,7 +95,7 @@ class RestAuthorizationMappingEndpointTest extends CarlosRestTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq(123))).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
 
-        try (Response response = request().path("/recordUX/123/fullSummary/nosuchsummary").get()) {
+        try (RestTestResponse response = request().path("/recordUX/123/fullSummary/nosuchsummary").get()) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

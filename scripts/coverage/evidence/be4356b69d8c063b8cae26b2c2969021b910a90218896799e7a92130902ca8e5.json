@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "687ea913a05151f01ebf7ded353699d4f2a0c751",
+  "comparisonSha256": "fe24b78050d8bc6fe78aa708c032f85092ceaedfe9e4459e80b7c5c52e653936",
+  "baselineCommit": "10f2ceb9068e283eca41b2fbaab69995913a93aa",
+  "baselineSourceTree": "687ea913a05151f01ebf7ded353699d4f2a0c751",
+  "baselineReportSha256": "76ded17094adb48ff9defb207d048eaef4fd06fa450d430d4b2f040853194ac2",
+  "baselineLane": "JDK 25 focused CARLOS Rx, provider preferences, charts, schedules and prescription integration tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 244,
+      "lines": 95.08196721311475,
+      "instructions": 98.568281938326,
+      "branches": 73.52941176470588,
+      "sourceBlob": "6eb5a9f268b979472631970ed5284c14791ebcca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxFilter.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "2ea096bc97c4826d11dd2cde92a20845829b9306"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxSession.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "10cde17d609457a3a2c021a95fbd0db9e2567e55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/RxPageResolver.java": {
+      "executableLines": 11,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9429be98c62f99b3bbd7d9c09ba4a05169a3df8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceAction.java": {
+      "executableLines": 50,
+      "lines": 84.0,
+      "instructions": 81.7258883248731,
+      "branches": 66.66666666666667,
+      "sourceBlob": "276a2387dd9c12c268c897ca330d7e27f0f54c30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java": {
+      "executableLines": 42,
+      "lines": 57.142857142857146,
+      "instructions": 59.11330049261084,
+      "branches": 50.0,
+      "sourceBlob": "409c85a2479a035e11cb8fc7787cdbd47934ce0f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": {
+      "executableLines": 100,
+      "lines": 76.0,
+      "instructions": 73.14049586776859,
+      "branches": 46.25,
+      "sourceBlob": "c4c83a494ed35770fd9155ad82d5fc6419a955df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroups2Action.java": {
+      "executableLines": 85,
+      "lines": 60.0,
+      "instructions": 61.82795698924731,
+      "branches": 61.224489795918366,
+      "sourceBlob": "f6474a54f64cda77189b115bc343d86135149310"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java": {
+      "executableLines": 269,
+      "lines": 71.37546468401487,
+      "instructions": 73.65217391304348,
+      "branches": 78.21782178217822,
+      "sourceBlob": "98950974c8a562a5ce513c35539581f6de3d4e83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java": {
+      "executableLines": 152,
+      "lines": 60.526315789473685,
+      "instructions": 65.00691562932226,
+      "branches": 54.94505494505494,
+      "sourceBlob": "3a29e9373e1f4d94d57077bdda7aff201c45a162"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2055,
+      "lines": 82.91970802919708,
+      "instructions": 85.06507831458195,
+      "branches": 78.01161103047896,
+      "sourceBlob": "e65dc14c3f75ca5d61cb0085392ee755eeb97663"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "executableLines": 151,
+      "lines": 98.67549668874172,
+      "instructions": 98.90965732087227,
+      "branches": 93.54838709677419,
+      "sourceBlob": "95be16389b102c3fca818f26f86737b0a61dc9e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "executableLines": 273,
+      "lines": 100.0,
+      "instructions": 99.32998324958123,
+      "branches": 93.69369369369369,
+      "sourceBlob": "c344c9613dfca38404e02bbaa222ce8940ed31c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java": {
+      "executableLines": 197,
+      "lines": 97.46192893401015,
+      "instructions": 96.76348547717842,
+      "branches": 94.0,
+      "sourceBlob": "503a6882da3a862181fc6fa2b8ae21cd55b826fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 120,
+      "lines": 95.83333333333333,
+      "instructions": 99.19058130978661,
+      "branches": 95.08196721311475,
+      "sourceBlob": "1141339af32223b2173a11ebde3200ff0018f19c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java": {
+      "executableLines": 78,
+      "lines": 98.71794871794872,
+      "instructions": 98.17629179331307,
+      "branches": 89.58333333333333,
+      "sourceBlob": "544093d02100136ea97e8b1352b164eb4814625a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "executableLines": 253,
+      "lines": 67.58893280632411,
+      "instructions": 59.04645476772616,
+      "branches": 44.099378881987576,
+      "sourceBlob": "8639179785160bbb389e54c254de5b0ee0ca1b6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/AllergiesSummary.java": {
+      "executableLines": 17,
+      "lines": 88.23529411764706,
+      "instructions": 90.36144578313252,
+      "branches": 62.5,
+      "sourceBlob": "b6253d5e25e8a8d43289552ed0c7066b7c4e7f65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": {
+      "executableLines": 44,
+      "lines": 88.63636363636364,
+      "instructions": 94.35028248587571,
+      "branches": 50.0,
+      "sourceBlob": "db65163163a2ceb3db5eabe7ade9350d897dcb87"
+    }
+  }
+}

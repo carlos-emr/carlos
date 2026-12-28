@@ -22,20 +22,18 @@
 package io.github.carlos_emr.carlos.webserv.oauth;
 
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.Produces;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import java.util.ArrayList;
 import java.util.List;
-
-
-import jakarta.ws.rs.Path;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -47,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Every service published on {@code /ws/services} has a scope decision (#4419).
  *
  * <p>Reads the {@code restServices} server's service beans from {@code applicationContextREST.xml}, the file
- * that actually publishes them, takes each class's {@link Path} root, and asks {@link OAuthScopes} what a
+ * that actually publishes them, takes each class's {@link RequestMapping} root, and asks {@link OAuthScopes} what a
  * call under that root requires. {@link OAuthScopes#UNMAPPED_ENDPOINT} for any of them fails the build: under
  * enforcement such a service would answer 403 to every token, so whoever adds one must map it or exempt it.
  */
@@ -67,12 +65,14 @@ class OAuthScopesServiceMapUnitTest {
         for (String className : classes) {
             // Do not initialise: a few services have static state that expects a running context.
             Class<?> type = Class.forName(className, false, getClass().getClassLoader());
-            Path path = type.getAnnotation(Path.class);
-            assertThat(path).as("@Path on %s", className).isNotNull();
-            String servicePath = "/services/" + path.value().replaceAll("^/+", "") + "/probe";
+            RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(type, RequestMapping.class);
+            assertThat(mapping).as("@RequestMapping on %s", className).isNotNull();
+            assertThat(mapping.path()).as("@RequestMapping path on %s", className).isNotEmpty();
+            String rootPath = mapping.path()[0];
+            String servicePath = "/services/" + rootPath.replaceAll("^/+", "") + "/probe";
             for (String method : List.of("GET", "POST")) {
                 if (OAuthScopes.UNMAPPED_ENDPOINT.equals(OAuthScopes.requiredScope(method, servicePath))) {
-                    undecided.add(className + " (" + path.value() + ")");
+                    undecided.add(className + " (" + rootPath + ")");
                 }
             }
         }
@@ -86,11 +86,11 @@ class OAuthScopesServiceMapUnitTest {
         assertThat(declared).containsExactlyInAnyOrderElementsOf(OAuthScopes.EXTENSION_MAPPING_SUFFIXES);
     }
 
-    @Path("/route")
+    @RequestMapping("/route")
     public static final class Probe {
-        @GET @Path("/{value}")
-        @Produces({"text/plain", "application/json", "application/xml"})
-        public String read(@PathParam("value") String value, @QueryParam("key") String key) {
+        @GetMapping(value = "/{value}", produces = {"text/plain", "application/json", "application/xml"})
+        public String read(@PathVariable("value") String value,
+                           @RequestParam(value = "key", required = false) String key) {
             return value + ":" + key;
         }
     }

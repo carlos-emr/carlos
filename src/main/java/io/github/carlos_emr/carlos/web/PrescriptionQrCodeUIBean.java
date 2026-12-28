@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.QrCodeUtils;
@@ -74,16 +75,26 @@ public final class PrescriptionQrCodeUIBean {
     }
 
     public static byte[] getPrescriptionHl7QrCodeImage(int prescriptionId) {
+        return renderQrCode(prescriptionId, null);
+    }
+
+    /** Render the same prescription header whose notes the preview confirmed. */
+    public static byte[] getReviewedQrCodeImage(Prescription reviewed) {
+        return renderQrCode(reviewed.getId(), reviewed);
+    }
+
+    private static byte[] renderQrCode(int prescriptionId, Prescription reviewed) {
 
         String diagnosticPrescriptionId = LogSafe.sanitize(Integer.toString(prescriptionId));
         logger.debug("Display QR Code for prescriptionId={}", diagnosticPrescriptionId);
 
         try {
             Clinic clinic = clinicDAO.getClinic();
-            Prescription prescription = prescriptionDao.find(prescriptionId);
+            Prescription prescription = reviewed == null ? prescriptionDao.find(prescriptionId) : reviewed;
             Provider provider = providerDao.getProvider(prescription.getProviderNo());
             Demographic demographic = demographicDao.getDemographicById(prescription.getDemographicId());
-            List<Drug> drugs = drugDao.findByPrescriptionId(prescription.getId().intValue());
+            List<Drug> drugs = drugDao.findByPrescriptionId(prescription.getId().intValue()).stream()
+                    .filter(drug -> !RxPrescriptionData.isSupersededScriptLine(drug)).toList();
 
             var patientExtensions = SpringUtils.getBean(DemographicExtDao.class)
                     .getAllValuesForDemo(demographic.getDemographicNo());

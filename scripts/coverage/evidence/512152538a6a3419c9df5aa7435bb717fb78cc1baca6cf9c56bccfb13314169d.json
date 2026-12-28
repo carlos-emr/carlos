@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0bd804a6bc7a688775e06333ce913e8ab2eae186",
+  "comparisonSha256": "c2fa45afdf6ecef2b5f3af50079149dd18f336fc7665fce2d99c4980e344884f",
+  "baselineCommit": "f0cfe0a2613fbc748177ffab06fe6faf8a5a0c1e",
+  "baselineSourceTree": "0bd804a6bc7a688775e06333ce913e8ab2eae186",
+  "baselineReportSha256": "5f202c7a115bf5ef2a85bc3aea6ae8344f479e9f8a87ba21e1d63f73e2af2d92",
+  "baselineLane": "PR #7605 release merge on JDK 25 with JaCoCo 0.8.16, 149 focused REST, inbox, Rx summary and CML tests including H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java": {
+      "executableLines": 84,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6c88e5d1ea08ff1eafd0b32b88b5019bc1505de1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "executableLines": 255,
+      "lines": 68.23529411764706,
+      "instructions": 59.599027946537056,
+      "branches": 45.39877300613497,
+      "sourceBlob": "725f7c05a444ad7ecf7a1dd080de64e87b72f193"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9ddaa06952262d287a282fd8ac4c0da6906e133d"
+    }
+  }
+}

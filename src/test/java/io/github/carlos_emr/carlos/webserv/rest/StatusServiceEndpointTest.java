@@ -24,7 +24,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 
 /**
- * Jersey servlet endpoint tests for {@link StatusService}.
+ * Spring MVC servlet endpoint tests for {@link StatusService}.
  *
  * @since 2026-03-31
  * @see CarlosRestTestBase
@@ -63,7 +63,7 @@ class StatusServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturn200WithProviderNo_whenAuthenticated(String path) {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        try (Response response = request().path(path).get()) {
+        try (RestTestResponse response = request().path(path).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getMediaType().getSubtype()).isEqualTo("json");
             assertThat(response.readEntity(String.class)).contains("999998");

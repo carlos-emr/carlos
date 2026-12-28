@@ -27,7 +27,7 @@ for (const name of ['ManagePharmacy2.jsp', 'SelectPharmacy2.jsp']) {
     });
 }
 test('a new Discontinue target clears the old answer and refuses an empty reason before posting', () => {
-    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const source = require('./lib/read-rx-card-page')(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const code = source.slice(source.indexOf('function Discontinue('), source.indexOf('//represcribe long term meds'))
         .replace(/<%[\s\S]*?%>/g, '42');
     const fields = {
@@ -59,7 +59,7 @@ test('a new Discontinue target clears the old answer and refuses an empty reason
 });
 
 test('a discontinuation that was rolled back keeps the dialog and says that the drug is still active', () => {
-    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const source = require('./lib/read-rx-card-page')(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const start = source.indexOf('function Discontinue2(');
     const code = source.slice(start, source.indexOf('//represcribe long term meds', start))
         .replace(/<%[\s\S]*?%>/g, '42');
@@ -82,7 +82,7 @@ test('a discontinuation that was rolled back keeps the dialog and says that the 
 });
 
 test('stale discontinuation shows the reload message while keeping the form and typed comment', () => {
-    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const source = require('./lib/read-rx-card-page')(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const start = source.indexOf('function Discontinue2(');
     const code = source.slice(start, source.indexOf('//represcribe long term meds', start))
         .replace(/<%[\s\S]*?%>/g, '42');
@@ -104,7 +104,7 @@ test('stale discontinuation shows the reload message while keeping the form and 
 });
 
 test('an earlier discontinuation can update its own row without closing or flagging another dialog', () => {
-    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const source = require('./lib/read-rx-card-page')(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const code = source.slice(source.indexOf('function Discontinue2('), source.indexOf('//represcribe long term meds'))
         .replace(/<%[\s\S]*?%>/g, '42');
     const fields = {
@@ -129,7 +129,7 @@ test('an earlier discontinuation can update its own row without closing or flagg
 });
 
 test('a long-term status conflict reloads the chart version and other failures restore the checkbox', () => {
-    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const source = require('./lib/read-rx-card-page')(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const start = source.indexOf('function changeLt(');
     const code = source.slice(start, source.indexOf('function checkboxRevertStatus(', start));
     const checkbox = {checked: true, dataset: {version: '7'}};

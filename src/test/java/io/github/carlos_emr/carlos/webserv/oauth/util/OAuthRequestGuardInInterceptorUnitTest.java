@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
 
     @Test
-    @DisplayName("should guard the handshake before Jersey binds request entities")
+    @DisplayName("should guard the handshake before Spring MVC binds request entities")
     void shouldGuardBeforeDispatch() throws Exception {
         assertThat(RestConfiguration.classes("oauthEndpoints", "filters"))
                 .containsExactly(OAuthRequestGuardInInterceptor.class.getName());

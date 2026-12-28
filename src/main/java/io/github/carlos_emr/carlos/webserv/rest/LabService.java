@@ -44,15 +44,6 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.Response;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -66,7 +57,15 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.Hl7TextMessageConvert
 import io.github.carlos_emr.carlos.webserv.rest.to.LabResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.Hl7TextMessageTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
@@ -74,9 +73,8 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-@Path("/labs")
 @Component("labService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/labs", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class LabService extends AbstractServiceImpl {
 	private static Logger logger = MiscUtils.getLogger();
 
@@ -93,10 +91,11 @@ public class LabService extends AbstractServiceImpl {
         this.projections = java.util.Objects.requireNonNull(service);
     }
 
-    @GET
-    @Path("/hl7LabsByDemographicNo")
-    @Produces("application/json")
-    public LabResponse getHl7LabsByDemographicNo(@QueryParam("demographicNo") int demographicNo, @QueryParam("offset") int offset, @QueryParam("limit") int limit) {
+    @GetMapping(value = "/hl7LabsByDemographicNo", produces = MediaType.APPLICATION_JSON_VALUE)
+    public LabResponse getHl7LabsByDemographicNo(
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @RequestParam(value = "offset", defaultValue = "0") int offset,
+            @RequestParam(value = "limit", defaultValue = "0") int limit) {
 //	public LabResponse getHl7LabsByDemographicNo() {
 
         // A negative or oversized page reached the DAO and surfaced as a 500 (#6038).
@@ -112,38 +111,37 @@ public class LabService extends AbstractServiceImpl {
         return response;
     }
 
-	@POST
-	@Path("/hl7LabUpload")
-	@Produces("application/json")
-	@Consumes("application/json")
+	@PostMapping(value = "/hl7LabUpload",
+			produces = MediaType.APPLICATION_JSON_VALUE,
+			consumes = MediaType.APPLICATION_JSON_VALUE)
 	// FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
 	@SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-	public Response uploadHl7Lab(Hl7TextMessageTo1 labT, @Context HttpServletRequest request) {
+	public ResponseEntity<?> uploadHl7Lab(@RequestBody(required = false) Hl7TextMessageTo1 labT, HttpServletRequest request) {
 		LoggedInInfo loggedInInfo = getLoggedInInfo();
 
 		String type = labT == null ? null : labT.getType();
 		if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.WRITE, "")) {
 			logger.error("Write Access Denied _lab for provider {}", loggedInInfo.getLoggedInProviderNo());
-			return Response.status(Response.Status.FORBIDDEN).entity(createResponseMap(labT == null ? null : labT.getFileName(), "Failed", "Access Denied", null, type)).build();
+			return ResponseEntity.status(HttpStatus.FORBIDDEN).body(createResponseMap(labT == null ? null : labT.getFileName(), "Failed", "Access Denied", null, type));
 		}
 
 		// Validate input
-        if (isInvalidHl7TextMessageTo1(labT)) { return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT == null ? null : labT.getFileName(), "Failed", "Missing required fields: fileName, message, or type", null, type)).build(); }
+        if (isInvalidHl7TextMessageTo1(labT)) { return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(createResponseMap(labT == null ? null : labT.getFileName(), "Failed", "Missing required fields: fileName, message, or type", null, type)); }
 
 		String filePath;
 		try (InputStream inputStream = new ByteArrayInputStream(Base64.getDecoder().decode(labT.getBase64EncodedeMessage()))) {
 			filePath = Utilities.saveFile(inputStream, labT.getFileName());
 		} catch (IllegalArgumentException e) {
-            return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", "Invalid encoded file", null, type)).build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(createResponseMap(labT.getFileName(), "Failed", "Invalid encoded file", null, type));
         } catch (IOException e) {
 			logger.error("Lab file could not be saved");
-			return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(createResponseMap(labT.getFileName(), "Failed", "File save failed due to server error", null, type)).build();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createResponseMap(labT.getFileName(), "Failed", "File save failed due to server error", null, type));
 		}
 
 		if (filePath == null) {
 			// Utilities.saveFile returns null when the write failed and the partial file was removed.
 			logger.error("Lab file save returned no path; aborting lab import");
-			return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(createResponseMap(labT.getFileName(), "Failed", "File save failed due to server error", null, type)).build();
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createResponseMap(labT.getFileName(), "Failed", "File save failed due to server error", null, type));
 		}
 
         File savedLabFile;
@@ -155,12 +153,12 @@ public class LabService extends AbstractServiceImpl {
             filePath = savedLabFile.getPath();
         } catch (IOException | SecurityException e) {
             logger.error("Invalid saved lab file path: {}", LogSafe.exceptionTrace(e));
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(createResponseMap(labT.getFileName(), "Failed", "Error occurred while processing the file", null, type)).build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createResponseMap(labT.getFileName(), "Failed", "Error occurred while processing the file", null, type));
         }
         MessageHandler msgHandler = HandlerClassFactory.getHandler(type);
         if (msgHandler == null) {
             FileUploadCheck.discardUnreferenced(savedLabFile, documentDir);
-            return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", "Unsupported lab type", null, type)).build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(createResponseMap(labT.getFileName(), "Failed", "Unsupported lab type", null, type));
         }
         AtomicReference<Hl7TextMessageTo1> responseBody = new AtomicReference<>(labT);
         try {
@@ -183,17 +181,17 @@ public class LabService extends AbstractServiceImpl {
                         return true;
                     });
             if (outcome == FileUploadCheck.StoreOutcome.ALREADY_RECORDED) {
-                return Response.status(Response.Status.CONFLICT).entity(createResponseMap(labT.getFileName(), "Failed", "The lab already exists", null, type)).build();
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(createResponseMap(labT.getFileName(), "Failed", "The lab already exists", null, type));
             }
             if (outcome != FileUploadCheck.StoreOutcome.STORED) {
-                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "File processing failed. Invalid file"), null, type)).build();
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(createResponseMap(labT.getFileName(), "Failed", java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "File processing failed. Invalid file"), null, type));
             }
         } catch (Exception e) {
             logger.error("Lab import failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(createResponseMap(labT.getFileName(), "Failed", "Error occurred while processing the file", null, type)).build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createResponseMap(labT.getFileName(), "Failed", "Error occurred while processing the file", null, type));
         }
 
-        return Response.ok(responseBody.get()).build();
+        return ResponseEntity.ok(responseBody.get());
 	}
 
 	private Map<String, Object> createResponseMap(String fileName, String status, String message, Integer labNo, String type) {

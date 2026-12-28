@@ -185,7 +185,7 @@ documentdescriptiontemplate	DocumentDescriptionTemplate	1		-
 documentextrareviewer	DocumentExtraReviewer	1		-
 drugproduct		0		-
 drugreason	DrugReason	6		-
-drugs	Drug	25	managers/RxSourceVersionValidator#checkSources managers/RxSourceVersionValidator#updateForm managers/RxSourceVersionValidator#updateImportedLongTerm	bulk:update:commn/dao/DrugDaoImpl#archiveIfActive sql:update:managers/RxSourceVersionValidator#updateForm sql:update:managers/RxSourceVersionValidator#updateImportedLongTerm
+drugs	Drug	26	managers/RxSourceVersionValidator#checkSources managers/RxSourceVersionValidator#updateForm managers/RxSourceVersionValidator#updateImportedLongTerm	bulk:update:commn/dao/DrugDaoImpl#archiveIfActive sql:update:managers/RxSourceVersionValidator#updateForm sql:update:managers/RxSourceVersionValidator#updateImportedLongTerm
 dsguidelinedrools	DSGuidelineDrools	0		-
 dsguidelineprovidermap	DSGuidelineProviderMapping	2		-
 dsguidelines	DSGuideline	2		-
@@ -455,7 +455,7 @@ oscarjobtype	OscarJobType	0		-
 oscarkeys	OscarKey	0		-
 other_id	OtherId	2		-
 pagemonitor	PageMonitor	4		-
-partial_date	PartialDate	5		-
+partial_date	PartialDate	6		-
 patientlabrouting	PatientLabRouting	24		-
 pharmacyinfo	PharmacyInfo	7		sql:update:commn/dao/PharmacyInfoDaoImpl#deletePharmacy
 phone_number_original		5	phone/review/PhoneReviewDao#markSeen	sql:delete:phone/conversion/PhoneNumberConversion#removeReplacedOriginals sql:insert:phone/archive/PhoneOriginalWriter#insert sql:insert:phone/archive/PhoneOriginalWriter#insertRun sql:update:phone/archive/PhoneOriginalWriter#finishRun

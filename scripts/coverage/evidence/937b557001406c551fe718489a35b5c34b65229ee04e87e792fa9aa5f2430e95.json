@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d362b94d0893e855a82bea41903f13393996838d",
+  "comparisonSha256": "8fcc29ef40f614eff21223f5a89f3bc8c53070b98d2825cfbb7854724ff3dbeb",
+  "baselineCommit": "72e9bcabc00cef73a4b5bb36314121ebe12fe622",
+  "baselineSourceTree": "d362b94d0893e855a82bea41903f13393996838d",
+  "baselineReportSha256": "935f42c68b07de1c8b9864ba6a9da1e377f6213c8f62deeef77e120c9c2f63ca",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, LabType, OLIS and lab upload tests after the release license update for PR 7579",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    }
+  }
+}

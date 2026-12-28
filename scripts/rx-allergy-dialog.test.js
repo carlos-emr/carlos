@@ -214,8 +214,8 @@ test('a 409 stale-amendment refusal keeps the entries and sends the clinician to
 
     assert.equal(await dialog.save(page.form, page.submitButton), 'failed');
     assert.deepEqual(page.assigned, [], 'a stale amendment must not leave the patient\'s page');
-    assert.match(page.statusRegion.textContent, /^Allergy NOT saved: this allergy was changed or inactivated in another window/);
-    assert.match(page.statusRegion.textContent, /Your entries are still in this form\./);
+    assert.match(page.statusRegion.textContent, /^Allergy not saved\. Copy your entries from this form/);
+    assert.doesNotMatch(page.statusRegion.textContent, /changed or inactivated|second version/);
     assert.match(page.statusRegion.textContent, /review the patient\u2019s current allergies/);
     assert.equal(page.submitButton.disabled, false);
     // Only /rx/addAllergy2's own 409 is the stale refusal; one after the redirect stays unconfirmed.
@@ -259,7 +259,9 @@ test('a start date must exist on the calendar, as a year, a year and month, or a
 test('the form warns about an impossible start date but not about an age it already held', () => {
     const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
     const start = source.indexOf('function checkStartDate()');
-    const script = source.slice(start, source.indexOf('function doSubmit()', start));
+    const end = source.indexOf('<%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf"', start);
+    assert.ok(start >= 0 && end > start);
+    const script = source.slice(start, end);
     const alerts = [];
     const field = (value, defaultValue) => ({ value, defaultValue, focus() {} });
     const form = { startDate: field('', ''), ageOfOnset: field('', '') };
