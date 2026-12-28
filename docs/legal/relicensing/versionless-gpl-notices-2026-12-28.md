@@ -60,9 +60,11 @@ from the file each one was made from, with version 3 in place of version 2.
 | `src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingDeleteWithoutNo.jsp` | `src/main/webapp/billing/CA/BC/billingDeleteWithoutNo.jsp` (`6866da406a`) |
 | `src/main/webapp/demographic/demographiceditdemographic.css` | `demographiceditdemographic.jsp` in the same directory (`ed59a113c4`, 2015) |
 
-The copyright line of `billingDeleteWithoutNo.jsp` names OSCARservice, but the BC page it was made from
-named McMaster University. That line was left as it was, and the "This software was written for the
-Department of Family Medicine" lines of the BC page were left out. Both are still to be settled.
+`billingDeleteWithoutNo.jsp` named only OSCARservice from its creation on 8 April 2026 (`6866da406a`),
+although the BC page it was made from named only McMaster University. The Ontario page of the same name carried the
+OSCARservice notice, so its header was probably copied by mistake. The McMaster copyright line and the "This
+software was written for the Department of Family Medicine" lines were put back. The OSCARservice line was
+kept: the markup that remains was the same in both old pages, so it does not show which one it came from.
 
 ## Files written for CARLOS in 2026 (48)
 

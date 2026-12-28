@@ -502,6 +502,7 @@ Copyright: 2026 CARLOS Contributors
 License: GPL-3+
 
 Files: docs/legal/relicensing/outside-authors-2026-12-24.md
+       docs/legal/relicensing/versionless-gpl-notices-2026-12-28.md
        docs/rx/prescribing-quantities.md
        docs/rx/prescribing-quantity-calculation.md
        docs/testing/coverage-floor-policy.md
