@@ -243,34 +243,6 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
-    public Map<Integer, Demographic> getReadableDemographicsByIds(LoggedInInfo loggedInInfo,
-                                                                  Collection<Integer> demographicIds) {
-        Map<Integer, Demographic> demographics = new LinkedHashMap<>();
-        if (demographicIds == null || demographicIds.isEmpty()) {
-            return demographics;
-        }
-        List<Integer> positiveIds = demographicIds.stream()
-                .filter(id -> id != null && id > 0)
-                .distinct()
-                .toList();
-        for (int start = 0; start < positiveIds.size(); start += DemographicDao.MAX_SEARCH_RESULT_SIZE) {
-            List<Integer> chunk = positiveIds.subList(start,
-                    Math.min(positiveIds.size(), start + DemographicDao.MAX_SEARCH_RESULT_SIZE));
-            Set<Integer> readable = securityInfoManager.getReadableDemographicIds(loggedInInfo, chunk);
-            if (readable.isEmpty()) {
-                continue;
-            }
-            List<Integer> readableList = new ArrayList<>(readable);
-            for (Demographic demographic : demographicDao.getDemographics(readableList)) {
-                if (demographic != null && demographic.getDemographicNo() != null) {
-                    demographics.put(demographic.getDemographicNo(), demographic);
-                }
-            }
-        }
-        return demographics;
-    }
-
-    @Override
     public String getDemographicEmail(LoggedInInfo loggedInInfo, Integer demographicId) {
         Demographic result = getDemographic(loggedInInfo, demographicId);
         String email = null;
