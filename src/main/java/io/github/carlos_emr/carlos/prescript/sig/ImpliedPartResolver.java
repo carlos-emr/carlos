@@ -307,7 +307,7 @@ final class ImpliedPartResolver {
             }
             ExactAmount sum = ExactAmount.ZERO;
             for (StepDraft.TimedDose dose : step.doses) {
-                sum = sum.plus(dose.dose.max().times(dose.site == null ? 1 : dose.site.places()));
+                sum = sum.plus(dose.dose.max().times(dose.doseMultiplier()));
             }
             if (!sum.sameValue(step.total.max())) {
                 doubts.accept(SigDoubt.TOTAL_DIFFERS);

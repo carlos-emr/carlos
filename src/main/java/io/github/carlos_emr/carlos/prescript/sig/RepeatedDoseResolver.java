@@ -231,15 +231,11 @@ final class RepeatedDoseResolver {
                 return;
             }
             rest.clear();
-        } else if (sum.sameValue(daily) || sum.sameValue(daily.times(places(whole)))) {
+        } else if (sum.sameValue(daily) || sum.sameValue(daily.times(whole.doseMultiplier()))) {
             rest.clear();
         } else {
             doubts.accept(SigDoubt.TIMES_DIFFER);
         }
-    }
-
-    private static int places(StepDraft.TimedDose dose) {
-        return dose.wholeDose || dose.site == null ? 1 : Math.max(1, dose.site.places());
     }
 
     /** For example, one drop per eye twice daily is two drops shared in the morning and two at bedtime. */
@@ -247,12 +243,12 @@ final class RepeatedDoseResolver {
         ExactAmount min = ExactAmount.ZERO;
         ExactAmount max = ExactAmount.ZERO;
         for (StepDraft.TimedDose dose : rest) {
-            int sites = dose.site == null && !dose.wholeDose ? places(whole) : places(dose);
+            int sites = dose.site == null && !dose.wholeDose ? whole.doseMultiplier() : dose.doseMultiplier();
             min = min.plus(dose.dose.min().times(sites).times(dose.schedule.times()));
             max = max.plus(dose.dose.max().times(sites).times(dose.schedule.times()));
         }
-        return min.sameValue(whole.dose.min().times(places(whole)).times(whole.schedule.times()))
-                && max.sameValue(whole.dose.max().times(places(whole)).times(whole.schedule.times()));
+        return min.sameValue(whole.dose.min().times(whole.doseMultiplier()).times(whole.schedule.times()))
+                && max.sameValue(whole.dose.max().times(whole.doseMultiplier()).times(whole.schedule.times()));
     }
 
     /**
@@ -399,7 +395,7 @@ final class RepeatedDoseResolver {
                 // Same or compatible site: keep the existing site without adding a doubt.
             }
         }
-        if ((dose.site != null || dose.wholeDose) && places(before) != places(dose)) {
+        if ((dose.site != null || dose.wholeDose) && before.doseMultiplier() != dose.doseMultiplier()) {
             doubts.accept(SigDoubt.TOTAL_DIFFERS);
         }
     }

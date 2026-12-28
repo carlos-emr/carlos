@@ -195,7 +195,9 @@ final class DoseMerger {
                 && (stated.sameAmount(state.step().total) || stated.sameAmount(known))) {
             return true;                                                           // "2 drops total, 1 each eye, 2 BID"
         }
-        return state.current().site != null && link != Link.AND && link != Link.THEN && state.step().course == null
+        // A shared total and a per-site amount with the same number still need an allocation check.
+        return state.current().site != null && !state.current().wholeDose
+                && link != Link.AND && link != Link.THEN && state.step().course == null
                 && known.sameAmount(stated) && cursor.next() instanceof Site again
                 && again.isSamePlaces(state.current().site);
     }

@@ -59,6 +59,11 @@ final class StepDraft {
         /** Whether any site attached to this dose came from the abbreviation {@code OD}. */
         boolean odSite;
 
+        /** Multiplier for a per-site amount. A shared total already includes all places. */
+        int doseMultiplier() {
+            return wholeDose || site == null ? 1 : Math.max(1, site.places());
+        }
+
         /** Nothing is known about when the dose is taken. */
         boolean isUntimed() {
             return schedule == null && meals == null && !daytime && !forSleep;
