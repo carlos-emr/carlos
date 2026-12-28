@@ -65,7 +65,9 @@
     for (RxDrugData.Interaction interaction : check.warnings()) { %>
 <div
         style="background-color:<%=sigColor(interaction.significance)%>;margin-right:100px;margin-left:20px;margin-top:10px;padding-left:10px;padding-top:10px;padding-bottom:5px;border-bottom: 2px solid gray;border-right: 2px solid #999;border-top: 1px solid #CCC;border-left: 1px solid #CCC;width:300px;">
-    <%= SafeEncode.forHtmlContent(interaction.affectingdrug != null ? interaction.affectingdrug : interaction.affectingatc) %> <%=effect(interaction.effect)%> <%= SafeEncode.forHtmlContent(interaction.affecteddrug != null ? interaction.affecteddrug : interaction.affectedatc) %>
+    <%= SafeEncode.forHtmlContent(drugLabel(interaction.affectingdrug, interaction.affectingatc)) %>
+    <%=effect(interaction.effect)%>
+    <%= SafeEncode.forHtmlContent(drugLabel(interaction.affecteddrug, interaction.affectedatc)) %>
     &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <%=significance(interaction.significance)%>
     &nbsp;&nbsp;&nbsp;EVIDENCE = <%=evidence(interaction.evidence)%><br/>
     <%= SafeEncode.forHtmlContent(interaction.comment) %>
@@ -80,6 +82,11 @@
     private static final Map<String, String> SIGNIFICANCE = Map.of("1", "minor", "2", "moderate", "3", "major");
     private static final Map<String, String> EVIDENCE = Map.of("P", "poor", "F", "fair", "G", "good");
     private static final Map<String, String> COLORS = Map.of("1", "yellow", "2", "orange", "3", "red");
+
+    String drugLabel(String name, String atc) {
+        if (name != null && !name.isBlank()) return name;
+        return atc != null && !atc.isBlank() ? atc : "another drug";
+    }
 
     String effect(String code) {
         return EFFECTS.getOrDefault(Objects.toString(code, ""), "unknown effect on");

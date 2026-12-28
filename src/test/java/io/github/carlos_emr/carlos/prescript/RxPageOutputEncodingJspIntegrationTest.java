@@ -361,6 +361,7 @@ class RxPageOutputEncodingJspIntegrationTest {
         var interaction = mock(RxDrugData.Interaction.class);
         interaction.affectingatc = "J01MA02";
         interaction.affectedatc = "R03DA04";
+        interaction.affecteddrug = "  ";
         Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), true));
         assertThat(page.select("[role=alert]")).hasSize(1);
         assertThat(page.body().text()).contains("J01MA02 unknown effect on R03DA04",
