@@ -232,6 +232,39 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         return copySiteList(sites);
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Set<Integer> findActiveSiteIdsByProviderNo(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return Set.of();
+        }
+        return Set.copyOf(entityManager.createQuery("""
+                select link.id.siteId from ProviderSite link, Site s
+                where link.id.providerNo = :providerNo
+                and link.id.siteId = s.siteId and s.status <> 0
+                """, Integer.class).setParameter("providerNo", providerNo).getResultList());
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Set<String> findProviderNosSharingActiveSite(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return Set.of();
+        }
+        // Project only the identifiers. Fetching each candidate's Site would load
+        // the same eager provider roster once per member of a large site.
+        // Match links under the database collation, but return the canonical provider
+        // numbers used by the billing list for exact Java comparisons.
+        return Set.copyOf(entityManager.createQuery("""
+                select distinct trim(p.providerNo) from Provider p, ProviderSite memberLink
+                where memberLink.id.providerNo = p.providerNo and memberLink.id.siteId in (
+                    select ownLink.id.siteId from ProviderSite ownLink, Site s
+                    where ownLink.id.providerNo = :providerNo
+                    and ownLink.id.siteId = s.siteId and s.status <> 0
+                )
+                """, String.class).setParameter("providerNo", providerNo).getResultList());
+    }
+
     private List<Site> queryActiveSitesByProviderNo(String providerNo) {
         jakarta.persistence.TypedQuery<Site> query = this.entityManager.createQuery(
                 "select s from Site s left join fetch s.providers where s.status <> 0 "

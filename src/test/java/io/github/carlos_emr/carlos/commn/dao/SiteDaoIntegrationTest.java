@@ -32,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,6 +77,29 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
         entity.setShortName(shortName);
         siteDao.persist(entity);
         return entity;
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_SCHEMA", matches = "flyway")
+    void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCaseOrPadding() {
+        entityManager.createNativeQuery("""
+                insert into provider (provider_no, lastUpdateDate)
+                values ('W4Ba', current_timestamp), ('W4Bb', current_timestamp)
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                insert into site (name, short_name, status) values ('FAKE W4B Site', 'W4B', 2)
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                insert into providersite (provider_no, site_id)
+                select 'w4ba', site_id from site where name = 'FAKE W4B Site'
+                union all
+                select 'w4bb ', site_id from site where name = 'FAKE W4B Site'
+                """).executeUpdate();
+
+        assertThat(siteDao.getActiveSitesByProviderNo("W4Bb")).hasSize(1);
+        assertThat(siteDao.findActiveSiteIdsByProviderNo("w4BB")).isEqualTo(siteDao.findActiveSiteIdsByProviderNo("W4Ba"))
+                .hasSize(1);
+        assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba")).containsExactlyInAnyOrder("W4Ba", "W4Bb");
     }
 
     @Test
@@ -202,6 +226,15 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
             boolean enabled = statistics.isStatisticsEnabled();
             statistics.setStatisticsEnabled(true);
             try {
+                long loadedBefore = statistics.getEntityLoadCount();
+                long statementsBefore = statistics.getPrepareStatementCount();
+                assertThat(siteDao.findProviderNosSharingActiveSite(p.getProviderNo())).containsExactly(p.getProviderNo());
+                assertThat(statistics.getPrepareStatementCount() - statementsBefore).isEqualTo(1);
+                assertThat(siteDao.findActiveSiteIdsByProviderNo(p.getProviderNo()))
+                        .containsExactlyInAnyOrder(siteId1, siteId2);
+                assertThat(statistics.getPrepareStatementCount() - statementsBefore).isEqualTo(2);
+                assertThat(statistics.getEntityLoadCount()).isEqualTo(loadedBefore);
+
                 long before = statistics.getPrepareStatementCount();
                 var sites = siteDao.getActiveSitesByProviderNo(p.getProviderNo());
                 assertThat(sites).extracting(Site::getId).containsExactlyInAnyOrder(siteId1, siteId2);

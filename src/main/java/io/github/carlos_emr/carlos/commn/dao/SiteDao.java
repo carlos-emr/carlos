@@ -26,6 +26,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Site;
 
@@ -37,6 +38,15 @@ public interface SiteDao extends AbstractDao<Site> {
     List<Site> getAllActiveSites();
 
     List<Site> getActiveSitesByProviderNo(String provider_no);
+
+    /** Active site IDs for scope checks that do not need the full provider rosters. */
+    Set<Integer> findActiveSiteIdsByProviderNo(String providerNo);
+
+    /**
+     * Provider numbers sharing any nonzero-status site with this provider, including
+     * the provider itself. No provider status or role filter is applied.
+     */
+    Set<String> findProviderNosSharingActiveSite(String providerNo);
 
     Site getById(Integer id);
 

@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -250,7 +249,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
         when(providerDataDao.findByProviderSite("100001")).thenReturn(List.of(provider("100001", "11111")));
-        when(siteDao.getActiveSitesByProviderNo("100001")).thenReturn(List.of(site(1, "Site A", (byte) 1)));
+        when(siteDao.findProviderNosSharingActiveSite("100001")).thenReturn(java.util.Set.of("100001"));
 
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
@@ -273,12 +272,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(providerDataDao.findByProviderNo("300003")).thenReturn(provider("300003", "33333"));
         when(providerDao.getBillableProvidersByOHIPNo("33333")).thenReturn(List.of(billableProvider("300003", "33333")));
 
-        Site activeSiteA = site(1, "Active Site A", (byte) 1);
-        Site inactiveLegacySite = site(2, "Retired Site B", (byte) 0);
-        when(siteDao.getActiveSitesByProviderNo("100001")).thenReturn(List.of(activeSiteA, inactiveLegacySite));
-        // Provider 200002 only shares the deactivated site; Provider 300003 shares the active site.
-        when(siteDao.getActiveSitesByProviderNo("200002")).thenReturn(List.of(inactiveLegacySite));
-        when(siteDao.getActiveSitesByProviderNo("300003")).thenReturn(List.of(activeSiteA));
+        // Provider 200002 shares only the retired site, so the active-site projection excludes it.
+        when(siteDao.findProviderNosSharingActiveSite("100001")).thenReturn(java.util.Set.of("100001", "300003"));
 
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
@@ -406,7 +401,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
         when(providerDataDao.findByProviderSite("100001"))
                 .thenReturn(List.of(provider("100001", "11111"), provider("200002", "22222")));
-        when(siteDao.getActiveSitesByProviderNo("100001")).thenReturn(List.of(site(1, "Site A", (byte) 1)));
+        when(siteDao.findProviderNosSharingActiveSite("100001")).thenReturn(java.util.Set.of("100001"));
 
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
@@ -460,14 +455,6 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         p.setProviderNo(providerNo);
         p.setOhipNo(ohipNo);
         return p;
-    }
-
-    private static Site site(Integer id, String name, byte status) {
-        Site site = new Site();
-        site.setSiteId(id);
-        site.setName(name);
-        site.setStatus(status);
-        return site;
     }
 
     private static BillActivity batch(String ohipFile, String htmlFile, String ohipNo, String creator) {
