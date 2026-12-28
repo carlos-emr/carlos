@@ -116,6 +116,12 @@ public class TicklerUpdate extends AbstractModel<Integer> {
         this.recordedStatus = new TicklerStatusConverter().convertToDatabaseColumn(status);
     }
 
+    /**
+     * Copies only the original status and priority, preserving their stored tokens.
+     * The caller supplies all other history fields, including the tickler ID and provider.
+     *
+     * @param source Tickler non-null tickler before the edit
+     */
     public void copyOriginalState(Tickler source) {
         status = source.getStatus();
         recordedStatus = source.statusForArchive();

@@ -329,6 +329,12 @@ public class AppointmentArchive extends AbstractModel<Integer> {
         this.recordedBookingSource = new AppointmentBookingSourceConverter().convertToDatabaseColumn(bookingSource);
     }
 
+    /**
+     * Copies the booking source and its stored token. Unlike {@link #setBookingSource},
+     * a fallback enum value does not erase a legacy token in the history row.
+     *
+     * @param source Appointment non-null appointment to archive
+     */
     public void copyBookingSource(Appointment source) {
         bookingSource = source.getBookingSource();
         recordedBookingSource = source.bookingSourceForArchive();

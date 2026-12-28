@@ -38,6 +38,9 @@ import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
@@ -83,13 +86,14 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
     private Boolean hidden = Boolean.FALSE;
 
-    // A history snapshot needs the original token even if its display value is a fallback.
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "hidden", length = 1, insertable = false, updatable = false)
     private String recordedHidden = "0";
 
     String hiddenForArchive() {
         var converter = new LegacyCharZeroOneBooleanConverter();
-        return converter.convertToEntityAttribute(recordedHidden) == isHidden()
+        return Boolean.TRUE.equals(converter.convertToEntityAttribute(recordedHidden)) == isHidden()
                 ? recordedHidden : converter.convertToDatabaseColumn(hidden);
     }
 

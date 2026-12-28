@@ -42,6 +42,9 @@ import io.github.carlos_emr.carlos.commn.model.converter.TicklerPriorityConverte
 import io.github.carlos_emr.carlos.commn.model.converter.TicklerStatusConverter;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.webserv.rest.util.SmartDateDeserializer;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.BatchSize;
@@ -93,7 +96,8 @@ public class Tickler extends AbstractModel<Integer> {
     @Convert(converter = TicklerStatusConverter.class)
     private STATUS status = STATUS.A;
 
-    // A history snapshot needs the original token even if its display value is a fallback.
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "status", length = 1, insertable = false, updatable = false)
     private String recordedStatus = STATUS.A.name();
 
@@ -122,7 +126,8 @@ public class Tickler extends AbstractModel<Integer> {
     @Convert(converter = TicklerPriorityConverter.class)
     private PRIORITY priority = PRIORITY.Normal;
 
-    // A history snapshot needs the original token even if its display value is a fallback.
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "priority", length = 6, insertable = false, updatable = false)
     private String recordedPriority = PRIORITY.Normal.name();
 

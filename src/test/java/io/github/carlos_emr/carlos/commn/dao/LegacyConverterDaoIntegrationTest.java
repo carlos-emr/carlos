@@ -97,6 +97,18 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
         em.clear();
         assertThat(markers(live, archive, link)).containsExactly(before);
         assertThat(markers(live, copy, link)[1]).isEqualTo(before[0]);
+
+        var edited = em.find(DemographicExt.class, live.getId());
+        edited.setHidden(true);
+        em.flush();
+        edited.setHidden(false);
+        em.flush();
+        var latest = new DemographicExtArchive(edited);
+        em.persist(latest);
+        em.flush();
+        Object[] after = markers(live, latest, link);
+        assertThat(after[0]).hasToString("0");
+        assertThat(after[1]).isEqualTo(after[0]);
     }
 
     static Stream<String> bookingSources() {
@@ -133,6 +145,16 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
                 .setParameter("id", row.getId()).getResultList();
         assertThat(stored).hasSize(2);
         for (Object token : stored) assertThat(token).isEqualTo(source);
+
+        var edited = em.find(Appointment.class, row.getId());
+        edited.setBookingSource(Appointment.BookingSource.OSCAR);
+        em.flush();
+        edited.setBookingSource(null);
+        em.flush();
+        var latest = archiveDao.archiveAppointment(edited);
+        em.flush();
+        assertThat(em.createNativeQuery("SELECT bookingSource FROM appointmentArchive WHERE id=:id")
+                .setParameter("id", latest.getId()).getSingleResult()).isNull();
     }
 
     private Object[] markers(DemographicExt live, DemographicExtArchive archive, Relationships link) {
@@ -182,8 +204,20 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
         edited.setPriority(Tickler.PRIORITY.High);
         em.flush();
         Object[] stored = ticklerValues(row);
-        assertThat(stored[0].toString()).isEqualTo("C");
+        assertThat(stored[0]).hasToString("C");
         assertThat(stored[1]).isEqualTo("High");
+        edited.setStatus(Tickler.STATUS.A);
+        edited.setPriority(Tickler.PRIORITY.Normal);
+        em.flush();
+        var latest = new TicklerUpdate();
+        latest.setTicklerNo(edited.getId());
+        latest.setProviderNo(edited.getCreator());
+        latest.copyOriginalState(edited);
+        em.persist(latest);
+        em.flush();
+        Object[] rewritten = (Object[]) em.createNativeQuery("SELECT status,priority FROM tickler_update WHERE id=:id")
+                .setParameter("id", latest.getId()).getSingleResult();
+        assertThat(rewritten).containsExactly(ticklerValues(edited));
     }
 
     private Object[] ticklerValues(Tickler row) {

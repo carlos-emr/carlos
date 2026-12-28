@@ -338,7 +338,10 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         assertThat(repeated.Save()).isTrue();
         assertThat(repeated.getFavoriteId()).isEqualTo(documented.getFavoriteId());
         assertThat(dao.findByProviderNo("FAVFIX")).hasSize(2);
+    }
 
+    @Test
+    void preservesNullBoundsAndDistinguishesExplicitZerosInCopiedFavorites() {
         Favorite legacyNulls = new Favorite();
         legacyNulls.setProviderNo("FAVFIX");
         legacyNulls.setName("LegacyNullBounds");
@@ -399,8 +402,10 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.find(recordedZero.getId()).recordedTakeMax()).isZero();
         assertThat(read.recordedTakeMax()).isNull();
         assertThat(dao.findDuplicate(read).getId()).isEqualTo(copy.getId());
+    }
 
-        // Exact medicationDetails distinguishes trailing whitespace / case differences on quantity and unitName.
+    @Test
+    void distinguishesExactQuantityAndUnitSpelling() {
         Favorite exactA = new Favorite();
         assertThat(exactA.getGcnSeqno()).isEqualTo("0");
         exactA.setProviderNo("FAVFIX");

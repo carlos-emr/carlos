@@ -124,7 +124,8 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     @Convert(converter = AppointmentBookingSourceConverter.class)
     private BookingSource bookingSource;
 
-    // A history snapshot needs the original token even if its display value is a fallback.
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "bookingSource", length = 32, insertable = false, updatable = false)
     private String recordedBookingSource;
 
