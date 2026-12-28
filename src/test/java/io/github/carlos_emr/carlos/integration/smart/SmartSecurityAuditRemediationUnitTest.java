@@ -957,9 +957,16 @@ class SmartSecurityAuditRemediationUnitTest {
         LoggedInInfo admin = fakeClinician(42, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
 
+        SmartPlatformConfigDao config = mock(SmartPlatformConfigDao.class);
         SmartAdminService adminSvc = new SmartAdminService(
-                mock(SmartPlatformConfigDao.class), mock(SmartClientDao.class), keyDao, envelope,
+                config, mock(SmartClientDao.class), keyDao, envelope,
                 new SmartOriginValidator(), sec, mock(SmartAuditService.class), FIXED_CLOCK);
+
+        assertThatThrownBy(() -> adminSvc.rotateSigningKey(admin, "ES384"))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("SMART platform configuration row missing");
+        verifyNoInteractions(keyDao);
+        when(config.findSingletonForUpdate()).thenReturn(Optional.of(new SmartPlatformConfig()));
 
         // M-1: rotating key marks prior keys retired with actor attribution.
         SmartSigningKey created = adminSvc.rotateSigningKey(admin, "ES384");

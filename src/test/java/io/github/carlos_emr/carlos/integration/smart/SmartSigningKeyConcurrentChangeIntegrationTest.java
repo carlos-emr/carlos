@@ -15,8 +15,10 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService.PublishedKey;
@@ -26,6 +28,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -33,6 +36,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
@@ -68,6 +72,19 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
     @Autowired private SmartSigningKeyDao keys;
     @Autowired private SmartKeyEnvelopeService envelopes;
     @Autowired private PlatformTransactionManager transactions;
+
+    @BeforeEach
+    void seedConfiguration(@Autowired SmartPlatformConfigDao configs) {
+        // Match the common migration in the generated test schema.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            if (configs.findSingleton().isEmpty()) {
+                SmartPlatformConfig config = new SmartPlatformConfig();
+                config.setLastUpdateUser("SYSTEM");
+                config.setLastUpdateDate(Instant.now());
+                configs.saveOrUpdate(config);
+            }
+        });
+    }
 
     @RepeatedTest(20)
     @DisplayName("should finish every change and leave exactly one key in use")
@@ -118,7 +135,7 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(database.dataSource());
             factory.setManagedTypes(PersistenceManagedTypes.of(
-                    SmartSigningKey.class.getName(), SmartClient.class.getName()));
+                    SmartSigningKey.class.getName(), SmartClient.class.getName(), SmartPlatformConfig.class.getName()));
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(database.jpaProperties());
             return factory;
@@ -132,6 +149,10 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
             return new SmartSigningKeyDao();
         }
 
+        @Bean SmartPlatformConfigDao configDao() {
+            return new SmartPlatformConfigDao();
+        }
+
         @Bean SmartClientDao clientDao() {
             return new SmartClientDao();
         }
@@ -141,7 +162,8 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
         }
 
         @Bean SmartAdminService adminService(
-                SmartClientDao clientDao, SmartSigningKeyDao signingKeyDao, SmartKeyEnvelopeService envelopes) {
+                SmartPlatformConfigDao configDao, SmartClientDao clientDao,
+                SmartSigningKeyDao signingKeyDao, SmartKeyEnvelopeService envelopes) {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), isNull())).thenAnswer(invocation -> {
                 // Model the ordinary database read on a permission cache miss before the key lock.
@@ -149,8 +171,7 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
                 return true;
             });
             return new SmartAdminService(
-                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao.class),
-                    clientDao, signingKeyDao, envelopes, null, security, null, Clock.systemUTC());
+                    configDao, clientDao, signingKeyDao, envelopes, null, security, null, Clock.systemUTC());
         }
     }
 }

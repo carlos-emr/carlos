@@ -156,8 +156,7 @@ public class SmartAdminService {
         } else if (enabled) {
             throw new SmartProtocolException(400, "invalid_request", "FHIR base URL required");
         }
-        SmartPlatformConfig config = configDao.findSingletonForUpdate().orElseThrow(() -> new SmartProtocolException(
-                503, "temporarily_unavailable", "SMART platform configuration row missing"));
+        SmartPlatformConfig config = lockPlatformConfig();
         if (enabled && !hasSigningKey()) {
             storeFirstSigningKey(generateFirstSigningKey(admin.getLoggedInProviderNo()));
         }
@@ -696,8 +695,14 @@ public class SmartAdminService {
         return trusted;
     }
 
+    // The common migration seeds this row even when the first signing key has yet to be created.
+    private SmartPlatformConfig lockPlatformConfig() {
+        return configDao.findSingletonForUpdate().orElseThrow(() -> new SmartProtocolException(
+                503, "temporarily_unavailable", "SMART platform configuration row missing"));
+    }
+
     private void beginKeyChange(String actor) {
-        configDao.findSingletonForUpdate();
+        lockPlatformConfig();
         signingKeyDao.lockForChange();
         Instant now = clock.instant();
         for (TrustedKey trusted : trustedKeys()) {

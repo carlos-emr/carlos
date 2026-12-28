@@ -468,6 +468,7 @@ class SmartAdminServiceIntegrationTest {
         config.setSmartEnabled(true);
         config.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         when(configs.findSingleton()).thenReturn(java.util.Optional.of(config));
+        when(configs.findSingletonForUpdate()).thenReturn(java.util.Optional.of(config));
         return configs;
     }
 }
