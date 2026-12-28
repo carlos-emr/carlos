@@ -10,16 +10,19 @@ import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
+import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.xml.soap.MessageFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -183,19 +187,40 @@ class SoapEndpointUnitTest {
     }
 
     @Test
-    void shouldExplainAnOversizedPage_onEachFilteredFeed() throws Exception {
-        assertFilteredFeedLimit(new AllergyWs(), "_allergy", "getAllergiesByProgramProviderDemographicDate");
-        assertFilteredFeedLimit(new MeasurementWs(), "_measurement", "getMeasurementsByProgramProviderDemographicDate");
-        assertFilteredFeedLimit(new PreventionWs(mock(PreventionManager.class), mock(PreventionDateService.class),
-                mock(CdsLegacyProjectionService.class)), "_prevention", "getPreventionsByProgramProviderDemographicDate");
-        assertFilteredFeedLimit(new PrescriptionWs(), "_rx", "getPrescriptionsByProgramProviderDemographicDate");
+    void shouldAcceptTheMaximumPageAndExplainLargerRequests_onEachFilteredFeed() throws Exception {
+        var projections = mock(CdsLegacyProjectionService.class);
+        var allergies = new AllergyWs();
+        allergies.setCdsLegacyProjectionService(projections);
+        ReflectionTestUtils.setField(allergies, "allergyManager", mock(AllergyManager.class));
+        var measurements = new MeasurementWs();
+        measurements.setCdsLegacyProjectionService(projections);
+        ReflectionTestUtils.setField(measurements, "measurementManager", mock(MeasurementManager.class));
+        var preventions = new PreventionWs(mock(PreventionManager.class), mock(PreventionDateService.class), projections);
+
+        assertFilteredFeedLimit(allergies, "_allergy", "getAllergiesByProgramProviderDemographicDate");
+        assertFilteredFeedLimit(measurements, "_measurement", "getMeasurementsByProgramProviderDemographicDate");
+        assertFilteredFeedLimit(preventions, "_prevention", "getPreventionsByProgramProviderDemographicDate");
+        var prescriptions = new PrescriptionWs();
+        var manager = mock(PrescriptionManager.class);
+        ReflectionTestUtils.setField(prescriptions, "prescriptionManager", manager);
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(PrescriptionManager.class)).thenReturn(manager);
+            assertFilteredFeedLimit(prescriptions, "_rx", "getPrescriptionsByProgramProviderDemographicDate");
+        }
     }
 
     private void assertFilteredFeedLimit(AbstractWs service, String object, String operation) throws Exception {
-        grant(service, object, "r");
-        assertFault(service.getClass(), service, """
-                <ws:%1$s><arg3>2026-01-02T00:00:00Z</arg3><arg4>5001</arg4></ws:%1$s>
-                """.formatted(operation), "Server", "Requested too large of a result list size : 5001");
+        var policy = grant(service, object, "r");
+        when(policy.hasPrivilege(caller, object, "r", "123")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
+        String payload = "<ws:%1$s>%2$s<arg3>2026-01-02T00:00:00Z</arg3><arg4>%3$d</arg4></ws:%1$s>";
+        assertFault(service.getClass(), service, payload.formatted(operation, "", 5001),
+                "Server", "Requested too large of a result list size : 5001");
+        for (String patient : List.of("", "<arg2>123</arg2>")) {
+            var reply = invoke(service.getClass(), service, payload.formatted(operation, patient, 5000));
+            assertThat(reply.getStatus()).as(operation).isEqualTo(200);
+            assertThat(reply.getContentAsString()).contains(operation + "Response");
+        }
     }
 
     @Test
