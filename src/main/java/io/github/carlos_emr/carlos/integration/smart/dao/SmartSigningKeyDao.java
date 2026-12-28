@@ -72,11 +72,12 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
      * always there, the oldest key: locks on all keys in use are not always taken in the same order.
      */
     public void lockForChange() {
-        Long oldest = entityManager.createQuery("SELECT MIN(k.id) FROM SmartSigningKey k", Long.class)
-                .getSingleResult();
-        if (oldest != null) {
-            entityManager.find(SmartSigningKey.class, oldest, LockModeType.PESSIMISTIC_WRITE);
-        }
+        // A separate MIN query would establish a repeatable-read snapshot before we
+        // wait for the previous change. Make the first read itself the locking read.
+        entityManager.createQuery("SELECT k.id FROM SmartSigningKey k ORDER BY k.id", Long.class)
+                .setMaxResults(1)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
     }
 
     /**

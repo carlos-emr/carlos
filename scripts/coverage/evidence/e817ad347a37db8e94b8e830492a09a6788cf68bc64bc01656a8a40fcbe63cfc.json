@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0fb7e34ea9bd40cba6fe3c4af4f7b61bd781a8b3",
+  "comparisonSha256": "87824950b66fd5eab08e21360c33b53bbeab9b51867a1e35a791db101c65ae1c",
+  "baselineCommit": "a00b410c6a1f5a7c523b59b9418284e45940ac5a",
+  "baselineSourceTree": "0fb7e34ea9bd40cba6fe3c4af4f7b61bd781a8b3",
+  "baselineReportSha256": "74a9aff3f6b82da0eea1f68db761ad6ea4a0b4fb1992d5ee74a645064c2877ba",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java": {
+      "executableLines": 269,
+      "lines": 1.486988847583643,
+      "instructions": 0.8714596949891068,
+      "branches": 1.8518518518518519,
+      "sourceBlob": "5903bd22e0c2b4cd2ec3317d77ddf44bac73e088"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/PrintReferralLabel2Action.java": {
+      "executableLines": 76,
+      "lines": 88.15789473684211,
+      "instructions": 84.01084010840108,
+      "branches": 80.0,
+      "sourceBlob": "ff276d905c46b58cde4dc83e987eb7681361e2c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java": {
+      "executableLines": 170,
+      "lines": 69.41176470588235,
+      "instructions": 73.74301675977654,
+      "branches": 59.183673469387756,
+      "sourceBlob": "7cbbaf033c826dacf4b5efa58e6a5aa17f1b7ab3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelPdf.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 94.4954128440367,
+      "branches": 90.0,
+      "sourceBlob": "761bc28389c56f6e9ed048000d890b4c593b32ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java": {
+      "executableLines": 235,
+      "lines": 42.12765957446808,
+      "instructions": 39.818548387096776,
+      "branches": 26.984126984126984,
+      "sourceBlob": "82e628093ebd40b41c23c23f830344c783aa4e58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 570,
+      "lines": 89.47368421052632,
+      "instructions": 86.88963210702342,
+      "branches": 69.86531986531986,
+      "sourceBlob": "c77f59f2138c87813e93801e5acae6d3e1f02b3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java": {
+      "executableLines": 87,
+      "lines": 83.9080459770115,
+      "instructions": 76.69491525423729,
+      "branches": 88.46153846153847,
+      "sourceBlob": "49f7c8741a2ec179ddbfd95bbb80dac8141170bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartSigningKeyDao.java": {
+      "executableLines": 53,
+      "lines": 73.58490566037736,
+      "instructions": 73.2620320855615,
+      "branches": 50.0,
+      "sourceBlob": "58d55a441ad82cf238881f21b544d1139d6a6b80"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 286,
+      "lines": 52.44755244755245,
+      "instructions": 58.36023240800517,
+      "branches": 53.6,
+      "sourceBlob": "f5b8a65800f9c7b99017275784ad9ade7b28f8d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ConfiguredJasperTemplateRenderer.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 85.71428571428571,
+      "branches": 75.0,
+      "sourceBlob": "7983a72c6d0b78ee8b2d3a86036a51a29e2aec79"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 810,
+      "lines": 92.8395061728395,
+      "instructions": 91.40491147915476,
+      "branches": 82.42677824267783,
+      "sourceBlob": "b34b1ad83a6d463fe7ae4157bbe0c003c5096984"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 32,
+      "lines": 93.75,
+      "instructions": 92.85714285714286,
+      "branches": 84.61538461538461,
+      "sourceBlob": "f5b9b106fd2f9fb933309b237d42caa7ce5c2ce4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java": {
+      "executableLines": 493,
+      "lines": 53.9553752535497,
+      "instructions": 52.06310679611651,
+      "branches": 47.46317512274959,
+      "sourceBlob": "e5c2a785a52f87c8049fff3f47edcf00b2864766"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibility.java": {
+      "executableLines": 413,
+      "lines": 90.79903147699758,
+      "instructions": 92.19607843137256,
+      "branches": 78.14726840855107,
+      "sourceBlob": "7dc6839f1c102b62576b745fc1f0d06a6c932796"
+    }
+  }
+}

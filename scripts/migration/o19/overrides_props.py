@@ -28,9 +28,6 @@ rewrites the ones CARLOS renamed (BUNDLE_PREFIX_RENAMES, below) before
 carrying it.
 """
 
-# Keep the shared manifest generation token with the schema conversion rules.
-PROPS_MAP_VERSION = "o19map-14"
-
 KEYS = {
     # --- clinic identity / billing (carry) --------------------------------
     # billregion is NOT carried: the province is a HOST decision. debconf
