@@ -43,7 +43,7 @@ const CLASSES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'classes
 const WEB_XML = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'web.xml');
 
 /** Pages that a filter answers itself; each must be an exact <filter-mapping> url-pattern in web.xml. */
-const FILTER_PAGES = ['/smart/consent'];
+const FILTER_PAGES = ['/smart/consent', '/oauth2/authorize', '/oauth2/token', '/oauth2/consent', '/mobile/v1/*'];
 
 const { CONTEXT, TERMINATOR, exemptArguments, logicalLines, parseSecRule, wafRouteRules } = require('./lib/waf-exclusion-rules');
 
