@@ -174,7 +174,6 @@ class InboxManagerImplUnitTest {
     private List<LabResultData> listSince(String start, LabResultData... found) {
         when(user.getLoggedInProviderNo()).thenReturn("74");
         when(roles.getUserRoles("74")).thenReturn(List.of());
-        when(queues.getQueueDocLinks()).thenReturn(List.of());
         var query = new InboxManagerQuery();
         query.setView(InboxManager.LABS);
         query.setStartDate(java.sql.Date.valueOf(start));
@@ -194,7 +193,6 @@ class InboxManagerImplUnitTest {
         var to = java.sql.Date.valueOf("2026-12-31");
         when(user.getLoggedInProviderNo()).thenReturn("74");
         when(roles.getUserRoles("74")).thenReturn(List.of());
-        when(queues.getQueueDocLinks()).thenReturn(List.of());
         var lab = labOf("HL7", "42", true);
         lab.dateTime = "2026-11-05 12:00:00";
 

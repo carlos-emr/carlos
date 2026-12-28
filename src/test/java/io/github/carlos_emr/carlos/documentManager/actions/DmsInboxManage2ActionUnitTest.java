@@ -618,7 +618,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         var patientLinks = mock(HRMDocumentToDemographicDao.class);
         registerMock(HRMDocumentToProviderDao.class, routes);
         registerMock(HRMDocumentToDemographicDao.class, patientLinks);
-        when(patientLinks.findByHrmDocumentId(77)).thenReturn(List.of(patient));
+        when(patientLinks.findByHrmDocumentIds(java.util.Set.of(77))).thenReturn(List.of(patient));
         when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
                 .thenReturn(List.of(route));
 
@@ -655,7 +655,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         HRMDocument report = new HRMDocument();
         report.setId(77);
         var reports = mock(HRMDocumentDao.class);
-        lenient().when(reports.find(77)).thenReturn(report);
+        lenient().when(reports.findByIds(List.of(77))).thenReturn(List.of(report));
         registerMock(HRMDocumentDao.class, reports);
         HRMDocumentToProvider route = new HRMDocumentToProvider();
         route.setHrmDocumentId(77);
