@@ -423,6 +423,7 @@ async function workflow(s) {
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
     // A leading product name must not obscure a bilateral site before the dose.
     for (const [text, route, quantity] of [
+      ['OU 1 goutte BID x 7 jours', 'OU', '28'],
       ['Tobramycin in each eye 1 drop BID x 7 days', 'OU', '28'],
       ["tobramycine dans l'œil gauche 1 goutte matin et soir pendant 1 semaine", 'OS', '14'],
       ['tobramycine dans chaque œil 1 goutte matin et soir pendant 1 semaine', 'OU', '28'],

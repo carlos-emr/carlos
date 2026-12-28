@@ -1111,6 +1111,32 @@ class SigParserUnitTest {
         assertThat(SigParser.parse(directions, ProductContext.ofForm(form)).suggestedQuantity()).isEqualTo(quantity);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "OU 1 goutte BID x 7 jours                             | OU | 2 | 28",
+        "Instiller OU une goutte matin et soir pendant 7 jours | OU | 2 | 28",
+        "5 mg/mL OU 2 drops BID x 7 jours                      | OU | 2 | 56",
+        "Tobramycin OU 1 goutte BID x 7 jours                  | OU | 2 | 28",
+        "Tobramycin 0.3% OU 1 gtt BID x 7 jours                | OU | 2 | 28",
+        "1 drop OU BID x 7 jours                               | OU | 2 | 28",
+        "1 drop OU 2 fois par jour x 7 jours                   | OU | 2 | 28",
+        "1 drop ou 2 gouttes BID x 7 jours                     | '' | 1 | 28",
+        "OU 1 ou 2 gouttes BID x 7 jours                       | OU | 2 | 56",
+        "1 ou 2 gouttes BID x 7 jours                          | '' | 1 | 28",
+        "une ou deux gouttes BID x 7 jours                     | '' | 1 | 28",
+        "1 goutte ou 2 gouttes BID x 7 jours                   | '' | 1 | 28"
+    })
+    void shouldDistinguishBothEyesFromAFrenchDoseChoice(String directions, String route, int sites, int quantity) {
+        ProductContext named = new ProductContext(EYE_DROPS, "", "", "", false, "Tobramycin");
+        for (ProductContext product : List.of(ProductContext.EMPTY, ProductContext.ofForm(EYE_DROPS), named)) {
+            ParsedSig answer = SigParser.parse(directions, product);
+            assertThat(answer.route()).isEqualTo(route);
+            assertThat(answer.suggestionSites()).isEqualTo(sites);
+            assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+            assertThat(answer.saveBlocker()).isNull();
+        }
+    }
+
     /** The first step may be announced, and the change to the next one has many names. */
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource(delimiter = '|', value = {

@@ -296,12 +296,35 @@ final class FrenchWords {
 
     /** {@code 1 goutte OU BID}, {@code BID OU x 7 jours}: here {@code ou} stands between no two choices. */
     private static boolean isBothEyes(SigTokens tokens, int i) {
+        if (!tokens.is(i, "ou")) {
+            return false;
+        }
         SigToken next = tokens.at(i + 1);
         boolean choice = next.isWord() && !next.is("x", "pendant", "durant", "pour") || isNumber(next);
         boolean times = tokens.is(i + 2, "fois")
                 || tokens.is(i + 2, "x") && tokens.is(i + 3, "/", "par", "jour", "jr", "die"); // "OU 2 fois par jour"
-        boolean drops = tokens.is(i - 1, "goutte", "gouttes", "gtt", "gtts") && (!isNumber(next) || times);
-        return tokens.is(i, "ou") && (!choice || drops);
+        boolean drops = isDropUnit(tokens.at(i - 1)) && (!isNumber(next) || times);
+        return !choice || drops || isNumber(next) && startsDropDose(tokens, i);
+    }
+
+    private static boolean isDropUnit(SigToken token) {
+        DoseUnit.Written unit = DoseUnit.of(inEnglish(token.word()));
+        return unit != null && unit.unit() == DoseUnit.DROP;
+    }
+
+    /** A strength may precede "OU 1 goutte", but in "1 ou 2 gouttes" the first number is a dose. */
+    private static boolean startsDropDose(SigTokens tokens, int i) {
+        boolean range = tokens.is(i + 2, "-", "\u00e0", "ou", "to") && isNumber(tokens.at(i + 3));
+        if (!isDropUnit(tokens.at(i + (range ? 4 : 2)))) {
+            return false;
+        }
+        SigToken before = tokens.at(i - 1);
+        String word = inEnglish(before.word());
+        boolean name = before.isWord() && !isDosing(before.word()) && !SigVocabulary.hasMeaning(word);
+        boolean concentration = word.equals("ml") && (tokens.is(i - 2, "/")
+                || tokens.isNumber(i - 2) && tokens.is(i - 3, "/"));
+        return i == tokens.clauseStart(i) || SigVocabulary.METHODS.contains(word) || word.equals("then")
+                || name || concentration || DoseUnit.isStrengthUnitText(word);
     }
 
     /**
