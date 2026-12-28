@@ -301,14 +301,14 @@
 							or not empty LoginResourceBean.supportText }">
         <div id="support">
             <div class="support_details">
-                <a target="_blank" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}" id="supportImageLink">
+                <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}" id="supportImageLink">
                     <img width="150px" src="${carlos:forUri(pageContext.request.contextPath)}/loginResource/supportLogo.png"
                          alt="${carlos:forHtmlAttribute(LoginResourceBean.supportName)}"
                          onerror="this.style.display='none'; document.getElementById('supportImageLink').style.display='none';">
                 </a>
                 <c:if test="${ not empty LoginResourceBean.supportName }">
                     <div id="support_name">
-                        <a target="_blank" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}">
+                        <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}">
                             ${carlos:forHtml(LoginResourceBean.supportName)}
                         </a>
                     </div>

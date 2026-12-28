@@ -371,6 +371,22 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should omit the step-up success reference when no gateway launch audit exists")
+    void shouldOmitStepUpReference_whenGatewayLaunchHasNoAudit() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(
+                        true, false, 501L, null, null, "ONEID-0123456789ABCDEF"));
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.DHDR_RESUME, signedInSession(), tokens(null, null));
+
+        assertThat(outcome.reasonCode()).isEqualTo("NO_ACTIVE_UAO");
+        assertThat(outcome.supportRef()).isNull();
+        assertThat(outcome.redirectPath()).doesNotContain("ref=");
+    }
+
+    @Test
     @DisplayName("should not ask for the gateway's token in anyone's name when the session no longer holds a signed-in user")
     void shouldNotAskForGatewayToken_whenSessionHoldsNoUser() {
         when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
@@ -383,6 +399,8 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
 
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.reasonCode()).isEqualTo("SESSION_NOT_READY");
+        assertThat(outcome.supportRef()).isNull();
+        assertThat(outcome.redirectPath()).doesNotContain("ref=");
         verify(stepUpService, never()).settleLaunchOrganisation(any(), any(), any());
         verify(authAttemptDao, never()).persist(any());
     }
