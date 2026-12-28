@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +40,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -351,6 +354,40 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             logActionMock.verifyNoInteractions();
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"missing", "added", "replaced", "changed", "calculated", "matching"})
+        void shouldClearOnlyDisplayedDrafts_whenClosingTheWorkspace(String scenario) throws Exception {
+            namePatient();
+            request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
+            request.setParameter("parameterValue", "clearStash");
+            when(stagedCard.getDraftRevision()).thenReturn("current");
+            var second = bean.getStashItem(1);
+            second.setRandomId(222222L);
+            if (!"missing".equals(scenario)) {
+                request.setParameter("draftCount", "added".equals(scenario) ? "1" : "2");
+                request.setParameter("draftRevision_111111", "current");
+                request.setParameter("calculationAck_111111", "0");
+                request.setParameter("calculationAck_222222", "0");
+                if ("calculated".equals(scenario)) second.advanceCalculationSequence();
+                if (!"added".equals(scenario)) {
+                    String key = "replaced".equals(scenario) ? "333333" : "222222";
+                    request.setParameter("draftRevision_" + key, "changed".equals(scenario) ? "old" : second.getDraftRevision());
+                }
+            }
+
+            String result = new RxDeleteRx2Action().execute();
+            if ("matching".equals(scenario)) {
+                assertThat(result).isEqualTo("successClearStash");
+                assertThat(bean.getStashSize()).isZero();
+                assertThat(bean.getReRxDrugIdList()).isEmpty();
+            } else {
+                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(bean.getStashList()).containsExactly(stagedCard, second);
+                assertThat(bean.getReRxDrugIdList()).containsExactly("55");
+            }
+        }
+
         @Test
         @DisplayName("should refuse to clear the stash without the _rx update privilege")
         void shouldRefuseClearStash_whenRxUpdatePrivilegeMissing() {
@@ -361,6 +398,32 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> new RxDeleteRx2Action().execute())
                     .hasMessageContaining("missing required sec object (_rx)");
             assertThat(bean.getStashSize()).isEqualTo(2);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", " "})
+        void shouldLeavePrescriptionsUntouched_whenBulkSelectionIsEmpty(String selection) throws Exception {
+            namePatient();
+            var action = new RxDeleteRx2Action();
+            action.setDrugList(selection);
+
+            assertThat(action.getDrugList()).isEqualTo(selection);
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verifyNoInteractions(mockDrugDao);
+            logActionMock.verifyNoInteractions();
+        }
+
+        @Test
+        void shouldRefuseMalformedDiscontinuationId_beforeLookingUpADrug() throws Exception {
+            namePatient();
+            request.setParameter("drugId", "77,78");
+            request.setParameter("reason", "allergy");
+
+            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockDrugDao);
+            logActionMock.verifyNoInteractions();
         }
 
         @ParameterizedTest(name = "{0}")
@@ -534,7 +597,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"note", "link", "missing-id"})
+        @ValueSource(strings = {"note", "link", "missing-id", "zero-id"})
         @DisplayName("should roll the discontinuation back when its note or link cannot be saved")
         void shouldRollBackDiscontinuation_whenNotePersistenceFails(String failure) throws Exception {
             namePatient();
@@ -559,6 +622,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 when(manager.saveNoteSimpleReturnID(any())).thenThrow(new IllegalStateException("Note unavailable"));
             } else if ("link".equals(failure)) {
                 when(manager.saveNoteSimpleReturnID(any())).thenReturn(123L);
+            } else {
+                Long noteId = "missing-id".equals(failure) ? null : 0L;
+                when(manager.saveNoteSimpleReturnID(any())).thenReturn(noteId);
             }
             try (var contexts = mockStatic(org.springframework.web.context.support.WebApplicationContextUtils.class);
                  var programs = org.mockito.Mockito.mockConstruction(
@@ -585,11 +651,65 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should bind the discontinuation note and link to the verified patient despite a forged demoNo")
-        void shouldUseVerifiedPatient_whenDiscontinueNoteRequestNamesAnotherChart() throws Exception {
+        void shouldRefuseDiscontinuation_whenTheChartProgramIsNoLongerAvailable() {
+            namePatient();
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+            ChartProgramContext.remember(request, "2");
+            request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+            request.setParameter("drugId", "77");
+            request.setParameter("reason", "allergy");
+            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(drug);
+            var programs = mock(EctProgramManager.class);
+            when(programs.getProgramBeans(PROVIDER_NO, null)).thenReturn(java.util.List.of());
+            var context = mock(org.springframework.web.context.WebApplicationContext.class);
+            when(context.getBean("ectProgramManager")).thenReturn(programs);
+            var config = mock(CarlosProperties.class);
+            when(config.isProgramsEnabled()).thenReturn(true);
+            try (var properties = mockStatic(CarlosProperties.class);
+                 var contexts = mockStatic(org.springframework.web.context.support.WebApplicationContextUtils.class)) {
+                properties.when(CarlosProperties::getInstance).thenReturn(config);
+                contexts.when(() -> org.springframework.web.context.support.WebApplicationContextUtils
+                        .getWebApplicationContext(any())).thenReturn(context);
+                var action = new RxDeleteRx2Action();
+
+                assertThatThrownBy(action::Discontinue).isInstanceOf(SecurityException.class)
+                        .hasMessage("Unavailable program");
+                verify(programs).getProgramBeans(PROVIDER_NO, null);
+                verify(mockDrugDao, never()).archiveIfActive(anyInt(), anyInt(), anyString(), any());
+                logActionMock.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        void shouldRejectInvalidChartContext_beforeDiscontinuing() {
             namePatient();
             request.setParameter("drugId", "77");
+            request.setParameter("reason", "adverse reaction");
+            request.setParameter(ChartProgramContext.PARAMETER, "invalid");
+            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(drug);
+
+            assertThatThrownBy(() -> new RxDeleteRx2Action().Discontinue()).isInstanceOf(SecurityException.class);
+            verify(mockDrugDao, org.mockito.Mockito.never()).archiveIfActive(anyInt(), anyInt(), anyString(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        @DisplayName("should bind the discontinuation note and link to the verified patient and chart program")
+        void shouldUseVerifiedPatient_whenDiscontinueNoteRequestNamesAnotherChart(boolean fromChart) throws Exception {
+            namePatient();
+            if (fromChart) {
+                ChartProgramContext.remember(request, "2");
+                request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+            }
+            request.setParameter("drugId", "77");
             request.setParameter("demoNo", "2002");
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
             request.setParameter("drugSpecial", "Unverified browser directions");
             request.setParameter("reason", "adverse reaction");
             request.getSession().setAttribute("user", PROVIDER_NO);
@@ -625,12 +745,14 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
                 assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
 
+                if (fromChart) verify(programs.constructed().getFirst()).requireAvailableProgram(PROVIDER_NO, "2");
                 verify(manager).saveNoteSimpleReturnID(note.capture());
                 documents.verify(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.addCaseMgmtNoteLink(link.capture()));
             }
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
             assertThat(note.getValue().getNote()).contains("Recorded directions").doesNotContain("Unverified browser directions");
+            assertThat(note.getValue().getProgram_no()).isEqualTo(fromChart ? "2" : "1");
             assertThat(note.getValue().getDemographic_no()).isEqualTo(String.valueOf(DEMOGRAPHIC_NO));
             assertThat(link.getValue().getTableId()).isEqualTo(77L);
             assertThat(link.getValue().getNoteId()).isEqualTo(123L);
@@ -686,6 +808,46 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             when(stagedCard.AddToFavorites(anyString(), anyString())).thenReturn(true);
             request.setParameter("draftRevision", "reviewed-card");
             request.setParameter("calculationAck", "0");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"unchanged", "missing", "other patient", "voided", "corrected", "note"})
+        void shouldRecheckRenewalSource_beforeSavingAStagedFavourite(String change) throws Exception {
+            namePatient();
+            request.setParameter("parameterValue", "addFav2");
+            request.setParameter("randomId", "111111");
+            request.setParameter("favoriteName", "My inhaler");
+            request.setParameter("favoriteNoSubstitutions", "true");
+            when(stagedCard.sourceDrugId()).thenReturn(77);
+            when(stagedCard.getSourceRowVersion()).thenReturn(3L);
+            var copy = mock(RxPrescriptionData.Prescription.class);
+            when(stagedCard.copyForCalculation()).thenReturn(copy);
+            when(copy.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(true);
+            var drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId("other patient".equals(change) ? DEMOGRAPHIC_NO + 1 : DEMOGRAPHIC_NO);
+            drug.setRowVersion("unchanged".equals(change) ? 3L : 4L);
+            if ("voided".equals(change)) {
+                drug.setArchived(true);
+                drug.setArchivedReason(Drug.PRESCRIBING_ERROR);
+            }
+            if ("note".equals(change)) drug.setCustomNote(true);
+            when(mockDrugDao.find(77)).thenReturn("missing".equals(change) ? null : drug);
+
+            new RxAddFavorite2Action().execute();
+
+            if ("unchanged".equals(change)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                verify(copy).AddToFavorites(PROVIDER_NO, "My inhaler");
+            } else {
+                assertThat(response.getStatus()).isEqualTo(409);
+                if (!"note".equals(change)) {
+                    assertThat(response.getHeader("X-Carlos-Rx-Review"))
+                            .isEqualTo("voided".equals(change) ? "voided-order" : "stale");
+                }
+                verify(stagedCard, never()).copyForCalculation();
+                verify(copy, never()).AddToFavorites(anyString(), anyString());
+            }
         }
 
         @org.junit.jupiter.params.ParameterizedTest

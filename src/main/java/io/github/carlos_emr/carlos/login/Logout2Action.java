@@ -258,6 +258,7 @@ public class Logout2Action extends ActionSupport {
             }
 
             PendingMfaChallenges.clearFromSession(session);
+            LoginCredentialCache.getInstance().invalidateFromSession(session);
             // ALWAYS invalidate local session immediately before any DB or broker calls.
             session.invalidate();
             // Log logout event for audit trail (only if user was logged in)

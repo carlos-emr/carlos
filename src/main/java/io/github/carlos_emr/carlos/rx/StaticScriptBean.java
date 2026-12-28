@@ -37,22 +37,27 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.function.IntFunction;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
+import io.github.carlos_emr.carlos.prescript.data.RxMedicationReview;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 public class StaticScriptBean {
     private static final Logger logger = MiscUtils.getLogger();
-    private static DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
     public static class DrugDisplayData {
         // Display order only: null source timing remains unknown and never becomes import time.
@@ -63,10 +68,20 @@ public class StaticScriptBean {
                 .thenComparing(row -> row.localDrugId, Comparator.nullsLast(Comparator.naturalOrder()));
 
         public Integer localDrugId = null;
+        public Integer ownerDemographicNo;
+        public boolean customNote;
+        public boolean voidedOrSuperseded;
+
+        /** Locally stored history can include drugs belonging to a linked chart. */
+        public boolean belongsTo(int demographicNo) {
+            return Integer.valueOf(demographicNo).equals(ownerDemographicNo);
+        }
+
         public String providerName = null;
         public String startDate = null;
         protected Date dateStartDate = null;
         public String endDate = null;
+        public boolean durationUnknown;
         public String writtenDate = null;
         public String prescriptionDetails = null;
         public String genericName = null;
@@ -94,14 +109,15 @@ public class StaticScriptBean {
     }
 
     public static ArrayList<DrugDisplayData> getDrugList(LoggedInInfo loggedInInfo, int demographicId, String regionalIdentifier, String customName, String brandName, String atc) {
-        regionalIdentifier = StringUtils.trimToNull(regionalIdentifier);
-        customName = StringUtils.trimToNull(customName);
-        atc = StringUtils.trimToNull(atc);
-
-        ArrayList<DrugDisplayData> results = new ArrayList<DrugDisplayData>();
-
-        // add local drugs
-        List<Drug> drugs = drugDao.findByDemographicIdSimilarDrugOrderByDate(demographicId, regionalIdentifier, customName, brandName, atc);
+        String identifier = StringUtils.trimToNull(regionalIdentifier);
+        String name = StringUtils.trimToNull(customName);
+        String code = StringUtils.trimToNull(atc);
+        DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+        IntFunction<List<Drug>> lookup = chart ->
+                drugDao.findByDemographicIdSimilarDrugOrderByDate(chart, identifier, name, brandName, code);
+        // Match the profile's chart group and keep each course's owner for the action controls.
+        var drugs = RxMedicationReview.complete(loggedInInfo, demographicId, lookup.apply(demographicId), lookup);
+        ArrayList<DrugDisplayData> results = new ArrayList<>(drugs.size());
         for (Drug drug : drugs) {
             results.add(getDrugDisplayData(drug));
         }
@@ -114,6 +130,9 @@ public class StaticScriptBean {
         DrugDisplayData drugDisplayData = new DrugDisplayData();
 
         drugDisplayData.localDrugId = drug.getId();
+        drugDisplayData.ownerDemographicNo = drug.getDemographicId();
+        drugDisplayData.customNote = Boolean.TRUE.equals(drug.isCustomNote());
+        drugDisplayData.voidedOrSuperseded = MedicationTimeline.isVoidedOrSuperseded(drug);
 
         if (drug.getCdsCurrentness() != null) {
             drugDisplayData.providerName = drug.getOutsideProviderName() == null
@@ -123,13 +142,25 @@ public class StaticScriptBean {
             drugDisplayData.providerName = prov.getFirstName() + ' ' + prov.getSurname();
         }
 
-        drugDisplayData.startDate = RxUtil.DateToString(drug.getRxDate());
-        drugDisplayData.dateStartDate = drug.getRxDate();
+        boolean partial = false;
+        drugDisplayData.startDate = "";
+        if (drug.getRxDate() != null) {
+            var dates = SpringUtils.getBean(PartialDateDao.class);
+            String precision = dates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
+            partial = UniqueMedicationList.partialDate(precision);
+            if (UniqueMedicationList.recordedStart(drug, partial) != null) {
+                drugDisplayData.startDate = dates.getDatePartial(RxUtil.DateToString(drug.getRxDate()), precision);
+                drugDisplayData.dateStartDate = drug.getRxDate();
+            }
+        }
+        var end = UniqueMedicationList.recordedEnd(drug, partial);
+        var written = UniqueMedicationList.recordedDate(drug.getWrittenDate());
+        drugDisplayData.endDate = RxUtil.DateToString(end);
+        drugDisplayData.durationUnknown = end != null && UniqueMedicationList.uncertainDuration(drug);
+        drugDisplayData.writtenDate = RxUtil.DateToString(written);
 
-        drugDisplayData.endDate = RxUtil.DateToString(drug.getEndDate());
-        drugDisplayData.writtenDate = RxUtil.DateToString(drug.getWrittenDate());
-
-        drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(drug.getSpecial()).replaceAll(";", " ");
+        drugDisplayData.prescriptionDetails = RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(drug))
+                .replace(';', ' ');
 
         drugDisplayData.nonAuthoritative = drug.isNonAuthoritative();
         drugDisplayData.cdsCurrentness = drug.getCdsCurrentness();
@@ -137,9 +168,9 @@ public class StaticScriptBean {
         drugDisplayData.cdsSubstitutionNotAllowed = drug.getNoSubs();
         drugDisplayData.cdsProjectionIncomplete = drug.getCdsProjectionIncomplete();
         if (drug.getCdsCurrentness() != null) {
-            if (drug.getRxDate() == null) drugDisplayData.startDate = "Unknown";
-            if (drug.getWrittenDate() == null) drugDisplayData.writtenDate = "Unknown";
-            if (drug.getEndDate() == null) drugDisplayData.endDate = "Unknown";
+            if (drugDisplayData.dateStartDate == null) drugDisplayData.startDate = "Unknown";
+            if (written == null) drugDisplayData.writtenDate = "Unknown";
+            if (end == null) drugDisplayData.endDate = "Unknown";
         }
 
         drugDisplayData.genericName = drug.getGenericName();

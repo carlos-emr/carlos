@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClie
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdRevocationClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -80,6 +81,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -88,12 +91,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -323,14 +328,23 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
         when(profileLoader.decryptSecrets(cfg)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
 
-        // Disabled by default -> 404.
-        assertThat(logoutService.handleBackchannelLogout("jwt-logout", "127.0.0.1").httpStatus()).isEqualTo(404);
+        String validLogoutJws = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + ".e30.c2ln";
 
-        // Enabled -> validates logout_token and revokes active grant matching broker_sid.
+        // Disabled by default -> 404.
+        assertThat(logoutService.handleBackchannelLogout(validLogoutJws, "127.0.0.1").httpStatus()).isEqualTo(404);
+
+        // Enabled -> malformed token is rejected before touching keystore/decryptSecrets.
         profile.setInboundBackchannelLogoutEnabled(true);
+        assertThat(logoutService.handleBackchannelLogout("not-a-jwt", "127.0.0.1").httpStatus()).isEqualTo(400);
+        verify(profileLoader, never()).decryptSecrets(any());
+
+        // Valid compact JWS -> validates logout_token and revokes active grant matching broker_sid.
         byte[] sid = OneIdExactBytes.toUtf8Bytes("broker-sid-77");
         byte[] iss = OneIdExactBytes.toUtf8Bytes(profile.getIssuer());
-        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq("jwt-logout"), any(), any()))
+        when(tokenValidator.verifyLogoutTokenClaims(eq(profile), eq(1L), eq(validLogoutJws), any(), any()))
                 .thenReturn(new OneIdVerifiedLogoutToken(iss, null, sid, "jti-bcl-1", NOW, NOW.plusSeconds(300)));
 
         OneIdBrowserGrant active = new OneIdBrowserGrant();
@@ -340,7 +354,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         active.setEncryptedAccessToken("{ONEID1}secret");
         when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of(active));
 
-        OneIdLogoutService.BackchannelLogoutOutcome ok = logoutService.handleBackchannelLogout("jwt-logout", "127.0.0.1");
+        OneIdLogoutService.BackchannelLogoutOutcome ok = logoutService.handleBackchannelLogout(validLogoutJws, "127.0.0.1");
         assertThat(ok.httpStatus()).isEqualTo(200);
         assertThat(active.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
         assertThat(active.getEncryptedAccessToken()).isNull();
@@ -397,6 +411,42 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         lifecycle.onMfaReset(202, "admin1", "127.0.0.1");
         assertThat(epoch.getAccountGeneration()).isEqualTo(5L);
         assertThat(cfg.getDirectModeGeneration()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("Disable and Reconcile hides Direct ONE ID login as soon as the change commits")
+    void shouldHideDirectLogin_whenReconciliationCommits() {
+        OneIdFeatureAvailability ontario = new OneIdFeatureAvailability(() -> "ON");
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        OneIdProfileConfig cfg = new OneIdProfileConfig();
+        cfg.setDeploymentIdFromString(DEPLOY_ID);
+        cfg.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
+        cfg.setActiveProfileJson("{}");
+        cfg.setDirectLoginEnabled(true);
+        when(cfgDao.findByDeploymentId(cfg.getDeploymentId())).thenReturn(Optional.of(cfg));
+        when(cfgDao.findByDeploymentIdForUpdate(cfg.getDeploymentId())).thenReturn(Optional.of(cfg));
+        OneIdLifecycleInvalidationService lifecycle = new OneIdLifecycleInvalidationService(
+                ontario, profileLoader, cfgDao, mock(OneIdAccountLinkDao.class), mock(OneIdAccountLinkHistoryDao.class),
+                mock(OneIdSecurityEpochDao.class), grantDao, cleanupQueueDao, denyLatch, auditService,
+                securityDao, mock(ProviderDao.class), CLOCK);
+        OneIdKeyring keyring = OneIdKeyring.generate(1, new java.security.SecureRandom());
+        BooleanSupplier buttonVisible = () -> OneIdLoginPageBootstrap.prepareWithDependencies(
+                new MockHttpServletRequest("GET", "/carlos/index"), ontario, profileLoader.getTrustRoots(),
+                cfgDao, keyring, CLOCK).directLoginEnabled();
+
+        OneIdLoginPageBootstrap.invalidateCache();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(buttonVisible.getAsBoolean()).isTrue();
+            lifecycle.disableAndReconcileLinks(907, "ADMIN_RECOVERY", "192.0.2.7");
+            assertThat(cfg.isDirectLoginEnabled()).isFalse();
+            assertThat(buttonVisible.getAsBoolean()).isTrue();
+            TransactionSynchronizationUtils.triggerAfterCommit();
+            assertThat(buttonVisible.getAsBoolean()).isFalse();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            OneIdLoginPageBootstrap.invalidateCache();
+        }
     }
 
     @Test
@@ -986,7 +1036,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
         assertThat(webXml)
                 .contains("<param-name>url-exclude-pattern</param-name>")
-                .contains("<param-value>/oneId/.*|/fhir/r4/.*</param-value>")
+                .contains("<param-value>/oneId/.*|/fhir/r4(?:/.*)?|/oauth2/.*|/mobile/v1/.*|/\\.well-known/oauth-authorization-server</param-value>")
                 .contains("<filter-name>OneIdProtocolBoundaryFilter</filter-name>")
                 .contains("<filter-name>OneIdGrantEnforcementFilter</filter-name>");
     }
@@ -1149,10 +1199,13 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
         when(profileLoader.decryptSecrets(cfg)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
 
+        String structuralLogoutJwt = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}".getBytes(StandardCharsets.UTF_8))
+                + ".e30.c2ln";
         byte[] sid = OneIdExactBytes.toUtf8Bytes("broker-sid-only");
         byte[] sub = OneIdExactBytes.toUtf8Bytes("broker-sub-both");
         byte[] iss = OneIdExactBytes.toUtf8Bytes(profile.getIssuer());
-        when(tokenValidator.validateLogoutToken(eq(profile), eq(1L), eq("jwt-both"), any(), any()))
+        when(tokenValidator.verifyLogoutTokenClaims(eq(profile), eq(1L), eq(structuralLogoutJwt), any(), any()))
                 .thenReturn(new OneIdVerifiedLogoutToken(iss, sub, sid, "jti-both", NOW, NOW.plusSeconds(300)));
 
         OneIdBrowserGrant active = new OneIdBrowserGrant();
@@ -1161,11 +1214,12 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         active.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
         when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of(active));
 
-        assertThat(logoutService.handleBackchannelLogout("jwt-both", "127.0.0.1").httpStatus()).isEqualTo(200);
+        assertThat(logoutService.handleBackchannelLogout(structuralLogoutJwt, "127.0.0.1").httpStatus()).isEqualTo(200);
 
         InOrder order = inOrder(tokenValidator, txManager, grantDao);
-        order.verify(tokenValidator).validateLogoutToken(eq(profile), eq(1L), eq("jwt-both"), any(), any());
+        order.verify(tokenValidator).verifyLogoutTokenClaims(eq(profile), eq(1L), eq(structuralLogoutJwt), any(), any());
         order.verify(txManager).getTransaction(any());
+        order.verify(tokenValidator).consumeLogoutToken(eq(profile), any(OneIdVerifiedLogoutToken.class));
         order.verify(grantDao).findActiveByBrokerSid(cfg.getDeploymentId(), sid);
         verify(grantDao, never()).findActiveByIdentity(any(), any(), any());
     }

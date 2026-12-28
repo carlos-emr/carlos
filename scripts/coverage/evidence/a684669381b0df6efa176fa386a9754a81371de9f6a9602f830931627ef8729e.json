@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e25127830d070ae8624ba01d286d1ec1649668b4",
+  "comparisonSha256": "a7ee2bed097e7afd439fea0c23df6f27d812f5ced2b86190a8144e97d6aa865e",
+  "baselineCommit": "cd766d28255077d576f50af747c1f2eda1246856",
+  "baselineSourceTree": "e25127830d070ae8624ba01d286d1ec1649668b4",
+  "baselineReportSha256": "a6e9a67816987e6473fccdab5bf9580d81a034983f5f5e55e36dfea09cc0a569",
+  "baselineLane": "JDK 25 allergy adds, reactivations and merged chart status",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "208030dca46ac98999d4db1bb9499f3ad7e472a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java": {
+      "executableLines": 153,
+      "lines": 93.4640522875817,
+      "instructions": 92.91237113402062,
+      "branches": 88.59649122807018,
+      "sourceBlob": "d29e2595ed5aa1e7e79b64ab6bc8c6c036e452ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteAllergy2Action.java": {
+      "executableLines": 44,
+      "lines": 90.9090909090909,
+      "instructions": 91.23711340206185,
+      "branches": 83.33333333333333,
+      "sourceBlob": "dc3152b4e937bdcea1c860fcb6d07c03aa1958a9"
+    }
+  }
+}

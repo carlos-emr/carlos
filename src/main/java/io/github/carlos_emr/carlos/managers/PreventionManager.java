@@ -87,6 +87,17 @@ public interface PreventionManager {
      */
     public String getWarnings(Demographic demographic);
 
+    /**
+     * Evaluates warnings for patients the caller has already loaded and authorized.
+     * Null patients and non-patient IDs are skipped. Each patient is evaluated once,
+     * including those with no prevention records.
+     *
+     * @param demographics authorized patients, possibly repeated
+     * @return warnings keyed by demographic number, with an empty string for no
+     *         warnings and {@link Optional#empty()} for an unavailable result
+     */
+    Map<Integer, Optional<String>> getWarningsForPatients(Collection<Demographic> demographics);
+
     public String checkNames(String k);
 
     public boolean isDisabled();

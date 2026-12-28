@@ -37,9 +37,12 @@ class InboxhubListModeJspIntegrationTest {
             page.body().append("<table><tbody>" + server.render(LIST, request -> {
                 request.setAttribute("page", 2);
                 request.setAttribute("labDocs", rows);
+                request.setAttribute("unreadMarkers", List.of("*", "", "*"));
                 request.setAttribute("labLinks", List.of("/a", "/b", "/c"));
             }).assertOk().body() + "</tbody></table>");
 
+            assertThat(page.select("tr td:nth-child(2) a")).extracting(Element::text)
+                    .containsExactly("*FAKE-HRM", "FAKE-HL7", "*FAKE-HRM");
             List<Element> dates = page.select("tr").stream().map(row -> row.child(DATE_COLUMN)).toList();
             assertThat(dates).extracting(Element::text).containsExactly("Unknown date", "2026-12-20 08:00:00", "2018");
             assertThat(dates).extracting(cell -> cell.attr("data-order"))
@@ -51,6 +54,7 @@ class InboxhubListModeJspIntegrationTest {
         LabResultData row = mock(LabResultData.class);
         row.labType = type;
         when(row.getLabType()).thenReturn(type);
+        when(row.getPatientName()).thenReturn("FAKE-" + type);
         when(row.getDateTime()).thenReturn(shown);
         when(row.getDateTimeOrder()).thenReturn(order);
         return row;

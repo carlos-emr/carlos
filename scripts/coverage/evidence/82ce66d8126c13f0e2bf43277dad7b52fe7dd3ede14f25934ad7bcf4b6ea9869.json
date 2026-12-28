@@ -1,0 +1,187 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d2b1794f63b1b4379c0d56e57142fdcbcba9bef8",
+  "comparisonSha256": "12cac21fe5b75ce4261deb6e2a33faba938820c0d5d0e5f0ab58fc331ae4f889",
+  "baselineCommit": "551f660e3e388953cf399112207074ba878a1d1c",
+  "baselineSourceTree": "d2b1794f63b1b4379c0d56e57142fdcbcba9bef8",
+  "baselineReportSha256": "2c5cdb9945ff316c5f77bf175cdddfdcff83f00b69a60d5600dca8c01432577b",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, Rx and related regression suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java": {
+      "executableLines": 75,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "20d8a6bad91af48268b16ed3e9c59bd6aa9b9eed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "executableLines": 291,
+      "lines": 64.26116838487972,
+      "instructions": 59.17655268667132,
+      "branches": 45.3125,
+      "sourceBlob": "e3d8bdf487ed913e8e927d5ed6198f72f25e9fc8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphAction22Action.java": {
+      "executableLines": 346,
+      "lines": 100.0,
+      "instructions": 99.82905982905983,
+      "branches": 95.39748953974896,
+      "sourceBlob": "64f9fbe3aadf0a560aa4b952bd6bec2134ad76e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 943,
+      "lines": 94.3796394485684,
+      "instructions": 94.97917123437843,
+      "branches": 82.7977315689981,
+      "sourceBlob": "efb1dd91a38b2e02b3cd0b484596a02fb1a51acc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationTimeline.java": {
+      "executableLines": 106,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.46835443037975,
+      "sourceBlob": "ba9ea892b3304e02680cac87df0c270020680c4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxMedicationReview.java": {
+      "executableLines": 36,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7c01cf22a1b8ec434aec3890877bd25ac30b8fe2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPatientData.java": {
+      "executableLines": 150,
+      "lines": 64.66666666666667,
+      "instructions": 69.51724137931035,
+      "branches": 77.27272727272727,
+      "sourceBlob": "a10114c61db606aa47bb92a32b4d1b1ec9b9ad51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1536,
+      "lines": 93.03385416666667,
+      "instructions": 94.01462077368261,
+      "branches": 80.68181818181819,
+      "sourceBlob": "9020b7680691c34daf572ac3fe33c9dd8d003b97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 111,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.05263157894737,
+      "sourceBlob": "f0a8b4c008c04fdd9db78989154f183ec27f9f7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewDisplayRxRecord2Action.java": {
+      "executableLines": 22,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "053a086c2118f752997fc977b7b776dfa9650823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewPreview22Action.java": {
+      "executableLines": 34,
+      "lines": 94.11764705882354,
+      "instructions": 95.57522123893806,
+      "branches": 91.66666666666667,
+      "sourceBlob": "c2cd6a895ce20e252845c7cc473d67c5fb5661ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java": {
+      "executableLines": 175,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.77464788732394,
+      "sourceBlob": "e8b645c3757a95b8f22b98578c92268b1217717c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java": {
+      "executableLines": 142,
+      "lines": 92.25352112676056,
+      "instructions": 94.6319018404908,
+      "branches": 90.0,
+      "sourceBlob": "f45e922ef22762ee30cef4e1766216e671aacd62"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2Action.java": {
+      "executableLines": 73,
+      "lines": 100.0,
+      "instructions": 99.71098265895954,
+      "branches": 91.66666666666667,
+      "sourceBlob": "56f44c0169e19f4b294ea8fdc519f32f1ab1441e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPreviewSnapshot.java": {
+      "executableLines": 35,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.15384615384616,
+      "sourceBlob": "a845c6f8decfbe5134a25fa08cd228ca26aaf5fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "executableLines": 462,
+      "lines": 92.20779220779221,
+      "instructions": 94.3024494142705,
+      "branches": 87.73584905660377,
+      "sourceBlob": "1b8bf8df89e46b0bf29a4bd34c7ecfeb56b6ee8a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxReprintWorkspace.java": {
+      "executableLines": 53,
+      "lines": 98.11320754716981,
+      "instructions": 99.22779922779922,
+      "branches": 86.84210526315789,
+      "sourceBlob": "b0b05dd1cb1a4e6db20cbe5f87181ae42eebd142"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java": {
+      "executableLines": 155,
+      "lines": 72.25806451612904,
+      "instructions": 74.24657534246575,
+      "branches": 64.70588235294117,
+      "sourceBlob": "f874432434132650d39d33f7e11f53b8395d0823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "executableLines": 78,
+      "lines": 91.02564102564102,
+      "instructions": 91.17647058823529,
+      "branches": 86.36363636363636,
+      "sourceBlob": "5c8534028069f7b9db960af0ca8cfdc378376f68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2103,
+      "lines": 86.73323823109843,
+      "instructions": 88.50255972696246,
+      "branches": 79.10863509749304,
+      "sourceBlob": "2e3661c8a337605db80f59ad6410436796b19fb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxHideCpp2Action.java": {
+      "executableLines": 41,
+      "lines": 92.6829268292683,
+      "instructions": 94.9238578680203,
+      "branches": 81.81818181818181,
+      "sourceBlob": "47f49703e340bd89c32d039f6fc7dc0667c87bdc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/rx/StaticScriptBean.java": {
+      "executableLines": 96,
+      "lines": 88.54166666666667,
+      "instructions": 83.65853658536585,
+      "branches": 59.375,
+      "sourceBlob": "1dabadec633159bb42db840abfa0ee860949ee15"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ContentRenderingServlet.java": {
+      "executableLines": 72,
+      "lines": 95.83333333333333,
+      "instructions": 93.9068100358423,
+      "branches": 82.3529411764706,
+      "sourceBlob": "76285fabd12d5e614507772893f7a7d12695fa96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/QrCodeUtils.java": {
+      "executableLines": 126,
+      "lines": 58.73015873015873,
+      "instructions": 54.63215258855586,
+      "branches": 65.21739130434783,
+      "sourceBlob": "9f7bad9a94f9500db3287cefe40928b7be21b3d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/PrescriptionQrCodeUIBean.java": {
+      "executableLines": 38,
+      "lines": 92.10526315789474,
+      "instructions": 88.76404494382022,
+      "branches": 50.0,
+      "sourceBlob": "fab934c8c543f5902f540eb0d1374a2adfff1d23"
+    }
+  }
+}

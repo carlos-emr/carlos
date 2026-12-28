@@ -160,7 +160,7 @@ class ScheduleAppointmentComposerUnitTest {
                                 ScheduleSiteScope sites, Map<Integer, String> reasonLabels, ScheduleDayData data) {
         ScheduleWorkspaceRequest request = ScheduleWorkspaceFixtures.range(info, mode, TODAY, mode.maxDays());
         return new CellContext(CONTEXT, info, request, settings, sites, TODAY, ScheduleMessages.of(Locale.ENGLISH),
-                rights, reasonLabels, data, 0);
+                rights, reasonLabels, data, 0, "/rx/choosePatient");
     }
 
     private CellContext dayContext(ScheduleWorkspaceSettings settings, CellRights rights, ScheduleDayData data) {
@@ -314,7 +314,7 @@ class ScheduleAppointmentComposerUnitTest {
             ScheduleWorkspaceSettings settings = settings().build();
             ScheduleWorkspaceRequest request = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
             CellContext limited = new CellContext(CONTEXT, info, request, settings, ScheduleSiteScope.SINGLE_SITE, TODAY,
-                    ScheduleMessages.of(Locale.ENGLISH), ALL_RIGHTS, Map.of(), fullData(), 11);
+                    ScheduleMessages.of(Locale.ENGLISH), ALL_RIGHTS, Map.of(), fullData(), 11, "/rx/choosePatient");
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, limited);
 
@@ -639,7 +639,7 @@ class ScheduleAppointmentComposerUnitTest {
             CellContext english = dayContext(settings().screenLinks(screen).build(), ALL_RIGHTS, fullData());
             CellContext french = new CellContext(english.contextPath(), english.loggedInInfo(), english.request(),
                     english.settings(), english.sites(), english.today(), ScheduleMessages.of(Locale.FRENCH),
-                    english.rights(), english.reasonLabels(), english.data(), 0);
+                    english.rights(), english.reasonLabels(), english.data(), 0, english.rxPath());
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, french);
 
@@ -914,7 +914,7 @@ class ScheduleAppointmentComposerUnitTest {
         CellContext context = new CellContext(CONTEXT, caller,
                 ScheduleWorkspaceFixtures.range(caller, ScheduleWorkspaceMode.DAY, TODAY, 1),
                 settings().screenLinks(screen).build(), ScheduleSiteScope.SINGLE_SITE, TODAY,
-                ScheduleMessages.of(Locale.ENGLISH), NO_RIGHTS, Map.of(), data, 0);
+                ScheduleMessages.of(Locale.ENGLISH), NO_RIGHTS, Map.of(), data, 0, "/rx/choosePatient");
         return link(composer.compose(appointment(PATIENT, "t"), false, context), "quickLink").url();
     }
 }

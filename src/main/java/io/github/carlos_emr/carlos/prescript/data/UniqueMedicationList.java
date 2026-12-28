@@ -25,13 +25,19 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
 
+import org.apache.commons.lang3.time.DateUtils;
+
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +76,28 @@ public final class UniqueMedicationList {
             Pattern.CASE_INSENSITIVE);
 
     private UniqueMedicationList() {
+    }
+
+    /**
+     * The legacy Current profile retains the first row in saved order for each GCN,
+     * or each custom name for GCN zero. Apply this once after gathering all linked
+     * charts so an already collapsed result cannot be mistaken for a missing chart.
+     */
+    public static List<Drug> legacyProfile(List<Drug> rows) {
+        var products = new HashSet<String>();
+        var customNames = new HashSet<String>();
+        var result = new ArrayList<Drug>();
+        for (Drug drug : rows) {
+            String gcn = drug.getGcnSeqNo();
+            if ("0".equals(gcn)) {
+                String name = drug.getCustomName();
+                if (name != null && !customNames.add(name)) continue;
+            } else if (gcn != null && !products.add(gcn)) {
+                continue;
+            }
+            result.add(drug);
+        }
+        return result;
     }
 
     /**
@@ -132,14 +160,107 @@ public final class UniqueMedicationList {
                 .collect(Collectors.joining("\n"));
     }
 
-    /** Text for chart views, including legacy records without written instructions. */
+    /** Include separately stored substitution and refill restrictions in each view of the regimen. */
     public static String displayText(Drug drug) {
-        return MedicationDisplay.text(drug);
+        String text = MedicationDisplay.text(drug);
+        if (Boolean.TRUE.equals(drug.isCustomNote())) return text;
+        return RxPrescriptionData.Prescription.withDispensingRestrictions(text, drug.isNoSubs(),
+                drug.getRefillQuantity(), drug.getRefillDuration(), drug.getCdsCurrentness() != null);
     }
 
     /** Whether the chart and prescribing views should treat this row as current. */
     public static boolean isActive(Drug drug) {
         return MedicationActivity.isActive(drug);
+    }
+
+    /** Legacy and imported records may use a zero DIN for unrelated products. */
+    static String productIdentifier(Drug drug) {
+        String identifier = StringUtils.trimToNull(drug.getRegionalIdentifier());
+        return io.github.carlos_emr.carlos.util.StringUtils.filled(identifier) && !identifier.matches("0+")
+                ? identifier : null;
+    }
+
+    /** Product identity without directions or note text for views that only identify a medication. */
+    static String productName(Drug drug) {
+        return java.util.stream.Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
+                productIdentifier(drug), drug.getAtc())
+                .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
+    }
+
+    public static boolean partialDate(String precision) {
+        return PartialDate.YEARONLY.equals(precision) || PartialDate.YEARMONTH.equals(precision);
+    }
+
+    /** Older records use the year one in place of a missing date. */
+    public static Date recordedDate(Date date) {
+        return date == null || DateUtils.toCalendar(date).get(Calendar.YEAR) <= 1 ? null : date;
+    }
+
+    /** A partial date is displayable at its recorded precision. Its padded day is not an exact start. */
+    public static Date recordedStart(Drug drug, boolean partialStart) {
+        return drug.getStartDateUnknown() && !partialStart ? null : recordedDate(drug.getRxDate());
+    }
+
+    /**
+     * Native courses can have an end calculated from a padded or unknown start. Only show an
+     * exact day when it has a reliable basis. Discontinuations carry an independent date.
+     */
+    public static Date recordedEnd(Drug drug, boolean partialStart) {
+        Date scheduled = recordedDate(drug.scheduledEndDate());
+        Date start = drug.getRxDate();
+        // A detailed edit can supply just an end date. A missing start cannot have
+        // generated a calculated end, even if the unknown-start flag was preserved.
+        if (scheduled != null && start != null && drug.getCdsCurrentness() == null) {
+            boolean uncertainStart = partialStart || drug.getStartDateUnknown() || recordedDate(start) == null;
+            if (uncertainStart && RxPrescriptionData.Prescription.matchesCalculatedEnd(drug, scheduled)) {
+                scheduled = null;
+            }
+        }
+        if (!drug.isDiscontinued()) return scheduled;
+        Date archived = recordedDate(drug.getArchivedDate());
+        if (Drug.REPRESCRIBED.equals(drug.getArchivedReason())) {
+            // A replacement can shorten an existing interval. Its creation date alone
+            // cannot establish a treatment end, e.g. for an open-ended CDS import.
+            if (scheduled == null || archived == null) return scheduled;
+        } else if (archived == null || scheduled == null || sameDateWithoutDuration(drug)) {
+            // An explicit discontinuation supplies an independent stop.
+            return archived;
+        }
+        return scheduled.before(archived) ? scheduled : archived;
+    }
+
+    /**
+     * A native save can copy the start date when duration is absent. Explicit same-day
+     * orders from the REST API have the same representation. Preserve the recorded date
+     * without treating it as proof of duration or an expiry for a countdown.
+     */
+    public static boolean uncertainDuration(Drug drug) {
+        return (!drug.isDiscontinued() || Drug.REPRESCRIBED.equals(drug.getArchivedReason()))
+                && sameDateWithoutDuration(drug);
+    }
+
+    private static boolean sameDateWithoutDuration(Drug drug) {
+        Date scheduled = drug.scheduledEndDate();
+        return drug.getCdsCurrentness() == null && scheduled != null && drug.getRxDate() != null
+                && DateUtils.isSameDay(drug.getRxDate(), scheduled)
+                && !RxPrescriptionData.Prescription.hasRecordedDuration(drug.getDuration());
+    }
+
+    /** Avoid a definite status when classification depends on an unreliable end date. */
+    public static boolean uncertainStatus(Drug drug, boolean partialStart) {
+        if (drug.isArchived() || drug.isCustomNote() || drug.getCdsCurrentness() != null || drug.getEndDate() == null) {
+            return false;
+        }
+        if (!sameDateWithoutDuration(drug) && recordedEnd(drug, partialStart) != null) return false;
+        return isActive(drug) != MedicationActivity.isActiveCourse(drug.isLongTerm(), recordedStart(drug, false), null,
+                drug.isPastMed(), drug.getRxStatus());
+    }
+
+    /** A profile reports when a row was archived, even when its scheduled end was in the future. */
+    public static Date profileStatusDate(Drug drug, boolean partialStart) {
+        if (drug.isArchived()) return recordedDate(drug.getArchivedDate());
+        if (drug.getCdsCurrentness() != null || sameDateWithoutDuration(drug)) return null;
+        return recordedEnd(drug, partialStart);
     }
 
     /** An unidentified product is its own entry. Equal blanks do not make two drugs the same. */

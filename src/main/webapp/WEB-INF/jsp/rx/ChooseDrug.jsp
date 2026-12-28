@@ -1,5 +1,5 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -50,7 +50,7 @@
      encoded where it is used: a translation may contain a quote (French "si c'est absolument"),
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="ChooseDrug.msgCustomWarning" var="customDrugWarning"/>
-<fmt:message key="SearchDrug.js.saveRefused" var="staleSearch"/>
+<fmt:message key="ChooseDrug.js.stalePicker" var="stalePickerWarning"/>
 
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -136,21 +136,30 @@
         </script>
         <script type="text/javascript">
 
-            function setDrugRx2(drugId, drugName) {
-                // The opener may have closed or navigated to another chart during the search.
-                let samePatient = false;
+            // The schedule can reuse the editor window for another patient or Rx module.
+            function matchesDrugEditor(editor) {
                 try {
-                    samePatient = window.opener && !window.opener.closed
-                        && window.opener.RxPatientContext?.demographicNo === '<%= bean.getDemographicNo() %>'
-                        && typeof window.opener.setSearchedDrug === 'function';
-                } catch {
-                    // A cross-origin opener cannot confirm the prescribing patient.
+                    const picker = window.RxPatientContext;
+                    const current = editor && !editor.closed && editor.RxPatientContext;
+                    const form = current && editor.document.getElementById('drugForm');
+                    return !!(picker && picker.demographicNo && form
+                        && current.demographicNo === picker.demographicNo
+                        && current.chartContext === picker.chartContext
+                        && form.getAttribute('action') === '${carlos:forJavaScript(ctx)}/rx/searchDrug'
+                        && typeof editor.setSearchedDrug === 'function');
+                } catch (unavailable) {
+                    // The editor navigated away and its document is no longer accessible.
+                    return false;
                 }
-                if (!samePatient) {
-                    alert('${carlos:forJavaScript(staleSearch)}');
+            }
+
+            function setDrugRx2(drugId, drugName) {
+                const editor = window.opener;
+                if (!matchesDrugEditor(editor)) {
+                    alert('${carlos:forJavaScript(stalePickerWarning)}');
                     return;
                 }
-                window.opener.setSearchedDrug(drugId, drugName);
+                editor.setSearchedDrug(drugId, drugName);
                 window.close();
             }
 

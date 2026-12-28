@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 135,
+    "executableLines": 156,
     "lines": 92.5925925925926,
-    "instructions": 92.86871961102106,
+    "instructions": 93.27731092436974,
     "branches": 85.48387096774194,
-    "sourceBlob": "f5148bd958024523c5f10f941948a51072bc2c6c"
+    "sourceBlob": "6f79ba2a243b8fb35ae65475ae990e2b7cbbc501"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "596581c74944e0a8eda006bd34af26ffe0d6db9f60d1db8da413546137d69b89"
 }

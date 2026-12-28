@@ -48,6 +48,15 @@ public interface OneIdConsumedTokenJtiDao extends AbstractDao<OneIdConsumedToken
             byte[] issuerExact, String tokenUse, byte[] jtiExact, Instant consumedAt, Instant expiresAt);
 
     /**
+     * Claims a verified logout notice in the transaction that revokes the grants and writes the
+     * audit entry. A rollback leaves the notice available for a broker retry.
+     *
+     * @return boolean true for a new notice, false for an already processed notice
+     */
+    boolean tryRecordLogoutInTransaction(
+            byte[] issuerExact, byte[] jtiExact, Instant consumedAt, Instant expiresAt);
+
+    /**
      * Purges expired JTI replay entries whose {@code expires_at} is earlier than {@code cutoff}.
      *
      * @param cutoff Instant expiration cutoff

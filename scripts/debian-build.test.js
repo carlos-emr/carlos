@@ -81,7 +81,7 @@ for (const [label, name, body] of [
   });
 }
 
-test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and customized installs', async (t) => {
+test('packaged Tomcat allows a compact headers opt-out but always disables the Base64 intrinsic', async (t) => {
   const { once } = require('node:events');
   const net = require('node:net');
   const root = fs.mkdtempSync('/tmp/carlos-tomcat-');
@@ -110,7 +110,12 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
   await once(database.listen(0, '127.0.0.1'), 'listening');
   t.after(() => new Promise(resolve => database.close(resolve)));
 
-  for (const siteOptions of ['', '-Dclinic.example=true -XX:+UseBASE64Intrinsics']) {
+  const clinicOptions = '-Dclinic.example=true -XX:+UseBASE64Intrinsics';
+  for (const [siteOptions, expectedHeaders] of [
+    ['', '-XX:+UseCompactObjectHeaders'],
+    [clinicOptions, '-XX:+UseCompactObjectHeaders'],
+    [`${clinicOptions} -XX:-UseCompactObjectHeaders`, '-XX:-UseCompactObjectHeaders'],
+  ]) {
     fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos-emr.env'), `CARLOS_JAVA_OPTS="${siteOptions}"\n`);
     const result = spawnSync('bash', [launcher, 'run'], {
       env: {
@@ -126,9 +131,20 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
     assert.equal(result.status, 0, result.stderr);
     const options = result.stdout.trim().split(/\s+/);
     if (siteOptions) assert.ok(options.includes('-Dclinic.example=true'));
+    assert.equal(options.filter(option => /^-XX:[+-]UseCompactObjectHeaders$/.test(option)).at(-1),
+      expectedHeaders);
     assert.equal(options.filter(option => /^-XX:[+-]UseBASE64Intrinsics$/.test(option)).at(-1),
       '-XX:-UseBASE64Intrinsics');
   }
+});
+
+test('development Tomcat enables compact object headers in its active CATALINA_OPTS', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', '.devcontainer/development/Dockerfile'), 'utf8');
+  const assignments = dockerfile.split('\n').filter(line => /^\s*ENV\s+CATALINA_OPTS[=\s]/i.test(line));
+  assert.equal(assignments.length, 1);
+  const options = assignments[0].slice(assignments[0].indexOf('=') + 1).split(/[\s"]+/);
+  assert.deepEqual(options.filter(option => /^-XX:[+-]UseCompactObjectHeaders$/.test(option)),
+    ['-XX:+UseCompactObjectHeaders']);
 });
 
 test('Tomcat startup invalidates only generated JSP code without following cache symlinks', () => {

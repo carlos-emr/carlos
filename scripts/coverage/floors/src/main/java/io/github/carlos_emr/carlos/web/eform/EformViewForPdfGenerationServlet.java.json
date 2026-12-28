@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/web/eform/EformViewForPdfGenerationServlet.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 59,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "d1668c24ec8d1adfc9f3c5c2ea4055baa2d3904e"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/web/eform/EformViewForPdfGenerationServlet.java"
 }

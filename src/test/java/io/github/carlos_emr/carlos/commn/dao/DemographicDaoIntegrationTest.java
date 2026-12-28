@@ -32,7 +32,9 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.demographic.data.DemographicListSearch;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDaoImpl.DemographicCriterion;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -102,6 +104,49 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         demo4 = createDemographic("Bob", "Johnson", "ON", uniquePrefix + "3", "IN");  // Inactive
     }
 
+
+    @Test
+    @Tag("query")
+    void shouldLoadFullDemographicsInOneStatement_whenChartsHaveMergesOrMissingProviders() {
+        Provider provider = new Provider("754501", "Clinician", "doctor", "F", "00", "Synthetic");
+        patientEntityManager.persist(provider);
+        demo1.setProviderNo(provider.getProviderNo());
+        demo4.setProviderNo("754502"); // Legacy chart with no corresponding provider.
+        int parent = demo1.getDemographicNo();
+        int inactive = demo4.getDemographicNo();
+        for (Demographic child : List.of(demo2, demo3, demo4)) {
+            patientEntityManager.createNativeQuery(INSERT_DEMOGRAPHIC_MERGED)
+                    .setParameter("child", child.getDemographicNo())
+                    .setParameter("parent", parent)
+                    .setParameter("deleted", child == demo4 ? 1 : 0)
+                    .executeUpdate();
+        }
+        patientEntityManager.flush();
+        patientEntityManager.clear();
+
+        var stats = patientEntityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            List<Demographic> charts = demographicDao.getDemographics(List.of(parent, parent, inactive, Integer.MAX_VALUE));
+            patientEntityManager.clear();
+            assertThat(charts).extracting(Demographic::getDemographicNo).containsExactlyInAnyOrder(parent, inactive);
+            assertThat(charts).filteredOn(d -> d.getDemographicNo() == parent).singleElement().satisfies(chart -> {
+                assertThat(chart.getProvider().getLastName()).isEqualTo("Clinician");
+                assertThat(chart.getSubRecord()).containsExactlyInAnyOrder(demo2.getDemographicNo(), demo3.getDemographicNo());
+                assertThat(chart.getHin()).isEqualTo(demo1.getHin());
+            });
+            assertThat(charts).filteredOn(d -> d.getDemographicNo() == inactive).singleElement().satisfies(chart -> {
+                assertThat(chart.getProvider()).isNull();
+                assertThat(chart.getProviderNo()).isEqualTo("754502");
+                assertThat(chart.getSubRecord()).isEmpty();
+            });
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(1);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
 
     @Test
     @Tag("read")

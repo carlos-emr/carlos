@@ -30,11 +30,13 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
@@ -127,7 +129,7 @@ public final class RxShowAllergy2Action extends ActionSupport {
         reorder(request);
         try {
             String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
-            response.sendRedirect(request.getContextPath() + "/rx/showAllergy?demographicNo=" + Encode.forUriComponent(demoNoParam)
+            response.sendRedirect(request.getContextPath() + CarlosRxFilter.route(request, "/rx/showAllergy", "/carlosrx/allergies") + "?demographicNo=" + Encode.forUriComponent(demoNoParam)
                     + (chartContext == null ? "" : "&chartContext=" + Encode.forUriComponent(chartContext)));
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -255,7 +257,14 @@ public final class RxShowAllergy2Action extends ActionSupport {
                 }
                 // Another prescribing tab can replace the shared RxSessionBean. The
                 // request must identify the patient whose page initiated this check.
-                allergies = RxPatientData.getPatient(loggedInInfo, Integer.parseInt(demographicNo)).getActiveAllergies();
+                int owner = Integer.parseInt(demographicNo);
+                // Keep the known reactions for the incomplete check if linked-chart review fails.
+                allergies = RxPatientData.getPatient(loggedInInfo, owner).getActiveAllergies();
+                var review = CarlosRxAllergyWrite.forSidebar(loggedInInfo, owner, allergies);
+                allergies = review.entries();
+                if (!review.complete()) {
+                    throw new IllegalStateException("Incomplete linked allergy review");
+                }
                 List<Allergy> missing = new ArrayList<>();
                 Allergy[] matches = new RxDrugData().getAllergyWarnings(request.getParameter("atcCode"), allergies, missing,
                         request.getParameter("din"));

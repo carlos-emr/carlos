@@ -597,6 +597,12 @@ public class OneIdUaoService {
             String remoteIp) {
         Objects.requireNonNull(grant, "grant");
         Objects.requireNonNull(profile, "profile");
+        String expectedStatus = midSession
+                ? PrimarySessionCompletionService.GRANT_STATUS_ACTIVE
+                : OneIdStepUpService.GRANT_STATUS_PENDING_UAO;
+        if (!expectedStatus.equals(grant.getStatus())) {
+            throw new IllegalStateException("Grant is not in a bindable state for UAO selection");
+        }
         if (selectedUaoUpi == null || selectedUaoUpi.isBlank()) {
             throw new IllegalArgumentException("UAO selection must not be blank");
         }
@@ -633,13 +639,9 @@ public class OneIdUaoService {
         // The grant was read before this transaction, and saving it writes back every column. The
         // update takes the row and tells whether the grant still stands as it was read, so that a
         // grant ended meanwhile is neither revived nor reported as given an organisation.
-        String expectedStatus = midSession
-                ? PrimarySessionCompletionService.GRANT_STATUS_ACTIVE
-                : OneIdStepUpService.GRANT_STATUS_PENDING_UAO;
         Instant now = clock.instant();
-        if (!expectedStatus.equals(grant.getStatus())
-                || browserGrantDao.transitionStatusConditionally(
-                        grant.getId(), expectedStatus, expectedStatus, now) != 1) {
+        if (browserGrantDao.transitionStatusConditionally(
+                grant.getId(), expectedStatus, expectedStatus, now) != 1) {
             throw new IllegalStateException("The ONE ID grant no longer waits for an organisation");
         }
 
