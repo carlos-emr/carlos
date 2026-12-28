@@ -149,7 +149,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             default:
                 break;
         }
-        checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
 
         // Setup variables
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
@@ -184,7 +184,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             for (Drug drug : drugsToDelete) {
                 if (drugDao.archiveIfActive(drug.getId(), bean.getDemographicNo(), Drug.DELETED, new Date()) != 1) continue;
                 // Named by drug id only: the drug and its instructions stay in the (archived) drugs row.
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PRESCRIPTION, String.valueOf(drug.getId()), ip, "" + bean.getDemographicNo(), null);
+                LogAction.addLog(providerNo, LogConst.DELETE, LogConst.CON_PRESCRIPTION, String.valueOf(drug.getId()), ip, "" + bean.getDemographicNo(), null);
             }
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -232,7 +232,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         }
 
         MiscUtils.getLogger().debug("===========================Delete2 RxDeleteRx2Action========================");
-        checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
 
         // Setup variables
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
@@ -255,7 +255,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
                 return NONE;
             }
             if (drugDao.archiveIfActive(drug.getId(), bean.getDemographicNo(), Drug.DELETED, new Date()) != 1) return null;
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PRESCRIPTION, deleteRxId, ip, "" + bean.getDemographicNo(), null);
+            LogAction.addLog(providerNo, LogConst.DELETE, LogConst.CON_PRESCRIPTION, deleteRxId, ip, "" + bean.getDemographicNo(), null);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -381,7 +381,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
 
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_UPDATE);
@@ -431,7 +431,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
                         if (drugDao.archiveIfActive(id, bean.getDemographicNo(), reason, date) != 1) {
                             return Boolean.FALSE;
                         }
-                        createDiscontinueNote(request, bean.getDemographicNo(), drug, chartProgram);
+                        createDiscontinueNote(request, bean.getDemographicNo(), drug, chartProgram, providerNo);
                         return Boolean.TRUE;
                     }));
         } catch (RuntimeException e) {
@@ -448,7 +448,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             return NONE;
         }
 
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DISCONTINUE, LogConst.CON_PRESCRIPTION, "" + drug.getId(), ip, "" + drug.getDemographicId(), logStatement);
+        LogAction.addLog(providerNo, LogConst.DISCONTINUE, LogConst.CON_PRESCRIPTION, "" + drug.getId(), ip, "" + drug.getDemographicId(), logStatement);
 
         Hashtable d = new Hashtable();
         d.put("id", "" + id);
@@ -484,8 +484,10 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * @param sessionDemographicNo the Rx session's patient, already verified to own the drug
      * @param drug the discontinued medication, with its stored identity and directions
      * @param chartProgram program selected in the submitting chart, or null for the provider default
+     * @param user provider authorized to discontinue this medication, also used for the audit log
      */
-    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug, String chartProgram) {
+    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug,
+                                       String chartProgram, String user) {
         //create a note and store this info in casemanagement_note table
         //note_id, update_date, observation_date, demographic_no, provider_no, note:, signed, include_issue_innote, archived, position, uuid
         //signing_provider_no, encounter_type:  billing_code:  program_no, reporter_caisi_role, reporter_program_team, history, password, locked
@@ -493,10 +495,9 @@ public final class RxDeleteRx2Action extends ActionSupport {
         //get parameter values
         Date now = EDocUtil.getDmsDateTimeAsDate();
         String demoNo = String.valueOf(sessionDemographicNo);
-        String user = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
         HttpSession se = request.getSession();
-        String prog_no = chartProgram != null ? chartProgram : new EctProgram(se).getProgram(user);
+        String programNo = chartProgram != null ? chartProgram : new EctProgram(se).getProgram(user);
 
         //set parameter values
         cmn.setUpdate_date(now);
@@ -506,7 +507,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         cmn.setNote(strNote);
         cmn.setSigned(true);
         cmn.setSigning_provider_no(user);
-        cmn.setProgram_no(prog_no);
+        cmn.setProgram_no(programNo);
 
         SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
         SecRole doctorRole = secRoleDao.findByName("doctor");
@@ -562,10 +563,12 @@ public final class RxDeleteRx2Action extends ActionSupport {
         return true;
     }
 
-    private void checkPrivilege(HttpServletRequest request, String privilege) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", privilege, null)) {
+    private String checkPrivilege(HttpServletRequest request, String privilege) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_rx", privilege, null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
+        return login.getLoggedInProviderNo();
     }
 
     /**

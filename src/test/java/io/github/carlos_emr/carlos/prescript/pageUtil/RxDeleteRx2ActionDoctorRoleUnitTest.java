@@ -49,6 +49,7 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
 import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -56,6 +57,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -73,6 +75,23 @@ class RxDeleteRx2ActionDoctorRoleUnitTest extends CarlosUnitTestBase {
         @Override protected void doBegin(Object transaction, TransactionDefinition definition) { }
         @Override protected void doCommit(DefaultTransactionStatus status) { }
         @Override protected void doRollback(DefaultTransactionStatus status) { }
+    }
+
+    @Test
+    void shouldRefuseDiscontinuationBeforeReadingTheDrug_whenTheSessionHasExpired() {
+        DrugDao drugs = createAndRegisterMock(DrugDao.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        var request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var loggedIn = mockStatic(LoggedInInfo.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
+            var action = new RxDeleteRx2Action();
+
+            assertThatThrownBy(action::Discontinue).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(drugs, security);
+        }
     }
 
     @Test
@@ -138,6 +157,7 @@ class RxDeleteRx2ActionDoctorRoleUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             ArgumentCaptor<CaseManagementNote> savedNote = ArgumentCaptor.forClass(CaseManagementNote.class);
             verify(caseManagementManager).saveNoteSimpleReturnID(savedNote.capture());
+            assertThat(savedNote.getValue().getProviderNo()).isEqualTo("999998");
             assertThat(savedNote.getValue().getReporter_caisi_role()).isEqualTo("0");
             documents.verify(() -> EDocUtil.addCaseMgmtNoteLink(any()));
         }
