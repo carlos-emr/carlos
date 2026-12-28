@@ -61,16 +61,6 @@
       "minimumAssertions": 31
     },
     {
-      "id": "clinical-risk-browser-check",
-      "command": [
-        "node",
-        "scripts/clinical-risk-browser-check.js"
-      ],
-      "source": "scripts/clinical-risk-browser-check.js",
-      "sourceSha256": "7cec1bb6633325d23fea699c887a9dcfd31a6db606a58f14159ac73f98935518",
-      "minimumAssertions": 145
-    },
-    {
       "id": "rtl-measurement-browser-check",
       "command": [
         "node",
@@ -769,5 +759,5 @@
       ]
     }
   ],
-  "workflowSha256": "974b48cc61034614b447fc485526a75ad7760940ceff93f39377b2de59dd12e9"
+  "workflowSha256": "81458f7a206dcae2f473a2b590f4610b7afc2ed03feae5c3cbf46c36eac1ef86"
 }

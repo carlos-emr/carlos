@@ -46,24 +46,9 @@
   ],
   "retiredNodeTodos": [
     {
-      "case": "Framingham refuses HDL equal to total cholesterol and clears stale risk",
+      "case": "the webapp excludes all retired Framingham/UKPDS calculator files",
       "finding": 166,
-      "disposition": "active regression after cross-field guard fix"
-    },
-    {
-      "case": "Framingham refuses HDL above total cholesterol and clears stale risk",
-      "finding": 166,
-      "disposition": "active regression after cross-field guard fix"
-    },
-    {
-      "case": "UKPDS refuses HDL equal to total cholesterol and clears stale risk",
-      "finding": 166,
-      "disposition": "active regression after cross-field guard fix"
-    },
-    {
-      "case": "UKPDS refuses HDL above total cholesterol and clears stale risk",
-      "finding": 166,
-      "disposition": "active regression after cross-field guard fix"
+      "disposition": "The four HDL input checks retired with the combined calculator. Require its absence and keep the old URLs blocked."
     },
     {
       "case": "shouldConfigureWsServicesRateLimits_forEveryProxyingServer",
